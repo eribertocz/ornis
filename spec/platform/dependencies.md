@@ -57,3 +57,12 @@ One table of what each module needs from another, for which version and by when,
 - **DEP-3.3.** **What each module does,** asked in its request issue: it reads the board at the
   start of each specification session, and it answers on its request issue when a promised
   version or date changes. It is the module's decision how it records this (PRI-1).
+- **DEP-3.4.** **The daily round.** Every day, whichever session holds the role of
+  specification author: reads every request issue of `ornis` in the modules and its new comments;
+  changes `dependencies.json` by a specification pull request when an answer changes a row;
+  rewrites the board; and gives the warnings of DEP-3.2. The round is written in
+  `.claude/handoff.md` with its date, so a new session knows where the last one stopped.
+- **DEP-3.5.** **A module that does not answer.** When a request or a warning has no answer from
+  its module after 3 days, the specification author tells the maintainer once, with a
+  recommendation (FLU-11.3): which module, which request, since when, and what waits on it. It
+  tells him again every 7 days while there is still no answer.
