@@ -12,7 +12,7 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
 
 | Version | Content | Needs from neighbors |
 |---|---|---|
-| 0.1.0 | Delivery contract C6 published, the delivery check `ornis-delivery` (DLV-14), the compatibility table (CMP), CI of this repository, the release of `ornis` as C6 requires | Accipiter 0.4.0 |
+| 0.1.0 | Delivery contract C6 published, the delivery check `ornis-delivery` (DLV-14), the compatibility table (CMP), CI of this repository, the release of `ornis` as C6 requires. Target 2026-12-26, freeze 2026-12-24 [Maintainer, decision 42] | Accipiter 0.4.0 |
 | 0.2.0 | Practical test of the bundled identity provider and of the local certificate authority, started at the same time as 0.1.0; ends with the report of RDM-3.4 | None |
 | 0.3.0 | Trial door, and the office door on Windows and Linux; installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5 | Accipiter 0.5.0 (local directory storage, decision 0111); a C6 release of every module installed |
 | 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers) | A C6 release of every module installed |

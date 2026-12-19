@@ -54,7 +54,7 @@ The answers file of INS-3.2 has the same keys.
 | # | To | Kind | Sends |
 |---|---|---|---|
 | 1 | The latest release of `ornis` on GitHub: the table and its signature | `chosen` (on by default, off with `connections.version_check`) | Only the request, with a fixed user agent (UPG-2.1) |
-| 2 | Release files of a row on GitHub and the module registries | `action` (an upgrade) or `chosen` (UPG-3) | Only the requests |
+| 2 | Release files of a row on GitHub and the module registries | `action` (an upgrade, or `ornis-delivery check --release`) or `chosen` (UPG-3) | Only the requests |
 | 3 | The ACME authority | `chosen` (own domain) | What ACME requires (NET-3) |
 | 4 | The customer's DNS provider | `chosen` (own domain) | The challenge records (NET-3.2) |
 | 5 | The identity provider | `always` | Discovery, keys, administration (IDP) |

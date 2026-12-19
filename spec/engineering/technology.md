@@ -26,6 +26,7 @@ workflows; this file names what is approved and for what.
 | Time stamps | cms and x509-cert of RustCrypto, for RFC 3161 | MIT/Apache-2.0 |
 | QR code | qrcode | MIT/Apache-2.0 |
 | Archives | flate2, zip, tar | MIT/Apache-2.0 |
+| Programs | object, to read the symbol versions of Linux programs (DLV-2.3) [Maintainer, decision 43] | MIT/Apache-2.0 |
 | Images | oci-spec | Apache-2.0 |
 | Bills of materials | cyclonedx-bom, spdx; cargo-cyclonedx to produce them | Apache-2.0/MIT |
 | Backups | age (the library) | MIT/Apache-2.0 |
