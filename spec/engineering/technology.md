@@ -37,6 +37,7 @@ workflows; this file names what is approved and for what.
 | Fuzzing | cargo-fuzz with libfuzzer-sys | MIT/Apache-2.0 |
 | Packages | MSI: msitools `wixl` (build tool, LGPL-2.1, not shipped) [To verify: service install support]; PKG: `pkgbuild` and `productbuild`; DEB: cargo-deb; RPM: cargo-generate-rpm | — |
 | Release | GitHub Actions, `actions/attest-build-provenance`, Sigstore | — |
+| Sigstore verifier | Go, stable, for the one program `ornis-sigstore` (TEC-5); sigstore-go and its module graph, pinned in `go.sum`; govulncheck; go-licenses to check TEC-4.1 | BSD-3-Clause (Go); Apache-2.0 (sigstore-go) |
 | Advisories | OSV data with osv-scanner | Apache-2.0 |
 | Standards | OpenID Connect, OAuth 2.0 introspection, ACME and ARI, RFC 2136, RFC 3161, Sigstore and TUF, SLSA, CycloneDX, JSON Schema, WCAG 2.2, OCI, Compose, mDNS | — |
 
@@ -46,7 +47,6 @@ workflows; this file names what is approved and for what.
 
 | Choice | Condition | Alternative |
 |---|---|---|
-| Sigstore verifier: sigstore-rs | Passes the sigstore-conformance suite for bundles v0.3 with attestations, offline, on every platform, in 0.1.0 | The official `cosign` program or a verifier built on sigstore-go, shipped and verified as a module program (RDM-3.3) |
 | mdns-sd | Only where no system responder runs; coexistence tested in 0.2.0 | The router assistant (NET-2.6) |
 | jsonschema | Limited to the delivery check | Hand-written checks of the schema |
 | Pocket ID | Passes IDP-5, with a Windows program [To verify] | Rauthy, its licence and Windows program confirmed first |
@@ -65,3 +65,32 @@ workflows; this file names what is approved and for what.
   not shipped: also MPL-2.0 and LGPL-2.1. Checked in CI.
 - **TEC-4.2.** The bundled provider is a packaged program, not linked; its licence is stated in the
   notices of `ornis`.
+
+## TEC-5 The Sigstore verifier
+
+- **TEC-5.1.** **Why a second language.** The condition TEC-2 set on sigstore-rs failed in 0.1.0:
+  version 0.16.0 failed 52 of 160 cases of the sigstore-conformance suite, and accepted bundles
+  that must be rejected because it does not verify the proof of inclusion, the checkpoint or the
+  signed entry timestamp (#9). The alternative of TEC-2 is taken: a verifier built on
+  sigstore-go, the library of the Sigstore project [Default].
+- **TEC-5.2.** **One program, one task.** `ornis-sigstore` is a Go program of this repository,
+  under `tools/ornis-sigstore/`. It verifies one bundle against one file or digest, the trust
+  material of DLV-14.10 and the expected issuer and subject of DLV-14.12, offline. It holds no
+  other logic of C6: the other conditions of DLV-14.12 and every finding are decided by
+  `ornis-delivery` from what it returns. The rules of `standards.md` apply to it as to the Rust code
+  (sizes, documentation, typed errors, no global mutable state), checked with `gofmt`, `go vet`
+  and the size check.
+- **TEC-5.3.** **Its interface.** It reads its arguments from the command line, writes one JSON
+  object on standard output and nothing else, and exits with `0` when the bundle is verified,
+  `1` when it is not, and `2` when it could not run. The object holds `result`, one of
+  `verified`, `signature_invalid` and `signer_unexpected`, and, when verified, the certificate
+  extensions of the signer that DLV-14.12 names. `ornis-delivery` maps `signature_invalid` to
+  `ORN_DLV_SIGNATURE_INVALID`, `signer_unexpected` to `ORN_DLV_SIGNER_UNEXPECTED`, and exit `2`
+  to `ORN_DLV_CHECK_INCOMPLETE`.
+- **TEC-5.4.** **Shipped together, checked before use.** `ornis-sigstore` is built for every
+  platform of DLV-2.2, reproducibly (`-trimpath`, no build identifier), and shipped in the same
+  archive as `ornis-delivery` and `ornis`. Each of these programs holds the SHA-256 of the
+  `ornis-sigstore` built with it, and refuses to run one whose hash differs, with exit 2.
+- **TEC-5.5.** **Proved in CI.** The sigstore-conformance suite, verification cases, offline, runs
+  against `ornis-sigstore` on every platform of DLV-2.2, on every change of `tools/ornis-sigstore/`
+  and before every release. Every case must pass; a case is never skipped to pass.
