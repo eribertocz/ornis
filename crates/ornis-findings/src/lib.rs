@@ -10,7 +10,7 @@ mod report;
 mod sheet;
 
 pub use code::Code;
-pub use finding::{Finding, Rule};
+pub use finding::{Finding, ReleaseFileName, Rule};
 pub use pointer::JsonPointer;
 pub use report::Report;
 pub use sheet::{DeliveryContract, Module, Version};

@@ -5,8 +5,12 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_findings::{Code, DeliveryContract, Finding, JsonPointer, Module, Report, Rule, Version};
+use ornis_findings::{Code, DeliveryContract, Finding, JsonPointer, Module, ReleaseFileName, Report, Rule, Version};
 use std::path::Path;
+
+fn name(text: &str) -> ReleaseFileName {
+    ReleaseFileName::new(text).expect("an invented non-empty file name")
+}
 
 fn version(text: &str) -> Version {
     Version::parse(text).expect("an invented valid version")
@@ -20,14 +24,14 @@ fn example_report() -> Report {
         vec![
             Finding::at(
                 Code::SheetInvalid,
-                Rule::new("DLV-6.6"),
-                "menura-1.2.0-release.json",
+                Rule::DLV_6_6,
+                name("menura-1.2.0-release.json"),
                 JsonPointer::from_tokens(&["configuration", "bindings", "0"]),
             ),
             Finding::new(
                 Code::ChecksumMismatch,
-                Rule::new("DLV-4.1"),
-                "menura-1.2.0-linux-x86-64.tar.gz",
+                Rule::DLV_4_1,
+                name("menura-1.2.0-linux-x86-64.tar.gz"),
             ),
         ],
     )
@@ -82,8 +86,8 @@ fn dlv_14_5_an_absent_location_is_left_out() {
         Some(DeliveryContract::V1_0),
         vec![Finding::new(
             Code::FileMissing,
-            Rule::new("DLV-5.4"),
-            "ceyx-0.3.0.cdx.json",
+            Rule::DLV_5_4,
+            name("ceyx-0.3.0.cdx.json"),
         )],
     );
     assert!(!report.to_json().contains("location"));
@@ -109,9 +113,9 @@ fn dlv_14_5_test_case_4_two_findings_in_two_files_are_sorted_by_file_then_rule()
         Some(version("1.0.0")),
         Some(DeliveryContract::V1_0),
         vec![
-            Finding::new(Code::FileUnlisted, Rule::new("DLV-5.4"), "b-file.txt"),
-            Finding::new(Code::FileName, Rule::new("DLV-3.2"), "a-file.txt"),
-            Finding::new(Code::FileMissing, Rule::new("DLV-5.4"), "a-file.txt"),
+            Finding::new(Code::FileUnlisted, Rule::DLV_5_4, name("b-file.txt")),
+            Finding::new(Code::FileName, Rule::DLV_3_2, name("a-file.txt")),
+            Finding::new(Code::FileMissing, Rule::DLV_5_4, name("a-file.txt")),
         ],
     );
     assert_eq!(files(&report), ["a-file.txt", "a-file.txt", "b-file.txt"]);
@@ -126,8 +130,8 @@ fn dlv_14_5_test_case_4b_a_missing_sheet_gives_null_values_and_the_expected_name
         None,
         vec![Finding::new(
             Code::SheetMissing,
-            Rule::new("DLV-5.1"),
-            "nucifraga-0.1.0-release.json",
+            Rule::DLV_5_1,
+            name("nucifraga-0.1.0-release.json"),
         )],
     );
     let expected = "{\n  \"module\": null,\n  \"version\": null,\n  \"delivery_contract\": null,\n  \
@@ -144,12 +148,8 @@ fn dlv_14_5_test_case_4c_rules_of_one_file_are_in_byte_order() {
         Some(version("1.2.0")),
         Some(DeliveryContract::V1_0),
         vec![
-            Finding::new(Code::FileMissing, Rule::new("DLV-5.4"), "menura-1.2.0-release.json"),
-            Finding::new(
-                Code::ContractUnknown,
-                Rule::new("DLV-14.3"),
-                "menura-1.2.0-release.json",
-            ),
+            Finding::new(Code::FileMissing, Rule::DLV_5_4, name("menura-1.2.0-release.json")),
+            Finding::new(Code::ContractUnknown, Rule::DLV_14_3, name("menura-1.2.0-release.json")),
         ],
     );
     assert_eq!(rules(&report), ["DLV-14.3", "DLV-5.4"]);
@@ -157,15 +157,15 @@ fn dlv_14_5_test_case_4c_rules_of_one_file_are_in_byte_order() {
 
 #[test]
 fn dlv_14_5_a_finding_without_location_comes_before_those_with_one() {
-    let file = "menura-1.2.0-release.json";
-    let rule = Rule::new("DLV-5.2");
+    let file = name("menura-1.2.0-release.json");
+    let rule = Rule::DLV_5_2;
     let report = Report::new(
         Some(Module::Menura),
         Some(version("1.2.0")),
         Some(DeliveryContract::V1_0),
         vec![
-            Finding::at(Code::SheetInvalid, rule, file, JsonPointer::from_tokens(&["b"])),
-            Finding::at(Code::SheetInvalid, rule, file, JsonPointer::from_tokens(&["a"])),
+            Finding::at(Code::SheetInvalid, rule, file.clone(), JsonPointer::from_tokens(&["b"])),
+            Finding::at(Code::SheetInvalid, rule, file.clone(), JsonPointer::from_tokens(&["a"])),
             Finding::new(Code::SheetInvalid, rule, file),
         ],
     );
@@ -184,8 +184,8 @@ fn dlv_14_5_sorting_compares_bytes_not_letters() {
         Some(version("1.0.0")),
         Some(DeliveryContract::V1_0),
         vec![
-            Finding::new(Code::FileUnlisted, Rule::new("DLV-5.4"), "a.txt"),
-            Finding::new(Code::FileUnlisted, Rule::new("DLV-5.4"), "B.txt"),
+            Finding::new(Code::FileUnlisted, Rule::DLV_5_4, name("a.txt")),
+            Finding::new(Code::FileUnlisted, Rule::DLV_5_4, name("B.txt")),
         ],
     );
     assert_eq!(files(&report), ["B.txt", "a.txt"]);
@@ -197,7 +197,7 @@ fn dlv_14_5_non_ascii_characters_are_not_escaped() {
         Some(Module::Ceyx),
         Some(version("1.0.0")),
         Some(DeliveryContract::V1_0),
-        vec![Finding::new(Code::FileName, Rule::new("DLV-3.4"), "ñandú \"x\"\\.txt")],
+        vec![Finding::new(Code::FileName, Rule::DLV_3_4, name("ñandú \"x\"\\.txt"))],
     );
     assert!(report.to_json().contains("\"ñandú \\\"x\\\"\\\\.txt\""));
 }
@@ -210,8 +210,8 @@ fn dlv_14_5_the_text_is_the_standard_json_of_the_report_with_one_final_newline()
         Some(DeliveryContract::V1_0),
         vec![Finding::at(
             Code::SheetInvalid,
-            Rule::new("DLV-5.2"),
-            "nucifraga-0.1.0+build.7-release.json",
+            Rule::DLV_5_2,
+            name("nucifraga-0.1.0+build.7-release.json"),
             JsonPointer::from_tokens(&["a/b", "c~d", "\u{1}\t"]),
         )],
     );
