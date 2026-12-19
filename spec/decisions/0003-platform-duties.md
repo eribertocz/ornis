@@ -52,3 +52,5 @@ carry it are named; the rules win over this summary.
 | 39 | Invitations never carry Administrator; only the first-start link creates one; honest bound of the cut per provider | Maintainer | ACS-2.2, ACS-4.1, ACS-4.2, INS-6.5 |
 | 40 | Free open-source Windows signature asked for at the start of 0.1.0; modules asked to sign the same way, mandatory in C6 2.0; Smart App Control detected | Maintainer | INS-3.6, OPEN-12, CIN-2.6 |
 | 41 | The specification author opens each request as an issue in the module's repository; only issues and comments there | Maintainer | FLU-8.1 |
+| 42 | Plan of 0.1.0: fourteen issues, implemented in parallel; target date 2026-12-26, freeze 2026-12-24 | Maintainer | RDM-1, RDM-4.11 |
+| 43 | The library `object` approved, to read Linux programs for the glibc check; a sweep of the requests and pull requests every 4 hours | Maintainer | TEC-1, DLV-2.3, FLU-12.2 |
