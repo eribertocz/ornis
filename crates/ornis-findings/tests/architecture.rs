@@ -1,0 +1,176 @@
+//! The workspace: its toolchain (ENG-1.1), its lints (ENG-1.2, ENG-1.8) and the graph of its
+//! crates (ENG-1.4), read from `cargo metadata` and `architecture/crates.toml`.
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+type Graph = BTreeMap<String, BTreeSet<String>>;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn read(relative: &str) -> String {
+    std::fs::read_to_string(root().join(relative)).expect("a file of the workspace is readable")
+}
+
+/// The workspace crates and the workspace crates each one depends on, of any kind.
+fn actual_graph() -> Graph {
+    let output = Command::new(env!("CARGO"))
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--offline",
+            "--manifest-path",
+        ])
+        .arg(root().join("Cargo.toml"))
+        .output()
+        .expect("cargo metadata runs");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let metadata: Value = serde_json::from_slice(&output.stdout).expect("cargo metadata is JSON");
+    let packages = metadata["packages"].as_array().expect("packages is a list");
+    let names: BTreeSet<String> = packages
+        .iter()
+        .map(|package| package["name"].as_str().expect("a name").to_owned())
+        .collect();
+    packages
+        .iter()
+        .map(|package| {
+            let dependencies = package["dependencies"].as_array().expect("dependencies is a list");
+            let internal = dependencies
+                .iter()
+                .map(|dependency| dependency["name"].as_str().expect("a name").to_owned())
+                .filter(|name| names.contains(name))
+                .collect();
+            (package["name"].as_str().expect("a name").to_owned(), internal)
+        })
+        .collect()
+}
+
+/// The crates and allowed dependencies of `architecture/crates.toml`.
+fn allowed_graph(text: &str) -> Graph {
+    let document: toml::Table = toml::from_str(text).expect("crates.toml is TOML");
+    let crates = document["crates"].as_table().expect("a [crates] table");
+    crates
+        .iter()
+        .map(|(name, entry)| {
+            let allowed = entry["depends_on"].as_array().expect("depends_on is a list");
+            let allowed = allowed
+                .iter()
+                .map(|item| item.as_str().expect("a crate name").to_owned())
+                .collect();
+            (name.clone(), allowed)
+        })
+        .collect()
+}
+
+/// Every problem of the actual graph against the allowed one, and every cycle of the allowed one.
+fn graph_problems(actual: &Graph, allowed: &Graph) -> Vec<String> {
+    let mut problems = Vec::new();
+    for name in actual.keys().filter(|name| !allowed.contains_key(*name)) {
+        problems.push(format!("crate not in architecture/crates.toml: {name}"));
+    }
+    for name in allowed.keys().filter(|name| !actual.contains_key(*name)) {
+        problems.push(format!(
+            "crate of architecture/crates.toml not in the workspace: {name}"
+        ));
+    }
+    for (name, dependencies) in actual {
+        let permitted = allowed.get(name).cloned().unwrap_or_default();
+        for dependency in dependencies.difference(&permitted) {
+            problems.push(format!("dependency not allowed: {name} -> {dependency}"));
+        }
+    }
+    for name in allowed.keys() {
+        if reaches(allowed, name, name, &mut BTreeSet::new()) {
+            problems.push(format!("dependency cycle through {name}"));
+        }
+    }
+    problems
+}
+
+fn reaches(graph: &Graph, from: &str, target: &str, seen: &mut BTreeSet<String>) -> bool {
+    let Some(next) = graph.get(from) else { return false };
+    next.iter()
+        .any(|name| name == target || (seen.insert(name.clone()) && reaches(graph, name, target, seen)))
+}
+
+fn graph(edges: &[(&str, &[&str])]) -> Graph {
+    edges
+        .iter()
+        .map(|(name, dependencies)| {
+            (
+                name.to_string(),
+                dependencies.iter().map(|item| item.to_string()).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn eng_1_4_the_workspace_graph_is_the_allowed_one() {
+    let allowed = allowed_graph(&read("architecture/crates.toml"));
+    assert_eq!(graph_problems(&actual_graph(), &allowed), Vec::<String>::new());
+}
+
+#[test]
+fn eng_1_4_an_edge_not_allowed_fails() {
+    let allowed = graph(&[("a", &[]), ("b", &["a"])]);
+    let actual = graph(&[("a", &["b"]), ("b", &["a"])]);
+    assert_eq!(
+        graph_problems(&actual, &allowed),
+        vec!["dependency not allowed: a -> b"]
+    );
+}
+
+#[test]
+fn eng_1_4_a_crate_missing_from_the_architecture_fails() {
+    let allowed = graph(&[("a", &[])]);
+    let actual = graph(&[("a", &[]), ("c", &[])]);
+    assert_eq!(
+        graph_problems(&actual, &allowed),
+        vec!["crate not in architecture/crates.toml: c"]
+    );
+}
+
+#[test]
+fn eng_1_4_a_cycle_in_the_architecture_fails() {
+    let allowed = graph(&[("a", &["b"]), ("b", &["a"])]);
+    let actual = graph(&[("a", &[]), ("b", &[])]);
+    assert_eq!(
+        graph_problems(&actual, &allowed),
+        vec!["dependency cycle through a", "dependency cycle through b"]
+    );
+}
+
+#[test]
+fn eng_1_1_the_toolchain_is_a_pinned_stable_version() {
+    let document: toml::Table = toml::from_str(&read("rust-toolchain.toml")).expect("rust-toolchain.toml is TOML");
+    let channel = document["toolchain"]["channel"].as_str().expect("a channel");
+    let parts: Vec<&str> = channel.split('.').collect();
+    assert_eq!(parts.len(), 3, "a full version such as 1.2.3, not {channel}");
+    assert!(
+        parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+    );
+}
+
+#[test]
+fn eng_1_2_and_eng_1_8_the_workspace_lints_forbid_unsafe_and_require_documentation() {
+    let document: toml::Table = toml::from_str(&read("Cargo.toml")).expect("Cargo.toml is TOML");
+    let lints = &document["workspace"]["lints"];
+    assert_eq!(lints["rust"]["unsafe_code"].as_str(), Some("forbid"));
+    assert_eq!(lints["rust"]["missing_docs"].as_str(), Some("warn"));
+    for lint in ["unwrap_used", "expect_used", "panic"] {
+        assert_eq!(lints["clippy"][lint].as_str(), Some("deny"), "{lint}");
+    }
+}

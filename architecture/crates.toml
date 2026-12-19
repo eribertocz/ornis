@@ -1,0 +1,8 @@
+# The crates of the workspace and the workspace crates each one may depend on (ENG-1.4).
+# Every crate of the workspace has one table; `depends_on` lists the only workspace crates it
+# may use, in any kind of dependency. Dependencies point one way: the graph has no cycle.
+# The test `eng_1_4_*` of `crates/ornis-findings/tests/architecture.rs` reads `cargo metadata`
+# and fails on any edge, or any crate, not listed here.
+
+[crates.ornis-findings]
+depends_on = []
