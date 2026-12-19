@@ -32,6 +32,18 @@ does once running is checked by `ornis` when it admits a release into the compat
   `failed`, then the group) and, with `--report <file>`, a JSON report: the module, the version,
   the C6 version, and the list of findings, each with its `code`, the `rule`, the `file` and, for
   the sheet, a JSON Pointer `location`. Findings are sorted by file, then rule, then location.
+  Its form is `spec/contracts/schemas/delivery-report-1.schema.json`:
+  - the top-level keys are `module`, `version`, `delivery_contract` (the names of the release
+    sheet) and `findings`; each one is `null` when the sheet does not give a valid value;
+  - each finding has the keys `code`, `rule`, `file` and `location`, in that order; `location`
+    is left out when there is none; `file` is the name of the file the finding is about, the
+    expected name when the file is missing;
+  - a finding carries one rule: the rule its failing check verifies, even when the code is
+    shared by two rules;
+  - sorting compares the bytes of the UTF-8 text, as the checksums file does (DLV-4.1); a
+    finding without a location comes before those with one;
+  - the file is UTF-8, keys in the order above, two-space indentation, non-ASCII characters
+    not escaped, and one final newline.
 - **DLV-14.6.** The same files give the same report, byte for byte, on every platform: the report
   holds no time, no path of the machine and no random value.
 - **DLV-14.7.** Exit code 0: the release meets the declared C6 version. 1: at least one finding.
@@ -93,6 +105,8 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 2 | A sheet declaring `delivery_contract` `9.0` | Exit 1; only `ORN_DLV_CONTRACT_UNKNOWN` | DLV-14.3 |
 | 3 | The same fixture checked on two platforms | Byte-identical reports | DLV-14.6 |
 | 4 | Two findings in two files | Sorted by file, then rule | DLV-14.5 |
+| 4b | A sheet missing | `module`, `version` and `delivery_contract` are `null`; the file is the expected sheet name | DLV-14.5 |
+| 4c | Two findings of one file with rules `DLV-14.3` and `DLV-5.4` | `DLV-14.3` first (byte order) | DLV-14.5 |
 | 5 | An archive with a `../x` entry | Reported; no file is written outside the check's memory | DLV-14.4 |
 | 6 | `check <directory>` with the network disabled | Same report as with the network | DLV-14.2 |
 | 6b | `--release` when the download fails | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` | DLV-14.7 |
