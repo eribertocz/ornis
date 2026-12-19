@@ -4,8 +4,13 @@
 
 mod code;
 mod finding;
+mod json;
 mod pointer;
+mod report;
+mod sheet;
 
 pub use code::Code;
 pub use finding::{Finding, Rule};
 pub use pointer::JsonPointer;
+pub use report::Report;
+pub use sheet::{DeliveryContract, Module, Version};
