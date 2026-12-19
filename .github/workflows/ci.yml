@@ -11,8 +11,45 @@ permissions:
   issues: read
   pull-requests: read
 
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
 jobs:
+  # What the change touches: only the specification scope, and the Rust code of the platforms.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      specification_only: ${{ steps.changes.outputs.specification_only }}
+      code: ${{ steps.changes.outputs.code }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify the changed files
+        id: changes
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
+            echo "specification_only=false" >> "${GITHUB_OUTPUT}"
+            echo "code=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          python3 -I - <<'PYTHON' >> "${GITHUB_OUTPUT}"
+          import pathlib, re, sys
+          sys.path.insert(0, "scripts/checks")
+          import repository, scope
+          entries = scope.parse_scope(pathlib.Path(".github/specification-scope.txt").read_text(encoding="utf-8"))
+          changed = repository.changed_files()
+          code = re.compile(r"^(crates/|fuzz/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$)")
+          print(f"specification_only={str(all(scope.in_scope(path, entries) for path in changed)).lower()}")
+          print(f"code={str(any(code.match(path) for path in changed)).lower()}")
+          PYTHON
+
+  # Every check on Linux; only the repository checks when the change is only specification.
   check:
+    needs: changes
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
@@ -22,7 +59,50 @@ jobs:
           persist-credentials: false
       - name: Install just
         run: sudo apt-get update -qq && sudo apt-get install -y -qq just
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal -c rustfmt -c clippy
+      - name: Install cargo-deny
+        run: cargo install --locked --quiet cargo-deny@0.22.3
+      - name: Install cargo-fuzz
+        if: hashFiles('fuzz/fuzz_targets/*.rs') != '' && needs.changes.outputs.specification_only != 'true'
+        run: cargo install --locked --quiet cargo-fuzz@0.13.1
       - name: Check
-        run: just check
+        run: |
+          if [ "${SPECIFICATION_ONLY}" = "true" ]; then just repository; else just check; fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUSTFLAGS: -D warnings
+          SPECIFICATION_ONLY: ${{ needs.changes.outputs.specification_only }}
+
+  # Formatting, lints and tests on the other required platforms (DLV-2.2).
+  platforms:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install just
+        run: |
+          if [ "${RUNNER_OS}" = "Windows" ]; then choco install just -y --no-progress; else brew install just; fi
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal -c rustfmt -c clippy
+      - name: Format
+        run: just format
+      - name: Lint
+        run: just lint
+      - name: Test
+        run: just test
+        env:
+          RUSTFLAGS: -D warnings
