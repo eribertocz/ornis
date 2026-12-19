@@ -1,0 +1,58 @@
+# The approved dependencies of the workspace (ENG-1.5) and the licences of TEC-4.1.
+# `cargo deny check` is the `dependencies` check of CIN-1: a crate absent from `bans.allow`, a
+# licence outside `licenses.allow` or an open advisory fails it.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+unmaintained = "all"
+
+[licenses]
+version = 2
+# Linked into a shipped program (TEC-4.1).
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0"]
+confidence-threshold = 0.93
+# The crates of the workspace are not published; their licence is that of the repository.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+# Every crate of the graph, by the approved crate of TEC-1 that brings it.
+allow = [
+    # The workspace.
+    "ornis-findings",
+    # serde (TEC-1, formats).
+    "serde",
+    "serde_core",
+    "serde_derive",
+    "proc-macro2",
+    "quote",
+    "syn",
+    "unicode-ident",
+    # serde_json (TEC-1, formats).
+    "serde_json",
+    "itoa",
+    "memchr",
+    "zmij",
+    # toml (TEC-1, formats).
+    "toml",
+    "toml_datetime",
+    "toml_parser",
+    "toml_writer",
+    "serde_spanned",
+    "winnow",
+    "indexmap",
+    "equivalent",
+    "hashbrown",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -1,0 +1,119 @@
+//! The finding codes of the delivery check (`spec/delivery/check.md`, "Codes").
+
+use serde::{Serialize, Serializer};
+
+/// A finding code of the delivery check. Its text form is the code of the registry
+/// (`spec/reference/codes.md`), for example `ORN_DLV_SHEET_MISSING`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Code {
+    /// The sheet declares a C6 version this check does not know (DLV-14.3).
+    ContractUnknown,
+    /// No release sheet among the files (DLV-5.1).
+    SheetMissing,
+    /// The sheet is not valid JSON, does not match the schema, or breaks a rule of DLV-5 (DLV-5).
+    SheetInvalid,
+    /// Module or version differ between the sheet, the file names and the signature (DLV-5.3).
+    VersionMismatch,
+    /// No archive for a required platform (DLV-2.1).
+    MissingPlatform,
+    /// An archive exceeds a limit of DLV-14.11.
+    ArchiveLimit,
+    /// A Linux program needs a glibc symbol newer than 2.34 (DLV-2.3).
+    GlibcTooNew,
+    /// No image for a Linux platform where DLV-2.5 requires one.
+    MissingImage,
+    /// The program inside the image differs from the archive's (DLV-2.5).
+    ImageMismatch,
+    /// A file has a reserved ending but not a name of DLV-3 (DLV-3.2, DLV-3.4).
+    FileName,
+    /// A file listed in the sheet is absent (DLV-5.4).
+    FileMissing,
+    /// A file of DLV-3.2 or DLV-3.3 is not listed in the sheet (DLV-5.4).
+    FileUnlisted,
+    /// An archive has an enclosing directory, or lacks the license or notices (DLV-3.5).
+    ArchiveLayout,
+    /// An archive entry has an absolute path, `..`, or a link outside the archive (DLV-3.5).
+    ArchiveUnsafe,
+    /// A program of the sheet is absent from an archive (DLV-5.5).
+    ProgramMissing,
+    /// The checksums file breaks the format (DLV-4.1).
+    ChecksumsFormat,
+    /// A file's SHA-256 differs from its checksums line or its sheet entry (DLV-4.1, DLV-5.4).
+    ChecksumMismatch,
+    /// A file has no `.sigstore.json` (DLV-4.2).
+    SignatureMissing,
+    /// A bundle does not verify, or its subject is not the file (DLV-4.2).
+    SignatureInvalid,
+    /// A bundle verifies but its identity is not the one `ornis` holds (DLV-4.3).
+    SignerUnexpected,
+    /// An archive has no bill of materials (DLV-4.5).
+    BomMissing,
+    /// A bill of materials breaks DLV-4.5.
+    BomInvalid,
+    /// The check could not be completed (DLV-14.7).
+    CheckIncomplete,
+}
+
+impl Code {
+    /// Every code, in the order of the table of `spec/delivery/check.md`.
+    pub const ALL: [Self; 23] = [
+        Self::ContractUnknown,
+        Self::SheetMissing,
+        Self::SheetInvalid,
+        Self::VersionMismatch,
+        Self::MissingPlatform,
+        Self::ArchiveLimit,
+        Self::GlibcTooNew,
+        Self::MissingImage,
+        Self::ImageMismatch,
+        Self::FileName,
+        Self::FileMissing,
+        Self::FileUnlisted,
+        Self::ArchiveLayout,
+        Self::ArchiveUnsafe,
+        Self::ProgramMissing,
+        Self::ChecksumsFormat,
+        Self::ChecksumMismatch,
+        Self::SignatureMissing,
+        Self::SignatureInvalid,
+        Self::SignerUnexpected,
+        Self::BomMissing,
+        Self::BomInvalid,
+        Self::CheckIncomplete,
+    ];
+
+    /// The code of the registry, for example `ORN_DLV_SHEET_MISSING`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ContractUnknown => "ORN_DLV_CONTRACT_UNKNOWN",
+            Self::SheetMissing => "ORN_DLV_SHEET_MISSING",
+            Self::SheetInvalid => "ORN_DLV_SHEET_INVALID",
+            Self::VersionMismatch => "ORN_DLV_VERSION_MISMATCH",
+            Self::MissingPlatform => "ORN_DLV_MISSING_PLATFORM",
+            Self::ArchiveLimit => "ORN_DLV_ARCHIVE_LIMIT",
+            Self::GlibcTooNew => "ORN_DLV_GLIBC_TOO_NEW",
+            Self::MissingImage => "ORN_DLV_MISSING_IMAGE",
+            Self::ImageMismatch => "ORN_DLV_IMAGE_MISMATCH",
+            Self::FileName => "ORN_DLV_FILE_NAME",
+            Self::FileMissing => "ORN_DLV_FILE_MISSING",
+            Self::FileUnlisted => "ORN_DLV_FILE_UNLISTED",
+            Self::ArchiveLayout => "ORN_DLV_ARCHIVE_LAYOUT",
+            Self::ArchiveUnsafe => "ORN_DLV_ARCHIVE_UNSAFE",
+            Self::ProgramMissing => "ORN_DLV_PROGRAM_MISSING",
+            Self::ChecksumsFormat => "ORN_DLV_CHECKSUMS_FORMAT",
+            Self::ChecksumMismatch => "ORN_DLV_CHECKSUM_MISMATCH",
+            Self::SignatureMissing => "ORN_DLV_SIGNATURE_MISSING",
+            Self::SignatureInvalid => "ORN_DLV_SIGNATURE_INVALID",
+            Self::SignerUnexpected => "ORN_DLV_SIGNER_UNEXPECTED",
+            Self::BomMissing => "ORN_DLV_BOM_MISSING",
+            Self::BomInvalid => "ORN_DLV_BOM_INVALID",
+            Self::CheckIncomplete => "ORN_DLV_CHECK_INCOMPLETE",
+        }
+    }
+}
+
+impl Serialize for Code {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
