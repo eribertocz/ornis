@@ -1,0 +1,18 @@
+{
+  "module": "menura",
+  "version": "1.2.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_CHECKSUM_MISMATCH",
+      "rule": "DLV-4.1",
+      "file": "menura-1.2.0-linux-x86-64.tar.gz"
+    },
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-6.6",
+      "file": "menura-1.2.0-release.json",
+      "location": "/configuration/bindings/0"
+    }
+  ]
+}
