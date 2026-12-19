@@ -25,7 +25,8 @@ Accipiter); it adds the one thing no module can state alone: that the whole work
   row. The installer of that release installs exactly that set.
 - **CMP-1.3.** A row that the installer offers MUST include Mergus, Accipiter and Ceyx. It
   includes the Menura program and Nucifraga when each has an admitted release that fits the row
-  (CMP-2). A row states which modules it does not include. [Default]
+  (CMP-2). A row states which modules it does not include. A row without one of the three is
+  `ORN_CMP_ROW_INCOMPLETE`. [Default]
 - **CMP-1.4.** The version of `ornis` follows the change from the previous row [Default]:
 
 | What changed from the previous row | Version of `ornis` |
@@ -113,6 +114,11 @@ The bundled provider is verified against its own upstream identity, recorded wit
 
 ## Fields
 
+The table is one JSON object, valid against
+[`../contracts/schemas/compatibility-table-1.schema.json`](../contracts/schemas/compatibility-table-1.schema.json),
+with `table` set to `1` and the list `rows`. An example is in
+[`../contracts/examples/compatibility-table-1/`](../contracts/examples/compatibility-table-1/).
+
 | Field | Type | Meaning |
 |---|---|---|
 | `rows[]` | list | Newest first |
@@ -133,6 +139,7 @@ The bundled provider is verified against its own upstream identity, recorded wit
 |---|---|---|
 | `ORN_CMP_NOT_FITTING` | A release is outside another's accepted range | CMP-2.1 |
 | `ORN_CMP_CONTRACT_ABSENT` | An accepted contract is not provided | CMP-2.3 |
+| `ORN_CMP_ROW_INCOMPLETE` | A row lacks Mergus, Accipiter or Ceyx | CMP-1.3 |
 | `ORN_CMP_INSTALL_FAILED` | The release does not install from its archive | CMP-3 |
 | `ORN_CMP_RUNTIME_FAILED` | A case of `delivery/runtime.md` fails | CMP-3 |
 | `ORN_CMP_UPGRADE_FAILED` | The upgrade from the current row loses or changes something | CMP-3 |
@@ -144,7 +151,7 @@ The bundled provider is verified against its own upstream identity, recorded wit
 | 1 | Ceyx accepts Accipiter `">=0.5.0, <0.6.0"`; the row has Accipiter `0.6.0` | `ORN_CMP_NOT_FITTING` | CMP-2.1 |
 | 2 | Accipiter accepts a Mergus contract `manifest` the Mergus release does not provide | `ORN_CMP_CONTRACT_ABSENT` | CMP-2.3 |
 | 3 | Ceyx accepts a Nucifraga range; the row does not include Nucifraga | Fits | CMP-2.2 |
-| 4 | A row without Accipiter | Refused | CMP-1.3 |
+| 4 | A row without Accipiter | `ORN_CMP_ROW_INCOMPLETE` | CMP-1.3 |
 | 5 | A row that changes only Ceyx `0.2.0` to `0.2.1` | `ornis` patch version | CMP-1.4 |
 | 6 | A release that fails the runtime case 4 on `windows-x86-64` only | Not admitted; the code names the case and the platform | CMP-3 |
 | 7 | A high-severity advisory on a component of a `superseded` row, fixed in a later row | The row becomes `withdrawn` with `move_to` | CMP-5.1 |
