@@ -31,10 +31,10 @@ Opened 2026-12-19 [Maintainer, decision 41]:
 
 | Module | Issue | Answer |
 |---|---|---|
-| Mergus | eribertocz/mergus#783 | C6 in steps: 0.8.0 names and signatures (target 2027-01-06), 0.9.0 sheet, image and check, 0.10.0 language key. Asks: configuration as a project directory; its event stream as the logs |
+| Mergus | eribertocz/mergus#783 | C6 in steps: 0.8.0 names and signatures (target 2027-01-06), 0.9.0 sheet, image and check, 0.10.0 language key. Its asks answered by #21: the project directory is a place of `state[]` (DLV-6.1); its JSON Lines events count as logs when they meet DLV-7.4 |
 | Menura | eribertocz/menura#850 | A program of kind `tool` in 1.6.0 (target 2027-01-31); item-by-item answer to come |
 | Accipiter | eribertocz/accipiter#348 | Delivery in 0.5.0 (target 2027-02-12) if `ornis` 0.1.0 publishes C6 and the check in time, else 0.6.0; aliases in 0.12.0; OPEN-9 does not apply |
-| Ceyx | eribertocz/ceyx#614 | C6 in 0.4.0 (no date). Asks: more keys written by `ornis`, a stop time of 300 s, a backup file instead of a directory; proposes back-channel logout for OPEN-2 |
+| Ceyx | eribertocz/ceyx#614 | C6 in 0.4.0 (no date). Its asks answered by #21: new bindings (DLV-6.7), `stop_seconds` up to 300, a backup file inside `{destination}`. Proposes back-channel logout for OPEN-2: to decide with ACS-4.4 |
 | Nucifraga | eribertocz/nucifraga#1 | Not started yet |
 
 ## First steps of 0.1.0

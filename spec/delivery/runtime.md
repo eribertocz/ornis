@@ -15,7 +15,10 @@ beyond its release sheet and its published configuration reference.
 
 - **DLV-6.1.** A module that needs configuration reads it from one TOML 1.0 file, whose path is
   given on the command line (`{configuration}`, DLV-5.6). It MUST be able to run with that file
-  alone: no environment variable is required.
+  alone: no environment variable is required. The file MAY name other files the module reads
+  (for Mergus, the files of its project beside it); every directory holding them is a place of
+  `state[]` (DLV-9), so that `ornis` backs it up and moves it, and `ornis` writes in it nothing
+  but the keys of DLV-6.6.
 - **DLV-6.2.** The module publishes the description of every key, its type, its default and its
   limits, at the address of `configuration.reference`. It MAY also ship a JSON Schema of the file
   in the archive (`configuration.schema`).
@@ -33,10 +36,27 @@ beyond its release sheet and its published configuration reference.
   It exits 0 when the configuration is valid and with a documented non-zero code otherwise
   (DLV-7.6). Each finding names the key; none shows the value of a secret (PRI-6).
 - **DLV-6.6.** **Bindings.** The sheet names, in `configuration.bindings`, every key through
-  which `ornis` sets what an installation decides: where the service listens, its certificate,
-  the authorities it trusts, its issuers and its language. `ornis` writes only those keys and the
-  keys of `state[]`; it holds no other knowledge of a module's configuration (PRI-1). A module
-  that cannot take one of them states `null`, and the installation does without it.
+  which `ornis` sets what an installation decides: where the service listens and the address
+  persons and modules use to reach it, its certificate, the authorities it trusts, its issuers
+  and the keys inside each issuer entry, the mapping of groups to its roles, the secrets
+  generated at installation, the addresses of the other modules it talks to, and its language.
+  `ornis` writes only those keys and the keys of `state[]`; it holds no other knowledge of a
+  module's configuration (PRI-1). A module that cannot take one of them states `null`, and the
+  installation does without it. Every other key keeps the module's default.
+- **DLV-6.7.** **What `ornis` writes in each binding.**
+  1. `public_url`: the `https` base address of the service, as the installation names it (NET).
+  2. `issuer_keys`: keys relative to each entry of the issuers array: the client identifier and
+     the client secret (a secret reference, DLV-6.4) that `ornis` registered with the provider;
+     the claim that carries groups (DLV-12.3); and the scope ceiling, a list of scope names
+     (ACS-1.4).
+  3. `role_mapping`: a table from the name of a group to one name of `role_mapping.roles`, the
+     roles the module publishes (ACS-1.4).
+  4. `generated_secrets`: for each key, a secret reference to a file of `bytes` random bytes,
+     hexadecimal, that `ornis` generates once at installation, keeps with the other secrets and
+     never shows (DLV-6.4, PRI-5).
+  5. `peers`: for each module named, the `https` base address of that module in the
+     installation. Anything else a module needs to talk to another, such as a credential, is an
+     issuer client or a generated secret.
 
 ## DLV-7 Start, stop and logs
 
@@ -97,7 +117,7 @@ beyond its release sheet and its published configuration reference.
 | `backup.method` | Meaning |
 |---|---|
 | `none` | The module has no durable place |
-| `commands` | `commands.backup` writes a consistent backup to `{destination}`, while the module runs or is stopped as its reference documents; `commands.restore` restores it from `{source}` while the module is stopped |
+| `commands` | `commands.backup` writes a consistent backup into the directory `{destination}`, as one file or several, while the module runs or is stopped as its reference documents; `commands.restore` restores it from the directory `{source}` while the module is stopped |
 | `stopped_copy` | `ornis` stops the module, copies every `durable` place and starts it again; restoring is copying back while stopped |
 
 - **DLV-10.2.** Restoring a backup with the same version of the module gives the same state: the
