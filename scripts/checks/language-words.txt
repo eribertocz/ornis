@@ -1,0 +1,102 @@
+# Common words of other languages, read by the `language` check (FLU-10.1).
+# One word per line, matched as a whole word in any letter case. Blank lines and lines
+# starting with "#" are ignored. A word that is also English, or a common name in English
+# technical text, is left out on purpose.
+
+# Spanish
+ahora
+aquí
+archivo
+carpeta
+configuración
+contraseña
+cuando
+donde
+entonces
+está
+están
+esto
+gracias
+hacer
+hola
+instalación
+los
+las
+nosotros
+para
+pero
+porque
+puede
+seguridad
+también
+tiene
+usuario
+# Portuguese
+agora
+aqui
+arquivo
+então
+estão
+fazer
+isso
+muito
+não
+obrigado
+onde
+quando
+senha
+são
+uma
+você
+# French
+aussi
+avec
+bonjour
+cette
+dans
+être
+fichier
+merci
+nous
+pour
+sécurité
+sont
+très
+utilisateur
+vous
+# Italian
+anche
+cartella
+che
+della
+delle
+grazie
+molto
+nella
+perché
+questa
+questo
+sicurezza
+sono
+utente
+# German
+aber
+auch
+benutzer
+datei
+eine
+für
+ich
+ist
+können
+nicht
+noch
+oder
+ordner
+passwort
+sehr
+sicherheit
+und
+wenn
+werden
+wir
