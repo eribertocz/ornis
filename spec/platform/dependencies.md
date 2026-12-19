@@ -66,3 +66,42 @@ One table of what each module needs from another, for which version and by when,
   its module after 3 days, the specification author tells the maintainer once, with a
   recommendation (FLU-11.3): which module, which request, since when, and what waits on it. It
   tells him again every 7 days while there is still no answer.
+
+## DEP-4 The shared runners
+
+- **DEP-4.1.** **One pool.** Every repository of the platform belongs to one GitHub account, so all
+  of them share one pool of free hosted runners. A queue in one module delays every module.
+  The pool is a dependency of the whole platform, and the board shows it (DEP-4.4).
+- **DEP-4.2.** **The rules of the platform for the pool,** asked of every module on its request
+  issue. Each module writes them in its own way (PRI-1), and `ornis` follows them too:
+  1. **Cancel superseded runs.** A new push to a branch cancels the runs of its earlier commits,
+     with `concurrency` and `cancel-in-progress`, keyed by workflow and branch.
+  2. **Skip what did not change.** A change of text only, the specification included, does not
+     build or test the code.
+  3. **The full matrix after the quick checks.** macOS, Windows and every browser start only after
+     the checks on Linux pass on the same commit. On a pull request, they run only where they
+     prove something.
+  4. **Caches and time limits.** Build caches are keyed by the lock files. Every job has a time
+     limit, so that a job that hangs frees its runner.
+  5. **One push per round.** An implementation session pushes once per round of work or review,
+     never once per commit, and never only to see what CI says.
+  6. **Staggered nightly runs** (DEP-4.3).
+  7. **Clean the queue.** A module cancels every run that can no longer be merged: a superseded
+     commit, a pull request carried by another, a closed pull request.
+- **DEP-4.3.** **Nightly hours.** Each module gives, on its request issue, the UTC start times of
+  its scheduled workflows. No two modules start their heaviest runs in the same hour. When two
+  collide, the specification author asks the module that wrote its times later to move. The
+  times known are:
+
+| Module | Workflow | Start (UTC) | Source |
+|---|---|---|---|
+| `ceyx` | `garbage` | 01:23 | [ceyx#614](https://github.com/eribertocz/ceyx/issues/614#issuecomment-7875779605) |
+| `ceyx` | `full-matrix`, `ci-time` | 02:41 | same |
+| `ceyx` | `storage-load` | 03:17 | same |
+| `ceyx` | `advisories` | 04:23 | same |
+
+- **DEP-4.4.** **The pool on the board.** At each update, the board shows the runs that are
+  running and the runs that are waiting in each repository, read from the public Actions
+  interface of each repository, read only. When a module has more than 20 runs waiting at an
+  update, the specification author asks it once that day, on its request issue, to clean its
+  queue (DEP-4.2, item 7).
