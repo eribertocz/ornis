@@ -61,7 +61,9 @@ class ContinuousIntegrationTest(unittest.TestCase):
         scripts = check_scripts()
         self.assertEqual(
             sorted(scripts),
-            sorted(["agent-settings", "branch", "co-author", "index", "label", "language", "references", "scope"]),
+            sorted(
+                ["agent-settings", "branch", "co-author", "fuzz", "index", "label", "language", "references", "scope", "size", "unsafe"]
+            ),
         )
         self.assertEqual(missing_from_justfile((ROOT / "justfile").read_text(encoding="utf-8"), scripts), [])
         self.assertEqual(missing_from_justfile("check:\n    for script in branch scope; do\n", scripts)[0], "agent-settings")
