@@ -34,9 +34,9 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
 - **ACS-1.4.** **Into each module.** A product role is a group in the identity provider:
   `ornis-reader`, `ornis-author`, `ornis-administrator`, `ornis-auditor` in the bundled
   provider, or the groups chosen for a company provider (ACS-5.1). `ornis` writes, through each
-  module's published configuration only:
-  1. **Ceyx:** the mapping group → role of ROL-1.2.
-  2. **Accipiter:** for each issuer, the ceiling `max_scopes` (IDN-6.3), the union of the scopes
+  module's bindings only (DLV-6.7):
+  1. **Ceyx:** the mapping group → role of ROL-1.2, in `role_mapping`.
+  2. **Accipiter:** for each issuer, the ceiling `max_scopes` (IDN-6.3), in `issuer_keys.scope_ceiling`, the union of the scopes
      of the table below. Which scopes a token carries is decided by the provider from the
      groups (IDP-5.1 M4).
 

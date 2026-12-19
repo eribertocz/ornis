@@ -259,7 +259,12 @@
                 "tls_reload",
                 "issuers",
                 "language",
-                "secret_reference"
+                "secret_reference",
+                "public_url",
+                "issuer_keys",
+                "role_mapping",
+                "generated_secrets",
+                "peers"
               ],
               "properties": {
                 "listen_address": {
@@ -350,6 +355,142 @@
                   "enum": [
                     "file_table"
                   ]
+                },
+                "public_url": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "issuer_keys": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "client_id",
+                        "client_secret",
+                        "groups_claim",
+                        "scope_ceiling"
+                      ],
+                      "properties": {
+                        "client_id": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "client_secret": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "groups_claim": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "scope_ceiling": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "role_mapping": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "key",
+                        "roles"
+                      ],
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "roles": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "generated_secrets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "key",
+                      "bytes"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 16,
+                        "maximum": 64
+                      }
+                    }
+                  }
+                },
+                "peers": {
+                  "type": "object",
+                  "propertyNames": {
+                    "$ref": "#/$defs/module"
+                  },
+                  "additionalProperties": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
               }
             }
@@ -360,7 +501,7 @@
     "stop_seconds": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 60
+      "maximum": 300
     },
     "exit_codes": {
       "type": "array",

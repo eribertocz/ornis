@@ -84,10 +84,15 @@ knowledge of a module that the sheet could hold.
 | `configuration.bindings.tls_certificate`, `.tls_key` | key or `null` | Yes | The certificate and key files the service serves with | DLV-6.6 |
 | `configuration.bindings.tls_trust_bundle` | key or `null` | Yes | A file of extra authorities the module trusts for its outbound HTTPS | DLV-6.6 |
 | `configuration.bindings.tls_reload` | `signal`, `restart`, `none` | Yes | How the module takes a renewed certificate: on `SIGHUP` (Windows: a restart), only on restart, or never applies | DLV-6.6 |
+| `configuration.bindings.public_url` | key or `null` | Yes | The address persons and modules use to reach the service | DLV-6.7 |
 | `configuration.bindings.issuers` | key or `null` | Yes | The array of DLV-12.2 | DLV-6.6 |
+| `configuration.bindings.issuer_keys` | object or `null` | Yes | `client_id`, `client_secret`, `groups_claim`, `scope_ceiling`: keys inside each issuer entry, each a key or `null` | DLV-6.7 |
+| `configuration.bindings.role_mapping` | `{key, roles[]}` or `null` | Yes | Where the mapping group → role is written, and the roles the module publishes | DLV-6.7 |
+| `configuration.bindings.generated_secrets[]` | list of `{key, bytes}` | Yes; may be empty | Secrets generated once at installation, 16 to 64 bytes | DLV-6.7 |
+| `configuration.bindings.peers` | object, module name → key | Yes; may be empty | Where the address of each other module is written | DLV-6.7 |
 | `configuration.bindings.language` | key or `null` | Yes | The language of texts for persons | DLV-6.6 |
 | `configuration.bindings.secret_reference` | `file_table` | Yes | Secrets are written as `{ file = "<path>" }` | DLV-6.4 |
-| `stop_seconds` | integer, 1 to 60 | `service`: yes | The longest a clean stop takes | DLV-7.3 |
+| `stop_seconds` | integer, 1 to 300 | `service`: yes | The longest a clean stop takes | DLV-7.3 |
 | `exit_codes[]` | list of `{code, meaning}` | Yes | Every exit code the main program uses | DLV-7.6 |
 | `state[]` | list of objects | Yes; may be empty | Every place the module writes | DLV-9.1 |
 | `state[].name` | string | Yes | A name unique in the sheet | DLV-9.1 |
@@ -130,3 +135,5 @@ knowledge of a module that the sheet could hold.
 | 9 | A `service` without `commands.start` or without `stop_seconds` | `ORN_DLV_SHEET_INVALID` | DLV-5.1 |
 | 10 | `accepts[].versions` = `"1.5"` | `ORN_DLV_SHEET_INVALID`: not a range of DLV-5.7 | DLV-5.7 |
 | 11 | `backup.method` = `commands` without `commands.backup` | `ORN_DLV_SHEET_INVALID` | DLV-5.1 |
+| 12 | A generated secret of 8 bytes | `ORN_DLV_SHEET_INVALID` | DLV-6.7 |
+| 13 | `stop_seconds` = 301 | `ORN_DLV_SHEET_INVALID` | DLV-7.3 |

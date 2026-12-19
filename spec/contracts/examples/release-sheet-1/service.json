@@ -145,7 +145,31 @@
       "tls_reload": "signal",
       "issuers": "identity.issuers",
       "language": null,
-      "secret_reference": "file_table"
+      "secret_reference": "file_table",
+      "public_url": "server.public_url",
+      "issuer_keys": {
+        "client_id": "client_id",
+        "client_secret": "client_secret",
+        "groups_claim": "groups_claim",
+        "scope_ceiling": null
+      },
+      "role_mapping": {
+        "key": "roles.groups",
+        "roles": [
+          "viewer",
+          "editor",
+          "administrator"
+        ]
+      },
+      "generated_secrets": [
+        {
+          "key": "keys.sessions",
+          "bytes": 32
+        }
+      ],
+      "peers": {
+        "accipiter": "accipiter.url"
+      }
     }
   },
   "stop_seconds": 30,
