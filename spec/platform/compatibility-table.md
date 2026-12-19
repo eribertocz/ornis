@@ -1,0 +1,151 @@
+# Platform compatibility table
+
+## Purpose
+
+The compatibility table says which combination of module versions works together as Ornis,
+tested by `ornis` with the real published releases on every required platform. It is built only
+from what each module published (PRI-1): it reads each module's release sheet and runs each
+module's programs, and never rebuilds anything. It does not replace the compatibility statement
+each module publishes about its own dependencies (for example the compatibility matrix of
+Accipiter); it adds the one thing no module can state alone: that the whole works together.
+
+## Depends on
+
+[`../delivery/contract.md`](../delivery/contract.md),
+[`../delivery/release-sheet.md`](../delivery/release-sheet.md),
+[`../delivery/runtime.md`](../delivery/runtime.md),
+[`../delivery/check.md`](../delivery/check.md).
+
+## CMP-1 Rows and Ornis versions
+
+- **CMP-1.1.** A row of the table is one **platform set**: exactly one admitted release (CMP-3)
+  of each module it includes, one release of the bundled provider (none before the practical test
+  passes, IDP-5), and the C6 version under which they were admitted.
+- **CMP-1.2.** Every row is one release of `ornis`, and the version of `ornis` identifies the
+  row. The installer of that release installs exactly that set.
+- **CMP-1.3.** A row that the installer offers MUST include Mergus, Accipiter and Ceyx. It
+  includes the Menura program and Nucifraga when each has an admitted release that fits the row
+  (CMP-2). A row states which modules it does not include. [Default]
+- **CMP-1.4.** The version of `ornis` follows the change from the previous row [Default]:
+
+| What changed from the previous row | Version of `ornis` |
+|---|---|
+| Only patch releases of modules or of the bundled provider, or only `ornis` itself without a change visible to the customer | Patch |
+| A minor release of a module, a module added, or a new feature of `ornis` | Minor |
+| A major release of a module, a new major version of C6, or a change that needs the customer to act | Major |
+
+## CMP-2 When releases fit together
+
+- **CMP-2.1.** The releases of a row fit together when, for every release `A` in the row and
+  every entry of `A.accepts`, the row's release of that module is inside `accepts[].versions`
+  and, for every contract listed, the version that release `provides` is inside
+  `accepts[].contracts[].versions`.
+- **CMP-2.2.** An `accepts` entry for a module that the row does not include is not checked.
+- **CMP-2.3.** A contract listed in `accepts[].contracts` that the other release does not list
+  in `provides` makes the releases not fit (`ORN_CMP_CONTRACT_ABSENT`).
+
+## CMP-3 Admission of a module release
+
+A release is admitted when all of these pass, in this order. The first that fails stops the
+admission and its code is recorded.
+
+| Step | What `ornis` does | Fails with |
+|---|---|---|
+| 1 | Runs the delivery check on the published release (DLV-14.9) | The finding codes of DLV-14 |
+| 2 | Installs the release alone on every required platform, from its archive | `ORN_CMP_INSTALL_FAILED` |
+| 3 | Runs the cases of `delivery/runtime.md` on every required platform | `ORN_CMP_RUNTIME_FAILED`, naming the case and the platform |
+| 4 | Upgrades from the release of the same module in the latest current row, runs its example, compares | `ORN_CMP_UPGRADE_FAILED` |
+
+- **CMP-3.1.** Admission is per release: once admitted, a release stays admitted for its C6
+  version. A release is admitted again only under a new major version of C6.
+
+## CMP-4 Testing a platform set
+
+- **CMP-4.1.** Before a row becomes a release of `ornis`, on every required platform: a fresh
+  installation of the whole set; the first start (both identity paths: a company provider and the
+  bundled provider); the cross-module conformance suite C2, once it is specified; a backup and a
+  restore of the whole installation, compared; and the upgrade from the latest current row.
+- **CMP-4.2.** A row whose test fails on any required platform is not published.
+- **CMP-4.3.** The tests of CMP-3 and CMP-4 use only invented data and the published examples of
+  the modules.
+
+## CMP-5 Status of a row
+
+| Status | Meaning |
+|---|---|
+| `current` | The latest published row of its major version |
+| `superseded` | An earlier row that no longer receives fixes; it can still be installed with a warning |
+| `withdrawn` | A row that MUST NOT be installed; the installer refuses it and names a row to move to |
+
+- **CMP-5.1.** A row is `withdrawn` when one of its releases, or a component of their bills of
+  materials, has a published advisory of high or critical severity and a later row fixes it.
+- **CMP-5.2.** `ornis` compares the bills of materials of every `current` and `superseded` row
+  with the published advisories of their components and of the modules (DLV-13) at least once a
+  day, and opens an issue in this repository for each new match.
+- **CMP-5.3.** Only the `current` row receives fixes, within the days of UPG-4.1.
+
+## CMP-6 Identities of the modules
+
+The delivery check accepts only these signing identities (DLV-4.3). A change is a specification
+change of this file, made after the module's specification author confirms it through the
+maintainer.
+
+Owner identifier of every repository: `63833131`. [Verified: GitHub, 2026-12-19]
+
+| Module | Repository | Repository identifier | Release workflow |
+|---|---|---|---|
+| `ornis` | `https://github.com/eribertocz/ornis` | `1472578545` | `.github/workflows/release.yml` |
+| `mergus` | `https://github.com/eribertocz/mergus` | `1464808678` | `.github/workflows/release.yml` [Verified: repository, 2026-12-19] |
+| `menura` | `https://github.com/eribertocz/menura` | `1459400766` | None yet: Menura publishes no program today [To verify] |
+| `accipiter` | `https://github.com/eribertocz/accipiter` | `1472577652` | `.github/workflows/release.yml` [Verified: repository, 2026-12-19] |
+| `ceyx` | `https://github.com/eribertocz/ceyx` | `1486249629` | `.github/workflows/release.yml` [Verified: repository, 2026-12-19] |
+| `nucifraga` | `https://github.com/eribertocz/nucifraga` | `1486250199` | None yet: no release [To verify] |
+
+The bundled provider is verified against its own upstream identity, recorded with each row
+(IDP-4.3).
+
+## CMP-7 Publication
+
+- **CMP-7.1.** Every release of `ornis` attaches the whole table as `ornis-<version>-compatibility.json`
+  and as a readable page `ornis-<version>-compatibility.md`, both generated from the same data.
+- **CMP-7.2.** The table lists every row ever published, newest first, with its status at the
+  time of that release.
+
+## Fields
+
+| Field | Type | Meaning |
+|---|---|---|
+| `rows[]` | list | Newest first |
+| `rows[].ornis` | version | The `ornis` release of the row |
+| `rows[].status` | `current`, `superseded`, `withdrawn` | CMP-5 |
+| `rows[].delivery_contract` | `MAJOR.MINOR` | The C6 version of admission |
+| `rows[].platforms` | list of platform identifiers | The required platforms tested |
+| `rows[].modules` | object, module name → version | The releases of the row |
+| `rows[].not_included` | list of module names | CMP-1.3 |
+| `rows[].bundled_provider` | `{name, version, signer}` or `null` | The bundled provider of the row, `null` before IDP-5 passes |
+| `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
+| `rows[].withdrawn_for` | list of advisory identifiers | Only when `withdrawn` |
+| `rows[].move_to` | version or `null` | Only when `withdrawn`: the row to move to |
+
+## Codes
+
+| Code | Meaning | Rule |
+|---|---|---|
+| `ORN_CMP_NOT_FITTING` | A release is outside another's accepted range | CMP-2.1 |
+| `ORN_CMP_CONTRACT_ABSENT` | An accepted contract is not provided | CMP-2.3 |
+| `ORN_CMP_INSTALL_FAILED` | The release does not install from its archive | CMP-3 |
+| `ORN_CMP_RUNTIME_FAILED` | A case of `delivery/runtime.md` fails | CMP-3 |
+| `ORN_CMP_UPGRADE_FAILED` | The upgrade from the current row loses or changes something | CMP-3 |
+
+## Test cases
+
+| # | Case | Expected result | Rule |
+|---|---|---|---|
+| 1 | Ceyx accepts Accipiter `">=0.5.0, <0.6.0"`; the row has Accipiter `0.6.0` | `ORN_CMP_NOT_FITTING` | CMP-2.1 |
+| 2 | Accipiter accepts a Mergus contract `manifest` the Mergus release does not provide | `ORN_CMP_CONTRACT_ABSENT` | CMP-2.3 |
+| 3 | Ceyx accepts a Nucifraga range; the row does not include Nucifraga | Fits | CMP-2.2 |
+| 4 | A row without Accipiter | Refused | CMP-1.3 |
+| 5 | A row that changes only Ceyx `0.2.0` to `0.2.1` | `ornis` patch version | CMP-1.4 |
+| 6 | A release that fails the runtime case 4 on `windows-x86-64` only | Not admitted; the code names the case and the platform | CMP-3 |
+| 7 | A high-severity advisory on a component of a `superseded` row, fixed in a later row | The row becomes `withdrawn` with `move_to` | CMP-5.1 |
+| 8 | The same table data | Byte-identical `.json` and `.md` | CMP-7.1 |

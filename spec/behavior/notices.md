@@ -1,0 +1,45 @@
+# Lasting notices
+
+## Purpose
+
+A lasting notice tells the right person that something needs an action, and stays until it is
+solved. The mechanism is a general one of Ceyx for every module (OPEN-4); `ornis` only sends its
+notices through it. Until Ceyx offers it, the console of `ornis` shows them.
+
+## Depends on
+
+[`console.md`](console.md) (ADM).
+
+## NTC-1 Rules
+
+- **NTC-1.1.** Only what asks for an action is a notice. Information is not kept.
+- **NTC-1.2.** A notice is addressed to a role or to one person. Only that role or person sees it.
+  A notice to a person who can no longer sign in is sent by mail where a mail server is
+  configured.
+- **NTC-1.3.** Each notice has one button that leads to the exact place where it is solved.
+- **NTC-1.4.** A notice disappears by itself when its cause is solved. A severe notice cannot be
+  closed without solving it.
+- **NTC-1.5.** One cause is one notice, with a count of its occurrences.
+- **NTC-1.6.** A notice holds no secret and no business value; its text comes from the catalog, in
+  Spanish and English.
+- **NTC-1.7.** When nobody can sign in, the severe notices appear on the console start screen and
+  are printed by `ornis rescue`.
+
+## NTC-2 Severity
+
+- **NTC-2.1.** `severe`: data or access is at risk now (a failed backup or restore test, a rescue,
+  no administrator able to sign in, a certificate ending in less than 7 days, a withdrawn row, a
+  name taken, the clock moved). It shows a band on the home screen of whoever must act.
+- **NTC-2.2.** `attention`: an action is recommended (second passkey, second administrator, outside
+  copy of the seals, a certificate in its last third, low backup room, memory near the limit, an
+  upgrade available, the review of administrators).
+
+## Test cases
+
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 1 | Backup fails three nights | One notice with count 3 | NTC-1.5 |
+| 2 | The next backup succeeds | Notice gone | NTC-1.4 |
+| 3 | A Reader's home with a notice for administrators | Nothing shown | NTC-1.2 |
+| 4 | Close a severe notice without solving | Not possible | NTC-1.4 |
+| 5 | Removed administrator, mail configured | Notice mailed | NTC-1.2 |

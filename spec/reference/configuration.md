@@ -1,0 +1,71 @@
+# Configuration and outbound connections
+
+## Purpose
+
+This file lists the configuration of `ornis`, the keys of the answers file, and every outbound
+connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
+
+## Depends on
+
+[`../behavior/installer.md`](../behavior/installer.md) (INS-3.2),
+[`../behavior/experience.md`](../behavior/experience.md) (EXP-6).
+
+## CFG-1 Files
+
+- **CFG-1.1.** `ornis` reads one TOML 1.0 file, `ornis.toml`, in its configuration folder. An
+  unknown key or an invalid value stops the start with `ORN_CFG_INVALID`, naming the key.
+- **CFG-1.2.** Secrets are never values in that file: it holds references to the secret places
+  (SEC-2.1).
+
+## CFG-2 Keys
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `language` | `es` \| `en` | detected | EXP-4.3 |
+| `installation.name` | text | `ornis-<organization>` | NET-2.1 |
+| `installation.devices` | `this_computer` \| `other_devices` | `this_computer` | NET-1.2 |
+| `address.kind` | `internal` \| `domain` \| `company_certificate` | `internal` | NET-1.2 |
+| `address.domain` | DNS name | — | NET-3 |
+| `address.dns_provider` | `rfc2136` \| guide key | — | NET-3.2 |
+| `identity.path` | `bundled` \| `company` \| `bridge` | `bundled` | IDP-1 |
+| `identity.issuer` | HTTPS address | — | IDP-2 |
+| `roles.<role>.group` | text | — | ACS-2.3 |
+| `backup.folder` | path | — | BKP-1.5 |
+| `backup.daily_kept` | integer ≥ 1 | 7 | BKP-1.1 |
+| `backup.weekly_kept` | integer ≥ 0 | 4 | BKP-1.1 |
+| `schedule.quiet_hour` | `HH:MM` | `02:30` | PRC-4.1 |
+| `seals.outside_copy` | `folder` \| `timestamp` \| `not_wanted` | — | BKP-4 |
+| `upgrades.security_at_night` | boolean | `true` | UPG-3 |
+| `exposure.internet` | boolean | `false` | NET-5 |
+| `access.token_lifetime_seconds` | 60–300 | 300 | ACS-4.1 |
+| `network.internal_ranges` | list of CIDR | RFC 1918, RFC 4193, link-local, loopback | NET-5.1 |
+| `network.proxy` | HTTPS address | — | CFG-3.2 |
+| `connections.version_check` | boolean | `true` | CFG-3 #1 |
+| `mail.server` | address | — | ACS-6.2 |
+
+The answers file of INS-3.2 has the same keys.
+
+## CFG-3 Outbound connections
+
+- **CFG-3.1.** This is the only list of outbound connections of `ornis` (ENG-1.14). Each row is
+  `always` (needed to work), `chosen` (only after the administrator chose it), or `action` (only
+  while an administrator's action runs).
+
+| # | To | Kind | Sends |
+|---|---|---|---|
+| 1 | The latest release of `ornis` on GitHub: the table and its signature | `chosen` (on by default, off with `connections.version_check`) | Only the request, with a fixed user agent (UPG-2.1) |
+| 2 | Release files of a row on GitHub and the module registries | `action` (an upgrade) or `chosen` (UPG-3) | Only the requests |
+| 3 | The ACME authority | `chosen` (own domain) | What ACME requires (NET-3) |
+| 4 | The customer's DNS provider | `chosen` (own domain) | The challenge records (NET-3.2) |
+| 5 | The identity provider | `always` | Discovery, keys, administration (IDP) |
+| 6 | Two RFC 3161 time-stamping services, or the chosen folder | `chosen` | Seal hashes only (BKP-4) |
+| 7 | The customer's mail server | `chosen` | Invitations and notices (NTC-1.2) |
+
+- **CFG-3.2.** Every connection goes through `network.proxy` when set.
+- **CFG-3.3.** No connection sends usage data, telemetry or any business value.
+
+## Codes
+
+| Code | Rule | Meaning |
+|---|---|---|
+| `ORN_CFG_INVALID` | CFG-1.1 | Unknown key or invalid value |

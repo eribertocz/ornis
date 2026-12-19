@@ -1,0 +1,103 @@
+# Threat model
+
+## Purpose
+
+This file states what `ornis` protects, from whom, and which rule answers each threat. Every
+threat has a rule; a threat without one is a specification defect.
+
+## Depends on
+
+Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../delivery/contract.md)
+(DLV-4).
+
+## SEC-1 Assets
+
+| Asset | Where |
+|---|---|
+| Business data and results | Modules only; `ornis` copies module state as opaque files and never parses it (PRI-2, BKP-1.3) |
+| Identities and passkeys | Identity provider |
+| Roles | Modules' configuration, written by `ornis` (ACS-1.2) |
+| Audit chain and seals | Accipiter; outside copy (BKP-4) |
+| Secrets (keys, client secrets, authority key) | Secret places (SEC-2) |
+| Backups | Backup folder, encrypted (BKP-2) |
+| The programs installed | Release files, signed (DLV-4) |
+
+## SEC-2 Secrets
+
+- **SEC-2.1.** Every secret is created at installation, unique to it (PRI-5), and written only in
+  the secret places that DLV-6.4 declares, readable only by the account of the service that uses
+  it.
+- **SEC-2.2.** No secret is written in a log, an error, a notice, the record of `ornis`, a
+  diagnostic report or an address (PRI-6).
+- **SEC-2.3.** Secrets travel into backups only encrypted (BKP-2).
+
+## SEC-3 Threats and answers
+
+| # | Threat | Answer |
+|---|---|---|
+| T1 | A forged or altered module release | Signature, checksum, signer and admission verified offline (INS-1.3, DLV-14.12) |
+| T2 | A known vulnerable component in a row | Bills of materials compared; row withdrawn (CMP-5) |
+| T3 | Factory password guessed | None exists (PRI-5) |
+| T4 | A person on the network drives the first start | Every step needs the first-start link (INS-6.2) |
+| T5 | One-time link stolen or guessed | 128 bits, fragment only, single use, rate limited, short life (IDP-8) |
+| T6 | Unattended session names an administrator | Fresh sign-in with `auth_time` (ACS-3.5) |
+| T7 | Rogue administrator | Changes recorded in a chained, stamped record and sent to every administrator (ACS-3.7, ADM-6) |
+| T8 | Installation left without administrator | Never zero (ACS-3.1); rescue (ADM-5.3) |
+| T9 | Removed person keeps access | Sessions and refresh tokens revoked, short tokens, introspection; bound stated (ACS-4) |
+| T10 | Company groups leak into Ornis, or a self-made group | Only mapped groups, by identifier (ACS-1.6, ACS-2.3) |
+| T11 | Identity taken over through a change of provider | Verified mail, pending joins confirmed by an administrator (IDP-6.1) |
+| T12 | Issuer mix-up or a malicious discovery address | Issuer byte-equal; `https` only; loopback refused (IDP-2) |
+| T13 | Local authority used to impersonate other sites | Two levels; name constraints; root key offline (NET-2.3) |
+| T14 | A false authority offered to devices | Fingerprint compared on each device; warnings never accepted (NET-2.4) |
+| T15 | mDNS name squatted | No silent rename; severe notice; fingerprint pinning (NET-2.2) |
+| T16 | Traffic read on the network | HTTPS only (NET-4.5) |
+| T17 | One service attacks another in the browser | Own names, `__Host-` cookies, strict policies (NET-4.6) |
+| T18 | Exposure to the internet by accident | Internal ranges enforced; separate confirmed choice (NET-5) |
+| T19 | Backup stolen | Encrypted; recovery key stored nowhere (BKP-2.2) |
+| T20 | Forged backup restored | Signed manifest checked against the printed fingerprint (BKP-2.3, BKP-5.1) |
+| T21 | Audit erased by a restore | Restore confirmed, recorded outside first, previous state archived (BKP-5.2) |
+| T22 | Backup silently broken | Verified parts; weekly test (BKP-1.6, BKP-3) |
+| T23 | Audit erased on a single computer | Outside copy of the seals, time-stamped (BKP-4) |
+| T24 | Rescue abused from the network | Loopback listener, host administrator only, 15 minutes, recorded and notified (ADM-5.3) |
+| T25 | Data sent out without consent | Closed list of connections (CFG-3) |
+| T26 | Another user of the computer reads secrets | One account per service; explicit permissions (PRC-5.4) |
+| T27 | `ornis` compromised | Unprivileged; cannot write programs (PRC-5.1); keys behind helpers (PRC-5.3); changes it writes are recorded by the modules where they publish it |
+| T28 | Downgrade or freeze through an old table or row | Only later rows; highest table kept (UPG-1.1, UPG-2.2) |
+| T29 | Stale Sigstore trust | TUF metadata carried with every release (DLV-14.10) |
+| T30 | Image swapped in a registry | Digest pinning; local load of the verified file (INS-4.1) |
+| T31 | Decompression bomb in a release | Limits (DLV-14.11) |
+| T32 | Disk of the computer stolen | Recommendation of disk encryption at the first start (INS-5.2) |
+| T33 | Wrong system clock | Notice when the clock moves; monotonic lifetimes (PRC-4.4) |
+| T34 | Trial or user-account secrets carried into production | New secrets and authority on promotion (INS-1.4) |
+| T35 | Suspected compromise of a key | Key rotation (SEC-5) |
+
+## SEC-4 Accepted risks and out of scope
+
+- **SEC-4.1.** The security of the company identity provider, the customer's network, routers and
+  devices. The guides state what the customer must do.
+- **SEC-4.2.** A person with administrator rights on the installation's computer can do anything
+  there; the rescue (ADM-5.3) relies on it on purpose.
+- **SEC-4.3.** In the server door with a rootful engine, `ornis` controls the engine, which equals
+  administrator rights on the host (INS-4.3).
+- **SEC-4.4.** A legitimately signed release of a module whose maintainer was compromised. Rows are
+  admitted only after the joint test, which reduces but does not remove this risk.
+- **SEC-4.5.** An offline installation learns of a withdrawn row only when a new file is loaded.
+- **SEC-4.6.** Unsigned programs on Windows and macOS: people see the system's warning and the guide
+  gives the steps (CIN-2.6) [Maintainer, decision 30].
+
+## SEC-5 Key rotation
+
+- **SEC-5.1.** "Rotate keys" creates new values, confirmed (ACS-3.5), for: the intermediate of the
+  local authority (and, by choice, the root, which re-trusts every device), the client secrets of
+  every client, the signing key of the bundled provider, the backup signing key, the installation
+  key of backups, and the DNS permission (with the guide). The recovery key has BKP-2.5.
+- **SEC-5.2.** Every rotation is recorded and the guide holds the steps for a suspected compromise.
+
+## Test cases
+
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 1 | Search every file of an installation for secret patterns | None outside the secret places | SEC-2.1 |
+| 2 | Logs, record and report after a full test run | No secret, no token, no value | SEC-2.2 |
+| 3 | Each row of SEC-3 | Its named rule has a test | SEC-3 |
+| 4 | Rotate keys, then sign in, query and restore | Everything works with the new keys; old ones refused | SEC-5.1 |

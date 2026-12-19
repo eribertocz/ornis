@@ -1,0 +1,153 @@
+# Addresses, certificates and ports
+
+## Purpose
+
+Every person reaches Ornis at one address over HTTPS, chosen once on the first day. This file
+states how `ornis` chooses that address, how it obtains and renews certificates without any
+service operated by the maintainer, how each service gets its own name, and which ports they
+use. `ornis` is never in the path of the data: each service answers on its own name and port.
+
+## Depends on
+
+[`installer.md`](installer.md) (INS), [`processes.md`](processes.md) (PRC),
+[`identity-provider.md`](identity-provider.md) (IDP-6.4),
+[`../reference/configuration.md`](../reference/configuration.md) (CFG).
+Standards: ACME (RFC 8555), ACME Renewal Information (RFC 9773), RFC 2136, X.509 name
+constraints (RFC 5280), mDNS (RFC 6762).
+
+## NET-1 One address, chosen once
+
+- **NET-1.1.** The address is fixed on the first day and does not change when the installation
+  grows.
+- **NET-1.2.** `ornis` chooses with the questions of INS-6.1 step 2:
+
+| Answer | Address | Certificate |
+|---|---|---|
+| Only this computer | `<installation>.local`, resolved on this computer only | Local authority, trusted on this computer |
+| Other devices, no domain | `<installation>.local` (NET-2.1) | Local authority, installed on each device |
+| Other devices, own domain | A name under that domain | Public authority through ACME (NET-3) |
+| Company certificate | The company's name | The company's certificates, under "Advanced options" |
+
+- **NET-1.3.** Without a domain, the assistant recommends buying one (about 5 minutes, with a
+  guide) and does not insist. If the practical test leaves M14 yellow or red (IDP-5.4), an own
+  domain is required for other devices.
+- **NET-1.4.** Changing the address later is a change of provider for the bundled provider
+  (IDP-6.4), offered only when IDP-6.3 holds: each person receives a re-registration link (IDP-8),
+  valid for 24 hours [Default], shown to the administrator to hand over and mailed only to
+  persons who are not administrators. Administrators' links are shown only to the acting
+  administrator.
+
+## NET-2 Local certificate authority
+
+- **NET-2.1.** The internal name is `<installation>.local`, where `<installation>` is chosen at the
+  first start: lower case ASCII letters, digits and hyphens, 3 to 40 characters, derived from the
+  organization's name by removing accents and replacing other characters with a hyphen. The names
+  of NET-4.1 have two labels, so default mDNS clients resolve them. `ornis` registers them through
+  the mDNS responder of the system where one runs (Avahi, mDNSResponder, the Windows DNS client),
+  and only otherwise through its own (TEC-2).
+- **NET-2.2.** If another device already answers a name, `ornis` MUST NOT rename it: it shows a
+  severe notice with the device's address.
+- **NET-2.3.** The authority has two levels. A root, with critical name constraints permitting
+  only the names of NET-4.1 under this installation and excluding every IPv4 and IPv6 range,
+  signs one intermediate with the same constraints. The root key is then kept only inside the
+  encrypted backup. The intermediate key is a secret readable only by the issuing helper (PRC-5).
+- **NET-2.4.** For every other device, the console shows a QR code holding the root certificate
+  and its SHA-256 fingerprint. The guide tells the person to compare the fingerprint shown on the
+  device with the one on the console screen, gives the real steps of each system, and says that a
+  certificate warning means "stop". The product never asks anyone to accept a warning.
+- **NET-2.5.** On the installation computer, phase 1 trusts the root in the system store and, on
+  Linux, in the NSS databases of browsers where present; on macOS, INS-3.7 applies. The table of
+  methods per system and browser is verified in version 0.2.0 [To verify].
+- **NET-2.6.** If a device does not resolve the name, the console offers an assistant that adds
+  the names, pointing only to the installation's own address, to the router or to that device.
+- **NET-2.7.** Leaf certificates last 30 days [Default], start 5 minutes in the past, and are
+  renewed at two thirds of their life without any action of a person. A failed renewal is
+  retried every hour and gives a severe notice when less than 7 days remain.
+
+## NET-3 Public authority
+
+- **NET-3.1.** With an own domain, `ornis` obtains certificates directly from a free public
+  authority through ACME. No service of the maintainer takes part.
+- **NET-3.2.** For an installation inside the internal network, the challenge is DNS-01. The guide
+  recommends delegating `_acme-challenge.<name>` by CNAME to a zone used only for that, so the key
+  `ornis` holds can change nothing else, and publishing CAA records. RFC 2136 is supported first;
+  other providers through the guide. The guide says that every public certificate names its hosts
+  in public logs.
+- **NET-3.3.** Only when the installation is open to the internet (NET-5.2) may HTTP-01 or
+  TLS-ALPN-01 be used.
+- **NET-3.4.** Renewal follows the window of ACME Renewal Information when the authority offers
+  it, otherwise two thirds of the life. A failed renewal gives a lasting notice when one third of
+  the life remains, and a severe one when 7 days remain.
+- **NET-3.5.** The guide warns to turn on the automatic renewal of the domain itself.
+
+## NET-4 Names and ports
+
+- **NET-4.1.** Each service has its own name:
+
+| Service | Internal name | Under an own domain |
+|---|---|---|
+| Ceyx | `<installation>.local` | `<address>` |
+| Bundled provider | `<installation>-id.local` | `id.<address>` |
+| Accipiter | `<installation>-data.local` | `data.<address>` |
+| Nucifraga | `<installation>-ai.local` | `ai.<address>` |
+| Console of `ornis` | `<installation>-admin.local` | `admin.<address>` |
+
+- **NET-4.2.** Ports [Default]:
+
+| Service | Office and server doors | Trial door (`localhost`) |
+|---|---|---|
+| Ceyx | 443 | 47400 |
+| Bundled provider | 443 | 47401 |
+| Accipiter | 443 | 47402 |
+| Nucifraga | 443 | 47403 |
+| Console | 443 | 47404 |
+
+  In the office door each name has its own address on the computer where the system allows it;
+  otherwise the ports are 443, 8443, 9443, 10443 and 7443 in the order of the table.
+- **NET-4.3.** Each service listens itself, with its own certificate, through the bindings its
+  release sheet declares (DLV-6.6). `ornis` does not forward any request of a service (PRI-2).
+- **NET-4.4.** During a pause (ADM-3), while Ceyx is stopped, `ornis` serves on Ceyx's name only a
+  static maintenance page: no script, no cookie, no service worker, with a link to the console's
+  name.
+- **NET-4.5.** HTTP is never served, not even to redirect, except the ACME challenge of NET-3.3
+  and the trial door on `localhost`.
+- **NET-4.6.** Every service and the console use `__Host-` cookies, a strict content security
+  policy and `Cross-Origin-Opener-Policy: same-origin`. For modules this is a request (OPEN-9).
+
+## NET-5 Exposure
+
+- **NET-5.1.** By default each listener accepts only the internal ranges: RFC 1918, RFC 4193,
+  link-local, loopback, and the ranges the administrator adds. `ornis` writes this rule in the
+  host firewall in the office door. A public IPv6 address on an interface gives a lasting notice.
+- **NET-5.2.** Opening to the internet is a separate choice, confirmed (ACS-3.5) and recorded.
+  Even then, the console, the rescue, the first start and the administration of the bundled
+  provider accept only the internal ranges.
+- **NET-5.3.** The user-account installation (INS-3.5) and the trial door are never exposed.
+
+## Fields and codes
+
+| Code | Rule | Meaning |
+|---|---|---|
+| `ORN_NET_NAME_TAKEN` | NET-2.2 | Another device answers a name of the installation |
+| `ORN_NET_RENEWAL_FAILED` | NET-2.7, NET-3.4 | A certificate could not be renewed |
+| `ORN_NET_ACME_FAILED` | NET-3.1 | The public authority refused or did not answer |
+
+## Test cases
+
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 1 | A leaf for a name outside the installation, or for an IP address, under the intermediate | Rejected by every browser of the 0.2.0 table | NET-2.3 |
+| 2 | Name already answered by another device | No rename; severe notice | NET-2.2 |
+| 3 | Every name resolved from default Ubuntu, Fedora, Windows 11, macOS, iOS and Android clients | Resolved | NET-2.1 |
+| 4 | Leaf at two thirds of its life | Renewed | NET-2.7 |
+| 5 | 45-day public certificate | Renewed in its ARI window | NET-3.4 |
+| 6 | Own domain, internal network | DNS-01 only; nothing listens on the internet | NET-3.2 |
+| 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
+| 8 | Request from a public address, not exposed | Refused | NET-5.1 |
+| 9 | Exposed; console requested from a public address | Refused | NET-5.2 |
+| 10 | Port 80 scanned | Closed outside NET-3.3 | NET-4.5 |
+
+## Open verification
+
+- Passkeys over `.local` and the local authority, and trust installation, per system and
+  browser (IDP-5.1 M14; plan B in RDM-3.3).

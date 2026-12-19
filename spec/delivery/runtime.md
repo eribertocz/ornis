@@ -1,0 +1,186 @@
+# Delivery contract C6: configuration, running, state, backup, upgrade, identity and advisories
+
+## Purpose
+
+What a module's programs MUST do once installed, so that `ornis` can configure, start, stop,
+watch, back up, restore and upgrade every module the same way, with no knowledge of a module
+beyond its release sheet and its published configuration reference.
+
+## Depends on
+
+[`contract.md`](contract.md), [`release-sheet.md`](release-sheet.md),
+[`../02-principles.md`](../02-principles.md) (PRI-5, PRI-6, PRI-7, PRI-8).
+
+## DLV-6 Configuration
+
+- **DLV-6.1.** A module that needs configuration reads it from one TOML 1.0 file, whose path is
+  given on the command line (`{configuration}`, DLV-5.6). It MUST be able to run with that file
+  alone: no environment variable is required.
+- **DLV-6.2.** The module publishes the description of every key, its type, its default and its
+  limits, at the address of `configuration.reference`. It MAY also ship a JSON Schema of the file
+  in the archive (`configuration.schema`).
+- **DLV-6.3.** An unknown key or an invalid value MUST prevent the start and fail the
+  configuration check.
+- **DLV-6.4.** A secret is never written as a value in the file: the file holds a reference, and
+  a secret written as a value is refused. Every module MUST accept at least one reference form
+  that reads the secret from a file, whose path or directory is written in the configuration.
+  `ornis` writes secrets only into such files, readable only by the system user that runs the
+  module. A secret that lives only in an environment variable or in the keychain of
+  the operating system cannot be backed up or moved with the installation, so those forms are
+  never the only ones.
+- **DLV-6.5.** The configuration check (`commands.check_configuration`) reads the file and the
+  secret files, checks them and ends without starting the service and without writing any state.
+  It exits 0 when the configuration is valid and with a documented non-zero code otherwise
+  (DLV-7.6). Each finding names the key; none shows the value of a secret (PRI-6).
+- **DLV-6.6.** **Bindings.** The sheet names, in `configuration.bindings`, every key through
+  which `ornis` sets what an installation decides: where the service listens, its certificate,
+  the authorities it trusts, its issuers and its language. `ornis` writes only those keys and the
+  keys of `state[]`; it holds no other knowledge of a module's configuration (PRI-1). A module
+  that cannot take one of them states `null`, and the installation does without it.
+
+## DLV-7 Start, stop and logs
+
+- **DLV-7.1.** A service starts with `commands.start` and runs in the foreground until it is
+  told to stop: it does not detach, fork into the background or write a process identifier file.
+  The system service manager that `ornis` configures supervises it.
+- **DLV-7.2.** The stop signal is `SIGTERM` on Linux and macOS, and the console control event
+  `CTRL_BREAK_EVENT` on Windows. On Windows `ornis` starts each service in its own process group
+  and sends that event to it. [Verified: Ceyx `ADM-7.14` accepts both, 2026-12-19]
+- **DLV-7.3.** On the stop signal a service stops accepting new work, ends or cancels the work in
+  progress, leaves its durable state consistent and exits with code 0 within `stop_seconds`.
+- **DLV-7.4.** Logs are JSON Lines, UTF-8: one object per line with at least `timestamp`
+  (RFC 3339, UTC), `level` (`error`, `warn`, `info`, `debug` or `trace`) and `message`. A
+  service writes them to standard output. A tool writes them to standard error, because its
+  standard output carries its result. A service MAY also write a second stream of JSON Lines to
+  standard error; `ornis` keeps both.
+- **DLV-7.5.** No log line holds a secret, an access token or a business value (PRI-6).
+- **DLV-7.6.** Every exit code of the main program is listed in `exit_codes`. Code 0 means
+  success.
+- **DLV-7.7.** `commands.version` prints the module name and its version and ends with code 0,
+  without reading any configuration.
+- **DLV-7.8.** No program needs administrator rights. A service listens on an address and port
+  written in its configuration.
+
+## DLV-8 Health addresses (services)
+
+- **DLV-8.1.** `GET /healthz` on the service's HTTP listener answers 200 while the process is
+  alive. It checks no dependency.
+- **DLV-8.2.** `GET /readyz` answers 200 when the service is ready to serve requests, and 503
+  otherwise.
+- **DLV-8.3.** Both need no authentication, and their answers reveal no version, name, address
+  or state beyond the status code.
+- **DLV-8.4.** `commands.probe` asks the service's own `/readyz` and ends with 0 when it
+  answers 200 and with 1 otherwise, within 5 seconds. It needs nothing outside the archive or the
+  image, so a container engine can use it as its health check.
+
+## DLV-9 Declared state
+
+- **DLV-9.1.** The sheet lists in `state` every place where the module writes, each with the
+  configuration key that sets it. A place is a local directory or an object store location.
+- **DLV-9.2.** The module MUST NOT write anywhere else, except temporary files in the system's
+  temporary directory, which it deletes itself. It never writes into the directory where its
+  programs are installed.
+- **DLV-9.3.** A place with the role `cache` or `temporary` MAY be emptied while the module is
+  stopped without losing anything: the module rebuilds what it needs. Only `durable` places are
+  backed up.
+- **DLV-9.4.** **One machine is enough.** With every place configured as a local directory, one
+  instance of the module MUST run complete on one machine, with no other server than the
+  identity provider and the other modules of the platform. A place MAY also be an object store;
+  that is never the only choice (PRI-7, PRI-8).
+- **DLV-9.5.** A module that offers both kinds of place documents how an installation passes
+  from local directories to an object store without losing anything (PRI-8).
+
+## DLV-10 Backup and restore
+
+- **DLV-10.1.** A module with a `durable` place declares one backup method:
+
+| `backup.method` | Meaning |
+|---|---|
+| `none` | The module has no durable place |
+| `commands` | `commands.backup` writes a consistent backup to `{destination}`, while the module runs or is stopped as its reference documents; `commands.restore` restores it from `{source}` while the module is stopped |
+| `stopped_copy` | `ornis` stops the module, copies every `durable` place and starts it again; restoring is copying back while stopped |
+
+- **DLV-10.2.** Restoring a backup with the same version of the module gives the same state: the
+  module then answers as it did when the backup was made (PRI-8).
+- **DLV-10.3.** A backup made on one platform restores on any other platform of the list. Moving
+  from a computer to a server uses exactly this.
+- **DLV-10.4.** A backup holds no secret. Secrets live in the files of DLV-6.4, which `ornis`
+  keeps and backs up apart, encrypted.
+- **DLV-10.5.** A backup is restored with the version that made it. A later version reads it only
+  through the upgrade of DLV-11.
+- **DLV-10.6.** `commands.verify_backup` checks a backup at `{source}`: every part present,
+  every checksum right, and the module's own integrity checks (for Accipiter, its audit chain).
+  It starts no listener, opens no network connection and writes nothing outside the temporary
+  directory; it ends with 0 when the backup is good and with a listed exit code otherwise.
+
+## DLV-11 Upgrade
+
+- **DLV-11.1.** A release MUST read, without losing anything, the state written by every release
+  of the previous minor version and of its own minor version (for `0.x`, the previous `0.y`).
+  `upgrade.reads_state_from` covers at least those.
+- **DLV-11.2.** A migration of the state is either automatic at start, or run by
+  `commands.migrate`. It can be run again after an interruption and then completes; running it
+  on state already migrated changes nothing.
+- **DLV-11.3.** `upgrade.downgrade` says whether the previous version reads the state this one
+  writes (`supported`) or whether going back requires restoring the backup made before upgrading
+  (`restore_only`). `ornis` always backs up before upgrading.
+- **DLV-11.4.** A configuration file valid for the previous minor version stays valid, except for
+  the keys listed in `upgrade.configuration_changes`, each with what replaces it.
+
+## DLV-12 Identity
+
+- **DLV-12.1.** A module that serves persons uses identity only through OpenID Connect: no
+  account, password or credential of a person is stored by the module (PRI-4).
+- **DLV-12.2.** **One declaration format in every service.** Issuers are declared in the array of
+  tables `identity.issuers` of the configuration file. Each entry has at least `id`, a short name
+  unique in the file, and `issuer`, the exact issuer identifier, an `https` URL. A module MAY add
+  keys of its own to an entry.
+- **DLV-12.3.** The module uses only OpenID Connect Discovery, the issuer's published keys and
+  standard claims. The claim that carries roles or groups is a configuration key. No feature of a
+  particular provider is required.
+- **DLV-12.4.** A service MUST accept one entry and SHOULD accept several. Announced: accepting
+  several is required in C6 2.0 (DLV-1.4), so that one installation can serve people of two
+  organizations, each with its own provider.
+
+## DLV-13 Security advisories
+
+- **DLV-13.1.** Every security fault of a module is published as a security advisory of the
+  module's GitHub repository, with the affected versions, the fixed versions and a severity as a
+  CVSS vector. The address is `advisories` in the sheet.
+- **DLV-13.2.** The advisory is published no later than the release that fixes the fault. Before
+  publication, the module's specification author tells the maintainer, who tells `ornis`, so that
+  `ornis` can prepare its own release within its commitment for security fixes.
+- **DLV-13.3.** The release that fixes a fault lists the advisory identifier in
+  `fixes_advisories`.
+
+## Test cases
+
+These cases are run by `ornis` on every required platform when it admits a release (CMP-3).
+
+| # | Case | Expected result | Rule |
+|---|---|---|---|
+| 1 | A configuration file with an unknown key | The check exits non-zero and names the key | DLV-6.3, DLV-6.5 |
+| 2 | A secret written as a value | Refused; the value appears in no output | DLV-6.4 |
+| 3 | The configuration check on a valid file | Exit 0; no state place is created or changed | DLV-6.5 |
+| 4 | A service started, then sent the stop signal | Exit 0 within `stop_seconds` | DLV-7.2, DLV-7.3 |
+| 5 | Every line a service writes during start, a request and stop | A JSON object with `timestamp`, `level`, `message` | DLV-7.4 |
+| 6 | `commands.version` without a configuration file | Prints the module and version; exit 0 | DLV-7.7 |
+| 7 | `/healthz` and `/readyz` during start-up and after | 200 and 503, then 200 and 200; no body field names a version | DLV-8 |
+| 8 | A full run of the module's example, with the program directory read-only | Nothing written outside the declared places and the temporary directory | DLV-9.2 |
+| 9 | Back up, change the state, restore, compare | The module answers as at backup time | DLV-10.2 |
+| 10 | Back up on `windows-x86-64`, restore on `linux-x86-64` | Same answers | DLV-10.3 |
+| 11 | Search every backup for the secrets written by `ornis` | None found | DLV-10.4 |
+| 12 | Install the previous minor version, use it, upgrade | Nothing lost; the same answers | DLV-11.1 |
+| 13 | Interrupt a migration, run it again | It completes; a third run changes nothing | DLV-11.2 |
+| 14 | The previous minor version's configuration on the new version | Valid, except the keys listed | DLV-11.4 |
+| 15 | Change the issuer from one provider to another in the configuration | Works with no other change | DLV-12.2, DLV-12.3 |
+| 16 | Every place set to a local directory, no object store reachable | The module's example runs complete | DLV-9.4 |
+
+## Open verification
+
+- DLV-7.2: Accipiter states no stop signal for Windows; its request asks. [To verify]
+- DLV-6.4, state on 2026-12-19: Accipiter reads `secret:<name>` from a secrets directory
+  (OPS-4.1) and Ceyx reads `{ file = "<path>" }` (Ceyx `CFG-1.4`): both meet the rule. Mergus resolves
+  `secret:<name>` from an environment variable or the keychain of the operating system
+  (MG-REQ-1001) and has no file form: its request asks for one, because a secret kept in a
+  keychain does not travel with a backup (PRI-8). [Verified: the three specifications]
