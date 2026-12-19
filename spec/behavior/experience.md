@@ -1,0 +1,100 @@
+# Experience standard
+
+## Purpose
+
+Every screen, assistant and message of `ornis` meets one standard. This file states it as
+measurable rules, so that "easy" is checked by a test and not by opinion. It applies to every
+other behavior file.
+
+## Depends on
+
+[`../02-principles.md`](../02-principles.md), [`../engineering/standards.md`](../engineering/standards.md)
+(ENG-1.9, ENG-1.11 to ENG-1.15), [`../engineering/testing.md`](../engineering/testing.md) (TST-4).
+
+## EXP-1 Easy
+
+- **EXP-1.1.** Every task of an administrator MUST be reachable in at most 3 clicks from the
+  first screen of the console.
+- **EXP-1.2.** A task MUST NOT need a terminal, except: starting the trial door (INS-2), the
+  server door (INS-4), and the rescue (ADM-5.3), whose audience has one.
+- **EXP-1.3.** Every assistant MUST check its preconditions by itself before it changes
+  anything, and MUST state each unmet one with the exact step that fixes it.
+- **EXP-1.4.** Every question of an assistant MUST have a recommended answer already selected,
+  a "Back" action, and a visible count of steps done and remaining.
+- **EXP-1.5.** Before each release, persons who are not technical MUST complete, without help
+  and in under 5 minutes each: make a backup, apply an upgrade, and add a device. A release that
+  fails this test MUST NOT be published (TST-4).
+
+## EXP-2 Fast
+
+- **EXP-2.1.** A first installation on one computer MUST take 15 minutes or less from the first
+  screen to the first sign-in, measured as PRF states.
+- **EXP-2.2.** Every screen MUST answer an action in under 1 second, or show progress within 1
+  second.
+- **EXP-2.3.** A task that pauses the platform MUST state the length of the pause before the
+  administrator confirms it, and MUST be scheduled at an hour the administrator accepts.
+
+## EXP-3 Secure and reliable
+
+- **EXP-3.1.** An installation MUST be secure from its first start, with no later hardening step.
+- **EXP-3.2.** An action that removes data, removes access or pauses the platform MUST ask for
+  confirmation and MUST state its effect in one sentence.
+- **EXP-3.3.** Every assistant that changes the installation MUST return it by itself to its
+  previous state when a step fails, and MUST then state what happened and what to do.
+- **EXP-3.4.** Every assistant MUST verify its result before it reports success.
+
+## EXP-4 Clear
+
+- **EXP-4.1.** Every error a person reads MUST state what happened and what to do next, in the
+  person's language, without a code as its only content. The code is shown beside the text.
+- **EXP-4.2.** Every text a person reads MUST be professional and exact: the correct term, plus
+  a short help text in plain words. Figures of speech and analogies MUST NOT appear in the
+  product.
+- **EXP-4.3.** Texts exist in Spanish and English from the first version. Spanish uses the
+  formal address ("usted"). The list of regional formats is the one Ceyx publishes. Adding a
+  language MUST NOT require a code change (ENG-1.9).
+- **EXP-4.4.** `ornis` MUST pass the chosen language to each module through that module's
+  published configuration, where the module accepts one.
+
+## EXP-5 Modern and accessible
+
+- **EXP-5.1.** Every screen MUST work on a phone, a tablet and a desktop computer, in light,
+  dark, high-contrast and forced-colors themes.
+- **EXP-5.2.** Every screen MUST meet WCAG 2.2 level AA, including full keyboard use and screen
+  reader use (ENG-1.13).
+- **EXP-5.3.** Sign-in uses passkeys wherever the identity provider offers them (IDP-2).
+
+## EXP-6 Private
+
+- **EXP-6.1.** `ornis` MUST NOT open a connection outside CFG-3
+  ([`../reference/configuration.md`](../reference/configuration.md)) (ENG-1.14).
+- **EXP-6.2.** The check for a new version sends nothing but the request for the public
+  compatibility table.
+
+## EXP-7 Look and sketches
+
+- **EXP-7.1.** The console MUST use only the interface design tokens Ceyx publishes
+  (`ceyx.design_tokens`), never the chart palette, and MUST NOT contain a literal color, size,
+  typeface or duration (ENG-1.12).
+- **EXP-7.2.** Inside Ceyx, the console piece receives the tokens live from the host. In its own
+  screens, each `ornis` version carries the tokens of the Ceyx version of its row of the
+  compatibility table. A missing token is requested from Ceyx, never invented.
+- **EXP-7.3.** Before a screen is implemented, the specification author MUST present its sketch
+  (light and dark, phone and desktop) at a link that opens on a phone. The maintainer approves
+  it; the approved image is committed as the reference, and an image test compares the real
+  screen with it.
+- **EXP-7.4.** Changing an approved screen requires showing the old and the new side by side to
+  the maintainer.
+
+## Test cases
+
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 1 | Walk every administrator task from the first screen | 3 clicks or fewer | EXP-1.1 |
+| 2 | An assistant started with an unmet precondition | Nothing changed; the step that fixes it is shown | EXP-1.3 |
+| 3 | A step of an assistant fails midway | Previous state restored; cause and next step shown | EXP-3.3 |
+| 4 | Every error key of the catalog | Has "what happened" and "what to do" in es and en | EXP-4.1, EXP-4.3 |
+| 5 | Every screen under the accessibility check, four themes, three sizes | No violation | EXP-5.1, EXP-5.2 |
+| 6 | Network capture of a full installation with every offer declined | Only connections of kind `always` | EXP-6.1 |
+| 7 | Scan of the console sources for literals | None | EXP-7.1 |
+| 8 | Image test of each approved screen | Equal to the reference of its engine (TST-4.2) | EXP-7.3 |

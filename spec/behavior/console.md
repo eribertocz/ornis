@@ -1,0 +1,115 @@
+# Administration console, pauses and rescue
+
+## Purpose
+
+An administrator has one place. Day to day, the administration of the installation is the
+section "Installation" inside Ceyx. `ornis` shows its own screens, on its own name, for the first
+start, a pause and a rescue, and until the Ceyx host is in the row. This file states the console,
+the rescue, the lock, uninstalling and the record of what `ornis` does.
+
+## Depends on
+
+[`experience.md`](experience.md) (EXP), [`access.md`](access.md) (ACS),
+[`notices.md`](notices.md) (NTC), [`addresses.md`](addresses.md) (NET-4).
+Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design tokens.
+
+## ADM-1 One place
+
+- **ADM-1.1.** The console is shown only to administrators; auditors read the record (ADM-6.3).
+- **ADM-1.2.** The console is served by `ornis` on its own name (NET-4.1). Ceyx does not know
+  `ornis` (PRI-1): from the row whose Ceyx offers the host contract, Ceyx shows the section as one
+  piece under that contract; actions that need a fresh sign-in (ACS-3.5) open the console on its
+  own name, because no token reaches a piece (Ceyx CON-20.3).
+- **ADM-1.3.** `ornis` is the relying party of the console (IDP-7.1).
+
+## ADM-2 Section "Installation"
+
+- **ADM-2.1.** By default it shows only "Everything works" and the last backup, and asks for
+  attention only when needed, with one button for the exact step.
+- **ADM-2.2.** It holds: the state of each piece; backups (last, next, "Back up now", "Restore");
+  upgrades; growing (GRW); changing identity provider (IDP-6); the outside copy of the seals;
+  certificates (devices, QR code, end dates); "People and roles" (ACS); "Rotate keys" (SEC-5);
+  "Create diagnostic report"; "Uninstall".
+- **ADM-2.3.** **State of a piece.** Every 30 seconds [Default] `ornis` runs its probe: green when it
+  answers, yellow after one failure or when a notice of attention is open for it, red after three
+  failures in a row or with a severe notice.
+- **ADM-2.4.** **Diagnostic report.** Versions, states, the checks of INS-5 and the last 1 000 log
+  lines of each piece after `ornis` removes from them every token-shaped string, address query,
+  mail address and IP address. It holds no configuration value and no secret. It is shown for
+  review before it is saved.
+
+## ADM-3 Pauses
+
+- **ADM-3.1.** A task with a pause is scheduled from the section. At its hour, the administrator
+  sees the progress on the console and every other person sees the page of NET-4.4 with "Under
+  maintenance until HH:MM (zone)". When the task ends, Ceyx serves again.
+
+## ADM-4 Ease
+
+- **ADM-4.1.** Every task in at most 3 clicks (EXP-1.1); the test of EXP-1.5 before each release.
+
+## ADM-5 Rescue
+
+- **ADM-5.1.** **Second passkey and second administrator** are recommended (INS-6.6, ACS-3.3).
+- **ADM-5.2.** **Ceyx does not start.** The console shows the cause and two actions: "Return to the
+  previous version" and "Restore a backup".
+- **ADM-5.3.** **No administrator can sign in.** On the computer of the installation, an
+  administrator of that computer runs `ornis rescue` in a terminal (an exception of EXP-1.2), or in
+  the server door on the host. It starts a separate listener on loopback only and prints a one-time
+  link (IDP-8) valid for 15 minutes. With the bundled provider, the link creates a new administrator
+  recorded as "created by rescue"; it never adds a passkey to an existing person. With a company
+  provider, it offers only "Map another group" or "Switch to the bundled provider" (ACS-5.3).
+- **ADM-5.4.** Every rescue is recorded, stamped with the seals (BKP-4.3), and sent as a severe
+  notice to every administrator, by mail too where a mail server is configured.
+
+## ADM-6 Record of `ornis`
+
+- **ADM-6.1.** `ornis` keeps an append-only record of everything it changes: role changes, joins,
+  upgrades, backups, restores, rescues, exposures, key rotations and choices marked "Not wanted".
+  Each entry has the actor (issuer, subject), the action, the target and the instant, and never a
+  secret or a business value.
+- **ADM-6.2.** Each entry holds the SHA-256 of the previous one; the head is stamped with the seals
+  (BKP-4.3).
+- **ADM-6.3.** Administrators and auditors read it; nobody edits it.
+
+## ADM-7 Lock
+
+- **ADM-7.1.** One installation-wide lock covers every assistant and every change of an
+  administrator. A second request while it is held is refused with `ORN_ADM_BUSY`, naming the task
+  running and its expected end.
+
+## ADM-8 Uninstall
+
+- **ADM-8.1.** "Uninstall" is confirmed (ACS-3.5) and run from the console on its own name, not
+  from inside Ceyx.
+
+| Item | Result |
+|---|---|
+| Programs, service registrations, service accounts, the updater | Removed |
+| The root of the local authority in the trust stores of the computer | Removed |
+| Configuration, secrets, module state, provider state, logs | Removed after a last backup |
+| Backups and the record | Kept, in the backup folder |
+
+- **ADM-8.2.** The last screen tells the person to remove the authority from every other device,
+  with the guide.
+
+## Fields and codes
+
+| Code | Rule | Meaning |
+|---|---|---|
+| `ORN_ADM_BUSY` | ADM-7.1 | Another task holds the lock |
+| `ORN_ADM_RESCUE_EXPIRED` | ADM-5.3 | The rescue link expired |
+
+## Test cases
+
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 1 | A Reader opens the console | Not shown | ADM-1.1 |
+| 2 | A probe fails three times | Red | ADM-2.3 |
+| 3 | Report after a log line with a one-time link and an invented value | Neither in the report | ADM-2.4 |
+| 4 | Rescue link opened from another device | Not reachable | ADM-5.3 |
+| 5 | Rescue with the bundled provider | New administrator; no passkey added to anyone | ADM-5.3 |
+| 6 | Rescue used | Recorded, stamped, notice to all | ADM-5.4 |
+| 7 | One record entry altered | Chain check fails | ADM-6.2 |
+| 8 | Upgrade while a backup runs | `ORN_ADM_BUSY` | ADM-7.1 |
+| 9 | Uninstall | Items as the table; authority gone from the system store | ADM-8.1 |

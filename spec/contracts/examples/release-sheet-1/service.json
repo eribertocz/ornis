@@ -1,0 +1,232 @@
+{
+  "delivery_contract": "1.0",
+  "module": "accipiter",
+  "version": "0.9.0",
+  "kind": "service",
+  "source": {
+    "repository": "https://github.com/example-owner/accipiter",
+    "tag": "v0.9.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "release_workflow": ".github/workflows/release.yml"
+  },
+  "platforms": [
+    "linux-x86-64",
+    "macos-x86-64",
+    "macos-arm64",
+    "windows-x86-64"
+  ],
+  "files": [
+    {
+      "name": "accipiter-0.9.0-linux-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "linux-x86-64",
+      "sha256": "7d0429d9d8daf1fad842afb56071cdda69b88a4ff59b9db24c817fdf78512ac9",
+      "size": 180000
+    },
+    {
+      "name": "accipiter-0.9.0-linux-x86-64.tar.gz",
+      "role": "archive",
+      "platform": "linux-x86-64",
+      "sha256": "d722ae31fd55bd43275125473205d3ee1296858bb7f0a507957f7a3a27acc48f",
+      "size": 41000000
+    },
+    {
+      "name": "accipiter-0.9.0-macos-arm64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "macos-arm64",
+      "sha256": "5ca55ef4bc19b1d8e7a5bd90112b8a3ca6338e067192aaf8cc72b75337824a77",
+      "size": 180000
+    },
+    {
+      "name": "accipiter-0.9.0-macos-arm64.tar.gz",
+      "role": "archive",
+      "platform": "macos-arm64",
+      "sha256": "0c46c6f77da8421f2ed8f1b6d7f116ae2d7919b4bf80a63931b2988d56cd18ec",
+      "size": 41000000
+    },
+    {
+      "name": "accipiter-0.9.0-macos-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "macos-x86-64",
+      "sha256": "0bc682e15ee73a86bfbe3a015bbcb67e63c22e654c98509f9487d11db623dd52",
+      "size": 180000
+    },
+    {
+      "name": "accipiter-0.9.0-macos-x86-64.tar.gz",
+      "role": "archive",
+      "platform": "macos-x86-64",
+      "sha256": "430c6249d773ccf805df67e79c0f46f8c9ea8cf1e4a51cc64e87389a99da118d",
+      "size": 41000000
+    },
+    {
+      "name": "accipiter-0.9.0-windows-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "windows-x86-64",
+      "sha256": "79628dccb17a7450304a408a6b972e78fc8dea437fb948108047654171c0be63",
+      "size": 180000
+    },
+    {
+      "name": "accipiter-0.9.0-windows-x86-64.zip",
+      "role": "archive",
+      "platform": "windows-x86-64",
+      "sha256": "00d20f8c91d4c26520fa6ef9193fff8e97421b5c06ccbe0c5473d68495615447",
+      "size": 41000000
+    },
+    {
+      "name": "accipiter-0.9.0-linux-x86-64.oci.tar",
+      "role": "image",
+      "platform": "linux-x86-64",
+      "sha256": "cc8de26a43e7953444492bef278789123ed4aefa52618b46143b8c0989180ab5",
+      "size": 41943040,
+      "image_digest": "sha256:a721007755956973ee7511ff72bfebe317f051df73ae445dae4187e323e75f07",
+      "program_path": "/usr/local/bin/accipiter",
+      "user": "65532:65532"
+    }
+  ],
+  "programs": [
+    {
+      "name": "accipiter",
+      "role": "main"
+    },
+    {
+      "name": "accipiter-worker",
+      "role": "helper"
+    }
+  ],
+  "commands": {
+    "start": [
+      "serve",
+      "--config",
+      "{configuration}"
+    ],
+    "check_configuration": [
+      "check",
+      "--config",
+      "{configuration}"
+    ],
+    "version": [
+      "--version"
+    ],
+    "backup": [
+      "admin",
+      "backup",
+      "--config",
+      "{configuration}",
+      "--to",
+      "{destination}"
+    ],
+    "restore": [
+      "admin",
+      "restore",
+      "--config",
+      "{configuration}",
+      "--from",
+      "{source}"
+    ],
+    "probe": [
+      "probe"
+    ],
+    "verify_backup": [
+      "backup",
+      "verify",
+      "{source}"
+    ]
+  },
+  "configuration": {
+    "format": "toml",
+    "reference": "https://github.com/example-owner/accipiter/blob/v0.9.0/spec/reference/configuration.md",
+    "schema": null,
+    "bindings": {
+      "listen_address": "server.address",
+      "listen_port": "server.port",
+      "tls_certificate": "server.tls.certificate",
+      "tls_key": "server.tls.key",
+      "tls_trust_bundle": "trust.authorities",
+      "tls_reload": "signal",
+      "issuers": "identity.issuers",
+      "language": null,
+      "secret_reference": "file_table"
+    }
+  },
+  "stop_seconds": 30,
+  "exit_codes": [
+    {
+      "code": 0,
+      "meaning": "Success"
+    },
+    {
+      "code": 1,
+      "meaning": "Invalid configuration"
+    },
+    {
+      "code": 2,
+      "meaning": "Start-up failed"
+    }
+  ],
+  "state": [
+    {
+      "name": "durable",
+      "role": "durable",
+      "configuration_key": "storage.durable.url",
+      "places": [
+        "directory",
+        "object_store"
+      ]
+    },
+    {
+      "name": "work",
+      "role": "temporary",
+      "configuration_key": "storage.work.url",
+      "places": [
+        "directory",
+        "object_store"
+      ]
+    }
+  ],
+  "backup": {
+    "method": "commands"
+  },
+  "upgrade": {
+    "reads_state_from": ">=0.8.0, <0.10.0",
+    "migration": "automatic",
+    "downgrade": "restore_only",
+    "configuration_changes": [
+      {
+        "key": "limits.max_rows",
+        "change": "renamed",
+        "replacement": "limits.query.max_rows"
+      }
+    ]
+  },
+  "accepts": [
+    {
+      "module": "mergus",
+      "versions": ">=0.9.0, <0.11.0",
+      "contracts": [
+        {
+          "name": "manifest",
+          "versions": ">=1.0.0, <2.0.0"
+        }
+      ]
+    }
+  ],
+  "provides": [
+    {
+      "name": "receipt",
+      "version": "1.0.0"
+    },
+    {
+      "name": "api",
+      "version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "memory_mib": 512,
+    "disk_mib": 2048
+  },
+  "identity": {
+    "several_issuers": true
+  },
+  "advisories": "https://github.com/example-owner/accipiter/security/advisories",
+  "fixes_advisories": []
+}

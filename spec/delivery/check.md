@@ -1,0 +1,103 @@
+# Delivery contract C6: the contract checker
+
+## Purpose
+
+The contract checker is the program `ornis` publishes so that C6 is checked by a tool, not by
+eye. Each module runs it in its own release workflow; `ornis` runs it again on every published
+release. It checks the release files only: it never runs a module's program. What a program
+does once running is checked by `ornis` when it admits a release into the compatibility table
+(CMP-3).
+
+## Depends on
+
+[`contract.md`](contract.md), [`release-sheet.md`](release-sheet.md),
+[`../platform/compatibility-table.md`](../platform/compatibility-table.md) (CMP-6).
+
+## DLV-14 The contract checker
+
+- **DLV-14.1.** `ornis` publishes the delivery check as the program `ornis-delivery`, in every
+  `ornis` release, for every required platform of DLV-2.2, itself delivered as C6 requires
+  (signed, with its bill of materials).
+- **DLV-14.2.** `ornis-delivery check <directory>` checks the release files found in a local
+  directory. `ornis-delivery check --release <module> <version>` downloads the files of that
+  published release first. Nothing else is read from the network: signatures are verified with
+  the proof of inclusion inside each bundle and the Sigstore trust material of DLV-14.10, so the
+  check works in a closed network.
+- **DLV-14.3.** The check runs every rule of DLV-2 to DLV-5 that can be decided from the files,
+  for the C6 version the sheet declares. A sheet that declares a C6 version the check does not
+  know is `ORN_DLV_CONTRACT_UNKNOWN`, and nothing else is checked.
+- **DLV-14.4.** Archives are read without being extracted to disk; an unsafe entry (DLV-3.5) is
+  reported and never written.
+- **DLV-14.5.** The check writes to standard output one line per rule group checked (`ok` or
+  `failed`, then the group) and, with `--report <file>`, a JSON report: the module, the version,
+  the C6 version, and the list of findings, each with its `code`, the `rule`, the `file` and, for
+  the sheet, a JSON Pointer `location`. Findings are sorted by file, then rule, then location.
+- **DLV-14.6.** The same files give the same report, byte for byte, on every platform: the report
+  holds no time, no path of the machine and no random value.
+- **DLV-14.7.** Exit code 0: the release meets the declared C6 version. 1: at least one finding.
+  2: the check could not be completed (a file could not be read or downloaded); the report then holds `ORN_DLV_CHECK_INCOMPLETE` and the release is
+  treated as not meeting C6.
+- **DLV-14.8.** A module MUST run the delivery check on its release files in its release
+  workflow, before publishing them, with the latest `ornis` release that knows its declared C6
+  version. Whether a failure stops its own publication is the module's decision (PRI-1); a
+  release that fails does not enter Ornis (PRI-9).
+- **DLV-14.9.** `ornis` runs the check again on every published release of a module, with the
+  identities of CMP-6. Its result, not the module's, decides admission.
+- **DLV-14.10.** **Trust material.** `ornis-delivery` and `ornis` embed the Sigstore TUF root.
+  Every release of `ornis`, and every offline package, carries the TUF metadata and the
+  `trusted_root.json` current at its build, verified against the embedded root without network.
+  A certificate is checked against the time integrated in the transparency log, not against the
+  current clock. There is no way to skip verification.
+- **DLV-14.11.** **Limits.** An archive whose total uncompressed size exceeds 4 GiB, whose entries
+  exceed 100 000, whose path exceeds 1 024 bytes, or whose compression ratio exceeds 200 to 1
+  [Default] is refused with `ORN_DLV_ARCHIVE_LIMIT` before more is read.
+- **DLV-14.12.** **Signer.** A bundle is accepted only when its certificate has the issuer
+  `https://token.actions.githubusercontent.com`, the subject
+  `https://github.com/<owner>/<module>/<release_workflow>@refs/tags/v<version>`, the build
+  trigger `push`, a GitHub-hosted runner, and the repository and owner numeric identifiers that
+  CMP-6 records for the module.
+
+## Codes
+
+| Code | Meaning | Rule |
+|---|---|---|
+| `ORN_DLV_CONTRACT_UNKNOWN` | The sheet declares a C6 version this check does not know | DLV-14.3 |
+| `ORN_DLV_SHEET_MISSING` | No release sheet among the files | DLV-5.1 |
+| `ORN_DLV_SHEET_INVALID` | The sheet is not valid JSON, does not match the schema, or breaks a rule of DLV-5 that the schema cannot express | DLV-5 |
+| `ORN_DLV_VERSION_MISMATCH` | Module or version differ between the sheet, the file names and the signature | DLV-5.3 |
+| `ORN_DLV_MISSING_PLATFORM` | No archive for a required platform | DLV-2.1 |
+| `ORN_DLV_ARCHIVE_LIMIT` | An archive exceeds a limit of DLV-14.11 | DLV-14.11 |
+| `ORN_DLV_GLIBC_TOO_NEW` | A Linux program needs a glibc symbol newer than 2.34 | DLV-2.3 |
+| `ORN_DLV_MISSING_IMAGE` | No image for a Linux platform where DLV-2.5 requires one | DLV-2.5 |
+| `ORN_DLV_IMAGE_MISMATCH` | The program inside the image differs from the archive's | DLV-2.5 |
+| `ORN_DLV_FILE_NAME` | A file has a reserved ending but not a name of DLV-3 | DLV-3.2, DLV-3.4 |
+| `ORN_DLV_FILE_MISSING` | A file listed in the sheet is absent | DLV-5.4 |
+| `ORN_DLV_FILE_UNLISTED` | A file of DLV-3.2 or DLV-3.3 is not listed in the sheet | DLV-5.4 |
+| `ORN_DLV_ARCHIVE_LAYOUT` | An archive has an enclosing directory, or lacks the license or notices | DLV-3.5 |
+| `ORN_DLV_ARCHIVE_UNSAFE` | An archive entry has an absolute path, `..`, or a link outside the archive | DLV-3.5 |
+| `ORN_DLV_PROGRAM_MISSING` | A program of the sheet is absent from an archive | DLV-5.5 |
+| `ORN_DLV_CHECKSUMS_FORMAT` | The checksums file breaks the format | DLV-4.1 |
+| `ORN_DLV_CHECKSUM_MISMATCH` | A file's SHA-256 differs from its checksums line or its sheet entry | DLV-4.1, DLV-5.4 |
+| `ORN_DLV_SIGNATURE_MISSING` | A file has no `.sigstore.json` | DLV-4.2 |
+| `ORN_DLV_SIGNATURE_INVALID` | A bundle does not verify, or its subject is not the file | DLV-4.2 |
+| `ORN_DLV_SIGNER_UNEXPECTED` | A bundle verifies but its identity is not the one `ornis` holds for the module and tag | DLV-4.3 |
+| `ORN_DLV_BOM_MISSING` | An archive has no bill of materials | DLV-4.5 |
+| `ORN_DLV_BOM_INVALID` | A bill of materials breaks DLV-4.5 | DLV-4.5 |
+| `ORN_DLV_CHECK_INCOMPLETE` | The check could not be completed | DLV-14.7 |
+
+## Test cases
+
+| # | Case | Expected result | Rule |
+|---|---|---|---|
+| 1 | A fixture release that meets C6 1.0 | Exit 0; empty findings | DLV-14.7 |
+| 2 | A sheet declaring `delivery_contract` `9.0` | Exit 1; only `ORN_DLV_CONTRACT_UNKNOWN` | DLV-14.3 |
+| 3 | The same fixture checked on two platforms | Byte-identical reports | DLV-14.6 |
+| 4 | Two findings in two files | Sorted by file, then rule | DLV-14.5 |
+| 5 | An archive with a `../x` entry | Reported; no file is written outside the check's memory | DLV-14.4 |
+| 6 | `check <directory>` with the network disabled | Same report as with the network | DLV-14.2 |
+| 6b | `--release` when the download fails | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` | DLV-14.7 |
+| 7 | `--release` of a module with a file missing on the server | `ORN_DLV_FILE_MISSING` | DLV-14.2, DLV-5.4 |
+| 7 | A `service` release without `linux-aarch64` image | `ORN_DLV_ARCHIVE_LIMIT` | An archive exceeds a limit of DLV-14.11 | DLV-14.11 |
+| `ORN_DLV_GLIBC_TOO_NEW` | A Linux program needs a glibc symbol newer than 2.34 | DLV-2.3 |
+| `ORN_DLV_MISSING_IMAGE` | DLV-2.5 |
+| 8 | An image whose program has another SHA-256 than the archive's | `ORN_DLV_IMAGE_MISMATCH` | DLV-2.5 |

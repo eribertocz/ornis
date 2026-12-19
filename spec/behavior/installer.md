@@ -1,0 +1,196 @@
+# Installation and first start
+
+## Purpose
+
+This file states the three doors through which Ornis is installed, what every door has in
+common, the two phases of an installation, what the installer checks, and the steps of the first
+start up to the first sign-in of the first administrator. One program serves the three doors.
+
+## Depends on
+
+[`experience.md`](experience.md) (EXP), [`identity-provider.md`](identity-provider.md) (IDP),
+[`access.md`](access.md) (ACS), [`addresses.md`](addresses.md) (NET),
+[`backup.md`](backup.md) (BKP), [`processes.md`](processes.md) (PRC),
+[`../delivery/contract.md`](../delivery/contract.md) (DLV-2, DLV-4),
+[`../platform/compatibility-table.md`](../platform/compatibility-table.md) (CMP).
+
+## INS-1 One program, three doors
+
+- **INS-1.1.** The download page asks "What do you want it for?" and offers three doors:
+
+| Door | Key | For | Started by |
+|---|---|---|---|
+| Trial | `trial` | Trying Ornis on one computer, for one person | One terminal line |
+| Office | `system` | An office | The official installer of the system |
+| Server | `containers` | A company server with a container engine | A standard Compose file |
+
+- **INS-1.2.** The three doors install the same programs of the same row of the compatibility
+  table (CMP-1). Only how processes are started changes (PRC-2).
+- **INS-1.3.** Nothing is installed or started before its Sigstore signature, checksum and
+  admission in the row are verified (DLV-4, DLV-14.10, CMP-3), offline. A failure stops the
+  installation with `ORN_INS_UNVERIFIED` and names the file.
+- **INS-1.4.** From trial to office, one assistant keeps data, model and history (PRI-8). It
+  creates new secrets and a new local authority, and every person registers its passkey again
+  (NET-1.4), because the trial address differs. Between office and server, the move is a backup
+  and its restore (PRI-11, BKP-5).
+- **INS-1.5.** For the doors `system` and `containers`, a complete offline package holds every file
+  of the row and the trust material of DLV-14.10. Upgrades can be loaded from the console as a
+  file (UPG-1.6).
+- **INS-1.6.** Every door is tested on every release; a release whose door fails is not published
+  (CMP-4).
+- **INS-1.7.** **Platforms by door** [Maintainer, decision 34]: Windows and Linux have the three
+  doors from version 0.3.0; macOS has the trial door from version 0.3.0, and the office door when
+  a customer asks for it. Modules still deliver macOS under C6 (DLV-2.2).
+- **INS-1.8.** `ornis` itself is released under DLV-4, with its own signer in CMP-6. The trial line
+  downloads a small starter that verifies the bundle of `ornis` before running it; the download
+  page shows the expected SHA-256.
+
+## INS-2 Trial door
+
+- **INS-2.1.** One terminal line downloads and starts `ornis` in the foreground, without
+  administrator rights, for the current user only, while the terminal stays open. `ornis` starts
+  the services itself (PRC-2.3).
+- **INS-2.2.** It listens only on the loopback interface, at `http://localhost` with the ports of
+  NET-4.2 for the trial. `localhost` is a secure context for browsers, so passkeys work without a
+  certificate and nothing is added to any trust store.
+- **INS-2.3.** Every screen shows the fixed banner "Trial mode".
+- **INS-2.4.** The trial uses the bundled provider and the first start of INS-6, without the steps
+  of other devices (NET-2.4) and of the backup folder.
+
+## INS-3 Office door
+
+- **INS-3.1.** One installer per system, in the official format: MSI on Windows, PKG on macOS, DEB
+  and RPM on Linux (TEC-1).
+- **INS-3.2.** **Two phases.** Phase 1 is the package, run with the administrator rights of the
+  computer: the checks of INS-5 that need no answer, the files, one account per service, the
+  service registration (PRC-2), and the updater (PRC-5). The package manager undoes phase 1.
+  Phase 2 is the first start (INS-6), in the browser, without those rights; undoing it never
+  removes the package.
+- **INS-3.3.** At the end of phase 1 the installer opens the first-start link (INS-6.2) in the
+  browser of that computer. On a computer without a desktop, it prints the link to the terminal
+  that ran the installer, and never to a log.
+- **INS-3.4.** An answers file, with the keys of CFG-2, lets an administrator install without
+  questions; the first administrator still uses the link.
+- **INS-3.5.** Without administrator rights, the installer offers an installation inside the
+  user's own account, with the same programs (PRI-7), and states its limits: services stop when
+  the user signs out; any program run by that user can read its secrets; it serves only this
+  computer, never other devices or the internet (NET-5). Passing to the office door is an
+  assistant that creates new secrets and a new authority (INS-1.4).
+- **INS-3.6.** No operating-system signature is ever paid for (CIN-2.6). Where a file is unsigned,
+  the guide states the exact warning and steps of each system, and INS-5.1 reads whether Smart App
+  Control is on in Windows 11 and states its effect.
+- **INS-3.7.** On macOS, trusting the local authority needs the person's system password in its
+  own session; the first start asks for it as one step.
+
+## INS-4 Server door
+
+- **INS-4.1.** One Compose file starts each module in its own container from the image the module
+  publishes (DLV-2.5). Every image is referenced by `files[].image_digest`, never by a tag. Online,
+  `ornis` verifies the `.oci.tar` and loads it into the engine; it never pulls by tag. `ornis` never
+  rebuilds an image (PRI-1).
+- **INS-4.2.** Supported engines: Podman and Docker Engine, rootful and rootless, with `podman
+  compose` or `docker compose`. The guide names Podman first, because it is free for every use
+  and runs without administrator rights [Maintainer, decision 38]. On Docker Desktop, `ornis`
+  works and shows the warning "Docker Desktop is meant for testing, and its licence may have a
+  cost for your organization. For daily use, use the official installer or a Linux server."
+  Containers listen on high ports; the ports of NET-4.2 are published
+  mappings. Volumes carry SELinux labels.
+- **INS-4.3.** `ornis` runs on the host, not in a container, installed by the package of INS-3, and
+  controls the engine to pause, back up and upgrade. Control of a rootful engine is equal to
+  administrator rights on the host; rootless Podman is recommended, and SEC-4 states the risk.
+- **INS-4.4.** Each secret is mounted only into the container of its service, as a file of mode
+  `0400` owned by `files[].user`. Configuration and state are the files and places of DLV-6 and
+  DLV-9.
+- **INS-4.5.** The server door uses an own domain or DNS records, never mDNS (NET-2.1).
+- **INS-4.6.** On a server without a desktop, `ornis first-start-link` prints the link to the
+  terminal of the administrator who runs it, never to a log.
+
+## INS-5 Checks
+
+- **INS-5.1.** Before it changes anything, phase 1 checks, and states each failure with the exact
+  step that fixes it (EXP-1.3): free space against INS-7; the version of the operating system
+  against DLV-2.3; the ports of NET-4.2, including Windows HTTP.sys reservations; Smart App
+  Control on Windows 11.
+- **INS-5.2.** In phase 2, after the address is chosen: that the address and every service name
+  resolve on this computer to its own address; that the local firewall lets the network reach
+  them, when other devices use the installation; that the backup folder is on another disk; that
+  the system disk is encrypted, otherwise a recommendation.
+- **INS-5.3.** A check that is a recommendation never blocks the installation.
+- **INS-5.4.** On a system older than every reference system of its platform that its maker no
+  longer fixes (Windows 10, macOS 13), the installer goes on with the warning "This system no
+  longer receives security fixes. We recommend updating it." No version is tested there and no
+  result is promised [Maintainer, decision 37].
+
+## INS-6 First start
+
+- **INS-6.1.** The first start takes 15 minutes or less (EXP-2.1) and has these steps, in order:
+  1. language, detected from the system and changeable;
+  2. "Will Ornis be used only on this computer, or also from other devices?" (default: only this
+     computer), and, for other devices, "Does your organization have its own domain?" (NET-1.2);
+  3. the checks of INS-5.2;
+  4. on macOS, the trust of the authority (INS-3.7);
+  5. the identity question of INS-6.4;
+  6. the first administrator (INS-6.5);
+  7. backups: the folder, then the recovery key (BKP-2.2);
+  8. offers already selected: the outside copy of the seals (BKP-4) and night-time security
+     fixes (UPG-3);
+  9. a summary with the address to sign in.
+- **INS-6.2.** **First-start link.** Phase 1 creates a one-time link (IDP-8) valid for 60 minutes
+  [Default]. Every step of the first start requires it; without it, the console answers only a
+  page that says how to get the link. When it expires, `ornis first-start-link`, run by an
+  administrator of the computer, creates a new one and voids the old.
+- **INS-6.3.** Every step has "Next", a recommended answer selected, "Back", and visible progress
+  with the time left (EXP-1.4). A failure in a step undoes the steps of phase 2 before it,
+  including any account created in the bundled provider, and keeps the package.
+- **INS-6.4.** **Identity question.** The text, in the catalog of both languages, is:
+  - Question: "Does your organization already have an identity provider (single sign-on)?"
+  - Help: "Choose "Yes" if your team already signs in with a company account, such as the
+    work e-mail account. Ornis will connect to it through OpenID Connect."
+  - Options: "Yes, connect the organization's identity provider" and "No, use the identity
+    provider included in Ornis (recommended if you are not sure)", selected.
+  The Spanish text is the one approved by the maintainer (decision 13). With "Yes", the assistant
+  follows IDP-2 and IDP-7.2, then asks which group maps to each role (ACS-2.3).
+- **INS-6.5.** **First administrator.** The person holding the first-start link registers its
+  passkey (bundled provider) or signs in (company provider, ACS-5.2) and becomes the first
+  administrator, recorded by (issuer, subject). The link then dies.
+- **INS-6.6.** Right after, the console recommends a second passkey on another device, with a
+  lasting notice until done or marked "Not wanted".
+
+## INS-7 Computer requirements
+
+- **INS-7.1.** Targets [Maintainer, decision 27], which become commitments only once the joint test
+  measures them (PRF): a person's own computer also used for other work, 8 GB of memory, for one
+  person; a computer dedicated to Ornis, 4 GB, for a small office; in both, 20 GB free plus the
+  space of the data.
+- **INS-7.2.** `ornis` limits the memory of each service where the system allows it (PRC-6).
+- **INS-7.3.** The installer warns on memory; it never refuses on memory alone.
+- **INS-7.4.** Each release publishes a measured table of the people and data each size holds.
+
+## Fields and codes
+
+| Code | Rule | Meaning |
+|---|---|---|
+| `ORN_INS_UNVERIFIED` | INS-1.3 | A file failed its signature, checksum or admission |
+| `ORN_INS_SPACE` | INS-5.1 | Not enough free space |
+| `ORN_INS_SYSTEM_VERSION` | INS-5.1 | Operating system older than the reference |
+| `ORN_INS_PORT_IN_USE` | INS-5.1 | A port of NET-4.2 is taken |
+| `ORN_INS_NAME_UNRESOLVED` | INS-5.2 | A name does not resolve to this computer |
+| `ORN_INS_LINK_REQUIRED` | INS-6.2 | A first-start step without its link |
+
+## Test cases
+
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 1 | One archive of the row with a wrong signature | `ORN_INS_UNVERIFIED`; nothing installed | INS-1.3 |
+| 2 | Same row through the three doors | Same program files, byte for byte | INS-1.2 |
+| 3 | Trial door | Loopback only; `localhost`; no trust store changed; banner on every screen | INS-2.2, INS-2.3 |
+| 4 | Office door without administrator rights | User-account installation with its limits; other devices refused | INS-3.5 |
+| 5 | A first-start step requested from another device without the link | `ORN_INS_LINK_REQUIRED` | INS-6.2 |
+| 6 | Step 7 fails | Steps 1 to 6 undone, provider account included; package kept | INS-6.3 |
+| 7 | First-start link used twice | Second use refused | INS-6.2, IDP-8.2 |
+| 8 | Headless Linux | Link printed to the installer's terminal; absent from journald and every log | INS-3.3 |
+| 9 | Compose file under Docker, rootful and rootless Podman | Every service starts; images by digest | INS-4.1, INS-4.2 |
+| 10 | Registry tag moved to another image | The moved image never runs | INS-4.1 |
+| 11 | Each container reads every secret file | Only its own | INS-4.4 |
+| 12 | Answers file with every key | No question but the first administrator | INS-3.4 |
+| 13 | Trial promoted to office | New secrets and authority; history kept; passkeys re-registered | INS-1.4 |

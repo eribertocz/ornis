@@ -1,0 +1,170 @@
+# People, roles and administrators
+
+## Purpose
+
+This file states who may do what in an installation: the four product roles, how each becomes
+the permissions of each module, how a person receives a role, how administrators are named and
+removed, and how fast a removed right stops working. The identity provider says **who** a person
+is; `ornis` says **what** that person may do. The sign-in and registration screens belong to the
+provider (IDP-3); the screen "People and roles" belongs to `ornis`.
+
+## Depends on
+
+[`identity-provider.md`](identity-provider.md) (IDP), [`console.md`](console.md) (ADM),
+[`notices.md`](notices.md) (NTC), [`../02-principles.md`](../02-principles.md) (PRI-4, PRI-5,
+PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ceyx ROL-1
+(groups to roles). [Verified: Accipiter `main` 1248e5e and Ceyx `main` 3804569, 2026-12-19]
+
+## ACS-1 Product roles
+
+- **ACS-1.1.** Every installation has exactly four product roles:
+
+| Role | Key | May |
+|---|---|---|
+| Reader | `reader` | View dashboards and export what it may view |
+| Author | `author` | What a Reader may, and create and change dashboards |
+| Administrator | `administrator` | What an Author may, and manage people, roles, folders and the installation |
+| Auditor | `auditor` | Read the audit log and verify receipts; nothing else |
+
+- **ACS-1.2.** A person MAY hold several roles; each module applies its own rule for several
+  (Ceyx: the highest, ROL-1.4). Auditor is never implied by another role.
+- **ACS-1.3.** **Identity of a person.** Everywhere in `ornis` (roles, records, notices, the
+  checks of ACS-3) a person is the pair (issuer, subject). Mail address and name are only shown.
+  A subject removed from the installation MUST NOT be reused by a new invitation.
+- **ACS-1.4.** **Into each module.** A product role is a group in the identity provider:
+  `ornis-reader`, `ornis-author`, `ornis-administrator`, `ornis-auditor` in the bundled
+  provider, or the groups chosen for a company provider (ACS-5.1). `ornis` writes, through each
+  module's published configuration only:
+  1. **Ceyx:** the mapping group → role of ROL-1.2.
+  2. **Accipiter:** for each issuer, the ceiling `max_scopes` (IDN-6.3), the union of the scopes
+     of the table below. Which scopes a token carries is decided by the provider from the
+     groups (IDP-5.1 M4).
+
+| Role | Accipiter scopes |
+|---|---|
+| Reader | `accipiter:discover`, `accipiter:query`, `accipiter:export` |
+| Author | as Reader, and `accipiter:background` |
+| Administrator | as Author, and `accipiter:operate`, `accipiter:admin` |
+| Auditor | `accipiter:discover`, `accipiter:audit` |
+
+- **ACS-1.5.** `ornis` MUST NOT write the roles of the semantic model (Accipiter `roles_map`,
+  `roles_allow`, IDN-7): they belong to whoever authors the model (PRI-2).
+- **ACS-1.6.** A group of the provider that is not in the mapping MUST NOT grant any right in
+  any module. Groups of other tools of a company never give access to Ornis.
+- **ACS-1.7.** Ceyx defines no Auditor role today. Until it does (OPEN-1), an Auditor has no
+  access to Ceyx and uses the audit functions of Accipiter.
+
+## ACS-2 Nobody enters without a role
+
+- **ACS-2.1.** A person in none of the mapped groups MUST NOT be able to use any module.
+- **ACS-2.2.** **Bundled provider.** An invitation MUST carry one role, Reader preselected, and
+  MUST NOT carry Administrator [Maintainer, decision 39]: an administrator is named only after the person has
+  signed in, under ACS-3.5.
+- **ACS-2.3.** **Company provider.** At the first start, the administrator chooses which group of
+  the provider maps to each role (INS-6.5), by the group's identifier where the provider emits
+  one, compared byte for byte. A token without the groups claim gives no role.
+
+## ACS-3 Administrators (bundled provider)
+
+These rules apply where `ornis` manages the roles: the bundled provider. For a company provider,
+ACS-5 applies instead.
+
+- **ACS-3.1.** **Never zero.** A change that would leave no active administrator MUST be refused
+  with `ORN_ACS_LAST_ADMINISTRATOR`, whose text says to name another administrator first. An
+  administrator is **active** when it is not deactivated and has at least one registered passkey.
+- **ACS-3.2.** **One change at a time.** Every change of a role and every assistant takes the
+  installation lock (ADM-7); the check of ACS-3.1 and the change are one atomic step under it.
+- **ACS-3.3.** **How many.** One is enough. With more than one person in the installation, the
+  console MUST show a lasting notice recommending a second administrator, until there are two or
+  an administrator marks "Not wanted" (recorded). With more than five active administrators, a
+  lasting notice MUST state that each one can change everything.
+- **ACS-3.4.** **All equal.** Every administrator has the same rights. There is no owner and no
+  second kind of administrator visible to a person.
+- **ACS-3.5.** **Confirmation.** These actions MUST be confirmed by a fresh sign-in of the acting
+  administrator: name, lower or remove an administrator; change the identity provider; restore a
+  backup; open the installation to the internet; turn off the outside copy of the seals; change
+  the backup folder; rotate keys; uninstall. `ornis`, as the relying party of the console (IDP-7),
+  asks the provider with `max_age=0` and accepts only a token whose `auth_time` is at most 300
+  seconds old [Default] and, where the provider emits `amr`, a value of passkey or multi-factor
+  sign-in. Otherwise it refuses with `ORN_ACS_CONFIRMATION_REQUIRED`.
+- **ACS-3.6.** **Handing over** is two steps: name the new administrator, then lower or remove
+  oneself. ACS-3.1 makes the opposite order impossible.
+- **ACS-3.7.** **Record and notice.** Every change of a role is recorded (ADM-6) with who, whom,
+  old role, new role and instant. A change that names, lowers or removes an administrator MUST
+  also be sent as a notice to every administrator and to the person concerned (NTC-1.2).
+- **ACS-3.8.** **Review.** Every 182 days [Default] the console shows every administrator the list
+  of administrators with "Keep" or "Change" for each; the notice stays until one administrator
+  answers. An administrator who has not signed in for 90 days [Default] gives a lasting notice to
+  the others.
+
+## ACS-4 How fast a change takes effect
+
+- **ACS-4.1.** **Bundled provider.** On lowering, removing or deactivating a person, `ornis` MUST,
+  through the provider: end the person's sessions in the provider and revoke its refresh tokens
+  (IDP-5.1 M8). Its access tokens live at most 300 seconds [Default]. Where the provider answers
+  introspection, `ornis` declares it in Accipiter (IDN-9), so a deactivated person is refused at
+  its next request. Ceyx applies the new role at the next renewal (ROL-1.7).
+- **ACS-4.2.** **Company provider** [Maintainer, decision 39]. `ornis` changes nothing in the provider. The bound is the
+  provider's access-token lifetime. At the first start `ornis` reads it from a sign-in of the
+  first administrator (`exp` minus `iat`) and shows it in "People and roles": "Changes made in
+  your identity provider take effect within N minutes".
+- **ACS-4.3.** Raising a role ends no session: the new rights apply at the next renewal.
+- **ACS-4.4.** Ending another person's open sessions in Ceyx and Nucifraga at once needs a
+  published mechanism (OPEN-2); until then the bounds of ACS-4.1 and ACS-4.2 are the guarantee,
+  and the text of every role change states the bound that applies.
+
+## ACS-5 Company provider
+
+- **ACS-5.1.** Roles are managed in the company provider, by the groups of ACS-2.3. The
+  administrators are exactly the members of the administrator group. The screen "People and
+  roles" shows who has which role from which group, and changes nothing.
+- **ACS-5.2.** The first-start link (INS-6.2, INS-6.5) only proves that the person signing in is a
+  member of the administrator group; otherwise it is refused with `ORN_ACS_NOT_IN_GROUP` and the
+  link stays valid.
+- **ACS-5.3.** When a sign-in, or the check every 24 hours [Default], shows that no member of the
+  administrator group signed in during the last 90 days, or that the group is empty where the
+  provider says so, `ornis` shows a severe notice on the console start screen and through the
+  rescue command (ADM-5). The rescue offers only: map another group, or switch to the bundled
+  provider (IDP-6).
+- **ACS-5.4.** ACS-3.1, ACS-3.3 and ACS-3.6 do not apply; the guide states that the company keeps
+  at least two members in the administrator group.
+
+## ACS-6 Bundled provider
+
+- **ACS-6.1.** The screen "People and roles" invites, changes the role of, deactivates and
+  removes people, through the one adapter of the bundled provider (IDP-4.4). The provider's own
+  administration screens are not shown to persons.
+- **ACS-6.2.** An invitation is a one-time link (IDP-8), valid for 7 days [Default]. The console
+  shows it to copy, and sends it by mail only if a mail server is configured.
+- **ACS-6.3.** Removing a person keeps every record that names it: audit, receipts and history are
+  never rewritten.
+
+## Fields and codes
+
+| Code | Rule | Meaning |
+|---|---|---|
+| `ORN_ACS_LAST_ADMINISTRATOR` | ACS-3.1 | The change would leave no active administrator |
+| `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 | The action needs a fresh sign-in |
+| `ORN_ACS_ROLE_UNKNOWN` | ACS-1.1 | A role outside the four was requested |
+| `ORN_ACS_NOT_IN_GROUP` | ACS-5.2 | The person is not in the administrator group |
+
+## Test cases
+
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 1 | Remove, lower and deactivate the only administrator | `ORN_ACS_LAST_ADMINISTRATOR` each time; nothing changed | ACS-3.1 |
+| 2 | Two administrators lower each other at the same instant | One accepted, the other refused | ACS-3.1, ACS-3.2 |
+| 3 | An administrator without any passkey | Not counted as active | ACS-3.1 |
+| 4 | Name an administrator with `auth_time` 6 minutes old | `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 |
+| 5 | Restore requested without a fresh sign-in | `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 |
+| 6 | Name an administrator | Recorded; notice to every administrator and the person | ACS-3.7 |
+| 7 | Six administrators | Lasting notice of ACS-3.3 | ACS-3.3 |
+| 8 | Company group `finance-admin`, not mapped | No right in any module | ACS-1.6 |
+| 9 | Configuration written for Accipiter | `max_scopes` set; `roles_map` and `roles_allow` untouched | ACS-1.4, ACS-1.5 |
+| 10 | Lower an Author to Reader, bundled provider | Refresh token revoked; Author actions refused in Ceyx after renewal, at most 300 s | ACS-4.1 |
+| 11 | Deactivate a person, provider with introspection | Next Accipiter request refused | ACS-4.1 |
+| 12 | Company provider with 60-minute tokens | Screen states 60 minutes | ACS-4.2 |
+| 13 | Invitation screen | Reader preselected; Administrator not offered | ACS-2.2 |
+| 14 | First link opened by a company account outside the administrator group | `ORN_ACS_NOT_IN_GROUP`; link still valid | ACS-5.2 |
+| 15 | Token without a groups claim | No role | ACS-2.3 |
+| 16 | Removed person re-invited | New subject; old records untouched | ACS-1.3, ACS-6.3 |

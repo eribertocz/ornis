@@ -1,0 +1,54 @@
+# 0003 Platform duties of `ornis`
+
+- **Date:** 2026-12-19
+- **Decided by:** the maintainer (product, scope, risk, cost) and the specification author
+  (technical), as marked.
+
+Each line is one decision of the design conversation of 2026-12-19, in English. The rules that
+carry it are named; the rules win over this summary.
+
+| # | Decision | By | Rules |
+|---|---|---|---|
+| 1 | Security fixes within 7 days (severe) and 30 days (other) | Maintainer | UPG-4.1 |
+| 2 | Four factory roles: Reader, Author, Administrator, Auditor | Maintainer | ACS-1 |
+| 3 | Administrator rights of the computer at install (see 36); user-account fallback | Maintainer | INS-3.2, INS-3.5 |
+| 4 | Daily backups, 7 daily and 4 weekly kept, on another disk | Maintainer | BKP-1 |
+| 5 | Backups always encrypted; recovery key shown once; its loss accepted as a risk | Maintainer | BKP-2 |
+| 6 | A one-person company also signs in with a passkey | Maintainer | PRI-7, IDP-1 |
+| 7 | Changing provider without coexistence, by confirmed pairs, undoable | Maintainer | IDP-6 |
+| 8 | Outside copy of the seals offered and recommended | Maintainer | BKP-4 |
+| 9 | Growing to several computers by an assistant | Maintainer | GRW |
+| 10 | Experience standard | Maintainer | EXP |
+| 11 | Moving is restoring; keep the address | Maintainer | BKP-5 |
+| 12 | Upgrades go row by row, never one piece | Maintainer | UPG-1 |
+| 13 | First start in 15 minutes; text of the identity question | Maintainer | INS-6 |
+| 14 | Product texts professional and exact | Maintainer | EXP-4.2 |
+| 15 | Spanish and English | Maintainer | EXP-4.3 |
+| 16 | Practical test of the bundled provider | Maintainer | IDP-5 |
+| 17 | Joint test C2 gates every row | Specification author | TST-3, CMP-4 |
+| 18 | Sign-in screens belong to the provider (screen of roles: see 35) | Maintainer | IDP-3 |
+| 19 | Modern and old company providers; three choices | Maintainer | IDP-2 |
+| 20 | Administration inside Ceyx; own screens only for first start, pauses and rescue | Maintainer | ADM |
+| 21 | No borrowed name: `ornis` operates no address or certificate service | Maintainer | NET-3.1 |
+| 22, 23 | Address fixed on the first day; local authority or ACME; no service of the maintainer | Maintainer | NET |
+| 24 | Lasting notices, a general Ceyx mechanism | Maintainer | NTC, OPEN-4 |
+| 25 | Coherent backup instant; weekly restore test | Specification author | BKP-1.4, BKP-3 |
+| 26 | One alias list for a change of provider | Specification author | IDP-6.3, OPEN-3 |
+| 27 | Computer targets 8 GB and 4 GB, to be measured | Maintainer | INS-7 |
+| 28 | Technology | Maintainer | ENG-1, `engineering/technology.md` |
+| 29 | Apache-2.0 for `ornis` and Nucifraga; dependency license list | Maintainer | ENG-1.5, OPEN-8 |
+| 30 | No signature is ever paid for | Maintainer | CIN-2.6, INS-3.5 |
+| 31 | Three doors, one program; C6 requirement 13 | Maintainer | INS-1, DLV-2.5 |
+| 32 | Ceyx interface tokens; sketches approved before building | Maintainer | EXP-7 |
+| 33 | Processes; pause icon | Maintainer | PRC |
+| 34 | Test the uncertain first; macOS last; a pilot; second passkey and local rescue | Maintainer | RDM-3.3 to RDM-3.5, INS-1.7, ADM-5 |
+| 35 | Administrators and roles; the screen of roles belongs to `ornis` | Maintainer | ACS |
+| T1 | Ports and names per service; `ornis` takes 443 only while Ceyx is stopped | Specification author | NET-4 |
+| T2 | Rescue link 15 minutes, first-administrator link 60 minutes | Specification author | ADM-5.3, INS-6.6 |
+| T3 | Review of 2026-12-19 by three reviewers without context: Accipiter permissions are scopes, not model roles; one-time links of 128 bits in the fragment; first start gated by its link; backups to two recipients and signed; two-level authority; two-label `.local` names; console on its own name; updater and issuing helper; Windows service host; C6 bindings, probe and backup verification | Specification author | ACS-1.4, IDP-8, INS-6.2, BKP-2, NET-2.3, NET-4.1, PRC-5, PRC-2.1, DLV-6.6, DLV-8.4, DLV-10.6 |
+| 36 | The administrator rights of the computer are asked once, at installation; a limited updater applies later rows | Maintainer | PRC-5.2, UPG-1.3 |
+| 37 | Reference systems still fixed by their maker; older systems install with a warning; macOS on Intel announced optional | Maintainer | DLV-2.2, INS-5.4 |
+| 38 | Podman first in the guide; Docker Engine supported; Docker Desktop with a warning | Maintainer | INS-4.2 |
+| 39 | Invitations never carry Administrator; only the first-start link creates one; honest bound of the cut per provider | Maintainer | ACS-2.2, ACS-4.1, ACS-4.2, INS-6.5 |
+| 40 | Free open-source Windows signature asked for at the start of 0.1.0; modules asked to sign the same way, mandatory in C6 2.0; Smart App Control detected | Maintainer | INS-3.6, OPEN-12, CIN-2.6 |
+| 41 | The specification author opens each request as an issue in the module's repository; only issues and comments there | Maintainer | FLU-8.1 |

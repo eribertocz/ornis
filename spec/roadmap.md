@@ -1,0 +1,123 @@
+# Roadmap
+
+## Purpose
+
+The order in which the duties of `ornis` are specified and implemented, what each version needs
+from its neighbors, and how the specification author keeps that knowledge current.
+
+## RDM-1 Order
+
+Neighbors (RDM-2.1) are named with the version each `ornis` version needs. The table is checked
+against the neighbors' published releases at the start of each version (RDM-2.3).
+
+| Version | Content | Needs from neighbors |
+|---|---|---|
+| 0.1.0 | Delivery contract C6 published, the delivery check `ornis-delivery` (DLV-14), the compatibility table (CMP), CI of this repository, the release of `ornis` as C6 requires | Accipiter 0.4.0 |
+| 0.2.0 | Practical test of the bundled identity provider and of the local certificate authority, started at the same time as 0.1.0; ends with the report of RDM-3.4 | None |
+| 0.3.0 | Trial door, and the office door on Windows and Linux; installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5 | Accipiter 0.5.0 (local directory storage, decision 0111); a C6 release of every module installed |
+| 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers) | A C6 release of every module installed |
+| 0.5.0 | Growth to several computers, moving, change of identity provider; starts only after the pilot report (RDM-3.5) | Accipiter 0.12.0 (move from a local directory to object storage); the alias requests to Accipiter and Ceyx |
+| 0.6.0 | Day-to-day administration as a piece hosted inside Ceyx, with lasting notices | Ceyx 0.16.0 (host); the Ceyx requests for lasting notices and "People and roles" |
+| 1.0.0 | The required platforms of INS-1.7, guides in Spanish and English, tests with non-technical people, the security-fix commitment active | Every neighbor at the version of its row of the compatibility table |
+| After 1.0.0 | Starter content by type of business | Content of `modelo-semantico` |
+
+- **RDM-1.1.** C6 1.0 is sent to the modules as soon as the maintainer approves it, so that the
+  modules adopt it while `ornis` builds its check.
+- **RDM-1.2.** Until 0.6.0, the day-to-day administration is shown by the installation console
+  of `ornis` at its own address, for the administrator only.
+
+## RDM-2 Neighbors
+
+- **RDM-2.1.** **Neighbors** are the modules this repository depends on directly: Mergus, Menura,
+  Accipiter, Ceyx and Nucifraga. Each version of `ornis` names, in RDM-1, the exact version of
+  each neighbor it needs.
+- **RDM-2.2.** **Session start.** At the start of every specification session, before any other
+  work, the specification author reads the last release, its release notes and the roadmap of
+  every neighbor, and writes in `.claude/handoff.md`, with the date: the last release of each
+  neighbor and what the next version of `ornis` needs from it.
+- **RDM-2.3.** **Read again.** The specification author reads them again before presenting the
+  plan of a version, before a version is released, and when an automatic watch of a neighbor
+  (CIN-3) reports a change.
+- **RDM-2.4.** **First line of a plan.** The first line of every version's plan names, for each
+  neighbor, the version it needs and whether that version is released today, for example
+  "needs Accipiter 0.5.0, not released".
+- **RDM-2.5.** **Tell at once.** When a neighbor's release answers a request of `ornis`, or changes
+  what a planned version needs, the specification author tells the maintainer at once, with its
+  effect on the plan and a recommendation.
+- **RDM-2.6.** **Never from memory.** A neighbor's version is always written from its published
+  release (a tag with its release notes), never from memory, a branch or an unmerged pull
+  request.
+- **RDM-2.7.** Before the issues of a version are created, and again before its implementation
+  starts, every needed neighbor version is published and passes `ornis-delivery check`
+  (FLU-8.4). If one is missing, the version waits.
+
+## RDM-3 Gates of a version
+
+A version is released only when every gate that applies to it passes on the tag commit.
+
+| Gate | What must hold | From |
+|---|---|---|
+| Checks | Every check of CIN-1 green | 0.1.0 |
+| Rule coverage | Every rule in the version's scope (`spec/coverage/<version>.md`) has a passing test that names it | 0.1.0 |
+| Delivery | `ornis-delivery check` passes on the files of `ornis` itself and on every neighbor release of the row | 0.1.0 |
+| Neighbors | Every neighbor version the row names is a published release (RDM-2.7) | 0.1.0 |
+| Three doors | Trial mode, the installer of each system and the containers each install, start, back up, restore and uninstall on every required platform | 0.3.0; containers 0.4.0 |
+| Conformance C2 | The cross-module suite passes on the row of the compatibility table | 0.4.0 |
+| Upgrade | Upgrade from the previous version and rollback both pass, with no loss | 0.4.0 |
+| Sizing | The measured sizing table is produced; the stated minimum machines pass | 0.3.0 |
+| Ease | Non-technical people, without help, complete each task of the console in the stated time; the maintainer finds the people and records the evidence (TST-4) | 0.3.0 |
+| Accessibility | WCAG 2.2 AA: automated on every screen, and the manual checklist of TST-4.3 on every release | 0.3.0 |
+| Security review | A review independent of the sessions that wrote the code, at the candidate commit | 1.0.0 |
+| Engineering review | The same, for architecture and engineering practices | 1.0.0 |
+
+- **RDM-3.1.** A gate is never waived. A version that misses one waits or ships without the
+  item that fails it (RDM-4.3).
+- **RDM-3.2.** Every version declares its rule scope in `spec/coverage/<version>.md`. A rule
+  enters the scope when its function is implemented; it never leaves it.
+
+- **RDM-3.3.** **Test the uncertain first.** Every assumption a later version rests on has a
+  plan B written before it is tested:
+
+| Assumption | Plan B |
+|---|---|
+| Phones resolve the internal name (NET-2.1) | The router assistant (NET-2.6), or an own domain |
+| A person installs the local authority on a phone with the guide | Recommend an own domain as the main path |
+| A Sigstore bundle verifies offline with the library | Ship the official Sigstore verifier program |
+| Pocket ID passes IDP-5 | Rauthy |
+
+- **RDM-3.4.** **Report.** Versions 0.1.0 and 0.2.0 start together and end with a one-page
+  report to the maintainer, each assumption green, yellow or red. Only a red reopens a decision.
+  No issue of 0.3.0 is created before that report.
+- **RDM-3.5.** **Pilot.** After 0.3.0, one real installation with real people, at a place the
+  maintainer chooses. It measures the installation time, the tasks done without help, the
+  failures, and one real restore of a backup. Version 0.5.0 does not start before the pilot
+  report and its lessons.
+
+## RDM-4 Release policy
+
+- **RDM-4.1.** Versions follow semantic versioning. Before 1.0.0 a minor version may change a
+  contract, and the change is listed in its release notes. C6 has its own version (DLV-1).
+- **RDM-4.2.** Each minor version has one theme, planned in RDM-1 before work starts.
+- **RDM-4.3.** An item ships only when it is merged, tested and documented. An unfinished item
+  moves to the next version; it is never shipped half-done.
+- **RDM-4.4.** Between releases, finished work stays on `main`, unreleased.
+- **RDM-4.5.** From the freeze date, one week before the target date, only fixes are merged.
+- **RDM-4.6.** A patch version only fixes: a defect, a security issue, or a new row of the
+  compatibility table that carries a security fix of a neighbor or of the bundled identity
+  provider within the committed time (7 days severe, 30 days other). It never adds a feature.
+- **RDM-4.7.** No maintenance branches: only the latest version is supported.
+- **RDM-4.8.** A breaking change of a contract after 1.0.0 is a major version, announced at
+  least one minor version ahead (DLV-1.4 for C6).
+- **RDM-4.9.** Every release publishes notes written for its users: added, changed, fixed,
+  deprecated; the row of the compatibility table; whether the upgrade pauses the service and
+  for how long. The notes of the repository are in English (FLU-10.1); the summary the console
+  shows before an upgrade comes from the text catalog, in Spanish and English (ENG-1.9).
+- **RDM-4.10.** Before tagging, the RDM-1 row of the version and its rule scope list exactly
+  what ships; anything moved out is listed in a later row, never dropped.
+- **RDM-4.11.** **Target date.** No version has a date in advance. At the start of each version,
+  with its plan (RDM-2.4), the specification author proposes a target date and a freeze date,
+  with the reasons, and the maintainer sets them; they are then written in the RDM-1 row of
+  that version. On that date the version ships with what is complete; any unfinished item moves
+  to the next version (RDM-4.3). The date moves later only for a defect that would make the
+  release unsafe. A version whose items are all complete and whose gates all pass may ship
+  earlier.
