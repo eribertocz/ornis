@@ -19,6 +19,7 @@ jobs:
   # What the change touches: only the specification scope, and the Rust code of the platforms.
   changes:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       specification_only: ${{ steps.changes.outputs.specification_only }}
       code: ${{ steps.changes.outputs.code }}
@@ -51,6 +52,7 @@ jobs:
   check:
     needs: changes
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -74,7 +76,9 @@ jobs:
           RUSTFLAGS: -D warnings
           SPECIFICATION_ONLY: ${{ needs.changes.outputs.specification_only }}
 
-  # Formatting, lints and tests on the other required platforms (DLV-2.2).
+  # Formatting, lints and tests on the other required platforms (DLV-2.2). The commands are those
+  # of the `format`, `lint` and `test` recipes of the `justfile`, run directly: no package manager
+  # installs anything on these runners.
   platforms:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -83,6 +87,7 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel, windows-2025]
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -93,16 +98,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Install just
-        run: |
-          if [ "${RUNNER_OS}" = "Windows" ]; then choco install just -y --no-progress; else brew install just; fi
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal -c rustfmt -c clippy
       - name: Format
-        run: just format
+        run: cargo fmt --all --check
       - name: Lint
-        run: just lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
-        run: just test
+        run: cargo test --workspace --locked
         env:
           RUSTFLAGS: -D warnings
