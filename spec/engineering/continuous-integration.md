@@ -76,3 +76,6 @@ implementers, in issues; this file is what they must do.
   module, runs `ornis-delivery check --release` on each and opens an issue labelled
   `cross-module` with the report. It writes nothing outside this repository.
 - **CIN-3.2.** The same workflow runs the comparison of CMP-5.2.
+- **CIN-3.3.** The same workflow validates `spec/platform/dependencies.json` against its schema,
+  computes the light of every row for the date of the day (DEP-2), and rewrites the description
+  of the issue `Platform dependencies` (DEP-3.1). It writes nothing outside this repository.
