@@ -97,7 +97,10 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 6 | `check <directory>` with the network disabled | Same report as with the network | DLV-14.2 |
 | 6b | `--release` when the download fails | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` | DLV-14.7 |
 | 7 | `--release` of a module with a file missing on the server | `ORN_DLV_FILE_MISSING` | DLV-14.2, DLV-5.4 |
-| 7 | A `service` release without `linux-aarch64` image | `ORN_DLV_ARCHIVE_LIMIT` | An archive exceeds a limit of DLV-14.11 | DLV-14.11 |
-| `ORN_DLV_GLIBC_TOO_NEW` | A Linux program needs a glibc symbol newer than 2.34 | DLV-2.3 |
-| `ORN_DLV_MISSING_IMAGE` | DLV-2.5 |
-| 8 | An image whose program has another SHA-256 than the archive's | `ORN_DLV_IMAGE_MISMATCH` | DLV-2.5 |
+| 8 | A `service` release without a `linux-x86-64` image | `ORN_DLV_MISSING_IMAGE` | DLV-2.5 |
+| 9 | An image whose program has another SHA-256 than the archive's | `ORN_DLV_IMAGE_MISMATCH` | DLV-2.5 |
+| 10 | An archive of 100 001 entries | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
+| 11 | An archive entry whose compression ratio exceeds 200 to 1 | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
+| 12 | A Linux program that needs the symbol version `GLIBC_2.35` | `ORN_DLV_GLIBC_TOO_NEW` | DLV-2.3 |
+| 13 | A bundle signed from a branch instead of the tag, or from a repository with another numeric identifier | `ORN_DLV_SIGNER_UNEXPECTED` | DLV-14.12 |
+| 14 | A bundle whose certificate has expired at the time of the check but was valid at its time in the transparency log | Accepted; no finding | DLV-14.10 |
