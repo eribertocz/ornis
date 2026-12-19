@@ -88,7 +88,8 @@ Nobody reads an implementer's chat. What counts is the issue, the pull request a
 - Never put a default password, key or secret in any file, image or installer (PRI-5).
 - Never print or store a secret, an access token, a one-time link or a business value in logs,
   errors or files outside the declared secret places (PRI-6).
-- Never use `unsafe`. Never `unwrap`, `expect` or `panic!` outside tests.
+- Never use `unsafe`, except in the crates of TEC-3, each block with `// SAFETY:` (ENG-1.2).
+  Never `unwrap`, `expect` or `panic!` outside tests.
 - Never read the time or generate randomness outside the clock and randomness interfaces.
 - Never add a dependency that is not on the approved lists (`deny.toml`,
   `browser-dependencies.toml`) (ENG-1.5, ENG-1.11).

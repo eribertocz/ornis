@@ -62,7 +62,7 @@ the others without surprise.
 | # | Case | Expected result | Rule |
 |---|---|---|---|
 | 1 | A function of 51 lines | The `size` check fails | ENG-1.3 |
-| 2 | `unsafe` in any crate | The `lint` check fails | ENG-1.2 |
+| 2 | `unsafe` in a crate not listed in TEC-3, or a block without `// SAFETY:` | The `unsafe` check fails | ENG-1.2 |
 | 3 | A dependency absent from `deny.toml` | The `dependencies` check fails | ENG-1.5 |
 | 4 | A key present in the English catalog and missing in the Spanish one | The `messages` check fails | ENG-1.9 |
 | 5 | A literal color in a console component | The `tokens` check fails | ENG-1.12 |
