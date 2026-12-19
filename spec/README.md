@@ -55,6 +55,7 @@ A rule file targets 300 lines and never exceeds 500.
 | CNV | Conventions | `README.md` |
 | DLV | Delivery contract C6 | `delivery/` |
 | CMP | Platform compatibility table | `platform/compatibility-table.md` |
+| DEP | Dependencies of the platform | `platform/dependencies.md` |
 | OPEN | Open requests to the modules | `platform/open-requests.md` |
 | EXP | Experience standard | `behavior/experience.md` |
 | INS | Installation and first start | `behavior/installer.md` |
