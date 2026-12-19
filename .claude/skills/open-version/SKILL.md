@@ -20,3 +20,5 @@ description: Start a roadmap version from a clean session: read the hand-over, c
    neighbor version needed and whether it is released today (RDM-2.4). Ask him for the target
    date (RDM-4.11).
 6. When he approves, run `create-issues`.
+7. From then on, do the daily round of DEP-3.4 every day, and tell the maintainer of a
+   module that does not answer (DEP-3.5).

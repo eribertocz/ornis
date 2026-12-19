@@ -133,7 +133,9 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-4.1.** **Checksums.** The checksums file lists every other release file of DLV-3.2 and
   DLV-3.3, the release sheet included, except itself and the `.sigstore.json` files: one line per file, the lower-case hexadecimal
   SHA-256 of the file, two spaces and the file name, sorted by file name in byte order, each
-  line ending with a line feed. This is the output format of `sha256sum`.
+  line ending with a line feed. This is the output format of `sha256sum`. It MAY also list
+  other attached files of DLV-3.4, in the same format and order; the check verifies the hash of
+  each one that is present.
 - **DLV-4.2.** **One signature method for all modules.** Every file of DLV-3.2 and DLV-3.3,
   the checksums file and the release sheet included, MUST have its signature file
   `<file>.sigstore.json`: a Sigstore bundle holding a signed in-toto statement whose predicate

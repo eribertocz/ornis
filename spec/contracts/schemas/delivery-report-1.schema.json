@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eribertocz/ornis/spec/contracts/schemas/delivery-report-1.schema.json",
+  "title": "Report of the delivery check (DLV-14.5)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "module",
+    "version",
+    "delivery_contract",
+    "findings"
+  ],
+  "properties": {
+    "module": {
+      "oneOf": [
+        {
+          "enum": [
+            "mergus",
+            "menura",
+            "accipiter",
+            "ceyx",
+            "nucifraga"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "version": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "delivery_contract": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "1.0"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "rule",
+          "file"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "ORN_DLV_ARCHIVE_LAYOUT",
+              "ORN_DLV_ARCHIVE_LIMIT",
+              "ORN_DLV_ARCHIVE_UNSAFE",
+              "ORN_DLV_BOM_INVALID",
+              "ORN_DLV_BOM_MISSING",
+              "ORN_DLV_CHECKSUMS_FORMAT",
+              "ORN_DLV_CHECKSUM_MISMATCH",
+              "ORN_DLV_CHECK_INCOMPLETE",
+              "ORN_DLV_CONTRACT_UNKNOWN",
+              "ORN_DLV_FILE_MISSING",
+              "ORN_DLV_FILE_NAME",
+              "ORN_DLV_FILE_UNLISTED",
+              "ORN_DLV_GLIBC_TOO_NEW",
+              "ORN_DLV_IMAGE_MISMATCH",
+              "ORN_DLV_MISSING_IMAGE",
+              "ORN_DLV_MISSING_PLATFORM",
+              "ORN_DLV_PROGRAM_MISSING",
+              "ORN_DLV_SHEET_INVALID",
+              "ORN_DLV_SHEET_MISSING",
+              "ORN_DLV_SIGNATURE_INVALID",
+              "ORN_DLV_SIGNATURE_MISSING",
+              "ORN_DLV_SIGNER_UNEXPECTED",
+              "ORN_DLV_VERSION_MISMATCH"
+            ]
+          },
+          "rule": {
+            "type": "string",
+            "pattern": "^DLV-[0-9]+\\.[0-9]+$"
+          },
+          "file": {
+            "type": "string",
+            "minLength": 1
+          },
+          "location": {
+            "type": "string",
+            "pattern": "^(/([^~/]|~[01])*)*$"
+          }
+        }
+      }
+    }
+  }
+}

@@ -25,7 +25,8 @@ logic: it never queries, transforms or compiles (PRI-2).
 - **Specification session:** edit only the specification scope
   (`.github/specification-scope.txt`), on `spec/<topic>` branches; create issues in this
   repository; review every implementation pull request; follow the repository without being
-  asked (FLU-12).
+  asked (FLU-12); every day, do the round of the platform dependencies and tell the
+  maintainer of a module that does not answer (DEP-3.4, DEP-3.5).
 - Never merge, approve, tag, release or change repository settings. These commands are denied
   by `.claude/settings.json`. If any command or tool is denied, stop: never reach the same
   result through another command, another tool (including MCP tools) or a program of your own
