@@ -25,6 +25,11 @@
 The specification was drafted outside the repository, with the maintainer's agreement, until it
 was complete. Maintainer decisions 1 to 41 are in `spec/decisions/0003-platform-duties.md`.
 
+## Daily round (DEP-3.4)
+
+Last round: 2026-12-19. Board #28 rewritten; answers of Mergus, Ceyx, Accipiter and Menura
+taken in by #31. No answer yet: Nucifraga (not started). Next round: 2026-12-20.
+
 ## Requests to modules
 
 Opened 2026-12-19 [Maintainer, decision 41]:

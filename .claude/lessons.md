@@ -20,3 +20,6 @@ How the specification author works, and every lesson of the work, each as one ru
   it: a local clone can be stale.
 - Nothing is paid for by the maintainer, before or after 1.0: no paid signature, service or
   machine.
+- Never give the maintainer a pull request link to merge before its CI is green. The one
+  exception is a written reason in the same message (for example, a check that cannot run
+  until the merge).

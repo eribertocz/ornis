@@ -71,7 +71,8 @@ beyond its release sheet and its published configuration reference.
 - **DLV-7.4.** Logs are JSON Lines, UTF-8: one object per line with at least `timestamp`
   (RFC 3339, UTC), `level` (`error`, `warn`, `info`, `debug` or `trace`) and `message`. A
   service writes them to standard output. A tool writes them to standard error, because its
-  standard output carries its result. A service MAY also write a second stream of JSON Lines to
+  standard output carries its result; every line a tool writes there is a log line, a usage
+  message included. A service MAY also write a second stream of JSON Lines to
   standard error; `ornis` keeps both.
 - **DLV-7.5.** No log line holds a secret, an access token or a business value (PRI-6).
 - **DLV-7.6.** Every exit code of the main program is listed in `exit_codes`. Code 0 means
