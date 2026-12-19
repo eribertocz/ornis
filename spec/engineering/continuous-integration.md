@@ -78,4 +78,5 @@ implementers, in issues; this file is what they must do.
 - **CIN-3.2.** The same workflow runs the comparison of CMP-5.2.
 - **CIN-3.3.** The same workflow validates `spec/platform/dependencies.json` against its schema,
   computes the light of every row for the date of the day (DEP-2), and rewrites the description
-  of the issue `Platform dependencies` (DEP-3.1). It writes nothing outside this repository.
+  of the issue `Platform dependencies` (DEP-3.1), with the runs running and waiting in each
+  repository of the platform (DEP-4.4). It writes nothing outside this repository.
