@@ -16,6 +16,13 @@ const CONFIG_TYPE: &str = "application/vnd.oci.image.config.v1+json";
 const LAYER_TYPE: &str = "application/vnd.oci.image.layer.v1.tar+gzip";
 const INDEX_TYPE: &str = "application/vnd.oci.image.index.v1+json";
 
+/// What an image holds: its main program, its content and the user it runs as.
+pub(crate) struct ImageContent<'a> {
+    pub(crate) program: &'a str,
+    pub(crate) content: &'a [u8],
+    pub(crate) user: &'a str,
+}
+
 /// An image: the bytes of its layout archive and the digest of its manifest.
 pub(crate) struct Image {
     pub(crate) bytes: Vec<u8>,
@@ -34,9 +41,10 @@ fn descriptor(media_type: &str, content: &[u8]) -> Value {
     })
 }
 
-/// The image of one platform holding the main program, byte for byte the one of the archive, at
-/// `/usr/local/bin/<program>`.
-pub(crate) fn build(platform: Platform, version: &str, program: &str, content: &[u8]) -> Result<Image, FixtureError> {
+/// The image of one platform holding the main program at `/usr/local/bin/<program>` and running
+/// as the user given.
+pub(crate) fn build(platform: Platform, version: &str, held: &ImageContent<'_>) -> Result<Image, FixtureError> {
+    let (program, content) = (held.program, held.content);
     let layer_tar = archive::tar(&[Entry::file(
         format!("{}/{program}", PROGRAM_DIRECTORY.trim_start_matches('/')),
         content,
@@ -46,7 +54,7 @@ pub(crate) fn build(platform: Platform, version: &str, program: &str, content: &
     let config = json_bytes(&json!({
         "architecture": platform.oci_architecture(),
         "os": "linux",
-        "config": { "User": USER, "Entrypoint": [format!("{PROGRAM_DIRECTORY}/{program}")] },
+        "config": { "User": held.user, "Entrypoint": [format!("{PROGRAM_DIRECTORY}/{program}")] },
         "rootfs": { "type": "layers", "diff_ids": [format!("sha256:{}", sha256_hex(&layer_tar))] },
     }))?;
     let manifest = json_bytes(&json!({
