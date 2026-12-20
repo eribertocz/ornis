@@ -38,3 +38,6 @@ depends_on = [
     "ornis-release-sheet",
     "ornis-test-fixtures",
 ]
+
+[crates.ornis-compatibility]
+depends_on = ["ornis-findings", "ornis-release-files", "ornis-release-sheet"]

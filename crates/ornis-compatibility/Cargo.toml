@@ -1,0 +1,22 @@
+[package]
+name = "ornis-compatibility"
+description = "The platform compatibility table: rows, the fit of their releases, the identities of the modules and its publication (CMP-1, CMP-2, CMP-6, CMP-7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-findings = { path = "../ornis-findings" }
+ornis-release-files = { path = "../ornis-release-files" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

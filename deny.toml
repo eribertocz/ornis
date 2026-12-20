@@ -29,6 +29,7 @@ allow = [
     # The workspace.
     "ornis-archive",
     "ornis-bom",
+    "ornis-compatibility",
     "ornis-findings",
     "ornis-image",
     "ornis-program-inspection",
@@ -74,7 +75,8 @@ allow = [
     "r-efi",
     "shlex",
     "pkg-config",
-    # jsonschema (TEC-2), in `ornis-release-sheet` only.
+    # jsonschema (TEC-2), in `ornis-release-sheet` only, and in the tests of `ornis-compatibility`
+    # that compare the published table with its schema.
     "jsonschema",
     "jsonschema-graph",
     "jsonschema-regex",
