@@ -11,6 +11,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+ornis-archive = { path = "../crates/ornis-archive" }
 ornis-findings = { path = "../crates/ornis-findings" }
 ornis-release-files = { path = "../crates/ornis-release-files" }
 ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
@@ -28,6 +29,27 @@ bench = false
 [[bin]]
 name = "release_sheet"
 path = "fuzz_targets/release_sheet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_tar"
+path = "fuzz_targets/archive_tar.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_tar_gzip"
+path = "fuzz_targets/archive_tar_gzip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_zip"
+path = "fuzz_targets/archive_zip.rs"
 test = false
 doc = false
 bench = false

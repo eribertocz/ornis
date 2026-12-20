@@ -10,6 +10,9 @@ depends_on = []
 [crates.ornis-sigstore]
 depends_on = ["ornis-findings"]
 
+[crates.ornis-archive]
+depends_on = ["ornis-findings", "ornis-test-fixtures"]
+
 [crates.ornis-release-files]
 depends_on = ["ornis-findings", "ornis-test-fixtures"]
 

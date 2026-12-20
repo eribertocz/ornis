@@ -27,6 +27,7 @@ allow-wildcard-paths = true
 # Every crate of the graph, by the approved crate of TEC-1 that brings it.
 allow = [
     # The workspace.
+    "ornis-archive",
     "ornis-findings",
     "ornis-release-files",
     "ornis-release-sheet",
