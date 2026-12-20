@@ -23,6 +23,7 @@ jobs:
     outputs:
       specification_only: ${{ steps.changes.outputs.specification_only }}
       code: ${{ steps.changes.outputs.code }}
+      programs: ${{ steps.changes.outputs.programs }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -35,6 +36,7 @@ jobs:
           if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
             echo "specification_only=false" >> "${GITHUB_OUTPUT}"
             echo "code=true" >> "${GITHUB_OUTPUT}"
+            echo "programs=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
           python3 -I - <<'PYTHON' >> "${GITHUB_OUTPUT}"
@@ -46,6 +48,8 @@ jobs:
           code = re.compile(r"^(crates/|fuzz/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$)")
           print(f"specification_only={str(all(scope.in_scope(path, entries) for path in changed)).lower()}")
           print(f"code={str(any(code.match(path) for path in changed)).lower()}")
+          programs = re.compile(r"^(crates/|tools/ornis-sigstore/|scripts/release/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$)")
+          print(f"programs={str(any(programs.match(path) for path in changed)).lower()}")
           PYTHON
 
   # Every check on Linux; only the repository checks when the change is only specification.
@@ -147,3 +151,77 @@ jobs:
         env:
           LINUX_DIGEST: ${{ needs.report.outputs.digest }}
           REPORT: ${{ runner.temp }}/case-3-report.json
+
+  # `reproducible` (CIN-1, CIN-2.3): the programs of a release, built twice from the same commit
+  # in two directories, are byte-identical.
+  reproducible:
+    needs: changes
+    if: needs.changes.outputs.programs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: first
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: second
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain and the target
+        working-directory: first
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --target "$(python3 -I scripts/release/platforms.py target linux-x86-64)"
+      - name: Install the musl C compiler
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: Install the pinned Go toolchain
+        working-directory: first/tools/ornis-sigstore
+        run: go version
+      - name: Build twice and compare
+        run: |
+          python3 -I first/scripts/release/build.py linux-x86-64 "${RUNNER_TEMP}/first"
+          python3 -I second/scripts/release/build.py linux-x86-64 "${RUNNER_TEMP}/second"
+          cmp "${RUNNER_TEMP}/first/ornis-delivery" "${RUNNER_TEMP}/second/ornis-delivery"
+          cmp "${RUNNER_TEMP}/first/ornis-sigstore" "${RUNNER_TEMP}/second/ornis-sigstore"
+
+  # `glibc` (CIN-1, DLV-2.3): no Linux program needs a glibc symbol above 2.34, and every macOS
+  # program runs on macOS 14. After the build on Linux passes (DEP-4.2, item 3).
+  glibc:
+    needs: [changes, reproducible]
+    if: needs.changes.outputs.programs == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86-64
+            runner: ubuntu-24.04
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: macos-x86-64
+            runner: macos-15-intel
+          - platform: macos-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain and the target
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --target "$(python3 -I scripts/release/platforms.py target "${PLATFORM}")"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - name: Install the musl C compiler
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: Install the pinned Go toolchain
+        working-directory: tools/ornis-sigstore
+        run: go version
+      - name: Build and check
+        run: |
+          python3 -I scripts/release/build.py "${PLATFORM}" "${RUNNER_TEMP}/program"
+          python3 -I scripts/release/glibc.py "${PLATFORM}" "${RUNNER_TEMP}/program/ornis-delivery" "${RUNNER_TEMP}/program/ornis-sigstore"
+        env:
+          PLATFORM: ${{ matrix.platform }}
