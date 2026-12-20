@@ -69,7 +69,10 @@ does once running is checked by `ornis` when it admits a release into the compat
   with a newer release of `ornis`. There is no way to skip verification.
 - **DLV-14.11.** **Limits.** An archive whose total uncompressed size exceeds 4 GiB, whose entries
   exceed 100 000, whose path exceeds 1 024 bytes, or whose compression ratio exceeds 200 to 1
-  [Default] is refused with `ORN_DLV_ARCHIVE_LIMIT` before more is read.
+  [Default] is refused with `ORN_DLV_ARCHIVE_LIMIT` before more is read. The ratio of a zip
+  entry is its declared uncompressed size against its compressed size, checked before the entry
+  is read. The ratio of a gzip-compressed tar is that of the whole stream: the bytes decompressed
+  so far against the compressed bytes read so far, checked while reading.
 - **DLV-14.12.** **Signer.** A bundle is accepted only when its certificate has the issuer
   `https://token.actions.githubusercontent.com`, the subject
   `https://github.com/<owner>/<module>/<release_workflow>@refs/tags/v<version>`, the build
@@ -121,7 +124,7 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 8 | A `service` release without a `linux-x86-64` image | `ORN_DLV_MISSING_IMAGE` | DLV-2.5 |
 | 9 | An image whose program has another SHA-256 than the archive's | `ORN_DLV_IMAGE_MISMATCH` | DLV-2.5 |
 | 10 | An archive of 100 001 entries | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
-| 11 | An archive entry whose compression ratio exceeds 200 to 1 | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
+| 11 | A zip entry, or the stream of a `.tar.gz`, whose compression ratio exceeds 200 to 1 | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
 | 12 | A Linux program that needs the symbol version `GLIBC_2.35` | `ORN_DLV_GLIBC_TOO_NEW` | DLV-2.3 |
 | 13 | A bundle signed from a branch instead of the tag, or from a repository with another numeric identifier | `ORN_DLV_SIGNER_UNEXPECTED` | DLV-14.12 |
 | 14 | A bundle whose certificate has expired at the time of the check but was valid at its time in the transparency log | Accepted; no finding | DLV-14.10 |

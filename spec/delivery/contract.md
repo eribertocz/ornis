@@ -123,7 +123,9 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-3.5.** An archive holds its files at its root, without an enclosing directory. It MUST
   hold the programs of the release sheet, the license of the module and the notices of the
   third-party components it contains. It MUST NOT hold absolute paths, paths with `..`, or links
-  that point outside the archive.
+  that point outside the archive. The license is the regular file `LICENSE` and the notices the
+  regular file `NOTICES`, both at the root, with exactly these names: no extension and no other
+  case. An archive may hold other license files besides them.
 - **DLV-3.6.** A program is named `<module>` or `<module>-<suffix>` (for example `accipiter` and
   `accipiter-worker`), with `.exe` on Windows. Its name is the same on every platform, apart from
   `.exe`.
@@ -158,7 +160,11 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-4.5.** **Bill of materials.** Each archive has a CycloneDX bill of materials in JSON,
   specification version 1.5 or later. It describes the programs of the archive and every
   component compiled or embedded into them, each with its name, its version, its license as an
-  SPDX expression and, when one exists, its package URL.
+  SPDX expression and, when one exists, its package URL. Every component of `components`,
+  nested ones included, carries at least one license, each one either `expression` or
+  `license.id`, read as an SPDX expression; `license.name` alone is not one. A program is
+  described when a component of `components` has its name. The component of
+  `metadata.component`, the module itself, needs no license there.
 - **DLV-4.6.** The files of a release MUST NOT change after it is published. A correction is a
   new release.
 
@@ -182,6 +188,9 @@ other files of this directory. What a module publishes for one version under the
 | 13 | A bundle signed for the tag `v0.4.0` on a release `0.4.1` | `ORN_DLV_SIGNER_UNEXPECTED` | DLV-4.2, DLV-4.3 |
 | 14 | A bill of materials in CycloneDX 1.4 | `ORN_DLV_BOM_INVALID` | DLV-4.5 |
 | 15 | A bill of materials whose component has no license | `ORN_DLV_BOM_INVALID` naming the component | DLV-4.5 |
+| 16 | An archive with `LICENSE` and without `NOTICES` | `ORN_DLV_ARCHIVE_LAYOUT` | DLV-3.5 |
+| 17 | An archive with `LICENSE.txt` and `NOTICES`, without `LICENSE` | `ORN_DLV_ARCHIVE_LAYOUT` | DLV-3.5 |
+| 18 | A bill of materials whose component has only `license.name` | `ORN_DLV_BOM_INVALID` naming the component | DLV-4.5 |
 
 ## Open verification
 
