@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/sigstore/sigstore-go/pkg/tuf"
@@ -35,6 +36,21 @@ func Test_tec_5_5_the_test_build_verifies_a_digest_of_the_case(t *testing.T) {
 	r := newRelease(t)
 	arguments := r.conformanceArguments(t, r.sign(t, expectedSubject()), expectedSubject())
 	arguments[len(arguments)-1] = "sha256:" + digest()
+	status, object := execute(t, arguments, r.environment)
+	expectRun(t, status, object, exitVerified, "verified")
+}
+
+func Test_tec_5_5_the_test_build_reads_a_file_whose_path_has_a_colon(t *testing.T) {
+	r := newRelease(t)
+	arguments := r.conformanceArguments(t, r.sign(t, expectedSubject()), expectedSubject())
+	// An absolute path on Windows starts with its drive, as in `D:\`; elsewhere a name may hold one.
+	if runtime.GOOS != "windows" {
+		path := filepath.Join(r.directory, "D:artifact")
+		if err := os.WriteFile(path, []byte(fileContents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		arguments[len(arguments)-1] = path
+	}
 	status, object := execute(t, arguments, r.environment)
 	expectRun(t, status, object, exitVerified, "verified")
 }

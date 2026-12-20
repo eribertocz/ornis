@@ -9,6 +9,7 @@ import (
 	"flag"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/eribertocz/ornis/tools/ornis-sigstore/internal/trust"
@@ -89,12 +90,13 @@ func conformanceMaterial(trustedRoot string, environment environment) (root.Trus
 	return trust.Load(directory, environment.embeddedRoot, buildTime)
 }
 
-// conformanceArtifact is the artifact policy of a file, read whole, or of a digest.
+// conformanceArtifact is the artifact policy of a file, read whole, or of a digest
+// `<algorithm>:<hexadecimal>`.
 func conformanceArtifact(fileOrDigest string) (verify.ArtifactPolicyOption, func(), error) {
 	algorithm, encoded, isDigest := strings.Cut(fileOrDigest, ":")
-	if isDigest {
+	if isDigest && isAlgorithmName(algorithm) && filepath.VolumeName(fileOrDigest) == "" {
 		digest, err := hex.DecodeString(encoded)
-		if err != nil || algorithm == "" {
+		if err != nil {
 			return nil, nil, errDigest
 		}
 		return verify.WithArtifactDigest(algorithm, digest), func() {}, nil
@@ -104,6 +106,17 @@ func conformanceArtifact(fileOrDigest string) (verify.ArtifactPolicyOption, func
 		return nil, nil, err
 	}
 	return verify.WithArtifact(file), func() { _ = file.Close() }, nil
+}
+
+// isAlgorithmName tells a digest algorithm, as `sha256`, from the start of a path that holds a
+// colon, as the drive of `D:\artifact` on Windows or a directory elsewhere.
+func isAlgorithmName(text string) bool {
+	for _, character := range text {
+		if (character < 'a' || character > 'z') && (character < '0' || character > '9') {
+			return false
+		}
+	}
+	return text != ""
 }
 
 // conformanceKey is the managed public key of the case, when it gives one.
