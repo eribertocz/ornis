@@ -28,9 +28,10 @@ One table of what each module needs from another, for which version and by when,
   needed module's published roadmap or its answer on a request issue, with the address of that
   source; a released version only from its published release (RDM-2.6). `needed_by` is the target
   date of the needer's version; when the needer has none yet, it is an estimate, marked as such.
-- **DEP-1.6.** **The versions now.** The table also lists, for each module, its current version and
-  the next one, each with its target date or none yet, from the same sources as DEP-1.4. The
-  board shows them first, with the days left to each date.
+- **DEP-1.6.** **The versions of each module.** The table also lists, for each module, every
+  version of its roadmap with its target date, or none yet, and its theme, from the same sources
+  as DEP-1.4. The board shows them first as a timeline, each version as its five days
+  (RDM-4.5) ending on its date, then as a list with the days left to each date.
 - **DEP-1.5.** The table is read again, and corrected, at every sweep of the specification author
   (FLU-12.2) and at the start of every version (RDM-2.2).
 

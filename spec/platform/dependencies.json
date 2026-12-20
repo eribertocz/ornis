@@ -3,68 +3,262 @@
   "versions": [
     {
       "module": "ornis",
-      "current": {
-        "version": "0.1.0",
-        "date": "2026-12-23"
-      },
-      "next": {
-        "version": "0.2.0",
-        "date": null
-      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": "2026-12-23",
+          "theme": "Delivery contract C6 and ornis-delivery"
+        },
+        {
+          "version": "0.2.0",
+          "date": "2026-12-28",
+          "theme": "Test of the bundled identity provider and local certificate authority"
+        },
+        {
+          "version": "0.3.0",
+          "date": "2026-12-30",
+          "theme": "Installation on one computer, then the pilot"
+        },
+        {
+          "version": "0.4.0",
+          "date": "2027-01-04",
+          "theme": "Upgrade with rollback, conformance C2, server door"
+        },
+        {
+          "version": "0.5.0",
+          "date": "2027-01-28",
+          "theme": "Several computers, moving, change of identity provider"
+        },
+        {
+          "version": "0.6.0",
+          "date": "2027-03-10",
+          "theme": "Administration inside Ceyx"
+        },
+        {
+          "version": "1.0.0",
+          "date": "2027-03-15",
+          "theme": "First stable version"
+        }
+      ],
       "source": "https://github.com/eribertocz/ornis/blob/main/spec/roadmap.md"
     },
     {
       "module": "mergus",
-      "current": {
-        "version": "0.8.0",
-        "date": "2026-12-22"
-      },
-      "next": {
-        "version": "0.9.0",
-        "date": "2026-12-27"
-      },
+      "versions": [
+        {
+          "version": "0.8.0",
+          "date": "2026-12-22"
+        },
+        {
+          "version": "0.9.0",
+          "date": "2026-12-27",
+          "theme": "First release under C6 1.0"
+        },
+        {
+          "version": "0.10.0",
+          "date": "2027-01-01",
+          "theme": "The UI"
+        },
+        {
+          "version": "0.11.0",
+          "date": "2027-01-06",
+          "theme": "Harden"
+        },
+        {
+          "version": "0.12.0",
+          "date": "2027-01-11",
+          "theme": "Reach"
+        },
+        {
+          "version": "1.0.0",
+          "date": "2027-01-16",
+          "theme": "First stable version"
+        }
+      ],
       "source": "https://github.com/eribertocz/mergus/issues/783"
     },
     {
       "module": "menura",
-      "current": {
-        "version": "1.6.0",
-        "date": "2026-12-25"
-      },
-      "next": null,
+      "versions": [
+        {
+          "version": "1.6.0",
+          "date": "2026-12-25",
+          "theme": "Installable program under C6 1.0"
+        }
+      ],
       "source": "https://github.com/eribertocz/menura/issues/850"
     },
     {
       "module": "accipiter",
-      "current": {
-        "version": "0.5.0",
-        "date": "2026-12-23"
-      },
-      "next": {
-        "version": "0.6.0",
-        "date": "2026-12-28"
-      },
+      "versions": [
+        {
+          "version": "0.5.0",
+          "date": "2026-12-23",
+          "theme": "Full audit log; local directory storage; trust bundle"
+        },
+        {
+          "version": "0.6.0",
+          "date": "2026-12-28",
+          "theme": "Full receipt; delivery under C6 1.0"
+        },
+        {
+          "version": "0.7.0",
+          "date": "2027-01-02",
+          "theme": "Discover"
+        },
+        {
+          "version": "0.8.0",
+          "date": "2027-01-07",
+          "theme": "Cache"
+        },
+        {
+          "version": "0.9.0",
+          "date": "2027-01-12",
+          "theme": "Lanes and fairness"
+        },
+        {
+          "version": "0.10.0",
+          "date": "2027-01-17",
+          "theme": "MCP door"
+        },
+        {
+          "version": "0.11.0",
+          "date": "2027-01-22",
+          "theme": "Jobs"
+        },
+        {
+          "version": "0.12.0",
+          "date": "2027-01-27",
+          "theme": "Administer and repeat; aliases"
+        },
+        {
+          "version": "0.13.0",
+          "date": "2027-02-01",
+          "theme": "ClickHouse"
+        },
+        {
+          "version": "0.14.0",
+          "date": "2027-02-06",
+          "theme": "SQL door"
+        },
+        {
+          "version": "0.15.0",
+          "date": "2027-02-11",
+          "theme": "Hardening"
+        },
+        {
+          "version": "1.0.0",
+          "date": "2027-02-16",
+          "theme": "First stable version"
+        }
+      ],
       "source": "https://github.com/eribertocz/accipiter/issues/348"
     },
     {
       "module": "ceyx",
-      "current": {
-        "version": "0.3.0",
-        "date": "2026-12-24"
-      },
-      "next": {
-        "version": "0.4.0",
-        "date": "2026-12-29"
-      },
+      "versions": [
+        {
+          "version": "0.3.0",
+          "date": "2026-12-24",
+          "theme": "Library"
+        },
+        {
+          "version": "0.4.0",
+          "date": "2026-12-29",
+          "theme": "Delivery (C6 1.0)"
+        },
+        {
+          "version": "0.5.0",
+          "date": "2027-01-08",
+          "theme": "First figure"
+        },
+        {
+          "version": "0.6.0",
+          "date": "2027-01-13",
+          "theme": "Chart engine"
+        },
+        {
+          "version": "0.7.0",
+          "date": "2027-01-18",
+          "theme": "The dashboard"
+        },
+        {
+          "version": "0.8.0",
+          "date": "2027-01-23",
+          "theme": "Receipt and export"
+        },
+        {
+          "version": "0.9.0",
+          "date": "2027-01-28",
+          "theme": "Filters"
+        },
+        {
+          "version": "0.10.0",
+          "date": "2027-02-02",
+          "theme": "Editor I"
+        },
+        {
+          "version": "0.11.0",
+          "date": "2027-02-07",
+          "theme": "Pivot table"
+        },
+        {
+          "version": "0.12.0",
+          "date": "2027-02-12",
+          "theme": "Drill and cross-filter"
+        },
+        {
+          "version": "0.13.0",
+          "date": "2027-02-17",
+          "theme": "Chart catalog II"
+        },
+        {
+          "version": "0.14.0",
+          "date": "2027-02-22",
+          "theme": "Maps"
+        },
+        {
+          "version": "0.15.0",
+          "date": "2027-02-27",
+          "theme": "Editor II and programs"
+        },
+        {
+          "version": "0.16.0",
+          "date": "2027-03-04",
+          "theme": "Public and phone"
+        },
+        {
+          "version": "0.17.0",
+          "date": "2027-03-09",
+          "theme": "Host"
+        },
+        {
+          "version": "0.18.0",
+          "date": "2027-03-14",
+          "theme": "Alerts and subscriptions"
+        },
+        {
+          "version": "0.19.0",
+          "date": "2027-03-19",
+          "theme": "Workspace and model"
+        },
+        {
+          "version": "0.20.0",
+          "date": "2027-03-24",
+          "theme": "Hardening"
+        }
+      ],
       "source": "https://github.com/eribertocz/ceyx/issues/614"
     },
     {
       "module": "nucifraga",
-      "current": {
-        "version": "0.1.0",
-        "date": null
-      },
-      "next": null,
+      "versions": [
+        {
+          "version": "0.1.0",
+          "date": null,
+          "theme": "First release, under C6 1.0"
+        }
+      ],
       "source": "https://github.com/eribertocz/nucifraga/issues/1"
     }
   ],
