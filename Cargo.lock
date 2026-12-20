@@ -728,6 +728,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-delivery-check"
+version = "0.1.0"
+dependencies = [
+ "ornis-compatibility",
+ "ornis-findings",
+ "ornis-release-files",
+ "ornis-sigstore",
+ "ornis-test-fixtures",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-findings"
 version = "0.1.0"
 dependencies = [

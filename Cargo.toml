@@ -4,6 +4,7 @@ members = [
     "crates/ornis-archive",
     "crates/ornis-bom",
     "crates/ornis-compatibility",
+    "crates/ornis-delivery-check",
     "crates/ornis-findings",
     "crates/ornis-image",
     "crates/ornis-program-inspection",

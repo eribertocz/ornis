@@ -30,6 +30,7 @@ allow = [
     "ornis-archive",
     "ornis-bom",
     "ornis-compatibility",
+    "ornis-delivery-check",
     "ornis-findings",
     "ornis-image",
     "ornis-program-inspection",
