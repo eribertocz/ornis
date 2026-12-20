@@ -30,47 +30,100 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 
 - **PRT-2.1.** `ornis-practical-test` is a program of the workspace, released with `ornis`
   0.2.0 as a program of the role `helper` of the sheet of DLV-14.16, for the five platforms of
-  DLV-2.2. It is a test tool: no module and no later version of `ornis` uses it.
+  DLV-2.2. It is a test tool: no module and no later version of `ornis` uses it. DLV-7.8 does
+  not apply to it: `start` and `stop` need administrator rights (PRT-2.6).
 - **PRT-2.2.** Synopsis, in this order:
   `ornis-practical-test start <installation> <candidate>`, where `<installation>` follows
   NET-2.1 and `<candidate>` is `pocket-id` or `rauthy`; `ornis-practical-test stop`;
-  `ornis-practical-test --version`. Exit 0 on success, 1 on a failed step, 2 on a wrong use.
-- **PRT-2.3.** `start` runs, in order, and stops at the first step that fails, printing its
-  text of PRT-6; a failed step prints `practical-test.failed` with the text of that step:
-  1. The candidate (PRT-3).
-  2. The authority (PRT-4.1) and the leaves of `<installation>.local` and
-     `<installation>-id.local`, under `<data>/authority/`.
-  3. The names (PRT-4.2).
-  4. The candidate as an unprivileged service (IDP-4.3, M7), on port 443 of
-     `<installation>-id.local`, with its leaf.
-  5. The test client (PRT-3.4) on port 443 of `<installation>.local`.
-  6. The address of the test client and of the root page of NET-2.4, printed, then the
-     program waits in the foreground until `stop` or an interrupt.
+  `ornis-practical-test --version`. On Windows, a fourth form,
+  `ornis-practical-test host <candidate>`, is the service program of PRT-2.7 and is not for a
+  person. Exit 0 on success, 1 on a failed step, 2 on a wrong use. Every wrong use (an unknown
+  form, a missing or extra argument, an `<installation>` that fails NET-2.1, an unknown
+  `<candidate>`) prints `practical-test.usage` and nothing else.
+- **PRT-2.3.** `start` runs, in order, and stops at the first step that fails, printing the text
+  of each step as it starts; a failed step prints `practical-test.failed` with the text of that
+  step, and nothing after it is started:
+  1. The candidate (PRT-3.1), `practical-test.step.candidate`.
+  2. The authority and the leaves of `<installation>.local` and `<installation>-id.local`
+     (PRT-4.1), `practical-test.step.authority`.
+  3. The names (PRT-4.2), `practical-test.step.names`.
+  4. The candidate as an unprivileged service (PRT-2.7, M7), `practical-test.step.service`; then
+     the first administrator (PRT-3.3) and the clients (PRT-3.4).
+  5. The test client and the root pages, `practical-test.step.client`.
+  6. `practical-test.ready`; then the program waits in the foreground until an interrupt.
 - **PRT-2.4.** `<data>` is `%ProgramData%\ornis-practical-test` on Windows and
-  `/var/lib/ornis-practical-test` elsewhere, created with the permissions of PRC. `stop` ends the
-  services and unregisters the names; it keeps `<data>`, so that M5 and M6 can be tried.
-- **PRT-2.5.** It opens no outbound connection but the download of PRT-3.1. It prints no key, no
-  token, no one-time link secret and no claim value but those PRT-3.4 shows.
+  `/var/lib/ornis-practical-test` elsewhere. An interrupt of `start`, or `stop`, ends the
+  candidate's service, the test client and the names, prints `practical-test.stopped` and exits
+  0; `stop` does the same when nothing runs. `<data>` is kept, so that M5 and M6 can be tried.
+- **PRT-2.5.** It opens no outbound connection but the download of PRT-3.1, and the candidate
+  opens none (PRT-3.2). It prints no key, no token, no secret and no claim value but those
+  PRT-3.4 shows; the one-time link of PRT-3.3 is printed once and written nowhere.
+- **PRT-2.6.** `start` and `stop` check first that they run with administrator rights (root, or
+  an elevated administrator on Windows); otherwise they print `practical-test.administrator` and
+  exit 1, before any step. On macOS, `start` prints `practical-test.unsupported` and exits 1:
+  macOS is not tried (PRT-1.1).
+- **PRT-2.7.** **The service.** On Linux, the candidate runs as a transient systemd unit
+  `ornis-practical-test-<candidate>` with `DynamicUser=yes`,
+  `StateDirectory=ornis-practical-test/<candidate>`, `AmbientCapabilities=CAP_NET_BIND_SERVICE`
+  and the settings of PRC; its leaf, its key and its secrets of PRT-3.2 reach it through
+  `LoadCredential=`, so that only the unit reads them. On Windows, it runs as the service
+  `ornis-practical-test-<candidate>` of the Service Control Manager under the virtual account
+  `NT SERVICE\ornis-practical-test-<candidate>`; its program is `ornis-practical-test host
+  <candidate>`, which starts the candidate in a job object, passes it its settings, and ends it
+  on the stop request. The service is removed by `stop`. `{credentials}` of PRT-3.2 is the folder of
+  `LoadCredential=` on Linux and `<data>\<candidate>\credentials` on Windows; `{state}` is the
+  `StateDirectory` on Linux and `<data>\<candidate>\state` on Windows.
+- **PRT-2.8.** **Permissions.** On Linux, `<data>` and `<data>/authority/` belong to root with
+  mode `0700`, every key `0600`; the candidate's state is its `StateDirectory`. On Windows,
+  `<data>` has explicit, non-inherited entries for SYSTEM and Administrators only; the
+  candidate's account gets read and write on `<data>\<candidate>` and read on its leaf and key
+  there, nothing else (PRC-5.4, through the doors of TEC-3).
+- **PRT-2.9.** **Language.** Spanish when the language of the system is Spanish (`es`), English
+  otherwise. On Linux, the first set of `LC_ALL`, `LC_MESSAGES` and `LANG`; on Windows, the user
+  interface language of the system, through the door of TEC-3.
 
 ## PRT-3 The candidates
 
 - **PRT-3.1.** Each candidate is pinned in `spec/platform/practical-test.json`: its version,
   and for each platform the address of the file in its own release and that file's SHA-256, as
-  the candidate publishes them. The program downloads the file of its platform and runs it only
-  when the SHA-256 matches; a mismatch is a failed step. A platform with no file of the
-  candidate is red for M7 on that platform, and the step fails. A candidate whose release has no
-  program for any platform, as Rauthy 0.38.4 (source archives only), is red for M7 and M18 on
-  every platform; it is still listed, so that the result is recorded, and IDP-5.3 applies.
-- **PRT-3.2.** The candidate is never rebuilt or patched (IDP-4.3); its configuration is the one
-  its documentation gives for passkeys only (IDP-4.5), access tokens of 300 seconds (M19), and
-  the clients of PRT-3.4.
-- **PRT-3.3.** The first administrator is created by the one-time link of M3, printed once on
-  the console of the program and never written to a file or a log.
-- **PRT-3.4.** **The test client** is a public client with PKCE (M17). Its page signs in with
-  `max_age=0` (M15), then shows, for the signed-in person: `sub`, `auth_time`, the groups, the
-  `scope` of the access token and its lifetime in seconds, and whether introspection answers
-  (M13). It never shows or stores a token. It holds no data of the person after the page closes
-  (PRI-6).
+  the candidate publishes them. The program downloads the file of its platform into
+  `<data>/<candidate>/` and runs it only when the SHA-256 matches; a mismatch is a failed step
+  (`practical-test.mismatch`). A platform with no file of the candidate prints
+  `practical-test.no-file`, fails the step, and is red for M7 on that platform. A candidate whose
+  release has no program for any platform, as Rauthy 0.38.4 (source archives only), is red for
+  M7 and M18 on every platform and yellow, "could not be tried", for every other item; it is
+  still listed, so that the result is recorded, and IDP-5.3 applies.
+- **PRT-3.2.** The candidate is never rebuilt or patched (IDP-4.3). Its settings are those of
+  `environment` in `spec/platform/practical-test.json`, with `{installation}`, `{state}` (its
+  state folder) and `{credentials}` (the folder of its credentials) replaced; nothing else is
+  set. The candidate's own commands of PRT-3.3 and M5 are pinned there too. For Pocket ID they
+  serve TLS itself on port 443 with its leaf, turn off every outbound
+  connection it opens, allow no sign-up and no mail, and read two secrets from files the program
+  generates at the first start with its randomness interface and keeps in `<data>/<candidate>/`
+  with the permissions of PRT-2.8: the encryption key (32 bytes) and the static administration
+  key (32 bytes, as 64 hexadecimal characters), which the program alone uses, over the
+  candidate's administration interface on `https://<installation>-id.local`.
+- **PRT-3.3.** **The first administrator.** The program creates the user `admin`, with no
+  e-mail, through the administration interface, then runs the candidate's own command for a
+  one-time access link for it (for Pocket ID, `pocket-id one-time-access-token admin`) and
+  prints the link with `practical-test.first-administrator`. It never opens the candidate's own
+  first-start page, which anyone on the network could claim. A second `start` that finds the
+  administrator prints no link.
+- **PRT-3.4.** **The clients.** The program registers one client, `ornis-practical-test`: public,
+  with PKCE `S256` (M17), redirect address `https://<installation>.local/callback`, access
+  tokens of 300 seconds (M19) through the candidate's setting for that client. The test client
+  at `https://<installation>.local/` starts the sign-in with `max_age=0` (M15) and the scopes
+  `openid profile groups offline_access`; the program, not the browser, exchanges the code, so
+  that no token reaches the browser. The page then shows, under these names and with no other
+  text: `sub`, `auth_time`, `groups`, `scope`, `expires_in` (the lifetime of the access token in
+  seconds), and `introspection`, `yes` when the candidate's introspection answers `active` for
+  that access token, authenticated as the candidate allows a public client, and `no` otherwise
+  (M13). The program then drops the tokens; it keeps no data of the person (PRI-6).
+- **PRT-3.5.** **Across runs.** A second `start` reuses `<data>`: the same authority, so that a
+  device trusts the root once (P2), and the same candidate state, so that M5 and M6 can be
+  tried. The root key is never written: it is dropped once the intermediate is signed, since the
+  test keeps no backup (NET-2.3). The intermediate and its key are read back from
+  `<data>/authority/`.
 
 ## PRT-4 The authority and the names
 
@@ -94,34 +147,58 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 ## PRT-5 Checks in CI
 
 - **PRT-5.1.** A CI job runs on Linux and Windows for each candidate: it starts the program,
-  drives the provider's screens and the test client with Playwright and a virtual authenticator
-  of Chromium, and records M1 to M5, M7 to M13, M15 to M17 and M19, and P4 for Chromium. Each
-  result is written to `practical-test-results.json`, one object per candidate, platform and
-  item, with `result` green, yellow or red and a `note`.
+  drives the candidate's screens and the test client with Playwright and a virtual authenticator
+  of Chromium, and writes `practical-test-results.json`: a JSON array, sorted by `candidate`,
+  `platform` and `item`, of objects with `candidate`, `platform` (a platform of DLV-2.2),
+  `item` (`M1` to `M19` or `P4`), `result` (`green`, `yellow` or `red`) and `note` (English, one
+  sentence, empty when green). Each item is checked so:
+
+| Item | The job does | Green when |
+|---|---|---|
+| M1 | Registers a passkey for `admin` through the link of PRT-3.3, then signs in on the test client | The page shows `sub` |
+| M2 | Reads the discovery document and the published keys | Issuer is `https://<installation>-id.local`, and at least one key |
+| M3 | Uses the link of PRT-3.3 once, then again | First use signs in; second is refused |
+| M4 | Puts `admin` in the group `ornis-test` and signs in again | `groups` holds `ornis-test`; yellow when `scope` does not follow the groups |
+| M5 | Stops the candidate, saves its state with its own export command, restores it into an empty state, starts again and signs in | The same `sub` |
+| M7 | Reads the account of the candidate's process, then stops the service | Not an administrator; it stops within 10 seconds |
+| M8 | Deactivates a second invited person through the administration interface, then uses that person's refresh token | Refused |
+| M9 | Reads the largest memory of the candidate's process during the job | Always green; `note` states the MiB |
+| M10 | Uses the refresh token of `offline_access` | A new access token |
+| M11 | Creates a second person and a one-time link for them, with no mail server | The link signs them in |
+| M12 | Creates, on the candidate's screens, an administration key limited to people and groups, then invites, changes a group, deactivates and reads changes with it, and tries to create a client | The four pass and the client is refused; red when the candidate has only all-or-nothing keys |
+| M13 | Reads `introspection` on the test client | `yes`; yellow `no`, stating the absence |
+| M15 | Signs in twice with `max_age=0` | The authenticator is asked both times, and `auth_time` grows |
+| M16 | Sends 400 failed sign-in requests and 400 wrong one-time links in 10 seconds | Some are answered 429 |
+| M17 | Asks for a code without PKCE, and asks for `response_type=token` | Both refused |
+| M19 | Reads `expires_in` | 300 |
+| P4 | Signs, in the test only, a leaf for `other.local` and one for `127.0.0.1` with the intermediate key, serves each, and opens them in Chromium | Both refused by Chromium |
+
 - **PRT-5.2.** The job runs on every pull request that changes the program or the pinned file,
   and on the tag of 0.2.0; its results file is attached to that release.
-- **PRT-5.3.** M6, M14, P1, P2, P3, P5, and the improvable items of IDP-5.2, are tried on the
-  devices of PRT-1.1 with the maintainer's guide, in Spanish, written by the specification
-  author outside the repository.
+- **PRT-5.3.** M6, M14, M18, P1, P2, P3, P5, and the improvable items of IDP-5.2, are judged on
+  the devices of PRT-1.1 with the maintainer's guide, in Spanish, written by the specification
+  author outside the repository, or, for M18, by the specification author from the candidate's
+  published pages.
 
 ## PRT-6 Texts
 
-The program prints these texts, from the catalog in Spanish and English (ENG-1.9), choosing the
-language of the system and English otherwise. The English text is given here; the Spanish one is
-its exact translation with *usted* (EXP-4.3), written in the catalog and checked in review.
+The program prints these texts, from the catalog in Spanish and English (ENG-1.9), in the
+language of PRT-2.9. The English text is given here; the Spanish one is its exact translation
+with *usted* (EXP-4.3), written in the catalog and checked in review.
 
 | Key | English |
 |---|---|
+| `practical-test.usage` | Use: ornis-practical-test start <installation> <candidate>, ornis-practical-test stop, or ornis-practical-test --version. The candidate is pocket-id or rauthy. |
+| `practical-test.administrator` | Run this program as an administrator. |
+| `practical-test.unsupported` | This test does not run on macOS. |
 | `practical-test.step.candidate` | Getting the provider {candidate} {version}. |
 | `practical-test.step.authority` | Creating the local authority. |
 | `practical-test.step.names` | Publishing the names with {responder}. |
 | `practical-test.step.service` | Starting the provider. |
+| `practical-test.step.client` | Starting the test client. |
 | `practical-test.ready` | Ready. On each device, first open {root}, then {client}. |
 | `practical-test.first-administrator` | Open this link once to create the first administrator: {link} |
 | `practical-test.failed` | The step "{step}" failed. Nothing else was started. |
 | `practical-test.mismatch` | The file of {candidate} is not the one published. It was not run. |
 | `practical-test.no-file` | {candidate} publishes no program for this system. |
 | `practical-test.stopped` | Stopped. The data stays in {data}. |
-
-The page of the test client starts the sign-in when it opens, and then shows each field of
-PRT-3.4 under its claim name, as written there, without other text.

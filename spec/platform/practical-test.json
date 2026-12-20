@@ -30,13 +30,52 @@
           "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.3.0/pocket-id_windows_amd64.exe",
           "sha256": "4b296c0c76a0b6a0ae3b14003e80c34c9a928d27478f7a4140baf897f5761870"
         }
-      ]
+      ],
+      "one_time_link_command": [
+        "one-time-access-token",
+        "admin"
+      ],
+      "export_command": [
+        "export",
+        "--path",
+        "{file}"
+      ],
+      "import_command": [
+        "import",
+        "--path",
+        "{file}",
+        "--yes"
+      ],
+      "environment": {
+        "ALLOW_USER_SIGNUPS": "disabled",
+        "ANALYTICS_DISABLED": "true",
+        "APP_URL": "https://{installation}-id.local",
+        "CACHE_PATH": "{state}/cache",
+        "DB_CONNECTION_STRING": "{state}/data",
+        "EMAIL_LOGIN_CODES": "disabled",
+        "ENCRYPTION_KEY_FILE": "{credentials}/encryption-key",
+        "FIDO_CMDS_URL": "disabled",
+        "FIDO_MDS_URL": "disabled",
+        "HOST": "0.0.0.0",
+        "ICON_LIBRARY_URL": "disabled",
+        "LOG_LEVEL": "info",
+        "PORT": "443",
+        "REQUIRE_USER_EMAIL": "false",
+        "SMTP_ENABLED": "false",
+        "STATIC_API_KEY_FILE": "{credentials}/static-api-key",
+        "TLS_CERT_FILE": "{credentials}/leaf.pem",
+        "TLS_KEY_FILE": "{credentials}/leaf-key.pem",
+        "TRUST_PROXY": "false",
+        "UPLOAD_PATH": "{state}/data/uploads",
+        "VERSION_CHECK_DISABLED": "true"
+      }
     },
     {
       "candidate": "rauthy",
       "version": "0.38.4",
       "licence": "Apache-2.0",
-      "files": []
+      "files": [],
+      "environment": {}
     }
   ]
 }

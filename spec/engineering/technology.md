@@ -55,7 +55,7 @@ workflows; this file names what is approved and for what.
 
 | Crate | Door |
 |---|---|
-| `ornis-windows` | Service host, job objects, file permissions, certificate store, HTTP.sys reservations, DNS service registration |
+| `ornis-windows` | Service host, job objects, file permissions, certificate store, HTTP.sys reservations, DNS service registration, the user interface language of the system |
 | `ornis-macos` | Trust settings, mDNSResponder registration |
 
 ## TEC-4 Licences
