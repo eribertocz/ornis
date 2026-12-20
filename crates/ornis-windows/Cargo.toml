@@ -1,6 +1,6 @@
 [package]
 name = "ornis-windows"
-description = "The doors of Windows with no safe wrapper (TEC-3): the registration of a name with the DNS service."
+description = "The doors of Windows with no safe wrapper (TEC-3): the registration of a name with the DNS service, the service host, job objects, file permissions and the user interface language."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,15 @@ license.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows-sys.workspace = true
+windows-service.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Globalization",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_JobObjects",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
 
 [lints.rust]
 unsafe_code = "deny"
