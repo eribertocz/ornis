@@ -40,19 +40,27 @@ constraints (RFC 5280), mDNS (RFC 6762).
 ## NET-2 Local certificate authority
 
 - **NET-2.1.** The internal name is `<installation>.local`, where `<installation>` is chosen at the
-  first start: lower case ASCII letters, digits and hyphens, 3 to 40 characters, derived from the
-  organization's name by removing accents and replacing other characters with a hyphen. The names
+  first start: lower case ASCII letters, digits and hyphens, 3 to 40 characters, the first and the
+  last a letter or a digit. It is proposed from the organization's name: lower case, accents
+  removed, every other character (letters with no decomposition such as `ß` or `ø` included) a
+  hyphen, each run of hyphens one hyphen, hyphens trimmed at both ends, cut at 40 characters and
+  trimmed again. A proposal shorter than 3 characters is not offered: the first start asks the
+  person for a name, checked by the same rule. "Ñandú S.A." gives `nandu-s-a`. The names
   of NET-4.1 have two labels, so default mDNS clients resolve them. `ornis` registers them through
   the mDNS responder of the system where one runs (Avahi, mDNSResponder, the Windows DNS client),
   and only otherwise through its own (TEC-2).
 - **NET-2.2.** If another device already answers a name, `ornis` MUST NOT rename it: it shows a
   severe notice with the device's address.
 - **NET-2.3.** The authority has two levels. A root, with critical name constraints permitting
-  only the names of NET-4.1 under this installation and excluding every IPv4 and IPv6 range,
-  signs one intermediate with the same constraints. The root key is then kept only inside the
+  only the names of NET-4.1 under this installation, one permitted `dNSName` subtree for each,
+  and excluding every IPv4 and IPv6 range, signs one intermediate with the same constraints. A
+  subtree also permits the names below it (RFC 5280); the issuing helper signs only the names of
+  NET-4.1 and refuses every other. The root key is then kept only inside the
   encrypted backup. The intermediate key is a secret readable only by the issuing helper (PRC-5).
-- **NET-2.4.** For every other device, the console shows a QR code holding the root certificate
-  and its SHA-256 fingerprint. The guide tells the person to compare the fingerprint shown on the
+- **NET-2.4.** For every other device, the console shows a QR code that holds only the address
+  where `ornis` serves the root certificate, and next to it the SHA-256 fingerprint of the root as
+  upper-case hexadecimal pairs separated by colons (`AB:CD:…`, 95 characters), the form Windows,
+  Android and Firefox show. The guide tells the person to compare the fingerprint shown on the
   device with the one on the console screen, gives the real steps of each system, and says that a
   certificate warning means "stop". The product never asks anyone to accept a warning.
 - **NET-2.5.** On the installation computer, phase 1 trusts the root in the system store and, on
@@ -138,6 +146,10 @@ constraints (RFC 5280), mDNS (RFC 6762).
 |---|---|---|---|
 | 1 | A leaf for a name outside the installation, or for an IP address, under the intermediate | Rejected by every browser of the 0.2.0 table | NET-2.3 |
 | 2 | Name already answered by another device | No rename; severe notice | NET-2.2 |
+| 2b | Organization "Ñandú S.A." | Proposed `nandu-s-a` | NET-2.1 |
+| 2c | Organization "Ab" or "ß" | No proposal; the person is asked for a name | NET-2.1 |
+| 2d | A name typed with a hyphen at an end, or of 41 characters | Refused | NET-2.1 |
+| 2e | A leaf for `x.<installation>.local` asked of the issuing helper | Refused | NET-2.3 |
 | 3 | Every name resolved from default Ubuntu, Fedora, Windows 11, macOS, iOS and Android clients | Resolved | NET-2.1 |
 | 4 | Leaf at two thirds of its life | Renewed | NET-2.7 |
 | 5 | 45-day public certificate | Renewed in its ARI window | NET-3.4 |
