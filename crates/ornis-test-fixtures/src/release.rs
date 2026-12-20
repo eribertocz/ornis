@@ -1,0 +1,188 @@
+//! The builder of a fixture release, and every way to break a rule of C6.
+
+use crate::archive::Entry;
+use crate::error::FixtureError;
+use crate::files::ReleaseFiles;
+use crate::platform::Platform;
+use crate::sheet::Example;
+use crate::{LICENSE_FILE, NOTICES_FILE, build};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A change of one archive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ArchiveChange {
+    Entry(Entry),
+    EnclosingDirectory(String),
+    WithoutFile(String),
+}
+
+/// A change of one bill of materials.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BillChange {
+    SpecVersion(String),
+    ComponentWithoutLicense,
+}
+
+/// A change of the release sheet.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SheetChange {
+    Set(String, Value),
+    Remove(String),
+    Unlisted(String),
+    WrongSha256(String),
+    Bytes(Vec<u8>),
+}
+
+/// A change of the checksums file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ChecksumsChange {
+    Wrong(String),
+    UpperCase,
+    Unsorted,
+    WithoutLine(String),
+    WithLine(String),
+    Listed(String),
+}
+
+/// The builder of an invented module release that meets C6 1.0, and of every way to break it.
+/// [`Release::build`] writes its files in memory.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Release {
+    pub(crate) example: Example,
+    pub(crate) version: Option<String>,
+    pub(crate) platforms: BTreeSet<Platform>,
+    pub(crate) images: BTreeSet<Platform>,
+    pub(crate) archive_changes: Vec<(Platform, ArchiveChange)>,
+    pub(crate) bill_changes: Vec<(Platform, BillChange)>,
+    pub(crate) sheet_changes: Vec<SheetChange>,
+    pub(crate) checksums_changes: Vec<ChecksumsChange>,
+    pub(crate) attached: BTreeMap<String, Vec<u8>>,
+    pub(crate) removed: Vec<String>,
+    pub(crate) renamed: Vec<(String, String)>,
+}
+
+impl Release {
+    fn of(example: Example) -> Self {
+        Self {
+            example,
+            version: None,
+            platforms: Platform::REQUIRED.into_iter().collect(),
+            images: BTreeSet::new(),
+            archive_changes: Vec::new(),
+            bill_changes: Vec::new(),
+            sheet_changes: Vec::new(),
+            checksums_changes: Vec::new(),
+            attached: BTreeMap::new(),
+            removed: Vec::new(),
+            renamed: Vec::new(),
+        }
+    }
+
+    /// A `tool` release, from the published example `tool.json`: Menura 1.7.0, with the
+    /// archives of the four platforms C6 1.0 requires.
+    pub fn tool() -> Self {
+        Self::of(Example::Tool)
+    }
+
+    /// A `service` release, from the published example `service.json`: Accipiter 0.9.0, with
+    /// the archives of the four platforms C6 1.0 requires and no image.
+    pub fn service() -> Self {
+        Self::of(Example::Service)
+    }
+
+    /// Builds every file of the release, in memory.
+    pub fn build(&self) -> Result<ReleaseFiles, FixtureError> {
+        build::build(self)
+    }
+
+    /// Another version everywhere: names, sheet and tag.
+    pub fn with_version(mut self, version: &str) -> Self {
+        self.version = Some(version.to_owned());
+        self
+    }
+
+    /// An archive and a bill of materials for one more platform.
+    pub fn with_platform(mut self, platform: Platform) -> Self {
+        self.platforms.insert(platform);
+        self
+    }
+
+    /// No archive, no bill of materials and no image for a platform, in the files and the sheet.
+    pub fn without_platform(mut self, platform: Platform) -> Self {
+        self.platforms.remove(&platform);
+        self.images.remove(&platform);
+        self
+    }
+
+    /// The OCI image layout archive of a Linux platform, listed in the sheet and the checksums.
+    pub fn with_image(mut self, platform: Platform) -> Self {
+        self.images.insert(platform);
+        self
+    }
+
+    /// One more regular file in the archive of a platform, at a path written as given, `../x`
+    /// or `/etc/x` included.
+    pub fn with_archive_entry(self, platform: Platform, path: &str, content: &[u8]) -> Self {
+        self.with_archive_change(platform, ArchiveChange::Entry(Entry::file(path, content, false)))
+    }
+
+    /// A symbolic link in the archive of a platform, for example to `/usr/bin`.
+    pub fn with_archive_link(self, platform: Platform, path: &str, target: &str) -> Self {
+        let kind = crate::archive::EntryKind::Link {
+            target: target.to_owned(),
+        };
+        let entry = Entry {
+            path: path.to_owned(),
+            kind,
+        };
+        self.with_archive_change(platform, ArchiveChange::Entry(entry))
+    }
+
+    /// Every file of the archive of a platform inside one enclosing directory, such as
+    /// `ceyx-0.2.0/`.
+    pub fn with_enclosing_directory(self, platform: Platform, directory: &str) -> Self {
+        let change = ArchiveChange::EnclosingDirectory(directory.trim_end_matches('/').to_owned());
+        self.with_archive_change(platform, change)
+    }
+
+    /// The archive of a platform without one of its files, by its path in the archive.
+    pub fn without_archive_file(self, platform: Platform, path: &str) -> Self {
+        self.with_archive_change(platform, ArchiveChange::WithoutFile(path.to_owned()))
+    }
+
+    /// The archive of a platform without the licence of the module.
+    pub fn without_license(self, platform: Platform) -> Self {
+        self.without_archive_file(platform, LICENSE_FILE)
+    }
+
+    /// The archive of a platform without the notices of the third-party components.
+    pub fn without_notices(self, platform: Platform) -> Self {
+        self.without_archive_file(platform, NOTICES_FILE)
+    }
+
+    /// The archive of a platform without a program of the sheet, named without `.exe`.
+    pub fn without_program(self, platform: Platform, program: &str) -> Self {
+        let file = platform.program_file(program);
+        self.without_archive_file(platform, &file)
+    }
+
+    fn with_archive_change(mut self, platform: Platform, change: ArchiveChange) -> Self {
+        self.archive_changes.push((platform, change));
+        self
+    }
+
+    /// The bill of materials of a platform declaring another CycloneDX version, such as `1.4`.
+    pub fn with_bill_spec_version(mut self, platform: Platform, spec_version: &str) -> Self {
+        let change = BillChange::SpecVersion(spec_version.to_owned());
+        self.bill_changes.push((platform, change));
+        self
+    }
+
+    /// The bill of materials of a platform with a component without a licence: the invented
+    /// library `invented-library`.
+    pub fn with_bill_component_without_license(mut self, platform: Platform) -> Self {
+        self.bill_changes.push((platform, BillChange::ComponentWithoutLicense));
+        self
+    }
+}

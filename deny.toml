@@ -13,8 +13,9 @@ unmaintained = "all"
 
 [licenses]
 version = 2
-# Linked into a shipped program (TEC-4.1).
-allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0"]
+# Linked into a shipped program (TEC-4.1). MIT-0 and Zlib are those of `borrow-or-share` and
+# `foldhash`, which `jsonschema` brings (TEC-2, TEC-4.1).
+allow = ["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.93
 # The crates of the workspace are not published; their licence is that of the repository.
 private = { ignore = true }
@@ -27,7 +28,10 @@ allow-wildcard-paths = true
 allow = [
     # The workspace.
     "ornis-findings",
+    "ornis-release-files",
+    "ornis-release-sheet",
     "ornis-sigstore",
+    "ornis-test-fixtures",
     # serde (TEC-1, formats).
     "serde",
     "serde_core",
@@ -66,6 +70,77 @@ allow = [
     "r-efi",
     "shlex",
     "pkg-config",
+    # jsonschema (TEC-2), in `ornis-release-sheet` only.
+    "jsonschema",
+    "jsonschema-graph",
+    "jsonschema-regex",
+    "jsonschema-value",
+    "ahash",
+    "aho-corasick",
+    "allocator-api2",
+    "autocfg",
+    "bit-set",
+    "bit-vec",
+    "bitflags",
+    "borrow-or-share",
+    "bumpalo",
+    "bytecount",
+    "data-encoding",
+    "email_address",
+    "fancy-regex",
+    "fluent-uri",
+    "foldhash",
+    "heck",
+    "js-sys",
+    "lock_api",
+    "micromap",
+    "num-bigint",
+    "num-integer",
+    "num-traits",
+    "once_cell",
+    "outref",
+    "parking_lot",
+    "parking_lot_core",
+    "percent-encoding",
+    "redox_syscall",
+    "ref-cast",
+    "ref-cast-impl",
+    "referencing",
+    "regex",
+    "regex-automata",
+    "regex-syntax",
+    "rustversion",
+    "scopeguard",
+    "smallvec",
+    "strum",
+    "strum_macros",
+    "unicode-general-category",
+    "uuid-simd",
+    "version_check",
+    "vsimd",
+    "wasm-bindgen",
+    "wasm-bindgen-macro",
+    "wasm-bindgen-macro-support",
+    "wasm-bindgen-shared",
+    "windows-link",
+    "zerocopy",
+    # flate2 (TEC-1, archives), in the test fixtures.
+    "flate2",
+    "miniz_oxide",
+    "adler2",
+    "crc32fast",
+    "simd-adler32",
+    # tar (TEC-1, archives), in the test fixtures.
+    "tar",
+    "filetime",
+    # zip (TEC-1, archives), in the test fixtures.
+    "zip",
+    "cfg_aliases",
+    "constant_time_eq",
+    "nix",
+    "typed-path",
+    "windows-sys",
+    "zeroize_derive",
 ]
 
 [sources]

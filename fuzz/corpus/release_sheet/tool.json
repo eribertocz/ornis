@@ -1,0 +1,130 @@
+{
+  "delivery_contract": "1.0",
+  "module": "menura",
+  "version": "1.7.0",
+  "kind": "tool",
+  "source": {
+    "repository": "https://github.com/example-owner/menura",
+    "tag": "v1.7.0",
+    "commit": "89abcdef0123456789abcdef0123456789abcdef",
+    "release_workflow": ".github/workflows/release.yml"
+  },
+  "platforms": [
+    "linux-x86-64",
+    "macos-x86-64",
+    "macos-arm64",
+    "windows-x86-64"
+  ],
+  "files": [
+    {
+      "name": "menura-1.7.0-linux-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "linux-x86-64",
+      "sha256": "f7484f9bd833bae1ee8de2c33ba9827ff7d5285484976b66669a3489f907c88b",
+      "size": 180000
+    },
+    {
+      "name": "menura-1.7.0-linux-x86-64.tar.gz",
+      "role": "archive",
+      "platform": "linux-x86-64",
+      "sha256": "d7e86559de28aec038cb9ae7db9972df167bb9a7f92554a1bdf5028fe2f7065b",
+      "size": 41000000
+    },
+    {
+      "name": "menura-1.7.0-macos-arm64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "macos-arm64",
+      "sha256": "49e75eb0e64517219015b09c2350326c323fd8aea0d193b98894bd6f23e3874c",
+      "size": 180000
+    },
+    {
+      "name": "menura-1.7.0-macos-arm64.tar.gz",
+      "role": "archive",
+      "platform": "macos-arm64",
+      "sha256": "2082489aab82f1c54388f5ee3956c861c24ad01c1b0527aabebbc464f2e9b58d",
+      "size": 41000000
+    },
+    {
+      "name": "menura-1.7.0-macos-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "macos-x86-64",
+      "sha256": "a72c0da17e420622bacc22271986419b69f306983bf96aab55127aeba8d373e0",
+      "size": 180000
+    },
+    {
+      "name": "menura-1.7.0-macos-x86-64.tar.gz",
+      "role": "archive",
+      "platform": "macos-x86-64",
+      "sha256": "1ba0e4f61eeca0a611b11bd42c3b4698341892949b993a170b809cdc01f3713a",
+      "size": 41000000
+    },
+    {
+      "name": "menura-1.7.0-windows-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "windows-x86-64",
+      "sha256": "8f7cae1528f383bcdcd78557ad055fe2e34845bd2d57b58075f98e40561abc92",
+      "size": 180000
+    },
+    {
+      "name": "menura-1.7.0-windows-x86-64.zip",
+      "role": "archive",
+      "platform": "windows-x86-64",
+      "sha256": "cccdd086590bcc8d6675c0989a21e9e838fd79f1000243a7f13a8157516c2cda",
+      "size": 41000000
+    }
+  ],
+  "programs": [
+    {
+      "name": "menura",
+      "role": "main"
+    },
+    {
+      "name": "menura-mcp",
+      "role": "mcp"
+    }
+  ],
+  "commands": {
+    "version": [
+      "--version"
+    ]
+  },
+  "configuration": null,
+  "exit_codes": [
+    {
+      "code": 0,
+      "meaning": "Success"
+    },
+    {
+      "code": 1,
+      "meaning": "The model has errors"
+    },
+    {
+      "code": 2,
+      "meaning": "Usage error"
+    }
+  ],
+  "state": [],
+  "backup": {
+    "method": "none"
+  },
+  "upgrade": {
+    "reads_state_from": ">=1.6.0, <1.8.0",
+    "migration": "none",
+    "downgrade": "supported",
+    "configuration_changes": []
+  },
+  "accepts": [],
+  "provides": [
+    {
+      "name": "compiled-plan",
+      "version": "1.0.0"
+    }
+  ],
+  "resources": {
+    "memory_mib": 128,
+    "disk_mib": 200
+  },
+  "identity": null,
+  "advisories": "https://github.com/example-owner/menura/security/advisories",
+  "fixes_advisories": []
+}
