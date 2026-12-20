@@ -125,3 +125,8 @@ A version is released only when every gate that applies to it passes on the tag 
   unfinished item moves to the next version (RDM-4.3). The date moves later only for a defect
   that would make the release unsafe, or a neighbor that moved. A version whose items are all
   complete and whose gates all pass may ship earlier.
+- **RDM-4.12.** **Days move up.** When the implementation of a version ends before its fourth
+  day, the day of freeze starts the next day and the version ships at its end. The next version
+  starts the day after, and the target dates of the later versions move earlier by the days
+  saved, never before the day after a neighbor version they need (RDM-4.11). The maintainer is
+  told the new dates [Maintainer, decision 51].
