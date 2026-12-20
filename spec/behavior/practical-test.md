@@ -75,9 +75,10 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 ## PRT-4 The authority and the names
 
 - **PRT-4.1.** The authority is that of NET-2.3, for the names of NET-4.1 under the
-  installation, with leaves of NET-2.7. Its root certificate is served as a file and as the QR
-  code with its SHA-256 fingerprint of NET-2.4, on `http://<installation>.local/root`, the only
-  plain HTTP address, which serves nothing else.
+  installation, with leaves of NET-2.7. Its root certificate is served as a file at
+  `http://<installation>.local/root`, the only plain HTTP address, which serves nothing else;
+  `http://<installation>.local/` shows the QR code of that address and the fingerprint, as NET-2.4
+  states them.
 - **PRT-4.2.** The names follow NET-2.1 and NET-2.2: the system responder first, the own
   responder (mdns-sd) only where none runs (TEC-2). The program prints which responder it used.
 - **PRT-4.3.** Points tested on the devices, each green, yellow or red:
