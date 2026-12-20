@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 target/
+# The program `go build` writes in its module directory.
+/tools/ornis-sigstore/ornis-sigstore
+/tools/ornis-sigstore/ornis-sigstore.exe
