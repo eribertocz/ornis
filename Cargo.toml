@@ -23,6 +23,14 @@ rust-version = "1.100"
 repository = "https://github.com/eribertocz/ornis"
 publish = false
 
+# The build of the programs of a release (CIN-2.3): one code generation unit, no debug
+# information and no symbols, so that two builds of one commit are byte-identical.
+[profile.release]
+codegen-units = 1
+debug = false
+incremental = false
+strip = "symbols"
+
 [workspace.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 cyclonedx-bom = { version = "0.9", default-features = false }
