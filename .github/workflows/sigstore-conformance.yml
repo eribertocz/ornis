@@ -98,8 +98,11 @@ jobs:
             entrypoint="$(cygpath -w "${entrypoint}")"
             trust="$(cygpath -w "${trust}")"
           fi
-          ORNIS_SIGSTORE_CONFORMANCE_TRUST="${trust}" "${SUITE_PYTHON}" -m pytest test \
-            --entrypoint="${entrypoint}" --skip-signing -p no:cacheprovider -q
+          # The plugin of `ornis` leaves each case's workspace before the suite removes it, which
+          # Windows refuses while it is the working directory.
+          PYTHONPATH="../ornis/tools/ornis-sigstore/conformance" ORNIS_SIGSTORE_CONFORMANCE_TRUST="${trust}" \
+            "${SUITE_PYTHON}" -m pytest test --entrypoint="${entrypoint}" --skip-signing \
+            -p no:cacheprovider -p ornis_conformance_workspace -q
 
   other-platforms:
     needs: linux
