@@ -11,7 +11,11 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+ornis-archive = { path = "../crates/ornis-archive" }
+ornis-bom = { path = "../crates/ornis-bom" }
 ornis-findings = { path = "../crates/ornis-findings" }
+ornis-image = { path = "../crates/ornis-image" }
+ornis-program-inspection = { path = "../crates/ornis-program-inspection" }
 ornis-release-files = { path = "../crates/ornis-release-files" }
 ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
 
@@ -28,6 +32,48 @@ bench = false
 [[bin]]
 name = "release_sheet"
 path = "fuzz_targets/release_sheet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_tar"
+path = "fuzz_targets/archive_tar.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_tar_gzip"
+path = "fuzz_targets/archive_tar_gzip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_zip"
+path = "fuzz_targets/archive_zip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bill_of_materials"
+path = "fuzz_targets/bill_of_materials.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "program_elf"
+path = "fuzz_targets/program_elf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_oci"
+path = "fuzz_targets/image_oci.rs"
 test = false
 doc = false
 bench = false

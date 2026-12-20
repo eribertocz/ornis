@@ -24,6 +24,13 @@ pub(crate) enum BillChange {
     ComponentWithoutLicense,
 }
 
+/// A change of one image: the program it holds or the user it runs as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ImageChange {
+    Program(Vec<u8>),
+    User(String),
+}
+
 /// A change of the release sheet.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum SheetChange {
@@ -53,6 +60,7 @@ pub struct Release {
     pub(crate) version: Option<String>,
     pub(crate) platforms: BTreeSet<Platform>,
     pub(crate) images: BTreeSet<Platform>,
+    pub(crate) image_changes: Vec<(Platform, ImageChange)>,
     pub(crate) archive_changes: Vec<(Platform, ArchiveChange)>,
     pub(crate) bill_changes: Vec<(Platform, BillChange)>,
     pub(crate) sheet_changes: Vec<SheetChange>,
@@ -69,6 +77,7 @@ impl Release {
             version: None,
             platforms: Platform::REQUIRED.into_iter().collect(),
             images: BTreeSet::new(),
+            image_changes: Vec::new(),
             archive_changes: Vec::new(),
             bill_changes: Vec::new(),
             sheet_changes: Vec::new(),

@@ -1,0 +1,23 @@
+[package]
+name = "ornis-archive"
+description = "Reads the entries of the archives of a release as a stream, safely and within limits (DLV-3.5, DLV-14.4, DLV-14.11)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2.workspace = true
+ornis-findings = { path = "../ornis-findings" }
+tar.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+tar.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true
