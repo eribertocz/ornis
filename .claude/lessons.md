@@ -57,3 +57,9 @@ How the specification author works, and every lesson of the work, each as one ru
   serial review) with its risk, and let him decide; then move every later date up.
 - Read a candidate's release page before pinning it: the program may not exist for a platform
   (Rauthy 0.38.4 publishes source only).
+- After the close of a version merges, stop: the next version belongs to a new specification
+  session (FLU-14.1). The author of 0.1.0 carried on into 0.2.0 and the maintainer had to point
+  it out; it then refreshed the hand-over and stepped down.
+- An issue whose program runs a third-party candidate needs the candidate's exact settings and
+  commands pinned in the specification before it starts: implementers read no outside
+  documentation (#88 stopped #82 on ten such points).
