@@ -7,7 +7,8 @@
 )]
 
 use ornis_delivery::arguments::{Command, InvalidArguments, Source, parse};
-use ornis_delivery::run::{Context, report_of, run};
+use ornis_delivery::https::AGENT;
+use ornis_delivery::run::{Context, download_directory, report_of, run};
 use ornis_delivery::sigstore::{Unavailable, expected_sha256, located};
 use ornis_delivery::transport::{Answer, Transport, TransportError, is_allowed, path_segment};
 use ornis_findings::{Code, Module, Report, Version};
@@ -151,7 +152,7 @@ fn codes(report: &Report) -> Vec<(Code, String, String)> {
 }
 
 #[test]
-fn dlv_14_2_the_two_forms_of_the_command() {
+fn dlv_14_13_the_two_forms_of_the_command_and_invalid_arguments() {
     let arguments = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
     let directory = parse(arguments("check releases --report out.json")).expect("a command");
     assert_eq!(directory.source, Source::Directory(PathBuf::from("releases")));
@@ -315,4 +316,43 @@ fn tec_5_4_a_program_built_without_the_sha256_verifies_nothing() {
     let (verifier, trust) = located(Path::new("bin"), None);
     assert_eq!(verifier.verify(&request, &policy), Verdict::Incomplete);
     assert_eq!(trust, Path::new("bin").join("trust"));
+}
+
+#[test]
+fn dlv_14_15_the_user_agent_and_the_directory_of_a_download() {
+    assert_eq!(AGENT, concat!("ornis-delivery/", env!("CARGO_PKG_VERSION")));
+    let version = Version::parse("0.2.0").expect("a version");
+    let directory = download_directory(Module::Ceyx, &version);
+    assert!(directory.starts_with(std::env::temp_dir()));
+    let name = directory.file_name().and_then(|name| name.to_str()).expect("a name");
+    assert_eq!(name, format!("ornis-delivery-ceyx-0.2.0-{}", std::process::id()));
+}
+
+#[test]
+fn dlv_14_15_the_downloaded_files_are_removed_when_the_check_ends() {
+    let files = fixture();
+    let github = github_of(&files, &[]);
+    let made = Cell::new(0);
+    let downloads = scratch("removed");
+    let report = report_with(&release_command(), Some(&github), &made, &downloads);
+    assert_eq!(codes(&report), []);
+    assert!(!downloads.exists());
+}
+
+#[test]
+fn dlv_14_13_a_directory_that_cannot_be_listed() {
+    let command = Command {
+        source: Source::Directory(scratch("absent").join("absent")),
+        report: None,
+    };
+    let made = Cell::new(0);
+    let report = report_with(&command, None, &made, &scratch("unused-3"));
+    assert_eq!(
+        codes(&report),
+        [(
+            Code::CheckIncomplete,
+            "DLV-14.7".to_owned(),
+            "<module>-<version>-release.json".to_owned()
+        )]
+    );
 }

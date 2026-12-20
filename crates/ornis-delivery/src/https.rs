@@ -1,6 +1,6 @@
 //! The HTTPS transport of `check --release`: hyper with rustls, the public roots of the system
-//! through `rustls-platform-verifier` (TEC-1), HTTP/1.1 only, no proxy, no redirect followed,
-//! and a request only to a host of [`crate::transport::ALLOWED_HOSTS`].
+//! through `rustls-platform-verifier` (TEC-1), HTTP/1.1 only, no proxy (DLV-14.15), no redirect
+//! followed, and a request only to a host of [`crate::transport::ALLOWED_HOSTS`].
 
 use crate::transport::{Answer, Transport, TransportError, is_allowed};
 use hyper::body::{Body, Bytes, Frame, Incoming};
@@ -16,8 +16,9 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::runtime::Runtime;
 
-/// The user agent of every request: the program and its version, nothing of the machine.
-const AGENT: &str = concat!("ornis-delivery/", env!("CARGO_PKG_VERSION"));
+/// The user agent of every request (DLV-14.15): the program and the version of `ornis`,
+/// nothing of the machine.
+pub const AGENT: &str = concat!("ornis-delivery/", env!("CARGO_PKG_VERSION"));
 
 /// The media type the GitHub REST API answers in.
 const GITHUB_JSON: &str = "application/vnd.github+json";

@@ -61,13 +61,59 @@ fn checked(name: &str) -> (Output, String) {
     (output, text)
 }
 
+/// The two synopses of DLV-14.13, each on its line.
+const SYNOPSES: &str = "ornis-delivery check <directory> [--report <file>]\n\
+                        ornis-delivery check --release <module> <version> [--report <file>]\n";
+
 #[test]
-fn dlv_14_7_invalid_arguments_give_the_synopsis_and_exit_2() {
-    let output = ornis_delivery(&["check".as_ref(), "--release".as_ref(), "unknown".as_ref()]);
+fn dlv_14_13_case_4i_an_unknown_option() {
+    let report = scratch("unknown-option").join("report.json");
+    let output = ornis_delivery(&[
+        "check".as_ref(),
+        "releases".as_ref(),
+        "--verbose".as_ref(),
+        "--report".as_ref(),
+        report.as_os_str(),
+    ]);
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
-    let synopsis = String::from_utf8(output.stderr).expect("UTF-8");
-    assert!(synopsis.starts_with("ornis-delivery check <directory>"));
+    assert_eq!(String::from_utf8(output.stderr).expect("UTF-8"), SYNOPSES);
+    assert!(!report.exists(), "no report");
+}
+
+#[test]
+fn dlv_14_13_an_unknown_module_and_an_invalid_version() {
+    for arguments in [
+        ["check", "--release", "unknown", "0.2.0"],
+        ["check", "--release", "ceyx", "0.2"],
+    ] {
+        let arguments: Vec<&std::ffi::OsStr> = arguments.iter().map(|argument| argument.as_ref()).collect();
+        let output = ornis_delivery(&arguments);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert_eq!(String::from_utf8(output.stderr).expect("UTF-8"), SYNOPSES);
+    }
+}
+
+#[test]
+fn dlv_14_13_a_report_that_cannot_be_written_exits_2_after_the_lines() {
+    let directory = written_fixture("unwritable");
+    let report = scratch("unwritable-report").join("absent").join("report.json");
+    let output = ornis_delivery(&[
+        "check".as_ref(),
+        directory.as_os_str(),
+        "--report".as_ref(),
+        report.as_os_str(),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        output
+            .stdout
+            .split(|byte| *byte == b'\n')
+            .filter(|line| !line.is_empty())
+            .count(),
+        5
+    );
 }
 
 #[test]

@@ -26,6 +26,18 @@ pub struct Context<'a> {
     pub downloads: &'a dyn Fn(Module, &Version) -> PathBuf,
 }
 
+/// A directory of its own for the files of one downloaded release: new, under the system's
+/// temporary directory, and named for the release and this process (DLV-14.15).
+pub fn download_directory(module: Module, version: &Version) -> PathBuf {
+    let name = format!(
+        "ornis-delivery-{}-{}-{}",
+        module.as_str(),
+        version.as_str(),
+        std::process::id()
+    );
+    std::env::temp_dir().join(name)
+}
+
 /// The report of a check that could not begin: `ORN_DLV_CHECK_INCOMPLETE` naming the sheet.
 fn not_begun(sheet: &str) -> Report {
     let findings = ReleaseFileName::new(sheet).map(incomplete).into_iter().collect();
