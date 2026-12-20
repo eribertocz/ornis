@@ -74,7 +74,13 @@ implementers, in issues; this file is what they must do.
 
 - **CIN-3.1.** A scheduled workflow, at least daily, lists the new published releases of every
   module, runs `ornis-delivery check --release` on each and opens an issue labelled
-  `cross-module` with the report. It writes nothing outside this repository.
+  `cross-module` with the report. It writes nothing outside this repository. The modules are the
+  five of CMP-6, without `ornis`, whose own release workflow runs the check (DLV-14.16). A release
+  is every published release that is not a draft, pre-releases included, so the first run checks
+  the releases published before. The issue is titled `Delivery check: <module> <version>`, for
+  example `Delivery check: ceyx 0.2.0`; a release is already checked when an issue of that exact
+  title exists, open or closed. Its body holds the exit code, the lines of standard output in a
+  code block, and the report in a `json` code block.
 - **CIN-3.2.** The same workflow runs the comparison of CMP-5.2.
 - **CIN-3.3.** The same workflow validates `spec/platform/dependencies.json` against its schema,
   computes the light of every row for the date of the day (DEP-2), and rewrites the description

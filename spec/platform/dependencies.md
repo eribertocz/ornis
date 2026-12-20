@@ -41,12 +41,13 @@ One table of what each module needs from another, for which version and by when,
 
 | Light | When |
 |---|---|
-| Green | The needed version is released; or it is promised for a date at least 2 days before `needed_by` [Default] |
+| Green | The needed version is released; or it is promised for a date at least 2 days before `needed_by`; or it has no promised date while `needed_by` is 10 days away or more [Default] |
 | Yellow | Not released, and promised for a date less than 2 days before `needed_by`, or on it |
 | Red | Promised for a date after `needed_by`; or no promised date while `needed_by` is less than 10 days away [Default] |
 | White | `needed_by` is not known yet |
 
-- **DEP-2.2.** A row whose light would be both yellow and red is red.
+- **DEP-2.2.** A row whose light would be both yellow and red is red. "Days away" is `needed_by`
+  minus the date of the day, in whole days: a `needed_by` already past is less than 10 days away.
 - **DEP-2.3.** The margins follow the length of a version: at most five days (RDM-4.5). Two days
   of margin let a promise slip by the freeze day and one day more; ten days are two versions.
 
@@ -115,6 +116,8 @@ One table of what each module needs from another, for which version and by when,
 
 - **DEP-4.4.** **The pool on the board.** At each update, the board shows the runs that are
   running and the runs that are waiting in each repository, read from the public Actions
-  interface of each repository, read only. When a module has more than 20 runs waiting at an
+  interface of each repository, read only: its last section, `## Runs of the shared runners
+  (DEP-4.4)`, is a table `| Repository | Running | Waiting |` with one row per repository of
+  CMP-6, in the order of CMP-6, counting the runs whose status is `in_progress` and `queued`. When a module has more than 20 runs waiting at an
   update, the specification author asks it once that day, on its request issue, to clean its
   queue (DEP-4.2, item 7).
