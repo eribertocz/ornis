@@ -44,9 +44,14 @@ depends_on = ["ornis-findings", "ornis-release-files", "ornis-release-sheet"]
 
 [crates.ornis-delivery-check]
 depends_on = [
+    "ornis-archive",
+    "ornis-bom",
     "ornis-compatibility",
     "ornis-findings",
+    "ornis-image",
+    "ornis-program-inspection",
     "ornis-release-files",
+    "ornis-release-sheet",
     "ornis-sigstore",
     "ornis-test-fixtures",
 ]
