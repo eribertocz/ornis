@@ -41,10 +41,11 @@ pub fn download_directory(module: Module, version: &Version) -> PathBuf {
 /// Creates the download directory, only when it does not exist yet: on Unix, readable and
 /// writable only by the user that runs the program (DLV-14.15).
 fn create_own_directory(directory: &Path) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(directory)
+    let created = std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(directory);
+    #[cfg(not(unix))]
+    let created = std::fs::DirBuilder::new().create(directory);
+    created
 }
 
 /// The report of a check that could not begin: `ORN_DLV_CHECK_INCOMPLETE` naming the sheet.
