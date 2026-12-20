@@ -6,9 +6,9 @@
 #[cfg(windows)]
 #[allow(
     unsafe_code,
-    reason = "the one module of this crate that calls the DNS API of Windows (TEC-3)"
+    reason = "the one module of this crate that calls the system interfaces of Windows (TEC-3)"
 )]
-mod dns;
+mod system;
 
 #[cfg(windows)]
-pub use dns::{DnsError, ServiceRegistration, query_multicast_address, register_service};
+pub use system::dns::{DnsError, ServiceRegistration, query_multicast_address, register_service};
