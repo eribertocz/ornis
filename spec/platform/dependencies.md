@@ -28,6 +28,9 @@ One table of what each module needs from another, for which version and by when,
   needed module's published roadmap or its answer on a request issue, with the address of that
   source; a released version only from its published release (RDM-2.6). `needed_by` is the target
   date of the needer's version; when the needer has none yet, it is an estimate, marked as such.
+- **DEP-1.6.** **The versions now.** The table also lists, for each module, its current version and
+  the next one, each with its target date or none yet, from the same sources as DEP-1.4. The
+  board shows them first, with the days left to each date.
 - **DEP-1.5.** The table is read again, and corrected, at every sweep of the specification author
   (FLU-12.2) and at the start of every version (RDM-2.2).
 
@@ -37,12 +40,14 @@ One table of what each module needs from another, for which version and by when,
 
 | Light | When |
 |---|---|
-| Green | The needed version is released; or it is promised for a date at least 21 days before `needed_by` [Default] |
-| Yellow | Not released, and promised for a date less than 21 days before `needed_by`; or `needed_by` is less than 21 days away |
-| Red | Promised for a date after `needed_by`; or no promised date while `needed_by` is less than 60 days away [Default] |
+| Green | The needed version is released; or it is promised for a date at least 2 days before `needed_by` [Default] |
+| Yellow | Not released, and promised for a date less than 2 days before `needed_by`, or on it |
+| Red | Promised for a date after `needed_by`; or no promised date while `needed_by` is less than 10 days away [Default] |
 | White | `needed_by` is not known yet |
 
 - **DEP-2.2.** A row whose light would be both yellow and red is red.
+- **DEP-2.3.** The margins follow the length of a version: at most five days (RDM-4.5). Two days
+  of margin let a promise slip by the freeze day and one day more; ten days are two versions.
 
 ## DEP-3 The board and the warnings
 

@@ -5,51 +5,241 @@
   "description": "What each module needs from another (spec/platform/dependencies.md).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["table", "rows"],
+  "required": [
+    "table",
+    "rows"
+  ],
   "properties": {
-    "table": {"const": 1},
-    "rows": {"type": "array", "items": {"$ref": "#/$defs/row"}}
+    "table": {
+      "const": 1
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      }
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/plan"
+      }
+    }
   },
   "$defs": {
-    "name": {"enum": ["ornis", "mergus", "menura", "accipiter", "ceyx", "nucifraga"]},
-    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
-    "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    "name": {
+      "enum": [
+        "ornis",
+        "mergus",
+        "menura",
+        "accipiter",
+        "ceyx",
+        "nucifraga"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
     "row": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "needer", "needs", "needed_by", "promised", "source"],
+      "required": [
+        "id",
+        "needer",
+        "needs",
+        "needed_by",
+        "promised",
+        "source"
+      ],
       "properties": {
-        "id": {"type": "string", "pattern": "^DEP-[0-9]+$"},
+        "id": {
+          "type": "string",
+          "pattern": "^DEP-[0-9]+$"
+        },
         "needer": {
-          "type": "object", "additionalProperties": false, "required": ["module", "version"],
-          "properties": {"module": {"$ref": "#/$defs/name"}, "version": {"$ref": "#/$defs/version"}}
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "module",
+            "version"
+          ],
+          "properties": {
+            "module": {
+              "$ref": "#/$defs/name"
+            },
+            "version": {
+              "$ref": "#/$defs/version"
+            }
+          }
         },
         "needs": {
-          "type": "object", "additionalProperties": false, "required": ["module", "what"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "module",
+            "what"
+          ],
           "properties": {
-            "module": {"$ref": "#/$defs/name"},
-            "version": {"oneOf": [{"$ref": "#/$defs/version"}, {"type": "null"}]},
-            "what": {"type": "string", "minLength": 1}
+            "module": {
+              "$ref": "#/$defs/name"
+            },
+            "version": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/version"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "what": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         },
         "needed_by": {
           "oneOf": [
-            {"type": "null"},
             {
-              "type": "object", "additionalProperties": false, "required": ["date", "basis"],
-              "properties": {"date": {"$ref": "#/$defs/date"}, "basis": {"enum": ["target", "estimate"]}}
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "date",
+                "basis"
+              ],
+              "properties": {
+                "date": {
+                  "$ref": "#/$defs/date"
+                },
+                "basis": {
+                  "enum": [
+                    "target",
+                    "estimate"
+                  ]
+                }
+              }
             }
           ]
         },
         "promised": {
-          "type": "object", "additionalProperties": false, "required": ["version", "date", "released"],
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "date",
+            "released"
+          ],
           "properties": {
-            "version": {"oneOf": [{"$ref": "#/$defs/version"}, {"type": "null"}]},
-            "date": {"oneOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
-            "released": {"type": "boolean"}
+            "version": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/version"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "date": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "released": {
+              "type": "boolean"
+            }
           }
         },
-        "source": {"type": "string", "pattern": "^https://github\\.com/eribertocz/"}
+        "source": {
+          "type": "string",
+          "pattern": "^https://github\\.com/eribertocz/"
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module",
+        "current",
+        "next",
+        "source"
+      ],
+      "properties": {
+        "module": {
+          "$ref": "#/$defs/name"
+        },
+        "current": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "date"
+          ],
+          "properties": {
+            "version": {
+              "$ref": "#/$defs/version"
+            },
+            "date": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "next": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "date"
+              ],
+              "properties": {
+                "version": {
+                  "$ref": "#/$defs/version"
+                },
+                "date": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/date"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^https://github\\.com/eribertocz/"
+        }
       }
     }
   }

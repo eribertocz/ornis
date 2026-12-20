@@ -12,7 +12,7 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
 
 | Version | Content | Needs from neighbors |
 |---|---|---|
-| 0.1.0 | Delivery contract C6 published, the delivery check `ornis-delivery` (DLV-14), the compatibility table (CMP), CI of this repository, the release of `ornis` as C6 requires. Implementation until 2026-12-23, freeze 2026-12-24 to 2026-12-26, target 2026-12-26 [Maintainer, decisions 42, 47] | Accipiter 0.4.0 |
+| 0.1.0 | Delivery contract C6 published, the delivery check `ornis-delivery` (DLV-14), the compatibility table (CMP), CI of this repository, the release of `ornis` as C6 requires. Implementation until 2026-12-22, freeze on 2026-12-23, target 2026-12-23 [Maintainer, decisions 42, 48] | Accipiter 0.4.0 |
 | 0.2.0 | Practical test of the bundled identity provider and of the local certificate authority, started at the same time as 0.1.0; ends with the report of RDM-3.4 | None |
 | 0.3.0 | Trial door, and the office door on Windows and Linux; installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5 | Accipiter 0.5.0 (local directory storage, decision 0111); a C6 release of every module installed |
 | 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers) | A C6 release of every module installed |
@@ -101,8 +101,10 @@ A version is released only when every gate that applies to it passes on the tag 
 - **RDM-4.3.** An item ships only when it is merged, tested and documented. An unfinished item
   moves to the next version; it is never shipped half-done.
 - **RDM-4.4.** Between releases, finished work stays on `main`, unreleased.
-- **RDM-4.5.** From the freeze date to the target date, only fixes are merged. A version has five
-  days of implementation and then three days of freeze [Maintainer, decision 47].
+- **RDM-4.5.** A version lasts at most five days in total, every day counted, weekends included:
+  four days of implementation, then one day of freeze, its target date. In the freeze only fixes
+  are merged; the version may be released earlier when every gate passes. What is not complete
+  at the end of the implementation moves to the next version [Maintainer, decision 48].
 - **RDM-4.6.** A patch version only fixes: a defect, a security issue, or a new row of the
   compatibility table that carries a security fix of a neighbor or of the bundled identity
   provider within the committed time (7 days severe, 30 days other). It never adds a feature.
