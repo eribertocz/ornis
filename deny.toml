@@ -27,6 +27,7 @@ allow-wildcard-paths = true
 allow = [
     # The workspace.
     "ornis-findings",
+    "ornis-sigstore",
     # serde (TEC-1, formats).
     "serde",
     "serde_core",
@@ -50,6 +51,21 @@ allow = [
     "indexmap",
     "equivalent",
     "hashbrown",
+    # aws-lc-rs (TEC-1, TLS), for the SHA-256 of `ornis-sigstore` (TEC-5.4).
+    "aws-lc-rs",
+    "aws-lc-sys",
+    "zeroize",
+    "cc",
+    "cmake",
+    "dunce",
+    "find-msvc-tools",
+    "jobserver",
+    "getrandom",
+    "libc",
+    "cfg-if",
+    "r-efi",
+    "shlex",
+    "pkg-config",
 ]
 
 [sources]
