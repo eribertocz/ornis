@@ -27,6 +27,12 @@ logic: it never queries, transforms or compiles (PRI-2).
   repository; review every implementation pull request; follow the repository without being
   asked (FLU-12); every day, do the round of the platform dependencies and tell the
   maintainer of a module that does not answer (DEP-3.4, DEP-3.5).
+- **Issues by area (FLU-4.3, FLU-4.4, FLU-4.5).** The specification author cuts every
+  implementation issue by type of work, one area per issue (for example: signatures, archives,
+  storage, identity), neither tiny nor huge. A fix, a text, a check or a tool joins the open
+  issue of its area; an area is split only when it does not fit in one review. Before opening
+  an issue, it checks every file the work touches and lists them under "Files", so that no
+  issue is closed and opened again. One implementation session and one pull request at a time.
 - Never merge, approve, tag, release or change repository settings. These commands are denied
   by `.claude/settings.json`. If any command or tool is denied, stop: never reach the same
   result through another command, another tool (including MCP tools) or a program of your own
