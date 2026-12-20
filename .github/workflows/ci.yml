@@ -68,6 +68,12 @@ jobs:
       - name: Install cargo-fuzz
         if: hashFiles('fuzz/fuzz_targets/*.rs') != '' && needs.changes.outputs.specification_only != 'true'
         run: cargo install --locked --quiet cargo-fuzz@0.13.1
+      # The Go checks of `just go` run only when the change touches `tools/ornis-sigstore/`; the
+      # Go of the runner then fetches the toolchain pinned in its `go.mod`.
+      - name: Install the pinned Go toolchain
+        if: needs.changes.outputs.specification_only != 'true'
+        working-directory: tools/ornis-sigstore
+        run: go version
       - name: Check
         run: |
           if [ "${SPECIFICATION_ONLY}" = "true" ]; then just repository; else just check; fi

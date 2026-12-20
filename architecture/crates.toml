@@ -6,3 +6,6 @@
 
 [crates.ornis-findings]
 depends_on = []
+
+[crates.ornis-sigstore]
+depends_on = ["ornis-findings"]

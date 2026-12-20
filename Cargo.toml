@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ornis-findings"]
+members = ["crates/ornis-findings", "crates/ornis-sigstore"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,7 @@ repository = "https://github.com/eribertocz/ornis"
 publish = false
 
 [workspace.dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }

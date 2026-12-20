@@ -12,13 +12,13 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
 
 | Version | Content | Needs from neighbors |
 |---|---|---|
-| 0.1.0 | Delivery contract C6 published, the delivery check `ornis-delivery` (DLV-14), the compatibility table (CMP), CI of this repository, the release of `ornis` as C6 requires. Implementation until 2026-12-23, freeze 2026-12-24 to 2026-12-26, target 2026-12-26 [Maintainer, decisions 42, 47] | Accipiter 0.4.0 |
-| 0.2.0 | Practical test of the bundled identity provider and of the local certificate authority, started at the same time as 0.1.0; ends with the report of RDM-3.4 | None |
-| 0.3.0 | Trial door, and the office door on Windows and Linux; installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5 | Accipiter 0.5.0 (local directory storage, decision 0111); a C6 release of every module installed |
-| 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers) | A C6 release of every module installed |
-| 0.5.0 | Growth to several computers, moving, change of identity provider; starts only after the pilot report (RDM-3.5) | Accipiter 0.12.0 (move from a local directory to object storage); the alias requests to Accipiter and Ceyx |
-| 0.6.0 | Day-to-day administration as a piece hosted inside Ceyx, with lasting notices | Ceyx 0.16.0 (host); the Ceyx requests for lasting notices and "People and roles" |
-| 1.0.0 | The required platforms of INS-1.7, guides in Spanish and English, tests with non-technical people, the security-fix commitment active | Every neighbor at the version of its row of the compatibility table |
+| 0.1.0 | Delivery contract C6 published, the delivery check `ornis-delivery` (DLV-14), the compatibility table (CMP), CI of this repository, the release of `ornis` as C6 requires. Implementation until 2026-12-22, freeze on 2026-12-23, target 2026-12-23 [Maintainer, decisions 42, 48] | Accipiter 0.4.0 |
+| 0.2.0 | Practical test of the bundled identity provider and of the local certificate authority, started at the same time as 0.1.0; ends with the report of RDM-3.4. Target 2026-12-28 [Maintainer, decision 49] | None |
+| 0.3.0 | Trial door, and the office door on Windows and Linux; installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5. Target 2026-12-30, after Ceyx 0.4.0; the pilot from 2026-12-31 to 2027-01-23 [Maintainer, decision 49] | Accipiter 0.5.0 (local directory storage, decision 0111); a C6 release of every module installed |
+| 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers). Target 2027-01-04 [Maintainer, decision 49] | A C6 release of every module installed |
+| 0.5.0 | Growth to several computers, moving, change of identity provider; starts only after the pilot report (RDM-3.5). Target 2027-01-28, after Accipiter 0.12.0 [Maintainer, decision 49] | Accipiter 0.12.0 (move from a local directory to object storage); the alias requests to Accipiter and Ceyx |
+| 0.6.0 | Day-to-day administration as a piece hosted inside Ceyx, with lasting notices. Target 2027-03-05, after Ceyx 0.17.0 [Maintainer, decision 49] | Ceyx 0.16.0 (host); the Ceyx requests for lasting notices and "People and roles" |
+| 1.0.0 | The required platforms of INS-1.7, guides in Spanish and English, tests with non-technical people, the security-fix commitment active. Target 2027-03-10 [Maintainer, decision 49] | Every neighbor at the version of its row of the compatibility table |
 | After 1.0.0 | Starter content by type of business | Content of `modelo-semantico` |
 
 - **RDM-1.1.** C6 1.0 is sent to the modules as soon as the maintainer approves it, so that the
@@ -101,8 +101,10 @@ A version is released only when every gate that applies to it passes on the tag 
 - **RDM-4.3.** An item ships only when it is merged, tested and documented. An unfinished item
   moves to the next version; it is never shipped half-done.
 - **RDM-4.4.** Between releases, finished work stays on `main`, unreleased.
-- **RDM-4.5.** From the freeze date to the target date, only fixes are merged. A version has five
-  days of implementation and then three days of freeze [Maintainer, decision 47].
+- **RDM-4.5.** A version lasts at most five days in total, every day counted, weekends included:
+  four days of implementation, then one day of freeze, its target date. In the freeze only fixes
+  are merged; the version may be released earlier when every gate passes. What is not complete
+  at the end of the implementation moves to the next version [Maintainer, decision 48].
 - **RDM-4.6.** A patch version only fixes: a defect, a security issue, or a new row of the
   compatibility table that carries a security fix of a neighbor or of the bundled identity
   provider within the committed time (7 days severe, 30 days other). It never adds a feature.
@@ -115,10 +117,11 @@ A version is released only when every gate that applies to it passes on the tag 
   shows before an upgrade comes from the text catalog, in Spanish and English (ENG-1.9).
 - **RDM-4.10.** Before tagging, the RDM-1 row of the version and its rule scope list exactly
   what ships; anything moved out is listed in a later row, never dropped.
-- **RDM-4.11.** **Target date.** No version has a date in advance. At the start of each version,
-  with its plan (RDM-2.4), the specification author proposes a target date and a freeze date,
-  with the reasons, and the maintainer sets them; they are then written in the RDM-1 row of
-  that version. On that date the version ships with what is complete; any unfinished item moves
-  to the next version (RDM-4.3). The date moves later only for a defect that would make the
-  release unsafe. A version whose items are all complete and whose gates all pass may ship
-  earlier.
+- **RDM-4.11.** **Target date.** Every version of RDM-1 has a target date in advance: five days
+  after the version before it (RDM-4.5), and at least one day after the promised date of every
+  neighbor version it needs (DEP-1). When a neighbor moves its date, the dates of the versions
+  that need it move by the same days, at the next sweep, and the maintainer is told
+  [Maintainer, decision 49]. On that date the version ships with what is complete; any
+  unfinished item moves to the next version (RDM-4.3). The date moves later only for a defect
+  that would make the release unsafe, or a neighbor that moved. A version whose items are all
+  complete and whose gates all pass may ship earlier.
