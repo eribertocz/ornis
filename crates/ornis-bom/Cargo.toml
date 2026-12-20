@@ -1,0 +1,22 @@
+[package]
+name = "ornis-bom"
+description = "Reads the CycloneDX bill of materials of each archive of a release and checks it (DLV-4.5)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+cyclonedx-bom.workspace = true
+ornis-findings = { path = "../ornis-findings" }
+ornis-release-files = { path = "../ornis-release-files" }
+serde_json.workspace = true
+spdx.workspace = true
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

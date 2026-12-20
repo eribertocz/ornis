@@ -28,7 +28,10 @@ allow-wildcard-paths = true
 allow = [
     # The workspace.
     "ornis-archive",
+    "ornis-bom",
     "ornis-findings",
+    "ornis-image",
+    "ornis-program-inspection",
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-sigstore",
@@ -125,16 +128,52 @@ allow = [
     "wasm-bindgen-shared",
     "windows-link",
     "zerocopy",
-    # flate2 (TEC-1, archives), in the test fixtures.
+    # cyclonedx-bom and spdx (TEC-1, bills of materials), in `ornis-bom` only.
+    "cyclonedx-bom",
+    "cyclonedx-bom-macros",
+    "spdx",
+    "base64",
+    "deranged",
+    "hex",
+    "num-conv",
+    "ordered-float",
+    "powerfmt",
+    "purl",
+    "thiserror",
+    "thiserror-impl",
+    "time",
+    "time-core",
+    "uuid",
+    "xml-rs",
+    # object (TEC-1, programs), in `ornis-program-inspection` only.
+    "object",
+    # oci-spec (TEC-1, images), in `ornis-image` only.
+    "oci-spec",
+    "const_format",
+    "const_format_proc_macros",
+    "darling",
+    "darling_core",
+    "darling_macro",
+    "derive_builder",
+    "derive_builder_core",
+    "derive_builder_macro",
+    "fnv",
+    "getset",
+    "ident_case",
+    "konst",
+    "konst_macro_rules",
+    "strsim",
+    "unicode-xid",
+    # flate2 (TEC-1, archives), in the test fixtures and `ornis-archive`.
     "flate2",
     "miniz_oxide",
     "adler2",
     "crc32fast",
     "simd-adler32",
-    # tar (TEC-1, archives), in the test fixtures.
+    # tar (TEC-1, archives), in the test fixtures and `ornis-archive`.
     "tar",
     "filetime",
-    # zip (TEC-1, archives), in the test fixtures.
+    # zip (TEC-1, archives), in the test fixtures and `ornis-archive`.
     "zip",
     "cfg_aliases",
     "constant_time_eq",

@@ -1,0 +1,22 @@
+[package]
+name = "ornis-image"
+description = "Reads the OCI image layout archive of a Linux platform and checks it against the archive and the sheet (DLV-2.5, DLV-3.3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+oci-spec.workspace = true
+ornis-archive = { path = "../ornis-archive" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-release-files = { path = "../ornis-release-files" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

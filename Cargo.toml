@@ -2,7 +2,10 @@
 resolver = "3"
 members = [
     "crates/ornis-archive",
+    "crates/ornis-bom",
     "crates/ornis-findings",
+    "crates/ornis-image",
+    "crates/ornis-program-inspection",
     "crates/ornis-release-files",
     "crates/ornis-release-sheet",
     "crates/ornis-sigstore",
@@ -19,10 +22,14 @@ publish = false
 
 [workspace.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+cyclonedx-bom = { version = "0.9", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 jsonschema = { version = "0.66", default-features = false }
+object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std"] }
+oci-spec = { version = "0.10", default-features = false, features = ["image"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
+spdx = { version = "0.13", default-features = false }
 tar = { version = "0.4", default-features = false }
 toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
