@@ -15,6 +15,12 @@ def python_function(name, lines):
     return "\n".join([f"def {name}():", *body]) + "\n"
 
 
+def go_function(name, lines):
+    """An invented Go function of exactly `lines` lines, signature and closing brace included."""
+    body = [f"\tvalue{index} := {index}" for index in range(lines - 2)]
+    return "\n".join([f"func {name}() {{", *body, "}"]) + "\n"
+
+
 def lines_of_code(count):
     return "".join(f"const VALUE_{index}: u8 = 0;\n" for index in range(count))
 
@@ -90,6 +96,39 @@ class SizeTest(unittest.TestCase):
         self.assertEqual(
             size.problems({"crates/a/src/lib.rs": lines_of_code(601)}, exceptions),
             ["crates/a/src/lib.rs: 601 lines in all, more than 600"],
+        )
+
+    def test_eng_1_3_a_go_function_of_51_lines_fails_and_of_50_passes(self):
+        text = "package invented\n\n" + go_function("longFunction", 51) + go_function("shortFunction", 50)
+        self.assertEqual(
+            size.problems({"tools/invented/main.go": text}, size.Exceptions()),
+            ["tools/invented/main.go:3: function longFunction has 51 lines, more than 50"],
+        )
+
+    def test_eng_1_3_a_go_method_and_a_one_line_function_are_measured(self):
+        method = "func (value *invented) method() {\n" + "\tx := 1\n" * 49 + "}\n"
+        text = "package invented\n\nfunc short() { return }\n\n" + method
+        self.assertEqual(
+            size.problems({"tools/invented/main.go": text}, size.Exceptions()),
+            ["tools/invented/main.go:5: function method has 51 lines, more than 50"],
+        )
+
+    def test_eng_1_3_braces_in_go_strings_and_comments_do_not_end_a_function(self):
+        text = "func tricky() {\n\ttext := `\n}\n`\n\t// }\n\tletter := '}'\n\tother := \"}\"\n" + "\tx := 1\n" * 43 + "}\n"
+        self.assertEqual(
+            size.problems({"tools/invented/main.go": text}, size.Exceptions()),
+            ["tools/invented/main.go:1: function tricky has 51 lines, more than 50"],
+        )
+
+    def test_eng_1_3_go_test_files_are_not_counted_but_stay_under_600_lines(self):
+        self.assertEqual(size.problems({"tools/invented/main_test.go": go_function("TestLong", 80)}, size.Exceptions()), [])
+        self.assertEqual(
+            size.problems({"tools/invented/main_test.go": go_function("TestLong", 601)}, size.Exceptions()),
+            ["tools/invented/main_test.go: 601 lines in all, more than 600"],
+        )
+        self.assertEqual(
+            size.problems({"tools/invented/main.go": "var x = 1\n" * 401}, size.Exceptions()),
+            ["tools/invented/main.go: 401 lines, more than 400"],
         )
 
     def test_eng_1_3_other_files_are_not_code(self):
