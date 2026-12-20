@@ -91,7 +91,11 @@ workflows; this file names what is approved and for what.
 - **TEC-5.4.** **Shipped together, checked before use.** `ornis-sigstore` is built for every
   platform of DLV-2.2, reproducibly (`-trimpath`, no build identifier), and shipped in the same
   archive as `ornis-delivery` and `ornis`. Each of these programs holds the SHA-256 of the
-  `ornis-sigstore` built with it, and refuses to run one whose hash differs, with exit 2.
+  `ornis-sigstore` built with it, and refuses to run one whose hash differs, with exit 2. The
+  program `ornis-sigstore` (`ornis-sigstore.exe` on Windows) and the directory `trust/` of
+  DLV-14.10 are in the directory of the program that runs it. The SHA-256 is given at build time
+  as 64 lower-case hexadecimal digits in the build variable `ORNIS_SIGSTORE_SHA256`; a program
+  built without it verifies nothing and exits 2 with `ORN_DLV_CHECK_INCOMPLETE`.
 - **TEC-5.5.** **Proved in CI.** The sigstore-conformance suite, verification cases, offline, runs
   on every platform of DLV-2.2, on every change of `tools/ornis-sigstore/` and before every
   release, against the verification core of `ornis-sigstore` in its test build (Go build tag

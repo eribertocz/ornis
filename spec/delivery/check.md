@@ -22,14 +22,22 @@ does once running is checked by `ornis` when it admits a release into the compat
   directory. `ornis-delivery check --release <module> <version>` downloads the files of that
   published release first. Nothing else is read from the network: signatures are verified with
   the proof of inclusion inside each bundle and the Sigstore trust material of DLV-14.10, so the
-  check works in a closed network.
+  check works in a closed network. With `--release`, the list of the files comes from
+  `https://api.github.com/repos/<owner>/<module>/releases/tags/v<version>`, and each listed file
+  is downloaded from `https://github.com/<owner>/<module>/releases/download/v<version>/<file>`,
+  following its redirect to `objects.githubusercontent.com` or
+  `release-assets.githubusercontent.com` only. A file the sheet lists that the release does not
+  list is `ORN_DLV_FILE_MISSING`; a listed file that cannot be downloaded, or a failed listing,
+  is `ORN_DLV_CHECK_INCOMPLETE` (DLV-14.7).
 - **DLV-14.3.** The check runs every rule of DLV-2 to DLV-5 that can be decided from the files,
   for the C6 version the sheet declares. A sheet that declares a C6 version the check does not
   know is `ORN_DLV_CONTRACT_UNKNOWN`, and nothing else is checked.
 - **DLV-14.4.** Archives are read without being extracted to disk; an unsafe entry (DLV-3.5) is
   reported and never written.
 - **DLV-14.5.** The check writes to standard output one line per rule group checked (`ok` or
-  `failed`, then the group) and, with `--report <file>`, a JSON report: the module, the version,
+  `failed`, then the group). The groups are the rule families of C6, in this order: `DLV-2`,
+  `DLV-3`, `DLV-4`, `DLV-5` and `DLV-14`; a group is `failed` when a finding carries one of its
+  rules, for example `failed DLV-4`. Then, with `--report <file>`, a JSON report: the module, the version,
   the C6 version, and the list of findings, each with its `code`, the `rule`, the `file` and, for
   the sheet, a JSON Pointer `location`. Findings are sorted by file, then rule, then location.
   Its form is `spec/contracts/schemas/delivery-report-1.schema.json`:
@@ -37,7 +45,8 @@ does once running is checked by `ornis` when it admits a release into the compat
     sheet) and `findings`; each one is `null` when the sheet does not give a valid value;
   - each finding has the keys `code`, `rule`, `file` and `location`, in that order; `location`
     is left out when there is none; `file` is the name of the file the finding is about, the
-    expected name when the file is missing;
+    expected name when the file is missing; when no file gives the module and the version, the
+    expected name of the sheet is `<module>-<version>-release.json`, literally;
   - a finding carries one rule: the rule its failing check verifies, even when the code is
     shared by two rules;
   - sorting compares the bytes of the UTF-8 text, as the checksums file does (DLV-4.1); a
@@ -48,7 +57,9 @@ does once running is checked by `ornis` when it admits a release into the compat
   holds no time, no path of the machine and no random value.
 - **DLV-14.7.** Exit code 0: the release meets the declared C6 version. 1: at least one finding.
   2: the check could not be completed (a file could not be read or downloaded); the report then holds `ORN_DLV_CHECK_INCOMPLETE` and the release is
-  treated as not meeting C6.
+  treated as not meeting C6. An archive that cannot be read in its format, and a Linux program
+  whose symbol versions cannot be read (not an ELF file, or a broken one), are also
+  `ORN_DLV_CHECK_INCOMPLETE`, naming that file.
 - **DLV-14.8.** A module MUST run the delivery check on its release files in its release
   workflow, before publishing them, with the latest `ornis` release that knows its declared C6
   version. Whether a failure stops its own publication is the module's decision (PRI-1); a
@@ -116,11 +127,15 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 3 | The same fixture checked on two platforms | Byte-identical reports | DLV-14.6 |
 | 4 | Two findings in two files | Sorted by file, then rule | DLV-14.5 |
 | 4b | A sheet missing | `module`, `version` and `delivery_contract` are `null`; the file is the expected sheet name | DLV-14.5 |
+| 4d | An empty directory | One `ORN_DLV_SHEET_MISSING` whose file is `<module>-<version>-release.json` | DLV-14.5, DLV-5.1 |
 | 4c | Two findings of one file with rules `DLV-14.3` and `DLV-5.4` | `DLV-14.3` first (byte order) | DLV-14.5 |
 | 5 | An archive with a `../x` entry | Reported; no file is written outside the check's memory | DLV-14.4 |
 | 6 | `check <directory>` with the network disabled | Same report as with the network | DLV-14.2 |
 | 6b | `--release` when the download fails | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` | DLV-14.7 |
 | 7 | `--release` of a module with a file missing on the server | `ORN_DLV_FILE_MISSING` | DLV-14.2, DLV-5.4 |
+| 7b | A fixture release with one bill of materials invalid | Standard output `ok DLV-2`, `ok DLV-3`, `failed DLV-4`, `ok DLV-5`, `ok DLV-14` | DLV-14.5 |
+| 7c | A Linux program that is not an ELF file | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` naming the archive | DLV-14.7, DLV-2.3 |
+| 7d | A `.tar.gz` that is not gzip | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` naming the archive | DLV-14.7 |
 | 8 | A `service` release without a `linux-x86-64` image | `ORN_DLV_MISSING_IMAGE` | DLV-2.5 |
 | 9 | An image whose program has another SHA-256 than the archive's | `ORN_DLV_IMAGE_MISMATCH` | DLV-2.5 |
 | 10 | An archive of 100 001 entries | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
