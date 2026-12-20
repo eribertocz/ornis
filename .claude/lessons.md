@@ -23,3 +23,7 @@ How the specification author works, and every lesson of the work, each as one ru
 - Never give the maintainer a pull request link to merge before its CI is green. The one
   exception is a written reason in the same message (for example, a check that cannot run
   until the merge).
+- Before telling the maintainer anything about a pull request, read its live state (open, merged,
+  CI); never rely on an earlier event.
+- Follow sessions, pull requests, issues and merges every 10 minutes while work is under way: a
+  session can stop without writing anything on GitHub.

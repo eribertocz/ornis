@@ -62,6 +62,17 @@ file the pull request may change.
 - **FLU-4.1.** Every issue carries exactly one of the labels `spec` or `impl`. Other labels
   (`spec-defect`, `cross-module`, `request`) describe it and never assign it.
 - **FLU-4.2.** An implementation issue is not created until the rules it covers are merged.
+- **FLU-4.3.** **One area per issue** [Maintainer, decision 46]. Implementation issues are cut by
+  type of work, one area each (for example: signatures, archives, storage, identity), neither
+  tiny nor huge. Each issue is one session and one pull request, so one round of CI, and the
+  implementer keeps the context of one kind of work. Small pieces of the same area go into one
+  issue. An area is split only when it would not fit in one review.
+- **FLU-4.4.** **Files checked first.** Before opening an issue, the specification author checks
+  every file the work will touch, tests, workflows, `justfile` and checks included, and lists
+  them under **Files**, so that no session is blocked by a missing file.
+- **FLU-4.5.** **One at a time** [Maintainer, decision 45]. One implementation session works at a
+  time, and one pull request waits for the maintainer at a time. The next issue starts when the
+  previous pull request is merged.
 
 ## FLU-5 Separation between sessions
 
