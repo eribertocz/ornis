@@ -60,8 +60,9 @@ workflows; this file names what is approved and for what.
 
 ## TEC-4 Licences
 
-- **TEC-4.1.** Linked into a shipped program: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC,
-  Unicode-3.0; and OpenSSL for aws-lc only, as in Ceyx. Typefaces: OFL-1.1. Build and test tools,
+- **TEC-4.1.** Linked into a shipped program: MIT, MIT-0, Apache-2.0, BSD-2-Clause, BSD-3-Clause,
+  ISC, Unicode-3.0, Zlib [Maintainer, decision 50, for MIT-0 and Zlib]; and OpenSSL for aws-lc
+  only, as in Ceyx. Typefaces: OFL-1.1. Build and test tools,
   not shipped: also MPL-2.0 and LGPL-2.1. Checked in CI.
 - **TEC-4.2.** The bundled provider is a packaged program, not linked; its licence is stated in the
   notices of `ornis`.
