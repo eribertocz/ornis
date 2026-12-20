@@ -106,20 +106,21 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 ## PRT-6 Texts
 
 The program prints these texts, from the catalog in Spanish and English (ENG-1.9), choosing the
-language of the system and English otherwise.
+language of the system and English otherwise. The English text is given here; the Spanish one is
+its exact translation with *usted* (EXP-4.3), written in the catalog and checked in review.
 
-| Key | English | Spanish |
-|---|---|---|
-| `practical-test.step.candidate` | Getting the provider {candidate} {version}. | Descargando el proveedor {candidate} {version}. |
-| `practical-test.step.authority` | Creating the local authority. | Creando la autoridad local. |
-| `practical-test.step.names` | Publishing the names with {responder}. | Publicando los nombres con {responder}. |
-| `practical-test.step.service` | Starting the provider. | Iniciando el proveedor. |
-| `practical-test.ready` | Ready. On each device, first open {root}, then {client}. | Listo. En cada dispositivo, abre primero {root} y después {client}. |
-| `practical-test.first-administrator` | Open this link once to create the first administrator: {link} | Abre este enlace una sola vez para crear el primer administrador: {link} |
-| `practical-test.failed` | The step "{step}" failed. Nothing else was started. | Falló el paso "{step}". No se inició nada más. |
-| `practical-test.mismatch` | The file of {candidate} is not the one published. It was not run. | El archivo de {candidate} no es el publicado. No se ejecutó. |
-| `practical-test.no-file` | {candidate} publishes no program for this system. | {candidate} no publica un programa para este sistema. |
-| `practical-test.stopped` | Stopped. The data stays in {data}. | Detenido. Los datos quedan en {data}. |
+| Key | English |
+|---|---|
+| `practical-test.step.candidate` | Getting the provider {candidate} {version}. |
+| `practical-test.step.authority` | Creating the local authority. |
+| `practical-test.step.names` | Publishing the names with {responder}. |
+| `practical-test.step.service` | Starting the provider. |
+| `practical-test.ready` | Ready. On each device, first open {root}, then {client}. |
+| `practical-test.first-administrator` | Open this link once to create the first administrator: {link} |
+| `practical-test.failed` | The step "{step}" failed. Nothing else was started. |
+| `practical-test.mismatch` | The file of {candidate} is not the one published. It was not run. |
+| `practical-test.no-file` | {candidate} publishes no program for this system. |
+| `practical-test.stopped` | Stopped. The data stays in {data}. |
 
 The page of the test client starts the sign-in when it opens, and then shows each field of
 PRT-3.4 under its claim name, as written there, without other text.
