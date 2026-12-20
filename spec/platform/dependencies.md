@@ -99,6 +99,13 @@ One table of what each module needs from another, for which version and by when,
 | `ceyx` | `full-matrix`, `ci-time` | 02:41 | same |
 | `ceyx` | `storage-load` | 03:17 | same |
 | `ceyx` | `advisories` | 04:23 | same |
+| `accipiter` | `fuzz` (heaviest) | 05:13 | [accipiter#348](https://github.com/eribertocz/accipiter/issues/348) |
+| `accipiter` | `chaos` (from 0.9.0) | 06:07 | same |
+| `accipiter` | `advisories` | 07:29 | same |
+| `accipiter` | `upstream-watch` | 07:47 | same |
+| `menura` | `ossie-watch` (light) | 05:23 | [menura#850](https://github.com/eribertocz/menura/issues/850) |
+| `menura` | `dependency-watch` (light) | 06:47 | same |
+| `mergus` | None | — | [mergus#783](https://github.com/eribertocz/mergus/issues/783) |
 
 - **DEP-4.4.** **The pool on the board.** At each update, the board shows the runs that are
   running and the runs that are waiting in each repository, read from the public Actions
