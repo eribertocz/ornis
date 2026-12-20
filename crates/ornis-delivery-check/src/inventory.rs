@@ -22,6 +22,8 @@ pub(crate) struct Inventory {
     pub files: Vec<NamedFile>,
     /// The signatures of files of the release, each by the file it signs.
     pub signatures: Vec<NamedFile>,
+    /// The names of the files of another module or version, which are not checked further.
+    pub foreign: Vec<String>,
     /// `ORN_DLV_FILE_NAME` and `ORN_DLV_VERSION_MISMATCH` of the names.
     pub findings: Vec<Finding>,
 }
@@ -59,6 +61,7 @@ pub(crate) fn classification(directory: &ReleaseDirectory) -> Classification {
         sheet,
         files: Vec::new(),
         signatures: Vec::new(),
+        foreign: Vec::new(),
         findings,
     };
     for (file, signature) in named {
@@ -84,10 +87,11 @@ impl Inventory {
         } else {
             file.name()
         };
-        if let Some(name) = ReleaseFileName::new(name) {
+        if let Some(name) = ReleaseFileName::new(name.as_str()) {
             self.findings
                 .push(Finding::new(Code::VersionMismatch, Rule::DLV_5_3, name));
         }
+        self.foreign.push(name);
     }
 
     /// The present files of one kind.

@@ -154,12 +154,15 @@ impl Groups<'_> {
         findings
     }
 
-    /// The SHA-256 of every present file, by name, and `ORN_DLV_CHECK_INCOMPLETE` for every
-    /// file that cannot be read.
+    /// The SHA-256 of every present file but those of another module or version, by name, and
+    /// `ORN_DLV_CHECK_INCOMPLETE` for every such file that cannot be read.
     fn digests(&self) -> (BTreeMap<String, Sha256>, Vec<Finding>) {
         let mut present = BTreeMap::new();
         let mut findings = Vec::new();
         for name in self.directory.names() {
+            if self.inventory.foreign.contains(name) {
+                continue;
+            }
             match self.directory.digest(name) {
                 Ok(digest) => {
                     present.insert(name.clone(), digest);

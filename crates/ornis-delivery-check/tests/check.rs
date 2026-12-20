@@ -150,7 +150,7 @@ fn dlv_14_5_case_7b_one_line_per_group() {
 }
 
 #[test]
-fn dlv_14_5_a_finding_of_dlv_9_counts_in_the_sheet_group() {
+fn dlv_14_5_case_4e_a_finding_of_dlv_9_6_counts_in_the_sheet_group() {
     let release = meeting().with_sheet_value("/state/0/configuration_key", json!(null));
     let report = check("state-key", release);
     let lines = group_lines(report.findings());
@@ -209,7 +209,7 @@ fn dlv_2_5_case_9_an_image_with_another_program() {
 }
 
 #[test]
-fn dlv_5_3_a_sheet_of_another_version_than_its_name() {
+fn dlv_14_14_dlv_5_3_a_sheet_of_another_version_than_its_name() {
     let release = meeting().with_sheet_value("/version", json!("0.9.1"));
     let report = check("sheet-version", release);
     let found = parts(&report);
@@ -228,7 +228,7 @@ fn dlv_5_3_a_sheet_of_another_version_than_its_name() {
 }
 
 #[test]
-fn dlv_5_3_a_file_of_another_version() {
+fn dlv_14_14_a_bill_of_another_version() {
     let names = meeting().build().expect("a release");
     let bill = names.bill_name(Platform::MacosArm64);
     let other = bill.replace("0.9.0", "0.9.1");
@@ -266,7 +266,7 @@ fn dlv_5_5_a_program_missing_from_an_archive() {
 }
 
 #[test]
-fn dlv_4_1_no_checksums_file() {
+fn dlv_14_14_case_4f_no_checksums_file() {
     let names = meeting().build().expect("a release");
     let checksums = names.checksums_name();
     let report = check("no-checksums", meeting().without_file(&checksums));
@@ -284,4 +284,63 @@ fn dlv_14_6_the_same_files_give_the_same_report() {
         meeting().with_wrong_checksum("accipiter-0.9.0-macos-arm64.zip"),
     );
     assert_eq!(first.to_json(), second.to_json());
+}
+
+#[test]
+fn dlv_14_14_case_4g_release_files_without_a_sheet() {
+    let path = directory("ceyx-without-sheet");
+    for name in [
+        "ceyx-0.2.0-sha256sums.txt",
+        "ceyx-0.2.0-linux-x86-64.tar.gz",
+        "ceyx-0.2.0-notes.md",
+    ] {
+        std::fs::write(path.join(name), b"invented").expect("a file is written");
+    }
+    let report = check_path(&path);
+    assert_eq!(
+        parts(&report),
+        [finding(Code::SheetMissing, "DLV-5.1", "ceyx-0.2.0-release.json")]
+    );
+}
+
+#[test]
+fn dlv_14_14_case_4h_an_archive_of_another_version_is_not_checked_further() {
+    let names = meeting().build().expect("a release");
+    let archive = names.archive_name(Platform::MacosArm64);
+    let other = archive.replace("0.9.0", "0.9.1");
+    let release = meeting()
+        .with_enclosing_directory(Platform::MacosArm64, "accipiter-0.9.1")
+        .with_file_renamed(&archive, &other);
+    let report = check("archive-version", release);
+    let about_other: Vec<_> = parts(&report)
+        .into_iter()
+        .filter(|(_, _, file)| *file == other)
+        .collect();
+    assert_eq!(about_other, [finding(Code::VersionMismatch, "DLV-5.3", &other)]);
+}
+
+#[test]
+fn dlv_14_14_with_two_sheets_the_first_in_byte_order_is_the_sheet() {
+    let (path, files) = written("two-sheets", meeting());
+    let sheet = files.get(&files.sheet_name()).expect("the sheet");
+    std::fs::write(path.join("accipiter-0.9.1-release.json"), sheet).expect("a second sheet");
+    let report = check_path(&path);
+    assert_eq!(report.version().map(|version| version.as_str()), Some("0.9.0"));
+    assert_eq!(
+        parts(&report),
+        [finding(
+            Code::VersionMismatch,
+            "DLV-5.3",
+            "accipiter-0.9.1-release.json"
+        )]
+    );
+}
+
+#[test]
+fn dlv_14_14_the_size_of_a_file_is_not_checked() {
+    let names = meeting().build().expect("a release");
+    let index = 0;
+    let release = meeting().with_sheet_value(&format!("/files/{index}/size"), json!(1));
+    let report = check("size", release);
+    assert_eq!(parts(&report), [], "{}", names.sheet_name());
 }
