@@ -55,7 +55,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
   only the names of NET-4.1 under this installation, one permitted `dNSName` subtree for each,
   and excluding every IPv4 and IPv6 range, signs one intermediate with the same constraints. A
   subtree also permits the names below it (RFC 5280); the issuing helper signs only the names of
-  NET-4.1 and refuses every other. The root key is then kept only inside the
+  NET-4.1 and refuses every other. The root lasts 20 years and the intermediate 10 years [Default],
+  both starting 5 minutes in the past; their subjects are `CN=<installation> root` and
+  `CN=<installation> intermediate`, and a leaf's subject is its name. Keys are P-256 ECDSA. The root key is then kept only inside the
   encrypted backup. The intermediate key is a secret readable only by the issuing helper (PRC-5).
 - **NET-2.4.** For every other device, the console shows a QR code that holds only the address
   where `ornis` serves the root certificate, and next to it the SHA-256 fingerprint of the root as
