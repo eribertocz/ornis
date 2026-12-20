@@ -9,3 +9,14 @@ depends_on = []
 
 [crates.ornis-sigstore]
 depends_on = ["ornis-findings"]
+
+[crates.ornis-release-files]
+depends_on = ["ornis-findings", "ornis-test-fixtures"]
+
+[crates.ornis-release-sheet]
+depends_on = ["ornis-findings", "ornis-release-files", "ornis-test-fixtures"]
+
+# Invented module releases for tests (ENG-2.3): only ever a dev-dependency, which the test
+# `eng_2_3_*` of `crates/ornis-test-fixtures/tests/architecture.rs` checks.
+[crates.ornis-test-fixtures]
+depends_on = []

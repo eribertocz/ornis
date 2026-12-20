@@ -1,0 +1,21 @@
+[package]
+name = "ornis-release-sheet"
+description = "Reads and validates the release sheet of C6 into a typed sheet (DLV-5, DLV-14.3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+jsonschema.workspace = true
+ornis-findings = { path = "../ornis-findings" }
+ornis-release-files = { path = "../ornis-release-files" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+
+[lints]
+workspace = true
