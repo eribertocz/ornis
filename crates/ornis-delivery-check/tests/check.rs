@@ -1,5 +1,5 @@
 //! The whole check of a directory (DLV-14.3 to DLV-14.7, DLV-5.3 to DLV-5.5), with the test
-//! cases 1, 2, 4, 4b, 4c, 4d, 5, 7b, 7c, 7d, 8, 9 and 12 of `spec/delivery/check.md`, on fixture
+//! cases 1, 2, 4, 4b, 4c, 4d, 4k, 5, 7b, 7c, 7d, 8, 9 and 12 of `spec/delivery/check.md`, on fixture
 //! releases signed with the test signing helper and read by the test verifier.
 #![allow(
     clippy::expect_used,
@@ -59,6 +59,36 @@ fn dlv_14_7_case_1_a_release_that_meets_c6_has_no_finding() {
     assert_eq!(Conclusion::of(&report).exit_code(), 0);
     assert_eq!(report.module().map(|module| module.as_str()), Some("accipiter"));
     assert_eq!(report.version().map(|version| version.as_str()), Some("0.9.0"));
+}
+
+#[test]
+fn dlv_14_16_case_4k_a_release_of_ornis_that_meets_c6_has_no_finding() {
+    let signer = ornis_test_fixtures::Signer::new(
+        "https://github.com/eribertocz/ornis",
+        ".github/workflows/release.yml",
+        1_472_578_545,
+        63_833_131,
+    );
+    let report = check("ornis-meets", Release::ornis().with_elf_programs().signed_by(signer));
+    assert_eq!(parts(&report), []);
+    assert_eq!(Conclusion::of(&report).exit_code(), 0);
+    assert_eq!(report.module().map(|module| module.as_str()), Some("ornis"));
+    assert_eq!(report.version().map(|version| version.as_str()), Some("0.1.0"));
+}
+
+#[test]
+fn dlv_14_16_a_release_of_ornis_signed_by_a_module_is_unexpected() {
+    let report = check(
+        "ornis-by-accipiter",
+        Release::ornis().with_elf_programs().signed_by(accipiter_signer()),
+    );
+    assert!(!parts(&report).is_empty());
+    assert!(
+        report
+            .findings()
+            .iter()
+            .all(|finding| finding.code() == Code::SignerUnexpected)
+    );
 }
 
 #[test]

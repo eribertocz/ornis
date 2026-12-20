@@ -3,7 +3,7 @@
 //! identity CMP-6 records for the module and the tag `v<version>`. No other signature counts.
 
 use ornis_compatibility::{Project, identity};
-use ornis_findings::{Code, Finding, Module, ReleaseFileName, Rule, Version};
+use ornis_findings::{Code, Deliverer, Finding, ReleaseFileName, Rule, Version};
 use ornis_release_files::NamedFile;
 use ornis_sigstore::{Request, SignerPolicy, Verdict, Verifier};
 use std::path::Path;
@@ -16,8 +16,8 @@ const SIGNATURE_ENDING: &str = ".sigstore.json";
 /// file it signs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignedFiles<'a> {
-    /// The module of the release.
-    pub module: Module,
+    /// The module of the release, or `ornis` (DLV-14.16).
+    pub module: Deliverer,
     /// The version of the release, whose tag is `v<version>`.
     pub version: &'a Version,
     /// The present files of DLV-3.2 and DLV-3.3 of the release.
@@ -26,11 +26,16 @@ pub struct SignedFiles<'a> {
     pub signatures: &'a [NamedFile],
 }
 
-/// The signer `ornis` accepts for a release of a module (DLV-4.3, DLV-14.12): the repository, the
-/// release workflow and the numeric identifiers CMP-6 records, and the tag `v<version>`. `None`
-/// while CMP-6 records no release workflow for the module: then no signature is accepted.
-pub fn signer_policy(module: Module, version: &Version) -> Option<SignerPolicy> {
-    let identity = identity(Project::Module(module));
+/// The signer `ornis` accepts for a release of a module, or of `ornis` itself (DLV-4.3,
+/// DLV-14.12, DLV-14.16): the repository, the release workflow and the numeric identifiers CMP-6
+/// records, and the tag `v<version>`. `None` while CMP-6 records no release workflow for the
+/// module: then no signature is accepted.
+pub fn signer_policy(module: Deliverer, version: &Version) -> Option<SignerPolicy> {
+    let project = match module {
+        Deliverer::Ornis => Project::Ornis,
+        Deliverer::Module(module) => Project::Module(module),
+    };
+    let identity = identity(project);
     let workflow = identity.release_workflow?;
     Some(SignerPolicy::new(
         identity.repository,

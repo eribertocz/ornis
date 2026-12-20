@@ -1,15 +1,15 @@
 //! The report of the delivery check (DLV-14.5): what was checked and the sorted findings.
 
 use crate::json::JsonWriter;
-use crate::{DeliveryContract, Finding, Module, Version};
+use crate::{Deliverer, DeliveryContract, Finding, Version};
 use std::cmp::Ordering;
 
-/// The report of one check: the module, the version and the C6 version the sheet gives, each
+/// The report of one check: the deliverer, the version and the C6 version the sheet gives, each
 /// absent when the sheet does not give a valid value, and the findings sorted by file, then
 /// rule, then location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Report {
-    module: Option<Module>,
+    module: Option<Deliverer>,
     version: Option<Version>,
     delivery_contract: Option<DeliveryContract>,
     findings: Vec<Finding>,
@@ -18,7 +18,7 @@ pub struct Report {
 impl Report {
     /// The report of these values; the findings are sorted in the order of DLV-14.5.
     pub fn new(
-        module: Option<Module>,
+        module: Option<Deliverer>,
         version: Option<Version>,
         delivery_contract: Option<DeliveryContract>,
         mut findings: Vec<Finding>,
@@ -32,8 +32,8 @@ impl Report {
         }
     }
 
-    /// The module the sheet gives.
-    pub fn module(&self) -> Option<Module> {
+    /// The module the sheet gives, or `ornis` for its own release (DLV-14.16).
+    pub fn module(&self) -> Option<Deliverer> {
         self.module
     }
 
@@ -60,7 +60,7 @@ impl Report {
         let mut writer = JsonWriter::new();
         writer.begin_object();
         writer.key("module");
-        writer.optional_string(self.module.map(Module::as_str));
+        writer.optional_string(self.module.map(Deliverer::as_str));
         writer.key("version");
         writer.optional_string(self.version.as_ref().map(Version::as_str));
         writer.key("delivery_contract");

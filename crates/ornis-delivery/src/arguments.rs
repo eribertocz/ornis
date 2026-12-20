@@ -1,21 +1,23 @@
-//! The arguments of `ornis-delivery` (DLV-14.2, DLV-14.5), parsed with the standard library:
-//! `check <directory>` or `check --release <module> <version>`, and `--report <file>`.
+//! The arguments of `ornis-delivery` (DLV-14.2, DLV-14.5, DLV-14.16), parsed with the standard
+//! library: `check <directory>` or `check --release <module> <version>`, and `--report <file>`;
+//! or `--version`.
 
-use ornis_findings::{Module, Version};
+use ornis_findings::{Deliverer, Version};
 use std::path::PathBuf;
 
 /// The synopsis written to standard error when the arguments are not valid: no sentence, only
 /// the forms of the command.
 pub const SYNOPSIS: &str = "ornis-delivery check <directory> [--report <file>]\n\
-                            ornis-delivery check --release <module> <version> [--report <file>]\n";
+                            ornis-delivery check --release <module> <version> [--report <file>]\n\
+                            ornis-delivery --version\n";
 
 /// Where the release files come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
     /// The release files of a local directory.
     Directory(PathBuf),
-    /// The files of a published release, downloaded first.
-    Release(Module, Version),
+    /// The files of a published release of a module, or of `ornis` (DLV-14.16), downloaded first.
+    Release(Deliverer, Version),
 }
 
 /// One run of `ornis-delivery check`.
@@ -27,24 +29,44 @@ pub struct Command {
     pub report: Option<PathBuf>,
 }
 
+/// What the arguments ask for: a check, or the version of the program (DLV-14.16).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Invocation {
+    /// `check`.
+    Check(Command),
+    /// `--version`.
+    Version,
+}
+
 /// The arguments do not form a command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidArguments;
 
-/// The module of its lower-case name.
-fn module(name: &str) -> Result<Module, InvalidArguments> {
-    Module::ALL
-        .into_iter()
-        .find(|module| module.as_str() == name)
-        .ok_or(InvalidArguments)
+/// The module of its lower-case name, or `ornis` (DLV-3.6, DLV-14.16).
+fn module(name: &str) -> Result<Deliverer, InvalidArguments> {
+    Deliverer::parse(name).ok_or(InvalidArguments)
 }
 
-/// The command of the arguments, without the name of the program.
-pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Command, InvalidArguments> {
+/// What the arguments ask for, without the name of the program: `--version` alone, or a check.
+pub fn parse_invocation(arguments: impl IntoIterator<Item = String>) -> Result<Invocation, InvalidArguments> {
     let mut arguments = arguments.into_iter();
-    if arguments.next().as_deref() != Some("check") {
-        return Err(InvalidArguments);
+    match arguments.next().as_deref() {
+        Some("--version") if arguments.next().is_none() => Ok(Invocation::Version),
+        Some("check") => check(arguments).map(Invocation::Check),
+        _ => Err(InvalidArguments),
     }
+}
+
+/// The check of the arguments, without the name of the program.
+pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Command, InvalidArguments> {
+    match parse_invocation(arguments)? {
+        Invocation::Check(command) => Ok(command),
+        Invocation::Version => Err(InvalidArguments),
+    }
+}
+
+/// The check of the arguments that follow `check`.
+fn check(mut arguments: impl Iterator<Item = String>) -> Result<Command, InvalidArguments> {
     let mut source = None;
     let mut report = None;
     while let Some(argument) = arguments.next() {

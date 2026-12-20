@@ -6,7 +6,7 @@
 use crate::transport::{Answer, REDIRECT_HOSTS, Transport, https_host, is_allowed, path_segment};
 use ornis_compatibility::{Project, identity};
 use ornis_delivery_check::incomplete;
-use ornis_findings::{Finding, Module, ReleaseFileName, Version};
+use ornis_findings::{Deliverer, Finding, ReleaseFileName, Version};
 use ornis_release_files::{FileKind, NamedFile};
 use serde_json::Value;
 use std::fs::File;
@@ -25,9 +25,13 @@ pub enum Downloaded {
     Unlisted(Finding),
 }
 
-/// The repository of the module, `<owner>/<module>`, as CMP-6 records it.
-fn repository(module: Module) -> Option<&'static str> {
-    identity(Project::Module(module)).repository.strip_prefix(GITHUB)
+/// The repository of the module, or of `ornis` (DLV-14.16), `<owner>/<name>`, as CMP-6 records it.
+fn repository(module: Deliverer) -> Option<&'static str> {
+    let project = match module {
+        Deliverer::Ornis => Project::Ornis,
+        Deliverer::Module(module) => Project::Module(module),
+    };
+    identity(project).repository.strip_prefix(GITHUB)
 }
 
 /// The names of the files of a release in the answer of the API: `assets[].name`, each a file
@@ -50,7 +54,12 @@ fn is_file_name(name: &str) -> bool {
 }
 
 /// Downloads the files of the release of `module` and `version` into `directory`.
-pub fn download_release(module: Module, version: &Version, transport: &dyn Transport, directory: &Path) -> Downloaded {
+pub fn download_release(
+    module: Deliverer,
+    version: &Version,
+    transport: &dyn Transport,
+    directory: &Path,
+) -> Downloaded {
     let sheet = NamedFile::new(module, version.clone(), FileKind::ReleaseSheet).name();
     let unlisted = || ReleaseFileName::new(sheet.as_str()).map(incomplete);
     let (Some(repository), Some(unlisted_finding)) = (repository(module), unlisted()) else {

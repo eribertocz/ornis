@@ -8,7 +8,7 @@
 
 mod support;
 
-use ornis_findings::{Code, DeliveryContract, Module};
+use ornis_findings::{Code, Deliverer, DeliveryContract, Module};
 use ornis_release_files::Platform;
 use ornis_release_sheet::{
     Argument, DeliveryKind, FileRole, Placeholder, ProgramRole, ReleaseVersion, SheetReader, VersionRange,
@@ -30,6 +30,24 @@ fn dlv_5_1_case_1_each_published_example_is_valid() {
     for example in EXAMPLES {
         assert!(read_bytes(example.as_bytes()).is_ok());
     }
+}
+
+#[test]
+fn dlv_14_16_the_published_sheet_of_ornis_is_read_with_ornis_as_the_deliverer() {
+    let example = include_str!("../../../spec/contracts/examples/release-sheet-1/ornis.json");
+    let sheet = read_bytes(example.as_bytes()).expect("the sheet of ornis of DLV-14.16");
+    assert_eq!(sheet.module(), Deliverer::Ornis);
+    assert_eq!(sheet.kind(), DeliveryKind::Tool);
+    assert!(sheet.accepts().is_empty());
+}
+
+#[test]
+fn dlv_14_16_ornis_is_never_an_accepted_module() {
+    let example = include_str!("../../../spec/contracts/examples/release-sheet-1/ornis.json");
+    let mut sheet: serde_json::Value = serde_json::from_str(example).expect("JSON");
+    sheet["accepts"] = json!([{"module": "ornis", "versions": ">=0.1.0", "contracts": []}]);
+    let bytes = serde_json::to_vec(&sheet).expect("JSON");
+    assert!(read_bytes(&bytes).is_err());
 }
 
 #[test]
@@ -301,7 +319,7 @@ fn dlv_14_3_a_delivery_contract_that_is_not_a_version_is_invalid() {
 fn dlv_5_1_the_typed_sheet() {
     let sheet = read(Release::service().with_image(FixturePlatform::LinuxX64)).expect("a valid sheet");
     assert_eq!(sheet.delivery_contract(), DeliveryContract::V1_0);
-    assert_eq!(sheet.module(), Module::Accipiter);
+    assert_eq!(sheet.module(), Deliverer::Module(Module::Accipiter));
     assert_eq!(sheet.version().as_str(), "0.9.0");
     assert_eq!(sheet.kind(), DeliveryKind::Service);
     assert_eq!(sheet.source().tag.as_str(), "v0.9.0");

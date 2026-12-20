@@ -53,7 +53,7 @@ pub(crate) enum ChecksumsChange {
     Listed(String),
 }
 
-/// The builder of an invented module release that meets C6 1.0, and of every way to break it.
+/// The builder of an invented module release, or of a release of `ornis`, that meets C6 1.0, and of every way to break it.
 /// [`Release::build`] writes its files in memory.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Release {
@@ -105,6 +105,13 @@ impl Release {
     /// the archives of the four platforms C6 1.0 requires and no image.
     pub fn service() -> Self {
         Self::of(Example::Service)
+    }
+
+    /// The release of `ornis` itself, from the published example `ornis.json`: `ornis` 0.1.0, a
+    /// `tool` with the programs `ornis-delivery` and `ornis-sigstore`, with the archives of every
+    /// platform of DLV-2.2 (DLV-14.16).
+    pub fn ornis() -> Self {
+        Self::of(Example::Ornis).with_platform(Platform::LinuxArm64)
     }
 
     /// Builds every file of the release, in memory.

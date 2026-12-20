@@ -7,7 +7,7 @@ use crate::parts::{
     StatePlace, Upgrade,
 };
 use crate::text::{AdvisoryId, Url};
-use ornis_findings::{DeliveryContract, Module, Version};
+use ornis_findings::{Deliverer, DeliveryContract, Version};
 use ornis_release_files::Platform;
 use serde::Deserialize;
 use std::num::NonZeroU16;
@@ -30,8 +30,8 @@ struct RawBackup {
 /// The sheet as the schema describes it, before it becomes a [`ReleaseSheet`].
 #[derive(Deserialize)]
 pub(crate) struct RawSheet {
-    #[serde(deserialize_with = "de::module")]
-    module: Module,
+    #[serde(deserialize_with = "de::deliverer")]
+    module: Deliverer,
     #[serde(deserialize_with = "de::version")]
     version: Version,
     kind: DeliveryKind,
@@ -66,7 +66,7 @@ pub struct ReleaseSheet {
 /// The members of the sheet, kept apart from the C6 version that validated them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Sheet {
-    module: Module,
+    module: Deliverer,
     version: Version,
     kind: DeliveryKind,
     source: Source,
@@ -120,8 +120,8 @@ impl ReleaseSheet {
         self.delivery_contract
     }
 
-    /// `module` (CNV-3.3).
-    pub fn module(&self) -> Module {
+    /// `module` (CNV-3.3): a module, or `ornis` for its own release (DLV-14.16).
+    pub fn module(&self) -> Deliverer {
         self.raw.module
     }
 

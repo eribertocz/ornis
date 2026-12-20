@@ -1,24 +1,25 @@
 //! The names of programs (DLV-3.6).
 
 use crate::platform::{Platform, System};
-use ornis_findings::Module;
+use ornis_findings::Deliverer;
 
 /// The ending of a program on Windows.
 const WINDOWS_ENDING: &str = ".exe";
 
-/// The name of a program: `<module>` or `<module>-<suffix>`, without `.exe` (DLV-3.6). The
+/// The name of a program: `<module>` or `<module>-<suffix>`, without `.exe`, where `<module>` may
+/// be `ornis` (DLV-3.6, DLV-14.16). The
 /// suffix is one or more groups of lower-case letters and digits joined by `-`, as the schema
 /// of the release sheet writes it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ProgramName {
-    module: Module,
+    module: Deliverer,
     name: String,
 }
 
 impl ProgramName {
     /// The program name of this text, or `None` when it is not a name of DLV-3.6.
     pub fn parse(text: &str) -> Option<Self> {
-        let module = Module::ALL.into_iter().find(|module| {
+        let module = Deliverer::ALL.into_iter().find(|module| {
             text.strip_prefix(module.as_str())
                 .is_some_and(|rest| rest.is_empty() || rest.strip_prefix('-').is_some_and(is_suffix))
         })?;
@@ -37,8 +38,8 @@ impl ProgramName {
         }
     }
 
-    /// The module the program belongs to.
-    pub fn module(&self) -> Module {
+    /// The module the program belongs to, or `ornis`.
+    pub fn module(&self) -> Deliverer {
         self.module
     }
 

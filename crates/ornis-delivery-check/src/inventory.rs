@@ -3,7 +3,7 @@
 //! release file or signature named for another module or version is `ORN_DLV_VERSION_MISMATCH`.
 
 use crate::directory::ReleaseDirectory;
-use ornis_findings::{Code, Finding, Module, ReleaseFileName, Rule, Version};
+use ornis_findings::{Code, Deliverer, Finding, ReleaseFileName, Rule, Version};
 use ornis_release_files::{Classified, FileKind, NamedFile, classify};
 
 /// The name DLV-5.1 gives the sheet when no file gives the module and the version.
@@ -12,8 +12,8 @@ pub const LITERAL_SHEET_NAME: &str = "<module>-<version>-release.json";
 /// The release files of one release, classified.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Inventory {
-    /// The module of the release.
-    pub module: Module,
+    /// The module of the release, or `ornis` (DLV-14.16).
+    pub module: Deliverer,
     /// The version of the release.
     pub version: Version,
     /// The release sheet.

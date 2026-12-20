@@ -11,7 +11,7 @@ use ornis_delivery::https::AGENT;
 use ornis_delivery::run::{Context, download_directory, report_of, run};
 use ornis_delivery::sigstore::{Unavailable, expected_sha256, located};
 use ornis_delivery::transport::{Answer, Transport, TransportError, is_allowed, path_segment};
-use ornis_findings::{Code, Module, Report, Version};
+use ornis_findings::{Code, Deliverer, Module, Report, Version};
 use ornis_sigstore::{Request, Sha256, SignerPolicy, Verdict, Verifier};
 use ornis_test_fixtures::{Platform, Release, ReleaseFiles, Signer};
 use std::cell::{Cell, RefCell};
@@ -58,6 +58,11 @@ const ASSETS: &str = "https://objects.githubusercontent.com/assets/";
 
 /// An invented GitHub serving every file of the fixture through a redirect, but `withheld`.
 fn github_of(files: &ReleaseFiles, withheld: &[String]) -> InventedGithub {
+    github_at(RELEASE, DOWNLOAD, files, withheld)
+}
+
+/// An invented GitHub serving the listing at `release` and the files under `download`.
+fn github_at(release: &str, download: &str, files: &ReleaseFiles, withheld: &[String]) -> InventedGithub {
     let mut github = InventedGithub::default();
     let names: Vec<&str> = files
         .names()
@@ -66,13 +71,13 @@ fn github_of(files: &ReleaseFiles, withheld: &[String]) -> InventedGithub {
         .collect();
     let assets: Vec<serde_json::Value> = names.iter().map(|name| serde_json::json!({ "name": name })).collect();
     let listing = serde_json::to_vec(&serde_json::json!({ "assets": assets })).expect("a listing");
-    github.answers.insert(RELEASE.to_owned(), (200, None, listing));
+    github.answers.insert(release.to_owned(), (200, None, listing));
     for name in names {
         let content = files.get(name).expect("a file").to_vec();
         let redirect = format!("{ASSETS}{name}");
         github
             .answers
-            .insert(format!("{DOWNLOAD}{name}"), (302, Some(redirect.clone()), Vec::new()));
+            .insert(format!("{download}{name}"), (302, Some(redirect.clone()), Vec::new()));
         github.answers.insert(redirect, (200, None, content));
     }
     github
@@ -108,7 +113,10 @@ fn absent(name: &str) -> PathBuf {
 
 fn release_command() -> Command {
     Command {
-        source: Source::Release(Module::Accipiter, Version::parse("0.9.0").expect("a version")),
+        source: Source::Release(
+            Deliverer::Module(Module::Accipiter),
+            Version::parse("0.9.0").expect("a version"),
+        ),
         report: None,
     }
 }
@@ -121,7 +129,7 @@ fn report_with(command: &Command, transport: Option<&InventedGithub>, made: &Cel
         Some(Box::new(Shared(github.answers.clone())))
     };
     let downloads = downloads.to_path_buf();
-    let directory = move |_: Module, _: &Version| downloads.clone();
+    let directory = move |_: Deliverer, _: &Version| downloads.clone();
     let context = Context {
         verifier: &Accepting,
         trust: Path::new("trust"),
@@ -167,7 +175,10 @@ fn dlv_14_13_the_two_forms_of_the_command_and_invalid_arguments() {
     let release = parse(arguments("check --release ceyx 0.2.0")).expect("a command");
     assert_eq!(
         release.source,
-        Source::Release(Module::Ceyx, Version::parse("0.2.0").expect("a version"))
+        Source::Release(
+            Deliverer::Module(Module::Ceyx),
+            Version::parse("0.2.0").expect("a version")
+        )
     );
     for invalid in [
         "verify releases",
@@ -216,6 +227,38 @@ fn dlv_14_7_case_6b_release_when_the_download_fails() {
     let empty = InventedGithub::default();
     let unlisted = report_with(&release_command(), Some(&empty), &made, &absent("unlisted"));
     assert_eq!(codes(&unlisted), codes(&report));
+}
+
+#[test]
+fn dlv_14_16_case_4l_the_release_of_ornis_is_listed_from_the_repository_ornis() {
+    let arguments = ["check", "--release", "ornis", "0.1.0"].map(str::to_owned);
+    let command = parse(arguments).expect("a command for the release of ornis");
+    let version = Version::parse("0.1.0").expect("a version");
+    assert_eq!(command.source, Source::Release(Deliverer::Ornis, version.clone()));
+    let files = Release::ornis()
+        .with_elf_programs()
+        .signed_by(Signer::new(
+            "https://github.com/eribertocz/ornis",
+            ".github/workflows/release.yml",
+            1_472_578_545,
+            63_833_131,
+        ))
+        .build()
+        .expect("a fixture release of ornis");
+    let github = github_at(
+        "https://api.github.com/repos/eribertocz/ornis/releases/tags/v0.1.0",
+        "https://github.com/eribertocz/ornis/releases/download/v0.1.0/",
+        &files,
+        &[],
+    );
+    let made = Cell::new(0);
+    let report = report_with(&command, Some(&github), &made, &absent("ornis-release"));
+    assert_eq!(codes(&report), []);
+    assert_eq!(report.module(), Some(Deliverer::Ornis));
+    assert_eq!(report.version(), Some(&version));
+    let elsewhere = github_of(&files, &[]);
+    let unlisted = report_with(&command, Some(&elsewhere), &made, &absent("ornis-elsewhere"));
+    assert_eq!(codes(&unlisted)[0].0, Code::CheckIncomplete);
 }
 
 #[test]
@@ -289,7 +332,7 @@ fn dlv_14_5_one_line_per_group_and_the_report_file() {
         report: Some(report.clone()),
     };
     let never = || -> Option<Box<dyn Transport>> { None };
-    let downloads = |_: Module, _: &Version| PathBuf::new();
+    let downloads = |_: Deliverer, _: &Version| PathBuf::new();
     let context = Context {
         verifier: &Accepting,
         trust: Path::new("trust"),
@@ -329,7 +372,7 @@ fn tec_5_4_a_program_built_without_the_sha256_verifies_nothing() {
 fn dlv_14_15_the_user_agent_and_the_directory_of_a_download() {
     assert_eq!(AGENT, concat!("ornis-delivery/", env!("CARGO_PKG_VERSION")));
     let version = Version::parse("0.2.0").expect("a version");
-    let directory = download_directory(Module::Ceyx, &version);
+    let directory = download_directory(Deliverer::Module(Module::Ceyx), &version);
     assert!(directory.starts_with(std::env::temp_dir()));
     let name = directory.file_name().and_then(|name| name.to_str()).expect("a name");
     assert_eq!(name, format!("ornis-delivery-ceyx-0.2.0-{}", std::process::id()));
@@ -418,7 +461,7 @@ fn dlv_14_15_the_download_directory_is_only_for_its_user() {
             modes: modes.clone(),
         }))
     };
-    let directory = |_: Module, _: &Version| downloads.clone();
+    let directory = |_: Deliverer, _: &Version| downloads.clone();
     let context = Context {
         verifier: &Accepting,
         trust: Path::new("trust"),

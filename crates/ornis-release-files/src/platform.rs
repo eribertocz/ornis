@@ -1,7 +1,7 @@
 //! The platforms of C6 (DLV-2.1, DLV-2.2).
 
 use crate::name::{FileKind, NamedFile};
-use ornis_findings::{Code, DeliveryContract, Finding, Module, ReleaseFileName, Rule, Version};
+use ornis_findings::{Code, Deliverer, DeliveryContract, Finding, ReleaseFileName, Rule, Version};
 
 /// A platform of the one platform list of DLV-2.2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -122,7 +122,7 @@ impl ImagePlatform {
 /// of a platform the version does not require is ignored.
 pub fn missing_platform_findings(
     contract: DeliveryContract,
-    module: Module,
+    module: Deliverer,
     version: &Version,
     files: &[NamedFile],
 ) -> Vec<Finding> {
