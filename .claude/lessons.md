@@ -27,3 +27,5 @@ How the specification author works, and every lesson of the work, each as one ru
   CI); never rely on an earlier event.
 - Follow sessions, pull requests, issues and merges every 10 minutes while work is under way: a
   session can stop without writing anything on GitHub.
+- While a pull request waits for the maintainer to merge it, end every message to him with its
+  link and the steps to merge it, so that he never has to scroll back to find it.
