@@ -33,6 +33,13 @@ logic: it never queries, transforms or compiles (PRI-2).
   issue of its area; an area is split only when it does not fit in one review. Before opening
   an issue, it checks every file the work touches and lists them under "Files", so that no
   issue is closed and opened again. One implementation session and one pull request at a time.
+- **Version hand-over (FLU-14).** When a version is released, the specification author leaves
+  the next one specified, with its issues created by area, then rewrites `.claude/handoff.md`
+  (one page: what was released, the next version with its dates and issues, the neighbors and
+  the board link, open items, requests, decisions) and adds to `.claude/lessons.md` (the recipe:
+  what made the work faster, mistakes and how to avoid them, how to work with implementers and
+  the maintainer, token economy, what is particular to this repository). The next author reads
+  both, reviews and fixes gaps; it never redoes what is done.
 - Never merge, approve, tag, release or change repository settings. These commands are denied
   by `.claude/settings.json`. If any command or tool is denied, stop: never reach the same
   result through another command, another tool (including MCP tools) or a program of your own

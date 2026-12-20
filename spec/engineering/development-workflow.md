@@ -201,26 +201,32 @@ file the pull request may change.
   `.claude/lessons.md` holds how the specification author works and every lesson of the work. A
   lesson is written the day it is found, as a rule for the next issues.
 - **FLU-14.3.** **Closing a version.** When the maintainer has pushed the release tag of a
-  version, and before anything of the next one starts, the specification author:
+  version, and before anything of the next one starts, the specification author
+  [Maintainer, decision 52]:
   1. checks that the tag and its release exist; if not, it stops;
-  2. deletes every scheduled task it created and confirms no implementation session is still
-     working;
-  3. rewrites `.claude/handoff.md` completely, with exactly these sections:
+  2. specifies the next version and creates its issues (FLU-14.7);
+  3. closes everything: no implementation session still working, no pull request left open
+     without a reason written in the hand-over, and every scheduled task it created deleted;
+  4. rewrites `.claude/handoff.md` completely, in at most one page, with exactly these sections:
      - `## Released`: the version, its tag, its date and its row of the compatibility table;
-     - `## Neighbors`: the table of RDM-2.2, read again that day from the published releases;
-     - `## Next version`: its row of RDM-1, the first line of its plan (RDM-2.4), the first
-       steps already decided, each with its rule identifiers or issues, and a reminder that its
-       target date is set by the maintainer at its start (RDM-4.11);
+     - `## Next version`: its row of RDM-1, its dates of implementation, of freeze and of the
+       tag (RDM-4.5, RDM-4.11, moved earlier by RDM-4.12), and its issues in the order they
+       run, each with its number and its area;
+     - `## Neighbors`: the table of RDM-2.2, read again that day from the published releases,
+       and the link of the dependency board (DEP-1);
      - `## Open items`: every open issue and pull request, each with its number and one line on
        what it waits for;
      - `## Requests to modules`: each request sent, to which module, when, and its answer or
        "no answer yet";
+     - `## Decisions`: the decisions of the maintainer since the last hand-over, each with its
+       number and one line;
      - `## Decisions pending`: what the maintainer was asked and has not answered, each with
        the recommendation given;
      - `## To verify`: every point the specification marks as not yet proven;
-  4. writes into `AGENTS.md` or the specification every rule the maintainer gave in
+  5. adds to `.claude/lessons.md` what the version taught (FLU-14.8);
+  6. writes into `AGENTS.md` or the specification every rule the maintainer gave in
      conversation that the repository lacks;
-  5. opens one specification pull request with all of it, on `spec/handoff-<version in words>`.
+  7. opens one specification pull request with all of it, on `spec/handoff-<version in words>`.
      The maintainer merges it before starting the next session.
 - **FLU-14.4.** **Resuming.** The new session reads, in this order: `AGENTS.md`,
   `.claude/handoff.md`, `.claude/lessons.md`, `spec/README.md`, the roadmap, the rule scope of
@@ -231,4 +237,24 @@ file the pull request may change.
   loses nothing.
 - **FLU-14.6.** The hand-over never holds a secret, and never a neighbor version written from
   memory (RDM-2.6).
+- **FLU-14.7.** **The next version ready.** The specification author that closes a version
+  leaves the next one specified: its rules written, and its issues created by area and type of
+  work, medium or large, never small (FLU-4.3), each with every file checked (FLU-4.4), so
+  that the version has few pull requests and few waits for CI [Maintainer, decision 52]. A
+  roadmap rule that holds the issues of a version back (RDM-3.4) wins: its rules are written,
+  and its issues are created when that rule allows.
+- **FLU-14.8.** **The recipe.** `.claude/lessons.md` is kept and grows: it is never rewritten
+  whole, and a lesson leaves it only when it no longer holds. It holds, each as one rule:
+  - what made the work faster and the good practices the session applied;
+  - every mistake made, with how to avoid it;
+  - how the specification author works with implementation sessions and with the maintainer;
+  - the economy of tokens: what not to read and what not to repeat (FLU-13);
+  - optionally, what is particular to this repository.
+- **FLU-14.9.** **The next author reviews, never redoes.** The new specification author knows
+  that the version is already specified. It reads the hand-over, the recipe and `AGENTS.md`,
+  reviews the specification and the issues, fixes the gaps it finds, and starts. It does not
+  redo what is done.
+- **FLU-14.10.** **One place.** The hand-over is only in `.claude/handoff.md` and the recipe only
+  in `.claude/lessons.md`. A rule or file that says the same elsewhere is moved into them and
+  removed, so that there is one place to look.
 
