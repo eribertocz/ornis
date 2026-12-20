@@ -1,6 +1,7 @@
 //! The ways to break the sheet, the checksums file and the set of files of a fixture release.
 
-use crate::release::{ChecksumsChange, Release, SheetChange};
+use crate::platform::Platform;
+use crate::release::{ChecksumsChange, ImageChange, Release, SheetChange};
 use serde_json::Value;
 
 impl Release {
@@ -91,6 +92,21 @@ impl Release {
     /// checksums still give the first name.
     pub fn with_file_renamed(mut self, name: &str, new_name: &str) -> Self {
         self.renamed.push((name.to_owned(), new_name.to_owned()));
+        self
+    }
+
+    /// The image of a platform holding these bytes as its main program, instead of the program
+    /// of the archive; the sheet still gives the same `program_path`.
+    pub fn with_image_program(mut self, platform: Platform, content: &[u8]) -> Self {
+        self.image_changes
+            .push((platform, ImageChange::Program(content.to_vec())));
+        self
+    }
+
+    /// The image of a platform running as this user, such as `0:0` or `1000:1000`, while the
+    /// sheet still gives `65532:65532`; an empty user is the default of the image, root.
+    pub fn with_image_user(mut self, platform: Platform, user: &str) -> Self {
+        self.image_changes.push((platform, ImageChange::User(user.to_owned())));
         self
     }
 }

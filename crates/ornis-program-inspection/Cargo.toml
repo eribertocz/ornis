@@ -1,0 +1,15 @@
+[package]
+name = "ornis-program-inspection"
+description = "Reads the symbol versions a Linux program needs and checks them against the reference systems (DLV-2.3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+object.workspace = true
+ornis-findings = { path = "../ornis-findings" }
+
+[lints]
+workspace = true

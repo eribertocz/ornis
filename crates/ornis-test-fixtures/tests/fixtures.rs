@@ -231,6 +231,43 @@ fn eng_2_3_an_image_holds_the_program_of_the_archive() {
 }
 
 #[test]
+fn eng_2_3_an_image_with_another_program_or_another_user() {
+    let release = Release::service()
+        .with_image(Platform::LinuxX64)
+        .with_image_program(Platform::LinuxX64, b"another program\n")
+        .with_image_user(Platform::LinuxX64, "0:0");
+    let files = build(release);
+    let layout = tar_entries(
+        files.get(&files.image_name(Platform::LinuxX64)).expect("the image"),
+        false,
+    );
+    let blobs: Vec<&Vec<u8>> = layout
+        .iter()
+        .filter(|(path, ..)| path.starts_with("blobs/sha256/"))
+        .map(|(_, _, _, content)| content)
+        .collect();
+    let program = blobs
+        .iter()
+        .filter(|content| content.starts_with(&[0x1f, 0x8b]))
+        .flat_map(|content| tar_entries(content, true))
+        .find(|(path, ..)| path == "usr/local/bin/accipiter")
+        .expect("the program")
+        .3;
+    assert_eq!(program, b"another program\n");
+    let users: Vec<Value> = blobs
+        .iter()
+        .filter_map(|content| serde_json::from_slice::<Value>(content).ok())
+        .filter_map(|document| document.get("config").and_then(|config| config.get("User")).cloned())
+        .collect();
+    assert_eq!(users, [json!("0:0")]);
+    let entry = sheet(&files)["files"]
+        .as_array()
+        .and_then(|entries| entries.iter().find(|entry| entry["role"] == "image").cloned())
+        .expect("an image entry");
+    assert_eq!(entry["user"], "65532:65532");
+}
+
+#[test]
 fn eng_2_3_a_missing_and_an_extra_platform() {
     let files = build(
         Release::tool()

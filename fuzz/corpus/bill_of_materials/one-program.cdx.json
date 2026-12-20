@@ -1,0 +1,16 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": { "component": { "type": "application", "name": "ceyx", "version": "0.2.0" } },
+  "components": [
+    { "type": "application", "name": "ceyx", "version": "0.2.0", "licenses": [{ "expression": "MIT" }] },
+    {
+      "type": "library",
+      "name": "invented-library",
+      "version": "1.0.0",
+      "licenses": [{ "license": { "id": "Apache-2.0" } }],
+      "purl": "pkg:cargo/invented-library@1.0.0"
+    }
+  ]
+}
