@@ -1,0 +1,2 @@
+# What `cargo fuzz` writes when a target fails.
+artifacts/

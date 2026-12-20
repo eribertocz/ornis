@@ -9,7 +9,7 @@ check:
     set -u
     status=0
     just repository || status=1
-    for recipe in format lint test dependencies go; do
+    for recipe in examples format lint test dependencies go; do
         just "${recipe}" || status=1
     done
     exit "${status}"
@@ -31,6 +31,10 @@ repository:
         status=1
     fi
     exit "${status}"
+
+# Every file under `spec/contracts/examples/` is valid against its schema (CIN-1, DLV-5.1).
+examples:
+    @just _report examples cargo test -p ornis-release-sheet --test examples --locked
 
 # Formatting of every Rust file.
 format:

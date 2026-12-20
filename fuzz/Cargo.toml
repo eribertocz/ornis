@@ -1,0 +1,33 @@
+# The fuzz targets of the parsers of untrusted input (TST-2), run by `cargo fuzz` in the check
+# `fuzz`. A workspace of its own, so that `libfuzzer-sys` is never a dependency of a program.
+[package]
+name = "ornis-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ornis-findings = { path = "../crates/ornis-findings" }
+ornis-release-files = { path = "../crates/ornis-release-files" }
+ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "checksums"
+path = "fuzz_targets/checksums.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "release_sheet"
+path = "fuzz_targets/release_sheet.rs"
+test = false
+doc = false
+bench = false
