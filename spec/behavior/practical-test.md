@@ -28,10 +28,11 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 
 ## PRT-2 The program
 
-- **PRT-2.1.** `ornis-practical-test` is a program of the workspace, released with `ornis`
-  0.2.0 as a program of the role `helper` of the sheet of DLV-14.16, for the five platforms of
-  DLV-2.2. It is a test tool: no module and no later version of `ornis` uses it. DLV-7.8 does
-  not apply to it: `start` and `stop` need administrator rights (PRT-2.6).
+- **PRT-2.1.** `ornis-practical-test` is a program of the workspace, released with `ornis` 0.2.0
+  (the version of the workspace from #82) as a program of the role `helper` of the sheet of
+  DLV-14.16, for the five platforms of DLV-2.2. It is a test tool: no module and no later version of
+  `ornis` uses it. DLV-7.8 does not apply to it: `start` and `stop` need administrator rights
+  (PRT-2.6).
 - **PRT-2.2.** Synopsis, in this order:
   `ornis-practical-test start <installation> <candidate>`, where `<installation>` follows
   NET-2.1 and `<candidate>` is `pocket-id` or `rauthy`; `ornis-practical-test stop`;
@@ -49,16 +50,20 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   2. The authority and the leaves of `<installation>.local` and `<installation>-id.local`
      (PRT-4.1), `practical-test.step.authority`.
   3. The names (PRT-4.2), `practical-test.step.names`.
-  4. The candidate as an unprivileged service (PRT-2.7, M7), `practical-test.step.service`; then
-     the first administrator (PRT-3.3) and the clients (PRT-3.4).
+  4. The candidate as an unprivileged service (PRT-2.7, M7), `practical-test.step.service`; the
+     candidate is ready when `https://<installation>-id.local:8443/.well-known/openid-configuration`
+     answers `200`, asked once a second, and the step fails when it has not answered after 60
+     seconds; then the first administrator (PRT-3.3) and the clients (PRT-3.4).
   5. The test client and the root pages, `practical-test.step.client`.
   6. `practical-test.ready`; then the program waits in the foreground until an interrupt.
 - **PRT-2.4.** `<data>` is `%ProgramData%\ornis-practical-test` on Windows and
   `/var/lib/ornis-practical-test` elsewhere. `<files>`, the candidate's downloaded program, its
   leaf, the leaf's key and the two secrets of PRT-3.2, is `<data>\<candidate>` on Windows and
-  `<data>/<candidate>/files` on Linux. An interrupt of `start`, or `stop`, ends the
-  candidate's service, the test client and the names, prints `practical-test.stopped` and exits
-  0; `stop` does the same when nothing runs. `<data>` is kept, so that M5 and M6 can be tried.
+  `<data>/<candidate>/files` on Linux. On Windows the leaf, its key and the two secrets are in
+  `<data>\<candidate>\credentials\` and the candidate's program in `<data>\<candidate>\`. An
+  interrupt of `start`, or `stop`, ends the candidate's service, the test client and the names,
+  prints `practical-test.stopped` and exits 0; `stop` does the same when nothing runs. `<data>` is
+  kept, so that M5 and M6 can be tried.
 - **PRT-2.5.** It opens no outbound connection but the download of PRT-3.1, and the candidate
   opens none (PRT-3.2). It prints no key, no token, no secret and no claim value but those
   PRT-3.4 shows; the one-time link of PRT-3.3 is printed once and written nowhere.
@@ -77,8 +82,11 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   only the unit reads them. On Windows, it runs as the service
   `ornis-practical-test-<candidate>` of the Service Control Manager under the virtual account
   `NT SERVICE\ornis-practical-test-<candidate>`; its program is `ornis-practical-test host
-  <candidate>`, which starts the candidate in a job object, passes it its settings, and ends it
-  on the stop request. The service is removed by `stop`.
+  <candidate>`, run from a copy that `start` makes of its own program at
+  `<data>\<candidate>\ornis-practical-test.exe`. `start` writes the candidate's settings, every
+  placeholder filled, as the `Environment` value of the service in the registry (through the door
+  of TEC-3); the host starts the candidate in a job object with its own environment, sets nothing
+  else, and ends it on the stop request. `stop` removes the service and the copy.
   The candidate's own commands of PRT-3.2 (M5) run with the candidate's service stopped and with
   its settings. On Linux each runs as the transient unit `ornis-practical-test-<candidate>-command`,
   with the same `DynamicUser`, `StateDirectory`, `LoadCredential=`, bind and settings, through
@@ -95,6 +103,11 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 - **PRT-2.9.** **Language.** Spanish when the language of the system is Spanish (`es`), English
   otherwise. On Linux, the first set of `LC_ALL`, `LC_MESSAGES` and `LANG`; on Windows, the user
   interface language of the system, through the door of TEC-3.
+- **PRT-2.10.** **The firewall of Windows.** `start` adds inbound rules of Windows Defender
+  Firewall, for the private profile only, through `netsh advfirewall firewall`: one named
+  `ornis-practical-test-<candidate>`, TCP 8443, for the candidate's program in `<files>`, and one
+  named `ornis-practical-test`, TCP 80 and 443, for the program `start` runs from; `stop` removes
+  both. Linux is unchanged.
 
 ## PRT-3 The candidates
 
@@ -133,9 +146,12 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   tokens of 300 seconds (M19) through the candidate's setting for that client (for Pocket ID,
   `accessTokenDurationMinutes` `5` in the call `create_client`). The test client
   at `https://<installation>.local/` starts the sign-in with `max_age=0` (M15) and the scopes
-  `openid profile groups offline_access`; the program, not the browser, exchanges the code, so
+  `openid profile groups offline_access`. The program calls `create_client` of `administration`
+  in the run that calls `create_administrator`, `update_client` in a run of PRT-3.6, and neither
+  in any other run; the program, not the browser, exchanges the code, so
   that no token reaches the browser. The page then shows, under these names and with no other
-  text: `sub`, `auth_time`, `groups`, `scope`, `expires_in` (the lifetime of the access token in
+  text: `sub`, `auth_time`, `groups` (the groups in the order of the token, separated by one
+  space, as `scope`), `scope`, `expires_in` (the lifetime of the access token in
   seconds), and `introspection`, `yes` when the candidate's introspection answers `active` for
   that access token, authenticated as the candidate allows a public client, and `no` otherwise
   (M13). The program then drops the tokens; it keeps no data of the person (PRI-6).
@@ -147,7 +163,8 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 - **PRT-3.6.** **A change of address (M6).** A `start` whose `<installation>` differs from the
   one of `<data>/authority/` creates a new authority and new leaves for the new names, in place
   of the old ones, keeps the candidate's state, and prints a new one-time link for `admin`
-  (PRT-3.3), so that a passkey is registered again on the new name. Each device then installs the
+  (PRT-3.3), so that a passkey is registered again on the new name; the client gets the new
+  redirect address (PRT-3.4). Each device then installs the
   new root (P2).
 
 ## PRT-4 The authority and the names
@@ -208,8 +225,9 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 ## PRT-6 Texts
 
 The program prints these texts, from the catalog in Spanish and English (ENG-1.9), in the
-language of PRT-2.9. The English text is given here; the Spanish one is its exact translation
-with *usted* (EXP-4.3), written in the catalog and checked in review.
+language of PRT-2.9, each with a line end on standard output, as `--version`. The English text
+is given here; the Spanish one is its exact translation with *usted* (EXP-4.3), written in the
+catalog and checked in review.
 
 | Key | English |
 |---|---|

@@ -22,8 +22,10 @@ because CI on `main` was still running; a re-run of the failed jobs passed.
   review). #82, the program `ornis-practical-test`, its CI job and its release: its spec-defect
   #88 (ten points) was answered in #89; a session started on 2026-12-20 at 22:20 stopped on a
   second spec-defect, #92 (ports, the Linux files of the candidate, its commands, its
-  administration calls, `--version`), answered in the pull request that closes #92. A new
-  implementation session takes #82 once that pull request merges. Review its pull request against PRT and the
+  administration calls, `--version`), answered in the pull request that closes #92. A third session
+  stopped on #94 (the client on later runs, the Windows service and firewall, readiness,
+  `groups`, the version, the stream), answered in the pull request that closes #94; a new
+  session takes #82 once it merges. Review its pull request against PRT and the
   review note of #85 (Windows key permissions, now in #82's "Files").
 - **Candidates**, pinned in `spec/platform/practical-test.json`: Pocket ID 3.3.0 (BSD-2-Clause,
   a program for each platform); Rauthy 0.38.4 publishes source archives only, so it is red for

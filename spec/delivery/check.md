@@ -95,8 +95,9 @@ does once running is checked by `ornis` when it admits a release into the compat
   `ornis`. `ornis-delivery --version` prints the one line `ornis-delivery <version>` on standard
   output and exits 0. The release sheet of `ornis` holds: `kind` `tool`; `platforms` every
   platform of DLV-2.2; `programs` `ornis-delivery` with the role `main` and `ornis-sigstore` with
-  the role `helper` (TEC-5.4), and in 0.2.0 only, `ornis-practical-test` with the role `helper`
-  (PRT-2.1); `commands.version` `["--version"]`; `configuration` `null`;
+  the role `helper` (TEC-5.4), and in every version `0.2.y` and no other,
+  `ornis-practical-test` with the role `helper` (PRT-2.1); `commands.version` `["--version"]`;
+  `configuration` `null`;
   `exit_codes` 0 `The release meets the declared C6 version`, 1 `The release has at least one
   finding`, 2 `The check could not be completed, or the arguments are invalid` (DLV-14.7,
   DLV-14.13); `state` and `accepts` empty; `backup.method` `none`; `upgrade` with
