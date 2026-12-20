@@ -35,6 +35,11 @@ Accipiter); it adds the one thing no module can state alone: that the whole work
 | A minor release of a module, a module added, or a new feature of `ornis` | Minor |
 | A major release of a module, a new major version of C6, or a change that needs the customer to act | Major |
 
+  A change the table above does not name (a module removed, a module release older than the
+  previous row's, a new minor version of C6, a change of the tested platforms, the bundled
+  provider changed other than by a patch release) has no kind of its own: the check names it and
+  the specification author decides with the maintainer.
+
 ## CMP-2 When releases fit together
 
 - **CMP-2.1.** The releases of a row fit together when, for every release `A` in the row and
@@ -109,6 +114,9 @@ The bundled provider is verified against its own upstream identity, recorded wit
 
 - **CMP-7.1.** Every release of `ornis` attaches the whole table as `ornis-<version>-compatibility.json`
   and as a readable page `ornis-<version>-compatibility.md`, both generated from the same data.
+  The page is the heading `# ornis-<version>-compatibility`, a blank line, and one Markdown table
+  whose column headings are the field names of a row in the order of the schema, one line per
+  row, newest first, with one final newline. It holds no other text, so it needs no catalog.
 - **CMP-7.2.** The table lists every row ever published, newest first, with its status at the
   time of that release.
 

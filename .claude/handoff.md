@@ -1,56 +1,80 @@
-# Hand-off of the specification author
+# Hand-over of the specification author
 
-## How a session starts
+Kept current during the version (FLU-14.5); rewritten whole when it closes (FLU-14.3). Read
+`AGENTS.md`, this file and `.claude/lessons.md`, then run `open-version` (FLU-14.4, FLU-14.9).
 
-1. Read `AGENTS.md`.
-2. Before any other work, read the last release, its release notes and the roadmap of every
-   neighbor (RDM-2.2), and update "Neighbors" below with the date. Write each version from its
-   published release, never from memory (RDM-2.6).
-3. If a release answers a request of `ornis` or changes what a planned version needs, tell the
-   maintainer at once, with the effect on the plan and a recommendation (RDM-2.5).
-4. Then read `.claude/lessons.md` and the sections below, and continue (FLU-14.4).
+## Released
 
-## Neighbors (read 2026-12-19)
+Nothing yet. The first release is 0.1.0.
 
-| Neighbor | Last release | What the next version of `ornis` (0.1.0) needs | Later versions need |
-|---|---|---|---|
-| Mergus | v0.7.0 (2026-12-14, pre-release) | Nothing | A C6 release (0.3.0) |
-| Menura | v1.5.0 (2026-12-17) | Nothing | A C6 release of its program (0.3.0) |
-| Accipiter | v0.4.0 (2026-12-18, pre-release) | 0.4.0: released | 0.5.0 local directory storage (roadmap row 0.5.0, decision 0111 merged 2026-12-19), not released; 0.12.0, not released |
-| Ceyx | v0.2.0 (2026-12-19, pre-release) | Nothing | A C6 release (0.3.0); 0.16.0 host (roadmap), not released |
-| Nucifraga | No release | Nothing | Not before its first release |
+## Next version
 
-## Where the last session stopped
+0.1.0, C6 1.0 and the program `ornis-delivery` (RDM-1).
 
-The specification was drafted outside the repository, with the maintainer's agreement, until it
-was complete. Maintainer decisions 1 to 41 are in `spec/decisions/0003-platform-duties.md`.
+- **Dates.** Implementation until 2026-12-22, freeze on 2026-12-23, tag `v0.1.0` on 2026-12-23
+  (RDM-4.5, RDM-4.11). If the work ends early, the freeze is the next day and every later date
+  moves up (RDM-4.12).
+- **Done:** #7 CI without code, #8 workspace and findings, #9 Sigstore verifier, #10 release files
+  and sheet, #13 release contents, #59 the fuzz check in `just check`.
+- **Running:** #15, the program `ornis-delivery` (compatibility table, signatures, the check, the
+  command), on `issue-15-delivery-program`; its answers are #63 (PR #64, merged) and #65
+  (PR #68).
+- **Last:** #19, the release workflow of `ornis` and the daily watch.
+- **Then:** 0.2.0, the practical test of RDM-3.3 with the maintainer's devices: an Alienware
+  Area-51m R2 with Windows as the server, a Surface Pro 8 with Windows as the office computer,
+  a Galaxy S24 Ultra phone and a Galaxy Tab S8, both Android. No iPhone: the iOS points stay
+  yellow until the pilot. The maintainer gets a guide in Spanish without commands.
 
-## Daily round (DEP-3.4)
+## Neighbors
 
-Last round: 2026-12-19. Board #28 rewritten; answers of Mergus, Ceyx, Accipiter and Menura
-taken in by #31. No answer yet: Nucifraga (not started). Next round: 2026-12-20.
+Read 2026-12-20 from the published releases. Dates and margins: the board #28,
+https://github.com/eribertocz/ornis/issues/28, from `spec/platform/dependencies.json`.
+
+| Neighbor | Last release | Needed by `ornis` |
+|---|---|---|
+| Mergus | v0.7.0 (2026-12-14, pre-release) | A C6 release for 0.3.0 (Mergus 0.9.0, 2026-12-27) |
+| Menura | v1.5.0 (2026-12-17) | A C6 release of its program for 0.3.0 (Menura 1.6.0, 2026-12-25) |
+| Accipiter | v0.4.0 (2026-12-18, pre-release) | 0.5.0 local directory storage for 0.3.0 (2026-12-23); 0.12.0 for 0.5.0 |
+| Ceyx | v0.2.0 (2026-12-19, pre-release) | 0.4.0 C6 delivery for 0.3.0 (2026-12-29); 0.17.0 for 0.6.0 |
+| Nucifraga | No release | Not before its first release |
+
+## Open items
+
+- #15 and its pull request when it opens; #68 (answers of #65) waits for the maintainer.
+- #19, after #15.
+- #28, the dependency board, re-rendered at every daily round.
 
 ## Requests to modules
 
-Opened 2026-12-19 [Maintainer, decision 41]:
+All on the "ornis request" issues: mergus#783, menura#850, accipiter#348, ceyx#614, nucifraga#1.
+Sent on 2026-12-20, each to every module:
 
-| Module | Issue | Answer |
-|---|---|---|
-| Mergus | eribertocz/mergus#783 | C6 in steps: 0.8.0 names and signatures (target 2027-01-06), 0.9.0 sheet, image and check, 0.10.0 language key. Its asks answered by #21: the project directory is a place of `state[]` (DLV-6.1); its JSON Lines events count as logs when they meet DLV-7.4 |
-| Menura | eribertocz/menura#850 | A program of kind `tool` in 1.6.0 (target 2027-01-31); item-by-item answer to come |
-| Accipiter | eribertocz/accipiter#348 | Delivery in 0.5.0 (target 2027-02-12) if `ornis` 0.1.0 publishes C6 and the check in time, else 0.6.0; aliases in 0.12.0; OPEN-9 does not apply |
-| Ceyx | eribertocz/ceyx#614 | C6 in 0.4.0 (no date). Its asks answered by #21: new bindings (DLV-6.7), `stop_seconds` up to 300, a backup file inside `{destination}`. Proposes back-channel logout for OPEN-2: to decide with ACS-4.4 |
-| Nucifraga | eribertocz/nucifraga#1 | Not started yet |
+| Request | Answered by |
+|---|---|
+| Issues by area (decision 46), and the rule in `AGENTS.md` | Mergus (MG-REQ-1705), Ceyx (ceyx#648) |
+| Five-day versions and dates (decisions 48, 49) | Mergus, Menura, Accipiter, Ceyx; not Nucifraga |
+| Days move up (decision 51) | Mergus (mergus#813) |
+| `LICENSE` and `NOTICES` in archives (DLV-3.5, ornis#60) | Mergus (MG-REQ-1631, mergus#814) |
+| Version hand-over (decision 52, ornis#67) | Menura (#874), Accipiter (#405), Mergus (#820, #821), Ceyx (#688) |
+| Accipiter and Ceyx: regroup their open issues by area | Ceyx (ceyx#648); Accipiter no answer yet |
 
-## First steps of 0.1.0
+Nucifraga has not started: the maintainer expects it to start in January 2027. Its requests
+wait on nucifraga#1 until then, and its silence is not reported under DEP-3.5 before it starts.
 
-1. Run `open-version` (neighbors read again, requests opened, plan presented).
-2. Prepare for the maintainer the text of the application for the free SignPath signature
-   [Maintainer, decision 40].
-3. Create the issues of 0.1.0 with `create-issues`.
+## Decisions
+
+Since the specification was drafted (1 to 41 in `spec/decisions/0003-platform-duties.md`):
+46 issues by area; 48 five-day versions (four of implementation, one of freeze); 49 a date for
+every version of every module; 50 MIT-0 and Zlib licences; 51 days move up; 52 the version
+hand-over.
+
+## Decisions pending
+
+None.
 
 ## To verify
 
 wixl service installation; Windows programs of Pocket ID and Rauthy; Rauthy licence; passkeys
-over `.local` names; trust installation in each browser; sigstore-rs conformance (TEC);
-SignPath eligibility; growth topology with Accipiter 0.5.0. See `spec/platform/open-requests.md`.
+over `.local` names; trust installation in each browser; SignPath eligibility (decision 40);
+growth topology with Accipiter 0.5.0; a proxy for `--release` if the pilot needs one
+(DLV-14.15). See `spec/platform/open-requests.md`.
