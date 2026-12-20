@@ -29,7 +29,7 @@
       "module": "menura",
       "current": {
         "version": "1.6.0",
-        "date": "2027-01-31"
+        "date": "2026-12-25"
       },
       "next": null,
       "source": "https://github.com/eribertocz/menura/issues/850"
@@ -54,7 +54,7 @@
       },
       "next": {
         "version": "0.4.0",
-        "date": null
+        "date": "2026-12-29"
       },
       "source": "https://github.com/eribertocz/ceyx/issues/614"
     },
@@ -101,7 +101,7 @@
       },
       "needed_by": {
         "date": "2026-12-28",
-        "basis": "estimate"
+        "basis": "target"
       },
       "promised": {
         "version": "0.1.0",
@@ -144,7 +144,7 @@
         "what": "ornis-delivery published, to run the check (DLV-14.8)"
       },
       "needed_by": {
-        "date": "2027-01-31",
+        "date": "2026-12-25",
         "basis": "target"
       },
       "promised": {
@@ -165,7 +165,10 @@
         "version": "0.1.0",
         "what": "ornis-delivery published, to run the check (DLV-14.8)"
       },
-      "needed_by": null,
+      "needed_by": {
+        "date": "2026-12-29",
+        "basis": "target"
+      },
       "promised": {
         "version": "0.1.0",
         "date": "2026-12-23",
@@ -185,8 +188,8 @@
         "what": "A release under C6 1.0"
       },
       "needed_by": {
-        "date": "2027-02-12",
-        "basis": "estimate"
+        "date": "2026-12-30",
+        "basis": "target"
       },
       "promised": {
         "version": "0.9.0",
@@ -207,8 +210,8 @@
         "what": "A release under C6 1.0, with local directory storage"
       },
       "needed_by": {
-        "date": "2027-02-12",
-        "basis": "estimate"
+        "date": "2026-12-30",
+        "basis": "target"
       },
       "promised": {
         "version": "0.6.0",
@@ -229,12 +232,12 @@
         "what": "A release under C6 1.0 (Ceyx 0.4.0 \"Delivery\")"
       },
       "needed_by": {
-        "date": "2027-02-12",
-        "basis": "estimate"
+        "date": "2026-12-30",
+        "basis": "target"
       },
       "promised": {
         "version": "0.4.0",
-        "date": null,
+        "date": "2026-12-29",
         "released": false
       },
       "source": "https://github.com/eribertocz/ceyx/issues/614#issuecomment-7874260685"
@@ -250,10 +253,13 @@
         "version": "0.7.0",
         "what": "Discover (the first figure)"
       },
-      "needed_by": null,
+      "needed_by": {
+        "date": "2027-01-08",
+        "basis": "target"
+      },
       "promised": {
         "version": "0.7.0",
-        "date": null,
+        "date": "2027-01-02",
         "released": false
       },
       "source": "https://github.com/eribertocz/ceyx/issues/614#issuecomment-7874260685"
@@ -269,10 +275,13 @@
         "version": "0.12.0",
         "what": "Moving storage places to object storage; aliases (OPEN-3)"
       },
-      "needed_by": null,
+      "needed_by": {
+        "date": "2027-01-28",
+        "basis": "target"
+      },
       "promised": {
         "version": "0.12.0",
-        "date": null,
+        "date": "2027-01-27",
         "released": false
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
@@ -288,10 +297,13 @@
         "version": "0.17.0",
         "what": "The host contract and the Installation entry (OPEN-5)"
       },
-      "needed_by": null,
+      "needed_by": {
+        "date": "2027-03-10",
+        "basis": "target"
+      },
       "promised": {
         "version": "0.17.0",
-        "date": null,
+        "date": "2027-03-09",
         "released": false
       },
       "source": "https://github.com/eribertocz/ceyx/issues/614#issuecomment-7874260685"
@@ -351,7 +363,7 @@
       },
       "promised": {
         "version": "1.6.0",
-        "date": "2027-01-31",
+        "date": "2026-12-25",
         "released": false
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
