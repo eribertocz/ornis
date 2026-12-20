@@ -134,6 +134,19 @@
               "accessTokenDurationMinutes": 5
             }
           },
+          "update_client": {
+            "method": "PUT",
+            "path": "/api/admin/clients/ornis-practical-test",
+            "body": {
+              "name": "ornis-practical-test",
+              "callbackURLs": [
+                "https://{installation}.local/callback"
+              ],
+              "isPublic": true,
+              "pkceEnabled": true,
+              "accessTokenDurationMinutes": 5
+            }
+          },
           "one_time_link": {
             "method": "POST",
             "path": "/api/admin/users/{user_id}/one-time-access-token",
