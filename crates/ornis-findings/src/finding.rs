@@ -40,8 +40,14 @@ impl Rule {
     pub const DLV_5_4: Self = Self("DLV-5.4");
     /// The rule `DLV-5.5`.
     pub const DLV_5_5: Self = Self("DLV-5.5");
+    /// The rule `DLV-5.6`.
+    pub const DLV_5_6: Self = Self("DLV-5.6");
+    /// The rule `DLV-5.7`.
+    pub const DLV_5_7: Self = Self("DLV-5.7");
     /// The rule `DLV-6.6`.
     pub const DLV_6_6: Self = Self("DLV-6.6");
+    /// The rule `DLV-9.6`.
+    pub const DLV_9_6: Self = Self("DLV-9.6");
     /// The rule `DLV-14.3`.
     pub const DLV_14_3: Self = Self("DLV-14.3");
     /// The rule `DLV-14.7`.
@@ -50,7 +56,7 @@ impl Rule {
     pub const DLV_14_11: Self = Self("DLV-14.11");
 
     /// Every rule a finding can carry, in the order of their numbers.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 22] = [
         Self::DLV_2_1,
         Self::DLV_2_3,
         Self::DLV_2_5,
@@ -66,7 +72,10 @@ impl Rule {
         Self::DLV_5_3,
         Self::DLV_5_4,
         Self::DLV_5_5,
+        Self::DLV_5_6,
+        Self::DLV_5_7,
         Self::DLV_6_6,
+        Self::DLV_9_6,
         Self::DLV_14_3,
         Self::DLV_14_7,
         Self::DLV_14_11,
