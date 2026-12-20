@@ -127,7 +127,7 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   `https://<installation>-id.local:8443/lc/<token>`, valid for one hour) and prints the link with
   `practical-test.first-administrator`. It never opens the candidate's own
   first-start page, which anyone on the network could claim. A second `start` that finds the
-  administrator prints no link.
+  administrator, for the same `<installation>`, prints no link (PRT-3.5).
 - **PRT-3.4.** **The clients.** The program registers one client, `ornis-practical-test`: public,
   with PKCE `S256` (M17), redirect address `https://<installation>.local/callback`, access
   tokens of 300 seconds (M19) through the candidate's setting for that client (for Pocket ID,
@@ -143,7 +143,12 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   device trusts the root once (P2), and the same candidate state, so that M5 and M6 can be
   tried. The root key is never written: it is dropped once the intermediate is signed, since the
   test keeps no backup (NET-2.3). The intermediate and its key are read back from
-  `<data>/authority/`.
+  `<data>/authority/`, with the `<installation>` it was made for.
+- **PRT-3.6.** **A change of address (M6).** A `start` whose `<installation>` differs from the
+  one of `<data>/authority/` creates a new authority and new leaves for the new names, in place
+  of the old ones, keeps the candidate's state, and prints a new one-time link for `admin`
+  (PRT-3.3), so that a passkey is registered again on the new name. Each device then installs the
+  new root (P2).
 
 ## PRT-4 The authority and the names
 
