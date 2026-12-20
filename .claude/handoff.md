@@ -55,11 +55,11 @@ Sent on 2026-12-20, each to every module:
 | Five-day versions and dates (decisions 48, 49) | Mergus, Menura, Accipiter, Ceyx; not Nucifraga |
 | Days move up (decision 51) | Mergus (mergus#813) |
 | `LICENSE` and `NOTICES` in archives (DLV-3.5, ornis#60) | Mergus (MG-REQ-1631, mergus#814) |
-| Version hand-over (decision 52, ornis#67) | No answer yet |
+| Version hand-over (decision 52, ornis#67) | Menura (#874), Accipiter (#405), Mergus (#820, #821), Ceyx (#688) |
 | Accipiter and Ceyx: regroup their open issues by area | Ceyx (ceyx#648); Accipiter no answer yet |
 
-Nucifraga has answered nothing since 2026-12-20 01:05Z: tell the maintainer on 2026-12-23 if
-it still has not (DEP-3.5).
+Nucifraga has not started: the maintainer expects it to start in January 2027. Its requests
+wait on nucifraga#1 until then, and its silence is not reported under DEP-3.5 before it starts.
 
 ## Decisions
 
