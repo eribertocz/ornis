@@ -100,7 +100,7 @@ other files of this directory. What a module publishes for one version under the
 
 - **DLV-3.1.** `<version>` is the version of the release in Semantic Versioning 2.0, without a
   leading `v`. `<platform>` is an identifier of DLV-2.2. `<module>` is the lower-case module
-  name (CNV-3.3).
+  name (CNV-3.3), or `ornis` for the release of `ornis` itself (DLV-14.16).
 - **DLV-3.2.** The release files that C6 names are exactly these:
 
 | File | Count | Content |
@@ -127,7 +127,7 @@ other files of this directory. What a module publishes for one version under the
   regular file `NOTICES`, both at the root, with exactly these names: no extension and no other
   case. An archive may hold other license files besides them.
 - **DLV-3.6.** A program is named `<module>` or `<module>-<suffix>` (for example `accipiter` and
-  `accipiter-worker`), with `.exe` on Windows. Its name is the same on every platform, apart from
+  `accipiter-worker`, and `ornis-delivery` for `ornis`), with `.exe` on Windows. Its name is the same on every platform, apart from
   `.exe`.
 
 ## DLV-4 Verification of every release file

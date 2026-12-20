@@ -67,10 +67,11 @@ does once running is checked by `ornis` when it admits a release into the compat
   sheet names and the image lacks is `ORN_DLV_IMAGE_MISMATCH` (DLV-2.5).
 - **DLV-14.13.** **Before the check.** Invalid arguments (an unknown command or option, a module
   name that is not one of DLV-3.6, a version that is not `MAJOR.MINOR.PATCH`) exit 2 with nothing
-  on standard output and no report; standard error holds only the two synopses
-  `ornis-delivery check <directory> [--report <file>]` and
-  `ornis-delivery check --release <module> <version> [--report <file>]`. A directory that cannot
-  be listed exits 2 after the lines, with one `ORN_DLV_CHECK_INCOMPLETE` naming
+  on standard output and no report; standard error holds only the three synopses
+  `ornis-delivery check <directory> [--report <file>]`,
+  `ornis-delivery check --release <module> <version> [--report <file>]` and
+  `ornis-delivery --version` (DLV-14.16), in this order. A directory that cannot be listed exits
+  2 after the lines, with one `ORN_DLV_CHECK_INCOMPLETE` naming
   `<module>-<version>-release.json`. A report that cannot be written exits 2 after the lines.
 - **DLV-14.14.** **Without a sheet, or with a sheet that disagrees.** Without a sheet, only
   `ORN_DLV_SHEET_MISSING` is reported: no C6 version is declared, so nothing else is checked, as
@@ -86,6 +87,22 @@ does once running is checked by `ornis` when it admits a release into the compat
   `ornis-delivery/<version of ornis>` and go directly to the hosts of CFG-3 row 2, never through
   a proxy, in 0.1.0. The files are written in a new directory under the system's temporary
   directory, removed when the check ends.
+- **DLV-14.16.** **The release of `ornis` is checked like a module's.** `ornis` delivers its own
+  release under C6 as a `tool`, with the name `ornis` in the place of `<module>` (DLV-3.1,
+  DLV-3.6), so that its release workflow runs this check on its own files (CIN-2.3) and
+  `check --release ornis <version>` is valid. `ornis` is not a module of the platform: it is never
+  in `accepts[].module`, and no rule written for the modules applies to it unless it names
+  `ornis`. `ornis-delivery --version` prints the one line `ornis-delivery <version>` on standard
+  output and exits 0. The release sheet of `ornis` holds: `kind` `tool`; `platforms` every
+  platform of DLV-2.2; `programs` `ornis-delivery` with the role `main` and `ornis-sigstore` with
+  the role `helper` (TEC-5.4); `commands.version` `["--version"]`; `configuration` `null`;
+  `exit_codes` 0 `The release meets the declared C6 version`, 1 `The release has at least one
+  finding`, 2 `The check could not be completed, or the arguments are invalid` (DLV-14.7,
+  DLV-14.13); `state` and `accepts` empty; `backup.method` `none`; `upgrade` with
+  `reads_state_from` `>=0.0.0` (it has no state), `migration` `none`, `downgrade` `supported` and
+  `configuration_changes` empty; `provides` empty; `resources` with `memory_mib` 256 and
+  `disk_mib` 4096 (the download of one module release); `identity` `null`; `advisories`
+  `<source.repository>/security/advisories`.
 - **DLV-14.8.** A module MUST run the delivery check on its release files in its release
   workflow, before publishing them, with the latest `ornis` release that knows its declared C6
   version. Whether a failure stops its own publication is the module's decision (PRI-1); a
@@ -157,7 +174,10 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 4f | A release without its checksums file | `ORN_DLV_FILE_MISSING` under `DLV-4.1`, naming `<module>-<version>-sha256sums.txt` | DLV-14.14 |
 | 4g | Release files of `ceyx` `0.2.0` without a sheet | Only `ORN_DLV_SHEET_MISSING`, naming `ceyx-0.2.0-release.json` | DLV-14.14 |
 | 4h | An archive named for `0.2.1` beside the sheet of `0.2.0` | `ORN_DLV_VERSION_MISMATCH` naming the archive; the archive is not checked further | DLV-14.14 |
-| 4i | An unknown option | Exit 2; nothing on standard output; the two synopses on standard error | DLV-14.13 |
+| 4i | An unknown option | Exit 2; nothing on standard output; the three synopses on standard error | DLV-14.13 |
+| 4j | `ornis-delivery --version` | Exit 0; standard output is `ornis-delivery <version>` and a line end | DLV-14.16 |
+| 4k | A fixture release of `ornis` that meets C6 1.0, with the sheet of DLV-14.16 | Exit 0; empty findings | DLV-14.16 |
+| 4l | `check --release ornis 0.1.0` with a stub of the GitHub API | The files are listed from the repository `ornis` | DLV-14.16, DLV-14.2 |
 | 4d | An empty directory | One `ORN_DLV_SHEET_MISSING` whose file is `<module>-<version>-release.json` | DLV-14.5, DLV-5.1 |
 | 4c | Two findings of one file with rules `DLV-14.3` and `DLV-5.4` | `DLV-14.3` first (byte order) | DLV-14.5 |
 | 5 | An archive with a `../x` entry | Reported; no file is written outside the check's memory | DLV-14.4 |
