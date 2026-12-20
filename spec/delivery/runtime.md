@@ -111,6 +111,12 @@ beyond its release sheet and its published configuration reference.
 - **DLV-9.5.** A module that offers both kinds of place documents how an installation passes
   from local directories to an object store without losing anything (PRI-8).
 
+- **DLV-9.6.** **The directory of the configuration.** A module whose configuration file names
+  files beside it (DLV-6.1) MAY declare that directory as a place whose `configuration_key` is
+  `null`: the directory that holds `{configuration}`. At most one place has `null`, and its
+  `places` is `["directory"]` only; otherwise the sheet is invalid (`ORN_DLV_SHEET_INVALID`).
+  `ornis` backs it up and moves it like any other place.
+
 ## DLV-10 Backup and restore
 
 - **DLV-10.1.** A module with a `durable` place declares one backup method:
@@ -133,6 +139,10 @@ beyond its release sheet and its published configuration reference.
   every checksum right, and the module's own integrity checks (for Accipiter, its audit chain).
   It starts no listener, opens no network connection and writes nothing outside the temporary
   directory; it ends with 0 when the backup is good and with a listed exit code otherwise.
+- **DLV-10.7.** **Layout of a stopped copy.** With `stopped_copy`, the copy `ornis` makes, and
+  the `{source}` that `commands.verify_backup` receives, hold one directory per `durable` place,
+  named exactly its `state[].name`, with the content of the place at its root. Restoring copies
+  each directory back to its place while the module is stopped.
 
 ## DLV-11 Upgrade
 

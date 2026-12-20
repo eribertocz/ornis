@@ -98,7 +98,7 @@ knowledge of a module that the sheet could hold.
 | `state[].name` | string | Yes | A name unique in the sheet | DLV-9.1 |
 | `state[].places` | list of `directory`, `object_store` | Yes | The kinds of place the key accepts; `directory` is always among them | DLV-9.1, DLV-9.4 |
 | `state[].role` | `durable`, `cache`, `temporary` | Yes | Whether losing it loses something | DLV-9.3 |
-| `state[].configuration_key` | string | Yes | The configuration key that sets the place, in dotted form | DLV-9.1 |
+| `state[].configuration_key` | string or `null` | Yes | The configuration key that sets the place, in dotted form; `null` for the directory that holds `{configuration}` (DLV-9.6) | DLV-9.1, DLV-9.6 |
 | `backup.method` | `none`, `commands`, `stopped_copy` | Yes | How the durable state is backed up | DLV-10.1 |
 | `upgrade.reads_state_from` | version range | Yes | The earlier versions whose state this release reads | DLV-11.1 |
 | `upgrade.migration` | `none`, `automatic`, `command` | Yes | How that state is migrated | DLV-11.2 |
@@ -137,3 +137,5 @@ knowledge of a module that the sheet could hold.
 | 11 | `backup.method` = `commands` without `commands.backup` | `ORN_DLV_SHEET_INVALID` | DLV-5.1 |
 | 12 | A generated secret of 8 bytes | `ORN_DLV_SHEET_INVALID` | DLV-6.7 |
 | 13 | `stop_seconds` = 301 | `ORN_DLV_SHEET_INVALID` | DLV-7.3 |
+| 14 | Two places with `configuration_key` = `null`, or one with `places` = `["directory", "object_store"]` | `ORN_DLV_SHEET_INVALID` | DLV-9.6 |
+| 15 | One `durable` place with `configuration_key` = `null` and `places` = `["directory"]` | Accepted; no finding | DLV-9.6 |
