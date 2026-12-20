@@ -5,6 +5,7 @@ use crate::error::FixtureError;
 use crate::files::ReleaseFiles;
 use crate::platform::Platform;
 use crate::sheet::Example;
+use crate::signature::{SignatureChange, Signer};
 use crate::{LICENSE_FILE, NOTICES_FILE, build};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -68,6 +69,9 @@ pub struct Release {
     pub(crate) attached: BTreeMap<String, Vec<u8>>,
     pub(crate) removed: Vec<String>,
     pub(crate) renamed: Vec<(String, String)>,
+    pub(crate) elf_programs: bool,
+    pub(crate) signer: Option<Signer>,
+    pub(crate) signature_changes: Vec<SignatureChange>,
 }
 
 impl Release {
@@ -85,6 +89,9 @@ impl Release {
             attached: BTreeMap::new(),
             removed: Vec::new(),
             renamed: Vec::new(),
+            elf_programs: false,
+            signer: None,
+            signature_changes: Vec::new(),
         }
     }
 
@@ -108,6 +115,40 @@ impl Release {
     /// Another version everywhere: names, sheet and tag.
     pub fn with_version(mut self, version: &str) -> Self {
         self.version = Some(version.to_owned());
+        self
+    }
+
+    /// The programs of the Linux archives, and of the images, as minimal ELF programs that need
+    /// no version of the GNU C library, as a statically linked program (DLV-2.3).
+    pub fn with_elf_programs(mut self) -> Self {
+        self.elf_programs = true;
+        self
+    }
+
+    /// A signature `<file>.sigstore.json` for every file of DLV-3.2 and DLV-3.3, the sheet and
+    /// the checksums included, made by this identity (DLV-4.2).
+    pub fn signed_by(mut self, signer: Signer) -> Self {
+        self.signer = Some(signer);
+        self
+    }
+
+    /// No signature for one file of a signed release.
+    pub fn without_signature(mut self, name: &str) -> Self {
+        self.signature_changes.push(SignatureChange::Without(name.to_owned()));
+        self
+    }
+
+    /// The signature of one file of a signed release made by another identity.
+    pub fn with_signature_signed_by(mut self, name: &str, signer: Signer) -> Self {
+        self.signature_changes
+            .push(SignatureChange::SignedBy(name.to_owned(), signer));
+        self
+    }
+
+    /// The signature of one file of a signed release stating another file as its subject.
+    pub fn with_signature_subject_of(mut self, name: &str, other: &str) -> Self {
+        self.signature_changes
+            .push(SignatureChange::SubjectOf(name.to_owned(), other.to_owned()));
         self
     }
 

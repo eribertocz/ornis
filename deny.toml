@@ -4,6 +4,17 @@
 
 [graph]
 all-features = true
+# The platforms of DLV-2.2, the only ones a program of `ornis` is built for: a dependency of
+# another target only (Android, WebAssembly) is never linked.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-unknown-linux-musl",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
 
 [advisories]
 version = 2
@@ -29,6 +40,9 @@ allow = [
     # The workspace.
     "ornis-archive",
     "ornis-bom",
+    "ornis-compatibility",
+    "ornis-delivery",
+    "ornis-delivery-check",
     "ornis-findings",
     "ornis-image",
     "ornis-program-inspection",
@@ -74,7 +88,8 @@ allow = [
     "r-efi",
     "shlex",
     "pkg-config",
-    # jsonschema (TEC-2), in `ornis-release-sheet` only.
+    # jsonschema (TEC-2), in `ornis-release-sheet` only, and in the tests of `ornis-compatibility`
+    # that compare the published table with its schema.
     "jsonschema",
     "jsonschema-graph",
     "jsonschema-regex",
@@ -181,6 +196,50 @@ allow = [
     "typed-path",
     "windows-sys",
     "zeroize_derive",
+    # tokio (TEC-1, asynchronous runtime), in `ornis-delivery` only.
+    "tokio",
+    "mio",
+    "pin-project-lite",
+    "socket2",
+    "wasi",
+    # hyper (TEC-1, HTTP), in `ornis-delivery` only.
+    "hyper",
+    "atomic-waker",
+    "bytes",
+    "futures-channel",
+    "futures-core",
+    "http",
+    "http-body",
+    "httparse",
+    "try-lock",
+    "want",
+    # hyper-util (TEC-1, HTTP), in `ornis-delivery` only.
+    "hyper-util",
+    "futures-task",
+    "futures-util",
+    "sync_wrapper",
+    "tower-service",
+    "tracing",
+    "tracing-core",
+    # hyper-rustls (TEC-1, HTTP), in `ornis-delivery` only.
+    "hyper-rustls",
+    "core-foundation",
+    "core-foundation-sys",
+    "openssl-probe",
+    "rustls-native-certs",
+    "schannel",
+    "security-framework",
+    "security-framework-sys",
+    "tokio-rustls",
+    # rustls with aws-lc-rs (TEC-1, TLS), in `ornis-delivery` only.
+    "rustls",
+    "log",
+    "rustls-pki-types",
+    "rustls-webpki",
+    "subtle",
+    "untrusted",
+    # rustls-platform-verifier (TEC-1, public roots), in `ornis-delivery` only.
+    "rustls-platform-verifier",
 ]
 
 [sources]

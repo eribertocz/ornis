@@ -730,6 +730,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-compatibility"
+version = "0.1.0"
+dependencies = [
+ "ornis-findings",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-findings"
 version = "0.1.0"
 dependencies = [
@@ -743,6 +754,7 @@ dependencies = [
  "libfuzzer-sys",
  "ornis-archive",
  "ornis-bom",
+ "ornis-compatibility",
  "ornis-findings",
  "ornis-image",
  "ornis-program-inspection",

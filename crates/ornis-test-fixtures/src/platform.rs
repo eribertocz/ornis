@@ -36,6 +36,11 @@ impl Platform {
         matches!(self, Self::WindowsX64)
     }
 
+    /// Whether the platform is Linux, whose programs are ELF programs.
+    pub const fn is_linux(self) -> bool {
+        matches!(self, Self::LinuxX64 | Self::LinuxArm64)
+    }
+
     /// The architecture of the platform as an OCI image configuration writes it.
     pub(crate) const fn oci_architecture(self) -> &'static str {
         match self {

@@ -5,7 +5,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_test_fixtures::{LICENSE_FILE, NOTICES_FILE, Platform, Release, ReleaseFiles};
+use ornis_test_fixtures::{LICENSE_FILE, NOTICES_FILE, Platform, Release, ReleaseFiles, Signer};
 use serde_json::{Value, json};
 use std::io::Read;
 
@@ -395,4 +395,84 @@ fn eng_2_3_files_are_written_into_a_directory_the_test_gives() {
     for (name, content) in files.iter() {
         assert_eq!(std::fs::read(directory.join(name)).expect("a written file"), content);
     }
+}
+
+fn signer() -> Signer {
+    Signer::new(
+        "https://github.com/invented-owner/accipiter",
+        ".github/workflows/release.yml",
+        1_000_001,
+        1_000_000,
+    )
+}
+
+fn bundle(files: &ReleaseFiles, name: &str) -> Value {
+    let bundle = files.get(&format!("{name}.sigstore.json")).expect("the signature");
+    serde_json::from_slice::<Value>(bundle).expect("JSON")["invented_test_bundle"].clone()
+}
+
+#[test]
+fn eng_2_3_a_signed_release_has_a_signature_for_every_file() {
+    let files = build(Release::service().with_image(Platform::LinuxX64).signed_by(signer()));
+    let signed: Vec<&str> = files
+        .names()
+        .into_iter()
+        .filter(|name| !name.ends_with(".sigstore.json"))
+        .collect();
+    assert_eq!(signed.len(), 11);
+    for name in signed {
+        let bundle = bundle(&files, name);
+        assert_eq!(bundle["subject"]["name"], name);
+        assert_eq!(bundle["subject"]["sha256"], sha256(files.get(name).expect("the file")));
+        assert_eq!(
+            bundle["signer"]["subject"],
+            "https://github.com/invented-owner/accipiter/.github/workflows/release.yml@refs/tags/v0.9.0"
+        );
+        assert_eq!(bundle["signer"]["repository_identifier"], "1000001");
+        assert_eq!(bundle["signer"]["owner_identifier"], "1000000");
+    }
+    assert!(
+        build(Release::service())
+            .names()
+            .iter()
+            .all(|name| !name.ends_with(".sigstore.json"))
+    );
+}
+
+#[test]
+fn eng_2_3_changes_of_the_signatures() {
+    let files = build(Release::tool().signed_by(signer()));
+    let archive = files.archive_name(Platform::LinuxX64);
+    let bill = files.bill_name(Platform::LinuxX64);
+    let other = signer().with_reference("refs/heads/main").with_repository_identifier(7);
+    let changed = build(
+        Release::tool()
+            .signed_by(signer())
+            .without_signature(&files.sheet_name())
+            .with_signature_signed_by(&bill, other)
+            .with_signature_subject_of(&archive, &bill),
+    );
+    assert!(changed.get(&format!("{}.sigstore.json", files.sheet_name())).is_none());
+    let by_other = bundle(&changed, &bill);
+    assert_eq!(
+        by_other["signer"]["subject"],
+        "https://github.com/invented-owner/accipiter/.github/workflows/release.yml@refs/heads/main"
+    );
+    assert_eq!(by_other["signer"]["repository_identifier"], "7");
+    assert_eq!(bundle(&changed, &archive)["subject"]["name"], bill.as_str());
+}
+
+#[test]
+fn eng_2_3_elf_programs_on_linux_only() {
+    let files = build(Release::tool().with_elf_programs());
+    let linux = tar_entries(files.get(&files.archive_name(Platform::LinuxX64)).expect("linux"), true);
+    let program = linux.iter().find(|entry| entry.0 == "menura").expect("the program");
+    assert!(program.3.starts_with(b"\x7fELF"));
+    let macos = tar_entries(
+        files.get(&files.archive_name(Platform::MacosArm64)).expect("macos"),
+        true,
+    );
+    let program = macos.iter().find(|entry| entry.0 == "menura").expect("the program");
+    assert!(program.3.starts_with(b"invented program"));
+    assert_ne!(build(Release::tool()), files);
 }

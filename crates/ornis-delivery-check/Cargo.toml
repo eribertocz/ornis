@@ -1,0 +1,26 @@
+[package]
+name = "ornis-delivery-check"
+description = "The delivery check of C6 on a set of release files: every rule group for the declared C6 version (DLV-14)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-archive = { path = "../ornis-archive" }
+ornis-bom = { path = "../ornis-bom" }
+ornis-compatibility = { path = "../ornis-compatibility" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-image = { path = "../ornis-image" }
+ornis-program-inspection = { path = "../ornis-program-inspection" }
+ornis-release-files = { path = "../ornis-release-files" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+ornis-sigstore = { path = "../ornis-sigstore" }
+serde_json.workspace = true
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+
+[lints]
+workspace = true

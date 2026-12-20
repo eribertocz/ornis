@@ -3,6 +3,9 @@ resolver = "3"
 members = [
     "crates/ornis-archive",
     "crates/ornis-bom",
+    "crates/ornis-compatibility",
+    "crates/ornis-delivery",
+    "crates/ornis-delivery-check",
     "crates/ornis-findings",
     "crates/ornis-image",
     "crates/ornis-program-inspection",
@@ -24,13 +27,18 @@ publish = false
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 cyclonedx-bom = { version = "0.9", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+hyper = { version = "1", default-features = false, features = ["client", "http1"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "aws-lc-rs", "rustls-platform-verifier"] }
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 jsonschema = { version = "0.66", default-features = false }
 object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std"] }
 oci-spec = { version = "0.10", default-features = false, features = ["image"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }
 spdx = { version = "0.13", default-features = false }
 tar = { version = "0.4", default-features = false }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 

@@ -4,7 +4,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_sigstore::{Program, Request, Sha256, SignerPolicy, Verdict};
+use ornis_sigstore::{Program, Request, Sha256, SignerPolicy, Verdict, Verifier};
 use std::path::{Path, PathBuf};
 
 fn policy() -> SignerPolicy {
@@ -48,6 +48,18 @@ fn tec_5_4_a_missing_program_is_incomplete() {
     let directory = directory("missing-program");
     let program = Program::new(directory.join("ornis-sigstore"), Sha256::of(b""));
     assert_eq!(program.verify(&request(&directory), &policy()), Verdict::Incomplete);
+}
+
+#[test]
+fn tec_5_4_the_program_is_the_verifier_the_check_is_given() {
+    let directory = directory("verifier");
+    let program = Program::new(directory.join("ornis-sigstore"), Sha256::of(b""));
+    let verifier: &dyn Verifier = &program;
+    let request = request(&directory);
+    assert_eq!(verifier.verify(&request, &policy()), Verdict::Incomplete);
+    assert_eq!(request.bundle(), directory.join("file.sigstore.json"));
+    assert_eq!(request.trust(), directory.join("trust"));
+    assert_eq!(request.file(), directory.join("file"));
 }
 
 #[test]

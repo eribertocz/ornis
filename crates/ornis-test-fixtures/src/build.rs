@@ -4,18 +4,26 @@
 use crate::archive::{self, Entry, EntryKind};
 use crate::bill;
 use crate::checksums::{self, sha256_hex};
+use crate::elf;
 use crate::error::FixtureError;
 use crate::files::ReleaseFiles;
 use crate::image::{self, ImageContent, PROGRAM_DIRECTORY, USER};
 use crate::platform::Platform;
 use crate::release::{ArchiveChange, ChecksumsChange, ImageChange, Release};
 use crate::sheet::{self, FileEntry, ImageEntry};
+use crate::signature::{self, SignatureChange};
 use crate::{LICENSE_FILE, NOTICES_FILE};
 use std::collections::BTreeMap;
 
-/// The content of an invented program: a small text, not a real executable.
-fn program_content(program: &str, version: &str, platform: Platform) -> Vec<u8> {
-    format!("invented program {program} {version} for {}\n", platform.as_str()).into_bytes()
+/// The content of an invented program: a small text, or a minimal ELF program holding that text
+/// on Linux when the test asks for one.
+fn program_content(release: &Release, program: &str, version: &str, platform: Platform) -> Vec<u8> {
+    let text = format!("invented program {program} {version} for {}\n", platform.as_str()).into_bytes();
+    if release.elf_programs && platform.is_linux() {
+        elf::program(&text, platform == Platform::LinuxArm64)
+    } else {
+        text
+    }
 }
 
 /// The entries of the archive of a platform: the programs, the licence and the notices at the
@@ -30,7 +38,7 @@ fn archive_entries(
     let mut entries: Vec<Entry> = programs
         .iter()
         .map(|program| {
-            let content = program_content(program, version, platform);
+            let content = program_content(release, program, version, platform);
             Entry::file(platform.program_file(program), content, true)
         })
         .collect();
@@ -89,7 +97,7 @@ fn entry(name: String, role: &'static str, platform: Platform, content: &[u8]) -
 /// The main program and the user of the image of a platform: those of the archive and the sheet,
 /// then changed as the test asked.
 fn image_parts(release: &Release, platform: Platform, main: &str, version: &str) -> (Vec<u8>, String) {
-    let mut content = program_content(main, version, platform);
+    let mut content = program_content(release, main, version, platform);
     let mut user = USER.to_owned();
     let changes = release.image_changes.iter().filter(|(of, _)| *of == platform);
     for (_, change) in changes {
@@ -147,6 +155,40 @@ fn add_platform_files(
     Ok(())
 }
 
+/// The signature of every file built so far, when the release is signed, then changed as the
+/// test asked.
+fn add_signatures(release: &Release, files: &mut ReleaseFiles) {
+    let Some(signer) = &release.signer else {
+        return;
+    };
+    let version = files.version().to_owned();
+    let signed: Vec<(String, Vec<u8>)> = files
+        .iter()
+        .map(|(name, content)| (name.to_owned(), content.to_vec()))
+        .collect();
+    for (name, content) in &signed {
+        let mut by = signer;
+        let mut subject = (name.as_str(), content.as_slice());
+        let mut present = true;
+        for change in &release.signature_changes {
+            match change {
+                SignatureChange::Without(of) if of == name => present = false,
+                SignatureChange::SignedBy(of, other) if of == name => by = other,
+                SignatureChange::SubjectOf(of, other) if of == name => {
+                    if let Some((other, other_content)) = signed.iter().find(|(signed, _)| signed == other) {
+                        subject = (other.as_str(), other_content.as_slice());
+                    }
+                }
+                _ => {}
+            }
+        }
+        if present {
+            let bundle = signature::bundle(by, &version, subject.0, subject.1);
+            files.insert(format!("{name}.sigstore.json"), bundle);
+        }
+    }
+}
+
 /// Every file of the release.
 pub(crate) fn build(release: &Release) -> Result<ReleaseFiles, FixtureError> {
     let example = release.example.sheet()?;
@@ -173,6 +215,7 @@ pub(crate) fn build(release: &Release) -> Result<ReleaseFiles, FixtureError> {
     }
     let checksums = checksums::render(&listed, &release.checksums_changes);
     files.insert(files.checksums_name(), checksums);
+    add_signatures(release, &mut files);
     for (name, content) in &release.attached {
         files.insert(name.clone(), content.clone());
     }
