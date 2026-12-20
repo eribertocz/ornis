@@ -18,7 +18,7 @@ mod zip_reader;
 
 pub use entry::{Entry, EntryKind};
 pub use error::ArchiveError;
-pub use layout::{has_enclosing_directory, layout_findings};
+pub use layout::{LICENSE_PATH, NOTICES_PATH, has_enclosing_directory, has_root_file, layout_findings};
 pub use limits::{Limit, Limits};
 pub use tar_reader::{read_tar, read_tar_gzip};
 pub use zip_reader::read_zip;

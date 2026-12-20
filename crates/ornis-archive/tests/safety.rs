@@ -120,7 +120,11 @@ fn dlv_3_5_case_6_an_enclosing_directory_is_a_layout_finding() {
 
 #[test]
 fn dlv_3_5_entries_written_with_a_dot_prefix_are_at_the_root() {
-    let bytes = support::gzip(&support::tar_of(&[("./LICENSE", b"l"), ("./bin/x", b"x")]));
+    let bytes = support::gzip(&support::tar_of(&[
+        ("./LICENSE", b"l"),
+        ("./NOTICES", b"n"),
+        ("./bin/x", b"x"),
+    ]));
     let entries = list(Format::TarGzip, &bytes).expect("a safe archive");
     assert!(layout_findings(&name("x.tar.gz"), &entries).is_empty());
 }
@@ -221,4 +225,101 @@ fn dlv_14_4_the_reader_has_no_access_to_the_file_system() {
             assert!(!text.contains(forbidden), "{} uses {forbidden}", path.display());
         }
     }
+}
+
+fn layout_codes(format: Format, bytes: &[u8]) -> Vec<Code> {
+    let entries = list(format, bytes).expect("a safe archive");
+    layout_findings(&name("ceyx-0.2.0-linux-x86-64.tar.gz"), &entries)
+        .iter()
+        .map(|finding| finding.code())
+        .collect()
+}
+
+#[test]
+fn dlv_3_5_case_16_an_archive_with_license_and_without_notices_is_a_layout_finding() {
+    for platform in [Platform::LinuxX64, Platform::WindowsX64] {
+        let (format, bytes) = archive(Release::service().without_notices(platform), platform);
+        assert_eq!(layout_codes(format, &bytes), vec![Code::ArchiveLayout]);
+    }
+}
+
+#[test]
+fn dlv_3_5_an_archive_without_license_is_a_layout_finding() {
+    for platform in [Platform::LinuxX64, Platform::WindowsX64] {
+        let (format, bytes) = archive(Release::service().without_license(platform), platform);
+        assert_eq!(layout_codes(format, &bytes), vec![Code::ArchiveLayout]);
+    }
+}
+
+#[test]
+fn dlv_3_5_case_17_license_txt_instead_of_license_is_a_layout_finding() {
+    for platform in [Platform::LinuxX64, Platform::WindowsX64] {
+        let release = Release::service().without_license(platform).with_archive_entry(
+            platform,
+            "LICENSE.txt",
+            b"invented licence",
+        );
+        let (format, bytes) = archive(release, platform);
+        assert_eq!(layout_codes(format, &bytes), vec![Code::ArchiveLayout]);
+    }
+}
+
+#[test]
+fn dlv_3_5_the_license_and_the_notices_have_exactly_these_names_at_the_root() {
+    let cases: [&[(&str, &[u8])]; 4] = [
+        &[("license", b"l"), ("NOTICES", b"n")],
+        &[("LICENSE", b"l"), ("NOTICES.md", b"n")],
+        &[("doc/LICENSE", b"l"), ("NOTICES", b"n")],
+        &[("LICENSE", b"l"), ("doc/NOTICES", b"n")],
+    ];
+    for files in cases {
+        let bytes = support::gzip(&support::tar_of(files));
+        assert_eq!(
+            layout_codes(Format::TarGzip, &bytes),
+            vec![Code::ArchiveLayout],
+            "{files:?}"
+        );
+        let bytes = support::zip_of(files);
+        assert_eq!(
+            layout_codes(Format::Zip, &bytes),
+            vec![Code::ArchiveLayout],
+            "{files:?}"
+        );
+    }
+}
+
+#[test]
+fn dlv_3_5_a_license_that_is_a_link_is_not_the_regular_file_license() {
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut notices = support::header("NOTICES", 1);
+    notices.set_cksum();
+    builder.append(&notices, &b"n"[..]).expect("an entry");
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Symlink);
+    link.set_path("LICENSE").expect("a path");
+    link.set_link_name("NOTICES").expect("a target");
+    link.set_size(0);
+    link.set_cksum();
+    builder.append(&link, std::io::empty()).expect("an entry");
+    let bytes = support::gzip(&builder.into_inner().expect("a tar"));
+    assert_eq!(layout_codes(Format::TarGzip, &bytes), vec![Code::ArchiveLayout]);
+}
+
+#[test]
+fn dlv_3_5_other_license_files_besides_license_and_notices_are_allowed() {
+    let files: &[(&str, &[u8])] = &[
+        ("LICENSE", b"l"),
+        ("NOTICES", b"n"),
+        ("LICENSE-APACHE", b"a"),
+        ("licenses/LICENSE.txt", b"t"),
+    ];
+    assert!(layout_codes(Format::TarGzip, &support::gzip(&support::tar_of(files))).is_empty());
+    assert!(layout_codes(Format::Zip, &support::zip_of(files)).is_empty());
+}
+
+#[test]
+fn dlv_3_5_an_enclosing_directory_is_one_layout_finding_per_archive() {
+    let release = Release::service().with_enclosing_directory(Platform::LinuxX64, "ceyx-0.2.0/");
+    let (format, bytes) = archive(release, Platform::LinuxX64);
+    assert_eq!(layout_codes(format, &bytes), vec![Code::ArchiveLayout]);
 }
