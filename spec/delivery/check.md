@@ -58,8 +58,11 @@ does once running is checked by `ornis` when it admits a release into the compat
 - **DLV-14.10.** **Trust material.** `ornis-delivery` and `ornis` embed the Sigstore TUF root.
   Every release of `ornis`, and every offline package, carries the TUF metadata and the
   `trusted_root.json` current at its build, verified against the embedded root without network.
-  A certificate is checked against the time integrated in the transparency log, not against the
-  current clock. The TUF metadata is verified for its signatures, thresholds, versions and the
+  A certificate is checked at every time a trusted observer gives for the signature: the time
+  integrated in the transparency log, when the log entry carries a signed entry timestamp, and
+  the time of each RFC 3161 time stamp the bundle holds, verified against the time stamp
+  authorities of `trusted_root.json`. It is never checked against the current clock, and a bundle
+  with neither time is refused with `ORN_DLV_SIGNATURE_INVALID`. The TUF metadata is verified for its signatures, thresholds, versions and the
   length and hashes of `trusted_root.json`. Its expiry is checked against the build time of the
   program (the time of the commit built, embedded reproducibly), not against the current clock, so
   a release keeps verifying with the trust material it was built with. Newer trust material comes
@@ -126,3 +129,5 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 14c | An `ornis-sigstore` whose SHA-256 is not the one built with `ornis-delivery` | Exit 2; `ORN_DLV_CHECK_INCOMPLETE`; no bundle is verified | TEC-5.4 |
 | 14d | TUF metadata whose `timestamp.json` expired after the build of the program but before the check | Verified; no finding | DLV-14.10 |
 | 14e | TUF metadata whose `timestamp.json` had already expired at the build time of the program | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` | DLV-14.10 |
+| 14f | A bundle of Rekor v2 with an RFC 3161 time stamp inside the certificate's validity, and no signed entry timestamp | Verified; no finding | DLV-14.10 |
+| 14g | A bundle whose RFC 3161 time stamp is outside the certificate's validity | `ORN_DLV_SIGNATURE_INVALID` | DLV-14.10 |
