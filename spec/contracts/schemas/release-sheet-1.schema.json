@@ -35,7 +35,7 @@
       ]
     },
     "module": {
-      "$ref": "#/$defs/module"
+      "$ref": "#/$defs/deliverer"
     },
     "version": {
       "$ref": "#/$defs/version"
@@ -58,7 +58,7 @@
       "properties": {
         "repository": {
           "type": "string",
-          "pattern": "^https://github\\.com/[A-Za-z0-9-]+/(mergus|menura|accipiter|ceyx|nucifraga)$"
+          "pattern": "^https://github\\.com/[A-Za-z0-9-]+/(mergus|menura|accipiter|ceyx|nucifraga|ornis)$"
         },
         "tag": {
           "type": "string",
@@ -164,7 +164,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "pattern": "^(mergus|menura|accipiter|ceyx|nucifraga)(-[a-z0-9]+)*$"
+            "pattern": "^(mergus|menura|accipiter|ceyx|nucifraga|ornis)(-[a-z0-9]+)*$"
           },
           "role": {
             "enum": [
@@ -917,6 +917,17 @@
     }
   ],
   "$defs": {
+    "deliverer": {
+      "description": "A module, or ornis for its own release (DLV-14.16).",
+      "enum": [
+        "mergus",
+        "menura",
+        "accipiter",
+        "ceyx",
+        "nucifraga",
+        "ornis"
+      ]
+    },
     "module": {
       "enum": [
         "mergus",

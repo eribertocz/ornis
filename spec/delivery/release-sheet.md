@@ -47,7 +47,7 @@ knowledge of a module that the sheet could hold.
 | Field | Type | Required | Meaning | Rule |
 |---|---|---|---|---|
 | `delivery_contract` | string `MAJOR.MINOR` | Yes | The C6 version this release meets | DLV-1.5 |
-| `module` | `mergus`, `menura`, `accipiter`, `ceyx`, `nucifraga` | Yes | The module | CNV-3.3 |
+| `module` | `mergus`, `menura`, `accipiter`, `ceyx`, `nucifraga`, or `ornis` for its own release | Yes | The module | CNV-3.3, DLV-14.16 |
 | `version` | string, Semantic Versioning 2.0 | Yes | The release version, without `v` | DLV-3.1 |
 | `kind` | `service` or `tool` | Yes | The kind of delivery | DLV-1.7 |
 | `source.repository` | string, URL | Yes | `https://github.com/<owner>/<module>` | DLV-4.3 |

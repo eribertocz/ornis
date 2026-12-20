@@ -1,0 +1,140 @@
+{
+  "delivery_contract": "1.0",
+  "module": "ornis",
+  "version": "0.1.0",
+  "kind": "tool",
+  "source": {
+    "repository": "https://github.com/example-owner/ornis",
+    "tag": "v0.1.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "release_workflow": ".github/workflows/release.yml"
+  },
+  "platforms": [
+    "linux-x86-64",
+    "linux-arm64",
+    "macos-x86-64",
+    "macos-arm64",
+    "windows-x86-64"
+  ],
+  "files": [
+    {
+      "name": "ornis-0.1.0-linux-arm64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "linux-arm64",
+      "sha256": "bd3870c9f38d6c2dacad449f95cb589879e32cbb78a915f60c18e641d6b18f04",
+      "size": 90000
+    },
+    {
+      "name": "ornis-0.1.0-linux-arm64.tar.gz",
+      "role": "archive",
+      "platform": "linux-arm64",
+      "sha256": "6f20aa6d75f980e0f79cd4a8cd4a5c8f32324fce6ff9138842599aa1c0bbe3bf",
+      "size": 9000000
+    },
+    {
+      "name": "ornis-0.1.0-linux-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "linux-x86-64",
+      "sha256": "d5e755bc7d7fb30bd282dc12b33de0ae07b45b9e648348c541f480622da588b7",
+      "size": 90000
+    },
+    {
+      "name": "ornis-0.1.0-linux-x86-64.tar.gz",
+      "role": "archive",
+      "platform": "linux-x86-64",
+      "sha256": "b2622f9ff33c701417d6df906b8716af9fc906721640c7c61b8c641921541078",
+      "size": 9000000
+    },
+    {
+      "name": "ornis-0.1.0-macos-arm64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "macos-arm64",
+      "sha256": "8d16a89841c65f45efb4988ad1f0bcec9409846701a1d4188149575ffe16af3c",
+      "size": 90000
+    },
+    {
+      "name": "ornis-0.1.0-macos-arm64.tar.gz",
+      "role": "archive",
+      "platform": "macos-arm64",
+      "sha256": "3983a8d59909637ae39fa984b2fa6519fa37ef39dd398d702e2a104734ff5231",
+      "size": 9000000
+    },
+    {
+      "name": "ornis-0.1.0-macos-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "macos-x86-64",
+      "sha256": "db76f1a211ced72f31963a0644327fc4250fd3e83517edcd61cced01474c86b5",
+      "size": 90000
+    },
+    {
+      "name": "ornis-0.1.0-macos-x86-64.tar.gz",
+      "role": "archive",
+      "platform": "macos-x86-64",
+      "sha256": "14983ddd53b89e014b4efa5b30b281e489c15f85a10602bd94c9f30488e7cb4b",
+      "size": 9000000
+    },
+    {
+      "name": "ornis-0.1.0-windows-x86-64.cdx.json",
+      "role": "bill_of_materials",
+      "platform": "windows-x86-64",
+      "sha256": "e086e8b75b8991d98a6ead1c8123e4e55d132d37c436bdf054b9ef31ef5e801e",
+      "size": 90000
+    },
+    {
+      "name": "ornis-0.1.0-windows-x86-64.zip",
+      "role": "archive",
+      "platform": "windows-x86-64",
+      "sha256": "6fdf645a5efc70461b47ea0ce0f056a9a8327a0155dc468c4ea820ec3aeabe57",
+      "size": 9000000
+    }
+  ],
+  "programs": [
+    {
+      "name": "ornis-delivery",
+      "role": "main"
+    },
+    {
+      "name": "ornis-sigstore",
+      "role": "helper"
+    }
+  ],
+  "commands": {
+    "version": [
+      "--version"
+    ]
+  },
+  "configuration": null,
+  "exit_codes": [
+    {
+      "code": 0,
+      "meaning": "The release meets the declared C6 version"
+    },
+    {
+      "code": 1,
+      "meaning": "The release has at least one finding"
+    },
+    {
+      "code": 2,
+      "meaning": "The check could not be completed, or the arguments are invalid"
+    }
+  ],
+  "state": [],
+  "backup": {
+    "method": "none"
+  },
+  "upgrade": {
+    "reads_state_from": ">=0.0.0",
+    "migration": "none",
+    "downgrade": "supported",
+    "configuration_changes": []
+  },
+  "accepts": [],
+  "provides": [],
+  "resources": {
+    "memory_mib": 256,
+    "disk_mib": 4096
+  },
+  "identity": null,
+  "advisories": "https://github.com/example-owner/ornis/security/advisories",
+  "fixes_advisories": []
+}
