@@ -99,6 +99,13 @@ fn scratch(name: &str) -> PathBuf {
     path
 }
 
+/// A path in the scratch directory where nothing exists yet.
+fn absent(name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&path);
+    path
+}
+
 fn release_command() -> Command {
     Command {
         source: Source::Release(Module::Accipiter, Version::parse("0.9.0").expect("a version")),
@@ -196,7 +203,7 @@ fn eng_1_14_case_6_check_directory_opens_no_connection() {
 #[test]
 fn dlv_14_7_case_6b_release_when_the_download_fails() {
     let made = Cell::new(0);
-    let report = report_with(&release_command(), None, &made, &scratch("failed"));
+    let report = report_with(&release_command(), None, &made, &absent("failed"));
     assert_eq!(made.get(), 1);
     assert_eq!(
         codes(&report),
@@ -207,7 +214,7 @@ fn dlv_14_7_case_6b_release_when_the_download_fails() {
         )]
     );
     let empty = InventedGithub::default();
-    let unlisted = report_with(&release_command(), Some(&empty), &made, &scratch("unlisted"));
+    let unlisted = report_with(&release_command(), Some(&empty), &made, &absent("unlisted"));
     assert_eq!(codes(&unlisted), codes(&report));
 }
 
@@ -217,7 +224,7 @@ fn dlv_14_2_case_7_release_with_a_file_missing_on_the_server() {
     let bill = files.bill_name(Platform::MacosX64);
     let github = github_of(&files, std::slice::from_ref(&bill));
     let made = Cell::new(0);
-    let downloads = scratch("downloads");
+    let downloads = absent("downloads");
     let report = report_with(&release_command(), Some(&github), &made, &downloads);
     assert!(codes(&report).contains(&(Code::FileMissing, "DLV-5.4".to_owned(), bill)));
     assert!(!downloads.exists(), "the downloaded files are removed");
@@ -230,7 +237,7 @@ fn dlv_14_7_release_with_a_listed_file_that_cannot_be_downloaded() {
     let mut github = github_of(&files, &[]);
     github.answers.remove(&format!("{ASSETS}{archive}"));
     let made = Cell::new(0);
-    let report = report_with(&release_command(), Some(&github), &made, &scratch("broken"));
+    let report = report_with(&release_command(), Some(&github), &made, &absent("broken"));
     assert!(codes(&report).contains(&(Code::CheckIncomplete, "DLV-14.7".to_owned(), archive)));
 }
 
@@ -244,7 +251,7 @@ fn eng_1_14_a_redirect_to_another_host_is_not_followed() {
         .answers
         .insert(format!("{DOWNLOAD}{archive}"), (302, Some(elsewhere), Vec::new()));
     let made = Cell::new(0);
-    let report = report_with(&release_command(), Some(&github), &made, &scratch("elsewhere"));
+    let report = report_with(&release_command(), Some(&github), &made, &absent("elsewhere"));
     assert!(codes(&report).contains(&(Code::CheckIncomplete, "DLV-14.7".to_owned(), archive)));
 }
 
@@ -333,7 +340,7 @@ fn dlv_14_15_the_downloaded_files_are_removed_when_the_check_ends() {
     let files = fixture();
     let github = github_of(&files, &[]);
     let made = Cell::new(0);
-    let downloads = scratch("removed");
+    let downloads = absent("removed");
     let report = report_with(&release_command(), Some(&github), &made, &downloads);
     assert_eq!(codes(&report), []);
     assert!(!downloads.exists());
@@ -355,4 +362,71 @@ fn dlv_14_13_a_directory_that_cannot_be_listed() {
             "<module>-<version>-release.json".to_owned()
         )]
     );
+}
+
+#[test]
+fn dlv_14_15_a_download_directory_that_already_exists_is_not_used() {
+    let files = fixture();
+    let github = github_of(&files, &[]);
+    let made = Cell::new(0);
+    let downloads = scratch("taken");
+    std::fs::write(downloads.join("planted"), b"invented").expect("a file");
+    let report = report_with(&release_command(), Some(&github), &made, &downloads);
+    assert_eq!(
+        codes(&report),
+        [(
+            Code::CheckIncomplete,
+            "DLV-14.7".to_owned(),
+            "accipiter-0.9.0-release.json".to_owned()
+        )]
+    );
+    assert!(
+        downloads.join("planted").exists(),
+        "a directory of another is left as it was"
+    );
+}
+
+/// A transport that notes the mode of the download directory while the release downloads.
+#[cfg(unix)]
+struct Noting {
+    answers: Shared,
+    directory: PathBuf,
+    modes: std::sync::Arc<std::sync::Mutex<Vec<u32>>>,
+}
+
+#[cfg(unix)]
+impl Transport for Noting {
+    fn get(&self, url: &str, body: &mut dyn Write) -> Result<Answer, TransportError> {
+        use std::os::unix::fs::PermissionsExt;
+        if let (Ok(metadata), Ok(mut modes)) = (std::fs::metadata(&self.directory), self.modes.lock()) {
+            modes.push(metadata.permissions().mode() & 0o777);
+        }
+        self.answers.get(url, body)
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn dlv_14_15_the_download_directory_is_only_for_its_user() {
+    let github = github_of(&fixture(), &[]);
+    let downloads = absent("own");
+    let modes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let make = || -> Option<Box<dyn Transport>> {
+        Some(Box::new(Noting {
+            answers: Shared(github.answers.clone()),
+            directory: downloads.clone(),
+            modes: modes.clone(),
+        }))
+    };
+    let directory = |_: Module, _: &Version| downloads.clone();
+    let context = Context {
+        verifier: &Accepting,
+        trust: Path::new("trust"),
+        transport: &make,
+        downloads: &directory,
+    };
+    assert_eq!(codes(&report_of(&release_command(), &context)), []);
+    let modes = modes.lock().expect("the modes").clone();
+    assert!(!modes.is_empty());
+    assert!(modes.iter().all(|mode| *mode == 0o700), "{modes:?}");
 }

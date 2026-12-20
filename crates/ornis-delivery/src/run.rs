@@ -38,6 +38,15 @@ pub fn download_directory(module: Module, version: &Version) -> PathBuf {
     std::env::temp_dir().join(name)
 }
 
+/// Creates the download directory, only when it does not exist yet: on Unix, readable and
+/// writable only by the user that runs the program (DLV-14.15).
+fn create_own_directory(directory: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(directory)
+}
+
 /// The report of a check that could not begin: `ORN_DLV_CHECK_INCOMPLETE` naming the sheet.
 fn not_begun(sheet: &str) -> Report {
     let findings = ReleaseFileName::new(sheet).map(incomplete).into_iter().collect();
@@ -53,13 +62,16 @@ fn check_local(path: &Path, context: &Context<'_>) -> Report {
 }
 
 /// The report of a published release, downloaded into a directory of its own, removed after.
+/// A directory that already exists is not used: the check does not begin.
 fn check_published(module: Module, version: &Version, context: &Context<'_>) -> Report {
     let sheet = format!("{}-{}-release.json", module.as_str(), version.as_str());
     let directory = (context.downloads)(module, version);
-    let _ = std::fs::remove_dir_all(&directory);
-    let (Some(transport), Ok(())) = ((context.transport)(), std::fs::create_dir_all(&directory)) else {
+    let Some(transport) = (context.transport)() else {
         return not_begun(&sheet);
     };
+    if create_own_directory(&directory).is_err() {
+        return not_begun(&sheet);
+    }
     let report = match download_release(module, version, transport.as_ref(), &directory) {
         Downloaded::Unlisted(finding) => Report::new(None, None, None, vec![finding]),
         Downloaded::Listed(findings) => with_findings(&check_local(&directory, context), findings),
