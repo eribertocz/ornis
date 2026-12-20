@@ -31,12 +31,12 @@
         },
         {
           "version": "0.6.0",
-          "date": "2027-03-10",
+          "date": "2027-03-05",
           "theme": "Administration inside Ceyx"
         },
         {
           "version": "1.0.0",
-          "date": "2027-03-15",
+          "date": "2027-03-10",
           "theme": "First stable version"
         }
       ],
@@ -169,83 +169,88 @@
         },
         {
           "version": "0.5.0",
-          "date": "2027-01-08",
+          "date": "2027-01-03",
           "theme": "First figure"
         },
         {
           "version": "0.6.0",
-          "date": "2027-01-13",
+          "date": "2027-01-08",
           "theme": "Chart engine"
         },
         {
           "version": "0.7.0",
-          "date": "2027-01-18",
+          "date": "2027-01-13",
           "theme": "The dashboard"
         },
         {
           "version": "0.8.0",
-          "date": "2027-01-23",
+          "date": "2027-01-18",
           "theme": "Receipt and export"
         },
         {
           "version": "0.9.0",
-          "date": "2027-01-28",
+          "date": "2027-01-23",
           "theme": "Filters"
         },
         {
           "version": "0.10.0",
-          "date": "2027-02-02",
+          "date": "2027-01-28",
           "theme": "Editor I"
         },
         {
           "version": "0.11.0",
-          "date": "2027-02-07",
+          "date": "2027-02-02",
           "theme": "Pivot table"
         },
         {
           "version": "0.12.0",
-          "date": "2027-02-12",
+          "date": "2027-02-07",
           "theme": "Drill and cross-filter"
         },
         {
           "version": "0.13.0",
-          "date": "2027-02-17",
+          "date": "2027-02-12",
           "theme": "Chart catalog II"
         },
         {
           "version": "0.14.0",
-          "date": "2027-02-22",
+          "date": "2027-02-17",
           "theme": "Maps"
         },
         {
           "version": "0.15.0",
-          "date": "2027-02-27",
+          "date": "2027-02-22",
           "theme": "Editor II and programs"
         },
         {
           "version": "0.16.0",
-          "date": "2027-03-04",
+          "date": "2027-02-27",
           "theme": "Public and phone"
         },
         {
           "version": "0.17.0",
-          "date": "2027-03-09",
+          "date": "2027-03-04",
           "theme": "Host"
         },
         {
           "version": "0.18.0",
-          "date": "2027-03-14",
+          "date": "2027-03-09",
           "theme": "Alerts and subscriptions"
         },
         {
           "version": "0.19.0",
-          "date": "2027-03-19",
+          "date": "2027-03-14",
           "theme": "Workspace and model"
         },
         {
           "version": "0.20.0",
-          "date": "2027-03-24",
+          "date": "2027-03-19",
           "theme": "Hardening"
+        },
+        {
+          "version": "1.0.0",
+          "date": "2027-03-24",
+          "theme": "First stable version"
         }
       ],
       "source": "https://github.com/eribertocz/ceyx/issues/614"
@@ -448,7 +453,7 @@
         "what": "Discover (the first figure)"
       },
       "needed_by": {
-        "date": "2027-01-08",
+        "date": "2027-01-03",
         "basis": "target"
       },
       "promised": {
@@ -492,12 +497,12 @@
         "what": "The host contract and the Installation entry (OPEN-5)"
       },
       "needed_by": {
-        "date": "2027-03-10",
+        "date": "2027-03-05",
         "basis": "target"
       },
       "promised": {
         "version": "0.17.0",
-        "date": "2027-03-09",
+        "date": "2027-03-04",
         "released": false
       },
       "source": "https://github.com/eribertocz/ceyx/issues/614#issuecomment-7874260685"
