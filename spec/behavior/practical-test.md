@@ -37,7 +37,9 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   NET-2.1 and `<candidate>` is `pocket-id` or `rauthy`; `ornis-practical-test stop`;
   `ornis-practical-test --version`. On Windows, a fourth form,
   `ornis-practical-test host <candidate>`, is the service program of PRT-2.7 and is not for a
-  person. Exit 0 on success, 1 on a failed step, 2 on a wrong use. Every wrong use (an unknown
+  person. `--version` prints `ornis-practical-test <version>` and a line end on standard output
+  and exits 0, as DLV-14.16 gives for `ornis-delivery`. Exit 0 on success, 1 on a failed step, 2
+  on a wrong use. Every wrong use (an unknown
   form, a missing or extra argument, an `<installation>` that fails NET-2.1, an unknown
   `<candidate>`) prints `practical-test.usage` and nothing else.
 - **PRT-2.3.** `start` runs, in order, and stops at the first step that fails, printing the text
@@ -52,7 +54,9 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   5. The test client and the root pages, `practical-test.step.client`.
   6. `practical-test.ready`; then the program waits in the foreground until an interrupt.
 - **PRT-2.4.** `<data>` is `%ProgramData%\ornis-practical-test` on Windows and
-  `/var/lib/ornis-practical-test` elsewhere. An interrupt of `start`, or `stop`, ends the
+  `/var/lib/ornis-practical-test` elsewhere. `<files>`, the candidate's downloaded program, its
+  leaf, the leaf's key and the two secrets of PRT-3.2, is `<data>\<candidate>` on Windows and
+  `<data>/<candidate>/files` on Linux. An interrupt of `start`, or `stop`, ends the
   candidate's service, the test client and the names, prints `practical-test.stopped` and exits
   0; `stop` does the same when nothing runs. `<data>` is kept, so that M5 and M6 can be tried.
 - **PRT-2.5.** It opens no outbound connection but the download of PRT-3.1, and the candidate
@@ -64,17 +68,27 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   macOS is not tried (PRT-1.1).
 - **PRT-2.7.** **The service.** On Linux, the candidate runs as a transient systemd unit
   `ornis-practical-test-<candidate>` with `DynamicUser=yes`,
-  `StateDirectory=ornis-practical-test/<candidate>`, `AmbientCapabilities=CAP_NET_BIND_SERVICE`
-  and the settings of PRC; its leaf, its key and its secrets of PRT-3.2 reach it through
-  `LoadCredential=`, so that only the unit reads them. On Windows, it runs as the service
+  `StateDirectory=ornis-practical-test-<candidate>` (that is
+  `/var/lib/ornis-practical-test-<candidate>`, outside `<data>`),
+  `AmbientCapabilities=CAP_NET_BIND_SERVICE` and the settings of PRC; its program reaches it
+  through `BindReadOnlyPaths=<files>/<program>:/run/ornis-practical-test-<candidate>/<program>`,
+  where `<program>` is the file name of its address in PRT-3.1, and the unit runs it from that
+  path; its leaf, its key and its secrets of PRT-3.2 reach it through `LoadCredential=`, so that
+  only the unit reads them. On Windows, it runs as the service
   `ornis-practical-test-<candidate>` of the Service Control Manager under the virtual account
   `NT SERVICE\ornis-practical-test-<candidate>`; its program is `ornis-practical-test host
   <candidate>`, which starts the candidate in a job object, passes it its settings, and ends it
-  on the stop request. The service is removed by `stop`. `{credentials}` of PRT-3.2 is the folder of
-  `LoadCredential=` on Linux and `<data>\<candidate>\credentials` on Windows; `{state}` is the
-  `StateDirectory` on Linux and `<data>\<candidate>\state` on Windows.
-- **PRT-2.8.** **Permissions.** On Linux, `<data>` and `<data>/authority/` belong to root with
-  mode `0700`, every key `0600`; the candidate's state is its `StateDirectory`. On Windows,
+  on the stop request. The service is removed by `stop`.
+  The candidate's own commands of PRT-3.2 (M5) run with the candidate's service stopped and with
+  its settings. On Linux each runs as the transient unit `ornis-practical-test-<candidate>-command`,
+  with the same `DynamicUser`, `StateDirectory`, `LoadCredential=`, bind and settings, through
+  `systemd-run --wait --pipe`, so that its output reaches only the program; on Windows the program
+  runs it itself, as the elevated administrator, in a job object. `{credentials}` of PRT-3.2 is
+  the folder of `LoadCredential=` on Linux and `<data>\<candidate>\credentials` on Windows;
+  `{state}` is the `StateDirectory` on Linux and `<data>\<candidate>\state` on Windows.
+- **PRT-2.8.** **Permissions.** On Linux, `<data>`, `<data>/authority/` and `<files>` belong to
+  root with mode `0700`, every key and secret `0600`, the candidate's program `0755`; the
+  candidate's state is its `StateDirectory`, which only systemd creates. On Windows,
   `<data>` has explicit, non-inherited entries for SYSTEM and Administrators only; the
   candidate's account gets read and write on `<data>\<candidate>` and read on its leaf and key
   there, nothing else (PRC-5.4, through the doors of TEC-3).
@@ -87,7 +101,7 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 - **PRT-3.1.** Each candidate is pinned in `spec/platform/practical-test.json`: its version,
   and for each platform the address of the file in its own release and that file's SHA-256, as
   the candidate publishes them. The program downloads the file of its platform into
-  `<data>/<candidate>/` and runs it only when the SHA-256 matches; a mismatch is a failed step
+  `<files>` and runs it only when the SHA-256 matches; a mismatch is a failed step
   (`practical-test.mismatch`). A platform with no file of the candidate prints
   `practical-test.no-file`, fails the step, and is red for M7 on that platform. A candidate whose
   release has no program for any platform, as Rauthy 0.38.4 (source archives only), is red for
@@ -96,22 +110,28 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 - **PRT-3.2.** The candidate is never rebuilt or patched (IDP-4.3). Its settings are those of
   `environment` in `spec/platform/practical-test.json`, with `{installation}`, `{state}` (its
   state folder) and `{credentials}` (the folder of its credentials) replaced; nothing else is
-  set. The candidate's own commands of PRT-3.3 and M5 are pinned there too. For Pocket ID they
-  serve TLS itself on port 443 with its leaf, turn off every outbound
-  connection it opens, allow no sign-up and no mail, and read two secrets from files the program
-  generates at the first start with its randomness interface and keeps in `<data>/<candidate>/`
-  with the permissions of PRT-2.8: the encryption key (32 bytes) and the static administration
+  set. The candidate's own commands of M5 are pinned there too, and, under `administration`, the
+  header that carries the static administration key and every call of PRT-3.3, PRT-3.4 and
+  PRT-5.1 to the administration interface: method, path and body, with `{…}` placeholders
+  filled from the answers of the calls before. For Pocket ID the settings serve TLS itself on
+  port 8443 (NET-4.2, the bundled provider's row, after the test client's 443) with its leaf,
+  turn off every outbound connection it opens, allow no sign-up and no mail, and read two
+  secrets from files the program generates at the first start with its randomness interface
+  and keeps in `<files>` with the permissions of PRT-2.8: the encryption key (32 bytes) and the static administration
   key (32 bytes, as 64 hexadecimal characters), which the program alone uses, over the
-  candidate's administration interface on `https://<installation>-id.local`.
+  candidate's administration interface on `https://<installation>-id.local:8443`, which is also
+  its issuer (M2).
 - **PRT-3.3.** **The first administrator.** The program creates the user `admin`, with no
-  e-mail, through the administration interface, then runs the candidate's own command for a
-  one-time access link for it (for Pocket ID, `pocket-id one-time-access-token admin`) and
-  prints the link with `practical-test.first-administrator`. It never opens the candidate's own
+  e-mail, through the administration interface, then asks the same interface for a one-time
+  access link for it (`one_time_link` of `administration`; for Pocket ID the link is
+  `https://<installation>-id.local:8443/lc/<token>`, valid for one hour) and prints the link with
+  `practical-test.first-administrator`. It never opens the candidate's own
   first-start page, which anyone on the network could claim. A second `start` that finds the
   administrator prints no link.
 - **PRT-3.4.** **The clients.** The program registers one client, `ornis-practical-test`: public,
   with PKCE `S256` (M17), redirect address `https://<installation>.local/callback`, access
-  tokens of 300 seconds (M19) through the candidate's setting for that client. The test client
+  tokens of 300 seconds (M19) through the candidate's setting for that client (for Pocket ID,
+  `accessTokenDurationMinutes` `5` in the call `create_client`). The test client
   at `https://<installation>.local/` starts the sign-in with `max_age=0` (M15) and the scopes
   `openid profile groups offline_access`; the program, not the browser, exchanges the code, so
   that no token reaches the browser. The page then shows, under these names and with no other
@@ -156,10 +176,10 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 | Item | The job does | Green when |
 |---|---|---|
 | M1 | Registers a passkey for `admin` through the link of PRT-3.3, then signs in on the test client | The page shows `sub` |
-| M2 | Reads the discovery document and the published keys | Issuer is `https://<installation>-id.local`, and at least one key |
+| M2 | Reads the discovery document and the published keys | Issuer is `https://<installation>-id.local:8443`, and at least one key |
 | M3 | Uses the link of PRT-3.3 once, then again | First use signs in; second is refused |
 | M4 | Puts `admin` in the group `ornis-test` and signs in again | `groups` holds `ornis-test`; yellow when `scope` does not follow the groups |
-| M5 | Stops the candidate, saves its state with its own export command, restores it into an empty state, starts again and signs in | The same `sub` |
+| M5 | Stops the candidate, saves its state with its own export command (PRT-2.7), restores it into an empty state, starts again and signs in | The same `sub` |
 | M7 | Reads the account of the candidate's process, then stops the service | Not an administrator; it stops within 10 seconds |
 | M8 | Deactivates a second invited person through the administration interface, then uses that person's refresh token | Refused |
 | M9 | Reads the largest memory of the candidate's process during the job | Always green; `note` states the MiB |

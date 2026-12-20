@@ -20,8 +20,10 @@ because CI on `main` was still running; a re-run of the failed jobs passed.
 - **Issues, in order:** #81, the local authority and the names, done (PR #85, merged
   2026-12-20; its spec-defect #83 answered in #84; lifetimes of the authority in #87, from its
   review). #82, the program `ornis-practical-test`, its CI job and its release: its spec-defect
-  #88 (ten points) was answered in #89; an implementation session started on 2026-12-20 at
-  22:20 on `issue-82-practical-test-program`. Review its pull request against PRT and the
+  #88 (ten points) was answered in #89; a session started on 2026-12-20 at 22:20 stopped on a
+  second spec-defect, #92 (ports, the Linux files of the candidate, its commands, its
+  administration calls, `--version`), answered in the pull request that closes #92. A new
+  implementation session takes #82 once that pull request merges. Review its pull request against PRT and the
   review note of #85 (Windows key permissions, now in #82's "Files").
 - **Candidates**, pinned in `spec/platform/practical-test.json`: Pocket ID 3.3.0 (BSD-2-Clause,
   a program for each platform); Rauthy 0.38.4 publishes source archives only, so it is red for
@@ -29,8 +31,8 @@ because CI on `main` was still running; a re-run of the failed jobs passed.
 - **Devices** (PRT-1.1): the server is an Alienware Area-51m R2 with Windows; the office
   computer is a Surface Pro 8; the phone is a Galaxy S24 Ultra and the tablet a Galaxy Tab S8.
   No iPhone. The maintainer gets a guide in Spanish without commands, as a Claude doc, before
-  the device tests (PRT-5.3); not written yet. Pocket ID's settings and commands, taken from its
-  documentation, are in `spec/platform/practical-test.json`.
+  the device tests (PRT-5.3); not written yet. Pocket ID's settings, commands and administration
+  calls, taken from its source at `v3.3.0`, are in `spec/platform/practical-test.json`.
 - **Then:** the report of RDM-3.4. No issue of 0.3.0 is created before it.
 
 ## Neighbors

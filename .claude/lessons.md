@@ -63,3 +63,6 @@ How the specification author works, and every lesson of the work, each as one ru
 - An issue whose program runs a third-party candidate needs the candidate's exact settings and
   commands pinned in the specification before it starts: implementers read no outside
   documentation (#88 stopped #82 on ten such points).
+- Pin a candidate's administration calls (method, path, body, header) from its source at the
+  pinned tag, not only its settings, and give each test service its own port of NET-4.2 on one
+  address: #92 stopped #82 a second time on both.

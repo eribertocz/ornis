@@ -31,10 +31,6 @@
           "sha256": "4b296c0c76a0b6a0ae3b14003e80c34c9a928d27478f7a4140baf897f5761870"
         }
       ],
-      "one_time_link_command": [
-        "one-time-access-token",
-        "admin"
-      ],
       "export_command": [
         "export",
         "--path",
@@ -49,7 +45,7 @@
       "environment": {
         "ALLOW_USER_SIGNUPS": "disabled",
         "ANALYTICS_DISABLED": "true",
-        "APP_URL": "https://{installation}-id.local",
+        "APP_URL": "https://{installation}-id.local:8443",
         "CACHE_PATH": "{state}/cache",
         "DB_CONNECTION_STRING": "{state}/data",
         "EMAIL_LOGIN_CODES": "disabled",
@@ -59,7 +55,7 @@
         "HOST": "0.0.0.0",
         "ICON_LIBRARY_URL": "disabled",
         "LOG_LEVEL": "info",
-        "PORT": "443",
+        "PORT": "8443",
         "REQUIRE_USER_EMAIL": "false",
         "SMTP_ENABLED": "false",
         "STATIC_API_KEY_FILE": "{credentials}/static-api-key",
@@ -68,6 +64,96 @@
         "TRUST_PROXY": "false",
         "UPLOAD_PATH": "{state}/data/uploads",
         "VERSION_CHECK_DISABLED": "true"
+      },
+      "administration": {
+        "base": "https://{installation}-id.local:8443",
+        "key_header": "X-API-Key",
+        "calls": {
+          "create_administrator": {
+            "method": "POST",
+            "path": "/api/admin/users",
+            "body": {
+              "username": "admin",
+              "firstName": "admin",
+              "isAdmin": true
+            },
+            "answer": {
+              "id": "{user_id}"
+            }
+          },
+          "create_person": {
+            "method": "POST",
+            "path": "/api/admin/users",
+            "body": {
+              "username": "{username}",
+              "firstName": "{username}",
+              "isAdmin": false
+            },
+            "answer": {
+              "id": "{user_id}"
+            }
+          },
+          "find_user": {
+            "method": "GET",
+            "path": "/api/admin/users?search={username}",
+            "answer": {
+              "data[]": "the entry whose username equals {username} exactly; its id is {user_id}"
+            }
+          },
+          "create_group": {
+            "method": "POST",
+            "path": "/api/admin/user-groups",
+            "body": {
+              "name": "ornis-test",
+              "friendlyName": "ornis-test"
+            },
+            "answer": {
+              "id": "{group_id}"
+            }
+          },
+          "set_group_users": {
+            "method": "PUT",
+            "path": "/api/admin/user-groups/{group_id}/users",
+            "body": {
+              "userIds": [
+                "{user_id}"
+              ]
+            }
+          },
+          "create_client": {
+            "method": "POST",
+            "path": "/api/admin/clients",
+            "body": {
+              "id": "ornis-practical-test",
+              "name": "ornis-practical-test",
+              "callbackURLs": [
+                "https://{installation}.local/callback"
+              ],
+              "isPublic": true,
+              "pkceEnabled": true,
+              "accessTokenDurationMinutes": 5
+            }
+          },
+          "one_time_link": {
+            "method": "POST",
+            "path": "/api/admin/users/{user_id}/one-time-access-token",
+            "body": {
+              "ttl": 3600
+            },
+            "answer": {
+              "token": "{token}"
+            },
+            "link": "https://{installation}-id.local:8443/lc/{token}"
+          },
+          "deactivate_user": {
+            "method": "PATCH",
+            "path": "/api/admin/users/{user_id}",
+            "content_type": "application/merge-patch+json",
+            "body": {
+              "disabled": true
+            }
+          }
+        }
       }
     },
     {
