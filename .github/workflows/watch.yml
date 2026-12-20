@@ -1,0 +1,63 @@
+name: watch
+
+# The daily watch of the platform (CIN-3.1, CIN-3.3): the delivery check of every published
+# release of the modules not checked yet, and the board of the issue `Platform dependencies`.
+# It writes only issues of this repository.
+on:
+  schedule:
+    - cron: "37 8 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}"
+  cancel-in-progress: false
+
+jobs:
+  # CIN-3.3, DEP-2, DEP-3.1, DEP-4.4: validate the table, compute the lights for the date of the
+  # day, count the runs of the shared runners and rewrite the board.
+  board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Rewrite the board
+        run: python3 -I scripts/watch/watch.py board
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # CIN-3.1, DLV-14.9: `ornis-delivery check --release` on every release not checked yet, with
+  # the program built from this commit, its `ornis-sigstore` and the trust material of today.
+  releases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain and the target
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal --target "$(python3 -I scripts/release/platforms.py target linux-x86-64)"
+      - name: Install the musl C compiler
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: Install the pinned Go toolchain
+        working-directory: tools/ornis-sigstore
+        run: go version
+      - name: Build ornis-delivery
+        run: |
+          python3 -I scripts/release/build.py linux-x86-64 "${RUNNER_TEMP}/program"
+          python3 -I scripts/release/trust.py "${RUNNER_TEMP}/program/trust"
+      - name: Check the new releases
+        run: python3 -I scripts/watch/watch.py releases "${RUNNER_TEMP}/program/ornis-delivery"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

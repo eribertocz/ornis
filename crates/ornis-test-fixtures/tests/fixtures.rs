@@ -89,6 +89,23 @@ fn eng_2_3_a_tool_release_has_every_file_of_c6_1_0() {
 }
 
 #[test]
+fn dlv_14_16_a_release_of_ornis_has_every_file_of_c6_1_0_for_every_platform() {
+    let files = build(Release::ornis());
+    let names = files.names();
+    assert_eq!(names.len(), 12);
+    for platform in ["linux-x86-64", "linux-arm64", "macos-x86-64", "macos-arm64"] {
+        assert!(
+            names.contains(&format!("ornis-0.1.0-{platform}.tar.gz").as_str()),
+            "{platform}"
+        );
+    }
+    assert!(names.contains(&"ornis-0.1.0-windows-x86-64.zip"));
+    let sheet_of_ornis = sheet(&files);
+    assert_eq!(sheet_of_ornis["module"], "ornis");
+    assert_eq!(sheet_of_ornis["platforms"].as_array().map(Vec::len), Some(5));
+}
+
+#[test]
 fn eng_2_3_the_same_builder_gives_byte_identical_files() {
     let release = Release::service()
         .with_image(Platform::LinuxX64)

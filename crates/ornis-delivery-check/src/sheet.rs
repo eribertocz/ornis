@@ -2,7 +2,7 @@
 //! `ornis-release-sheet`, the values the report repeats, and the agreement of its module,
 //! version and tag with the name of the sheet.
 
-use ornis_findings::{Code, DeliveryContract, Finding, JsonPointer, Module, ReleaseFileName, Rule, Version};
+use ornis_findings::{Code, Deliverer, DeliveryContract, Finding, JsonPointer, ReleaseFileName, Rule, Version};
 use ornis_release_sheet::{ReleaseSheet, SheetFinding, SheetReader, SheetRule};
 use serde_json::Value;
 
@@ -10,8 +10,8 @@ use serde_json::Value;
 /// valid value (DLV-14.5).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Header {
-    /// `module`.
-    pub module: Option<Module>,
+    /// `module`: a module, or `ornis` (DLV-14.16).
+    pub module: Option<Deliverer>,
     /// `version`.
     pub version: Option<Version>,
     /// `delivery_contract`, when this check knows it.
@@ -37,7 +37,7 @@ pub(crate) fn header(bytes: &[u8]) -> Header {
     };
     let text = |key: &str| sheet.get(key).and_then(Value::as_str);
     Header {
-        module: text("module").and_then(|module| Module::ALL.into_iter().find(|known| known.as_str() == module)),
+        module: text("module").and_then(Deliverer::parse),
         version: text("version").and_then(Version::parse),
         delivery_contract: text("delivery_contract")
             .and_then(|contract| (contract == DeliveryContract::V1_0.as_str()).then_some(DeliveryContract::V1_0)),
@@ -86,7 +86,7 @@ pub(crate) fn read(reader: &SheetReader, name: &ReleaseFileName, bytes: &[u8]) -
 pub(crate) fn mismatch_findings(
     name: &ReleaseFileName,
     sheet: &ReleaseSheet,
-    module: Module,
+    module: Deliverer,
     version: &Version,
 ) -> Vec<Finding> {
     let tag = format!("v{}", version.as_str());

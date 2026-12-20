@@ -6,7 +6,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` and `panic!` outside tests"
 )]
 
-use ornis_findings::{Code, DeliveryContract, Module, Rule, Version};
+use ornis_findings::{Code, Deliverer, DeliveryContract, Module, Rule, Version};
 use ornis_release_files::{
     Classified, FileKind, ImagePlatform, NamedFile, Platform, ProgramName, Requirement, classify,
     missing_platform_findings,
@@ -26,7 +26,13 @@ fn named(name: &str) -> NamedFile {
 fn archives_of(platforms: &[Platform]) -> Vec<NamedFile> {
     platforms
         .iter()
-        .map(|platform| NamedFile::new(Module::Ceyx, version("0.2.0"), FileKind::Archive(*platform)))
+        .map(|platform| {
+            NamedFile::new(
+                Deliverer::Module(Module::Ceyx),
+                version("0.2.0"),
+                FileKind::Archive(*platform),
+            )
+        })
         .collect()
 }
 
@@ -58,7 +64,12 @@ fn dlv_2_1_case_1_the_four_required_platforms_meet_dlv_2() {
         Platform::WindowsX64,
     ]);
     assert_eq!(
-        missing_platform_findings(DeliveryContract::V1_0, Module::Ceyx, &version("0.2.0"), &files),
+        missing_platform_findings(
+            DeliveryContract::V1_0,
+            Deliverer::Module(Module::Ceyx),
+            &version("0.2.0"),
+            &files
+        ),
         []
     );
 }
@@ -66,7 +77,12 @@ fn dlv_2_1_case_1_the_four_required_platforms_meet_dlv_2() {
 #[test]
 fn dlv_2_1_case_2_a_missing_windows_archive_names_the_platform() {
     let files = archives_of(&[Platform::LinuxX64, Platform::MacosX64, Platform::MacosArm64]);
-    let findings = missing_platform_findings(DeliveryContract::V1_0, Module::Ceyx, &version("0.2.0"), &files);
+    let findings = missing_platform_findings(
+        DeliveryContract::V1_0,
+        Deliverer::Module(Module::Ceyx),
+        &version("0.2.0"),
+        &files,
+    );
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].code(), Code::MissingPlatform);
     assert_eq!(findings[0].rule(), Rule::DLV_2_1);
@@ -77,7 +93,12 @@ fn dlv_2_1_case_2_a_missing_windows_archive_names_the_platform() {
 fn dlv_2_1_case_3_an_extra_linux_arm64_archive_is_accepted() {
     let files = archives_of(&Platform::ALL);
     assert_eq!(
-        missing_platform_findings(DeliveryContract::V1_0, Module::Ceyx, &version("0.2.0"), &files),
+        missing_platform_findings(
+            DeliveryContract::V1_0,
+            Deliverer::Module(Module::Ceyx),
+            &version("0.2.0"),
+            &files
+        ),
         []
     );
 }
@@ -86,18 +107,23 @@ fn dlv_2_1_case_3_an_extra_linux_arm64_archive_is_accepted() {
 fn dlv_2_1_a_bill_of_materials_is_not_an_archive() {
     let mut files = archives_of(&[Platform::LinuxX64, Platform::MacosX64, Platform::MacosArm64]);
     files.push(NamedFile::new(
-        Module::Ceyx,
+        Deliverer::Module(Module::Ceyx),
         version("0.2.0"),
         FileKind::BillOfMaterials(Platform::WindowsX64),
     ));
-    let findings = missing_platform_findings(DeliveryContract::V1_0, Module::Ceyx, &version("0.2.0"), &files);
+    let findings = missing_platform_findings(
+        DeliveryContract::V1_0,
+        Deliverer::Module(Module::Ceyx),
+        &version("0.2.0"),
+        &files,
+    );
     assert_eq!(findings.len(), 1);
 }
 
 #[test]
 fn dlv_3_1_version_platform_and_module_of_a_name() {
     let file = named("menura-1.7.0-rc.1+build.5-linux-arm64.tar.gz");
-    assert_eq!(file.module(), Module::Menura);
+    assert_eq!(file.module(), Deliverer::Module(Module::Menura));
     assert_eq!(file.version().as_str(), "1.7.0-rc.1+build.5");
     assert_eq!(file.kind(), FileKind::Archive(Platform::LinuxArm64));
     for invalid in [
@@ -202,7 +228,7 @@ fn dlv_3_4_every_reserved_ending_needs_a_name_of_dlv_3() {
 fn dlv_3_6_program_names() {
     let main = ProgramName::parse("accipiter").expect("the module name");
     let worker = ProgramName::parse("accipiter-worker").expect("the module and a suffix");
-    assert_eq!(main.module(), Module::Accipiter);
+    assert_eq!(main.module(), Deliverer::Module(Module::Accipiter));
     assert_eq!(worker.as_str(), "accipiter-worker");
     assert_eq!(worker.file_name(Platform::WindowsX64), "accipiter-worker.exe");
     assert_eq!(worker.file_name(Platform::MacosArm64), "accipiter-worker");
@@ -224,4 +250,20 @@ fn dlv_3_6_program_names() {
     ] {
         assert_eq!(ProgramName::parse(invalid), None, "{invalid}");
     }
+}
+
+#[test]
+fn dlv_14_16_ornis_names_its_files_and_programs_in_the_place_of_the_module() {
+    let archive = named("ornis-0.1.0-windows-x86-64.zip");
+    assert_eq!(archive.module(), Deliverer::Ornis);
+    assert_eq!(archive.kind(), FileKind::Archive(Platform::WindowsX64));
+    assert_eq!(named("ornis-0.1.0-release.json").kind(), FileKind::ReleaseSheet);
+    assert_eq!(named("ornis-0.1.0-sha256sums.txt").kind(), FileKind::Checksums);
+    let sheet = NamedFile::new(Deliverer::Ornis, version("0.1.0"), FileKind::ReleaseSheet);
+    assert_eq!(sheet.name(), "ornis-0.1.0-release.json");
+    let main = ProgramName::parse("ornis-delivery").expect("the program of ornis");
+    let helper = ProgramName::parse("ornis-sigstore").expect("the helper of ornis");
+    assert_eq!(main.module(), Deliverer::Ornis);
+    assert_eq!(helper.file_name(Platform::WindowsX64), "ornis-sigstore.exe");
+    assert_eq!(ProgramName::parse("ornisx"), None);
 }

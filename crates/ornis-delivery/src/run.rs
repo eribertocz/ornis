@@ -7,7 +7,7 @@ use crate::transport::Transport;
 use ornis_delivery_check::{
     Conclusion, LITERAL_SHEET_NAME, ReleaseDirectory, check_directory, group_lines, incomplete, with_findings,
 };
-use ornis_findings::{Module, ReleaseFileName, Report, Version};
+use ornis_findings::{Deliverer, ReleaseFileName, Report, Version};
 use ornis_sigstore::Verifier;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -23,12 +23,12 @@ pub struct Context<'a> {
     /// Makes the transport of `--release`; `None` when it cannot be made.
     pub transport: &'a dyn Fn() -> Option<Box<dyn Transport>>,
     /// The directory a downloaded release is written into.
-    pub downloads: &'a dyn Fn(Module, &Version) -> PathBuf,
+    pub downloads: &'a dyn Fn(Deliverer, &Version) -> PathBuf,
 }
 
 /// A directory of its own for the files of one downloaded release: new, under the system's
 /// temporary directory, and named for the release and this process (DLV-14.15).
-pub fn download_directory(module: Module, version: &Version) -> PathBuf {
+pub fn download_directory(module: Deliverer, version: &Version) -> PathBuf {
     let name = format!(
         "ornis-delivery-{}-{}-{}",
         module.as_str(),
@@ -64,7 +64,7 @@ fn check_local(path: &Path, context: &Context<'_>) -> Report {
 
 /// The report of a published release, downloaded into a directory of its own, removed after.
 /// A directory that already exists is not used: the check does not begin.
-fn check_published(module: Module, version: &Version, context: &Context<'_>) -> Report {
+fn check_published(module: Deliverer, version: &Version, context: &Context<'_>) -> Report {
     let sheet = format!("{}-{}-release.json", module.as_str(), version.as_str());
     let directory = (context.downloads)(module, version);
     let Some(transport) = (context.transport)() else {
@@ -87,6 +87,12 @@ pub fn report_of(command: &Command, context: &Context<'_>) -> Report {
         Source::Directory(path) => check_local(path, context),
         Source::Release(module, version) => check_published(*module, version, context),
     }
+}
+
+/// The one line `ornis-delivery --version` writes: `ornis-delivery <version>` and a line end
+/// (DLV-14.16).
+pub fn version_line() -> String {
+    format!("ornis-delivery {}\n", env!("CARGO_PKG_VERSION"))
 }
 
 /// Runs a command: writes the lines to `output` and the report to its file, and gives the exit

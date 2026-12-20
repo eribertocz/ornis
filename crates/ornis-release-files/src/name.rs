@@ -1,7 +1,7 @@
 //! The names of the release files (DLV-3.1 to DLV-3.4).
 
 use crate::platform::{ImagePlatform, Platform, System};
-use ornis_findings::{Code, Finding, Module, ReleaseFileName, Rule, Version};
+use ornis_findings::{Code, Deliverer, Finding, ReleaseFileName, Rule, Version};
 
 /// The ending of a signature file (DLV-3.2): `<file>.sigstore.json`.
 const SIGNATURE_ENDING: &str = ".sigstore.json";
@@ -86,23 +86,24 @@ impl Ending {
     }
 }
 
-/// A release file of DLV-3.2 or DLV-3.3: its module, its version and what it is. Its name is
+/// A release file of DLV-3.2 or DLV-3.3: its module (or `ornis`, DLV-14.16), its version and
+/// what it is. Its name is
 /// derived from these, so that every value has a valid name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct NamedFile {
-    module: Module,
+    module: Deliverer,
     version: Version,
     kind: FileKind,
 }
 
 impl NamedFile {
     /// The release file of this module, version and kind.
-    pub fn new(module: Module, version: Version, kind: FileKind) -> Self {
+    pub fn new(module: Deliverer, version: Version, kind: FileKind) -> Self {
         Self { module, version, kind }
     }
 
-    /// The module of the name.
-    pub fn module(&self) -> Module {
+    /// The module of the name, or `ornis` (DLV-3.1).
+    pub fn module(&self) -> Deliverer {
         self.module
     }
 
@@ -187,7 +188,7 @@ pub fn classify(name: &str) -> Result<Classified, FileNameError> {
 
 fn parse_release_name(name: &str, ending: Ending) -> Option<NamedFile> {
     let stem = name.strip_suffix(ending.as_str())?;
-    let (module, rest) = Module::ALL
+    let (module, rest) = Deliverer::ALL
         .into_iter()
         .find_map(|module| Some((module, stem.strip_prefix(module.as_str())?.strip_prefix('-')?)))?;
     let (version, platform) = if ending.has_platform() {

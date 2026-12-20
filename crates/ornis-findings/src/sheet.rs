@@ -32,6 +32,41 @@ impl Module {
     }
 }
 
+/// What delivers a release under C6: a module of the platform, or `ornis` itself for its own
+/// release (DLV-14.16). `ornis` is never a module: it is never in `accepts[].module`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Deliverer {
+    /// `ornis`, for its own release.
+    Ornis,
+    /// A module of the platform.
+    Module(Module),
+}
+
+impl Deliverer {
+    /// Every deliverer, in the order of the schema of the report: the modules, then `ornis`.
+    pub const ALL: [Self; 6] = [
+        Self::Module(Module::Mergus),
+        Self::Module(Module::Menura),
+        Self::Module(Module::Accipiter),
+        Self::Module(Module::Ceyx),
+        Self::Module(Module::Nucifraga),
+        Self::Ornis,
+    ];
+
+    /// The deliverer of this name, for example `ornis` or `menura`.
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|deliverer| deliverer.as_str() == text)
+    }
+
+    /// The name in the release sheet, the file names and the report, for example `ornis`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ornis => "ornis",
+            Self::Module(module) => module.as_str(),
+        }
+    }
+}
+
 /// A version of the form the report accepts: `MAJOR.MINOR.PATCH`, numbers without leading
 /// zeros, then an optional `-` pre-release and an optional `+` build of `[0-9A-Za-z.-]`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

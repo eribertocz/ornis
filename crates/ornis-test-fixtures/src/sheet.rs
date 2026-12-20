@@ -10,12 +10,15 @@ use serde_json::{Value, json};
 const TOOL_EXAMPLE: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/tool.json");
 /// The published example of a `service` release sheet: Accipiter.
 const SERVICE_EXAMPLE: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/service.json");
+/// The published example of the release sheet of `ornis` itself (DLV-14.16).
+const ORNIS_EXAMPLE: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/ornis.json");
 
 /// The published example a fixture release starts from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Example {
     Tool,
     Service,
+    Ornis,
 }
 
 impl Example {
@@ -24,6 +27,7 @@ impl Example {
         let text = match self {
             Self::Tool => TOOL_EXAMPLE,
             Self::Service => SERVICE_EXAMPLE,
+            Self::Ornis => ORNIS_EXAMPLE,
         };
         Ok(serde_json::from_str(text)?)
     }

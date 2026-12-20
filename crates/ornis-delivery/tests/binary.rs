@@ -61,9 +61,10 @@ fn checked(name: &str) -> (Output, String) {
     (output, text)
 }
 
-/// The two synopses of DLV-14.13, each on its line.
+/// The three synopses of DLV-14.13, each on its line.
 const SYNOPSES: &str = "ornis-delivery check <directory> [--report <file>]\n\
-                        ornis-delivery check --release <module> <version> [--report <file>]\n";
+                        ornis-delivery check --release <module> <version> [--report <file>]\n\
+                        ornis-delivery --version\n";
 
 #[test]
 fn dlv_14_13_case_4i_an_unknown_option() {
@@ -79,6 +80,28 @@ fn dlv_14_13_case_4i_an_unknown_option() {
     assert!(output.stdout.is_empty());
     assert_eq!(String::from_utf8(output.stderr).expect("UTF-8"), SYNOPSES);
     assert!(!report.exists(), "no report");
+}
+
+#[test]
+fn dlv_14_16_case_4j_the_version_of_the_program() {
+    let output = ornis_delivery(&["--version".as_ref()]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(output.stdout).expect("UTF-8"),
+        format!("ornis-delivery {}\n", env!("CARGO_PKG_VERSION"))
+    );
+    assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn dlv_14_16_version_with_another_argument_is_invalid() {
+    for arguments in [["--version", "check"], ["check", "--version"]] {
+        let arguments: Vec<&std::ffi::OsStr> = arguments.iter().map(|argument| argument.as_ref()).collect();
+        let output = ornis_delivery(&arguments);
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert_eq!(String::from_utf8(output.stderr).expect("UTF-8"), SYNOPSES);
+    }
 }
 
 #[test]

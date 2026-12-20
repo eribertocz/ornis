@@ -14,7 +14,8 @@ check:
     done
     exit "${status}"
 
-# The checks that need no compiled program, and the tests of every check script. A pull request
+# The checks that need no compiled program, and the tests of every check script and of the
+# scripts of the release and the watch (`scripts/release/`, `scripts/watch/`). A pull request
 # that changes only the specification scope runs these alone.
 repository:
     #!/usr/bin/env bash
@@ -23,13 +24,15 @@ repository:
     for script in branch scope co_author label language index references agent_settings size unsafe; do
         python3 -I "scripts/checks/${script}.py" || status=1
     done
-    if output="$(python3 -I -m unittest discover -s scripts/checks/tests -t scripts/checks 2>&1)"; then
-        echo "ok check-tests"
-    else
-        echo "failed check-tests"
-        echo "${output}"
-        status=1
-    fi
+    for tests in checks release watch; do
+        if output="$(python3 -I -m unittest discover -s "scripts/${tests}/tests" -t "scripts/${tests}" 2>&1)"; then
+            echo "ok ${tests%s}-tests"
+        else
+            echo "failed ${tests%s}-tests"
+            echo "${output}"
+            status=1
+        fi
+    done
     exit "${status}"
 
 # Every file under `spec/contracts/examples/` is valid against its schema (CIN-1, DLV-5.1).

@@ -13,4 +13,4 @@ pub use code::Code;
 pub use finding::{Finding, ReleaseFileName, Rule};
 pub use pointer::JsonPointer;
 pub use report::Report;
-pub use sheet::{DeliveryContract, Module, Version};
+pub use sheet::{Deliverer, DeliveryContract, Module, Version};

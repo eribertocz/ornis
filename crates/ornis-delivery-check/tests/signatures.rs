@@ -9,7 +9,7 @@
 mod support;
 
 use ornis_delivery_check::{SignedFiles, signature_findings, signer_policy};
-use ornis_findings::{Code, Finding, Module, Version};
+use ornis_findings::{Code, Deliverer, Finding, Module, Version};
 use ornis_test_fixtures::{Platform, Release, ReleaseFiles};
 use std::path::Path;
 use support::{TestVerifier, accipiter_signer, classified, written};
@@ -181,14 +181,25 @@ fn dlv_4_3_contract_case_13_a_bundle_signed_for_the_tag_v0_4_0_on_a_release_0_4_
 #[test]
 fn dlv_4_3_the_identity_is_the_one_cmp_6_records() {
     let version = Version::parse("0.6.0").expect("a version");
-    let policy = signer_policy(Module::Ceyx, &version).expect("Ceyx has a release workflow");
+    let policy = signer_policy(Deliverer::Module(Module::Ceyx), &version).expect("Ceyx has a release workflow");
     assert_eq!(
         policy.subject(),
         "https://github.com/eribertocz/ceyx/.github/workflows/release.yml@refs/tags/v0.6.0"
     );
     assert_eq!(policy.repository_identifier(), 1_486_249_629);
     assert_eq!(policy.owner_identifier(), 63_833_131);
-    assert_eq!(signer_policy(Module::Nucifraga, &version), None);
+    assert_eq!(signer_policy(Deliverer::Module(Module::Nucifraga), &version), None);
+}
+
+#[test]
+fn dlv_14_16_the_release_of_ornis_is_signed_by_the_identity_of_ornis() {
+    let version = Version::parse("0.1.0").expect("a version");
+    let policy = signer_policy(Deliverer::Ornis, &version).expect("ornis has a release workflow");
+    assert_eq!(
+        policy.subject(),
+        "https://github.com/eribertocz/ornis/.github/workflows/release.yml@refs/tags/v0.1.0"
+    );
+    assert_eq!(policy.repository_identifier(), 1_472_578_545);
 }
 
 #[test]

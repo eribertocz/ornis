@@ -3,7 +3,7 @@
 //! an invalid sheet.
 
 use crate::range::VersionRange;
-use ornis_findings::{Module, Version};
+use ornis_findings::{Deliverer, Module, Version};
 use ornis_release_files::{Platform, ProgramName, Sha256};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
@@ -20,6 +20,11 @@ fn module_of(text: &str) -> Option<Module> {
 
 pub(crate) fn module<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Module, D::Error> {
     parsed(deserializer, module_of)
+}
+
+/// The top-level `module`: a module, or `ornis` for its own release (DLV-14.16).
+pub(crate) fn deliverer<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Deliverer, D::Error> {
+    parsed(deserializer, Deliverer::parse)
 }
 
 pub(crate) fn version<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Version, D::Error> {

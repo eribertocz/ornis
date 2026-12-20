@@ -1,0 +1,261 @@
+name: release
+
+# The release of `ornis` (CIN-2.3), triggered only by a tag `v*` that the maintainer pushes
+# (CIN-2.1). On a pull request that touches the release, the same jobs run as a dry run: they
+# build and assemble every file and run the check, but sign nothing and attach nothing.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/release/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "tools/ornis-sigstore/go.mod"
+      - "tools/ornis-sigstore/go.sum"
+      - "compatibility/**"
+      - "crates/ornis-compatibility/examples/**"
+      - "spec/contracts/schemas/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Step 1: the tag is `v<version>` of `Cargo.toml`, on `main`, with every check green.
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+      signed: ${{ steps.version.outputs.signed }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the version
+        id: version
+        run: |
+          version="$(python3 -I scripts/release/tag.py version)"
+          {
+            echo "version=${version}"
+            echo "commit=${COMMIT}"
+            echo "signed=$(python3 -I scripts/release/sheet.py signed "${version}")"
+          } >> "${GITHUB_OUTPUT}"
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify the tag
+        if: github.event_name == 'push'
+        run: python3 -I scripts/release/tag.py verify "${GITHUB_REF_NAME}" "${GITHUB_SHA}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Step 2: the programs of every platform of DLV-2.2, reproducibly, with `--locked`.
+  build:
+    needs: tag
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: linux-x86-64
+            runner: ubuntu-24.04
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: macos-x86-64
+            runner: macos-15-intel
+          - platform: macos-arm64
+            runner: macos-15
+          - platform: windows-x86-64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ needs.tag.outputs.commit }}
+          persist-credentials: false
+      - name: Choose Python
+        run: if [ "${RUNNER_OS}" = "Windows" ]; then echo "PYTHON=python" >> "${GITHUB_ENV}"; else echo "PYTHON=python3" >> "${GITHUB_ENV}"; fi
+      - name: Install the pinned Rust toolchain and the target
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "${channel}" --profile minimal --target "$("${PYTHON}" -I scripts/release/platforms.py target "${PLATFORM}")"
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - name: Install the musl C compiler
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      # The toolchain pinned in `go.mod`, on every platform: not every runner image ships Go.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6.5.0
+        with:
+          go-version-file: tools/ornis-sigstore/go.mod
+          cache: false
+      - name: Build
+        run: '"${PYTHON}" -I scripts/release/build.py "${PLATFORM}" "build/${PLATFORM}"'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - name: Check the C library and the macOS version
+        run: '"${PYTHON}" -I scripts/release/glibc.py "${PLATFORM}" build/"${PLATFORM}"/*'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ${{ matrix.platform }}
+          path: build/${{ matrix.platform }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # Step 4: the bills of materials, the archives, the files of the compatibility table, the
+  # schemas, the trust material, the release sheet and the checksums.
+  assemble:
+    needs: [tag, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ needs.tag.outputs.commit }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
+      - name: Install cargo-cyclonedx
+        run: cargo install --locked --quiet cargo-cyclonedx@0.5.10
+      - name: Install the pinned Go toolchain
+        working-directory: tools/ornis-sigstore
+        run: go version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          path: builds
+      - name: Fetch the trust material
+        run: python3 -I scripts/release/trust.py trust
+      - name: Assemble
+        run: python3 -I scripts/release/assemble.py "${VERSION}" "${COMMIT}" builds trust release
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+          COMMIT: ${{ needs.tag.outputs.commit }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 1
+
+  # Step 4: one Sigstore bundle per file, the signature and provenance of DLV-4.2, saved as
+  # `<file>.sigstore.json`. Only for a tag: the dry run signs nothing.
+  sign:
+    if: github.event_name == 'push'
+    needs: [tag, assemble]
+    strategy:
+      fail-fast: true
+      matrix:
+        file: ${{ fromJSON(needs.tag.outputs.signed) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        id: attest
+        with:
+          subject-path: release/${{ matrix.file }}
+      - name: Save the bundle
+        run: mkdir bundle && cp "${BUNDLE}" "bundle/${FILE}.sigstore.json"
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          FILE: ${{ matrix.file }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: bundle-${{ matrix.file }}
+          path: bundle
+          if-no-files-found: error
+          retention-days: 1
+
+  # Step 5: `ornis-delivery check` on its own files, with the program of the archive itself; any
+  # finding fails. The dry run accepts only the signatures it did not make.
+  check:
+    needs: [tag, assemble, sign]
+    if: always() && needs.assemble.result == 'success' && (needs.sign.result == 'success' || (github.event_name == 'pull_request' && needs.sign.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ needs.tag.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        if: github.event_name == 'push'
+        with:
+          pattern: bundle-*
+          merge-multiple: true
+          path: release
+      - name: Check the release
+        run: |
+          mkdir "${RUNNER_TEMP}/program"
+          tar -xzf "release/ornis-${VERSION}-linux-x86-64.tar.gz" -C "${RUNNER_TEMP}/program"
+          status=0
+          "${RUNNER_TEMP}/program/ornis-delivery" check release --report "${RUNNER_TEMP}/report.json" || status=$?
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            test "${status}" = 1 && python3 -I scripts/release/dry_run.py "${RUNNER_TEMP}/report.json"
+          else
+            test "${status}" = 0
+          fi
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+
+  # Step 6: every file, its signature, the schemas, the compatibility table and the trust
+  # material, attached only once every step above passed (CIN-2.4).
+  attach:
+    if: github.event_name == 'push'
+    needs: [tag, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: bundle-*
+          merge-multiple: true
+          path: release
+      - name: Attach the files
+        run: |
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            gh release upload "${TAG}" release/* --repo "${GITHUB_REPOSITORY}"
+          else
+            gh release create "${TAG}" release/* --repo "${GITHUB_REPOSITORY}" --verify-tag --draft --title "${TAG}" --notes ""
+            gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
