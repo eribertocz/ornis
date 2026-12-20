@@ -1,0 +1,144 @@
+//! Avahi, the system responder of Linux, over D-Bus (NET-2.1, TEC-1).
+
+use crate::{Operation, RegisterFailure, Registration, Responder, ResponderError, ResponderKind, ServiceName};
+use ornis_clock::Deadline;
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::runtime::Runtime;
+use zbus::{Connection, Message, OwnedObjectPath};
+
+/// The bus name of Avahi.
+const DESTINATION: &str = "org.freedesktop.Avahi";
+/// The interface of the server object, at `/`.
+const SERVER: &str = "org.freedesktop.Avahi.Server";
+/// The interface of an entry group.
+const ENTRY_GROUP: &str = "org.freedesktop.Avahi.EntryGroup";
+/// Every interface (`AVAHI_IF_UNSPEC`) and every protocol (`AVAHI_PROTO_UNSPEC`).
+const UNSPECIFIED: i32 = -1;
+/// `AVAHI_PUBLISH_NO_REVERSE`: no reverse record, so that the five names share one address.
+const NO_REVERSE: u32 = 32;
+/// The states of an entry group: established, collision and failure.
+const ESTABLISHED: i32 = 2;
+/// A collision: another device answers the name.
+const COLLISION: i32 = 3;
+/// A failure of the group.
+const FAILURE: i32 = 4;
+/// How long a registration waits for Avahi to probe the name (RFC 6762).
+const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often the state of a group is read while it probes.
+const STATE_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Avahi, reached over the system bus.
+pub struct AvahiResponder {
+    bus: Arc<Bus>,
+}
+
+/// The connection to the system bus and the runtime it runs on.
+struct Bus {
+    runtime: Runtime,
+    connection: Connection,
+}
+
+/// A failure of Avahi.
+const fn error(operation: Operation) -> ResponderError {
+    ResponderError::new(ResponderKind::Avahi, operation)
+}
+
+impl AvahiResponder {
+    /// Connect to Avahi, if it runs: `None` when the system bus or Avahi is absent.
+    pub fn connect() -> Option<Self> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok()?;
+        let connection = runtime.block_on(Connection::system()).ok()?;
+        let bus = Bus { runtime, connection };
+        bus.call("/", SERVER, "GetVersionString", &()).ok()?;
+        Some(Self { bus: Arc::new(bus) })
+    }
+}
+
+impl Bus {
+    /// Call `method` of `interface` on the object `path` of Avahi.
+    fn call<B>(&self, path: &str, interface: &str, method: &str, body: &B) -> zbus::Result<Message>
+    where
+        B: serde::Serialize + zbus::DynamicType,
+    {
+        self.runtime.block_on(
+            self.connection
+                .call_method(Some(DESTINATION), path, Some(interface), method, body),
+        )
+    }
+
+    /// The state of the entry group at `path`, once it is no longer probing, or `None` when
+    /// the probe takes longer than [`PROBE_TIMEOUT`].
+    fn settled_state(&self, path: &str) -> zbus::Result<Option<i32>> {
+        let deadline = Deadline::after(PROBE_TIMEOUT);
+        while deadline.remaining().is_some() {
+            let state: i32 = self.call(path, ENTRY_GROUP, "GetState", &())?.body().deserialize()?;
+            if matches!(state, ESTABLISHED | COLLISION | FAILURE) {
+                return Ok(Some(state));
+            }
+            self.runtime.block_on(tokio::time::sleep(STATE_INTERVAL));
+        }
+        Ok(None)
+    }
+}
+
+impl Responder for AvahiResponder {
+    fn kind(&self) -> ResponderKind {
+        ResponderKind::Avahi
+    }
+
+    fn answering_address(&self, name: &ServiceName) -> Result<Option<IpAddr>, ResponderError> {
+        let body = (UNSPECIFIED, UNSPECIFIED, name.host(), UNSPECIFIED, 0_u32);
+        let Ok(reply) = self.bus.call("/", SERVER, "ResolveHostName", &body) else {
+            return Ok(None);
+        };
+        let (_, _, _, _, address, _): (i32, i32, String, i32, String, u32) =
+            reply.body().deserialize().map_err(|_| error(Operation::Query))?;
+        address.parse().map(Some).map_err(|_| error(Operation::Query))
+    }
+
+    fn register(&self, name: &ServiceName, addresses: &[IpAddr]) -> Result<Box<dyn Registration>, RegisterFailure> {
+        let failed = || RegisterFailure::Responder(error(Operation::Register));
+        let group: OwnedObjectPath = self
+            .bus
+            .call("/", SERVER, "EntryGroupNew", &())
+            .and_then(|reply| reply.body().deserialize())
+            .map_err(|_| failed())?;
+        let registration = AvahiRegistration {
+            bus: Arc::clone(&self.bus),
+            group: group.as_str().to_owned(),
+        };
+        for address in addresses {
+            let body = (UNSPECIFIED, UNSPECIFIED, NO_REVERSE, name.host(), address.to_string());
+            self.bus
+                .call(&registration.group, ENTRY_GROUP, "AddAddress", &body)
+                .map_err(|_| failed())?;
+        }
+        self.bus
+            .call(&registration.group, ENTRY_GROUP, "Commit", &())
+            .map_err(|_| failed())?;
+        match self.bus.settled_state(&registration.group) {
+            Ok(Some(ESTABLISHED)) => Ok(Box::new(registration)),
+            Ok(Some(COLLISION)) => Err(RegisterFailure::Conflict),
+            _ => Err(failed()),
+        }
+    }
+}
+
+/// A name kept by Avahi: an entry group, freed when dropped.
+struct AvahiRegistration {
+    bus: Arc<Bus>,
+    group: String,
+}
+
+impl Registration for AvahiRegistration {}
+
+impl Drop for AvahiRegistration {
+    fn drop(&mut self) {
+        let _freed = self.bus.call(&self.group, ENTRY_GROUP, "Free", &());
+    }
+}
