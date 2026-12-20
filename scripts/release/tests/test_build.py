@@ -1,5 +1,6 @@
 import pathlib
 import tempfile
+import tomllib
 import unittest
 
 import build
@@ -88,6 +89,22 @@ class LicenceTest(unittest.TestCase):
                 licence.licence(root)
             (root / "LICENSE").write_text("Invented licence text\n", encoding="utf-8")
             self.assertEqual(licence.licence(root), licence.Licence("Apache-2.0", root / "LICENSE"))
+
+
+    def test_dlv_3_5_the_release_reads_the_apache_2_0_licence_of_the_repository(self):
+        found = licence.licence()
+        self.assertEqual(found, licence.Licence("Apache-2.0", licence.ROOT / "LICENSE"))
+        text = found.text_path.read_text(encoding="utf-8")
+        self.assertTrue(text.lstrip().startswith("Apache License"))
+        self.assertIn("Version 2.0, January 2004", text)
+        self.assertIn("END OF TERMS AND CONDITIONS", text)
+
+    def test_dlv_4_5_every_crate_of_the_workspace_inherits_the_licence(self):
+        manifest = tomllib.loads((licence.ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        for member in manifest["workspace"]["members"]:
+            crate = tomllib.loads((licence.ROOT / member / "Cargo.toml").read_text(encoding="utf-8"))
+            with self.subTest(crate=member):
+                self.assertEqual(crate["package"].get("license"), {"workspace": True})
 
 
 if __name__ == "__main__":

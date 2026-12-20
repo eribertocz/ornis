@@ -21,6 +21,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 repository = "https://github.com/eribertocz/ornis"
+license = "Apache-2.0"
 publish = false
 
 # The build of the programs of a release (CIN-2.3): one code generation unit, no debug
