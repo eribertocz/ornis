@@ -7,6 +7,23 @@
 [crates.ornis-findings]
 depends_on = []
 
+# The clock interface (ENG-1.7): the only crate that reads the time.
+[crates.ornis-clock]
+depends_on = []
+
+# The doors of TEC-3, each the only crate allowed `unsafe` for its system.
+[crates.ornis-windows]
+depends_on = []
+
+[crates.ornis-macos]
+depends_on = []
+
+[crates.ornis-names]
+depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]
+
+[crates.ornis-authority]
+depends_on = ["ornis-clock", "ornis-names"]
+
 [crates.ornis-sigstore]
 depends_on = ["ornis-findings"]
 

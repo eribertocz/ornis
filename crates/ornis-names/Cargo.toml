@@ -1,0 +1,27 @@
+[package]
+name = "ornis-names"
+description = "The installation name, the names of the services and their registration on the local network (NET-2.1, NET-2.2, NET-4.1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mdns-sd.workspace = true
+ornis-clock = { path = "../ornis-clock" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+serde.workspace = true
+tokio.workspace = true
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ornis-macos = { path = "../ornis-macos" }
+
+[lints]
+workspace = true

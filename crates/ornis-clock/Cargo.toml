@@ -1,0 +1,12 @@
+[package]
+name = "ornis-clock"
+description = "The clock interface, its system implementation and a test implementation: the only place that reads the time (ENG-1.7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

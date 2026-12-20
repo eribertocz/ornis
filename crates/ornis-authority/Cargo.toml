@@ -1,0 +1,24 @@
+[package]
+name = "ornis-authority"
+description = "The local certificate authority: the root, the intermediate, the leaves and the root's QR code (NET-2.3, NET-2.4, NET-2.7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+ornis-clock = { path = "../ornis-clock" }
+ornis-names = { path = "../ornis-names" }
+qrcode.workspace = true
+rcgen.workspace = true
+
+[dev-dependencies]
+rustls-pki-types.workspace = true
+rustls-webpki.workspace = true
+x509-cert.workspace = true
+
+[lints]
+workspace = true

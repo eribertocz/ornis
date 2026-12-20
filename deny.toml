@@ -39,17 +39,22 @@ allow-wildcard-paths = true
 allow = [
     # The workspace.
     "ornis-archive",
+    "ornis-authority",
     "ornis-bom",
+    "ornis-clock",
     "ornis-compatibility",
     "ornis-delivery",
     "ornis-delivery-check",
     "ornis-findings",
     "ornis-image",
+    "ornis-macos",
+    "ornis-names",
     "ornis-program-inspection",
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-sigstore",
     "ornis-test-fixtures",
+    "ornis-windows",
     # serde (TEC-1, formats).
     "serde",
     "serde_core",
@@ -240,6 +245,48 @@ allow = [
     "untrusted",
     # rustls-platform-verifier (TEC-1, public roots), in `ornis-delivery` only.
     "rustls-platform-verifier",
+    # rcgen (TEC-1, local authority), in `ornis-authority` only.
+    "rcgen",
+    "pem",
+    "yasna",
+    # qrcode (TEC-1, QR code), in `ornis-authority` only.
+    "qrcode",
+    # x509-cert (TEC-1, local authority), in the tests of `ornis-authority` only.
+    "x509-cert",
+    "const-oid",
+    "der",
+    "der_derive",
+    "flagset",
+    "spki",
+    # mdns-sd (TEC-2), in `ornis-names` only, where no system responder runs.
+    "mdns-sd",
+    "fastrand",
+    "flume",
+    "if-addrs",
+    "socket-pktinfo",
+    "spin",
+    # zbus (TEC-1, Avahi over D-Bus), in `ornis-names` only, on Linux.
+    "zbus",
+    "zbus_macros",
+    "zbus_utils",
+    "zcheapstr",
+    "zocket",
+    "zruntime",
+    "async-trait",
+    "endi",
+    "errno",
+    "futures-io",
+    "linux-raw-sys",
+    "memoffset",
+    "ordered-stream",
+    "rustix",
+    "serde_repr",
+    "signal-hook-registry",
+    "tempfile",
+    "uds_windows",
+    "windows-targets",
+    "windows_x86_64_gnu",
+    "windows_x86_64_msvc",
 ]
 
 [sources]
