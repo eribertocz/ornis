@@ -62,11 +62,15 @@ def cargo_bill(platform):
 
 
 def go_inputs(platform, program):
-    """The build information of the `ornis-sigstore` built and the licences of its packages."""
+    """The build information of the `ornis-sigstore` built and the licences of its packages.
+
+    The program is resolved before `go` runs in the directory of `ornis-sigstore`, so that a path
+    given relative to the working directory still names it.
+    """
     directory = ROOT / build.SIGSTORE_DIRECTORY
     toolchain = build.go_toolchain((directory / "go.mod").read_text(encoding="utf-8"))
     environment = {"GOTOOLCHAIN": toolchain, "GOOS": platform.go_system, "GOARCH": platform.go_architecture, "CGO_ENABLED": "0"}
-    information = output_of(["go", "version", "-m", str(program)], cwd=directory, environment={"GOTOOLCHAIN": toolchain})
+    information = output_of(["go", "version", "-m", str(pathlib.Path(program).resolve())], cwd=directory, environment={"GOTOOLCHAIN": toolchain})
     report = output_of(["go", "run", GO_LICENSES, "report", "."], cwd=directory, environment=environment)
     return information, report
 

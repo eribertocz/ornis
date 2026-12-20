@@ -1,7 +1,11 @@
 import json
+import pathlib
 import unittest
+from unittest import mock
 
+import assemble
 import bom
+import platforms
 
 CARGO_BILL = {
     "components": [
@@ -74,6 +78,22 @@ class BillOfMaterialsTest(unittest.TestCase):
         self.assertNotIn("serialNumber", text)
         self.assertNotIn("timestamp", json.loads(text)["metadata"])
         self.assertTrue(text.endswith("}\n"))
+
+
+class GoInputsTest(unittest.TestCase):
+    def test_dlv_4_5_the_go_build_information_is_read_from_the_program_given_relative_to_the_repository(self):
+        seen = []
+
+        def output_of(command, cwd=assemble.ROOT, environment=None):
+            seen.append((command, cwd))
+            return ""
+
+        with mock.patch.object(assemble, "output_of", output_of):
+            assemble.go_inputs(platforms.platform("linux-x86-64"), pathlib.Path("builds/linux-x86-64/ornis-sigstore"))
+        version_command, directory = seen[0]
+        self.assertEqual(version_command[:3], ["go", "version", "-m"])
+        self.assertEqual(pathlib.Path(version_command[3]), assemble.ROOT / "builds" / "linux-x86-64" / "ornis-sigstore")
+        self.assertNotEqual(directory, assemble.ROOT)
 
 
 if __name__ == "__main__":
