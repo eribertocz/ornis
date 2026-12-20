@@ -30,3 +30,19 @@ How the specification author works, and every lesson of the work, each as one ru
 - End every message to the maintainer with one list, in order, of everything that waits for him:
   each pull request to merge with its link and steps, each question to answer. Repeat it in every
   message until it is done, so that he never has to scroll back to find it.
+- Never give a merge link for a pull request the maintainer already merged: subscribe to every
+  pull request whose link is given, in any repository, and drop it from the list on its merge.
+- Before an issue starts, check every file it touches, the licences of the crates it adds
+  (`cargo metadata` on Linux, macOS and Windows) and the test files that list them
+  (`scripts/checks/tests/test_dependencies.py`), so that no session stops on a missing file.
+- An implementation session does not wake on an issue comment: when it stops on a blocker,
+  answer on the issue, archive it and start a new session on its pushed branch.
+- Tell every implementation session to push after every passing step: a session can end with
+  its work unpushed.
+- A check that needs a compiled tool belongs to `just check`, never to `just repository`, which
+  runs alone on a change of the specification scope (#59).
+- A large issue raises spec-defects in rounds: answer each at once with option (a) when its
+  recommendation is sound, and tell the session to follow the recommendations meanwhile.
+- Particular to `ornis`: `ornis-sigstore` is a Go program under `tools/ornis-sigstore`, checked by
+  `just go` only when that directory changes; the board #28 is rendered from
+  `spec/platform/dependencies.json`.
