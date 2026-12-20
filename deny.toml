@@ -49,6 +49,7 @@ allow = [
     "ornis-image",
     "ornis-macos",
     "ornis-names",
+    "ornis-practical-test",
     "ornis-program-inspection",
     "ornis-release-files",
     "ornis-release-sheet",
@@ -201,14 +202,16 @@ allow = [
     "typed-path",
     "windows-sys",
     "zeroize_derive",
-    # tokio (TEC-1, asynchronous runtime), in `ornis-delivery` only.
+    # tokio (TEC-1, asynchronous runtime), in `ornis-delivery` and `ornis-practical-test`.
     "tokio",
     "mio",
     "pin-project-lite",
     "socket2",
     "wasi",
-    # hyper (TEC-1, HTTP), in `ornis-delivery` only.
+    # hyper (TEC-1, HTTP), in `ornis-delivery` and `ornis-practical-test`; its server, for the
+    # test client of the practical test (PRT-3.4), brings `httpdate`.
     "hyper",
+    "httpdate",
     "atomic-waker",
     "bytes",
     "futures-channel",
@@ -218,7 +221,7 @@ allow = [
     "httparse",
     "try-lock",
     "want",
-    # hyper-util (TEC-1, HTTP), in `ornis-delivery` only.
+    # hyper-util (TEC-1, HTTP), in `ornis-delivery` and `ornis-practical-test`.
     "hyper-util",
     "futures-task",
     "futures-util",
@@ -226,7 +229,8 @@ allow = [
     "tower-service",
     "tracing",
     "tracing-core",
-    # hyper-rustls (TEC-1, HTTP), in `ornis-delivery` only.
+    # hyper-rustls (TEC-1, HTTP), in `ornis-delivery` only; its `tokio-rustls` also in
+    # `ornis-practical-test`.
     "hyper-rustls",
     "core-foundation",
     "core-foundation-sys",
@@ -236,14 +240,15 @@ allow = [
     "security-framework",
     "security-framework-sys",
     "tokio-rustls",
-    # rustls with aws-lc-rs (TEC-1, TLS), in `ornis-delivery` only.
+    # rustls with aws-lc-rs (TEC-1, TLS), in `ornis-delivery` and `ornis-practical-test`.
     "rustls",
     "log",
     "rustls-pki-types",
     "rustls-webpki",
     "subtle",
     "untrusted",
-    # rustls-platform-verifier (TEC-1, public roots), in `ornis-delivery` only.
+    # rustls-platform-verifier (TEC-1, public roots), in `ornis-delivery` and the download of
+    # `ornis-practical-test` (PRT-3.1).
     "rustls-platform-verifier",
     # rcgen (TEC-1, local authority), in `ornis-authority` only.
     "rcgen",
@@ -251,7 +256,7 @@ allow = [
     "yasna",
     # qrcode (TEC-1, QR code), in `ornis-authority` only.
     "qrcode",
-    # x509-cert (TEC-1, local authority), in the tests of `ornis-authority` only.
+    # x509-cert (TEC-1, local authority), in `ornis-authority`, to read back a certificate (PRT-3.5).
     "x509-cert",
     "const-oid",
     "der",
@@ -265,6 +270,10 @@ allow = [
     "if-addrs",
     "socket-pktinfo",
     "spin",
+    # windows-service (TEC-1, Windows), in `ornis-windows` only (TEC-3): the service host of the
+    # practical test (PRT-2.7).
+    "windows-service",
+    "widestring",
     # zbus (TEC-1, Avahi over D-Bus), in `ornis-names` only, on Linux.
     "zbus",
     "zbus_macros",
