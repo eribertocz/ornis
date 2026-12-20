@@ -216,9 +216,11 @@ jobs:
       - name: Install the musl C compiler
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
-      - name: Install the pinned Go toolchain
-        working-directory: tools/ornis-sigstore
-        run: go version
+      # The toolchain pinned in `go.mod`, on every platform: not every runner image ships Go.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6.5.0
+        with:
+          go-version-file: tools/ornis-sigstore/go.mod
+          cache: false
       - name: Build and check
         run: |
           python3 -I scripts/release/build.py "${PLATFORM}" "${RUNNER_TEMP}/program"
