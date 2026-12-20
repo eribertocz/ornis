@@ -111,6 +111,16 @@ fn dlv_4_5_case_15_a_component_without_a_license_is_named_by_its_place() {
 }
 
 #[test]
+fn dlv_4_5_case_18_a_component_with_only_license_name_is_named_by_its_place() {
+    let files = build(Release::tool());
+    let last = fixture_bill(&files)["components"].as_array().expect("components").len() - 1;
+    let findings = findings_after(|bill| {
+        last_component(bill)["licenses"] = json!([{ "license": { "name": "Invented Licence" } }]);
+    });
+    assert_eq!(locations(&findings), [Some(format!("/components/{last}"))]);
+}
+
+#[test]
 fn dlv_4_5_a_component_without_its_version_or_its_name_is_invalid() {
     let without_version = findings_after(|bill| {
         last_component(bill)
