@@ -35,6 +35,7 @@ because CI on `main` was still running; a re-run of the failed jobs passed.
   No iPhone. The maintainer gets a guide in Spanish without commands, as a Claude doc, before
   the device tests (PRT-5.3); not written yet. Pocket ID's settings, commands and administration
   calls, taken from its source at `v3.3.0`, are in `spec/platform/practical-test.json`.
+- **Then:** #97, the CI checks `version` and `turn` of decision 55 (after #82, same files).
 - **Then:** the report of RDM-3.4. No issue of 0.3.0 is created before it.
 
 ## Neighbors
@@ -68,7 +69,8 @@ reported before then.
 ## Decisions
 
 Since the hand-over before: 53 the licence of `ornis` is Apache-2.0; 54 `ornis` 0.1.0 is tagged on
-2026-12-20 without a freeze day, and 0.2.0 moves up to 2026-12-25.
+2026-12-20 without a freeze day, and 0.2.0 moves up to 2026-12-25. 55 CI enforces the hand-over: checks `version` and `turn` (FLU-14.11,
+FLU-14.12), asked of every module.
 
 ## Decisions pending
 

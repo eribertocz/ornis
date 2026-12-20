@@ -47,7 +47,8 @@ and releases. It follows the practice of the module repositories, adapted to an 
 - **FLU-3.4.** Commits follow Conventional Commits with the issue number:
   `feat(check): verify the release sheet (#12)`. Types: `feat`, `fix`, `test`, `docs`,
   `refactor`, `chore`, `ci`. Every commit made by an agent carries a `Co-Authored-By` trailer
-  naming the AI.
+  naming the AI and, from version 0.3.0 on, a `Claude-Session` trailer with the link of the
+  session that made it (FLU-14.12).
 - **FLU-3.5.** One issue produces one pull request. A pull request changes only what its issue
   asks for.
 - **FLU-3.6.** After review starts, responses are new commits; history is never rewritten.
@@ -226,7 +227,8 @@ file the pull request may change.
   5. adds to `.claude/lessons.md` what the version taught (FLU-14.8);
   6. writes into `AGENTS.md` or the specification every rule the maintainer gave in
      conversation that the repository lacks;
-  7. opens one specification pull request with all of it, on `spec/handoff-<version in words>`.
+  7. opens one specification pull request with all of it, on `spec/handoff-<version in words>`,
+     whose hand-over names it in `Closing session:` (FLU-14.12).
      The maintainer merges it before starting the next session.
 - **FLU-14.4.** **Resuming.** The new session reads, in this order: `AGENTS.md`,
   `.claude/handoff.md`, `.claude/lessons.md`, `spec/README.md`, the roadmap, the rule scope of
@@ -257,4 +259,16 @@ file the pull request may change.
 - **FLU-14.10.** **One place.** The hand-over is only in `.claude/handoff.md` and the recipe only
   in `.claude/lessons.md`. A rule or file that says the same elsewhere is moved into them and
   removed, so that there is one place to look.
+- **FLU-14.11.** **No version before its turn.** Every implementation issue carries the
+  milestone of its version, named as the version (`0.3.0`). A pull request of an `issue-`
+  branch whose issue's milestone is a version of RDM-1 fails the CI check `version` while the
+  release tag of the version before it in RDM-1 does not exist. A `spec/` branch is not checked:
+  the next version is specified before the tag (FLU-14.7). [Maintainer, decision 55]
+- **FLU-14.12.** **The closing session steps down.** The hand-over that closes a version
+  (FLU-14.3, step 7) holds one line `Closing session: <link>`, the link of the session that
+  wrote it. Once a hand-over with that line is on `main`, the CI check `turn` fails any pull
+  request with a commit whose `Claude-Session` trailer is that link, on any branch: the
+  closing session specifies the next version and creates its issues before its hand-over
+  merges, and does nothing after it. Every commit of an `issue-` or `spec/` branch from 0.3.0
+  on carries the trailer, or the check fails. [Maintainer, decision 55]
 

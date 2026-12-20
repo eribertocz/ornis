@@ -55,3 +55,4 @@ carry it are named; the rules win over this summary.
 | 42 | Plan of 0.1.0: fourteen issues, implemented in parallel; target date 2026-12-26, freeze 2026-12-24 | Maintainer | RDM-1, RDM-4.11 |
 | 43 | The library `object` approved, to read Linux programs for the glibc check; a sweep of the requests and pull requests every 4 hours | Maintainer | TEC-1, DLV-2.3, FLU-12.2 |
 | 44 | The table of dependencies of the platform, kept by `ornis`: one file, a pinned board with lights, a warning on the module's request issue; every module, Nucifraga included, reads the board and keeps its own needs | Maintainer | DEP, CIN-3.3 |
+| 55 | CI enforces the hand-over: no pull request of a version before the tag of the one before it (check `version`), and none from the session that closed a version once its hand-over merges (check `turn`); every module is asked to do the same | Maintainer | FLU-3.4, FLU-14.11, FLU-14.12 |
