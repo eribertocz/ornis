@@ -1,0 +1,115 @@
+name: sigstore-conformance
+
+# The verification cases of the sigstore-conformance suite, offline, against the verification
+# core of `ornis-sigstore` in its test build (TEC-5.5), on every platform of DLV-2.2. Every case
+# must pass and none is skipped; only the signing cases, which are not verification, are left out.
+# The release workflow calls it before every release.
+
+on:
+  pull_request:
+    paths:
+      - "tools/ornis-sigstore/**"
+      - ".github/workflows/sigstore-conformance.yml"
+  push:
+    branches: [main]
+    paths:
+      - "tools/ornis-sigstore/**"
+      - ".github/workflows/sigstore-conformance.yml"
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+env:
+  # The pinned commit of the suite, and the CPython release data it pins at that commit.
+  SUITE_COMMIT: c1624868f2fc2ad15a67159304d70e8d74703294
+  CPYTHON_RELEASE_TRACKER_COMMIT: f5ef7e3a49c5b9aa2a5c8f9591e2c9feb1939060
+
+jobs:
+  # Linux first; macOS and Windows start only once it passes (DEP-4.2).
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps: &steps
+      - name: Keep the line endings of the repositories
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          path: ornis
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          repository: sigstore/sigstore-conformance
+          ref: ${{ env.SUITE_COMMIT }}
+          path: sigstore-conformance
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          repository: woodruffw/cpython-release-tracker
+          ref: ${{ env.CPYTHON_RELEASE_TRACKER_COMMIT }}
+          path: cpython-release-tracker
+          persist-credentials: false
+      # The current TUF metadata of the production Sigstore instance, for the cases that give no
+      # trusted root. The program verifies it against its embedded root, as in production.
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          repository: sigstore/root-signing
+          path: root-signing
+          persist-credentials: false
+      # The toolchain pinned in `go.mod`, on every platform: not every runner image ships Go.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6.5.0
+        with:
+          go-version-file: ornis/tools/ornis-sigstore/go.mod
+          cache: false
+      - name: Build the test build of ornis-sigstore
+        shell: bash
+        working-directory: ornis/tools/ornis-sigstore
+        run: go build -trimpath -ldflags=-buildid= -tags testroot -o "${RUNNER_TEMP}/bin/ornis-sigstore-testroot$(go env GOEXE)" .
+      - name: Gather the production trust directory
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/trust"
+          cp root-signing/metadata/timestamp.json root-signing/metadata/snapshot.json root-signing/metadata/targets.json \
+            root-signing/targets/trusted_root.json "${RUNNER_TEMP}/trust/"
+          cp root-signing/metadata/root_history/*.root.json "${RUNNER_TEMP}/trust/"
+      - name: Install the suite
+        shell: bash
+        run: |
+          python="$(command -v python3 || command -v python)"
+          "${python}" -m venv "${RUNNER_TEMP}/suite"
+          suite_python="${RUNNER_TEMP}/suite/bin/python"
+          [ -x "${suite_python}" ] || suite_python="${RUNNER_TEMP}/suite/Scripts/python.exe"
+          "${suite_python}" -m pip install --quiet --require-hashes --requirement sigstore-conformance/requirements.txt \
+            --requirement ornis/tools/ornis-sigstore/conformance-requirements.txt
+          echo "SUITE_PYTHON=${suite_python}" >> "${GITHUB_ENV}"
+      - name: Run the verification cases
+        shell: bash
+        working-directory: sigstore-conformance
+        run: |
+          # The name the build gave it; cygpath already appends `.exe` to a name without it.
+          entrypoint="${RUNNER_TEMP}/bin/ornis-sigstore-testroot$(go env GOEXE)"
+          trust="${RUNNER_TEMP}/trust"
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            entrypoint="$(cygpath -w "${entrypoint}")"
+            trust="$(cygpath -w "${trust}")"
+          fi
+          # The plugin of `ornis` leaves each case's workspace before the suite removes it, which
+          # Windows refuses while it is the working directory.
+          PYTHONPATH="../ornis/tools/ornis-sigstore/conformance" ORNIS_SIGSTORE_CONFORMANCE_TRUST="${trust}" \
+            "${SUITE_PYTHON}" -m pytest test --entrypoint="${entrypoint}" --skip-signing \
+            -p no:cacheprovider -p ornis_conformance_workspace -q
+
+  other-platforms:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps: *steps

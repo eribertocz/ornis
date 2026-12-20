@@ -1,10 +1,12 @@
 """Check `size` (ENG-1.3): a function has at most 50 lines and a code file at most 400, tests
 not counted; no file exceeds 600 lines.
 
-Code files are the Rust (`.rs`) and Python (`.py`) files of the repository. Tests are not
-counted: files under a `tests/` directory, Python files named `test_*.py`, and in Rust the
-items marked `#[cfg(test)]` or `#[test]`. A function counts from the line of its signature to
-the line of its end; Python decorators and Rust attributes are not counted. The 600-line limit
+Code files are the Rust (`.rs`), Python (`.py`) and Go (`.go`) files of the repository (TEC-5.2).
+Tests are not counted: files under a `tests/` directory, Python files named `test_*.py`, Go files
+named `*_test.go`, and in Rust the items marked `#[cfg(test)]` or `#[test]`. A function counts
+from the line of its signature to the line of its end; Python decorators and Rust attributes are
+not counted. A Go function is a top-level `func`, formatted by `gofmt`: it ends at the first line
+that is only `}`, comments and literals not counted. The 600-line limit
 counts every line of every code file, tests included, and no exception lifts it.
 
 `size-exceptions.toml`, when it exists, holds the exceptions the maintainer approved:
@@ -30,6 +32,8 @@ ABSOLUTE_LINES = 600
 EXCEPTIONS_FILE = pathlib.Path("size-exceptions.toml")
 RUST_FUNCTION = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
 RUST_TEST_ATTRIBUTE = re.compile(r"#\[(?:cfg\(test\)|(?:[A-Za-z_]+::)?test)\]")
+GO_FUNCTION = re.compile(r"^func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)")
+GO_LITERAL = re.compile(r'//[^\n]*|/\*.*?\*/|`[^`]*`|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -51,7 +55,7 @@ def parse_exceptions(text):
 def is_test_path(path):
     """Whether a whole file is a test."""
     parts = pathlib.PurePosixPath(path).parts
-    return "tests" in parts[:-1] or parts[-1].startswith("test_")
+    return "tests" in parts[:-1] or parts[-1].startswith("test_") or parts[-1].endswith("_test.go")
 
 
 def item_end(code, start):
@@ -109,7 +113,30 @@ def python_measures(text):
     return len(text.splitlines()), sorted(functions, key=lambda function: function[1])
 
 
-MEASURES = {".rs": rust_measures, ".py": python_measures}
+def go_mask(text):
+    """Go source with comments and the contents of string and rune literals blanked; every
+    newline stays where it was."""
+    return GO_LITERAL.sub(lambda found: unsafe.blank(found.group(0)), text)
+
+
+def go_measures(text):
+    """The counted lines of a Go file and its top-level functions `(name, first line, lines)`."""
+    lines = go_mask(text).splitlines()
+    functions = []
+    for index, line in enumerate(lines):
+        found = GO_FUNCTION.match(line)
+        if not found:
+            continue
+        if line.rstrip().endswith("}"):
+            functions.append((found.group(1), index + 1, 1))
+            continue
+        end = next((later for later in range(index + 1, len(lines)) if lines[later].rstrip() == "}"), None)
+        if end is not None:
+            functions.append((found.group(1), index + 1, end - index + 1))
+    return len(text.splitlines()), functions
+
+
+MEASURES = {".rs": rust_measures, ".py": python_measures, ".go": go_measures}
 
 
 def file_problems(path, text, exceptions):
