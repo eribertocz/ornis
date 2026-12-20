@@ -91,10 +91,11 @@ jobs:
         shell: bash
         working-directory: sigstore-conformance
         run: |
-          entrypoint="${RUNNER_TEMP}/bin/ornis-sigstore-testroot"
+          # The name the build gave it; cygpath already appends `.exe` to a name without it.
+          entrypoint="${RUNNER_TEMP}/bin/ornis-sigstore-testroot$(go env GOEXE)"
           trust="${RUNNER_TEMP}/trust"
           if [ "${RUNNER_OS}" = "Windows" ]; then
-            entrypoint="$(cygpath -w "${entrypoint}").exe"
+            entrypoint="$(cygpath -w "${entrypoint}")"
             trust="$(cygpath -w "${trust}")"
           fi
           ORNIS_SIGSTORE_CONFORMANCE_TRUST="${trust}" "${SUITE_PYTHON}" -m pytest test \
