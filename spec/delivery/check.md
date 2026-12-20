@@ -118,3 +118,5 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 12 | A Linux program that needs the symbol version `GLIBC_2.35` | `ORN_DLV_GLIBC_TOO_NEW` | DLV-2.3 |
 | 13 | A bundle signed from a branch instead of the tag, or from a repository with another numeric identifier | `ORN_DLV_SIGNER_UNEXPECTED` | DLV-14.12 |
 | 14 | A bundle whose certificate has expired at the time of the check but was valid at its time in the transparency log | Accepted; no finding | DLV-14.10 |
+| 14b | A bundle whose checkpoint or signed entry timestamp has an invalid signature | `ORN_DLV_SIGNATURE_INVALID` | DLV-14.2, TEC-5.2 |
+| 14c | An `ornis-sigstore` whose SHA-256 is not the one built with `ornis-delivery` | Exit 2; `ORN_DLV_CHECK_INCOMPLETE`; no bundle is verified | TEC-5.4 |
