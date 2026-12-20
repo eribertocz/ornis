@@ -81,20 +81,32 @@ class BillOfMaterialsTest(unittest.TestCase):
 
 
 class GoInputsTest(unittest.TestCase):
-    def test_dlv_4_5_the_go_build_information_is_read_from_the_program_given_relative_to_the_repository(self):
+    def go_inputs(self, platform):
         seen = []
 
         def output_of(command, cwd=assemble.ROOT, environment=None):
-            seen.append((command, cwd))
-            return ""
+            seen.append((command, cwd, environment or {}))
+            return "/toolchain/go\n\n" if command[:2] == ["go", "env"] else ""
 
         with mock.patch.object(assemble, "output_of", output_of):
-            assemble.go_inputs(platforms.platform("linux-x86-64"), pathlib.Path("builds/linux-x86-64/ornis-sigstore"))
-        version_command, directory = seen[0]
+            assemble.go_inputs(platforms.platform(platform), pathlib.Path(f"builds/{platform}/ornis-sigstore"))
+        return seen
+
+    def test_dlv_4_5_the_go_build_information_is_read_from_the_program_given_relative_to_the_repository(self):
+        version_command, directory, _ = self.go_inputs("linux-x86-64")[0]
         self.assertEqual(version_command[:3], ["go", "version", "-m"])
         self.assertEqual(pathlib.Path(version_command[3]), assemble.ROOT / "builds" / "linux-x86-64" / "ornis-sigstore")
         self.assertNotEqual(directory, assemble.ROOT)
 
+    def test_dlv_4_5_go_licenses_is_built_for_the_machine_and_reads_the_packages_of_the_platform(self):
+        seen = self.go_inputs("macos-arm64")
+        install = next(entry for entry in seen if entry[0][:2] == ["go", "install"])
+        self.assertEqual(install[0][2], assemble.GO_LICENSES)
+        self.assertNotIn("GOOS", install[2])
+        self.assertNotIn("GOARCH", install[2])
+        report = next(entry for entry in seen if entry[0][1:] == ["report", "."])
+        self.assertEqual(pathlib.Path(report[0][0]).parent, pathlib.Path(install[2]["GOBIN"]))
+        self.assertEqual((report[2]["GOOS"], report[2]["GOARCH"], report[2]["GOROOT"]), ("darwin", "arm64", "/toolchain/go"))
 
 if __name__ == "__main__":
     unittest.main()

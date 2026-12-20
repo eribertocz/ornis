@@ -15,6 +15,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import archive  # noqa: E402  (the directory of the release scripts is added just above)
@@ -65,13 +66,22 @@ def go_inputs(platform, program):
     """The build information of the `ornis-sigstore` built and the licences of its packages.
 
     The program is resolved before `go` runs in the directory of `ornis-sigstore`, so that a path
-    given relative to the working directory still names it.
+    given relative to the working directory still names it. `go-licenses` is built for the machine
+    that runs it, then reads the packages for the platform with the `GOROOT` of the pinned
+    toolchain: built for the platform, it could not run, and without that `GOROOT` it cannot read
+    the standard library.
     """
     directory = ROOT / build.SIGSTORE_DIRECTORY
     toolchain = build.go_toolchain((directory / "go.mod").read_text(encoding="utf-8"))
-    environment = {"GOTOOLCHAIN": toolchain, "GOOS": platform.go_system, "GOARCH": platform.go_architecture, "CGO_ENABLED": "0"}
     information = output_of(["go", "version", "-m", str(pathlib.Path(program).resolve())], cwd=directory, environment={"GOTOOLCHAIN": toolchain})
-    report = output_of(["go", "run", GO_LICENSES, "report", "."], cwd=directory, environment=environment)
+    go_root, executable_suffix = output_of(["go", "env", "GOROOT", "GOEXE"], cwd=directory, environment={"GOTOOLCHAIN": toolchain}).splitlines()
+    with tempfile.TemporaryDirectory() as tools:
+        output_of(["go", "install", GO_LICENSES], cwd=directory, environment={"GOTOOLCHAIN": toolchain, "GOBIN": tools})
+        environment = {
+            "GOTOOLCHAIN": toolchain, "GOROOT": go_root,
+            "GOOS": platform.go_system, "GOARCH": platform.go_architecture, "CGO_ENABLED": "0",
+        }
+        report = output_of([str(pathlib.Path(tools) / f"go-licenses{executable_suffix}"), "report", "."], cwd=directory, environment=environment)
     return information, report
 
 
