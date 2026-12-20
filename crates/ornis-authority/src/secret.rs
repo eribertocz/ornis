@@ -15,20 +15,30 @@ impl SecretKey {
         Self(pem)
     }
 
+    /// The key kept in the file `path` by [`Self::write_to`] (PRT-3.5).
+    pub fn read_from(path: &Path) -> std::io::Result<Self> {
+        std::fs::read_to_string(path).map(Self)
+    }
+
     /// The key in PEM, to be handed only to the place that keeps it.
     pub fn expose_pem(&self) -> &str {
         &self.0
     }
 
     /// Write the key to `path`, readable and writable by its owner only (mode `0600`, in a
-    /// folder of mode `0700` it creates where missing). The file must not exist yet.
+    /// folder of mode `0700` it creates where missing; on Windows, explicit entries for SYSTEM
+    /// and Administrators only, PRC-5.4). The file must not exist yet.
     pub fn write_to(&self, path: &Path) -> std::io::Result<()> {
         if let Some(folder) = path.parent() {
             create_private_folder(folder)?;
         }
         let mut file = private_file_options().open(path)?;
         file.write_all(self.0.as_bytes())?;
-        file.sync_all()
+        file.sync_all()?;
+        drop(file);
+        #[cfg(windows)]
+        ornis_windows::protect(path, &[])?;
+        Ok(())
     }
 }
 
