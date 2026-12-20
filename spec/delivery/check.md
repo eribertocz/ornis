@@ -59,7 +59,11 @@ does once running is checked by `ornis` when it admits a release into the compat
   Every release of `ornis`, and every offline package, carries the TUF metadata and the
   `trusted_root.json` current at its build, verified against the embedded root without network.
   A certificate is checked against the time integrated in the transparency log, not against the
-  current clock. There is no way to skip verification.
+  current clock. The TUF metadata is verified for its signatures, thresholds, versions and the
+  length and hashes of `trusted_root.json`. Its expiry is checked against the build time of the
+  program (the time of the commit built, embedded reproducibly), not against the current clock, so
+  a release keeps verifying with the trust material it was built with. Newer trust material comes
+  with a newer release of `ornis`. There is no way to skip verification.
 - **DLV-14.11.** **Limits.** An archive whose total uncompressed size exceeds 4 GiB, whose entries
   exceed 100 000, whose path exceeds 1 024 bytes, or whose compression ratio exceeds 200 to 1
   [Default] is refused with `ORN_DLV_ARCHIVE_LIMIT` before more is read.
@@ -120,3 +124,5 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 14 | A bundle whose certificate has expired at the time of the check but was valid at its time in the transparency log | Accepted; no finding | DLV-14.10 |
 | 14b | A bundle whose checkpoint or signed entry timestamp has an invalid signature | `ORN_DLV_SIGNATURE_INVALID` | DLV-14.2, TEC-5.2 |
 | 14c | An `ornis-sigstore` whose SHA-256 is not the one built with `ornis-delivery` | Exit 2; `ORN_DLV_CHECK_INCOMPLETE`; no bundle is verified | TEC-5.4 |
+| 14d | TUF metadata whose `timestamp.json` expired after the build of the program but before the check | Verified; no finding | DLV-14.10 |
+| 14e | TUF metadata whose `timestamp.json` had already expired at the build time of the program | Exit 2; `ORN_DLV_CHECK_INCOMPLETE` | DLV-14.10 |

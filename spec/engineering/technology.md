@@ -92,5 +92,11 @@ workflows; this file names what is approved and for what.
   archive as `ornis-delivery` and `ornis`. Each of these programs holds the SHA-256 of the
   `ornis-sigstore` built with it, and refuses to run one whose hash differs, with exit 2.
 - **TEC-5.5.** **Proved in CI.** The sigstore-conformance suite, verification cases, offline, runs
-  against `ornis-sigstore` on every platform of DLV-2.2, on every change of `tools/ornis-sigstore/`
-  and before every release. Every case must pass; a case is never skipped to pass.
+  on every platform of DLV-2.2, on every change of `tools/ornis-sigstore/` and before every
+  release, against the verification core of `ornis-sigstore` in its test build (Go build tag
+  `testroot`, never shipped). That build calls the same sigstore-go verifier with the same options
+  as production (proof of inclusion, checkpoint, signed entry timestamp, time of integration in the
+  log, certificate timestamps). It also takes the case's `trusted_root.json` directly and accepts a
+  managed key. The production policy (the statement of DLV-4.2, the TUF verification of DLV-14.10
+  and the signer of DLV-14.12) is proved by tests named after those rules. Every case must pass, and
+  a case is never skipped to pass.
