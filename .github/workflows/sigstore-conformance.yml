@@ -61,6 +61,11 @@ jobs:
           repository: sigstore/root-signing
           path: root-signing
           persist-credentials: false
+      # The toolchain pinned in `go.mod`, on every platform: not every runner image ships Go.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6.5.0
+        with:
+          go-version-file: ornis/tools/ornis-sigstore/go.mod
+          cache: false
       - name: Build the test build of ornis-sigstore
         shell: bash
         working-directory: ornis/tools/ornis-sigstore
@@ -79,7 +84,8 @@ jobs:
           "${python}" -m venv "${RUNNER_TEMP}/suite"
           suite_python="${RUNNER_TEMP}/suite/bin/python"
           [ -x "${suite_python}" ] || suite_python="${RUNNER_TEMP}/suite/Scripts/python.exe"
-          "${suite_python}" -m pip install --quiet --require-hashes --requirement sigstore-conformance/requirements.txt
+          "${suite_python}" -m pip install --quiet --require-hashes --requirement sigstore-conformance/requirements.txt \
+            --requirement ornis/tools/ornis-sigstore/conformance-requirements.txt
           echo "SUITE_PYTHON=${suite_python}" >> "${GITHUB_ENV}"
       - name: Run the verification cases
         shell: bash
