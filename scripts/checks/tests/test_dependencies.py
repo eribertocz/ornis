@@ -62,7 +62,16 @@ class DependenciesTest(unittest.TestCase):
         licences = re.search(r"\[licenses\][^\[]*?allow = \[([^\]]*)\]", text, re.S).group(1)
         self.assertEqual(
             re.findall(r'"([^"]+)"', licences),
-            ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0"],
+            [
+                "MIT",
+                "MIT-0",
+                "Apache-2.0",
+                "BSD-2-Clause",
+                "BSD-3-Clause",
+                "ISC",
+                "Unicode-3.0",
+                "Zlib",
+            ],
         )
 
 
