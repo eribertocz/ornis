@@ -24,13 +24,28 @@ def check_scripts():
 
 
 JUSTFILE_LOOP = re.compile(r"^\s*for script in ([a-z_ ]+); do$", re.M)
+JUSTFILE_RECIPE_LOOP = re.compile(r"^\s*for recipe in ([a-z_ -]+); do$", re.M)
+
+
+def loop_names(pattern, text):
+    """The names of the first loop of a justfile that matches a pattern."""
+    loop = pattern.search(text)
+    return set(loop.group(1).split()) if loop else set()
 
 
 def missing_from_justfile(text, scripts):
-    """The check scripts that the `check` recipe of a justfile does not run."""
-    loop = JUSTFILE_LOOP.search(text)
-    run = set(loop.group(1).split()) if loop else set()
+    """The check scripts that the `check` recipe of a justfile runs neither directly nor as a recipe."""
+    run = loop_names(JUSTFILE_LOOP, text) | loop_names(JUSTFILE_RECIPE_LOOP, text)
     return sorted(name for name, file_name in scripts.items() if file_name.removesuffix(".py") not in run)
+
+
+def repository_scripts_that_need_cargo(text):
+    """The scripts of the `repository` recipe of a justfile that call `cargo`."""
+    return sorted(
+        name
+        for name in loop_names(JUSTFILE_LOOP, text)
+        if "cargo" in (CHECKS_DIRECTORY / f"{name}.py").read_text(encoding="utf-8")
+    )
 
 
 def unpinned_actions(workflow):
@@ -67,6 +82,12 @@ class ContinuousIntegrationTest(unittest.TestCase):
         )
         self.assertEqual(missing_from_justfile((ROOT / "justfile").read_text(encoding="utf-8"), scripts), [])
         self.assertEqual(missing_from_justfile("check:\n    for script in branch scope; do\n", scripts)[0], "agent-settings")
+
+    def test_cin_1_1_tst_2_the_repository_recipe_runs_no_check_that_needs_cargo(self):
+        justfile = (ROOT / "justfile").read_text(encoding="utf-8")
+        self.assertEqual(repository_scripts_that_need_cargo(justfile), [])
+        self.assertIn("fuzz", loop_names(JUSTFILE_RECIPE_LOOP, justfile))
+        self.assertEqual(repository_scripts_that_need_cargo("repository:\n    for script in branch fuzz; do\n"), ["fuzz"])
 
     def test_cin_1_3_actions_pinned_by_full_commit_with_version_pass(self):
         workflow = "steps:\n  - uses: owner/action@" + "0" * 40 + "  # v1.2.3\n"

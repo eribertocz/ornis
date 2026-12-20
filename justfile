@@ -9,7 +9,7 @@ check:
     set -u
     status=0
     just repository || status=1
-    for recipe in examples format lint test dependencies go; do
+    for recipe in examples format lint test dependencies fuzz go; do
         just "${recipe}" || status=1
     done
     exit "${status}"
@@ -20,7 +20,7 @@ repository:
     #!/usr/bin/env bash
     set -u
     status=0
-    for script in branch scope co_author label language index references agent_settings size unsafe fuzz; do
+    for script in branch scope co_author label language index references agent_settings size unsafe; do
         python3 -I "scripts/checks/${script}.py" || status=1
     done
     if output="$(python3 -I -m unittest discover -s scripts/checks/tests -t scripts/checks 2>&1)"; then
