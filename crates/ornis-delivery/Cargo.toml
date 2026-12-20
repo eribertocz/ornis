@@ -1,0 +1,31 @@
+[package]
+name = "ornis-delivery"
+description = "The program ornis-delivery: the delivery check of C6 on a directory or a published release (DLV-14)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ornis-delivery"
+path = "src/main.rs"
+
+[dependencies]
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util.workspace = true
+ornis-compatibility = { path = "../ornis-compatibility" }
+ornis-delivery-check = { path = "../ornis-delivery-check" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-release-files = { path = "../ornis-release-files" }
+ornis-sigstore = { path = "../ornis-sigstore" }
+rustls.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+
+[lints]
+workspace = true
