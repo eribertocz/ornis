@@ -9,9 +9,11 @@ mod interpret;
 mod policy;
 mod program;
 mod verdict;
+mod verifier;
 
 pub use digest::Sha256;
 pub use interpret::interpret;
 pub use policy::SignerPolicy;
 pub use program::{Program, Request};
 pub use verdict::Verdict;
+pub use verifier::Verifier;

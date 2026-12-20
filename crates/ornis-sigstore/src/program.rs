@@ -1,6 +1,6 @@
 //! The verifier program, checked before every run (TEC-5.4).
 
-use crate::{Sha256, SignerPolicy, Verdict, interpret};
+use crate::{Sha256, SignerPolicy, Verdict, Verifier, interpret};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -28,6 +28,21 @@ impl Request {
             trust: trust.into(),
             file: file.into(),
         }
+    }
+
+    /// The bundle to verify.
+    pub fn bundle(&self) -> &Path {
+        &self.bundle
+    }
+
+    /// The trust directory of DLV-14.10.
+    pub fn trust(&self) -> &Path {
+        &self.trust
+    }
+
+    /// The release file the bundle signs.
+    pub fn file(&self) -> &Path {
+        &self.file
     }
 }
 
@@ -71,4 +86,10 @@ impl Program {
 /// The SHA-256 of the program file, `None` when it cannot be read.
 fn program_digest(path: &Path) -> Option<Sha256> {
     std::fs::read(path).ok().map(|bytes| Sha256::of(&bytes))
+}
+
+impl Verifier for Program {
+    fn verify(&self, request: &Request, policy: &SignerPolicy) -> Verdict {
+        Program::verify(self, request, policy)
+    }
 }
