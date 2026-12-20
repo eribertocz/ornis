@@ -1,0 +1,42 @@
+{
+  "candidates": [
+    {
+      "candidate": "pocket-id",
+      "version": "3.3.0",
+      "licence": "BSD-2-Clause",
+      "files": [
+        {
+          "platform": "linux-x86-64",
+          "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.3.0/pocket-id_linux_amd64",
+          "sha256": "e9cec3381099e1b01fbfd4a6abb53f756ded7377c7a2df229dcc041a9eb880d9"
+        },
+        {
+          "platform": "linux-arm64",
+          "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.3.0/pocket-id_linux_arm64",
+          "sha256": "9d1cf4178e0331124508225395bacbf0e01783cb706ec38de037752ef9024ca9"
+        },
+        {
+          "platform": "macos-x86-64",
+          "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.3.0/pocket-id_darwin_amd64",
+          "sha256": "39aae66fb78c62a9590d228f5337b35089f616b962cb800cf79c14d68f6576e1"
+        },
+        {
+          "platform": "macos-arm64",
+          "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.3.0/pocket-id_darwin_arm64",
+          "sha256": "51589e4c28af7e1b991880d87573166c1fb9bbfb858c89b1dafbe232078f075f"
+        },
+        {
+          "platform": "windows-x86-64",
+          "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.3.0/pocket-id_windows_amd64.exe",
+          "sha256": "4b296c0c76a0b6a0ae3b14003e80c34c9a928d27478f7a4140baf897f5761870"
+        }
+      ]
+    },
+    {
+      "candidate": "rauthy",
+      "version": "0.38.4",
+      "licence": "Apache-2.0",
+      "files": []
+    }
+  ]
+}

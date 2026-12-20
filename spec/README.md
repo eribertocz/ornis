@@ -60,6 +60,7 @@ A rule file targets 300 lines and never exceeds 500.
 | EXP | Experience standard | `behavior/experience.md` |
 | INS | Installation and first start | `behavior/installer.md` |
 | IDP | Identity paths and the bundled provider | `behavior/identity-provider.md` |
+| PRT | The practical test of 0.2.0 | `behavior/practical-test.md` |
 | ACS | People, roles and administrators | `behavior/access.md` |
 | NET | Addresses, certificates and ports | `behavior/addresses.md` |
 | PRC | Processes | `behavior/processes.md` |

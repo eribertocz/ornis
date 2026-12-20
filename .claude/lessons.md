@@ -46,3 +46,14 @@ How the specification author works, and every lesson of the work, each as one ru
 - Particular to `ornis`: `ornis-sigstore` is a Go program under `tools/ornis-sigstore`, checked by
   `just go` only when that directory changes; the board #28 is rendered from
   `spec/platform/dependencies.json`.
+- Before writing the "Files" of an issue that changes a shared type (an enum of the sheet, a
+  contract field), list every crate that reads it (`grep -rl` across `crates/`): #19 stopped
+  because `crates/ornis-release-sheet` was missing.
+- The release workflow refuses a tag while CI on its commit is still running: tell the
+  maintainer to tag only once CI on `main` is green after the merge, or to re-run the failed jobs.
+- A specification pull request must close an issue labeled `spec` (FLU-4.1): open the issue
+  first, even for a change of dates.
+- When the maintainer asks to go faster, offer the step that removes a wait (a freeze day, a
+  serial review) with its risk, and let him decide; then move every later date up.
+- Read a candidate's release page before pinning it: the program may not exist for a platform
+  (Rauthy 0.38.4 publishes source only).
