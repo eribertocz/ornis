@@ -7,7 +7,8 @@ description: Start a roadmap version from a clean session: read the hand-over, c
 
 1. Read, in this order: `AGENTS.md`, `.claude/handoff.md`, `.claude/lessons.md`,
    `spec/README.md`, `spec/roadmap.md`, the rule scope of the version and the files it names
-   (FLU-14.4).
+   (FLU-14.4). The version is already specified and its issues exist (FLU-14.7): review them,
+   fix the gaps you find, and never redo what is done (FLU-14.9).
 2. Read the last release, its release notes and the roadmap of every neighbor with
    `gh release view` and `gh api`, and write them with the date in "Neighbors" of
    `.claude/handoff.md` (RDM-2.2). Never from memory (RDM-2.6).
