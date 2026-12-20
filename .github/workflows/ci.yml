@@ -82,11 +82,35 @@ jobs:
           RUSTFLAGS: -D warnings
           SPECIFICATION_ONLY: ${{ needs.changes.outputs.specification_only }}
 
+  # The report of the delivery check on the fixture of case 3 of `spec/delivery/check.md`, on
+  # Linux: each other platform compares its own report with this one, byte for byte (DLV-14.6).
+  report:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      digest: ${{ steps.report.outputs.digest }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
+      - name: Report of case 3
+        id: report
+        run: |
+          cargo test -p ornis-delivery --test binary --locked dlv_14_6_case_3
+          echo "digest=$(sha256sum < "${ORNIS_CASE_3_REPORT}" | cut -d ' ' -f 1)" >> "${GITHUB_OUTPUT}"
+        env:
+          ORNIS_CASE_3_REPORT: ${{ runner.temp }}/case-3-report.json
+
   # Formatting, lints and tests on the other required platforms (DLV-2.2). The commands are those
   # of the `format`, `lint` and `test` recipes of the `justfile`, run directly: no package manager
   # installs anything on these runners.
   platforms:
-    needs: changes
+    needs: [changes, report]
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
@@ -113,4 +137,13 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
         env:
+          ORNIS_CASE_3_REPORT: ${{ runner.temp }}/case-3-report.json
           RUSTFLAGS: -D warnings
+      # Case 3 of `spec/delivery/check.md`: the same fixture gives the report of Linux (DLV-14.6).
+      - name: Compare the report of case 3 with Linux
+        run: |
+          if command -v sha256sum > /dev/null; then digest="$(sha256sum < "${REPORT}")"; else digest="$(shasum -a 256 < "${REPORT}")"; fi
+          test "${digest%% *}" = "${LINUX_DIGEST}"
+        env:
+          LINUX_DIGEST: ${{ needs.report.outputs.digest }}
+          REPORT: ${{ runner.temp }}/case-3-report.json
