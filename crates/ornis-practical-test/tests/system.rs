@@ -8,6 +8,8 @@ use ornis_clock::FixedClock;
 use ornis_names::InstallationName;
 use ornis_practical_test::authority_files::{INSTALLATION_FILE, INTERMEDIATE_KEY_FILE, authority_of};
 use ornis_practical_test::firewall::{add_rule_arguments, delete_rule_arguments};
+use ornis_practical_test::system_programs::{NETSH, TASKKILL, system_program_in};
+use std::ffi::OsString;
 use std::path::Path;
 use support::TemporaryFolder;
 
@@ -135,6 +137,20 @@ fn prt_2_10_the_firewall_rules_are_inbound_tcp_for_the_private_profile_of_one_pr
         delete_rule_arguments("ornis-practical-test"),
         ["advfirewall", "firewall", "delete", "rule", "name=ornis-practical-test"]
     );
+}
+
+#[test]
+fn prt_2_10_netsh_and_prt_2_4_taskkill_start_by_their_full_path_under_system_root() {
+    let root = Some(OsString::from("C:\\Windows"));
+    for program in [NETSH, TASKKILL] {
+        assert_eq!(
+            system_program_in(root.clone(), program),
+            Some(Path::new("C:\\Windows").join("System32").join(program))
+        );
+        assert_eq!(system_program_in(None, program), None);
+        assert_eq!(system_program_in(Some(OsString::new()), program), None);
+    }
+    assert_eq!((NETSH, TASKKILL), ("netsh.exe", "taskkill.exe"));
 }
 
 #[cfg(not(windows))]

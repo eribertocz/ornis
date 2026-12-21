@@ -1,6 +1,7 @@
 //! The firewall of Windows (PRT-2.10): inbound rules for the private profile only, through
 //! `netsh advfirewall firewall`; Linux is unchanged.
 
+use crate::system_programs::{NETSH, system_program};
 use std::path::Path;
 
 /// The name of the rule of the test client and the root pages.
@@ -38,9 +39,13 @@ pub fn delete_rule_arguments(name: &str) -> Vec<String> {
     ]
 }
 
-/// Run `netsh` with `arguments`; whether it succeeded.
+/// Run `netsh`, by its full path under `%SystemRoot%\System32`, with `arguments`; whether it
+/// succeeded. It fails when `SystemRoot` is not set.
 pub fn netsh(arguments: &[String]) -> bool {
-    std::process::Command::new("netsh")
+    let Some(program) = system_program(NETSH) else {
+        return false;
+    };
+    std::process::Command::new(program)
         .args(arguments)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())

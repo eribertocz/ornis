@@ -41,4 +41,5 @@ pub mod service;
 pub mod start;
 mod start_service;
 pub mod steps;
+pub mod system_programs;
 pub mod test_client;
