@@ -31,5 +31,8 @@ toml.workspace = true
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }
 
+[dev-dependencies]
+ornis-clock = { path = "../ornis-clock" }
+
 [lints]
 workspace = true

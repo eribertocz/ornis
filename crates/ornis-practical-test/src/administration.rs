@@ -65,8 +65,9 @@ fn text_of(value: &Value) -> Option<String> {
     }
 }
 
-/// Read the placeholders the answer of `call` fills. A field `<list>[]` names the entry of the
-/// list whose `username` is `{username}`; its `id` is the placeholder.
+/// Read the placeholders the answer of `call` fills, each the last placeholder its text names. A
+/// field `<list>[]` names the entry of the list whose `username` is `{username}` exactly; its
+/// `id` fills the placeholder.
 pub fn read_answer(call: &Call, answer: &Value, values: &mut Values) -> Result<(), CallError> {
     for (field, placeholder) in &call.answer {
         let found = if let Some(list) = field.strip_suffix("[]") {
@@ -83,7 +84,7 @@ pub fn read_answer(call: &Call, answer: &Value, values: &mut Values) -> Result<(
             text_of(&answer[field.as_str()])
         };
         let name = placeholder
-            .split_once('{')
+            .rsplit_once('{')
             .and_then(|(_, rest)| rest.split_once('}'))
             .map(|(name, _)| name.to_owned());
         match (found, name) {

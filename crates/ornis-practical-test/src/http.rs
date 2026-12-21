@@ -41,6 +41,11 @@ impl Body for Whole {
     fn is_end_stream(&self) -> bool {
         self.0.is_none()
     }
+
+    fn size_hint(&self) -> hyper::body::SizeHint {
+        let length = self.0.as_ref().map_or(0, Bytes::len);
+        hyper::body::SizeHint::with_exact(u64::try_from(length).unwrap_or(u64::MAX))
+    }
 }
 
 /// A request to send.
