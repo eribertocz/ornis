@@ -99,6 +99,7 @@ function diagnose() {
     const unit = `ornis-practical-test-${candidate}.service`;
     process.stderr.write(output("journalctl", ["-u", unit, "--no-pager", "-n", "40"]));
     process.stderr.write(output("systemctl", ["status", unit, "--no-pager"]));
+    process.stderr.write(output("journalctl", ["-n", "60", "--no-pager"]));
   }
 }
 
