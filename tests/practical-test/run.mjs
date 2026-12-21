@@ -11,7 +11,7 @@ import { p4 } from "./lib/leaves.mjs";
 import { discovery } from "./lib/oidc.mjs";
 import { output, start, stop } from "./lib/program.mjs";
 import { notTried, resultsText, row } from "./lib/results.mjs";
-import { accountOf, candidateProcess, isAdministratorAccount, largestMemory, saveAndRestore, stopService } from "./lib/system.mjs";
+import { accountOf, candidateProcess, isAdministratorAccount, largestMemory, runCommand, saveAndRestore, stopService } from "./lib/system.mjs";
 
 const [repository, program, candidate, platform, outputFile] = process.argv.slice(2);
 if (!outputFile) {
@@ -99,7 +99,12 @@ function diagnose() {
     const unit = `ornis-practical-test-${candidate}.service`;
     process.stderr.write(output("journalctl", ["-u", unit, "--no-pager", "-n", "40"]));
     process.stderr.write(output("systemctl", ["status", unit, "--no-pager"]));
-    process.stderr.write(output("journalctl", ["-n", "60", "--no-pager"]));
+    process.stderr.write(output("journalctl", ["-n", "20", "--no-pager"]));
+    const file = pin(repository, candidate).files.find((entry) => entry.platform === platform);
+    if (file) {
+      process.stderr.write("a command unit with the properties of the service:\n");
+      runCommand(repository, candidate, basename(file.url), ["--help"], "inherit");
+    }
   }
 }
 

@@ -80,7 +80,7 @@ function settings(repository, candidate, credentials) {
 }
 
 /** Run one of the candidate's own commands with its service stopped (PRT-2.7); whether it passed. */
-export function runCommand(repository, candidate, programName, args) {
+export function runCommand(repository, candidate, programName, args, errors = "ignore") {
   if (WINDOWS) {
     const program = join(dataFolder(), candidate, programName);
     const environment = { ...process.env, ...settings(repository, candidate, credentialsFolder(candidate)) };
@@ -101,7 +101,7 @@ export function runCommand(repository, candidate, programName, args) {
   ];
   const environment = Object.entries(settings(repository, candidate, `/run/credentials/${unit}.service`)).map(([name, value]) => `--setenv=${name}=${value}`);
   const command = ["--wait", "--pipe", "--quiet", "--collect", `--unit=${unit}`, ...properties.map((property) => `--property=${property}`), ...environment, run, ...args];
-  return spawnSync("systemd-run", command, { stdio: ["ignore", "ignore", "ignore"] }).status === 0;
+  return spawnSync("systemd-run", command, { stdio: ["ignore", "ignore", errors] }).status === 0;
 }
 
 /** Save the state with the export command, empty the state, and restore it with the import command. */
