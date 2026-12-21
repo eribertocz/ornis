@@ -64,7 +64,7 @@ export async function clickNamed(page, pattern) {
 }
 
 /** The words of the buttons that move a sign-in on, on the screens of a candidate. */
-export const FORWARD = /^(sign in|authorize|allow|continue|authenticate|log ?in|use passkey|sign in with passkey|login with passkey|accept)$/i;
+export const FORWARD = /^(sign in|stay signed in|authorize|allow|continue|authenticate|log ?in|use passkey|sign in with passkey|login with passkey|accept)$/i;
 
 /** Move the page on until its address starts with `target`, clicking the forward buttons. */
 export async function followUntil(page, target, seconds = 45) {
@@ -95,20 +95,27 @@ export async function signInOnTestClient(person) {
 
 /** Write to the job log what `page` shows, the one-time token of its address hidden. */
 export async function describe(page, moment) {
-  const address = page.url().replace(/\/lc\/[^/?#]+/, "/lc/(token)");
+  const address = page.url().replace(/\/lc\/[^/?#]+/, "/lc/(token)").replace(/([?&]code=)[^&#]+/, "$1(code)");
   const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400);
   const buttons = await page.getByRole("button").allInnerTexts().catch(() => []);
   process.stderr.write(`page ${moment}: ${address}\n  text: ${text}\n  buttons: ${buttons.join(" | ")}\n`);
 }
 
+/** Open a one-time link and move its screens on until they leave the sign-in. */
+export async function useOneTimeLink(page, link) {
+  await page.goto(link).catch(() => undefined);
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  for (let step = 0; step < 6 && page.url().includes("/login"); step += 1) {
+    await clickNamed(page, FORWARD);
+    await page.waitForTimeout(1500);
+  }
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+}
+
 /** Open a one-time link, register a passkey on the account screen; whether it was registered. */
 export async function registerPasskey(person, link) {
-  await person.page.goto(link).catch(() => undefined);
-  await person.page.waitForLoadState("networkidle").catch(() => undefined);
-  await describe(person.page, "after the one-time link");
-  await clickNamed(person.page, FORWARD);
-  await person.page.waitForTimeout(2000);
-  await describe(person.page, "after a forward button");
+  await useOneTimeLink(person.page, link);
+  await describe(person.page, "after the sign-in with the link");
   const before = await credentialCount(person);
   await clickNamed(person.page, /add passkey|register passkey|create passkey|passkey/i);
   await person.page.waitForTimeout(3000);

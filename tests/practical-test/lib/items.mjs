@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import { ORIGIN, exchange, json } from "./candidate.mjs";
-import { clickNamed, personContext, registerPasskey, signInOnTestClient, signedIn } from "./browser.mjs";
+import { clickNamed, personContext, useOneTimeLink, registerPasskey, signInOnTestClient, signedIn } from "./browser.mjs";
 import { CLIENT_ID, REDIRECT, authorize, pathOf, refresh, tokens } from "./oidc.mjs";
 
 const GREEN = (note = "") => ["green", note];
@@ -41,8 +41,7 @@ export async function m3(t) {
     return RED("The first use of the one-time link did not sign admin in");
   }
   const again = await personContext(t.browser);
-  await again.page.goto(t.link).catch(() => undefined);
-  await again.page.waitForTimeout(2000);
+  await useOneTimeLink(again.page, t.link);
   const refused = !(await signedIn(again.context));
   await again.context.close();
   return refused ? GREEN() : RED("The second use of the one-time link signed in again");
@@ -74,8 +73,7 @@ export async function m11AndM8(t) {
   }
   const link = await t.administration.oneTimeLink(values);
   const person = await personContext(t.browser);
-  await person.page.goto(link).catch(() => undefined);
-  await person.page.waitForTimeout(2000);
+  await useOneTimeLink(person.page, link);
   const invited = (await signedIn(person.context)) ? GREEN() : RED("The one-time link did not sign the second person in");
   const issued = await tokens(person.page, t.document, t.ca);
   await person.context.close();
