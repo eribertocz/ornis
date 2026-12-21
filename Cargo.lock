@@ -1155,7 +1155,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-archive"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "ornis-findings",
@@ -1166,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-authority"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aws-lc-rs",
  "ornis-clock",
@@ -1180,7 +1180,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-bom"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cyclonedx-bom",
  "ornis-findings",
@@ -1192,11 +1192,11 @@ dependencies = [
 
 [[package]]
 name = "ornis-clock"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "ornis-compatibility"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jsonschema",
  "ornis-findings",
@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-delivery"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hyper",
  "hyper-rustls",
@@ -1226,7 +1226,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-delivery-check"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ornis-archive",
  "ornis-bom",
@@ -1243,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-findings"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-image"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "oci-spec",
  "ornis-archive",
@@ -1265,11 +1265,11 @@ dependencies = [
 
 [[package]]
 name = "ornis-macos"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "ornis-names"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "mdns-sd",
  "ornis-clock",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-program-inspection"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "object",
  "ornis-findings",
@@ -1290,7 +1290,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-release-files"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aws-lc-rs",
  "ornis-findings",
@@ -1299,7 +1299,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-release-sheet"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jsonschema",
  "ornis-findings",
@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-sigstore"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aws-lc-rs",
  "ornis-findings",
@@ -1321,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-test-fixtures"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aws-lc-rs",
  "flate2",
@@ -1332,7 +1332,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "windows-sys 0.101.0",
 ]

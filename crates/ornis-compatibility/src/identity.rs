@@ -57,7 +57,7 @@ pub const IDENTITIES: [Identity; 6] = [
         project: Project::Module(Module::Menura),
         repository: "https://github.com/eribertocz/menura",
         repository_identifier: 1_459_400_766,
-        release_workflow: None,
+        release_workflow: Some(".github/workflows/release-distribution.yml"),
     },
     Identity {
         project: Project::Module(Module::Accipiter),
