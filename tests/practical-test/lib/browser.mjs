@@ -91,7 +91,12 @@ export async function signInOnTestClient(person) {
   for (const name of ["sub", "auth_time", "groups", "scope", "expires_in", "introspection"]) {
     fields[name] = await person.page.locator(`#${name}`).textContent().catch(() => null);
   }
-  return fields.sub === null ? undefined : fields;
+  if (fields.sub === null) {
+    const status = await person.page.evaluate(() => document.body.innerText.slice(0, 200)).catch(() => "");
+    process.stderr.write(`test client callback without a result: ${status}\n`);
+    return undefined;
+  }
+  return fields;
 }
 
 /** Write to the job log what `page` shows, the one-time token of its address hidden. */

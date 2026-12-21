@@ -76,6 +76,7 @@ export async function tokens(page, document, ca) {
   });
   const code = back?.query.get("code");
   if (!code) {
+    process.stderr.write(`authorization: ${back ? `no code, ${back.query.get("error") || ""} ${back.query.get("error_description") || ""}` : "no callback"}\n`);
     return undefined;
   }
   const answer = await postForm(
@@ -83,7 +84,11 @@ export async function tokens(page, document, ca) {
     { grant_type: "authorization_code", code, redirect_uri: REDIRECT, client_id: CLIENT_ID, code_verifier: verifier },
     ca
   );
-  return answer.status === 200 ? answer.body : undefined;
+  if (answer.status !== 200) {
+    process.stderr.write(`token endpoint: ${answer.status} ${answer.body.error || ""} ${answer.body.error_description || ""}\n`);
+    return undefined;
+  }
+  return answer.body;
 }
 
 /** The answer to the use of a refresh token. */
