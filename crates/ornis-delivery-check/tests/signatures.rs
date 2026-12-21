@@ -202,19 +202,42 @@ fn dlv_14_16_the_release_of_ornis_is_signed_by_the_identity_of_ornis() {
     assert_eq!(policy.repository_identifier(), 1_472_578_545);
 }
 
-#[test]
-fn dlv_4_3_a_module_without_a_release_workflow_has_no_accepted_signature() {
-    let signer = ornis_test_fixtures::Signer::new(
+/// A signer of Menura, from the given workflow of its repository.
+fn menura_signer(release_workflow: &str) -> ornis_test_fixtures::Signer {
+    ornis_test_fixtures::Signer::new(
         "https://github.com/eribertocz/menura",
-        ".github/workflows/release.yml",
+        release_workflow,
         1_459_400_766,
         63_833_131,
-    );
+    )
+}
+
+#[test]
+fn dlv_4_3_a_menura_signature_from_release_distribution_on_its_tag_is_accepted() {
+    let signer = menura_signer(".github/workflows/release-distribution.yml");
     let verifier = TestVerifier::default();
-    let (_, findings) = check("no-workflow", Release::tool().signed_by(signer), &verifier);
+    let (_, findings) = check("menura-distribution", Release::tool().signed_by(signer), &verifier);
+    assert_eq!(findings, []);
+    let requests = verifier.requests.borrow();
+    assert!(!requests.is_empty());
+    let subject = "https://github.com/eribertocz/menura/.github/workflows/release-distribution.yml@refs/tags/v1.7.0";
+    assert!(requests.iter().all(|(_, policy)| policy == subject));
+}
+
+#[test]
+fn dlv_4_3_a_menura_signature_from_release_yml_is_rejected() {
+    let signer = menura_signer(".github/workflows/release.yml");
+    let (_, findings) = check(
+        "menura-release",
+        Release::tool().signed_by(signer),
+        &TestVerifier::default(),
+    );
     assert_eq!(findings.len(), 10);
-    assert!(findings.iter().all(|(code, _, _)| *code == Code::SignerUnexpected));
-    assert!(verifier.requests.borrow().is_empty(), "no bundle is verified");
+    assert!(
+        findings
+            .iter()
+            .all(|(code, rule, _)| *code == Code::SignerUnexpected && rule == "DLV-4.3")
+    );
 }
 
 #[test]

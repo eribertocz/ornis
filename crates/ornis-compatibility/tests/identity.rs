@@ -77,5 +77,8 @@ fn cmp_6_every_project_has_its_own_identity() {
         assert_eq!(found.project, Project::Module(module));
         assert!(found.repository.ends_with(&format!("/{}", module.as_str())));
     }
-    assert_eq!(identity(Project::Module(Module::Menura)).release_workflow, None);
+    assert_eq!(
+        identity(Project::Module(Module::Menura)).release_workflow,
+        Some(".github/workflows/release-distribution.yml")
+    );
 }
