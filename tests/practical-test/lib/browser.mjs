@@ -84,6 +84,7 @@ export async function followUntil(page, target, seconds = 45) {
 export async function signInOnTestClient(person) {
   await person.page.goto(`https://${CLIENT_HOST}/`).catch(() => undefined);
   if (!(await followUntil(person.page, `https://${CLIENT_HOST}/callback`))) {
+    await describe(person.page, "of a sign-in on the test client that did not end");
     return undefined;
   }
   const fields = {};
@@ -130,8 +131,13 @@ async function credentialCount(person) {
   return credentials.length;
 }
 
-/** Whether the person of `context` is signed in on the candidate. */
+/** Whether the person of `context` is signed in on the candidate: its account screen opens. */
 export async function signedIn(context) {
-  const answer = await context.request.get(`${ORIGIN}/api/users/me`).catch(() => undefined);
-  return Boolean(answer && answer.status() === 200);
+  const page = await context.newPage();
+  await page.goto(`${ORIGIN}/settings/account`).catch(() => undefined);
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await page.waitForTimeout(1000);
+  const inside = page.url().startsWith(`${ORIGIN}/settings`);
+  await page.close();
+  return inside;
 }
