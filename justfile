@@ -9,7 +9,7 @@ check:
     set -u
     status=0
     just repository || status=1
-    for recipe in examples format lint test dependencies fuzz go; do
+    for recipe in examples format lint test driver dependencies fuzz go; do
         just "${recipe}" || status=1
     done
     exit "${status}"
@@ -50,6 +50,10 @@ lint:
 # Every test of the programs.
 test:
     @just _report test cargo test --workspace --locked
+
+# The tests of the driver of the practical test, `tests/practical-test/` (PRT-5.1), with Node.
+driver:
+    @just _report driver node --test tests/practical-test/test/results.test.mjs
 
 # Every dependency approved in `deny.toml`; licences and advisories (ENG-1.5).
 dependencies:

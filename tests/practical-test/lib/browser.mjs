@@ -1,0 +1,117 @@
+// Chromium with a virtual authenticator (TST-3.3), the root of the local authority trusted, and
+// the internal names resolved to this computer.
+
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium } from "playwright";
+import { CLIENT_HOST, ORIGIN, PROVIDER_HOST } from "./candidate.mjs";
+import { WINDOWS } from "./program.mjs";
+
+/** The other names P4 serves leaves for. */
+export const OTHER_HOST = "other.local";
+
+/** Trust the root `pem` for Chromium: the store of Windows, or the NSS database of the user. */
+export function trustRoot(pem) {
+  const file = join(tmpdir(), "ornis-practical-test-root.pem");
+  writeFileSync(file, pem);
+  if (WINDOWS) {
+    return spawnSync("certutil", ["-addstore", "-f", "Root", file], { stdio: "ignore" }).status === 0;
+  }
+  const database = join(homedir(), ".pki", "nssdb");
+  mkdirSync(database, { recursive: true });
+  spawnSync("certutil", ["-d", `sql:${database}`, "-N", "--empty-password"], { stdio: "ignore" });
+  return spawnSync("certutil", ["-d", `sql:${database}`, "-A", "-t", "C,,", "-n", "ornis-practical-test", "-i", file], { stdio: "ignore" }).status === 0;
+}
+
+/** Chromium, the names of the test resolved to this computer. */
+export function launch() {
+  const names = [CLIENT_HOST, PROVIDER_HOST, OTHER_HOST].map((name) => `MAP ${name} 127.0.0.1`).join(",");
+  return chromium.launch({ args: [`--host-resolver-rules=${names}`] });
+}
+
+/** A new context with a virtual authenticator; it counts the assertions it makes. */
+export async function personContext(browser) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const session = await context.newCDPSession(page);
+  await session.send("WebAuthn.enable", { enableUI: false });
+  const { authenticatorId } = await session.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  const person = { context, page, session, authenticatorId, assertions: 0 };
+  session.on("WebAuthn.credentialAsserted", () => {
+    person.assertions += 1;
+  });
+  return person;
+}
+
+/** Click the first visible button or link whose name matches `pattern`; whether one was found. */
+export async function clickNamed(page, pattern) {
+  for (const role of ["button", "link"]) {
+    const found = page.getByRole(role, { name: pattern });
+    const count = await found.count();
+    for (let index = 0; index < count; index += 1) {
+      const candidate = found.nth(index);
+      if (await candidate.isVisible().catch(() => false)) {
+        await candidate.click().catch(() => undefined);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** The words of the buttons that move a sign-in on, on the screens of a candidate. */
+export const FORWARD = /^(sign in|authorize|allow|continue|authenticate|log ?in|use passkey|sign in with passkey|login with passkey|accept)$/i;
+
+/** Move the page on until its address starts with `target`, clicking the forward buttons. */
+export async function followUntil(page, target, seconds = 45) {
+  const end = Date.now() + seconds * 1000;
+  while (Date.now() < end) {
+    if (page.url().startsWith(target)) {
+      await page.waitForLoadState("load").catch(() => undefined);
+      return true;
+    }
+    await clickNamed(page, FORWARD);
+    await page.waitForTimeout(700);
+  }
+  return page.url().startsWith(target);
+}
+
+/** Sign in on the test client; the texts of its page, or `undefined`. */
+export async function signInOnTestClient(person) {
+  await person.page.goto(`https://${CLIENT_HOST}/`).catch(() => undefined);
+  if (!(await followUntil(person.page, `https://${CLIENT_HOST}/callback`))) {
+    return undefined;
+  }
+  const fields = {};
+  for (const name of ["sub", "auth_time", "groups", "scope", "expires_in", "introspection"]) {
+    fields[name] = await person.page.locator(`#${name}`).textContent().catch(() => null);
+  }
+  return fields.sub === null ? undefined : fields;
+}
+
+/** Open a one-time link, register a passkey on the account screen; whether it was registered. */
+export async function registerPasskey(person, link) {
+  await person.page.goto(link).catch(() => undefined);
+  await person.page.waitForTimeout(2000);
+  const before = await credentialCount(person);
+  await clickNamed(person.page, /add passkey|register passkey|create passkey|passkey/i);
+  await person.page.waitForTimeout(3000);
+  await clickNamed(person.page, /^(save|done|continue|ok)$/i);
+  return (await credentialCount(person)) > before;
+}
+
+/** The passkeys the virtual authenticator holds. */
+async function credentialCount(person) {
+  const { credentials } = await person.session.send("WebAuthn.getCredentials", { authenticatorId: person.authenticatorId });
+  return credentials.length;
+}
+
+/** Whether the person of `context` is signed in on the candidate. */
+export async function signedIn(context) {
+  const answer = await context.request.get(`${ORIGIN}/api/users/me`).catch(() => undefined);
+  return Boolean(answer && answer.status() === 200);
+}
