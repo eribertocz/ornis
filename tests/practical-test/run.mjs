@@ -9,7 +9,7 @@ import { launch, signInOnTestClient, trustRoot } from "./lib/browser.mjs";
 import * as items from "./lib/items.mjs";
 import { p4 } from "./lib/leaves.mjs";
 import { discovery } from "./lib/oidc.mjs";
-import { start, stop } from "./lib/program.mjs";
+import { output, start, stop } from "./lib/program.mjs";
 import { notTried, resultsText, row } from "./lib/results.mjs";
 import { accountOf, candidateProcess, isAdministratorAccount, largestMemory, saveAndRestore, stopService } from "./lib/system.mjs";
 
@@ -93,10 +93,23 @@ async function checkItems(t, rows) {
   await serviceItems(t, rows);
 }
 
+/** What the job log shows of a candidate that did not start, for the person who reads the job. */
+function diagnose() {
+  if (process.platform !== "win32") {
+    const unit = `ornis-practical-test-${candidate}.service`;
+    process.stderr.write(output("journalctl", ["-u", unit, "--no-pager", "-n", "40"]));
+    process.stderr.write(output("systemctl", ["status", unit, "--no-pager"]));
+  }
+}
+
 async function main() {
   const t = { repository, candidate };
   t.started = await start(program, candidate);
+  for (const line of t.started.lines) {
+    process.stderr.write(`program: ${line.includes("/lc/") ? "(the one-time link)" : line}\n`);
+  }
   if (!t.started.ready) {
+    diagnose();
     const reason = t.started.lines.at(-2) || t.started.lines.at(-1) || "The program did not start";
     await stop(program, t.started);
     writeFileSync(outputFile, resultsText(notTried(candidate, platform, reason)));
