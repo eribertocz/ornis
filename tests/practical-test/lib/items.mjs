@@ -130,10 +130,14 @@ export async function m15(t) {
 
 /** M16: 400 failed sign-in requests and 400 wrong one-time links within 10 seconds. */
 export async function m16(t) {
-  const send = (path, body) =>
-    exchange({ method: "POST", path, headers: { "content-type": "application/json" }, body, ca: t.ca }).then((answer) => answer.status);
+  const send = (path, body, method = "POST") =>
+    exchange({ method, path, headers: { "content-type": "application/json" }, body, ca: t.ca }).then((answer) => answer.status);
+  const linkCall = t.admin?.oneTimeExchange;
+  if (!linkCall) {
+    return YELLOW("The request that uses a one-time link was not seen, so wrong links could not be sent");
+  }
   const signIns = Array.from({ length: 400 }, () => send("/api/webauthn/login/finish", "{}"));
-  const links = Array.from({ length: 400 }, () => send(`/api/one-time-access-token/${randomBytes(12).toString("hex")}`, ""));
+  const links = Array.from({ length: 400 }, () => send(linkCall.path.replace("{token}", randomBytes(12).toString("hex")), "", linkCall.method));
   const [failed, wrong] = await Promise.all([Promise.all(signIns), Promise.all(links)]);
   const limited = (statuses) => statuses.filter((status) => status === 429).length;
   const counts = (statuses) => JSON.stringify(statuses.reduce((found, status) => ({ ...found, [status]: (found[status] || 0) + 1 }), {}));

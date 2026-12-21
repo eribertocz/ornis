@@ -74,8 +74,8 @@ export async function followUntil(page, target, seconds = 45) {
       await page.waitForLoadState("load").catch(() => undefined);
       return true;
     }
-    await clickNamed(page, FORWARD);
-    await page.waitForTimeout(700);
+    const clicked = await clickNamed(page, FORWARD);
+    await page.waitForTimeout(clicked ? 2500 : 700);
   }
   return page.url().startsWith(target);
 }
@@ -109,6 +109,14 @@ export async function describe(page, moment) {
 
 /** Open a one-time link and move its screens on until they leave the sign-in. */
 export async function useOneTimeLink(page, link) {
+  const token = new URL(link).pathname.split("/").pop();
+  const seen = (request) => {
+    const url = new URL(request.url());
+    if (request.method() !== "GET" && url.pathname.startsWith("/api/") && token && url.pathname.includes(token)) {
+      page.oneTimeExchange = { method: request.method(), path: url.pathname.replace(token, "{token}") };
+    }
+  };
+  page.on("request", seen);
   await page.goto(link).catch(() => undefined);
   await page.waitForLoadState("networkidle").catch(() => undefined);
   for (let step = 0; step < 6 && page.url().includes("/login"); step += 1) {
@@ -116,11 +124,13 @@ export async function useOneTimeLink(page, link) {
     await page.waitForTimeout(1500);
   }
   await page.waitForLoadState("networkidle").catch(() => undefined);
+  page.off("request", seen);
+  return page.oneTimeExchange;
 }
 
 /** Open a one-time link, register a passkey on the account screen; whether it was registered. */
 export async function registerPasskey(person, link) {
-  await useOneTimeLink(person.page, link);
+  person.oneTimeExchange = await useOneTimeLink(person.page, link);
   await describe(person.page, "after the sign-in with the link");
   const before = await credentialCount(person);
   await clickNamed(person.page, /add passkey|register passkey|create passkey|passkey/i);

@@ -37,6 +37,10 @@ export async function authorize(page, endpoint, parameters, seconds = 30) {
   await page.goto(address.toString()).catch(() => undefined);
   const end = Date.now() + seconds * 1000;
   while (!caught && Date.now() < end) {
+    if (page.url().startsWith(REDIRECT)) {
+      caught = new URL(page.url());
+      break;
+    }
     await clickNamed(page, FORWARD);
     await page.waitForTimeout(700);
   }
