@@ -14,6 +14,9 @@ use windows_sys::Win32::NetworkManagement::Dns::{
     DnsServiceRegister, IP6_ADDRESS,
 };
 
+/// The status `ERROR_TIMEOUT` of a multicast query no device answered.
+const ERROR_TIMEOUT_STATUS: i32 = 1460;
+
 /// How long a registration or its removal waits for the DNS client to answer.
 const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -61,7 +64,8 @@ pub fn query_multicast_address(host: &str) -> Result<Option<IpAddr>, DnsError> {
                 unsafe { DnsFree(result.pQueryRecords.cast::<c_void>(), DnsFreeRecordList) };
                 first = first.or(found);
             }
-            DNS_INFO_NO_RECORDS => {}
+            // A multicast query that nobody answers ends when its time runs out.
+            DNS_INFO_NO_RECORDS | ERROR_TIMEOUT_STATUS => {}
             status if status == DNS_ERROR_RCODE_NAME_ERROR as i32 => {}
             status => return Err(DnsError(i64::from(status))),
         }

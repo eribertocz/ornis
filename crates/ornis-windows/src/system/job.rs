@@ -1,0 +1,76 @@
+//! Job objects (PRC-2.1, PRT-2.7): every process of the candidate ends with its job.
+
+use std::io;
+use std::os::windows::io::AsRawHandle;
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+use windows_sys::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
+    TerminateJobObject,
+};
+
+/// A job object whose processes end when it is closed or terminated.
+#[derive(Debug)]
+pub struct Job(HANDLE);
+
+// SAFETY: a job handle may be used and closed from any thread.
+unsafe impl Send for Job {}
+
+impl Job {
+    /// A new job that ends its processes when its last handle closes.
+    pub fn new() -> io::Result<Self> {
+        // SAFETY: a job without a name and with the default security; the handle is owned by the
+        // value returned and closed when it drops.
+        let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        if handle.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let job = Self(handle);
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
+            .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // SAFETY: `limits` is a structure of `size` bytes of the class given, alive during the call.
+        let set = unsafe {
+            SetInformationJobObject(
+                job.0,
+                JobObjectExtendedLimitInformation,
+                (&raw const limits).cast(),
+                size,
+            )
+        };
+        if set == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(job)
+    }
+
+    /// Put the process `child` in the job.
+    pub fn assign(&self, child: &std::process::Child) -> io::Result<()> {
+        // SAFETY: both handles are open: the job by this value, the process by `child`.
+        let assigned = unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle()) };
+        if assigned == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// End every process of the job.
+    pub fn terminate(&self) -> io::Result<()> {
+        // SAFETY: the job handle is open while this value lives.
+        let ended = unsafe { TerminateJobObject(self.0, 1) };
+        if ended == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        // SAFETY: the handle was opened by `new` and is closed once, here.
+        unsafe { CloseHandle(self.0) };
+    }
+}

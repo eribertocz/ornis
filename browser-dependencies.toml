@@ -1,0 +1,15 @@
+# The approved dependencies of the browser and Node code of `ornis` (ENG-1.5, ENG-1.11): every
+# package of a `package-lock.json` of the repository, by the approved package of TEC-1 that brings
+# it, with its exact version and its licence (TEC-4.1: test tools may also be MPL-2.0).
+
+# Playwright (TEC-1, console tests), test only: the CI job of the practical test (PRT-5.1),
+# `tests/practical-test/`. Its browsers are installed by its own command in the job.
+[packages.playwright]
+version = "1.63.0"
+licence = "Apache-2.0"
+lock = "tests/practical-test/package-lock.json"
+
+[packages.playwright-core]
+version = "1.63.0"
+licence = "Apache-2.0"
+lock = "tests/practical-test/package-lock.json"

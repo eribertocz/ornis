@@ -14,11 +14,14 @@ ornis-clock = { path = "../ornis-clock" }
 ornis-names = { path = "../ornis-names" }
 qrcode.workspace = true
 rcgen.workspace = true
+rustls-pki-types.workspace = true
+x509-cert.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
-rustls-pki-types.workspace = true
 rustls-webpki.workspace = true
-x509-cert.workspace = true
 
 [lints]
 workspace = true

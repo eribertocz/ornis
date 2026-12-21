@@ -31,6 +31,12 @@ class BuildTest(unittest.TestCase):
         self.assertIn("--remap-path-prefix=/work/ornis=/ornis", flags)
         self.assertIn("--remap-path-prefix=/home/runner/.cargo=/cargo", flags)
 
+    def test_prt_2_1_ornis_practical_test_is_built_with_ornis_delivery_for_every_platform(self):
+        for platform in platforms.PLATFORMS:
+            command, _ = build.delivery_build(platform, SHA256, "/r", "/c")
+            packages = [command[index + 1] for index, word in enumerate(command) if word == "-p"]
+            self.assertEqual(packages, ["ornis-delivery", "ornis-practical-test"])
+
     def test_dlv_2_3_linux_is_static_macos_targets_14_and_windows_links_its_c_runtime(self):
         _, linux = build.delivery_build(platforms.platform("linux-arm64"), SHA256, "/r", "/c")
         _, macos = build.delivery_build(platforms.platform("macos-x86-64"), SHA256, "/r", "/c")

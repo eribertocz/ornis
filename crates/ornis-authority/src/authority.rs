@@ -37,9 +37,9 @@ pub struct NewAuthority {
 /// A certificate in DER, with its period of validity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Certificate {
-    der: Vec<u8>,
-    pem: String,
-    validity: Validity,
+    pub(crate) der: Vec<u8>,
+    pub(crate) pem: String,
+    pub(crate) validity: Validity,
 }
 
 impl Certificate {
@@ -112,7 +112,7 @@ impl fmt::Debug for NewAuthority {
 }
 
 /// The parameters of a certificate authority of the installation.
-fn authority_params(
+pub(crate) fn authority_params(
     common_name: String,
     path_length: u8,
     names: &[ServiceName],

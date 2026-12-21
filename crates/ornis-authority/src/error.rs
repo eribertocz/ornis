@@ -15,6 +15,8 @@ pub enum AuthorityError {
     AddressRefused,
     /// The QR code of the root could not be drawn (NET-2.4).
     QrCode,
+    /// A certificate or a key read back from its file is not one the authority wrote (PRT-3.5).
+    Unreadable,
 }
 
 impl fmt::Display for AuthorityError {

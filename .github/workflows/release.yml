@@ -231,9 +231,16 @@ jobs:
 
   # Step 6: every file, its signature, the schemas, the compatibility table and the trust
   # material, attached only once every step above passed (CIN-2.4).
+  # The CI job of the practical test on the tag of 0.2.0 (PRT-5.2): its results file is attached
+  # to that release with the other files.
+  practical-test:
+    needs: tag
+    if: github.event_name == 'push' && needs.tag.outputs.version == '0.2.0'
+    uses: ./.github/workflows/practical-test.yml
+
   attach:
-    if: github.event_name == 'push'
-    needs: [tag, check]
+    if: github.event_name == 'push' && always() && needs.check.result == 'success' && (needs.practical-test.result == 'success' || needs.practical-test.result == 'skipped')
+    needs: [tag, check, practical-test]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -247,6 +254,11 @@ jobs:
         with:
           pattern: bundle-*
           merge-multiple: true
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        if: needs.practical-test.result == 'success'
+        with:
+          name: practical-test-results
           path: release
       - name: Attach the files
         run: |

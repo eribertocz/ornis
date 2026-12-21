@@ -22,7 +22,11 @@ depends_on = []
 depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]
 
 [crates.ornis-authority]
-depends_on = ["ornis-clock", "ornis-names"]
+depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
+
+# The program of the practical test of 0.2.0 (PRT-2.1), removed in 0.3.0.
+[crates.ornis-practical-test]
+depends_on = ["ornis-authority", "ornis-clock", "ornis-names", "ornis-windows"]
 
 [crates.ornis-sigstore]
 depends_on = ["ornis-findings"]
