@@ -99,7 +99,7 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   candidate's state is its `StateDirectory`, which only systemd creates. On Windows,
   `<data>` has explicit, non-inherited entries for SYSTEM and Administrators only; the
   candidate's account gets read and write on `<data>\<candidate>` and read on its leaf and key
-  there, nothing else (PRC-5.4, through the doors of TEC-3).
+  there and on the files of `<data>\<candidate>\credentials` (PRT-3.2), nothing else (PRC-5.4, through the doors of TEC-3).
 - **PRT-2.9.** **Language.** Spanish when the language of the system is Spanish (`es`), English
   otherwise. On Linux, the first set of `LC_ALL`, `LC_MESSAGES` and `LANG`; on Windows, the user
   interface language of the system, through the door of TEC-3.
@@ -152,7 +152,9 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   that no token reaches the browser. The page then shows, under these names and with no other
   text: `sub`, `auth_time`, `groups` (the groups in the order of the token, separated by one
   space, as `scope`), `scope`, `expires_in` (the lifetime of the access token in
-  seconds), and `introspection`, `yes` when the candidate's introspection answers `active` for
+  seconds: `exp` minus `iat` of the access token when it is a JWT with both claims, and the
+  `expires_in` of the token answer otherwise, which is the time left and may be one second
+  less), and `introspection`, `yes` when the candidate's introspection answers `active` for
   that access token, authenticated as the candidate allows a public client, and `no` otherwise
   (M13). The program then drops the tokens; it keeps no data of the person (PRI-6).
 - **PRT-3.5.** **Across runs.** A second `start` reuses `<data>`: the same authority, so that a
