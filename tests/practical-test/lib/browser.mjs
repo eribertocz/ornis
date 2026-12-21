@@ -93,13 +93,26 @@ export async function signInOnTestClient(person) {
   return fields.sub === null ? undefined : fields;
 }
 
+/** Write to the job log what `page` shows, the one-time token of its address hidden. */
+export async function describe(page, moment) {
+  const address = page.url().replace(/\/lc\/[^/?#]+/, "/lc/(token)");
+  const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400);
+  const buttons = await page.getByRole("button").allInnerTexts().catch(() => []);
+  process.stderr.write(`page ${moment}: ${address}\n  text: ${text}\n  buttons: ${buttons.join(" | ")}\n`);
+}
+
 /** Open a one-time link, register a passkey on the account screen; whether it was registered. */
 export async function registerPasskey(person, link) {
   await person.page.goto(link).catch(() => undefined);
+  await person.page.waitForLoadState("networkidle").catch(() => undefined);
+  await describe(person.page, "after the one-time link");
+  await clickNamed(person.page, FORWARD);
   await person.page.waitForTimeout(2000);
+  await describe(person.page, "after a forward button");
   const before = await credentialCount(person);
   await clickNamed(person.page, /add passkey|register passkey|create passkey|passkey/i);
   await person.page.waitForTimeout(3000);
+  await describe(person.page, "after the passkey button");
   await clickNamed(person.page, /^(save|done|continue|ok)$/i);
   return (await credentialCount(person)) > before;
 }
