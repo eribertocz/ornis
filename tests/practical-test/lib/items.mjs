@@ -117,7 +117,7 @@ export function m13(t) {
 export async function m15(t) {
   const before = t.admin.assertions;
   const first = await signInOnTestClient(t.admin);
-  await t.admin.page.waitForTimeout(1500);
+  await t.admin.page.waitForTimeout(5000);
   const middle = t.admin.assertions;
   const second = await signInOnTestClient(t.admin);
   const asked = middle > before && t.admin.assertions > middle;
@@ -137,7 +137,11 @@ export async function m16(t) {
     return YELLOW("The request that uses a one-time link was not seen, so wrong links could not be sent");
   }
   const signIns = Array.from({ length: 400 }, () => send("/api/webauthn/login/finish", "{}"));
-  const links = Array.from({ length: 400 }, () => send(linkCall.path.replace("{token}", randomBytes(12).toString("hex")), "", linkCall.method));
+  const wrongLink = () => {
+    const token = randomBytes(12).toString("hex");
+    return send(linkCall.path.replace("{token}", token), linkCall.body.replace("{token}", token), linkCall.method);
+  };
+  const links = Array.from({ length: 400 }, wrongLink);
   const [failed, wrong] = await Promise.all([Promise.all(signIns), Promise.all(links)]);
   const limited = (statuses) => statuses.filter((status) => status === 429).length;
   const counts = (statuses) => JSON.stringify(statuses.reduce((found, status) => ({ ...found, [status]: (found[status] || 0) + 1 }), {}));

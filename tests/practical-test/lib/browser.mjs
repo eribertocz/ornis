@@ -74,6 +74,10 @@ export async function followUntil(page, target, seconds = 45) {
       await page.waitForLoadState("load").catch(() => undefined);
       return true;
     }
+    const retry = await page.getByRole("button", { name: /^try again$/i }).isVisible().catch(() => false);
+    if (retry) {
+      await page.waitForTimeout(8000);
+    }
     const clicked = await clickNamed(page, FORWARD);
     await page.waitForTimeout(clicked ? 2500 : 700);
   }
@@ -112,8 +116,9 @@ export async function useOneTimeLink(page, link) {
   const token = new URL(link).pathname.split("/").pop();
   const seen = (request) => {
     const url = new URL(request.url());
-    if (request.method() !== "GET" && url.pathname.startsWith("/api/") && token && url.pathname.includes(token)) {
-      page.oneTimeExchange = { method: request.method(), path: url.pathname.replace(token, "{token}") };
+    const body = request.postData() || "";
+    if (["fetch", "xhr"].includes(request.resourceType()) && url.pathname.startsWith("/api/") && token && (url.pathname.includes(token) || body.includes(token))) {
+      page.oneTimeExchange = { method: request.method(), path: url.pathname.replace(token, "{token}"), body: body.replace(token, "{token}") };
     }
   };
   page.on("request", seen);
