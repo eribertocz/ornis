@@ -95,7 +95,10 @@ async function checkItems(t, rows) {
 
 /** What the job log shows of a candidate that did not start, for the person who reads the job. */
 function diagnose() {
-  if (process.platform !== "win32") {
+  if (process.platform === "win32") {
+    const listening = output("netstat", ["-ano", "-p", "tcp"]).split(/\r?\n/).filter((line) => /:(80|443|8443)\s.*LISTENING/.test(line));
+    process.stderr.write(`listening on 80, 443 and 8443:\n${listening.join("\n")}\n`);
+  } else {
     const unit = `ornis-practical-test-${candidate}.service`;
     process.stderr.write(output("journalctl", ["-u", unit, "--no-pager", "-n", "40"]));
     process.stderr.write(output("systemctl", ["status", unit, "--no-pager"]));
