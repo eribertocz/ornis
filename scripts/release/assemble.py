@@ -2,7 +2,7 @@
 
 Usage: `python3 -I scripts/release/assemble.py <version> <commit> <builds> <trust> <output>`.
 
-`<builds>/<platform>/` holds the two programs `build.py` wrote for each platform, and `<trust>`
+`<builds>/<platform>/` holds the programs `build.py` wrote for each platform, and `<trust>`
 the trust material `trust.py` wrote. Into `<output>` it writes, for every platform, the bill of
 materials and the archive; then the files of the compatibility table (CMP-7.1), the contract
 schemas, the trust material, the release sheet and the checksums file. It signs nothing: the
@@ -42,14 +42,14 @@ def rust_version():
     return output_of(["rustc", "--version"]).split()[1]
 
 
-def cargo_bill(platform):
-    """The `cargo cyclonedx` document of `ornis-delivery` for the target of the platform.
+def cargo_bill(platform, program="ornis-delivery"):
+    """The `cargo cyclonedx` document of the Rust program for the target of the platform.
 
     `cargo cyclonedx` writes one document beside the manifest of every crate of the workspace;
-    only the one of `ornis-delivery` is read, and every one is removed.
+    only the one of the program is read, and every one is removed.
     """
     name = f"release-{platform.identifier}"
-    manifest = ROOT / "crates" / "ornis-delivery" / "Cargo.toml"
+    manifest = ROOT / "crates" / program / "Cargo.toml"
     output_of([
         "cargo", "cyclonedx", "-q", "--manifest-path", str(manifest), "--format", "json", "--spec-version", "1.5",
         "--target", platform.rust_target, "--no-build-deps", "--override-filename", name,
@@ -93,9 +93,11 @@ def trust_files(trust):
 def assemble_platform(platform, version, commit_time, builds, trust, output, repository_licence, rust):
     """Writes the bill of materials and the archive of one platform."""
     programs_directory = pathlib.Path(builds) / platform.identifier
-    names = ("ornis-delivery" + platform.program_suffix, "ornis-sigstore" + platform.program_suffix)
-    information, report = go_inputs(platform, programs_directory / names[1])
-    document = bom.bill(version, rust, cargo_bill(platform), information, report, repository_licence.expression)
+    names = [program + platform.program_suffix for program, _ in sheet.programs(version)]
+    information, report = go_inputs(platform, programs_directory / ("ornis-sigstore" + platform.program_suffix))
+    rust_programs = [program for program, _ in sheet.programs(version) if program in build.RUST_PROGRAMS]
+    crates = bom.merge_bills([cargo_bill(platform, program) for program in rust_programs])
+    document = bom.bill(version, rust, crates, information, report, repository_licence.expression)
     stem = f"ornis-{version}-{platform.identifier}"
     (output / f"{stem}.cdx.json").write_text(bom.bill_text(document), encoding="utf-8", newline="\n")
     programs = {name: (programs_directory / name).read_bytes() for name in names}

@@ -10,7 +10,7 @@ A release `<version>` attaches, among others:
 
 | File | What it is |
 |---|---|
-| `ornis-<version>-<platform>.tar.gz`, or `.zip` for Windows | The archive of one platform: `ornis-delivery`, `ornis-sigstore`, the directory `trust/`, `LICENSE` and `NOTICES` |
+| `ornis-<version>-<platform>.tar.gz`, or `.zip` for Windows | The archive of one platform: `ornis-delivery`, `ornis-sigstore`, in every 0.2.y `ornis-practical-test` (the program of the practical test, PRT-2.1), the directory `trust/`, `LICENSE` and `NOTICES` |
 | `ornis-<version>-<platform>.cdx.json` | The bill of materials of that archive |
 | `ornis-<version>-release.json` | The release sheet: every archive and bill of materials, with its SHA-256 |
 | `ornis-<version>-sha256sums.txt` | The SHA-256 sum of every file above, and of the other attached files |

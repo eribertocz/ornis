@@ -46,6 +46,15 @@ class SheetTest(unittest.TestCase):
         self.assertEqual(written, example)
         self.assertEqual(list(written), list(example))
 
+    def test_dlv_14_16_every_version_0_2_y_and_no_other_lists_ornis_practical_test_as_a_helper(self):
+        helper = {"name": "ornis-practical-test", "role": "helper"}
+        for version, listed in [("0.1.0", False), ("0.2.0", True), ("0.2.7", True), ("0.3.0", False), ("1.2.0", False)]:
+            with tempfile.TemporaryDirectory() as directory:
+                invented_release(directory, version)
+                written = sheet.sheet(directory, version, COMMIT)
+            self.assertEqual(helper in written["programs"], listed, version)
+            self.assertEqual(written["programs"][:2], [{"name": "ornis-delivery", "role": "main"}, {"name": "ornis-sigstore", "role": "helper"}])
+
     def test_dlv_14_16_the_source_is_the_repository_and_the_release_workflow_of_ornis(self):
         with tempfile.TemporaryDirectory() as directory:
             invented_release(directory)

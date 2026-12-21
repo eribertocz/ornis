@@ -1,12 +1,12 @@
-"""Builds the two programs of one platform of a release of `ornis`, reproducibly (CIN-2.3).
+"""Builds the programs of one platform of a release of `ornis`, reproducibly (CIN-2.3).
 
 Usage: `python3 -I scripts/release/build.py <platform> <output directory>`.
 
 First `ornis-sigstore`, with `-trimpath` and no build identifier (TEC-5.4), then
-`ornis-delivery`, with `--locked`, the build variable `ORNIS_SIGSTORE_SHA256` set to the SHA-256
-of that `ornis-sigstore`, and the paths of the machine remapped, so that two builds of one commit
-in two directories are byte-identical (CIN-1, `reproducible`). Both programs are copied into the
-output directory under their names of DLV-3.6.
+`ornis-delivery` and `ornis-practical-test` (PRT-2.1), with `--locked`, the build variable
+`ORNIS_SIGSTORE_SHA256` set to the SHA-256 of that `ornis-sigstore`, and the paths of the machine
+remapped, so that two builds of one commit in two directories are byte-identical (CIN-1,
+`reproducible`). Every program is copied into the output directory under its name of DLV-3.6.
 """
 
 import hashlib
@@ -24,6 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 SIGSTORE_DIRECTORY = pathlib.PurePosixPath("tools/ornis-sigstore")
 GO_VERSION = re.compile(r"^go (\S+)$", re.M)
 FLAG_SEPARATOR = "\x1f"
+RUST_PROGRAMS = ("ornis-delivery", "ornis-practical-test")
 
 
 def sha256_of(path):
@@ -57,11 +58,13 @@ def sigstore_build(platform, output, toolchain):
 
 
 def delivery_build(platform, sigstore_sha256, root, cargo_home):
-    """The command and environment that build `ornis-delivery` for the platform."""
+    """The command and environment that build the Rust programs for the platform."""
     flags = [f"--remap-path-prefix={root}=/ornis", f"--remap-path-prefix={cargo_home}=/cargo"]
     if platform.go_system == "windows":
         flags.append("-Ctarget-feature=+crt-static")
-    command = ["cargo", "build", "--release", "--locked", "-p", "ornis-delivery", "--target", platform.rust_target]
+    command = ["cargo", "build", "--release", "--locked", "--target", platform.rust_target]
+    for program in RUST_PROGRAMS:
+        command += ["-p", program]
     environment = {"ORNIS_SIGSTORE_SHA256": sigstore_sha256, "CARGO_ENCODED_RUSTFLAGS": FLAG_SEPARATOR.join(flags)}
     if platform.is_linux:
         environment["CC_" + platform.rust_target.replace("-", "_")] = "musl-gcc"
@@ -71,7 +74,7 @@ def delivery_build(platform, sigstore_sha256, root, cargo_home):
 
 
 def build(platform, output, run=subprocess.run):
-    """Builds both programs of the platform into the output directory."""
+    """Builds every program of the platform into the output directory."""
     output = pathlib.Path(output)
     output.mkdir(parents=True, exist_ok=True)
     toolchain = go_toolchain((ROOT / SIGSTORE_DIRECTORY / "go.mod").read_text(encoding="utf-8"))
@@ -81,10 +84,11 @@ def build(platform, output, run=subprocess.run):
     cargo_home = os.environ.get("CARGO_HOME", str(pathlib.Path.home() / ".cargo"))
     command, environment = delivery_build(platform, sigstore_sha256, ROOT, cargo_home)
     run(command, cwd=ROOT, env={**os.environ, **environment}, check=True)
-    name = "ornis-delivery" + platform.program_suffix
-    shutil.copyfile(ROOT / "target" / platform.rust_target / "release" / name, output / name)
-    if not platform.program_suffix:
-        (output / name).chmod(0o755)
+    for program in RUST_PROGRAMS:
+        name = program + platform.program_suffix
+        shutil.copyfile(ROOT / "target" / platform.rust_target / "release" / name, output / name)
+        if not platform.program_suffix:
+            (output / name).chmod(0o755)
 
 
 def main(arguments):

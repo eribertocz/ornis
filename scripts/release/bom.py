@@ -1,11 +1,12 @@
 """The bill of materials of one archive of a release of `ornis` (DLV-4.5), in CycloneDX 1.5.
 
-It describes the two programs of the archive, `ornis-delivery` and `ornis-sigstore`, and every
-component compiled into them, each with its name, its version and its licence as an SPDX
-expression, and its package URL when it has one:
+It describes the programs of the archive, `ornis-delivery`, `ornis-sigstore` and, in 0.2.y,
+`ornis-practical-test` (`sheet.programs`), and every component compiled into them, each with its
+name, its version and its licence as an SPDX expression, and its package URL when it has one:
 
-- the crates of `ornis-delivery`, from `cargo cyclonedx` for the target of the platform; the
-  crates of the workspace carry the licence of the repository (`licence.py`);
+- the crates of the Rust programs, from `cargo cyclonedx` for the target of the platform, each
+  crate once (`merge_bills`); the crates of the workspace carry the licence of the repository
+  (`licence.py`);
 - the Go modules of `ornis-sigstore`, from the build information of the program
   (`go version -m`), with the licences `go-licenses report` finds; the module of this
   repository carries the licence of the repository;
@@ -16,6 +17,11 @@ give the same bill.
 """
 
 import json
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import sheet  # noqa: E402  (the directory of the release scripts is added just above)
 
 SPEC_VERSION = "1.5"
 WORKSPACE_PURL = "download_url=file://"
@@ -46,6 +52,19 @@ def component(name, version, licences, purl=None, kind="library"):
     if purl:
         entry["purl"] = purl
     return entry
+
+
+def merge_bills(cargo_bills):
+    """One `cargo cyclonedx` document of the crates of several programs, each crate once, in the
+    order of its first appearance."""
+    found, seen = [], set()
+    for cargo_bill in cargo_bills:
+        for crate in cargo_bill.get("components", []):
+            key = (crate.get("name"), crate.get("version"), crate.get("purl"))
+            if key not in seen:
+                seen.add(key)
+                found.append(crate)
+    return {"components": found}
 
 
 def rust_components(cargo_bill, licence):
@@ -119,10 +138,7 @@ def go_components(build_information, report):
 
 def bill(version, rust_version, cargo_bill, build_information, report, licence):
     """The bill of materials of one archive, as a JSON-ready object."""
-    programs = [
-        component("ornis-delivery", version, expression(licence), kind="application"),
-        component("ornis-sigstore", version, expression(licence), kind="application"),
-    ]
+    programs = [component(name, version, expression(licence), kind="application") for name, _ in sheet.programs(version)]
     rust = [component("std", rust_version, expression(RUST_STANDARD_LIBRARY_LICENCE))]
     components = programs + rust + rust_components(cargo_bill, licence) + go_components(build_information, report)
     return {
