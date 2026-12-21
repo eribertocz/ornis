@@ -313,7 +313,12 @@ fn prt_2_5_a_whole_run_prints_the_link_once_writes_it_nowhere_and_prints_no_secr
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(printed.matches(ONE_TIME_TOKEN).count(), 1);
-    let administration_key = std::fs::read_to_string(data.join("pocket-id/files/static-api-key")).expect("the key");
+    let layout = Layout::new(
+        ornis_practical_test::layout::System::current(),
+        data.clone(),
+        CandidateName::PocketId,
+    );
+    let administration_key = std::fs::read_to_string(layout.credentials().join("static-api-key")).expect("the key");
     for secret in [administration_key.as_str(), "PRIVATE KEY", "BEGIN CERTIFICATE"] {
         assert!(!printed.contains(secret), "{secret}");
     }
