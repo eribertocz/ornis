@@ -58,6 +58,14 @@ jobs:
           else
             npx playwright install chromium
           fi
+      # On the Windows runner HTTP.sys holds port 80, which the root pages need (PRT-4.1).
+      - name: Free port 80
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Stop-Service -Name W3SVC, WAS -Force -ErrorAction SilentlyContinue
+          if (Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue) { net stop http /y }
+          Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | Format-Table
       - name: Run the practical test
         run: |
           program="target/release/ornis-practical-test"
