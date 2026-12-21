@@ -136,6 +136,8 @@ export async function m16(t) {
   const links = Array.from({ length: 400 }, () => send(`/api/one-time-access-token/${randomBytes(12).toString("hex")}`, ""));
   const [failed, wrong] = await Promise.all([Promise.all(signIns), Promise.all(links)]);
   const limited = (statuses) => statuses.filter((status) => status === 429).length;
+  const counts = (statuses) => JSON.stringify(statuses.reduce((found, status) => ({ ...found, [status]: (found[status] || 0) + 1 }), {}));
+  process.stderr.write(`M16 statuses: sign-ins ${counts(failed)}, one-time links ${counts(wrong)}\n`);
   if (limited(failed) > 0 && limited(wrong) > 0) {
     return GREEN();
   }

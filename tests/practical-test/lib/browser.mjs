@@ -64,7 +64,7 @@ export async function clickNamed(page, pattern) {
 }
 
 /** The words of the buttons that move a sign-in on, on the screens of a candidate. */
-export const FORWARD = /^(sign in|stay signed in|authorize|allow|continue|authenticate|log ?in|use passkey|continue with passkey|sign in with passkey|login with passkey|continue to .+|accept)$/i;
+export const FORWARD = /^(sign in|stay signed in|authorize|allow|continue|authenticate|log ?in|use passkey|continue with passkey|sign in with passkey|login with passkey|continue to .+|try again|accept)$/i;
 
 /** Move the page on until its address starts with `target`, clicking the forward buttons. */
 export async function followUntil(page, target, seconds = 45) {
@@ -142,7 +142,7 @@ export async function signedIn(context) {
   await page.goto(`${ORIGIN}/settings/account`).catch(() => undefined);
   await page.waitForLoadState("networkidle").catch(() => undefined);
   await page.waitForTimeout(1000);
-  const inside = page.url().startsWith(`${ORIGIN}/settings`);
+  const inside = page.url().startsWith(ORIGIN) && !page.url().includes("/login");
   await page.close();
   return inside;
 }

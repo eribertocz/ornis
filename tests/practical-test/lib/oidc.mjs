@@ -2,7 +2,7 @@
 // callback it catches in the browser, its code exchanged by the job (M8, M10, M17).
 
 import { createHash, randomBytes } from "node:crypto";
-import { FORWARD, clickNamed } from "./browser.mjs";
+import { FORWARD, clickNamed, describe } from "./browser.mjs";
 import { CLIENT_HOST, exchange, json } from "./candidate.mjs";
 
 export const CLIENT_ID = "ornis-practical-test";
@@ -41,6 +41,9 @@ export async function authorize(page, endpoint, parameters, seconds = 30) {
     await page.waitForTimeout(700);
   }
   await page.unroute(`${REDIRECT}**`);
+  if (!caught) {
+    await describe(page, "of an authorization of the job that did not come back");
+  }
   return caught ? { query: caught.searchParams, fragment: new URLSearchParams(caught.hash.slice(1)) } : undefined;
 }
 
