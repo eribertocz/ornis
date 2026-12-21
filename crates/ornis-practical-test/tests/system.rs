@@ -169,6 +169,7 @@ fn prt_2_7_the_candidate_runs_as_a_transient_unit_with_a_dynamic_user_and_its_cr
         "--property=ProtectSystem=strict".to_owned(),
         "--property=ProtectHome=yes".to_owned(),
         "--property=PrivateTmp=yes".to_owned(),
+        "--property=RootDirectory=/".to_owned(),
         format!("--property=BindReadOnlyPaths={files}/pocket-id_linux_amd64:/run/ornis-practical-test-pocket-id/pocket-id_linux_amd64"),
         format!("--property=LoadCredential=leaf.pem:{files}/leaf.pem"),
         format!("--property=LoadCredential=leaf-key.pem:{files}/leaf-key.pem"),
