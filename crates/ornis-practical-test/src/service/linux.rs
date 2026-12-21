@@ -72,9 +72,27 @@ fn run_quietly(program: &str, arguments: &[String]) -> io::Result<bool> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Systemd;
 
+/// The folder of the path the unit runs its program from: `/run/ornis-practical-test-<candidate>`.
+pub fn run_folder(candidate: CandidateName) -> String {
+    format!("/run/{}", candidate.service_name())
+}
+
+/// An empty, executable stand-in at the path the unit runs its program from. `systemd-run` looks
+/// for the program on the computer before it starts the unit; inside the unit the bind of
+/// `BindReadOnlyPaths=` covers the stand-in with the candidate's program.
+fn place_stand_in(spec: &ServiceSpec) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = run_folder(spec.candidate);
+    std::fs::create_dir_all(&folder)?;
+    let path = run_path(spec.candidate, &spec.program_name);
+    std::fs::write(&path, b"")?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(crate::permissions::PROGRAM_MODE))
+}
+
 impl ServiceManager for Systemd {
     fn start(&self, spec: &ServiceSpec) -> io::Result<()> {
         self.stop(spec.candidate, &spec.layout)?;
+        place_stand_in(spec)?;
         if run_quietly("systemd-run", &systemd_run_arguments(spec))? {
             Ok(())
         } else {
@@ -86,6 +104,9 @@ impl ServiceManager for Systemd {
         let unit = format!("{}.service", candidate.service_name());
         let _stopped = run_quietly("systemctl", &["stop".to_owned(), unit.clone()])?;
         let _reset = run_quietly("systemctl", &["reset-failed".to_owned(), unit])?;
-        Ok(())
+        match std::fs::remove_dir_all(run_folder(candidate)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
 }

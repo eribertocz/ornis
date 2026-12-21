@@ -3,8 +3,8 @@
 // states.
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { credentialsFolder, dataFolder, fill, pin } from "./candidate.mjs";
 import { INSTALLATION, WINDOWS, output } from "./program.mjs";
 
@@ -99,6 +99,8 @@ export function runCommand(repository, candidate, programName, args, errors = "i
     `BindReadOnlyPaths=${join(files, programName)}:${run}`,
     ...["leaf.pem", "leaf-key.pem", "encryption-key", "static-api-key"].map((name) => `LoadCredential=${name}:${join(files, name)}`),
   ];
+  mkdirSync(dirname(run), { recursive: true });
+  writeFileSync(run, "", { mode: 0o755 });
   const environment = Object.entries(settings(repository, candidate, `/run/credentials/${unit}.service`)).map(([name, value]) => `--setenv=${name}=${value}`);
   const command = ["--wait", "--pipe", "--quiet", "--collect", `--unit=${unit}`, ...properties.map((property) => `--property=${property}`), ...environment, run, ...args];
   return spawnSync("systemd-run", command, { stdio: ["ignore", "ignore", errors] }).status === 0;
