@@ -20,9 +20,6 @@ pub fn unit_properties(spec: &ServiceSpec) -> Vec<String> {
         "ProtectSystem=strict".to_owned(),
         "ProtectHome=yes".to_owned(),
         "PrivateTmp=yes".to_owned(),
-        // The root of the unit is the root of the computer. Given, it also keeps `systemd-run`
-        // from looking for the program on the computer: its path exists only inside the unit.
-        "RootDirectory=/".to_owned(),
         format!(
             "BindReadOnlyPaths={}:{}",
             spec.program.display(),
@@ -43,6 +40,11 @@ pub fn run_path(candidate: CandidateName, program: &str) -> String {
     format!("/run/{}/{program}", candidate.service_name())
 }
 
+/// The program `systemd-run` is given, which replaces itself with the candidate's program at the
+/// path of the unit (`execvp`, the same process). `systemd-run` looks for the program it is given
+/// on the computer, where the path of PRT-2.7 does not exist: it exists only inside the unit.
+pub const EXEC: &str = "/usr/bin/env";
+
 /// The arguments of `systemd-run` that start the unit of `spec`.
 pub fn systemd_run_arguments(spec: &ServiceSpec) -> Vec<String> {
     let mut arguments = vec![
@@ -56,6 +58,7 @@ pub fn systemd_run_arguments(spec: &ServiceSpec) -> Vec<String> {
     for (name, value) in &spec.settings {
         arguments.push(format!("--setenv={name}={value}"));
     }
+    arguments.push(EXEC.to_owned());
     arguments.push(run_path(spec.candidate, &spec.program_name));
     arguments
 }

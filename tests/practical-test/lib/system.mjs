@@ -96,12 +96,11 @@ export function runCommand(repository, candidate, programName, args, errors = "i
     "ProtectSystem=strict",
     "ProtectHome=yes",
     "PrivateTmp=yes",
-    "RootDirectory=/",
     `BindReadOnlyPaths=${join(files, programName)}:${run}`,
     ...["leaf.pem", "leaf-key.pem", "encryption-key", "static-api-key"].map((name) => `LoadCredential=${name}:${join(files, name)}`),
   ];
   const environment = Object.entries(settings(repository, candidate, `/run/credentials/${unit}.service`)).map(([name, value]) => `--setenv=${name}=${value}`);
-  const command = ["--wait", "--pipe", "--quiet", "--collect", `--unit=${unit}`, ...properties.map((property) => `--property=${property}`), ...environment, run, ...args];
+  const command = ["--wait", "--pipe", "--quiet", "--collect", `--unit=${unit}`, ...properties.map((property) => `--property=${property}`), ...environment, "/usr/bin/env", run, ...args];
   return spawnSync("systemd-run", command, { stdio: ["ignore", "ignore", errors] }).status === 0;
 }
 
