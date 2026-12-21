@@ -102,7 +102,7 @@ Owner identifier of every repository: `63833131`. [Verified: GitHub, 2026-12-19]
 |---|---|---|---|
 | `ornis` | `https://github.com/eribertocz/ornis` | `1472578545` | `.github/workflows/release.yml` |
 | `mergus` | `https://github.com/eribertocz/mergus` | `1464808678` | `.github/workflows/release.yml` [Verified: repository, 2026-12-19] |
-| `menura` | `https://github.com/eribertocz/menura` | `1459400766` | None yet: Menura publishes no program today [To verify] |
+| `menura` | `https://github.com/eribertocz/menura` | `1459400766` | `.github/workflows/release-distribution.yml` [Verified: repository and its `v1.6.1` release run, 2026-12-21] |
 | `accipiter` | `https://github.com/eribertocz/accipiter` | `1472577652` | `.github/workflows/release.yml` [Verified: repository, 2026-12-19] |
 | `ceyx` | `https://github.com/eribertocz/ceyx` | `1486249629` | `.github/workflows/release.yml` [Verified: repository, 2026-12-19] |
 | `nucifraga` | `https://github.com/eribertocz/nucifraga` | `1486250199` | None yet: no release [To verify] |
