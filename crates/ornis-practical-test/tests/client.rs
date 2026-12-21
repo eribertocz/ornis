@@ -102,6 +102,29 @@ fn prt_3_4_introspection_is_no_unless_the_candidate_answers_active() {
 }
 
 #[test]
+fn prt_3_4_expires_in_is_exp_minus_iat_of_a_jwt_access_token_and_the_token_answer_otherwise() {
+    let id = id_token(&json!({"sub": "person-1"}));
+    let jwt = id_token(&json!({"iat": 1800000000, "exp": 1800003600}));
+    let expires_in = |tokens: serde_json::Value| SignIn::from_tokens(&tokens, true).expect("a sign-in").expires_in;
+    assert_eq!(
+        expires_in(json!({"id_token": id, "access_token": jwt, "expires_in": 3599})),
+        "3600"
+    );
+    for access_token in [
+        json!("opaque-access-token"),
+        json!(id_token(&json!({"exp": 1800003600}))),
+        json!(id_token(&json!({"iat": 1800000000}))),
+        json!(id_token(&json!({"iat": "1800000000", "exp": 1800003600}))),
+        json!(null),
+    ] {
+        assert_eq!(
+            expires_in(json!({"id_token": id, "access_token": access_token, "expires_in": 3599})),
+            "3599"
+        );
+    }
+}
+
+#[test]
 fn prt_3_4_the_endpoints_come_from_the_discovery_document_of_the_candidate() {
     let origin = "https://office-id.local:8443";
     let discovery = json!({

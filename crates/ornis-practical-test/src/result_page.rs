@@ -30,6 +30,18 @@ fn claim_text(value: &Value) -> String {
     }
 }
 
+/// The lifetime of the access token in seconds: `exp` minus `iat` of the access token when it is
+/// a JWT with both claims, the `expires_in` of the token answer `tokens` otherwise, which is the
+/// time left.
+fn lifetime(tokens: &Value) -> String {
+    let claims = tokens["access_token"].as_str().and_then(id_token_claims);
+    let from_claims = claims.and_then(|claims| {
+        let issued = claims["iat"].as_i64()?;
+        claims["exp"].as_i64()?.checked_sub(issued)
+    });
+    from_claims.map_or_else(|| claim_text(&tokens["expires_in"]), |seconds| seconds.to_string())
+}
+
 impl SignIn {
     /// What the token answer `tokens` gives, with the answer of the introspection.
     pub fn from_tokens(tokens: &Value, active: bool) -> Option<Self> {
@@ -43,7 +55,7 @@ impl SignIn {
             auth_time: claim_text(&claims["auth_time"]),
             groups,
             scope: claim_text(&tokens["scope"]),
-            expires_in: claim_text(&tokens["expires_in"]),
+            expires_in: lifetime(tokens),
             introspection: if active { "yes" } else { "no" }.to_owned(),
         })
     }
