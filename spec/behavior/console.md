@@ -110,6 +110,20 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 
 ## Fields and codes
 
+The record is JSON Lines, UTF-8. Each entry is one JSON object in the canonical form of RFC 8785,
+with these fields and no other; the first entry has 64 zeros in `previous`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `entry` | integer | 1, 2, 3, … without gaps |
+| `instant` | RFC 3339, UTC, milliseconds | When it was written |
+| `actor` | `{issuer, subject}`, `"ornis"` or `"rescue"` | Who |
+| `action` | text key | One of the actions of ADM-6.1, stable between versions |
+| `target` | object | What it changed: identifiers only, with the old and the new role or choice |
+| `task` | text | The identifier of ARC-4.1 |
+| `previous` | 64 lower-case hexadecimal digits | SHA-256 of the exact bytes of the previous entry, without its line end |
+
+
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_ADM_BUSY` | ADM-7.1 | Another task holds the lock |

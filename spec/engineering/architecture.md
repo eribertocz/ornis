@@ -32,7 +32,8 @@ between them, and what every part owes to security, reliability, speed and obser
 - **ARC-1.3.** **Local calls.** The programs talk over a Unix socket or a Windows named pipe that
   only the two accounts can open, and the receiver also checks the account of the caller through
   the system. A message is one JSON object of at most 1 MiB with a `version`, valid against a
-  published schema in `spec/contracts/schemas/`. An unknown version, operation or field is refused.
+  JSON Schema kept beside the code of the receiver, because it is internal to `ornis`: both sides
+  always come from the same row. An unknown version, operation or field is refused.
   Content that is large travels as a stream after its message, with its length declared.
 
 ## ARC-2 Layers
@@ -66,7 +67,8 @@ between them, and what every part owes to security, reliability, speed and obser
 
 - **ARC-3.1.** The console is three parts: the logic in plain TypeScript, the screens in Svelte, and
   the client of the local HTTP interface, generated from its schema. A screen holds no rule.
-- **ARC-3.2.** The HTTP interface is described by one OpenAPI 3.1 document, from which the types of
+- **ARC-3.2.** The HTTP interface is described by one OpenAPI 3.1 document, kept
+  beside the code of the server, from which the types of
   both sides are checked. Everything the console does is an operation of that document, and the
   permission it needs is stated there; an operation without a permission fails CI.
 - **ARC-3.3.** A long task answers at once with its identifier; its progress comes through
