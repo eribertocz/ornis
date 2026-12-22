@@ -184,10 +184,11 @@ impl Steps for Scripted {
         }
     }
 
-    fn ready(&self) -> Message {
-        Message::new(Key::Ready)
+    fn ready(&self) -> Vec<Message> {
+        let ready = Message::new(Key::Ready)
             .with("root", "http://office.local/root")
-            .with("client", "https://office.local/")
+            .with("client", "https://office.local/");
+        vec![ready]
     }
 }
 

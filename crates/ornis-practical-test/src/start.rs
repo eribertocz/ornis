@@ -173,9 +173,10 @@ impl Steps for StartRun<'_> {
         }
     }
 
-    fn ready(&self) -> Message {
-        Message::new(Key::Ready)
+    fn ready(&self) -> Vec<Message> {
+        let ready = Message::new(Key::Ready)
             .with("root", root_address(&self.installation))
-            .with("client", format!("https://{}/", self.host(Service::Ceyx)))
+            .with("client", format!("https://{}/", self.host(Service::Ceyx)));
+        vec![ready]
     }
 }

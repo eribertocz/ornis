@@ -53,11 +53,11 @@ pub trait Steps {
     /// Run `step`; it may print texts of its own, such as the one-time link.
     fn run(&mut self, step: Step, output: &mut dyn Output) -> Result<(), StepFailed>;
 
-    /// The text `practical-test.ready`, with the addresses to open.
-    fn ready(&self) -> Message;
+    /// The texts of the end of the last step, `practical-test.ready` first.
+    fn ready(&self) -> Vec<Message>;
 }
 
-/// Run every step in order and print `practical-test.ready`; at the first step that fails, print
+/// Run every step in order and print the texts of [`Steps::ready`]; at the first step that fails, print
 /// `practical-test.failed` with the text of that step and give the step.
 pub fn run_steps(steps: &mut dyn Steps, output: &mut dyn Output) -> Result<(), Step> {
     for step in Step::ALL {
@@ -69,6 +69,8 @@ pub fn run_steps(steps: &mut dyn Steps, output: &mut dyn Output) -> Result<(), S
             return Err(step);
         }
     }
-    output.line(&steps.ready());
+    for text in steps.ready() {
+        output.line(&text);
+    }
     Ok(())
 }
