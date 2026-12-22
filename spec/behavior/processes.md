@@ -17,7 +17,10 @@ DLV-8).
 - **PRC-1.1.** Each service (Ceyx, Accipiter, the bundled provider, Nucifraga, and a tool's
   `commands.serve`) is its own process with its own account. Other tools run only when called.
   Every command of a module (`commands.*`) runs under the account of that module, never under that
-  of `ornis` or of a helper.
+  of `ornis` or of a helper: phase 1 registers each as a unit or service run on demand,
+  `ornis-<module>-<command>`, that `ornis` may start (PRC-2.5), and in the server door they run through
+  the engine. In the trial door and in the installation of INS-3.5, everything runs as that user,
+  and this rule and PRC-5.6 do not apply; INS-3.5 states that limit.
 - **PRC-1.2.** `ornis` is one more process, always on, with its console inside it, under its own
   unprivileged account. Target: less than 50 MB of private memory (PRF).
 - **PRC-1.3.** In the office and server doors, if `ornis` stops, every service keeps working and
@@ -71,12 +74,20 @@ DLV-8).
      accepted only as an intermediate step of UPG-1.6, with the services held (PRC-7.3).
   2. **Return** to the row that the updater itself recorded as the previous one (UPG-1.5, ADM-5.2).
   3. **Install the row of a backup** (BKP-5.3), after verifying itself the signature of the
-     backup's manifest against the fingerprint the administrator gave, with the services held.
-  4. **Prepare the address** once the first start knows it: trust or remove the root of the local
-     authority of this installation (NET-2.5) and write the firewall rules of NET-5.1, for the
-     names, ports and ranges of this installation only.
+     backup's manifest, with the services held. `ornis` hands over only the manifest and its
+     signature. Where an installation is complete, the updater accepts only the signing keys it
+     recorded itself when they were created. A fingerprint from outside is accepted only before the
+     first installation is complete, or from `ornis rescue`, run by an administrator of the computer.
+  4. **Prepare the address**, at the first start and at every later change of address, range,
+     exposure, port or root: trust or remove the root (NET-2.5) and write the firewall rules of
+     NET-5.1. The updater checks by itself that the root has the critical name constraints of
+     NET-2.3 for the names of this installation and nothing more, that each range meets NET-5.1, and
+     that each port is one of NET-4.2 or NET-4.5.
   5. **Uninstall** (ADM-8.1).
   6. On macOS, start and stop the services of the installation (PRC-2.5).
+
+  A row also brings the updater and the helpers: the updater installs their new version beside the
+  running one, and the new one takes over only after it answers its own probe (UPG-1.7).
 - **PRC-5.3.** **Issuing helper.** The intermediate key of the local authority and the key of the
   DNS permission are readable only by one helper account, which signs leaf certificates for the
   names of NET-4.1 and updates the challenge records, and nothing else.
@@ -86,11 +97,15 @@ DLV-8).
   runs as its own `_ornis-<service>` user with files of mode `0600` and folders `0700`.
 - **PRC-5.5.** **What the updater trusts.** Before it verifies a file (INS-1.3), the updater copies
   it to a folder that only it can write, and it installs only from there. It keeps its own highest
-  verified table (UPG-2.2) and refuses a lower one, whatever `ornis` gives it.
+  verified table (UPG-2.2) and refuses a lower one, whatever `ornis` gives it. It keeps its own durable journal and, at boot, finishes or
+  undoes its own operation before `ornis` starts, so that a power cut while `ornis` itself is being
+  replaced never leaves it without a program.
 - **PRC-5.6.** **Backup helper.** One privileged helper with a fixed interface reads or writes the
   declared places (DLV-9.1) and the secret files of one service of the installation, sets their
-  owner and permissions, and hands over or takes a stream. It parses no content and runs no
-  command. It never follows a link: a link, a device, a pipe or a socket inside a place, or an
+  owner and permissions, and hands over or takes a stream. Secret files leave it only encrypted to
+  the recipients of BKP-2.2, and return only from a backup whose signature it verified; it holds the
+  identity of the installation key, so `ornis` never reads a secret of a service. It parses no other
+  content and runs no command. It never follows a link: a link, a device, a pipe or a socket inside a place, or an
   entry of a restored part that leaves the place, is refused, and the backup or the restore fails
   naming it (`ORN_BKP_INCOMPLETE`).
 
@@ -112,7 +127,9 @@ DLV-8).
   (ADM-6).
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
   `ornis` writes a durable hold. The unit of systemd and `ornis-service-host` check it, so a held
-  service does not start, neither by itself after a power cut nor by hand. The hold is removed only
+  service does not start, neither by itself after a power cut nor by hand. In the server door
+  `ornis` first turns off the restart policy of the container and starts it itself when the hold ends.
+  On macOS the office door brings its own check with the door (INS-1.7). The hold is removed only
   when the task is finished or undone.
 
 ## PRC-8 Disk
@@ -151,3 +168,8 @@ DLV-8).
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
 | 21 | System clock moved 10 minutes | Severe notice | PRC-4.4 |
 | 22 | Pause, then resume with a new sign-in | The provider kept running; every service back | PRC-3.1 |
+| 23 | `ornis` gives the updater a manifest signed with a key of its own, naming an old row | Refused | PRC-5.2 |
+| 24 | `ornis` gives the updater a root without name constraints, or a range that is not private | Refused; nothing trusted, no rule written | PRC-5.2 |
+| 25 | `ornis` asks the backup helper for the intermediate key | Only ciphertext leaves | PRC-5.6 |
+| 26 | Power cut between installing a new `ornis` and its first probe | At boot the updater finishes or returns to the old one | PRC-5.5, UPG-1.7 |
+| 27 | Server door: power cut while a service is held | The engine does not start its container | PRC-7.3 |

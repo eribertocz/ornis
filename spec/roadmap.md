@@ -16,7 +16,7 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
 | 0.1.1 | Patch (RDM-4.6): Menura's release workflow recorded in CMP-6, so that `ornis-delivery` accepts its signatures. Target 2026-12-21 [Maintainer, decision 55] | None |
 | 0.2.0 | Practical test of the bundled identity provider and of the local certificate authority, started at the same time as 0.1.0; ends with the report of RDM-3.4. Target 2026-12-25, moved up by RDM-4.12 [Maintainer, decisions 49, 54] | None |
 | 0.2.1 | Patch (RDM-4.6): on Windows, the names of the practical test are published by the own responder, so that the devices find them, and `start` says why it cannot go on (ports, names, network). The devices are tested with this version [Maintainer, decision 56] | None |
-| 0.3.0 | Trial door, and the office door on Windows and Linux; installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5. Target 2026-12-30, after Ceyx 0.4.0; the pilot from 2026-12-31 to 2027-01-23 [Maintainer, decision 49] | Accipiter 0.5.0 (local directory storage, decision 0111); a C6 release of every module installed |
+| 0.3.0 | The office door on Windows and Linux (the trial door comes in the first row that meets INS-2.2); installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5. Target 2026-12-30, after Ceyx 0.4.0; the pilot from 2026-12-31 to 2027-01-23 [Maintainer, decision 49] | Accipiter 0.5.0 (local directory storage, decision 0111); a C6 release of every module installed |
 | 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers). Target 2027-01-04 [Maintainer, decision 49] | A C6 release of every module installed |
 | 0.5.0 | Growth to several computers, moving, change of identity provider; starts only after the pilot report (RDM-3.5). Target 2027-01-28, after Accipiter 0.12.0 [Maintainer, decision 49] | Accipiter 0.12.0 (move from a local directory to object storage); the alias requests to Accipiter and Ceyx |
 | 0.6.0 | Day-to-day administration as a piece hosted inside Ceyx, with lasting notices. Target 2027-03-05, after Ceyx 0.17.0 [Maintainer, decision 49] | Ceyx 0.16.0 (host); the Ceyx requests for lasting notices and "People and roles" |
@@ -63,7 +63,7 @@ A version is released only when every gate that applies to it passes on the tag 
 | Rule coverage | Every rule in the version's scope (`spec/coverage/<version>.md`) has a passing test that names it | 0.1.0 |
 | Delivery | `ornis-delivery check` passes on the files of `ornis` itself and on every neighbor release of the row | 0.1.0 |
 | Neighbors | Every neighbor version the row names is a published release (RDM-2.7) | 0.1.0 |
-| Three doors | Trial mode, the installer of each system and the containers each install, start, back up, restore and uninstall on every required platform | 0.3.0; containers 0.4.0 |
+| Three doors | The trial door once INS-2.2 is met, the installer of each system and the containers each install, start, back up, restore and uninstall on every required platform | 0.3.0; containers 0.4.0 |
 | Conformance C2 | The cross-module suite passes on the row of the compatibility table | 0.4.0 |
 | Upgrade | Upgrade from the previous version and rollback both pass, with no loss | 0.4.0 |
 | Sizing | The measured sizing table is produced; the stated minimum machines pass | 0.3.0 |

@@ -149,7 +149,10 @@ ACS-5 applies instead.
   NET-1.4) is confirmed (ACS-3.5), valid for 24 hours [Default], and recorded with who asked for it
   and when it was used. The person whose account it is and every administrator are told. An
   administrator who registers this way has the role back only after another administrator confirms
-  it, when there is another active one: nobody can act as another administrator unseen.
+  it, when there is another active one: nobody can act as another administrator unseen. After a
+  change of address, only a passkey registered at the new address counts as active (ACS-3.1), and
+  the administrator who confirmed that change keeps the role with its own link; the others wait for
+  a confirmation.
 
 ## Fields and codes
 
@@ -183,3 +186,4 @@ ACS-5 applies instead.
 | 17 | Each action of ACS-3.5, two administrators, mail configured | Notice and mail to both | ACS-3.7 |
 | 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
 | 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
+| 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |

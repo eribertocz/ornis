@@ -34,6 +34,12 @@ and the commitment for security fixes.
   target of a restore immediately followed by an upgrade (BKP-5.3), with no service open to
   persons in between.
 
+- **UPG-1.9.** **Returning later** (ADM-5.2). When every module of the row declares `supported`
+  (DLV-11.3), returning changes only the programs. Otherwise it is a restore of the backup made
+  before the upgrade: the screen states first the instant it goes back to and that everything after
+  it is lost, and BKP-5.2 and BKP-5.6 apply. Without that backup the action is not offered. The
+  backup made before an upgrade is kept until the next upgrade, outside the counts of BKP-1.1.
+
 ## UPG-2 Finding a new row
 
 - **UPG-2.1.** Once a day, at a random minute of the quiet hour, `ornis` reads the compatibility
@@ -83,3 +89,4 @@ and the commitment for security fixes.
 | 6 | A replayed older table | `ORN_UPG_TABLE_OLDER` | UPG-2.2 |
 | 7 | Security row at night, nobody present | Applied; notice next morning | UPG-3.1 |
 | 8 | Fifteen days without a successful check | Lasting notice | UPG-2.2 |
+| 9 | Return three weeks after an upgrade with a module `restore_only` | The instant and the loss are stated; restored from the backup made before | UPG-1.9 |

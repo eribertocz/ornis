@@ -49,7 +49,8 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-2.4.** Accepted risk [Maintainer, decision 5]: losing the recovery key makes the backups
   useless once the computer is lost. The console states it when the key is shown.
 - **BKP-2.5.** "Rotate the recovery key" shows a new key and, after the next good backup, deletes
-  every backup made for the old one, after a confirmation (ACS-3.5) that says so.
+  every backup made for the old one, after a confirmation (ACS-3.5) that says so. Without the old key, which is the usual reason to rotate,
+  NET-2.9 applies.
 
 - **BKP-2.6.** Rotating the backup signing key or the installation key (SEC-5.1) shows a new
   printable sheet, confirmed as in BKP-2.2, and takes effect with the next good backup. The backups
@@ -59,8 +60,8 @@ Standard: the age file format (age-encryption.org/v1).
 
 ## BKP-3 Restore test
 
-- **BKP-3.1.** Every week, `ornis` opens the last backup with the installation key in a temporary
-  folder, checks the signature and every checksum, runs `commands.verify_backup` of every module on
+- **BKP-3.1.** Every week, `ornis` has the backup helper (PRC-5.6) open the last backup with the
+  installation key in a temporary folder that only the module under test can read, checks the signature and every checksum, runs `commands.verify_backup` of every module on
   its part, and deletes the folder. It starts no module and touches nothing of the running
   installation. It needs as much free space as the backup and refuses with `ORN_BKP_SPACE`
   otherwise.
@@ -103,11 +104,21 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-5.5.** Restoring over a running installation can be undone from the archive of BKP-5.2.
 
 - **BKP-5.6.** **A restore never returns access.** Before a service opens after a restore, `ornis`
-  ends every session of the bundled provider, revokes every refresh token, voids every one-time
-  link and applies again every removal, deactivation and lowering of the record made after the
-  instant X. When those entries are not available, as on a new computer, the console shows the list
-  of people and roles and opens the services only after the administrator confirms it. The rule of
-  ACS-3.1 holds.
+  starts the bundled provider for itself only, ends every session in it, revokes every refresh
+  token, voids every one-time link but the session that drives the restore, and applies again every
+  removal, deactivation, lowering and removal of a passkey (ACS-6.4) of the record made after the
+  instant X. When those entries are not available, as on a new computer, the same session shows the
+  list of people and roles, and the services open only after it is confirmed there. If applying
+  them would leave no active administrator (ACS-3.1), the services stay held until that session
+  names an existing person or creates one, as ADM-5.3 does; the removal is applied then. A key
+  rotated after X (SEC-5.1) is rotated again before the services open.
+- **BKP-5.7.** **Order of a restore**, the same at the first start, in the rescue and in the
+  console: file, key and fingerprint; the row of the backup (PRC-5.2) with the services held; the
+  archive of BKP-5.2 where there is a state; state and secrets; the trust of the restored root and
+  the firewall (PRC-5.2); BKP-5.6; the services open. No new authority, administrator or recovery key
+  is created. The `ornis` that began the restore finishes it before the `ornis` of an older row
+  starts, and leaves it the record of the outcome. That older `ornis` first offers the upgrade when
+  BKP-5.3 asks for it.
 
 ## Fields and codes
 
@@ -141,3 +152,6 @@ Standard: the age file format (age-encryption.org/v1).
 | 15 | Rotate the recovery key | New key shown; old backups deleted only after the next good one | BKP-2.5 |
 | 16 | Undo a restore over a running installation | State of the archive back | BKP-5.5 |
 | 17 | First start that skips the outside copy; then a time-stamping service whose answer does not match the seal | Lasting notice; answer refused | BKP-4.2, BKP-4.4 |
+| 18 | On Monday A is the only administrator; on Tuesday A names B and B removes A; restore to Monday | Services held until an administrator is named or created; then A removed | BKP-5.6 |
+| 19 | A passkey removed and a key rotated after X | The passkey is refused; the key is rotated again | BKP-5.6 |
+| 20 | Restore at the first start of a new computer | Steps in the order of BKP-5.7; one authority, one recovery key, those of the backup | BKP-5.7 |

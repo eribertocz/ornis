@@ -38,8 +38,9 @@ start up to the first sign-in of the first administrator. One program serves the
   file (UPG-1.6).
 - **INS-1.6.** Every door is tested on every release; a release whose door fails is not published
   (CMP-4).
-- **INS-1.7.** **Platforms by door** [Maintainer, decision 34]: Windows and Linux have the three
-  doors from version 0.3.0; macOS has the trial door from version 0.3.0, and the office door when
+- **INS-1.7.** **Platforms by door** [Maintainer, decision 34]: Windows and Linux have the
+  office door from version 0.3.0 and the server door from version 0.4.0; the trial door comes in the
+  first row that meets INS-2.2; macOS has the trial door, and the office door when
   a customer asks for it. Modules still deliver macOS under C6 (DLV-2.2).
 - **INS-1.8.** `ornis` itself is released under DLV-4, with its own signer in CMP-6. The trial line
   downloads a small starter that verifies the bundle of `ornis` before running it; the download
@@ -72,7 +73,9 @@ start up to the first sign-in of the first administrator. One program serves the
   removes the package.
 - **INS-3.3.** At the end of phase 1 the installer opens the first-start link (INS-6.2) in the
   browser of that computer, through a file that only that person can read and that is deleted when
-  the link is used, because other users of the computer can read the arguments of a process. On a
+  the link is used, in a folder of that person that is not hidden, since some browsers
+  cannot read hidden ones; the installer also shows the command `ornis first-start-link` in case
+  the page does not open. The arguments of a process are not used, because other users of the computer can read the arguments of a process. On a
   computer without a desktop, it prints the link to the terminal that ran the installer, and never
   to a log, with the one SSH line that brings the loopback port of INS-6.7 to the person's own
   computer.
@@ -80,7 +83,7 @@ start up to the first sign-in of the first administrator. One program serves the
   questions; the first administrator still uses the link.
 - **INS-3.5.** Without administrator rights, the installer offers an installation inside the
   user's own account, with the same programs (PRI-7), and states its limits: services stop when
-  the user signs out; any program run by that user can read its secrets; it serves only this
+  the user signs out; any program run by that user, and each module, can read its secrets; it serves only this
   computer, never other devices or the internet (NET-5). Passing to the office door is an
   assistant that creates new secrets and a new authority (INS-1.4).
 - **INS-3.6.** No operating-system signature is ever paid for (CIN-2.6). Where a file is unsigned,
@@ -101,7 +104,7 @@ start up to the first sign-in of the first administrator. One program serves the
   works and shows the warning "Docker Desktop is meant for testing, and its licence may have a
   cost for your organization. For daily use, use the official installer or a Linux server."
   Containers listen on high ports; the ports of NET-4.2 are published
-  mappings, on one internal address only (NET-5.4). Volumes carry SELinux labels.
+  mappings, on the internal addresses of NET-5.4 only. Volumes carry SELinux labels.
 - **INS-4.3.** `ornis` runs on the host, not in a container, installed by the package of INS-3, and
   controls the engine to pause, back up and upgrade. Control of a rootful engine is equal to
   administrator rights on the host; rootless Podman is recommended, and SEC-4 states the risk.
@@ -118,7 +121,8 @@ start up to the first sign-in of the first administrator. One program serves the
   step that fixes it (EXP-1.3): free space against INS-7; the version of the operating system
   against DLV-2.3; the ports of NET-4.2 and NET-4.5, including Windows HTTP.sys reservations, naming
   the program or the Windows service that holds a port; Smart App Control on Windows 11.
-- **INS-5.2.** In phase 2, after the address is chosen: that the address and every service name
+- **INS-5.2.** In phase 2, once the address is prepared (INS-6.1 step 4), except the folder, checked
+  when it is chosen: that the address and every service name
   resolve on this computer to its own address; that the local firewall lets the network reach
   them, when other devices use the installation; that the backup folder is on another disk; that
   the system disk is encrypted, otherwise a recommendation. When other devices use the
@@ -142,13 +146,14 @@ start up to the first sign-in of the first administrator. One program serves the
 ## INS-6 First start
 
 - **INS-6.1.** The first start takes 15 minutes or less (EXP-2.1) and has these steps, in order:
-  1. language, detected from the system and changeable;
+  1. language, detected from the system and changeable; then "New installation" (selected) or
+     "Restore a backup", which follows BKP-5.7 instead of the steps below;
   2. the name of the organization, from which the address is proposed (NET-2.1), then "Will Ornis
      be used only on this computer, or also from other devices?" (default: only this
      computer), and, for other devices, "Does your organization have its own domain?" (NET-1.2);
-  3. the checks of INS-5.2;
-  4. the preparation of the address: authority, trust and firewall (PRC-5.2, INS-6.7), and on
-     macOS the trust of INS-3.7;
+  3. the checks that need no address: the network, its category and sleep (INS-5.2);
+  4. the preparation of the address: authority, trust and firewall (PRC-5.2, INS-6.7), on macOS
+     the trust of INS-3.7, and then the other checks of INS-5.2;
   5. the identity question of INS-6.4;
   6. the first administrator (INS-6.5);
   7. backups: the folder, then the recovery key (BKP-2.2), which seals the root key (NET-2.9);
@@ -181,7 +186,8 @@ start up to the first sign-in of the first administrator. One program serves the
 - **INS-6.7.** **Before the certificate exists**, `ornis` serves the first start on loopback only,
   over HTTP on the console's port of the trial (NET-4.2); no other computer can reach it. After step
   4 it opens the console's HTTPS name by itself, handing over the session with a one-time link
-  (IDP-8), and closes that port. A person who follows through SSH first trusts the root on its own
+  (IDP-8), and closes that port. When "Back" or a failure undoes step 4, `ornis` opens the
+  loopback port again and hands the session back the same way before it removes anything. A person who follows through SSH first trusts the root on its own
   computer, as NET-2.4 states.
 
 ## INS-7 Computer requirements
@@ -234,3 +240,4 @@ start up to the first sign-in of the first administrator. One program serves the
 | 22 | First start of a computer without a desktop, through SSH | Completed; no HTTP answered outside loopback | INS-3.3, INS-6.7 |
 | 23 | System disk without encryption | Recommendation shown; installation goes on | INS-5.2, INS-5.3 |
 | 24 | Trial door: cookies of every service | No two with the same name | INS-2.2 |
+| 25 | "Back" from step 5 to step 2, and another name | The first start goes on without a warning; the first root is no longer trusted | INS-6.3, INS-6.7 |

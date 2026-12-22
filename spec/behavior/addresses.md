@@ -84,7 +84,10 @@ constraints (RFC 5280), mDNS (RFC 6762).
   without opening it. Until the recovery key is confirmed in the first start, the issuing helper
   holds the root key; the first start does not end without sealing it and deleting the open one.
   Making a new root or a new intermediate (SEC-5.1) asks for the recovery key; rotating the recovery
-  key (BKP-2.5) asks for the old one and seals the root key again.
+  key (BKP-2.5) asks for the old one and seals the root key again. When the old key is lost, the
+  rotation makes a new recovery key with a new root and a new intermediate, and says first that
+  every device must trust the new root. Without a local authority there is no root key, and the old
+  key is not asked for.
 
 ## NET-3 Public authority
 
@@ -152,12 +155,13 @@ constraints (RFC 5280), mDNS (RFC 6762).
   for the private and domain profiles only. Uninstalling removes it (ADM-8.1). A public IPv6 address on an interface gives a lasting notice.
 - **NET-5.2.** Opening to the internet is a separate choice, confirmed (ACS-3.5) and recorded.
   Even then, the console, the rescue, the first start and the administration of the bundled
-  provider accept only the internal ranges.
+  provider accept only the internal ranges. With the bundled provider this choice is offered only
+  when IDP-5.1 M20 is proved.
 - **NET-5.3.** The user-account installation (INS-3.5) and the trial door are never exposed.
-- **NET-5.4.** **Server door.** `ornis` publishes each port only on the address of the host that the
-  administrator chose, never on `0.0.0.0` or `[::]`, because the ports a container engine publishes
-  may pass outside the host firewall. The address MUST be internal unless NET-5.2 was confirmed, and
-  even then the console and the administration of the bundled provider stay on an internal one.
+- **NET-5.4.** **Server door.** `ornis` publishes each port only on the addresses of the host that
+  the administrator chose: one per name, all on 443, or one for all with the ports of NET-4.2; never on `0.0.0.0` or `[::]`, because the ports a container engine publishes
+  may pass outside the host firewall. They MUST be internal unless NET-5.2 was confirmed, and
+  even then the console stays on an internal one.
 
 ## Fields and codes
 
@@ -194,6 +198,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 14 | Server door with Docker and with rootless Podman, request from a public address | Refused; no port listens on every address | NET-5.4 |
 | 15 | The certificate file changed on its way | The fingerprint on the device differs from the console's; the guide says stop | NET-2.4, NET-4.5 |
 | 16 | Uninstall | No firewall rule of `ornis` left | NET-5.1, ADM-8.1 |
+| 17 | Rotate the recovery key without the old one; and with a public certificate | New root, stated first; and no root nor old key asked for | NET-2.9 |
 
 ## Open verification
 

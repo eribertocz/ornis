@@ -95,6 +95,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | M17 | Public clients with PKCE; no implicit flow |
 | M18 | A published security advisory process, and signed release files |
 | M19 | Access-token lifetime configurable down to 300 seconds |
+| M20 | Its administration can be refused by source address or served apart from its sign-in. It is mandatory only to open the installation to the internet (NET-5.2) |
 
 - **IDP-5.2.** Improvable items: the Ornis brand on its screens; Spanish and English; a person
   who is not technical, without help and in 5 minutes or less, adds a person, gives a role and
