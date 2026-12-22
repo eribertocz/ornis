@@ -49,13 +49,14 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   1. The candidate (PRT-3.1), `practical-test.step.candidate`.
   2. The authority and the leaves of `<installation>.local` and `<installation>-id.local`
      (PRT-4.1), `practical-test.step.authority`.
-  3. The names (PRT-4.2), `practical-test.step.names`.
+  3. The names (PRT-4.2, PRT-4.4), `practical-test.step.names`.
   4. The candidate as an unprivileged service (PRT-2.7, M7), `practical-test.step.service`; the
      candidate is ready when `https://<installation>-id.local:8443/.well-known/openid-configuration`
      answers `200`, asked once a second, and the step fails when it has not answered after 60
      seconds; then the first administrator (PRT-3.3) and the clients (PRT-3.4).
   5. The test client and the root pages, `practical-test.step.client`.
-  6. `practical-test.ready`; then the program waits in the foreground until an interrupt.
+  6. `practical-test.ready`, and the notice of PRT-2.12 when it applies; then the program waits in
+     the foreground until an interrupt.
 - **PRT-2.4.** `<data>` is `%ProgramData%\ornis-practical-test` on Windows and
   `/var/lib/ornis-practical-test` elsewhere. `<files>`, the candidate's downloaded program, its
   leaf, the leaf's key and the two secrets of PRT-3.2, is `<data>\<candidate>` on Windows and
@@ -105,9 +106,20 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   interface language of the system, through the door of TEC-3.
 - **PRT-2.10.** **The firewall of Windows.** `start` adds inbound rules of Windows Defender
   Firewall, for the private profile only, through `netsh advfirewall firewall`: one named
-  `ornis-practical-test-<candidate>`, TCP 8443, for the candidate's program in `<files>`, and one
-  named `ornis-practical-test`, TCP 80 and 443, for the program `start` runs from; `stop` removes
-  both. Linux is unchanged.
+  `ornis-practical-test-<candidate>`, TCP 8443, for the candidate's program in `<files>`, and two
+  for the program `start` runs from: `ornis-practical-test`, TCP 80 and 443, and
+  `ornis-practical-test-names`, UDP 5353, so that the questions of the devices reach the own
+  responder (NET-2.1). Each exists before its program listens on its ports, so that Windows asks
+  the person nothing; `stop` removes the three. Linux is unchanged.
+- **PRT-2.11.** **The ports are checked first.** After PRT-2.6 and before any step, `start`
+  checks that TCP 80, 443 and 8443 can be listened on, in that order, and frees them again. The
+  first one that cannot prints `practical-test.port-taken` with its number and exits 1: nothing
+  was downloaded, created or started.
+- **PRT-2.12.** **The network of Windows.** On Windows, when the network of the interface that
+  has the address `start` uses is not of the private category, `practical-test.network` is
+  printed after `practical-test.ready`: the rules of PRT-2.10 are for the private profile, so no
+  other device reaches the test. The program reads the category and never changes it; when it
+  cannot be read, nothing is printed.
 
 ## PRT-3 The candidates
 
@@ -139,16 +151,18 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   access link for it (`one_time_link` of `administration`; for Pocket ID the link is
   `https://<installation>-id.local:8443/lc/<token>`, valid for one hour) and prints the link with
   `practical-test.first-administrator`. It never opens the candidate's own
-  first-start page, which anyone on the network could claim. A second `start` that finds the
-  administrator, for the same `<installation>`, prints no link (PRT-3.5).
+  first-start page, which anyone on the network could claim. Every `start` prints a new link: one
+  that finds the user `admin` creates nothing and asks only for the link, so that a link that
+  expired, or was lost with a step that failed later, stops nobody.
 - **PRT-3.4.** **The clients.** The program registers one client, `ornis-practical-test`: public,
   with PKCE `S256` (M17), redirect address `https://<installation>.local/callback`, access
   tokens of 300 seconds (M19) through the candidate's setting for that client (for Pocket ID,
   `accessTokenDurationMinutes` `5` in the call `create_client`). The test client
   at `https://<installation>.local/` starts the sign-in with `max_age=0` (M15) and the scopes
   `openid profile groups offline_access`. The program calls `create_client` of `administration`
-  in the run that calls `create_administrator`, `update_client` in a run of PRT-3.6, and neither
-  in any other run; the program, not the browser, exchanges the code, so
+  in the run that calls `create_administrator`, and `update_client` in every other run; when
+  `update_client` answers `404`, because an earlier run ended before it, `create_client`;
+  the program, not the browser, exchanges the code, so
   that no token reaches the browser. The page then shows, under these names and with no other
   text: `sub`, `auth_time`, `groups` (the groups in the order of the token, separated by one
   space, as `scope`), `scope`, `expires_in` (the lifetime of the access token in
@@ -164,8 +178,8 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   `<data>/authority/`, with the `<installation>` it was made for.
 - **PRT-3.6.** **A change of address (M6).** A `start` whose `<installation>` differs from the
   one of `<data>/authority/` creates a new authority and new leaves for the new names, in place
-  of the old ones, keeps the candidate's state, and prints a new one-time link for `admin`
-  (PRT-3.3), so that a passkey is registered again on the new name; the client gets the new
+  of the old ones and keeps the candidate's state; with the new link of PRT-3.3 a passkey is
+  registered again on the new name; the client gets the new
   redirect address (PRT-3.4). Each device then installs the
   new root (P2).
 
@@ -177,7 +191,8 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   `http://<installation>.local/` shows the QR code of that address and the fingerprint, as NET-2.4
   states them.
 - **PRT-4.2.** The names follow NET-2.1 and NET-2.2: the system responder first, the own
-  responder (mdns-sd) only where none runs (TEC-2). The program prints which responder it used.
+  responder (mdns-sd) where none runs, and always on Windows (TEC-2). The program prints which
+  responder it used.
 - **PRT-4.3.** Points tested on the devices, each green, yellow or red:
 
 | Point | What | Rule |
@@ -186,7 +201,15 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 | P2 | The root is installed on each device with the steps of the guide, and the fingerprint compared | NET-2.4 |
 | P3 | Each browser of each device opens both names with no warning | NET-2.5 |
 | P4 | A leaf for a name outside the installation, and one for an IP address, are rejected by each browser | NET-2.3 |
-| P5 | The system responder and the own responder do not disturb each other | TEC-2 |
+| P5 | The system responder and the own responder do not disturb each other: on Windows, the names of the test and the computer's own name both answer | TEC-2 |
+
+- **PRT-4.4.** **The names are proved, not supposed.** Once both names are registered, `start`
+  asks for each one as another device would, with a multicast DNS question of type A from a
+  socket that is not the responder's, on the interface of the address it uses, for at most 10
+  seconds each. A name with no answer, or without that address in it, prints
+  `practical-test.name-silent` with the name and fails the step. A name that another device
+  answers (NET-2.2) prints `practical-test.name-taken` with the name and that device's address,
+  and fails the step.
 
 ## PRT-5 Checks in CI
 
@@ -241,8 +264,12 @@ catalog and checked in review.
 | `practical-test.step.names` | Publishing the names with {responder}. |
 | `practical-test.step.service` | Starting the provider. |
 | `practical-test.step.client` | Starting the test client. |
+| `practical-test.port-taken` | Port {port} of this computer is in use. If a test was left running, run ornis-practical-test stop; otherwise close the program that uses it. Then start again. |
+| `practical-test.name-silent` | Nothing on the network answers {name}. The devices would not find this computer. |
+| `practical-test.name-taken` | Another device, {address}, already uses {name}. Start again with another installation name. |
 | `practical-test.ready` | Ready. On each device, first open {root}, then {client}. |
-| `practical-test.first-administrator` | Open this link once to create the first administrator: {link} |
+| `practical-test.network` | The network of this computer is not private, so no other device reaches this test. Mark it as private in the network settings of Windows. |
+| `practical-test.first-administrator` | Open this link once, within one hour, to register a passkey for the administrator: {link} |
 | `practical-test.failed` | The step "{step}" failed. Nothing else was started. |
 | `practical-test.mismatch` | The file of {candidate} is not the one published. It was not run. |
 | `practical-test.no-file` | {candidate} publishes no program for this system. |

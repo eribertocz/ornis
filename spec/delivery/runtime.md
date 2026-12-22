@@ -42,7 +42,11 @@ beyond its release sheet and its published configuration reference.
   generated at installation, the addresses of the other modules it talks to, and its language.
   `ornis` writes only those keys and the keys of `state[]`; it holds no other knowledge of a
   module's configuration (PRI-1). A module that cannot take one of them states `null`, and the
-  installation does without it. Every other key keeps the module's default.
+  installation does without it. Every other key keeps the module's default, so every other key
+  MUST have one with which the module starts: a file that holds only the bindings and the keys
+  of `state[]` passes the configuration check (DLV-6.5). A choice of the company that is not a
+  binding, such as a time zone or a retention, keeps that default in C6 1.0; `ornis` neither
+  asks for it nor writes it.
 - **DLV-6.7.** **What `ornis` writes in each binding.**
   1. `public_url`: the `https` base address of the service, as the installation names it (NET).
   2. `issuer_keys`: keys relative to each entry of the issuers array: the client identifier and
@@ -57,6 +61,10 @@ beyond its release sheet and its published configuration reference.
   5. `peers`: for each module named, the `https` base address of that module in the
      installation. Anything else a module needs to talk to another, such as a credential, is an
      issuer client or a generated secret.
+  6. `tls_certificate`, `tls_key` and the `configuration_key` of each place of `state[]`: a TOML
+     string holding the absolute path of the file or the directory, never a `file://` address
+     and never a secret reference. The key file of `tls_key` is readable only by the system user
+     that runs the module, like the files of DLV-6.4.
 
 ## DLV-7 Start, stop and logs
 
