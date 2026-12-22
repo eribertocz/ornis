@@ -3,6 +3,8 @@ name: practical-test
 # The CI job of the practical test (PRT-5.1, PRT-5.2): on Linux and Windows, for each candidate,
 # it starts ornis-practical-test, drives the candidate's screens and the test client with
 # Playwright and a virtual authenticator of Chromium, and writes `practical-test-results.json`.
+# Once the program is ready, a plain multicast DNS query from another process requires each name
+# to answer the address the program uses, as another device of the network sees it (NET-2.1).
 # It runs on every pull request that changes the program or the pinned file, and from the release
 # workflow on the tag of 0.2.0, which attaches the results file to that release.
 
@@ -52,6 +54,7 @@ jobs:
         working-directory: tests/practical-test
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          npm test
           if [ "${RUNNER_OS}" = "Linux" ]; then
             sudo apt-get update -qq && sudo apt-get install -y -qq libnss3-tools
             npx playwright install --with-deps chromium

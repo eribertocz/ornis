@@ -2,14 +2,16 @@
 // Usage: node run.mjs <repository> <program> <candidate> <platform> <output>
 // It runs with administrator rights, as the program needs them (PRT-2.6).
 
+import { spawnSync } from "node:child_process";
+import { createSocket } from "node:dgram";
 import { writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { Administration, CLIENT_HOST, pin } from "./lib/candidate.mjs";
 import { launch, signInOnTestClient, trustRoot } from "./lib/browser.mjs";
 import * as items from "./lib/items.mjs";
 import { p4 } from "./lib/leaves.mjs";
 import { discovery } from "./lib/oidc.mjs";
-import { output, start, stop } from "./lib/program.mjs";
+import { INSTALLATION, output, start, stop } from "./lib/program.mjs";
 import { notTried, resultsText, row } from "./lib/results.mjs";
 import { accountOf, candidateProcess, isAdministratorAccount, largestMemory, runCommand, saveAndRestore, stopService } from "./lib/system.mjs";
 
@@ -32,6 +34,37 @@ async function rootPem() {
   });
   const base64 = answer.toString("base64").replace(/(.{64})/g, "$1\n");
   return `-----BEGIN CERTIFICATE-----\n${base64}\n-----END CERTIFICATE-----\n`;
+}
+
+/**
+ * The address of this computer on the local network, chosen as the program chooses it: the IPv4
+ * address of its default route. A UDP socket only chooses its route when connected: no packet
+ * is sent.
+ */
+async function localAddress() {
+  const socket = createSocket("udp4");
+  await new Promise((resolve, reject) => {
+    socket.once("error", reject);
+    socket.connect(9, "192.0.2.1", resolve);
+  });
+  const { address } = socket.address();
+  socket.close();
+  return address;
+}
+
+/**
+ * Whether each name of the test answers the address `start` uses to a plain multicast DNS
+ * query from another process (NET-2.1, PRT-4.2): what another device of the network sees.
+ */
+async function namesAnswer() {
+  const address = await localAddress();
+  let answered = true;
+  for (const host of [`${INSTALLATION}.local`, `${INSTALLATION}-id.local`]) {
+    const query = spawnSync(process.execPath, [join(repository, "tests/practical-test/mdns-query.mjs"), host, address], { encoding: "utf8" });
+    process.stderr.write(`names: ${query.stdout.trim() || query.stderr.trim()}\n`);
+    answered &&= query.status === 0;
+  }
+  return answered;
 }
 
 /** Record the result of `item` from `check`; a check that throws is red. */
@@ -125,6 +158,9 @@ async function main() {
     return;
   }
   t.link = t.started.link;
+  if (!(await namesAnswer())) {
+    process.exitCode = 1;
+  }
   const rows = [];
   try {
     const pem = await rootPem();
