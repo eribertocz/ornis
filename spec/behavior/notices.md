@@ -29,9 +29,10 @@ notices through it. Until Ceyx offers it, the console of `ornis` shows them.
 
 - **NTC-2.1.** `severe`: data or access is at risk now (a failed backup or restore test, a rescue,
   no administrator able to sign in, a certificate ending in less than 7 days, a withdrawn row, a
-  name taken, the clock moved). It shows a band on the home screen of whoever must act.
+  name taken, a port taken, almost no disk room, the clock moved). It shows a band on the home screen of whoever must act.
 - **NTC-2.2.** `attention`: an action is recommended (second passkey, second administrator, outside
-  copy of the seals, a certificate in its last third, low backup room, memory near the limit, an
+  copy of the seals, a certificate in its last third, low backup room, low disk room (PRC-8.2),
+  no device arrived yet (INS-5.5), no check of versions for 14 days, memory near the limit, an
   upgrade available, the review of administrators).
 
 ## Test cases

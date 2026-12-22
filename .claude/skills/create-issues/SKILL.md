@@ -6,7 +6,8 @@ description: File the implementation issues of one roadmap version from the merg
 # Create the issues of a version
 
 1. Check that every neighbor version the version needs is published and passes the delivery
-   check (RDM-2.7). If one is missing, tell the maintainer and stop.
+   check (RDM-2.7). If one is missing, the issues may be prepared, each naming what it waits for;
+   tell the maintainer, and start no implementation.
 2. Check that every rule the version covers is merged on `main` (FLU-4.2).
 3. Cut the rules into issues by type of work, one area each, neither tiny nor huge (FLU-4.3):
    one session, one pull request, one round of CI. Split an area only when it would not fit in
