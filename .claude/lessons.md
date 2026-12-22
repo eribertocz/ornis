@@ -84,3 +84,8 @@ How the specification author works, and every lesson of the work, each as one ru
   an evening lost to two of them.
 - When the maintainer tests, he reports what he sees and the specification author fills the
   results sheet; one step per message, and the exact window to type in.
+- Before the issues of a version, give its specification to a session without context to attack, and
+  then give it the answers too: the second round found twelve points in the text that closed the
+  first fifteen (#149).
+- A formula in an issue ("the format is documented") hides a missing rule: before an issue is
+  filed, every format written to disk or signed has its fields in the specification.
