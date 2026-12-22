@@ -227,7 +227,7 @@ fn start(data: std::path::PathBuf, runtime: tokio::runtime::Handle) -> Run {
             addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10))],
             ports,
             readiness: (Duration::from_millis(20), Duration::from_secs(10)),
-            firewall: false,
+            firewall: None,
         };
         let mut program = Program {
             environment,

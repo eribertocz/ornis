@@ -3,7 +3,7 @@
 use crate::administration::Administration;
 use crate::catalog::{Key, Message};
 use crate::connection::LocalCandidate;
-use crate::firewall;
+use crate::firewall::{CLIENT_PORTS, CLIENT_RULE};
 use crate::output::Output;
 use crate::pins::settings;
 use crate::provider::{prepare_accounts, wait_ready};
@@ -114,9 +114,9 @@ impl StartRun<'_> {
         let https = runtime
             .block_on(TcpListener::bind(SocketAddr::new(ports.listen, ports.https)))
             .map_err(|_| StepFailed)?;
-        if self.environment.firewall {
+        if let Some(firewall) = &self.environment.firewall {
             let program = std::env::current_exe().map_err(|_| StepFailed)?;
-            if !firewall::open(firewall::CLIENT_RULE, firewall::CLIENT_PORTS, &program) {
+            if !firewall.open(CLIENT_RULE, CLIENT_PORTS, &program) {
                 return Err(StepFailed);
             }
         }
@@ -138,8 +138,8 @@ impl StartRun<'_> {
         if let Some(registrations) = self.registrations.take() {
             registrations.unregister();
         }
-        if self.environment.firewall {
-            firewall::close(firewall::CLIENT_RULE);
+        if let Some(firewall) = &self.environment.firewall {
+            firewall.close(CLIENT_RULE);
         }
     }
 

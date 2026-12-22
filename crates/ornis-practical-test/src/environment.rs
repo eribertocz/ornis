@@ -1,6 +1,7 @@
 //! What `start` and `stop` act on: the system, or invented stand-ins in tests.
 
 use crate::download::Fetch;
+use crate::firewall::Firewall;
 use crate::pins::Pins;
 use crate::randomness::Randomness;
 use crate::service::ServiceManager;
@@ -61,6 +62,6 @@ pub struct Environment {
     pub ports: Ports,
     /// The pause between two readings of the candidate's readiness, and the longest wait.
     pub readiness: (Duration, Duration),
-    /// Whether the firewall of Windows is changed (PRT-2.10).
-    pub firewall: bool,
+    /// The firewall to change, none where the system's is left unchanged (PRT-2.10).
+    pub firewall: Option<Box<dyn Firewall>>,
 }

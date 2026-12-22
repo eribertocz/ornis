@@ -4,7 +4,7 @@
 
 use super::{ServiceManager, ServiceSpec};
 use crate::candidate::CandidateName;
-use crate::firewall;
+use crate::firewall::{CANDIDATE_PORT, Firewall, Netsh};
 use crate::layout::{CREDENTIAL_FILES, Layout};
 use ornis_windows::{Access, Grant, install_service, protect, remove_service, set_service_environment, start_service};
 use std::io;
@@ -62,7 +62,7 @@ impl ServiceManager for WindowsServices {
         install_service(&name, &spec.layout.host_copy(), &["host", spec.candidate.as_str()])?;
         set_service_environment(&name, &environment(spec))?;
         grant_files(spec)?;
-        if !firewall::open(&name, firewall::CANDIDATE_PORT, &spec.program) {
+        if !Netsh.open(&name, CANDIDATE_PORT, &spec.program) {
             return Err(io::Error::other("firewall"));
         }
         let program = spec.program.display().to_string();
@@ -72,7 +72,7 @@ impl ServiceManager for WindowsServices {
     fn stop(&self, candidate: CandidateName, layout: &Layout) -> io::Result<()> {
         let name = candidate.service_name();
         remove_service(&name, STOP_WAIT)?;
-        firewall::close(&name);
+        Netsh.close(&name);
         match std::fs::remove_file(layout.host_copy()) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),

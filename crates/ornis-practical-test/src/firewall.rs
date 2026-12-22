@@ -39,28 +39,48 @@ pub fn delete_rule_arguments(name: &str) -> Vec<String> {
     ]
 }
 
-/// Run `netsh`, by its full path under `%SystemRoot%\System32`, with `arguments`; whether it
-/// succeeded. It fails when `SystemRoot` is not set.
-pub fn netsh(arguments: &[String]) -> bool {
-    let Some(program) = system_program(NETSH) else {
-        return false;
-    };
-    std::process::Command::new(program)
-        .args(arguments)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+/// The firewall `start` and `stop` change: the system's, or an invented one in tests.
+pub trait Firewall {
+    /// Replace the rule `name` with one for TCP `ports` of `program`; whether it exists now.
+    fn open(&self, name: &str, ports: &str, program: &Path) -> bool;
+
+    /// Remove the rule `name`.
+    fn close(&self, name: &str);
 }
 
-/// Replace the rule `name` with one for TCP `ports` of `program`.
-pub fn open(name: &str, ports: &str, program: &Path) -> bool {
-    let _removed = netsh(&delete_rule_arguments(name));
-    netsh(&add_rule_arguments(name, ports, program))
+/// Windows Defender Firewall, through `netsh`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Netsh;
+
+impl Netsh {
+    /// Run `netsh`, by its full path under `%SystemRoot%\System32`, with `arguments`; whether it
+    /// succeeded. It fails when `SystemRoot` is not set.
+    fn run(arguments: &[String]) -> bool {
+        let Some(program) = system_program(NETSH) else {
+            return false;
+        };
+        std::process::Command::new(program)
+            .args(arguments)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
 }
 
-/// Remove the rule `name`.
-pub fn close(name: &str) {
-    let _removed = netsh(&delete_rule_arguments(name));
+impl Firewall for Netsh {
+    fn open(&self, name: &str, ports: &str, program: &Path) -> bool {
+        self.close(name);
+        Self::run(&add_rule_arguments(name, ports, program))
+    }
+
+    fn close(&self, name: &str) {
+        let _removed = Self::run(&delete_rule_arguments(name));
+    }
+}
+
+/// The firewall of this system that `start` changes: only that of Windows (PRT-2.10).
+pub fn system_firewall() -> Option<Box<dyn Firewall>> {
+    cfg!(windows).then(|| Box::new(Netsh) as Box<dyn Firewall>)
 }
