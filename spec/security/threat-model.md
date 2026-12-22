@@ -48,7 +48,7 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T11 | Identity taken over through a change of provider | Verified mail, pending joins confirmed by an administrator (IDP-6.1) |
 | T12 | Issuer mix-up or a malicious discovery address | Issuer byte-equal; `https` only; loopback refused (IDP-2) |
 | T13 | Local authority used to impersonate other sites | Two levels; name constraints; root key offline (NET-2.3) |
-| T14 | A false authority offered to devices | Fingerprint compared on each device; warnings never accepted (NET-2.4) |
+| T14 | A false authority offered to devices, or the root changed on its way over HTTP | Fingerprint compared on each device with the console; warnings never accepted; one file and nothing else over HTTP (NET-2.4, NET-4.5) |
 | T15 | mDNS name squatted | No silent rename; severe notice; fingerprint pinning (NET-2.2) |
 | T16 | Traffic read on the network | HTTPS only (NET-4.5) |
 | T17 | One service attacks another in the browser | Own names, `__Host-` cookies, strict policies (NET-4.6) |

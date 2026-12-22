@@ -74,6 +74,10 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-2.7.** Leaf certificates last 30 days [Default], start 5 minutes in the past, and are
   renewed at two thirds of their life without any action of a person. A failed renewal is
   retried every hour and gives a severe notice when less than 7 days remain.
+- **NET-2.8.** **The names follow the computer.** The names give only the address of the interface
+  that reaches the other devices, never that of a virtual adapter or of a VPN. When that address
+  changes, or the computer wakes up, `ornis` publishes the names with the new one within 30
+  seconds, without a person. When the computer has no such address, a lasting notice says so.
 
 ## NET-3 Public authority
 
@@ -120,8 +124,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-4.4.** During a pause (ADM-3), while Ceyx is stopped, `ornis` serves on Ceyx's name only a
   static maintenance page: no script, no cookie, no service worker, with a link to the console's
   name.
-- **NET-4.5.** HTTP is never served, not even to redirect, except the ACME challenge of NET-3.3
-  and the trial door on `localhost`.
+- **NET-4.5.** HTTP is never served, not even to redirect, except the ACME challenge of NET-3.3,
+  the trial door on `localhost`, and, with the local authority, one file on port 80 of Ceyx's
+  name: the root certificate at `/root`, because a device that does not trust it yet can reach no
+  HTTPS address without a warning. Every other path answers `404`. The fingerprint of NET-2.4,
+  read on the console, is what proves that file.
 - **NET-4.6.** Every service and the console use `__Host-` cookies, a strict content security
   policy and `Cross-Origin-Opener-Policy: same-origin`. For modules this is a request (OPEN-9).
 
@@ -129,7 +136,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
 
 - **NET-5.1.** By default each listener accepts only the internal ranges: RFC 1918, RFC 4193,
   link-local, loopback, and the ranges the administrator adds. `ornis` writes this rule in the
-  host firewall in the office door. A public IPv6 address on an interface gives a lasting notice.
+  host firewall in the office door, before a service listens, for the services, for port 80 of
+  NET-4.5 and, where the own responder publishes the names (NET-2.1), for UDP 5353; on Windows,
+  for the private and domain profiles only. Uninstalling removes it (ADM-8.1). A public IPv6 address on an interface gives a lasting notice.
 - **NET-5.2.** Opening to the internet is a separate choice, confirmed (ACS-3.5) and recorded.
   Even then, the console, the rescue, the first start and the administration of the bundled
   provider accept only the internal ranges.
@@ -153,6 +162,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 2c | Organization "Ab" or "ß" | No proposal; the person is asked for a name | NET-2.1 |
 | 2d | A name typed with a hyphen at an end, or of 41 characters | Refused | NET-2.1 |
 | 2e | A leaf for `x.<installation>.local` asked of the issuing helper | Refused | NET-2.3 |
+| 2f | The router gives the computer another address, and it wakes up from sleep | Every name gives the new address within 30 seconds, and no other | NET-2.8 |
+| 2g | A computer with a virtual adapter and a VPN | Every name gives only the address of the local network | NET-2.8 |
 | 3 | Every name resolved from default Ubuntu, Fedora, Windows 11, macOS, iOS and Android clients | Resolved | NET-2.1 |
 | 4 | Leaf at two thirds of its life | Renewed | NET-2.7 |
 | 5 | 45-day public certificate | Renewed in its ARI window | NET-3.4 |
@@ -160,7 +171,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
 | 9 | Exposed; console requested from a public address | Refused | NET-5.2 |
-| 10 | Port 80 scanned | Closed outside NET-3.3 | NET-4.5 |
+| 10 | Port 80 scanned, with the local authority and with a public one | `/root` answers the certificate and every other path `404`; closed outside NET-3.3 | NET-4.5 |
+| 11 | A question for a name from another computer, Windows and Linux | Answered through the firewall | NET-5.1, NET-2.1 |
 
 ## Open verification
 

@@ -109,12 +109,23 @@ start up to the first sign-in of the first administrator. One program serves the
 
 - **INS-5.1.** Before it changes anything, phase 1 checks, and states each failure with the exact
   step that fixes it (EXP-1.3): free space against INS-7; the version of the operating system
-  against DLV-2.3; the ports of NET-4.2, including Windows HTTP.sys reservations; Smart App
-  Control on Windows 11.
+  against DLV-2.3; the ports of NET-4.2 and NET-4.5, including Windows HTTP.sys reservations, naming
+  the program or the Windows service that holds a port; Smart App Control on Windows 11.
 - **INS-5.2.** In phase 2, after the address is chosen: that the address and every service name
   resolve on this computer to its own address; that the local firewall lets the network reach
   them, when other devices use the installation; that the backup folder is on another disk; that
-  the system disk is encrypted, otherwise a recommendation.
+  the system disk is encrypted, otherwise a recommendation. When other devices use the
+  installation, also: on Windows, that the network is private or of a domain, with the button that
+  opens the page of Windows where the person changes it, since `ornis` never changes it itself; and,
+  as a recommendation, that the computer does not sleep while it is plugged in.
+- **INS-5.5.** **Another device arrives.** When other devices use the installation, the first start
+  ends with one real proof: it shows the QR code of NET-2.4 and asks to open it on a phone or on
+  another computer. `ornis` sees the request arrive from another address and says "Your device
+  reached Ornis". If none arrived in 2 minutes it states the causes in order, each with its step:
+  another Wi-Fi network, a VPN on the device, a network that keeps devices apart, the assistant of
+  NET-2.6. The person can go on without it; a lasting notice stays until a device arrives.
+- **INS-5.6.** A port that another program takes after the installation gives a severe notice that
+  names it, instead of a service that only does not start.
 - **INS-5.3.** A check that is a recommendation never blocks the installation.
 - **INS-5.4.** On a system older than every reference system of its platform that its maker no
   longer fixes (Windows 10, macOS 13), the installer goes on with the warning "This system no
@@ -134,7 +145,8 @@ start up to the first sign-in of the first administrator. One program serves the
   7. backups: the folder, then the recovery key (BKP-2.2);
   8. offers already selected: the outside copy of the seals (BKP-4) and night-time security
      fixes (UPG-3);
-  9. a summary with the address to sign in.
+  9. when other devices use the installation, the proof of INS-5.5;
+  10. a summary with the address to sign in.
 - **INS-6.2.** **First-start link.** Phase 1 creates a one-time link (IDP-8) valid for 60 minutes
   [Default]. Every step of the first start requires it; without it, the console answers only a
   page that says how to get the link. When it expires, `ornis first-start-link`, run by an
@@ -173,9 +185,10 @@ start up to the first sign-in of the first administrator. One program serves the
 | `ORN_INS_UNVERIFIED` | INS-1.3 | A file failed its signature, checksum or admission |
 | `ORN_INS_SPACE` | INS-5.1 | Not enough free space |
 | `ORN_INS_SYSTEM_VERSION` | INS-5.1 | Operating system older than the reference |
-| `ORN_INS_PORT_IN_USE` | INS-5.1 | A port of NET-4.2 is taken |
+| `ORN_INS_PORT_IN_USE` | INS-5.1, INS-5.6 | A port of NET-4.2 is taken |
 | `ORN_INS_NAME_UNRESOLVED` | INS-5.2 | A name does not resolve to this computer |
 | `ORN_INS_LINK_REQUIRED` | INS-6.2 | A first-start step without its link |
+| `ORN_INS_NETWORK_PUBLIC` | INS-5.2 | The network of Windows is public, so no other device arrives |
 
 ## Test cases
 
@@ -194,3 +207,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | 11 | Each container reads every secret file | Only its own | INS-4.4 |
 | 12 | Answers file with every key | No question but the first administrator | INS-3.4 |
 | 13 | Trial promoted to office | New secrets and authority; history kept; passkeys re-registered | INS-1.4 |
+| 14 | Port 80 or 443 held by a Windows service, before and after the installation | `ORN_INS_PORT_IN_USE` with its name; afterwards, a severe notice | INS-5.1, INS-5.6 |
+| 15 | Windows on a public network, other devices wanted | `ORN_INS_NETWORK_PUBLIC` with the button; the category is not changed by `ornis` | INS-5.2 |
+| 16 | A phone opens the QR code | "Your device reached Ornis" | INS-5.5 |
+| 17 | No device opens it in 2 minutes, and the person goes on | The causes in order; lasting notice until one arrives | INS-5.5 |
