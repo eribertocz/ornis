@@ -1,5 +1,5 @@
 //! Step 3, the names (PRT-4.2): `<installation>.local` and `<installation>-id.local`, through the
-//! responder of the system first, the own one only where none runs.
+//! responder of the system first, the own one where none runs and on Windows.
 
 use ornis_names::{InstallationName, NamesError, Registrations, Responder, Service, ServiceName, register_names};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};

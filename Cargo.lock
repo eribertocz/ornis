@@ -1282,7 +1282,6 @@ dependencies = [
  "mdns-sd",
  "ornis-clock",
  "ornis-macos",
- "ornis-windows",
  "serde",
  "tokio",
  "zbus",

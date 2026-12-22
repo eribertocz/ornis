@@ -11,9 +11,7 @@ pub enum ResponderKind {
     Avahi,
     /// mDNSResponder, on macOS.
     MdnsResponder,
-    /// The DNS client of Windows.
-    WindowsDnsClient,
-    /// The own responder (`mdns-sd`), only where no system responder runs (TEC-2).
+    /// The own responder (`mdns-sd`), where no system responder runs and on Windows (TEC-2).
     Own,
 }
 
@@ -28,7 +26,6 @@ impl ResponderKind {
         match self {
             Self::Avahi => "avahi",
             Self::MdnsResponder => "mdnsresponder",
-            Self::WindowsDnsClient => "windows-dns-client",
             Self::Own => "mdns-sd",
         }
     }
