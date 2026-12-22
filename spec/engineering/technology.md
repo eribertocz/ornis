@@ -47,7 +47,7 @@ workflows; this file names what is approved and for what.
 
 | Choice | Condition | Alternative |
 |---|---|---|
-| mdns-sd | Only where no system responder runs; coexistence tested in 0.2.0 | The router assistant (NET-2.6) |
+| mdns-sd | Where no system responder runs, and on Windows (NET-2.1); coexistence tested in 0.2.0 | The router assistant (NET-2.6) |
 | jsonschema | Limited to the delivery check | Hand-written checks of the schema |
 | Pocket ID | Passes IDP-5, with a Windows program [To verify] | Rauthy, its licence and Windows program confirmed first |
 
@@ -55,7 +55,7 @@ workflows; this file names what is approved and for what.
 
 | Crate | Door |
 |---|---|
-| `ornis-windows` | Service host, job objects, file permissions, certificate store, HTTP.sys reservations, DNS service registration, the user interface language of the system |
+| `ornis-windows` | Service host, job objects, file permissions, certificate store, HTTP.sys reservations, the user interface language of the system |
 | `ornis-macos` | Trust settings, mDNSResponder registration |
 
 ## TEC-4 Licences

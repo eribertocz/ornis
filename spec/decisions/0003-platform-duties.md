@@ -56,3 +56,4 @@ carry it are named; the rules win over this summary.
 | 43 | The library `object` approved, to read Linux programs for the glibc check; a sweep of the requests and pull requests every 4 hours | Maintainer | TEC-1, DLV-2.3, FLU-12.2 |
 | 44 | The table of dependencies of the platform, kept by `ornis`: one file, a pinned board with lights, a warning on the module's request issue; every module, Nucifraga included, reads the board and keeps its own needs | Maintainer | DEP, CIN-3.3 |
 | 55 | Menura's release workflow `.github/workflows/release-distribution.yml` recorded in CMP-6, released at once as `ornis` 0.1.1 | Maintainer | CMP-6, RDM-1 |
+| 56 | The practical test on the devices stopped at P1 on Windows: the fault is fixed and proved in CI first, released as `ornis` 0.2.1, and only then the maintainer repeats the test | Maintainer | RDM-1, PRT-4.3 |

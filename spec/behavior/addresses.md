@@ -47,8 +47,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
   trimmed again. A proposal shorter than 3 characters is not offered: the first start asks the
   person for a name, checked by the same rule. "Ñandú S.A." gives `nandu-s-a`. The names
   of NET-4.1 have two labels, so default mDNS clients resolve them. `ornis` registers them through
-  the mDNS responder of the system where one runs (Avahi, mDNSResponder, the Windows DNS client),
-  and only otherwise through its own (TEC-2).
+  the mDNS responder of the system where one that publishes them runs (Avahi, mDNSResponder), and
+  only otherwise through its own (TEC-2). On Windows it always uses its own: the Windows DNS
+  client accepts the registration of a name but answers only the computer's own name (#145).
 - **NET-2.2.** If another device already answers a name, `ornis` MUST NOT rename it: it shows a
   severe notice with the device's address.
 - **NET-2.3.** The authority has two levels. A root, with critical name constraints permitting
