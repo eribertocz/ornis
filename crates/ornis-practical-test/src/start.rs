@@ -7,7 +7,8 @@ use crate::catalog::{Key, Message};
 use crate::environment::Environment;
 use crate::firewall::test_rules;
 use crate::layout::{LEAF_FILE, LEAF_KEY_FILE, Layout};
-use crate::names::publish_names;
+use crate::names::{publish_names, refused_name, unproved_name};
+use crate::network::NetworkCategory;
 use crate::output::Output;
 use crate::permissions::replace_secret;
 use crate::steps::{Step, StepFailed, Steps};
@@ -128,16 +129,31 @@ impl<'a> StartRun<'a> {
         (self.environment.responder)().ok()
     }
 
-    /// Step 3 (PRT-4.2).
-    fn names_step(&mut self) -> Result<(), StepFailed> {
+    /// Step 3 (PRT-4.2, PRT-4.4): the names, registered and then proved.
+    fn names_step(&mut self, output: &mut dyn Output) -> Result<(), StepFailed> {
         let responder = self.responder.as_deref().ok_or(StepFailed)?;
-        if self.environment.addresses.is_empty() {
-            return Err(StepFailed);
-        }
-        let registrations =
-            publish_names(responder, &self.installation, &self.environment.addresses).map_err(|_| StepFailed)?;
-        self.registrations = Some(registrations);
-        Ok(())
+        let addresses = &self.environment.addresses;
+        let address = *addresses.first().ok_or(StepFailed)?;
+        let question = self.environment.question.as_ref();
+        let problem = match publish_names(responder, &self.installation, addresses) {
+            Ok(registrations) => {
+                self.registrations = Some(registrations);
+                unproved_name(question, &self.installation, address)
+            }
+            Err(error) => Some(refused_name(&error, question, address).ok_or(StepFailed)?),
+        };
+        problem.map_or(Ok(()), |text| {
+            output.line(&text);
+            Err(StepFailed)
+        })
+    }
+
+    /// The notice of a network that is not private, where the rules of PRT-2.10 let no device in
+    /// (PRT-2.12).
+    fn network_notice(&self) -> Option<Message> {
+        let address = *self.environment.addresses.first()?;
+        let category = (self.environment.network)(address)?;
+        (category != NetworkCategory::Private).then(|| Message::new(Key::Network))
     }
 }
 
@@ -167,7 +183,7 @@ impl Steps for StartRun<'_> {
         match step {
             Step::Candidate => self.candidate_step(output),
             Step::Authority => self.authority_step(),
-            Step::Names => self.names_step(),
+            Step::Names => self.names_step(output),
             Step::Service => self.service_step(output),
             Step::Client => self.client_step(),
         }
@@ -177,6 +193,6 @@ impl Steps for StartRun<'_> {
         let ready = Message::new(Key::Ready)
             .with("root", root_address(&self.installation))
             .with("client", format!("https://{}/", self.host(Service::Ceyx)));
-        vec![ready]
+        std::iter::once(ready).chain(self.network_notice()).collect()
     }
 }

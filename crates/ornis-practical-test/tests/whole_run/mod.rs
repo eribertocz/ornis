@@ -19,6 +19,8 @@ use ornis_practical_test::environment::{Environment, Ports};
 use ornis_practical_test::firewall::{Firewall, Rule};
 use ornis_practical_test::http::{Request, collect};
 use ornis_practical_test::layout::{LEAF_FILE, LEAF_KEY_FILE, Layout};
+use ornis_practical_test::name_question::{NameQuestion, Proof};
+use ornis_practical_test::network::NetworkCategory;
 use ornis_practical_test::output::Output;
 use ornis_practical_test::pins::Pins;
 use ornis_practical_test::program::Program;
@@ -64,6 +66,9 @@ struct InventedServices {
     candidate: Arc<FakeCandidate>,
     port: u16,
     started: Arc<Mutex<Vec<String>>>,
+    /// A port another program takes once the service starts, and its listener.
+    taken: Option<u16>,
+    holder: Mutex<Option<TcpListener>>,
 }
 
 impl ServiceManager for InventedServices {
@@ -72,6 +77,10 @@ impl ServiceManager for InventedServices {
             .lock()
             .expect("the calls")
             .push(format!("start {}", spec.candidate));
+        if let Some(port) = self.taken {
+            let listener = TcpListener::bind(("127.0.0.1", port)).expect("the port to take");
+            *self.holder.lock().expect("the holder") = Some(listener);
+        }
         let credentials = spec.layout.credentials();
         let chain: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(credentials.join(LEAF_FILE))
             .expect("the leaf")
@@ -132,8 +141,8 @@ struct Kept;
 
 impl Registration for Kept {}
 
-/// A responder that answers no name and registers every one.
-struct Quiet(Arc<Mutex<Vec<String>>>);
+/// A responder that registers every name, and finds each on the device `1` when it gives one.
+struct Quiet(Arc<Mutex<Vec<String>>>, Option<IpAddr>);
 
 /// A firewall that only writes down the rules it is asked to add and remove, in the journal of the
 /// names.
@@ -157,12 +166,26 @@ impl Responder for Quiet {
     }
 
     fn answering_address(&self, _: &ServiceName) -> Result<Option<IpAddr>, ResponderError> {
-        Ok(None)
+        Ok(self.1)
     }
 
     fn register(&self, name: &ServiceName, _: &[IpAddr]) -> Result<Box<dyn Registration>, RegisterFailure> {
         self.0.lock().expect("the names").push(name.host());
         Ok(Box::new(Kept))
+    }
+}
+
+/// The question of the names, which only writes down each name and gives `proof`.
+struct InventedQuestion {
+    proof: Proof,
+    journal: Arc<Mutex<Vec<String>>>,
+}
+
+impl NameQuestion for InventedQuestion {
+    fn prove(&self, host: &str, address: IpAddr) -> Proof {
+        let line = format!("ask {host} {address}");
+        self.journal.lock().expect("the journal").push(line);
+        self.proof
     }
 }
 
@@ -196,14 +219,51 @@ pub struct Run {
     pub ports: Ports,
 }
 
+/// What a run finds on the computer and on the network.
+pub struct Setup {
+    pub data: std::path::PathBuf,
+    pub candidate: Arc<FakeCandidate>,
+    pub ports: Ports,
+    pub proof: Proof,
+    pub network: Option<NetworkCategory>,
+    pub taken: Option<u16>,
+    pub other_device: Option<IpAddr>,
+}
+
+impl Setup {
+    /// A computer where everything goes well.
+    pub fn new(data: std::path::PathBuf) -> Self {
+        Self {
+            data,
+            candidate: Arc::new(FakeCandidate::default()),
+            ports: Ports {
+                listen: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                http: free_port(),
+                https: free_port(),
+                candidate: free_port(),
+            },
+            proof: Proof::Answered,
+            network: Some(NetworkCategory::Private),
+            taken: None,
+            other_device: None,
+        }
+    }
+}
+
 pub fn start(data: std::path::PathBuf, runtime: tokio::runtime::Handle) -> Run {
-    let candidate = Arc::new(FakeCandidate::default());
-    let ports = Ports {
-        listen: IpAddr::V4(Ipv4Addr::LOCALHOST),
-        http: free_port(),
-        https: free_port(),
-        candidate: free_port(),
-    };
+    start_with(Setup::new(data), runtime)
+}
+
+pub fn start_with(setup: Setup, runtime: tokio::runtime::Handle) -> Run {
+    let Setup {
+        data,
+        candidate,
+        ports,
+        proof,
+        network,
+        taken,
+        other_device,
+    } = setup;
     *candidate.origin.lock().expect("the origin") = format!("https://office-id.local:{}", ports.candidate);
     let services = Arc::new(Mutex::new(Vec::new()));
     let names = Arc::new(Mutex::new(Vec::new()));
@@ -211,7 +271,7 @@ pub fn start(data: std::path::PathBuf, runtime: tokio::runtime::Handle) -> Run {
     let interrupted = Arc::new(Mutex::new(Some(interrupted)));
     let texts = Shared::default();
     let (thread_services, thread_names, mut output) = (Arc::clone(&services), Arc::clone(&names), texts.clone());
-    let thread_firewall = Arc::clone(&names);
+    let (thread_firewall, thread_question) = (Arc::clone(&names), Arc::clone(&names));
     let thread = std::thread::spawn(move || {
         let environment = Environment {
             runtime: runtime.clone(),
@@ -225,15 +285,22 @@ pub fn start(data: std::path::PathBuf, runtime: tokio::runtime::Handle) -> Run {
                 candidate,
                 port: ports.candidate,
                 started: thread_services,
+                taken,
+                holder: Mutex::new(None),
             }),
             responder: Box::new(move || {
                 thread_names.lock().expect("the journal").push("responder".to_owned());
-                Ok(Box::new(Quiet(Arc::clone(&thread_names))) as Box<dyn Responder>)
+                Ok(Box::new(Quiet(Arc::clone(&thread_names), other_device)) as Box<dyn Responder>)
             }),
             addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10))],
             ports,
             readiness: (Duration::from_millis(20), Duration::from_secs(10)),
             firewall: Some(Box::new(InventedFirewall(thread_firewall))),
+            question: Box::new(InventedQuestion {
+                proof,
+                journal: thread_question,
+            }),
+            network: Box::new(move |_| network),
         };
         let mut program = Program {
             environment,

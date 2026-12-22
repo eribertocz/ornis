@@ -1,5 +1,5 @@
-//! The programs of Windows that the program starts (PRT-2.4, PRT-2.10), by their full path under
-//! `%SystemRoot%\System32` and never by name, so that no program found first on the search path
+//! The programs of Windows that the program starts (PRT-2.4, PRT-2.10, PRT-2.12), by their full path
+//! under `%SystemRoot%\System32` and never by name, so that no program found first on the search path
 //! takes their place.
 
 use std::ffi::OsString;
@@ -9,6 +9,9 @@ use std::path::PathBuf;
 pub const NETSH: &str = "netsh.exe";
 /// The program that ends the `start` of `stop` (PRT-2.4).
 pub const TASKKILL: &str = "taskkill.exe";
+
+/// The program that reads the category of the network (PRT-2.12).
+pub const POWERSHELL: &str = r"WindowsPowerShell\v1.0\powershell.exe";
 
 /// The full path of `program` in the folder `System32` of `system_root`; none when `system_root`
 /// is not set or is empty.

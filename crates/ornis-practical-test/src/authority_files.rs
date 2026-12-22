@@ -33,8 +33,6 @@ pub struct Authority {
     pub root: Certificate,
     /// The intermediate, which issues the leaves.
     pub intermediate: Intermediate,
-    /// Whether this run replaced the authority of another installation (PRT-3.6).
-    pub changed_address: bool,
 }
 
 /// Why the authority could not be made or read.
@@ -73,7 +71,6 @@ pub fn authority_of(
         return Ok(Authority {
             root: Certificate::from_pem(&root_pem)?,
             intermediate: Intermediate::restore(installation, &intermediate_pem, key)?,
-            changed_address: false,
         });
     }
     let created = create_authority(installation, LIFETIMES, clock)?;
@@ -97,6 +94,5 @@ pub fn authority_of(
     Ok(Authority {
         root: created.root,
         intermediate: created.intermediate,
-        changed_address: kept.is_some(),
     })
 }

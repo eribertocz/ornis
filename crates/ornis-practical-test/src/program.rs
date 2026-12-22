@@ -9,6 +9,7 @@ use crate::environment::Environment;
 use crate::firewall::close_test_rules;
 use crate::layout::{Layout, System, data_folder};
 use crate::output::Output;
+use crate::ports::taken_port;
 use crate::running::{Running, end_start};
 use crate::start::StartRun;
 use crate::steps::run_steps;
@@ -44,6 +45,10 @@ impl Actions for Program {
     }
 
     fn start(&mut self, installation: &InstallationName, candidate: CandidateName, output: &mut dyn Output) -> u8 {
+        if let Some(port) = taken_port(&self.environment.ports) {
+            output.line(&Message::new(Key::PortTaken).with("port", port.to_string()));
+            return FAILED;
+        }
         let layout = self.layout(candidate);
         let running = Running {
             process: std::process::id(),

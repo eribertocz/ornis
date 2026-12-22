@@ -123,6 +123,8 @@ fn prt_2_10_the_three_rules_exist_before_the_names_are_published_and_none_is_lef
             "responder",
             "office.local",
             "office-id.local",
+            "ask office.local 192.0.2.10",
+            "ask office-id.local 192.0.2.10",
         ]
     );
     run.interrupt.send(()).expect("the interrupt");
@@ -133,7 +135,7 @@ fn prt_2_10_the_three_rules_exist_before_the_names_are_published_and_none_is_lef
         "ornis-practical-test",
         "ornis-practical-test-names",
     ] {
-        assert!(journal[6..].contains(&format!("close {name}")), "{journal:?}");
+        assert!(journal[8..].contains(&format!("close {name}")), "{journal:?}");
     }
 }
 

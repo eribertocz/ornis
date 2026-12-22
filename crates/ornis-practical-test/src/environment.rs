@@ -2,6 +2,8 @@
 
 use crate::download::Fetch;
 use crate::firewall::Firewall;
+use crate::name_question::NameQuestion;
+use crate::network::ReadCategory;
 use crate::pins::Pins;
 use crate::randomness::Randomness;
 use crate::service::ServiceManager;
@@ -64,4 +66,8 @@ pub struct Environment {
     pub readiness: (Duration, Duration),
     /// The firewall to change, none where the system's is left unchanged (PRT-2.10).
     pub firewall: Option<Box<dyn Firewall>>,
+    /// The question that proves the names (PRT-4.4).
+    pub question: Box<dyn NameQuestion>,
+    /// What reads the category of the network (PRT-2.12).
+    pub network: ReadCategory,
 }
