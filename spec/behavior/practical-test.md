@@ -105,9 +105,11 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   interface language of the system, through the door of TEC-3.
 - **PRT-2.10.** **The firewall of Windows.** `start` adds inbound rules of Windows Defender
   Firewall, for the private profile only, through `netsh advfirewall firewall`: one named
-  `ornis-practical-test-<candidate>`, TCP 8443, for the candidate's program in `<files>`, and one
-  named `ornis-practical-test`, TCP 80 and 443, for the program `start` runs from; `stop` removes
-  both. Linux is unchanged.
+  `ornis-practical-test-<candidate>`, TCP 8443, for the candidate's program in `<files>`, and two
+  for the program `start` runs from: `ornis-practical-test`, TCP 80 and 443, and
+  `ornis-practical-test-names`, UDP 5353, so that the questions of the devices reach the own
+  responder (NET-2.1). They exist before the names are published; `stop` removes the three.
+  Linux is unchanged.
 
 ## PRT-3 The candidates
 
@@ -177,7 +179,8 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
   `http://<installation>.local/` shows the QR code of that address and the fingerprint, as NET-2.4
   states them.
 - **PRT-4.2.** The names follow NET-2.1 and NET-2.2: the system responder first, the own
-  responder (mdns-sd) only where none runs (TEC-2). The program prints which responder it used.
+  responder (mdns-sd) where none runs, and always on Windows (TEC-2). The program prints which
+  responder it used.
 - **PRT-4.3.** Points tested on the devices, each green, yellow or red:
 
 | Point | What | Rule |
@@ -186,7 +189,7 @@ the code of NET-2 that version 0.3.0 installs; the program itself is removed in 
 | P2 | The root is installed on each device with the steps of the guide, and the fingerprint compared | NET-2.4 |
 | P3 | Each browser of each device opens both names with no warning | NET-2.5 |
 | P4 | A leaf for a name outside the installation, and one for an IP address, are rejected by each browser | NET-2.3 |
-| P5 | The system responder and the own responder do not disturb each other | TEC-2 |
+| P5 | The system responder and the own responder do not disturb each other: on Windows, the names of the test and the computer's own name both answer | TEC-2 |
 
 ## PRT-5 Checks in CI
 
