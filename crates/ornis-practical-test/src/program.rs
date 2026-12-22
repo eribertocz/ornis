@@ -6,7 +6,7 @@ use crate::candidate::CandidateName;
 use crate::catalog::{Key, Message};
 use crate::dispatch::{Actions, FAILED, SUCCESS};
 use crate::environment::Environment;
-use crate::firewall::CLIENT_RULE;
+use crate::firewall::close_test_rules;
 use crate::layout::{Layout, System, data_folder};
 use crate::output::Output;
 use crate::running::{Running, end_start};
@@ -74,7 +74,7 @@ impl Actions for Program {
             let _stopped = self.environment.services.stop(candidate, &layout);
         }
         if let Some(firewall) = &self.environment.firewall {
-            firewall.close(CLIENT_RULE);
+            close_test_rules(firewall.as_ref());
         }
         let _removed = std::fs::remove_file(&record);
         output.line(&Message::new(Key::Stopped).with("data", self.data.display().to_string()));

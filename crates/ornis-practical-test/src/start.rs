@@ -5,6 +5,7 @@ use crate::candidate::CandidateName;
 use crate::candidate_file::get_candidate;
 use crate::catalog::{Key, Message};
 use crate::environment::Environment;
+use crate::firewall::test_rules;
 use crate::layout::{LEAF_FILE, LEAF_KEY_FILE, Layout};
 use crate::names::publish_names;
 use crate::output::Output;
@@ -105,6 +106,28 @@ impl<'a> StartRun<'a> {
         Ok(())
     }
 
+    /// Add the three rules of the firewall (PRT-2.10); whether they exist, or none is needed.
+    fn open_firewall(&self) -> bool {
+        let Some(firewall) = &self.environment.firewall else {
+            return true;
+        };
+        let (Some(candidate_program), Ok(own_program)) = (&self.program, std::env::current_exe()) else {
+            return false;
+        };
+        test_rules(self.candidate, candidate_program, &own_program)
+            .iter()
+            .all(|rule| firewall.open(rule))
+    }
+
+    /// The responder of step 3. The firewall lets the questions of the devices in before the
+    /// responder listens; without its rules there is none, and the step fails (PRT-2.10).
+    fn choose_responder(&self) -> Option<Box<dyn Responder>> {
+        if !self.open_firewall() {
+            return None;
+        }
+        (self.environment.responder)().ok()
+    }
+
     /// Step 3 (PRT-4.2).
     fn names_step(&mut self) -> Result<(), StepFailed> {
         let responder = self.responder.as_deref().ok_or(StepFailed)?;
@@ -129,7 +152,7 @@ impl Steps for StartRun<'_> {
                     .with("version", version.unwrap_or_default())
             }
             Step::Names => {
-                self.responder = (self.environment.responder)().ok();
+                self.responder = self.choose_responder();
                 let kind = self
                     .responder
                     .as_ref()

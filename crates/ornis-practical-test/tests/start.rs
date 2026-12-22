@@ -17,6 +17,7 @@ use ornis_practical_test::connection::trusting_root;
 use ornis_practical_test::dispatch::{Actions, SUCCESS};
 use ornis_practical_test::download::Fetch;
 use ornis_practical_test::environment::{Environment, Ports};
+use ornis_practical_test::firewall::{Firewall, Rule};
 use ornis_practical_test::http::{Request, collect, exchange};
 use ornis_practical_test::layout::{LEAF_FILE, LEAF_KEY_FILE, Layout};
 use ornis_practical_test::output::Output;
@@ -137,6 +138,22 @@ impl Registration for Kept {}
 /// A responder that answers no name and registers every one.
 struct Quiet(Arc<Mutex<Vec<String>>>);
 
+/// A firewall that only writes down the rules it is asked to add and remove, in the journal of the
+/// names.
+struct InventedFirewall(Arc<Mutex<Vec<String>>>);
+
+impl Firewall for InventedFirewall {
+    fn open(&self, rule: &Rule<'_>) -> bool {
+        let line = format!("open {} {} {}", rule.name, rule.protocol.as_str(), rule.ports);
+        self.0.lock().expect("the journal").push(line);
+        true
+    }
+
+    fn close(&self, name: &str) {
+        self.0.lock().expect("the journal").push(format!("close {name}"));
+    }
+}
+
 impl Responder for Quiet {
     fn kind(&self) -> ResponderKind {
         ResponderKind::Own
@@ -209,6 +226,7 @@ fn start(data: std::path::PathBuf, runtime: tokio::runtime::Handle) -> Run {
     let interrupted = Arc::new(Mutex::new(Some(interrupted)));
     let texts = Shared::default();
     let (thread_services, thread_names, mut output) = (Arc::clone(&services), Arc::clone(&names), texts.clone());
+    let thread_firewall = Arc::clone(&names);
     let thread = std::thread::spawn(move || {
         let environment = Environment {
             runtime: runtime.clone(),
@@ -223,11 +241,14 @@ fn start(data: std::path::PathBuf, runtime: tokio::runtime::Handle) -> Run {
                 port: ports.candidate,
                 started: thread_services,
             }),
-            responder: Box::new(move || Ok(Box::new(Quiet(Arc::clone(&thread_names))) as Box<dyn Responder>)),
+            responder: Box::new(move || {
+                thread_names.lock().expect("the journal").push("responder".to_owned());
+                Ok(Box::new(Quiet(Arc::clone(&thread_names))) as Box<dyn Responder>)
+            }),
             addresses: vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10))],
             ports,
             readiness: (Duration::from_millis(20), Duration::from_secs(10)),
-            firewall: None,
+            firewall: Some(Box::new(InventedFirewall(thread_firewall))),
         };
         let mut program = Program {
             environment,
@@ -330,15 +351,43 @@ fn prt_2_5_a_whole_run_prints_the_link_once_writes_it_nowhere_and_prints_no_secr
         );
     }
     assert_eq!(
-        *run.names.lock().expect("the names"),
-        ["office.local", "office-id.local"]
-    );
-    assert_eq!(
         *run.services.lock().expect("the calls"),
         ["start pocket-id", "stop pocket-id"]
     );
     assert!(printed.contains("Publishing the names with mdns-sd."));
     assert!(!data.join("running").exists());
+}
+
+#[test]
+fn prt_2_10_the_three_rules_exist_before_the_names_are_published_and_none_is_left() {
+    let folder = TemporaryFolder::new("prt-2-10");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let run = start(folder.path().join("data"), runtime.handle().clone());
+    wait_for_ready(&run.texts);
+    assert_eq!(
+        *run.names.lock().expect("the journal"),
+        [
+            "open ornis-practical-test-pocket-id TCP 8443",
+            "open ornis-practical-test TCP 80,443",
+            "open ornis-practical-test-names UDP 5353",
+            "responder",
+            "office.local",
+            "office-id.local",
+        ]
+    );
+    run.interrupt.send(()).expect("the interrupt");
+    assert_eq!(run.thread.join().expect("the run"), SUCCESS);
+    let journal = run.names.lock().expect("the journal");
+    for name in [
+        "ornis-practical-test-pocket-id",
+        "ornis-practical-test",
+        "ornis-practical-test-names",
+    ] {
+        assert!(journal[6..].contains(&format!("close {name}")), "{journal:?}");
+    }
 }
 
 fn assert_root_pages(port: u16, root: &Certificate) {

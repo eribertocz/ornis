@@ -7,7 +7,8 @@ mod support;
 use ornis_clock::FixedClock;
 use ornis_names::InstallationName;
 use ornis_practical_test::authority_files::{INSTALLATION_FILE, INTERMEDIATE_KEY_FILE, authority_of};
-use ornis_practical_test::firewall::{add_rule_arguments, delete_rule_arguments};
+use ornis_practical_test::candidate::CandidateName;
+use ornis_practical_test::firewall::{Protocol, Rule, add_rule_arguments, delete_rule_arguments, test_rules};
 use ornis_practical_test::system_programs::{NETSH, TASKKILL, system_program_in};
 use std::ffi::OsString;
 use std::path::Path;
@@ -111,12 +112,14 @@ fn prt_3_2_the_secrets_are_made_once_32_bytes_and_64_hexadecimal_characters() {
 }
 
 #[test]
-fn prt_2_10_the_firewall_rules_are_inbound_tcp_for_the_private_profile_of_one_program() {
-    let arguments = add_rule_arguments(
-        "ornis-practical-test-pocket-id",
-        "8443",
-        Path::new("C:\\data\\pocket-id.exe"),
-    );
+fn prt_2_10_the_firewall_rules_are_inbound_for_the_private_profile_of_one_program() {
+    let rule = Rule {
+        name: "ornis-practical-test-pocket-id".to_owned(),
+        protocol: Protocol::Tcp,
+        ports: "8443",
+        program: Path::new("C:\\data\\pocket-id.exe"),
+    };
+    let arguments = add_rule_arguments(&rule);
     assert_eq!(
         arguments,
         [
@@ -137,6 +140,28 @@ fn prt_2_10_the_firewall_rules_are_inbound_tcp_for_the_private_profile_of_one_pr
         delete_rule_arguments("ornis-practical-test"),
         ["advfirewall", "firewall", "delete", "rule", "name=ornis-practical-test"]
     );
+}
+
+#[test]
+fn prt_2_10_the_rule_of_the_names_is_udp_5353_of_the_program_start_runs_from() {
+    let rules = test_rules(
+        CandidateName::PocketId,
+        Path::new("C:\\data\\pocket-id.exe"),
+        Path::new("C:\\test\\ornis-practical-test.exe"),
+    );
+    let names = rules
+        .iter()
+        .find(|rule| rule.name == "ornis-practical-test-names")
+        .expect("the rule of the names");
+    let arguments = add_rule_arguments(names);
+    for expected in [
+        "protocol=UDP",
+        "localport=5353",
+        "program=C:\\test\\ornis-practical-test.exe",
+        "profile=private",
+    ] {
+        assert!(arguments.iter().any(|argument| argument == expected), "{arguments:?}");
+    }
 }
 
 #[test]
