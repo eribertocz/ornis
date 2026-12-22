@@ -91,6 +91,10 @@ start up to the first sign-in of the first administrator. One program serves the
   Control is on in Windows 11 and states its effect.
 - **INS-3.7.** On macOS, trusting the local authority needs the person's system password in its
   own session; the first start asks for it as one step.
+- **INS-3.8.** **Before version 0.4.0**, which brings the upgrades of UPG, a later version is
+  installed by running its installer over the present one. The installer refuses an earlier version,
+  and goes on only after a good backup (BKP-1.6) with the services held (PRC-7.3); if a service does
+  not answer its probe afterwards, it returns to the programs and the state of before.
 
 ## INS-4 Server door
 
@@ -241,3 +245,4 @@ start up to the first sign-in of the first administrator. One program serves the
 | 23 | System disk without encryption | Recommendation shown; installation goes on | INS-5.2, INS-5.3 |
 | 24 | Trial door: cookies of every service | No two with the same name | INS-2.2 |
 | 25 | "Back" from step 5 to step 2, and another name | The first start goes on without a warning; the first root is no longer trusted | INS-6.3, INS-6.7 |
+| 26 | A later installer over an installation in use; the same with a service that does not answer afterwards; an earlier installer | Nothing lost; programs and state of before back; refused | INS-3.8 |

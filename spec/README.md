@@ -66,6 +66,7 @@ A rule file targets 300 lines and never exceeds 500.
 | PRC | Processes | `behavior/processes.md` |
 | BKP | Backup, restore and moving | `behavior/backup.md` |
 | UPG | Upgrades and security fixes | `behavior/upgrade.md` |
+| ARC | Architecture of `ornis` | `engineering/architecture.md` |
 | GRW | Growing to several computers | `behavior/growth.md` |
 | ADM | Administration console and rescue | `behavior/console.md` |
 | NTC | Lasting notices | `behavior/notices.md` |
