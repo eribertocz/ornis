@@ -6,7 +6,7 @@ export const INSTALLATION = "ornis-ci";
 export const WINDOWS = process.platform === "win32";
 
 /** The environment of the program: English texts (PRT-2.9). */
-function programEnvironment() {
+export function programEnvironment() {
   return { ...process.env, LANG: "C.UTF-8", LC_ALL: "C.UTF-8" };
 }
 

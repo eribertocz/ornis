@@ -31,7 +31,7 @@ export function otherAdapterProblem(adapter, host, addresses, address) {
  * address of its default route. A UDP socket only chooses its route when connected: no packet
  * is sent.
  */
-async function localAddress() {
+export async function localAddress() {
   const socket = createSocket("udp4");
   await new Promise((resolve, reject) => {
     socket.once("error", reject);
@@ -51,14 +51,14 @@ function otherAddresses(address) {
 }
 
 /** The addresses `host` gives to a plain multicast DNS query of another process. */
-function ask(repository, host, from, seconds) {
+function ask(repository, host, from, seconds, ...how) {
   const script = join(repository, "tests/practical-test/mdns-query.mjs");
-  const query = spawnSync(process.execPath, [script, host, from, String(seconds)], { encoding: "utf8" });
+  const query = spawnSync(process.execPath, [script, host, from, String(seconds), ...how], { encoding: "utf8" });
   if (query.status !== 0) {
     throw new Error(`the query for ${host} from ${from} failed: ${query.stderr.trim()}`);
   }
   const addresses = JSON.parse(query.stdout);
-  process.stderr.write(`names: ${host} asked from ${from}: ${addresses.join(", ") || "no answer"}\n`);
+  process.stderr.write(`names: ${host} asked from ${[from, ...how].join(", ")}: ${addresses.join(", ") || "no answer"}\n`);
   return addresses;
 }
 
@@ -72,12 +72,16 @@ function resolveOnWindows(host) {
 
 /**
  * The computer's own name, which the DNS client of Windows answers on every adapter (P5). It is
- * also the control of the query: when it has no answer either, the runner is at fault.
+ * also the control of the query: when it has no answer either, the runner is at fault. Asked from a
+ * socket only bound to each adapter, it shows that the question of `start` leaves through the
+ * interface of its address, whichever adapter Windows prefers (PRT-4.4).
  */
 function ownNameProblems(repository, from) {
   const own = `${hostname().toLowerCase()}.local`;
-  const addresses = ask(repository, own, from, ANSWER_SECONDS);
-  return addresses.includes(from) ? [] : [`the computer's own name ${own} gives ${addresses.join(", ") || "no address"}, not ${from}`];
+  return [[], ["bound"]].flatMap((how) => {
+    const addresses = ask(repository, own, from, ANSWER_SECONDS, ...how);
+    return addresses.includes(from) ? [] : [`the computer's own name ${own} gives ${addresses.join(", ") || "no address"}, not ${from}`];
+  });
 }
 
 /**

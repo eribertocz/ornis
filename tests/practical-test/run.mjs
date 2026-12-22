@@ -9,6 +9,7 @@ import { Administration, CLIENT_HOST, dataFolder, pin } from "./lib/candidate.mj
 import { launch, signInOnTestClient, trustRoot } from "./lib/browser.mjs";
 import { expectedRules, rulesProblem, systemRules } from "./lib/firewall.mjs";
 import * as items from "./lib/items.mjs";
+import { heldPortProblems, setNetworkCategory, startTextsProblems } from "./lib/starts.mjs";
 import { p4 } from "./lib/leaves.mjs";
 import { namesProblems } from "./lib/names.mjs";
 import { discovery } from "./lib/oidc.mjs";
@@ -61,6 +62,13 @@ async function requireRules(moment, expected) {
   }
 }
 
+/** The network of the address of `start` is of `category`, on Windows (PRT-2.12). */
+async function requireCategory(category) {
+  if (WINDOWS) {
+    await enforce(`the network made ${category}`, () => setNetworkCategory(category));
+  }
+}
+
 /** Record the result of `item` from `check`; a check that throws is red. */
 async function record(rows, item, check) {
   try {
@@ -80,7 +88,10 @@ async function serviceItems(t, rows) {
   await record(rows, "M5", async () => {
     await stop(program, t.started);
     const failed = saveAndRestore(repository, candidate, programName);
+    await requireCategory("Private");
+    const link = t.started.link;
     t.started = await start(program, candidate);
+    await enforce("the texts of the second start", () => startTextsProblems(t.started, { notice: false, before: link }));
     if (failed || !t.started.ready) {
       return ["red", failed || "The candidate did not start again after the restore"];
     }
@@ -141,6 +152,8 @@ function diagnose() {
 
 async function main() {
   const t = { repository, candidate };
+  await enforce("a port in use", () => heldPortProblems(program, candidate));
+  await requireCategory("Public");
   t.started = await start(program, candidate);
   for (const line of t.started.lines) {
     process.stderr.write(`program: ${line.includes("/lc/") ? "(the one-time link)" : line}\n`);
@@ -156,6 +169,7 @@ async function main() {
     return;
   }
   t.link = t.started.link;
+  await enforce("the texts of the first start", () => startTextsProblems(t.started, { notice: WINDOWS }));
   await requireNames("once start is ready");
   const candidateProgram = join(dataFolder(), candidate, basename(pin(repository, candidate).files.find((file) => file.platform === platform).url));
   await requireRules("once start is ready", expectedRules(candidate, candidateProgram, resolve(program)));

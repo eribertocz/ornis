@@ -82,9 +82,10 @@ export function addressesOf(message, host) {
 /**
  * Ask the network for `host` from the interface of `address`, once a second for `seconds`. Every
  * address the answers give, each once: the query goes on for a second and a half after the first,
- * so that a second responder or a second address is seen too.
+ * so that a second responder or a second address is seen too. With `bound` the socket is only bound
+ * to `address`, as the question of `start` is (PRT-4.4), and that alone chooses the interface.
  */
-export function queryAddresses(host, address, seconds = 10) {
+export function queryAddresses(host, address, seconds = 10, bound = false) {
   const socket = createSocket({ type: "udp4", reuseAddr: true });
   return new Promise((resolve, reject) => {
     const found = new Set();
@@ -115,8 +116,10 @@ export function queryAddresses(host, address, seconds = 10) {
       end();
       reject(error);
     });
-    socket.bind(0, () => {
-      socket.setMulticastInterface(address);
+    socket.bind({ port: 0, address: bound ? address : undefined }, () => {
+      if (!bound) {
+        socket.setMulticastInterface(address);
+      }
       socket.setMulticastLoopback(true);
       const send = () => socket.send(addressQuery(host), MDNS_PORT, MDNS_GROUP);
       send();

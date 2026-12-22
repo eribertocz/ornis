@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { expectedRules, rulesProblem } from "../lib/firewall.mjs";
 import { onlyAddressProblem, otherAdapterProblem } from "../lib/names.mjs";
 import { notStartedProblem } from "../lib/results.mjs";
+import { portTakenProblem, startTextsProblems } from "../lib/starts.mjs";
 
 const HOST = "ornis-ci.local";
 const ADDRESS = "192.168.1.20";
@@ -37,4 +38,23 @@ test("prt_3_1 only a candidate with no program for the platform may leave the na
   assert.equal(notStartedProblem({ url: "u" }, { lines, code: 1 }).length, 1);
   assert.equal(notStartedProblem(undefined, { lines: ["Getting the provider."], code: 1 }).length, 1);
   assert.equal(notStartedProblem(undefined, { lines: [], code: undefined }).length, 1);
+});
+
+test("prt_2_11 a start that finds a port in use says so alone, exits 1 and leaves nothing", () => {
+  const line = "Port 443 of this computer is in use. If a test was left running, run ornis-practical-test stop; otherwise close the program that uses it. Then start again.";
+  assert.deepEqual(portTakenProblem({ status: 1, stdout: `${line}\r\n` }, 443, false), []);
+  assert.equal(portTakenProblem({ status: 0, stdout: `${line}\n` }, 443, false).length, 1);
+  assert.equal(portTakenProblem({ status: 1, stdout: `${line}\nGetting the provider.\n` }, 443, false).length, 1);
+  assert.equal(portTakenProblem({ status: 1, stdout: `${line}\n` }, 443, true).length, 1);
+});
+
+test("prt_2_12 and prt_3_3 a start prints a new link, and the notice only when the network is not private", async () => {
+  const notice = "The network of this computer is not private, so no other device reaches this test. Mark it as private in the network settings of Windows.";
+  const started = (link, ...after) => ({ link, lines: ["Ready. On each device.", ...after] });
+  assert.deepEqual(await startTextsProblems(started("a", notice), { notice: true }, 0), []);
+  assert.deepEqual(await startTextsProblems(started("b"), { notice: false, before: "a" }, 0), []);
+  assert.equal((await startTextsProblems(started("a"), { notice: true }, 0)).length, 1);
+  assert.equal((await startTextsProblems(started("b", notice), { notice: false, before: "a" }, 0)).length, 1);
+  assert.equal((await startTextsProblems(started("a"), { notice: false, before: "a" }, 0)).length, 1);
+  assert.equal((await startTextsProblems(started(undefined), { notice: false }, 0)).length, 1);
 });
