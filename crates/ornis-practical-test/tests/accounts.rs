@@ -4,7 +4,7 @@
 
 mod support;
 
-use ornis_practical_test::administration::{Administration, Values, call_request};
+use ornis_practical_test::administration::{Administration, CallError, Values, call_request};
 use ornis_practical_test::candidate::CandidateName;
 use ornis_practical_test::catalog::{Key, Message};
 use ornis_practical_test::pins::Pins;
@@ -16,7 +16,7 @@ fn pins() -> Pins {
     Pins::pinned().expect("the pinned file")
 }
 
-fn prepare(candidate: &FakeCandidate, changed: bool) -> (Accounts, Recorder) {
+fn prepare_with(candidate: &FakeCandidate, output: &mut Recorder) -> Result<Accounts, CallError> {
     let pins = pins();
     let pin = pins.of(CandidateName::PocketId).expect("Pocket ID");
     let key = administration_key();
@@ -25,15 +25,19 @@ fn prepare(candidate: &FakeCandidate, changed: bool) -> (Accounts, Recorder) {
         api: candidate,
         key: &key,
     };
+    prepare_accounts(&administration, "office", output)
+}
+
+fn prepare(candidate: &FakeCandidate) -> (Accounts, Recorder) {
     let mut output = Recorder::default();
-    let accounts = prepare_accounts(&administration, "office", changed, &mut output).expect("the accounts");
+    let accounts = prepare_with(candidate, &mut output).expect("the accounts");
     (accounts, output)
 }
 
 #[test]
 fn prt_3_3_the_first_run_creates_admin_prints_its_link_once_and_creates_the_client() {
     let candidate = FakeCandidate::default();
-    let (accounts, output) = prepare(&candidate, false);
+    let (accounts, output) = prepare(&candidate);
     assert_eq!(accounts, Accounts::First);
     let link = format!("https://office-id.local:8443/lc/{}", support::ONE_TIME_TOKEN);
     assert_eq!(
@@ -58,7 +62,7 @@ fn prt_3_3_the_first_run_creates_admin_prints_its_link_once_and_creates_the_clie
 #[test]
 fn prt_3_4_the_client_is_public_with_pkce_its_redirect_and_access_tokens_of_300_seconds() {
     let candidate = FakeCandidate::default();
-    let _prepared = prepare(&candidate, false);
+    let _prepared = prepare(&candidate);
     let client = candidate.body_of("POST /api/admin/clients");
     assert_eq!(client["id"], "ornis-practical-test");
     assert_eq!(client["isPublic"], true);
@@ -71,20 +75,15 @@ fn prt_3_4_the_client_is_public_with_pkce_its_redirect_and_access_tokens_of_300_
 }
 
 #[test]
-fn prt_3_5_a_second_start_of_the_same_installation_prints_no_link_and_calls_no_client() {
-    let candidate = FakeCandidate::with_administrator();
-    let (accounts, output) = prepare(&candidate, false);
+fn prt_3_3_every_other_run_creates_no_user_prints_a_new_link_and_updates_the_client() {
+    let candidate = FakeCandidate::with_administrator(true);
+    let (accounts, output) = prepare(&candidate);
     assert_eq!(accounts, Accounts::Kept);
-    assert!(output.messages.is_empty());
-    assert_eq!(candidate.calls(), vec!["GET /api/admin/users?search=admin"]);
-}
-
-#[test]
-fn prt_3_6_a_change_of_address_prints_a_new_link_and_updates_the_client() {
-    let candidate = FakeCandidate::with_administrator();
-    let (accounts, output) = prepare(&candidate, true);
-    assert_eq!(accounts, Accounts::NewAddress);
-    assert_eq!(output.messages.len(), 1);
+    let link = format!("https://office-id.local:8443/lc/{}", support::ONE_TIME_TOKEN);
+    assert_eq!(
+        output.messages,
+        vec![Message::new(Key::FirstAdministrator).with("link", link)]
+    );
     assert_eq!(
         candidate.calls(),
         vec![
@@ -93,6 +92,41 @@ fn prt_3_6_a_change_of_address_prints_a_new_link_and_updates_the_client() {
             "PUT /api/admin/clients/ornis-practical-test",
         ]
     );
+}
+
+#[test]
+fn prt_3_6_the_client_gets_the_redirect_address_of_the_run() {
+    let candidate = FakeCandidate::with_administrator(true);
+    let _prepared = prepare(&candidate);
+    let client = candidate.body_of("PUT /api/admin/clients/ornis-practical-test");
+    assert_eq!(
+        client["callbackURLs"],
+        serde_json::json!(["https://office.local/callback"])
+    );
+}
+
+#[test]
+fn prt_3_4_a_client_that_is_missing_is_created_again() {
+    let candidate = FakeCandidate::with_administrator(false);
+    let (accounts, output) = prepare(&candidate);
+    assert_eq!(accounts, Accounts::Kept);
+    assert_eq!(output.messages.len(), 1);
+    assert_eq!(
+        candidate.calls()[2..],
+        ["PUT /api/admin/clients/ornis-practical-test", "POST /api/admin/clients"]
+    );
+}
+
+#[test]
+fn prt_3_4_an_update_refused_for_another_reason_creates_no_client() {
+    let candidate = FakeCandidate::with_administrator(true);
+    candidate.update_status.store(500, std::sync::atomic::Ordering::SeqCst);
+    let mut output = Recorder::default();
+    assert_eq!(
+        prepare_with(&candidate, &mut output),
+        Err(CallError::Refused("update_client".to_owned()))
+    );
+    assert_eq!(candidate.calls().len(), 3);
 }
 
 #[test]

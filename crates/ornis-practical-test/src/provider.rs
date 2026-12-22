@@ -36,23 +36,20 @@ pub fn wait_ready(api: &dyn CandidateApi, pause: Duration, limit: Duration) -> b
     }
 }
 
-/// What the run must do with the administrator and the client.
+/// What the run found of the administrator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accounts {
-    /// No administrator: create it, print its link, and create the client.
+    /// No administrator: the run created it, and the client.
     First,
-    /// A change of address (PRT-3.6): print a new link, and update the client.
-    NewAddress,
-    /// The same installation as before: nothing (PRT-3.5).
+    /// An administrator of a run before: the run created nothing, and updated the client.
     Kept,
 }
 
-/// The first administrator and the client of the test, for the run of `installation`. The link
-/// is printed with `practical-test.first-administrator` and kept nowhere (PRT-2.5).
+/// The first administrator and the client of the test, for the run of `installation`. Every run
+/// prints a new link with `practical-test.first-administrator`, kept nowhere (PRT-2.5, PRT-3.3).
 pub fn prepare_accounts(
     administration: &Administration<'_>,
     installation: &str,
-    changed_address: bool,
     output: &mut dyn Output,
 ) -> Result<Accounts, CallError> {
     let mut values = Values::from([
@@ -60,7 +57,6 @@ pub fn prepare_accounts(
         ("username".to_owned(), ADMINISTRATOR.to_owned()),
     ]);
     let accounts = match administration.call("find_user", &mut values) {
-        Ok(()) if changed_address => Accounts::NewAddress,
         Ok(()) => Accounts::Kept,
         Err(CallError::Answer(_)) => Accounts::First,
         Err(error) => return Err(error),
@@ -68,18 +64,22 @@ pub fn prepare_accounts(
     if accounts == Accounts::First {
         administration.call("create_administrator", &mut values)?;
     }
-    if accounts != Accounts::Kept {
-        administration.call("one_time_link", &mut values)?;
-        let link = administration
-            .link("one_time_link", &values)
-            .ok_or_else(|| CallError::Unknown("one_time_link".to_owned()))?;
-        output.line(&Message::new(Key::FirstAdministrator).with("link", link));
-        let client = if accounts == Accounts::First {
-            "create_client"
-        } else {
-            "update_client"
-        };
-        administration.call(client, &mut values)?;
+    administration.call("one_time_link", &mut values)?;
+    let link = administration
+        .link("one_time_link", &values)
+        .ok_or_else(|| CallError::Unknown("one_time_link".to_owned()))?;
+    output.line(&Message::new(Key::FirstAdministrator).with("link", link));
+    match accounts {
+        Accounts::First => administration.call("create_client", &mut values)?,
+        Accounts::Kept => update_client(administration, &mut values)?,
     }
     Ok(accounts)
+}
+
+/// Update the client of the test; create it when a run before ended without it (PRT-3.4).
+fn update_client(administration: &Administration<'_>, values: &mut Values) -> Result<(), CallError> {
+    match administration.call("update_client", values) {
+        Err(CallError::Missing(_)) => administration.call("create_client", values),
+        answered => answered,
+    }
 }

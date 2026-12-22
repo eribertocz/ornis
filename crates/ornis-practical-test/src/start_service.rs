@@ -73,11 +73,7 @@ impl StartRun<'_> {
             api: &candidate,
             key: &key,
         };
-        let changed = self
-            .authority
-            .as_ref()
-            .is_some_and(|authority| authority.changed_address);
-        prepare_accounts(&administration, self.installation.as_str(), changed, output).map_err(|_| StepFailed)?;
+        prepare_accounts(&administration, self.installation.as_str(), output).map_err(|_| StepFailed)?;
         Ok(())
     }
 
