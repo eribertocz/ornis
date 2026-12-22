@@ -98,15 +98,19 @@ pub struct FakeCandidate {
     /// The origin the discovery document gives, `https://office-id.local:8443` when empty.
     pub origin: std::sync::Mutex<String>,
     administrator: std::sync::atomic::AtomicBool,
+    client: std::sync::atomic::AtomicBool,
+    /// The status an update of the client answers instead of its own, 0 for none.
+    pub update_status: std::sync::atomic::AtomicU16,
     unready: std::sync::atomic::AtomicUsize,
     requests: std::sync::Mutex<Vec<ornis_practical_test::http::Request>>,
 }
 
 impl FakeCandidate {
-    /// A candidate whose administrator exists.
-    pub fn with_administrator() -> Self {
+    /// A candidate whose administrator exists, as does its client when `client` says so.
+    pub fn with_administrator(client: bool) -> Self {
         let candidate = Self::default();
         candidate.administrator.store(true, std::sync::atomic::Ordering::SeqCst);
+        candidate.client.store(client, std::sync::atomic::Ordering::SeqCst);
         candidate
     }
 
@@ -175,8 +179,15 @@ impl FakeCandidate {
             ("POST", "/api/admin/users/user-1/one-time-access-token") => {
                 (201, serde_json::json!({"token": ONE_TIME_TOKEN}))
             }
-            ("POST", "/api/admin/clients") | ("PUT", "/api/admin/clients/ornis-practical-test") => {
+            ("POST", "/api/admin/clients") => {
+                self.client.store(true, Ordering::SeqCst);
                 (201, serde_json::json!({"id": "ornis-practical-test"}))
+            }
+            ("PUT", "/api/admin/clients/ornis-practical-test") if self.update_status.load(Ordering::SeqCst) != 0 => {
+                (self.update_status.load(Ordering::SeqCst), serde_json::Value::Null)
+            }
+            ("PUT", "/api/admin/clients/ornis-practical-test") if self.client.load(Ordering::SeqCst) => {
+                (200, serde_json::json!({"id": "ornis-practical-test"}))
             }
             _ => (404, serde_json::Value::Null),
         }

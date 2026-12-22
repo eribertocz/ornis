@@ -1,6 +1,6 @@
 [package]
 name = "ornis-windows"
-description = "The doors of Windows with no safe wrapper (TEC-3): the registration of a name with the DNS service, the service host, job objects, file permissions and the user interface language."
+description = "The doors of Windows with no safe wrapper (TEC-3): the service host, job objects, file permissions and the user interface language."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -165,6 +165,14 @@ fn prt_4_2_the_system_responder_comes_first() {
     assert!(chosen.kind().is_system());
 }
 
+#[cfg(windows)]
+#[test]
+fn prt_4_2_on_windows_the_own_responder_publishes_the_names() {
+    assert!(ornis_names::system_responder().is_none());
+    let chosen = ornis_names::local_responder().expect("the own responder starts beside the DNS client");
+    assert_eq!(chosen.kind(), ResponderKind::Own);
+}
+
 #[test]
 fn prt_4_2_the_own_responder_only_where_no_system_responder_runs() {
     let chosen = choose_responder(None, || Ok(Box::new(OwnStandIn))).expect("chosen");

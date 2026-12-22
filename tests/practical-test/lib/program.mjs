@@ -6,7 +6,7 @@ export const INSTALLATION = "ornis-ci";
 export const WINDOWS = process.platform === "win32";
 
 /** The environment of the program: English texts (PRT-2.9). */
-function programEnvironment() {
+export function programEnvironment() {
   return { ...process.env, LANG: "C.UTF-8", LC_ALL: "C.UTF-8" };
 }
 
@@ -22,7 +22,7 @@ export function start(program, candidate, seconds = 240) {
     const timer = setTimeout(() => resolve({ child, lines, ready: false, ended: false }), seconds * 1000);
     const finish = (ready, ended, code) => {
       clearTimeout(timer);
-      const link = lines.map((line) => line.match(/^Open this link once to create the first administrator: (\S+)$/)).find(Boolean);
+      const link = lines.map((line) => line.match(/^Open this link once, within one hour, to register a passkey for the administrator: (\S+)$/)).find(Boolean);
       resolve({ child, lines, ready, ended, code, link: link ? link[1] : undefined });
     };
     child.stdout.on("data", (chunk) => {

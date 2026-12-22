@@ -1,21 +1,25 @@
 // The CI job of the practical test (PRT-5.1) for one candidate on this platform.
-// Usage: node run.mjs <repository> <program> <candidate> <platform> <output>
+// Usage: node run.mjs <repository> <program> <candidate> <platform> <output> <additional address>
+// The additional address is that of the adapter the job added to the computer (NET-2.1).
 // It runs with administrator rights, as the program needs them (PRT-2.6).
 
 import { writeFileSync } from "node:fs";
-import { basename } from "node:path";
-import { Administration, CLIENT_HOST, pin } from "./lib/candidate.mjs";
+import { basename, join, resolve } from "node:path";
+import { Administration, CLIENT_HOST, dataFolder, pin } from "./lib/candidate.mjs";
 import { launch, signInOnTestClient, trustRoot } from "./lib/browser.mjs";
+import { expectedRules, rulesProblem, systemRules } from "./lib/firewall.mjs";
 import * as items from "./lib/items.mjs";
+import { heldPortProblems, setNetworkCategory, startTextsProblems } from "./lib/starts.mjs";
 import { p4 } from "./lib/leaves.mjs";
+import { namesProblems } from "./lib/names.mjs";
 import { discovery } from "./lib/oidc.mjs";
-import { output, start, stop } from "./lib/program.mjs";
-import { notTried, resultsText, row } from "./lib/results.mjs";
+import { WINDOWS, output, start, stop } from "./lib/program.mjs";
+import { notStartedProblem, notTried, resultsText, row } from "./lib/results.mjs";
 import { accountOf, candidateProcess, isAdministratorAccount, largestMemory, runCommand, saveAndRestore, stopService } from "./lib/system.mjs";
 
-const [repository, program, candidate, platform, outputFile] = process.argv.slice(2);
-if (!outputFile) {
-  process.stderr.write("usage: node run.mjs <repository> <program> <candidate> <platform> <output>\n");
+const [repository, program, candidate, platform, outputFile, additionalAddress] = process.argv.slice(2);
+if (!additionalAddress) {
+  process.stderr.write("usage: node run.mjs <repository> <program> <candidate> <platform> <output> <additional address>\n");
   process.exit(2);
 }
 
@@ -32,6 +36,37 @@ async function rootPem() {
   });
   const base64 = answer.toString("base64").replace(/(.{64})/g, "$1\n");
   return `-----BEGIN CERTIFICATE-----\n${base64}\n-----END CERTIFICATE-----\n`;
+}
+
+/** Fail the job for each problem of `check`, or when the check itself fails; the results stay. */
+async function enforce(moment, check) {
+  const problems = await Promise.resolve().then(check).catch((error) => [String(error)]);
+  for (const problem of problems) {
+    process.stderr.write(`FAILED ${moment}: ${problem}\n`);
+    process.exitCode = 1;
+  }
+  if (problems.length === 0) {
+    process.stderr.write(`passed ${moment}\n`);
+  }
+}
+
+/** The names answer, whatever `moment` of the run it is (NET-2.1, PRT-4.2). */
+function requireNames(moment) {
+  return enforce(`the names, ${moment}`, () => namesProblems(repository, additionalAddress));
+}
+
+/** The firewall of Windows has exactly the rules `expected` (PRT-2.10). */
+async function requireRules(moment, expected) {
+  if (WINDOWS) {
+    await enforce(`the firewall, ${moment}`, () => rulesProblem(systemRules(), expected));
+  }
+}
+
+/** The network of the address of `start` is of `category`, on Windows (PRT-2.12). */
+async function requireCategory(category) {
+  if (WINDOWS) {
+    await enforce(`the network made ${category}`, () => setNetworkCategory(category));
+  }
 }
 
 /** Record the result of `item` from `check`; a check that throws is red. */
@@ -53,7 +88,10 @@ async function serviceItems(t, rows) {
   await record(rows, "M5", async () => {
     await stop(program, t.started);
     const failed = saveAndRestore(repository, candidate, programName);
+    await requireCategory("Private");
+    const link = t.started.link;
     t.started = await start(program, candidate);
+    await enforce("the texts of the second start", () => startTextsProblems(t.started, { notice: false, before: link }));
     if (failed || !t.started.ready) {
       return ["red", failed || "The candidate did not start again after the restore"];
     }
@@ -90,6 +128,7 @@ async function checkItems(t, rows) {
   await record(rows, "M17", () => items.m17(t));
   await record(rows, "M16", () => items.m16(t));
   await record(rows, "P4", () => p4(t));
+  await requireNames("before the candidate stops for the first time");
   await serviceItems(t, rows);
 }
 
@@ -113,18 +152,27 @@ function diagnose() {
 
 async function main() {
   const t = { repository, candidate };
+  await enforce("a port in use", () => heldPortProblems(program, candidate));
+  await requireCategory("Public");
   t.started = await start(program, candidate);
   for (const line of t.started.lines) {
     process.stderr.write(`program: ${line.includes("/lc/") ? "(the one-time link)" : line}\n`);
   }
   if (!t.started.ready) {
     diagnose();
+    const file = pin(repository, candidate).files.find((entry) => entry.platform === platform);
+    await enforce("the end of start", () => notStartedProblem(file, t.started));
     const reason = t.started.lines.at(-2) || t.started.lines.at(-1) || "The program did not start";
     await stop(program, t.started);
+    await requireRules("after stop", []);
     writeFileSync(outputFile, resultsText(notTried(candidate, platform, reason)));
     return;
   }
   t.link = t.started.link;
+  await enforce("the texts of the first start", () => startTextsProblems(t.started, { notice: WINDOWS }));
+  await requireNames("once start is ready");
+  const candidateProgram = join(dataFolder(), candidate, basename(pin(repository, candidate).files.find((file) => file.platform === platform).url));
+  await requireRules("once start is ready", expectedRules(candidate, candidateProgram, resolve(program)));
   const rows = [];
   try {
     const pem = await rootPem();
@@ -134,9 +182,11 @@ async function main() {
     t.document = (await discovery(pem)).document;
     t.administration = new Administration(repository, candidate, pem);
     await checkItems(t, rows);
+    await requireNames("at the end, before stop");
   } finally {
     await t.browser?.close().catch(() => undefined);
     await stop(program, t.started);
+    await requireRules("after stop", []);
     writeFileSync(outputFile, resultsText(rows));
   }
 }

@@ -1,10 +1,9 @@
-//! The candidate as a service of the Service Control Manager (PRT-2.7, PRT-2.8, PRT-2.10): a copy
+//! The candidate as a service of the Service Control Manager (PRT-2.7, PRT-2.8): a copy
 //! of this program hosts it under the virtual account of the service, with its settings as the
 //! environment of the service, and only that account reads its files.
 
 use super::{ServiceManager, ServiceSpec};
 use crate::candidate::CandidateName;
-use crate::firewall;
 use crate::layout::{CREDENTIAL_FILES, Layout};
 use ornis_windows::{Access, Grant, install_service, protect, remove_service, set_service_environment, start_service};
 use std::io;
@@ -62,9 +61,6 @@ impl ServiceManager for WindowsServices {
         install_service(&name, &spec.layout.host_copy(), &["host", spec.candidate.as_str()])?;
         set_service_environment(&name, &environment(spec))?;
         grant_files(spec)?;
-        if !firewall::open(&name, firewall::CANDIDATE_PORT, &spec.program) {
-            return Err(io::Error::other("firewall"));
-        }
         let program = spec.program.display().to_string();
         start_service(&name, &[program.as_str()])
     }
@@ -72,7 +68,6 @@ impl ServiceManager for WindowsServices {
     fn stop(&self, candidate: CandidateName, layout: &Layout) -> io::Result<()> {
         let name = candidate.service_name();
         remove_service(&name, STOP_WAIT)?;
-        firewall::close(&name);
         match std::fs::remove_file(layout.host_copy()) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),

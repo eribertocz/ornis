@@ -38,8 +38,16 @@ pub enum Key {
     StepService,
     /// `practical-test.step.client`.
     StepClient,
+    /// `practical-test.port-taken`.
+    PortTaken,
+    /// `practical-test.name-silent`.
+    NameSilent,
+    /// `practical-test.name-taken`.
+    NameTaken,
     /// `practical-test.ready`.
     Ready,
+    /// `practical-test.network`.
+    Network,
     /// `practical-test.first-administrator`.
     FirstAdministrator,
     /// `practical-test.failed`.
@@ -54,7 +62,7 @@ pub enum Key {
 
 impl Key {
     /// Every key, in the order of the table of PRT-6.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 18] = [
         Self::Usage,
         Self::Administrator,
         Self::Unsupported,
@@ -63,7 +71,11 @@ impl Key {
         Self::StepNames,
         Self::StepService,
         Self::StepClient,
+        Self::PortTaken,
+        Self::NameSilent,
+        Self::NameTaken,
         Self::Ready,
+        Self::Network,
         Self::FirstAdministrator,
         Self::Failed,
         Self::Mismatch,
@@ -82,7 +94,11 @@ impl Key {
             Self::StepNames => "practical-test.step.names",
             Self::StepService => "practical-test.step.service",
             Self::StepClient => "practical-test.step.client",
+            Self::PortTaken => "practical-test.port-taken",
+            Self::NameSilent => "practical-test.name-silent",
+            Self::NameTaken => "practical-test.name-taken",
             Self::Ready => "practical-test.ready",
+            Self::Network => "practical-test.network",
             Self::FirstAdministrator => "practical-test.first-administrator",
             Self::Failed => "practical-test.failed",
             Self::Mismatch => "practical-test.mismatch",

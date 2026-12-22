@@ -3,7 +3,7 @@
 use crate::administration::Administration;
 use crate::catalog::{Key, Message};
 use crate::connection::LocalCandidate;
-use crate::firewall;
+use crate::firewall::close_test_rules;
 use crate::output::Output;
 use crate::pins::settings;
 use crate::provider::{prepare_accounts, wait_ready};
@@ -73,11 +73,7 @@ impl StartRun<'_> {
             api: &candidate,
             key: &key,
         };
-        let changed = self
-            .authority
-            .as_ref()
-            .is_some_and(|authority| authority.changed_address);
-        prepare_accounts(&administration, self.installation.as_str(), changed, output).map_err(|_| StepFailed)?;
+        prepare_accounts(&administration, self.installation.as_str(), output).map_err(|_| StepFailed)?;
         Ok(())
     }
 
@@ -114,12 +110,6 @@ impl StartRun<'_> {
         let https = runtime
             .block_on(TcpListener::bind(SocketAddr::new(ports.listen, ports.https)))
             .map_err(|_| StepFailed)?;
-        if self.environment.firewall {
-            let program = std::env::current_exe().map_err(|_| StepFailed)?;
-            if !firewall::open(firewall::CLIENT_RULE, firewall::CLIENT_PORTS, &program) {
-                return Err(StepFailed);
-            }
-        }
         self.servers.push(runtime.spawn(serve(http, None, root)));
         self.servers
             .push(runtime.spawn(serve(https, Some(tls), client_handler(Arc::new(client)))));
@@ -138,8 +128,8 @@ impl StartRun<'_> {
         if let Some(registrations) = self.registrations.take() {
             registrations.unregister();
         }
-        if self.environment.firewall {
-            firewall::close(firewall::CLIENT_RULE);
+        if let Some(firewall) = &self.environment.firewall {
+            close_test_rules(firewall.as_ref());
         }
     }
 

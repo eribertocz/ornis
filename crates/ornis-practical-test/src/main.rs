@@ -8,8 +8,11 @@ use ornis_practical_test::catalog::{Catalog, Language};
 use ornis_practical_test::dispatch::{FAILED, dispatch};
 use ornis_practical_test::download::Download;
 use ornis_practical_test::environment::{Environment, Ports};
+use ornis_practical_test::firewall::system_firewall;
 use ornis_practical_test::language::system_language;
+use ornis_practical_test::name_question::MulticastQuestion;
 use ornis_practical_test::names::local_addresses;
+use ornis_practical_test::network::system_network_category;
 use ornis_practical_test::output::Printer;
 use ornis_practical_test::pins::{Pins, this_platform};
 use ornis_practical_test::program::{Program, system_data, system_interrupts};
@@ -33,7 +36,9 @@ fn system_environment(runtime: tokio::runtime::Handle) -> Option<Environment> {
         addresses: local_addresses(),
         ports: Ports::SYSTEM,
         readiness: (READY_PAUSE, READY_LIMIT),
-        firewall: cfg!(windows),
+        firewall: system_firewall(),
+        question: Box::new(MulticastQuestion::NETWORK),
+        network: Box::new(system_network_category),
     })
 }
 

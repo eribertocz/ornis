@@ -1,4 +1,4 @@
-//! The own responder, `mdns-sd`, used only where no system responder runs (TEC-2).
+//! The own responder, `mdns-sd`, used where no system responder runs, and on Windows (NET-2.1, TEC-2).
 
 use crate::{Operation, RegisterFailure, Registration, Responder, ResponderError, ResponderKind, ServiceName};
 use mdns_sd::{DaemonEvent, HostnameResolutionEvent, ServiceDaemon, ServiceInfo};

@@ -6,9 +6,10 @@ use crate::candidate::CandidateName;
 use crate::catalog::{Key, Message};
 use crate::dispatch::{Actions, FAILED, SUCCESS};
 use crate::environment::Environment;
-use crate::firewall;
+use crate::firewall::close_test_rules;
 use crate::layout::{Layout, System, data_folder};
 use crate::output::Output;
+use crate::ports::taken_port;
 use crate::running::{Running, end_start};
 use crate::start::StartRun;
 use crate::steps::run_steps;
@@ -44,6 +45,10 @@ impl Actions for Program {
     }
 
     fn start(&mut self, installation: &InstallationName, candidate: CandidateName, output: &mut dyn Output) -> u8 {
+        if let Some(port) = taken_port(&self.environment.ports) {
+            output.line(&Message::new(Key::PortTaken).with("port", port.to_string()));
+            return FAILED;
+        }
         let layout = self.layout(candidate);
         let running = Running {
             process: std::process::id(),
@@ -73,8 +78,8 @@ impl Actions for Program {
             let layout = self.layout(candidate);
             let _stopped = self.environment.services.stop(candidate, &layout);
         }
-        if self.environment.firewall {
-            firewall::close(firewall::CLIENT_RULE);
+        if let Some(firewall) = &self.environment.firewall {
+            close_test_rules(firewall.as_ref());
         }
         let _removed = std::fs::remove_file(&record);
         output.line(&Message::new(Key::Stopped).with("data", self.data.display().to_string()));

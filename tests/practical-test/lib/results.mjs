@@ -39,6 +39,19 @@ export function resultsText(rows) {
   return `${JSON.stringify(sorted(rows), null, 2)}\n`;
 }
 
+/**
+ * The problem of a `start` that did not reach its ready line. Only a candidate with no program for
+ * the platform, `file` undefined, may end so, at its first step (PRT-3.1): then `start` publishes
+ * no name and there is none to ask for. Any other end would leave the names unchecked.
+ */
+export function notStartedProblem(file, started) {
+  const noProgram = started.lines.some((line) => line.endsWith("publishes no program for this system."));
+  if (!file && noProgram && started.lines.length === 3 && started.code === 1) {
+    return [];
+  }
+  return [`start did not become ready, so nothing asked for the names: ${started.lines.at(-1) || "it printed nothing"}`];
+}
+
 /** The rows of a candidate that could not be tried on a platform (PRT-3.1). */
 export function notTried(candidate, platform, reason) {
   return ITEMS.map((item) =>

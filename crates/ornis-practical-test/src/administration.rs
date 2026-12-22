@@ -20,6 +20,8 @@ pub enum CallError {
     Unknown(String),
     /// The candidate did not answer, or answered with an error.
     Refused(String),
+    /// The candidate has not what the call names: it answered `404`.
+    Missing(String),
     /// The answer lacks a field the call names.
     Answer(String),
 }
@@ -121,6 +123,9 @@ impl Administration<'_> {
             .api
             .send(&request)
             .map_err(|_| CallError::Refused(name.to_owned()))?;
+        if answer.status == 404 {
+            return Err(CallError::Missing(name.to_owned()));
+        }
         if !(200..300).contains(&answer.status) {
             return Err(CallError::Refused(name.to_owned()));
         }
