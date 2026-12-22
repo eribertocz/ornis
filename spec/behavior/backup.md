@@ -122,6 +122,26 @@ Standard: the age file format (age-encryption.org/v1).
 
 ## Fields and codes
 
+`manifest.json` is one JSON object, UTF-8, with these fields and no other. `manifest.sig` beside it
+is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing key.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `manifest` | integer, `1` | The version of this format; another is refused |
+| `installation` | text | `installation.name` (CFG-2) |
+| `instant` | RFC 3339, UTC, seconds | The instant of BKP-1.3 |
+| `row` | version | The `ornis` release of the row (CMP) |
+| `platform` | platform identifier of DLV-2.2 | Where it was made |
+| `parts[]` | list, in the order of the tar | One per folder |
+| `parts[].name` | text | `ornis`, `record`, `authority`, `secrets`, `provider`, or the name of a module |
+| `parts[].version` | version | The version of what the part holds |
+| `parts[].method` | `commands`, `stopped_copy`, `none` | DLV-10.1; `none` for the parts of `ornis` |
+| `parts[].files[]` | list, by path in byte order | Every file of the folder |
+| `parts[].files[].path` | relative path with `/` | Never absolute, never `..` |
+| `parts[].files[].bytes` | integer | Its size |
+| `parts[].files[].sha256` | 64 lower-case hexadecimal digits | Its checksum |
+
+
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_BKP_INCOMPLETE` | BKP-1.6 | A part failed its check |
