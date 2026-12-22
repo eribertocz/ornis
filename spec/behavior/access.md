@@ -81,17 +81,20 @@ ACS-5 applies instead.
 - **ACS-3.4.** **All equal.** Every administrator has the same rights. There is no owner and no
   second kind of administrator visible to a person.
 - **ACS-3.5.** **Confirmation.** These actions MUST be confirmed by a fresh sign-in of the acting
-  administrator: name, lower or remove an administrator; change the identity provider; restore a
-  backup; open the installation to the internet; turn off the outside copy of the seals; change
-  the backup folder; rotate keys; uninstall. `ornis`, as the relying party of the console (IDP-7),
+  administrator: name, lower or remove an administrator; change which group maps to a role; change
+  the identity provider; restore a backup; delete the archive of a restore; open the installation to
+  the internet; add an internal range; change or turn off the outside copy of the seals; change the
+  backup folder or keep fewer backups; change the mail server; turn off the security rows at night;
+  give a new registration link; rotate keys; uninstall. `ornis`, as the relying party of the console (IDP-7),
   asks the provider with `max_age=0` and accepts only a token whose `auth_time` is at most 300
   seconds old [Default] and, where the provider emits `amr`, a value of passkey or multi-factor
   sign-in. Otherwise it refuses with `ORN_ACS_CONFIRMATION_REQUIRED`.
 - **ACS-3.6.** **Handing over** is two steps: name the new administrator, then lower or remove
   oneself. ACS-3.1 makes the opposite order impossible.
 - **ACS-3.7.** **Record and notice.** Every change of a role is recorded (ADM-6) with who, whom,
-  old role, new role and instant. A change that names, lowers or removes an administrator MUST
-  also be sent as a notice to every administrator and to the person concerned (NTC-1.2).
+  old role, new role and instant. Every action of ACS-3.5 MUST also be sent as a notice to every
+  administrator, by mail too where a mail server is configured, and, when it concerns a person, to
+  that person (NTC-1.2). A change of the mail server is sent through the old one first.
 - **ACS-3.8.** **Review.** Every 182 days [Default] the console shows every administrator the list
   of administrators with "Keep" or "Change" for each; the notice stays until one administrator
   answers. An administrator who has not signed in for 90 days [Default] gives a lasting notice to
@@ -138,6 +141,18 @@ ACS-5 applies instead.
   shows it to copy, and sends it by mail only if a mail server is configured.
 - **ACS-6.3.** Removing a person keeps every record that names it: audit, receipts and history are
   never rewritten.
+- **ACS-6.4.** **A lost device.** "People and roles" removes one passkey of a person, ends its
+  sessions and revokes its refresh tokens, without removing the person. ACS-3.1 holds. Where the
+  provider offers no operation on one passkey, the console removes all of them and gives a new
+  registration link [To verify: the operations of the bundled provider].
+- **ACS-6.5.** **A new registration link** for a person who already exists (a lost device, or
+  NET-1.4) is confirmed (ACS-3.5), valid for 24 hours [Default], and recorded with who asked for it
+  and when it was used. The person whose account it is and every administrator are told. An
+  administrator who registers this way has the role back only after another administrator confirms
+  it, when there is another active one: nobody can act as another administrator unseen. After a
+  change of address, only a passkey registered at the new address counts as active (ACS-3.1), and
+  the administrator who confirmed that change keeps the role with its own link; the others wait for
+  a confirmation.
 
 ## Fields and codes
 
@@ -168,3 +183,7 @@ ACS-5 applies instead.
 | 14 | First link opened by a company account outside the administrator group | `ORN_ACS_NOT_IN_GROUP`; link still valid | ACS-5.2 |
 | 15 | Token without a groups claim | No role | ACS-2.3 |
 | 16 | Removed person re-invited | New subject; old records untouched | ACS-1.3, ACS-6.3 |
+| 17 | Each action of ACS-3.5, two administrators, mail configured | Notice and mail to both | ACS-3.7 |
+| 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
+| 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
+| 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |

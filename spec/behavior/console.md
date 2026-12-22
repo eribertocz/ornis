@@ -21,6 +21,20 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   piece under that contract; actions that need a fresh sign-in (ACS-3.5) open the console on its
   own name, because no token reaches a piece (Ceyx CON-20.3).
 - **ADM-1.3.** `ornis` is the relying party of the console (IDP-7.1).
+- **ADM-1.4.** **Session of the console.** One `__Host-` cookie with `SameSite=Strict`, that ends
+  after 30 minutes without use and 8 hours in all [Default]. A second `__Host-` cookie with
+  `SameSite=Lax`, for 10 minutes, ties `state`, `nonce` and PKCE to the browser only while a sign-in
+  is in progress, because the return from the provider comes from another site; `/signed-in` answers
+  a page that goes on from the console's own origin. Every request that changes something is
+  refused with `ORN_ADM_ORIGIN_REFUSED` unless its `Host` and its `Origin` are exactly those of the
+  console and it carries the token of its session, because the other services share the site of the
+  console under an own domain. Before every change the role is read again: from the provider through its adapter with the
+  bundled one; with a company provider, the session renews its token when it ends (ACS-4.2) and
+  stops when the new one lacks the administrator group. On the loopback listeners of INS-6.7 and
+  ADM-5.3, the only `Host` and `Origin` accepted are `localhost` with their port, and the cookie has
+  its own name.
+- **ADM-1.5.** Before the console is shown inside Ceyx (ADM-1.2), this file states how that piece is
+  authenticated without a token; until then, the console is served only on its own name.
 
 ## ADM-2 Section "Installation"
 
@@ -51,14 +65,15 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 ## ADM-5 Rescue
 
 - **ADM-5.1.** **Second passkey and second administrator** are recommended (INS-6.6, ACS-3.3).
-- **ADM-5.2.** **Ceyx does not start.** The console shows the cause and two actions: "Return to the
+- **ADM-5.2.** **Ceyx does not start.** The console, and the rescue when nobody can sign in, shows the cause and two actions: "Return to the
   previous version" and "Restore a backup".
 - **ADM-5.3.** **No administrator can sign in.** On the computer of the installation, an
   administrator of that computer runs `ornis rescue` in a terminal (an exception of EXP-1.2), or in
   the server door on the host. It starts a separate listener on loopback only and prints a one-time
-  link (IDP-8) valid for 15 minutes. With the bundled provider, the link creates a new administrator
+  link (IDP-8) valid for 15 minutes; on a computer without a desktop, also the SSH line of INS-3.3. In
+  every case it offers the two actions of ADM-5.2, which need no provider (BKP-5.2). With the bundled provider, the link creates a new administrator
   recorded as "created by rescue"; it never adds a passkey to an existing person. With a company
-  provider, it offers only "Map another group" or "Switch to the bundled provider" (ACS-5.3).
+  provider, it adds only "Map another group" or "Switch to the bundled provider" (ACS-5.3).
 - **ADM-5.4.** Every rescue is recorded, stamped with the seals (BKP-4.3), and sent as a severe
   notice to every administrator, by mail too where a mail server is configured.
 
@@ -98,6 +113,7 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_ADM_BUSY` | ADM-7.1 | Another task holds the lock |
+| `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 | A change asked from another origin or host, or without the token of the session |
 | `ORN_ADM_RESCUE_EXPIRED` | ADM-5.3 | The rescue link expired |
 
 ## Test cases
@@ -113,3 +129,9 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 | 7 | One record entry altered | Chain check fails | ADM-6.2 |
 | 8 | Upgrade while a backup runs | `ORN_ADM_BUSY` | ADM-7.1 |
 | 9 | Uninstall | Items as the table; authority gone from the system store | ADM-8.1 |
+| 10 | A change asked from the page of another service of the same domain, and with another `Host` | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 |
+| 11 | An administrator lowered while its console is open | Its next change is refused | ADM-1.4 |
+| 12 | Rescue link after 15 minutes; `ornis rescue` run by a person who is not administrator of the computer | `ORN_ADM_RESCUE_EXPIRED`; refused | ADM-5.3 |
+| 13 | Rescue with the provider stopped and its data broken | Return and restore offered, and both work | ADM-5.2, ADM-5.3 |
+| 14 | Return from the provider with the `state` of another browser | Refused | ADM-1.4 |
+| 15 | Company provider: a person leaves the administrator group with the console open | Refused once the token ends | ADM-1.4, ACS-4.2 |
