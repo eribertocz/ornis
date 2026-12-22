@@ -80,38 +80,48 @@ export function addressesOf(message, host) {
 }
 
 /**
- * Ask the network for `host` from the interface of `address`, once a second, until an answer
- * gives an address or `seconds` pass. The addresses of the first answer, or none.
+ * Ask the network for `host` from the interface of `address`, once a second for `seconds`. Every
+ * address the answers give, each once: the query goes on for a second and a half after the first,
+ * so that a second responder or a second address is seen too.
  */
 export function queryAddresses(host, address, seconds = 10) {
   const socket = createSocket({ type: "udp4", reuseAddr: true });
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const found = new Set();
     let timer;
     let sender;
-    const finish = (addresses) => {
+    const end = () => {
       clearTimeout(timer);
       clearInterval(sender);
       socket.close();
-      resolve(addresses);
+    };
+    const finish = () => {
+      end();
+      resolve([...found].sort());
     };
     socket.on("message", (message) => {
       try {
-        const addresses = addressesOf(message, host);
-        if (addresses.length > 0) {
-          finish(addresses);
+        const first = found.size === 0;
+        addressesOf(message, host).forEach((answered) => found.add(answered));
+        if (first && found.size > 0) {
+          clearTimeout(timer);
+          timer = setTimeout(finish, 1500);
         }
       } catch {
         // A message this reader does not understand is not an answer.
       }
     });
-    socket.on("error", () => finish([]));
+    socket.on("error", (error) => {
+      end();
+      reject(error);
+    });
     socket.bind(0, () => {
       socket.setMulticastInterface(address);
       socket.setMulticastLoopback(true);
       const send = () => socket.send(addressQuery(host), MDNS_PORT, MDNS_GROUP);
       send();
       sender = setInterval(send, 1000);
-      timer = setTimeout(() => finish([]), seconds * 1000);
+      timer = setTimeout(finish, seconds * 1000);
     });
   });
 }

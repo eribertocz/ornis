@@ -3,8 +3,11 @@ name: practical-test
 # The CI job of the practical test (PRT-5.1, PRT-5.2): on Linux and Windows, for each candidate,
 # it starts ornis-practical-test, drives the candidate's screens and the test client with
 # Playwright and a virtual authenticator of Chromium, and writes `practical-test-results.json`.
-# Once the program is ready, a plain multicast DNS query from another process requires each name
-# to answer the address the program uses, as another device of the network sees it (NET-2.1).
+# While the program runs, a plain multicast DNS query from another process requires each name to
+# answer the address the program uses and no other, as another device of the network sees it, on a
+# computer with several adapters (NET-2.1); on Windows the resolver of the system must give it
+# too, the computer's own name must still answer (P5), and the three rules of the firewall must
+# exist while it runs and be gone after `stop` (PRT-2.10).
 # It runs on every pull request that changes the program or the pinned file, and from the release
 # workflow on the tag of 0.2.0, which attaches the results file to that release.
 
@@ -39,6 +42,7 @@ jobs:
         shell: bash
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
+      ADDITIONAL_ADDRESS: 10.99.99.1
     steps:
       - name: Keep the line endings of the repository
         run: git config --global core.autocrlf false
@@ -69,14 +73,29 @@ jobs:
           Stop-Service -Name W3SVC, WAS -Force -ErrorAction SilentlyContinue
           if (Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue) { net stop http /y }
           Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | Format-Table
+      # A second adapter that leads nowhere, as the one of a virtual machine (NET-2.1).
+      - name: Add an adapter on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo ip link add ornis-ci type dummy
+          sudo ip address add "${ADDITIONAL_ADDRESS}/24" dev ornis-ci
+          sudo ip link set ornis-ci multicast on up
+      - name: Add an adapter on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-VMSwitch -Name ornis-ci -SwitchType Internal | Out-Null
+          New-NetIPAddress -InterfaceAlias 'vEthernet (ornis-ci)' -IPAddress $env:ADDITIONAL_ADDRESS -PrefixLength 24 | Out-Null
+          Get-NetIPAddress -AddressFamily IPv4 | Format-Table InterfaceAlias, IPAddress
       - name: Run the practical test
         run: |
           program="target/release/ornis-practical-test"
           if [ "${RUNNER_OS}" = "Windows" ]; then
-            node tests/practical-test/run.mjs "${PWD}" "${program}.exe" "${CANDIDATE}" "${PLATFORM}" "results.json"
+            node tests/practical-test/run.mjs "${PWD}" "${program}.exe" "${CANDIDATE}" "${PLATFORM}" "results.json" "${ADDITIONAL_ADDRESS}"
           else
             sudo --preserve-env=PLAYWRIGHT_BROWSERS_PATH env "PATH=${PATH}" HOME=/root \
-              node tests/practical-test/run.mjs "${PWD}" "${PWD}/${program}" "${CANDIDATE}" "${PLATFORM}" "results.json"
+              node tests/practical-test/run.mjs "${PWD}" "${PWD}/${program}" "${CANDIDATE}" "${PLATFORM}" "results.json" "${ADDITIONAL_ADDRESS}"
           fi
         env:
           CANDIDATE: ${{ matrix.candidate }}

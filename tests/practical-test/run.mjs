@@ -1,24 +1,24 @@
 // The CI job of the practical test (PRT-5.1) for one candidate on this platform.
-// Usage: node run.mjs <repository> <program> <candidate> <platform> <output>
+// Usage: node run.mjs <repository> <program> <candidate> <platform> <output> <additional address>
+// The additional address is that of the adapter the job added to the computer (NET-2.1).
 // It runs with administrator rights, as the program needs them (PRT-2.6).
 
-import { spawnSync } from "node:child_process";
-import { createSocket } from "node:dgram";
 import { writeFileSync } from "node:fs";
-import { hostname } from "node:os";
-import { basename, join } from "node:path";
-import { Administration, CLIENT_HOST, pin } from "./lib/candidate.mjs";
+import { basename, join, resolve } from "node:path";
+import { Administration, CLIENT_HOST, dataFolder, pin } from "./lib/candidate.mjs";
 import { launch, signInOnTestClient, trustRoot } from "./lib/browser.mjs";
+import { expectedRules, rulesProblem, systemRules } from "./lib/firewall.mjs";
 import * as items from "./lib/items.mjs";
 import { p4 } from "./lib/leaves.mjs";
+import { namesProblems } from "./lib/names.mjs";
 import { discovery } from "./lib/oidc.mjs";
-import { INSTALLATION, output, start, stop } from "./lib/program.mjs";
-import { notTried, resultsText, row } from "./lib/results.mjs";
+import { WINDOWS, output, start, stop } from "./lib/program.mjs";
+import { notStartedProblem, notTried, resultsText, row } from "./lib/results.mjs";
 import { accountOf, candidateProcess, isAdministratorAccount, largestMemory, runCommand, saveAndRestore, stopService } from "./lib/system.mjs";
 
-const [repository, program, candidate, platform, outputFile] = process.argv.slice(2);
-if (!outputFile) {
-  process.stderr.write("usage: node run.mjs <repository> <program> <candidate> <platform> <output>\n");
+const [repository, program, candidate, platform, outputFile, additionalAddress] = process.argv.slice(2);
+if (!additionalAddress) {
+  process.stderr.write("usage: node run.mjs <repository> <program> <candidate> <platform> <output> <additional address>\n");
   process.exit(2);
 }
 
@@ -37,53 +37,27 @@ async function rootPem() {
   return `-----BEGIN CERTIFICATE-----\n${base64}\n-----END CERTIFICATE-----\n`;
 }
 
-/**
- * The address of this computer on the local network, chosen as the program chooses it: the IPv4
- * address of its default route. A UDP socket only chooses its route when connected: no packet
- * is sent.
- */
-async function localAddress() {
-  const socket = createSocket("udp4");
-  await new Promise((resolve, reject) => {
-    socket.once("error", reject);
-    socket.connect(9, "192.0.2.1", resolve);
-  });
-  const { address } = socket.address();
-  socket.close();
-  return address;
+/** Fail the job for each problem of `check`, or when the check itself fails; the results stay. */
+async function enforce(moment, check) {
+  const problems = await Promise.resolve().then(check).catch((error) => [String(error)]);
+  for (const problem of problems) {
+    process.stderr.write(`FAILED ${moment}: ${problem}\n`);
+    process.exitCode = 1;
+  }
+  if (problems.length === 0) {
+    process.stderr.write(`passed ${moment}\n`);
+  }
 }
 
-/**
- * Whether each name of the test answers the address `start` uses to a plain multicast DNS
- * query from another process (NET-2.1, PRT-4.2): what another device of the network sees.
- */
-async function namesAnswer() {
-  const address = await localAddress();
-  let answered = true;
-  for (const host of [`${INSTALLATION}.local`, `${INSTALLATION}-id.local`]) {
-    const query = spawnSync(process.execPath, [join(repository, "tests/practical-test/mdns-query.mjs"), host, address], { encoding: "utf8" });
-    process.stderr.write(`names: ${query.stdout.trim() || query.stderr.trim()}\n`);
-    answered &&= query.status === 0;
-  }
-  if (!answered) {
-    diagnoseNames(address);
-  }
-  return answered;
+/** The names answer, whatever `moment` of the run it is (NET-2.1, PRT-4.2). */
+function requireNames(moment) {
+  return enforce(`the names, ${moment}`, () => namesProblems(repository, additionalAddress));
 }
 
-/**
- * What the job log shows of names that do not answer, for the person who reads the job: whether
- * this computer's own name answers the same query, and what the system resolver gives.
- */
-function diagnoseNames(address) {
-  const own = `${hostname().toLowerCase()}.local`;
-  const query = spawnSync(process.execPath, [join(repository, "tests/practical-test/mdns-query.mjs"), own, address], { encoding: "utf8" });
-  process.stderr.write(`names: the computer's own name: ${query.stdout.trim() || query.stderr.trim()}\n`);
-  if (process.platform === "win32") {
-    for (const host of [`${INSTALLATION}.local`, own]) {
-      const script = `Resolve-DnsName -Name '${host}' -Type A -ErrorAction Continue 2>&1 | Out-String`;
-      process.stderr.write(`names: Resolve-DnsName ${host}:\n${output("powershell", ["-NoProfile", "-Command", script])}\n`);
-    }
+/** The firewall of Windows has exactly the rules `expected` (PRT-2.10). */
+async function requireRules(moment, expected) {
+  if (WINDOWS) {
+    await enforce(`the firewall, ${moment}`, () => rulesProblem(systemRules(), expected));
   }
 }
 
@@ -143,6 +117,7 @@ async function checkItems(t, rows) {
   await record(rows, "M17", () => items.m17(t));
   await record(rows, "M16", () => items.m16(t));
   await record(rows, "P4", () => p4(t));
+  await requireNames("before the candidate stops for the first time");
   await serviceItems(t, rows);
 }
 
@@ -172,15 +147,18 @@ async function main() {
   }
   if (!t.started.ready) {
     diagnose();
+    const file = pin(repository, candidate).files.find((entry) => entry.platform === platform);
+    await enforce("the end of start", () => notStartedProblem(file, t.started));
     const reason = t.started.lines.at(-2) || t.started.lines.at(-1) || "The program did not start";
     await stop(program, t.started);
+    await requireRules("after stop", []);
     writeFileSync(outputFile, resultsText(notTried(candidate, platform, reason)));
     return;
   }
   t.link = t.started.link;
-  if (!(await namesAnswer())) {
-    process.exitCode = 1;
-  }
+  await requireNames("once start is ready");
+  const candidateProgram = join(dataFolder(), candidate, basename(pin(repository, candidate).files.find((file) => file.platform === platform).url));
+  await requireRules("once start is ready", expectedRules(candidate, candidateProgram, resolve(program)));
   const rows = [];
   try {
     const pem = await rootPem();
@@ -190,9 +168,11 @@ async function main() {
     t.document = (await discovery(pem)).document;
     t.administration = new Administration(repository, candidate, pem);
     await checkItems(t, rows);
+    await requireNames("at the end, before stop");
   } finally {
     await t.browser?.close().catch(() => undefined);
     await stop(program, t.started);
+    await requireRules("after stop", []);
     writeFileSync(outputFile, resultsText(rows));
   }
 }
