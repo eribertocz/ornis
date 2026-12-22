@@ -5,6 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { createSocket } from "node:dgram";
 import { writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import { Administration, CLIENT_HOST, pin } from "./lib/candidate.mjs";
 import { launch, signInOnTestClient, trustRoot } from "./lib/browser.mjs";
@@ -64,7 +65,26 @@ async function namesAnswer() {
     process.stderr.write(`names: ${query.stdout.trim() || query.stderr.trim()}\n`);
     answered &&= query.status === 0;
   }
+  if (!answered) {
+    diagnoseNames(address);
+  }
   return answered;
+}
+
+/**
+ * What the job log shows of names that do not answer, for the person who reads the job: whether
+ * this computer's own name answers the same query, and what the system resolver gives.
+ */
+function diagnoseNames(address) {
+  const own = `${hostname().toLowerCase()}.local`;
+  const query = spawnSync(process.execPath, [join(repository, "tests/practical-test/mdns-query.mjs"), own, address], { encoding: "utf8" });
+  process.stderr.write(`names: the computer's own name: ${query.stdout.trim() || query.stderr.trim()}\n`);
+  if (process.platform === "win32") {
+    for (const host of [`${INSTALLATION}.local`, own]) {
+      const script = `Resolve-DnsName -Name '${host}' -Type A -ErrorAction Continue 2>&1 | Out-String`;
+      process.stderr.write(`names: Resolve-DnsName ${host}:\n${output("powershell", ["-NoProfile", "-Command", script])}\n`);
+    }
+  }
 }
 
 /** Record the result of `item` from `check`; a check that throws is red. */
