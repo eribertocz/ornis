@@ -19,8 +19,9 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-1.2.** "Back up now" makes one at once.
 - **BKP-1.3.** A backup holds, for one instant: the durable places of every module, by its method
   (DLV-10.1), copied as opaque files that `ornis` never parses; the state of the bundled provider;
-  the configuration of `ornis`; its record (ADM-6); the root key of the local authority (NET-2.3);
-  and the secrets.
+  the configuration of `ornis`; its record (ADM-6); the sealed root key of the local authority
+  (NET-2.9); and the secrets. State and secrets are read and written through the backup helper
+  (PRC-5.6).
 - **BKP-1.4.** **Coherent instant.** Modules whose method is `commands` and works while running are
   backed up without a pause. Otherwise `ornis` pauses the entries (Ceyx, Nucifraga), then
   Accipiter, backs up each module, and starts them in the opposite order. The pause is stated
@@ -49,6 +50,12 @@ Standard: the age file format (age-encryption.org/v1).
   useless once the computer is lost. The console states it when the key is shown.
 - **BKP-2.5.** "Rotate the recovery key" shows a new key and, after the next good backup, deletes
   every backup made for the old one, after a confirmation (ACS-3.5) that says so.
+
+- **BKP-2.6.** Rotating the backup signing key or the installation key (SEC-5.1) shows a new
+  printable sheet, confirmed as in BKP-2.2, and takes effect with the next good backup. The backups
+  made before stay valid: they open with the recovery key and are checked with the fingerprint of
+  the sheet of their time, which the console names for each backup, until BKP-1.1 deletes them. The
+  screen says to keep the earlier sheet until that day.
 
 ## BKP-3 Restore test
 
@@ -79,9 +86,13 @@ Standard: the age file format (age-encryption.org/v1).
   console. It asks for the backup file, the recovery key, and the fingerprint of BKP-2.3, typed or
   scanned from the printable sheet. A signature that does not match the fingerprint is refused
   with `ORN_BKP_SIGNATURE_INVALID`; a wrong key with `ORN_BKP_KEY_WRONG`.
-- **BKP-5.2.** A restore needs the confirmation of ACS-3.5. Before it, `ornis` writes "restore
+- **BKP-5.2.** A restore needs the confirmation of ACS-3.5. At the first start of a computer and
+  in the rescue (ADM-5.3), where nobody can sign in, the one-time link, the recovery key and the
+  fingerprint of BKP-5.1 take its place. Before it, `ornis` checks the room for the archive and for
+  the restored state (`ORN_BKP_SPACE`), writes "restore
   requested" with the instant restored to the outside copy of the seals and to its record, and keeps
-  the current state as a read-only archive, never deleted by `ornis`. After it, the record of the
+  the current state as a read-only archive, never deleted by `ornis` itself; an administrator may
+  delete it, confirmed (ACS-3.5) and recorded. After it, the record of the
   restored installation receives "restored to instant X", and the record entries made after X are
   copied back from the archive. A gap between the outside seals and the restored audit is shown as
   a known restore, not as tampering, when it matches a recorded restore.
@@ -91,12 +102,19 @@ Standard: the age file format (age-encryption.org/v1).
   address follows NET-1.4.
 - **BKP-5.5.** Restoring over a running installation can be undone from the archive of BKP-5.2.
 
+- **BKP-5.6.** **A restore never returns access.** Before a service opens after a restore, `ornis`
+  ends every session of the bundled provider, revokes every refresh token, voids every one-time
+  link and applies again every removal, deactivation and lowering of the record made after the
+  instant X. When those entries are not available, as on a new computer, the console shows the list
+  of people and roles and opens the services only after the administrator confirms it. The rule of
+  ACS-3.1 holds.
+
 ## Fields and codes
 
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_BKP_INCOMPLETE` | BKP-1.6 | A part failed its check |
-| `ORN_BKP_SPACE` | BKP-1.5, BKP-3.1 | Not enough room |
+| `ORN_BKP_SPACE` | BKP-1.5, BKP-3.1, BKP-5.2 | Not enough room |
 | `ORN_BKP_KEY_WRONG` | BKP-5.1 | The key does not open the backup |
 | `ORN_BKP_SIGNATURE_INVALID` | BKP-5.1 | The manifest is not signed by the fingerprint given |
 | `ORN_BKP_ROW_UNKNOWN` | BKP-5.3 | The backup names a row this `ornis` does not know |
@@ -116,3 +134,10 @@ Standard: the age file format (age-encryption.org/v1).
 | 8 | Restore to yesterday | Outside seals show the recorded restore; archive kept; later record entries present | BKP-5.2 |
 | 9 | Move to a new computer, same address | Every passkey works; same audit chain | BKP-5.4 |
 | 10 | Restore on another platform | Same state | DLV-10.3 |
+| 11 | A person removed on Tuesday; restore to Monday, same computer | Still removed; every session, refresh token and link of Monday refused | BKP-5.6 |
+| 12 | The same restore on a new computer | List of people shown; no service open before it is confirmed | BKP-5.6 |
+| 13 | Restore with the bundled provider broken, through the rescue | Restored with the link, the key and the fingerprint | BKP-5.2, ADM-5.3 |
+| 14 | Rotate the signing key; restore a backup made before and one made after | Each restores with the sheet of its time | BKP-2.6 |
+| 15 | Rotate the recovery key | New key shown; old backups deleted only after the next good one | BKP-2.5 |
+| 16 | Undo a restore over a running installation | State of the archive back | BKP-5.5 |
+| 17 | First start that skips the outside copy; then a time-stamping service whose answer does not match the seal | Lasting notice; answer refused | BKP-4.2, BKP-4.4 |

@@ -26,7 +26,7 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 
 - **SEC-2.1.** Every secret is created at installation, unique to it (PRI-5), and written only in
   the secret places that DLV-6.4 declares, readable only by the account of the service that uses
-  it.
+  it and by the backup helper (PRC-5.6).
 - **SEC-2.2.** No secret is written in a log, an error, a notice, the record of `ornis`, a
   diagnostic report or an address (PRI-6).
 - **SEC-2.3.** Secrets travel into backups only encrypted (BKP-2).
@@ -35,24 +35,24 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 
 | # | Threat | Answer |
 |---|---|---|
-| T1 | A forged or altered module release | Signature, checksum, signer and admission verified offline (INS-1.3, DLV-14.12) |
+| T1 | A forged or altered module release | The first download is trusted as SEC-4.7 states. Signature, checksum, signer and admission verified offline (INS-1.3, DLV-14.12) |
 | T2 | A known vulnerable component in a row | Bills of materials compared; row withdrawn (CMP-5) |
 | T3 | Factory password guessed | None exists (PRI-5) |
 | T4 | A person on the network drives the first start | Every step needs the first-start link (INS-6.2) |
-| T5 | One-time link stolen or guessed | 128 bits, fragment only, single use, rate limited, short life (IDP-8) |
+| T5 | One-time link stolen or guessed | 128 bits, fragment only, single use, rate limited, short life (IDP-8); handed to the browser through a private file (INS-3.3) |
 | T6 | Unattended session names an administrator | Fresh sign-in with `auth_time` (ACS-3.5) |
-| T7 | Rogue administrator | Changes recorded in a chained, stamped record and sent to every administrator (ACS-3.7, ADM-6) |
+| T7 | Rogue administrator | Changes recorded in a chained, stamped record and sent to every administrator, by mail too (ACS-3.7, ADM-6); no one acts as another unseen (ACS-6.5) |
 | T8 | Installation left without administrator | Never zero (ACS-3.1); rescue (ADM-5.3) |
-| T9 | Removed person keeps access | Sessions and refresh tokens revoked, short tokens, introspection; bound stated (ACS-4) |
+| T9 | Removed person keeps access | Sessions and refresh tokens revoked, short tokens, introspection; bound stated (ACS-4); a restore never returns access (BKP-5.6) |
 | T10 | Company groups leak into Ornis, or a self-made group | Only mapped groups, by identifier (ACS-1.6, ACS-2.3) |
 | T11 | Identity taken over through a change of provider | Verified mail, pending joins confirmed by an administrator (IDP-6.1) |
 | T12 | Issuer mix-up or a malicious discovery address | Issuer byte-equal; `https` only; loopback refused (IDP-2) |
-| T13 | Local authority used to impersonate other sites | Two levels; name constraints; root key offline (NET-2.3) |
+| T13 | Local authority used to impersonate other sites | Two levels; name constraints; root key sealed to the recovery key (NET-2.3, NET-2.9) |
 | T14 | A false authority offered to devices, or the root changed on its way over HTTP | Fingerprint compared on each device with the console; warnings never accepted; one file and nothing else over HTTP (NET-2.4, NET-4.5) |
-| T15 | mDNS name squatted | No silent rename; severe notice; fingerprint pinning (NET-2.2) |
+| T15 | mDNS name squatted | No silent rename; severe notice (NET-2.2); a false server has no certificate of the installation's authority, and HTTPS only (NET-2.3, NET-4.5) |
 | T16 | Traffic read on the network | HTTPS only (NET-4.5) |
-| T17 | One service attacks another in the browser | Own names, `__Host-` cookies, strict policies (NET-4.6) |
-| T18 | Exposure to the internet by accident | Internal ranges enforced; separate confirmed choice (NET-5) |
+| T17 | One service attacks another in the browser | Own names, `__Host-` cookies, strict policies (NET-4.6); origin, host and session token checked by the console (ADM-1.4) |
+| T18 | Exposure to the internet by accident | Internal ranges enforced; separate confirmed choice; no public range; one internal address in the server door (NET-5) |
 | T19 | Backup stolen | Encrypted; recovery key stored nowhere (BKP-2.2) |
 | T20 | Forged backup restored | Signed manifest checked against the printed fingerprint (BKP-2.3, BKP-5.1) |
 | T21 | Audit erased by a restore | Restore confirmed, recorded outside first, previous state archived (BKP-5.2) |
@@ -61,8 +61,8 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T24 | Rescue abused from the network | Loopback listener, host administrator only, 15 minutes, recorded and notified (ADM-5.3) |
 | T25 | Data sent out without consent | Closed list of connections (CFG-3) |
 | T26 | Another user of the computer reads secrets | One account per service; explicit permissions (PRC-5.4) |
-| T27 | `ornis` compromised | Unprivileged; cannot write programs (PRC-5.1); keys behind helpers (PRC-5.3); changes it writes are recorded by the modules where they publish it |
-| T28 | Downgrade or freeze through an old table or row | Only later rows; highest table kept (UPG-1.1, UPG-2.2) |
+| T27 | `ornis` compromised | Unprivileged; cannot write programs (PRC-5.1); the updater verifies its own copy (PRC-5.5); keys behind helpers (PRC-5.3); changes it writes are recorded by the modules where they publish it |
+| T28 | Downgrade or freeze through an old table or row | Only later rows; highest table kept by `ornis` and by the updater (UPG-1.1, UPG-2.2, PRC-5.5). The only ways back are the row the updater recorded and the row of a verified backup (PRC-5.2). Freeze: SEC-4.8 |
 | T29 | Stale Sigstore trust | TUF metadata carried with every release (DLV-14.10) |
 | T30 | Image swapped in a registry | Digest pinning; local load of the verified file (INS-4.1) |
 | T31 | Decompression bomb in a release | Limits (DLV-14.11) |
@@ -70,6 +70,9 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T33 | Wrong system clock | Notice when the clock moves; monotonic lifetimes (PRC-4.4) |
 | T34 | Trial or user-account secrets carried into production | New secrets and authority on promotion (INS-1.4) |
 | T35 | Suspected compromise of a key | Key rotation (SEC-5) |
+| T36 | A module plants a link or a crafted file to read secrets through a backup | Backup helper follows no link and parses nothing; module commands run as the module (PRC-1.1, PRC-5.6) |
+| T37 | Data lost by a power cut or a full disk | Journal, hold and disk rules (PRC-7, PRC-8) |
+| T38 | A stolen phone or key | One passkey removed (ACS-6.4) |
 
 ## SEC-4 Accepted risks and out of scope
 
@@ -84,13 +87,22 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 - **SEC-4.5.** An offline installation learns of a withdrawn row only when a new file is loaded.
 - **SEC-4.6.** Unsigned programs on Windows and macOS: people see the system's warning and the guide
   gives the steps (CIN-2.6) [Maintainer, decision 30].
+- **SEC-4.7.** The first program of `ornis` a person downloads runs before `ornis` can verify
+  anything: it is trusted through the HTTPS of the download page, unless the person runs the
+  verification command of the guide (INS-1.8).
+- **SEC-4.8.** Whoever controls the download server can keep showing the last genuine table: `ornis`
+  sees no later row and no error. An old genuine installer is accepted until its first check
+  (UPG-2.2).
+- **SEC-4.9.** With one administrator only, or without the outside copy of the seals, the record of
+  what that administrator did is a local record that an administrator of the computer can remove.
 
 ## SEC-5 Key rotation
 
 - **SEC-5.1.** "Rotate keys" creates new values, confirmed (ACS-3.5), for: the intermediate of the
   local authority (and, by choice, the root, which re-trusts every device), the client secrets of
-  every client, the signing key of the bundled provider, the backup signing key, the installation
-  key of backups, and the DNS permission (with the guide). The recovery key has BKP-2.5.
+  every client, the signing key of the bundled provider, the credential `ornis` uses on it, the secrets
+  generated for each module (DLV-6.7) where the module accepts a new one, the backup signing key and
+  the installation key of backups (BKP-2.6), and the DNS permission (with the guide). The recovery key has BKP-2.5.
 - **SEC-5.2.** Every rotation is recorded and the guide holds the steps for a suspected compromise.
 
 ## Test cases
@@ -100,4 +112,4 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | 1 | Search every file of an installation for secret patterns | None outside the secret places | SEC-2.1 |
 | 2 | Logs, record and report after a full test run | No secret, no token, no value | SEC-2.2 |
 | 3 | Each row of SEC-3 | Its named rule has a test | SEC-3 |
-| 4 | Rotate keys, then sign in, query and restore | Everything works with the new keys; old ones refused | SEC-5.1 |
+| 4 | Rotate keys, then sign in, query and restore | Everything works with the new keys; old ones refused, except to read the backups of their time (BKP-2.6) | SEC-5.1 |

@@ -49,8 +49,8 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
 - **RDM-2.6.** **Never from memory.** A neighbor's version is always written from its published
   release (a tag with its release notes), never from memory, a branch or an unmerged pull
   request.
-- **RDM-2.7.** Before the issues of a version are created, and again before its implementation
-  starts, every needed neighbor version is published and passes `ornis-delivery check`
+- **RDM-2.7.** Before the implementation of a version starts, every needed neighbor version is
+  published and passes `ornis-delivery check`
   (FLU-8.4). If one is missing, the version waits.
 
 ## RDM-3 Gates of a version
@@ -89,7 +89,9 @@ A version is released only when every gate that applies to it passes on the tag 
 
 - **RDM-3.4.** **Report.** Versions 0.1.0 and 0.2.0 start together and end with a one-page
   report to the maintainer, each assumption green, yellow or red. Only a red reopens a decision.
-  No issue of 0.3.0 is created before that report.
+  The issues of 0.3.0 are prepared before that report, once their rules are merged; those that rest
+  on a result of the devices say which one, and no implementation of 0.3.0 starts before the report
+  [Maintainer, decision 57].
 - **RDM-3.5.** **Pilot.** After 0.3.0, one real installation with real people, at a place the
   maintainer chooses. It measures the installation time, the tasks done without help, the
   failures, and one real restore of a backup. Version 0.5.0 does not start before the pilot

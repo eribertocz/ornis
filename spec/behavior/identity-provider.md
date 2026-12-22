@@ -149,7 +149,10 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-8.1.** Every one-time link of `ornis` (first administrator, invitation, rescue,
   re-registration) carries at least 128 random bits, in the fragment of the address, never in the
   query. Its page sends `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
-- **IDP-8.2.** A link is redeemed once, atomically, and expires by a monotonic clock. A used link
+- **IDP-8.2.** A link is redeemed once, atomically. It expires when either its instant of expiry by
+  the system clock or its length by a monotonic clock is reached, whichever comes first, so a
+  restart or a sleep never lengthens it. When the system clock goes back more than 5 minutes
+  (PRC-4.4), every open link is void. A used link
   answers `ORN_IDP_LINK_USED`; an expired one `ORN_IDP_LINK_EXPIRED`.
 - **IDP-8.3.** Redemption attempts are limited to 10 per minute per source [Default]. Every
   redemption is recorded (ADM-6), never with the link.
@@ -183,3 +186,4 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 11 | Link in the query string | Refused | IDP-8.1 |
 | 12 | Eleven redemptions in a minute | The eleventh refused | IDP-8.3 |
 | 13 | Company path, client of Ceyx missing | `ORN_IDP_CLIENT_FAILED`; checklist shown | IDP-7.2 |
+| 14 | A link of 24 hours; restart, sleep, and a clock set back one day | Expired in time after the first two; void after the third | IDP-8.2 |

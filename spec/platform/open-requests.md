@@ -22,3 +22,4 @@ is closed when the module publishes it in a release; the specification author re
 | OPEN-12 | Every module | Announced for C6 2.0: Windows programs signed through a free signing programme for open source [Maintainer, decision 40] | INS-3.6 |
 | OPEN-13 | Mergus | `commands.serve` for its scheduler | DLV-1.7 |
 | OPEN-14 | Accipiter | Recording every change of issuers and scope ceilings it reads | SEC-3 T27 |
+| OPEN-15 | Accipiter, Ceyx, Nucifraga | Accepting `http://localhost:<port>` for its own address and its issuer while it listens only on loopback, outside its development mode, with cookie names of its own | INS-2.2 |

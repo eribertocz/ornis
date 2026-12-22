@@ -43,7 +43,8 @@ start up to the first sign-in of the first administrator. One program serves the
   a customer asks for it. Modules still deliver macOS under C6 (DLV-2.2).
 - **INS-1.8.** `ornis` itself is released under DLV-4, with its own signer in CMP-6. The trial line
   downloads a small starter that verifies the bundle of `ornis` before running it; the download
-  page shows the expected SHA-256.
+  page shows the expected SHA-256. For every first download, the guide gives the one command that
+  verifies its Sigstore bundle against the signer of CMP-6; SEC-4.7 states what holds without it.
 
 ## INS-2 Trial door
 
@@ -52,7 +53,10 @@ start up to the first sign-in of the first administrator. One program serves the
   the services itself (PRC-2.3).
 - **INS-2.2.** It listens only on the loopback interface, at `http://localhost` with the ports of
   NET-4.2 for the trial. `localhost` is a secure context for browsers, so passkeys work without a
-  certificate and nothing is added to any trust store.
+  certificate and nothing is added to any trust store. Browsers share cookies between the ports of
+  one host, so every service uses its own cookie names. A module refuses an `http` address today
+  (DLV-12.2): the trial door ships in the first row whose every module accepts `http://localhost`
+  for its own address and its issuer while it listens only on loopback (OPEN-15).
 - **INS-2.3.** Every screen shows the fixed banner "Trial mode".
 - **INS-2.4.** The trial uses the bundled provider and the first start of INS-6, without the steps
   of other devices (NET-2.4) and of the backup folder.
@@ -67,8 +71,11 @@ start up to the first sign-in of the first administrator. One program serves the
   Phase 2 is the first start (INS-6), in the browser, without those rights; undoing it never
   removes the package.
 - **INS-3.3.** At the end of phase 1 the installer opens the first-start link (INS-6.2) in the
-  browser of that computer. On a computer without a desktop, it prints the link to the terminal
-  that ran the installer, and never to a log.
+  browser of that computer, through a file that only that person can read and that is deleted when
+  the link is used, because other users of the computer can read the arguments of a process. On a
+  computer without a desktop, it prints the link to the terminal that ran the installer, and never
+  to a log, with the one SSH line that brings the loopback port of INS-6.7 to the person's own
+  computer.
 - **INS-3.4.** An answers file, with the keys of CFG-2, lets an administrator install without
   questions; the first administrator still uses the link.
 - **INS-3.5.** Without administrator rights, the installer offers an installation inside the
@@ -94,7 +101,7 @@ start up to the first sign-in of the first administrator. One program serves the
   works and shows the warning "Docker Desktop is meant for testing, and its licence may have a
   cost for your organization. For daily use, use the official installer or a Linux server."
   Containers listen on high ports; the ports of NET-4.2 are published
-  mappings. Volumes carry SELinux labels.
+  mappings, on one internal address only (NET-5.4). Volumes carry SELinux labels.
 - **INS-4.3.** `ornis` runs on the host, not in a container, installed by the package of INS-3, and
   controls the engine to pause, back up and upgrade. Control of a rootful engine is equal to
   administrator rights on the host; rootless Podman is recommended, and SEC-4 states the risk.
@@ -136,21 +143,25 @@ start up to the first sign-in of the first administrator. One program serves the
 
 - **INS-6.1.** The first start takes 15 minutes or less (EXP-2.1) and has these steps, in order:
   1. language, detected from the system and changeable;
-  2. "Will Ornis be used only on this computer, or also from other devices?" (default: only this
+  2. the name of the organization, from which the address is proposed (NET-2.1), then "Will Ornis
+     be used only on this computer, or also from other devices?" (default: only this
      computer), and, for other devices, "Does your organization have its own domain?" (NET-1.2);
   3. the checks of INS-5.2;
-  4. on macOS, the trust of the authority (INS-3.7);
+  4. the preparation of the address: authority, trust and firewall (PRC-5.2, INS-6.7), and on
+     macOS the trust of INS-3.7;
   5. the identity question of INS-6.4;
   6. the first administrator (INS-6.5);
-  7. backups: the folder, then the recovery key (BKP-2.2);
+  7. backups: the folder, then the recovery key (BKP-2.2), which seals the root key (NET-2.9);
   8. offers already selected: the outside copy of the seals (BKP-4) and night-time security
      fixes (UPG-3);
   9. when other devices use the installation, the proof of INS-5.5;
   10. a summary with the address to sign in.
 - **INS-6.2.** **First-start link.** Phase 1 creates a one-time link (IDP-8) valid for 60 minutes
-  [Default]. Every step of the first start requires it; without it, the console answers only a
-  page that says how to get the link. When it expires, `ornis first-start-link`, run by an
-  administrator of the computer, creates a new one and voids the old.
+  [Default]. The first opening uses it and starts a session bound to that browser, which every
+  step of the first start requires and which ends with INS-6.5; without it, the console answers only
+  a page that says how to get the link. When it expires, `ornis first-start-link`, run by an
+  administrator of the computer, creates a new one and voids the old one and its
+  session.
 - **INS-6.3.** Every step has "Next", a recommended answer selected, "Back", and visible progress
   with the time left (EXP-1.4). A failure in a step undoes the steps of phase 2 before it,
   including any account created in the bundled provider, and keeps the package.
@@ -164,9 +175,14 @@ start up to the first sign-in of the first administrator. One program serves the
   follows IDP-2 and IDP-7.2, then asks which group maps to each role (ACS-2.3).
 - **INS-6.5.** **First administrator.** The person holding the first-start link registers its
   passkey (bundled provider) or signs in (company provider, ACS-5.2) and becomes the first
-  administrator, recorded by (issuer, subject). The link then dies.
+  administrator, recorded by (issuer, subject). The session of INS-6.2 then goes on as that person.
 - **INS-6.6.** Right after, the console recommends a second passkey on another device, with a
   lasting notice until done or marked "Not wanted".
+- **INS-6.7.** **Before the certificate exists**, `ornis` serves the first start on loopback only,
+  over HTTP on the console's port of the trial (NET-4.2); no other computer can reach it. After step
+  4 it opens the console's HTTPS name by itself, handing over the session with a one-time link
+  (IDP-8), and closes that port. A person who follows through SSH first trusts the root on its own
+  computer, as NET-2.4 states.
 
 ## INS-7 Computer requirements
 
@@ -211,3 +227,10 @@ start up to the first sign-in of the first administrator. One program serves the
 | 15 | Windows on a public network, other devices wanted | `ORN_INS_NETWORK_PUBLIC` with the button; the category is not changed by `ornis` | INS-5.2 |
 | 16 | A phone opens the QR code | "Your device reached Ornis" | INS-5.5 |
 | 17 | No device opens it in 2 minutes, and the person goes on | The causes in order; lasting notice until one arrives | INS-5.5 |
+| 18 | Every port scanned from another computer during steps 1 to 4 | None answers | INS-6.7 |
+| 19 | First-start link opened in a second browser | `ORN_IDP_LINK_USED`; the first goes on | INS-6.2 |
+| 20 | `ornis first-start-link` during a first start | New link; the session of the old one ends | INS-6.2 |
+| 21 | Another user of the computer lists processes and files while the link opens | The link is not readable | INS-3.3 |
+| 22 | First start of a computer without a desktop, through SSH | Completed; no HTTP answered outside loopback | INS-3.3, INS-6.7 |
+| 23 | System disk without encryption | Recommendation shown; installation goes on | INS-5.2, INS-5.3 |
+| 24 | Trial door: cookies of every service | No two with the same name | INS-2.2 |

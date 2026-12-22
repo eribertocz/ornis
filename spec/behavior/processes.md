@@ -16,6 +16,8 @@ DLV-8).
 
 - **PRC-1.1.** Each service (Ceyx, Accipiter, the bundled provider, Nucifraga, and a tool's
   `commands.serve`) is its own process with its own account. Other tools run only when called.
+  Every command of a module (`commands.*`) runs under the account of that module, never under that
+  of `ornis` or of a helper.
 - **PRC-1.2.** `ornis` is one more process, always on, with its console inside it, under its own
   unprivileged account. Target: less than 50 MB of private memory (PRF).
 - **PRC-1.3.** In the office and server doors, if `ornis` stops, every service keeps working and
@@ -41,8 +43,9 @@ DLV-8).
 
 - **PRC-3.1.** Where Ornis runs on a person's own computer, a small agent of that person's session
   shows an icon beside the clock with "Pause Ornis" and "Resume". It acts only after the person is
-  signed in as an administrator of the installation. Pausing stops every service in the order of
-  PRC-2.4; the console stays reachable. Where the desktop shows no such icon, the console and a
+  signed in as an administrator of the installation. Pausing stops, in the order of PRC-2.4, every
+  service but the bundled provider, so that an administrator can sign in to resume; the console
+  stays reachable. Where the desktop shows no such icon, the console and a
   desktop launcher offer the same.
 
 ## PRC-4 Scheduled work
@@ -62,10 +65,18 @@ DLV-8).
 
 - **PRC-5.1.** Programs live in versioned folders that only the updater can write. Service
   definitions point to a stable path.
-- **PRC-5.2.** **Updater.** Phase 1 installs one small privileged service with a fixed interface:
-  apply a row that `ornis` placed in its staging folder. It verifies every file again itself
-  (INS-1.3), accepts only a row later than the current one and not withdrawn (UPG-1.1), applies
-  it, and answers the result. It does nothing else [Maintainer, decision 36].
+- **PRC-5.2.** **Updater.** Phase 1 installs one small privileged service with a fixed interface
+  [Maintainer, decision 36]. It does exactly these operations, and refuses every other request:
+  1. **Apply a later row** that `ornis` placed in the staging folder (UPG-1.1). A withdrawn row is
+     accepted only as an intermediate step of UPG-1.6, with the services held (PRC-7.3).
+  2. **Return** to the row that the updater itself recorded as the previous one (UPG-1.5, ADM-5.2).
+  3. **Install the row of a backup** (BKP-5.3), after verifying itself the signature of the
+     backup's manifest against the fingerprint the administrator gave, with the services held.
+  4. **Prepare the address** once the first start knows it: trust or remove the root of the local
+     authority of this installation (NET-2.5) and write the firewall rules of NET-5.1, for the
+     names, ports and ranges of this installation only.
+  5. **Uninstall** (ADM-8.1).
+  6. On macOS, start and stop the services of the installation (PRC-2.5).
 - **PRC-5.3.** **Issuing helper.** The intermediate key of the local authority and the key of the
   DNS permission are readable only by one helper account, which signs leaf certificates for the
   names of NET-4.1 and updates the challenge records, and nothing else.
@@ -73,6 +84,15 @@ DLV-8).
   `PrivateTmp`, and write access only to the declared state; on Windows, each service runs as a
   virtual service account and secrets have explicit, non-inherited permissions; on macOS, each
   runs as its own `_ornis-<service>` user with files of mode `0600` and folders `0700`.
+- **PRC-5.5.** **What the updater trusts.** Before it verifies a file (INS-1.3), the updater copies
+  it to a folder that only it can write, and it installs only from there. It keeps its own highest
+  verified table (UPG-2.2) and refuses a lower one, whatever `ornis` gives it.
+- **PRC-5.6.** **Backup helper.** One privileged helper with a fixed interface reads or writes the
+  declared places (DLV-9.1) and the secret files of one service of the installation, sets their
+  owner and permissions, and hands over or takes a stream. It parses no content and runs no
+  command. It never follows a link: a link, a device, a pipe or a socket inside a place, or an
+  entry of a restored part that leaves the place, is refused, and the backup or the restore fails
+  naming it (`ORN_BKP_INCOMPLETE`).
 
 ## PRC-6 Memory limits
 
@@ -87,9 +107,23 @@ DLV-8).
 ## PRC-7 Interrupted tasks
 
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
-- **PRC-7.2.** At start, before any service, `ornis` reads an unfinished journal and either finishes
+- **PRC-7.2.** At start, before any held service, `ornis` reads an unfinished journal and either finishes
   or undoes the task, as the journal allows, then shows the outcome in the console and records it
   (ADM-6).
+- **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
+  `ornis` writes a durable hold. The unit of systemd and `ornis-service-host` check it, so a held
+  service does not start, neither by itself after a power cut nor by hand. The hold is removed only
+  when the task is finished or undone.
+
+## PRC-8 Disk
+
+- **PRC-8.1.** The logs that `ornis` keeps of each service take at most 200 MB [Default]; the
+  oldest are deleted first.
+- **PRC-8.2.** When a disk that holds programs, state or logs has less than 10 % free, or less than
+  5 GB, a lasting notice says so; under 2 GB, a severe one [Default]. `ornis` never deletes state,
+  a backup or an archive to make room.
+- **PRC-8.3.** Every task that writes checks the room it needs before its first step. When the disk
+  fills up in the middle, the task is undone (EXP-3.3) and the services start again.
 
 ## Test cases
 
@@ -103,6 +137,17 @@ DLV-8).
 | 6 | Quiet hour 02:30 on the spring change day | Runs once, after the change | PRC-4.1 |
 | 7 | Computer off at the quiet hour | Backup at the next quiet hour; notice | PRC-4.2 |
 | 8 | Updater given an older row, or one with a wrong signature | Refused; nothing changed | PRC-5.2 |
-| 9 | Every service account reads every secret file | Only its own | PRC-5.4 |
+| 9 | Every service account, and that of `ornis`, reads every secret file | Only its own | PRC-5.4 |
 | 10 | Power cut during an upgrade | At start, finished or undone; outcome shown | PRC-7.2 |
 | 11 | A service over its limit, Linux | Stopped and restarted | PRC-6 |
+| 12 | The updater asked for a row neither later, nor recorded as previous, nor of a verified backup; and for a command outside its list | Refused; nothing changed | PRC-5.2 |
+| 13 | A file of the staging folder replaced after the updater read it | The verified copy is installed | PRC-5.5 |
+| 14 | An older signed table given to the updater by `ornis` | Refused | PRC-5.5 |
+| 15 | A service that plants in its state a link to a secret of another | Backup fails naming it; the secret is in no backup | PRC-5.6 |
+| 16 | A command of a module, during a backup | Runs under the account of the module | PRC-1.1 |
+| 17 | Power cut while a service's state is being restored | The service does not start until the task is finished or undone | PRC-7.3 |
+| 18 | Disk filled during a backup and during a restore | Task undone; services working; severe notice | PRC-8.2, PRC-8.3 |
+| 19 | A service that writes 1 GB of log | At most 200 MB kept | PRC-8.1 |
+| 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
+| 21 | System clock moved 10 minutes | Severe notice | PRC-4.4 |
+| 22 | Pause, then resume with a new sign-in | The provider kept running; every service back | PRC-3.1 |

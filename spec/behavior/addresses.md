@@ -35,7 +35,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
   (IDP-6.4), offered only when IDP-6.3 holds: each person receives a re-registration link (IDP-8),
   valid for 24 hours [Default], shown to the administrator to hand over and mailed only to
   persons who are not administrators. Administrators' links are shown only to the acting
-  administrator.
+  administrator, under the safeguard of ACS-6.5.
 
 ## NET-2 Local certificate authority
 
@@ -58,15 +58,16 @@ constraints (RFC 5280), mDNS (RFC 6762).
   subtree also permits the names below it (RFC 5280); the issuing helper signs only the names of
   NET-4.1 and refuses every other. The root lasts 20 years and the intermediate 10 years [Default],
   both starting 5 minutes in the past; their subjects are `CN=<installation> root` and
-  `CN=<installation> intermediate`, and a leaf's subject is its name. Keys are P-256 ECDSA. The root key is then kept only inside the
-  encrypted backup. The intermediate key is a secret readable only by the issuing helper (PRC-5).
+  `CN=<installation> intermediate`, and a leaf's subject is its name. Keys are P-256 ECDSA. The root key is kept as
+  NET-2.9 states. The intermediate key is a secret readable only by the issuing helper (PRC-5).
 - **NET-2.4.** For every other device, the console shows a QR code that holds only the address
   where `ornis` serves the root certificate, and next to it the SHA-256 fingerprint of the root as
   upper-case hexadecimal pairs separated by colons (`AB:CD:…`, 95 characters), the form Windows,
   Android and Firefox show. The guide tells the person to compare the fingerprint shown on the
   device with the one on the console screen, gives the real steps of each system, and says that a
   certificate warning means "stop". The product never asks anyone to accept a warning.
-- **NET-2.5.** On the installation computer, phase 1 trusts the root in the system store and, on
+- **NET-2.5.** On the installation computer, once the first start knows the name (INS-6.1), the
+  updater (PRC-5.2) trusts the root in the system store and, on
   Linux, in the NSS databases of browsers where present; on macOS, INS-3.7 applies. The table of
   methods per system and browser is verified in version 0.2.0 [To verify].
 - **NET-2.6.** If a device does not resolve the name, the console offers an assistant that adds
@@ -78,6 +79,12 @@ constraints (RFC 5280), mDNS (RFC 6762).
   that reaches the other devices, never that of a virtual adapter or of a VPN. When that address
   changes, or the computer wakes up, `ornis` publishes the names with the new one within 30
   seconds, without a person. When the computer has no such address, a lasting notice says so.
+- **NET-2.9.** **The root key is out of reach.** The root key is encrypted to the recovery key only
+  (BKP-2.2), and only that sealed copy stays on the computer and goes into every backup, copied
+  without opening it. Until the recovery key is confirmed in the first start, the issuing helper
+  holds the root key; the first start does not end without sealing it and deleting the open one.
+  Making a new root or a new intermediate (SEC-5.1) asks for the recovery key; rotating the recovery
+  key (BKP-2.5) asks for the old one and seals the root key again.
 
 ## NET-3 Public authority
 
@@ -117,7 +124,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | Nucifraga | 443 | 47403 |
 | Console | 443 | 47404 |
 
-  In the office door each name has its own address on the computer where the system allows it;
+  In the office and server doors each name has its own address on the computer where the system
+  allows it;
   otherwise the ports are 443, 8443, 9443, 10443 and 7443 in the order of the table.
 - **NET-4.3.** Each service listens itself, with its own certificate, through the bindings its
   release sheet declares (DLV-6.6). `ornis` does not forward any request of a service (PRI-2).
@@ -128,14 +136,17 @@ constraints (RFC 5280), mDNS (RFC 6762).
   the trial door on `localhost`, and, with the local authority, one file on port 80 of Ceyx's
   name: the root certificate at `/root`, because a device that does not trust it yet can reach no
   HTTPS address without a warning. Every other path answers `404`. The fingerprint of NET-2.4,
-  read on the console, is what proves that file.
+  read on the console, is what proves that file. The first start before its certificate exists
+  (INS-6.7) and the rescue (ADM-5.3) are served on loopback only.
 - **NET-4.6.** Every service and the console use `__Host-` cookies, a strict content security
   policy and `Cross-Origin-Opener-Policy: same-origin`. For modules this is a request (OPEN-9).
 
 ## NET-5 Exposure
 
 - **NET-5.1.** By default each listener accepts only the internal ranges: RFC 1918, RFC 4193,
-  link-local, loopback, and the ranges the administrator adds. `ornis` writes this rule in the
+  link-local, loopback, and the ranges the administrator adds. An added range MUST lie inside
+  RFC 1918, RFC 4193 or RFC 6598 (the addresses of many VPNs); any other is refused with
+  `ORN_NET_RANGE_PUBLIC`, because a public address enters only through NET-5.2. `ornis` writes this rule in the
   host firewall in the office door, before a service listens, for the services, for port 80 of
   NET-4.5 and, where the own responder publishes the names (NET-2.1), for UDP 5353; on Windows,
   for the private and domain profiles only. Uninstalling removes it (ADM-8.1). A public IPv6 address on an interface gives a lasting notice.
@@ -143,6 +154,10 @@ constraints (RFC 5280), mDNS (RFC 6762).
   Even then, the console, the rescue, the first start and the administration of the bundled
   provider accept only the internal ranges.
 - **NET-5.3.** The user-account installation (INS-3.5) and the trial door are never exposed.
+- **NET-5.4.** **Server door.** `ornis` publishes each port only on the address of the host that the
+  administrator chose, never on `0.0.0.0` or `[::]`, because the ports a container engine publishes
+  may pass outside the host firewall. The address MUST be internal unless NET-5.2 was confirmed, and
+  even then the console and the administration of the bundled provider stay on an internal one.
 
 ## Fields and codes
 
@@ -150,6 +165,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
 |---|---|---|
 | `ORN_NET_NAME_TAKEN` | NET-2.2 | Another device answers a name of the installation |
 | `ORN_NET_RENEWAL_FAILED` | NET-2.7, NET-3.4 | A certificate could not be renewed |
+| `ORN_NET_RANGE_PUBLIC` | NET-5.1 | An added range is not a private one |
 | `ORN_NET_ACME_FAILED` | NET-3.1 | The public authority refused or did not answer |
 
 ## Test cases
@@ -173,6 +189,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 9 | Exposed; console requested from a public address | Refused | NET-5.2 |
 | 10 | Port 80 scanned, with the local authority and with a public one | `/root` answers the certificate and every other path `404`; closed outside NET-3.3 | NET-4.5 |
 | 11 | A question for a name from another computer, Windows and Linux | Answered through the firewall | NET-5.1, NET-2.1 |
+| 12 | Search the computer and an opened backup for the root key after the first start | Only the copy sealed to the recovery key | NET-2.9 |
+| 13 | Added ranges `0.0.0.0/0`, `::/0` and `8.8.8.0/24` | `ORN_NET_RANGE_PUBLIC` | NET-5.1 |
+| 14 | Server door with Docker and with rootless Podman, request from a public address | Refused; no port listens on every address | NET-5.4 |
+| 15 | The certificate file changed on its way | The fingerprint on the device differs from the console's; the guide says stop | NET-2.4, NET-4.5 |
+| 16 | Uninstall | No firewall rule of `ornis` left | NET-5.1, ADM-8.1 |
 
 ## Open verification
 
