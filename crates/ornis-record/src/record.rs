@@ -1,6 +1,6 @@
 //! The file of the record: opened, checked and extended, never changed.
 
-use crate::digest::EntryDigest;
+use crate::digest::{EntryDigest, RunningDigest};
 use crate::entry::{Action, Entry, NewEntry};
 use crate::examination::{Ending, Examination, Reading, examine};
 use crate::head::Head;
@@ -42,6 +42,8 @@ pub struct Record {
     head_file: FileName,
     entries: u64,
     head: EntryDigest,
+    /// The digest of every byte of the file, which a review holds (ADM-6.6).
+    bytes: RunningDigest,
     length: u64,
     /// A failed write may have left the beginning of an entry at the end of the file.
     unfinished: bool,
@@ -74,6 +76,7 @@ impl Record {
             head_file,
             entries: reading.examination.entries,
             head: reading.head,
+            bytes: reading.bytes.clone(),
             length: reading.length,
             unfinished: false,
             head_behind: stored.unwrap_or(Head::EMPTY).entries != reading.examination.entries,
@@ -97,7 +100,8 @@ impl Record {
     }
 
     /// Write one entry, durable when it returns. When it fails, the record is as before: the
-    /// caller may write the same entry again.
+    /// caller may write the same entry again. The record itself gives a review the digest of the
+    /// bytes that it covers (ADM-6.6).
     pub fn append(&mut self, clock: &dyn Clock, new: NewEntry) -> Result<(), RecordError> {
         if self.unfinished {
             self.disk.truncate(&self.file, self.length)?;
@@ -107,13 +111,14 @@ impl Record {
             self.replace_head()?;
         }
         let last_task = (new.action, new.task);
+        let before = (new.action == Action::RecordReviewed).then(|| self.bytes.now());
         let mut line = Entry {
             action: new.action,
             actor: new.actor,
             entry: self.entries.saturating_add(1),
             instant: clock.now(),
             previous: self.head,
-            target: new.target,
+            target: new.target.with_before(before),
             task: new.task,
         }
         .written();
@@ -126,6 +131,7 @@ impl Record {
         }
         self.entries = self.entries.saturating_add(1);
         self.head = digest;
+        self.bytes.take(&line);
         self.length += line.len() as u64;
         self.last_task = Some(last_task);
         // The entry is written: a head that could not follow it is replaced before the next one,
@@ -157,18 +163,19 @@ impl Record {
         self.last_task == Some((action, task))
     }
 
-    /// At most `count` entries, from the number `first` on. Lines that are no entry are left out.
+    /// At most `count` entries, from the line `first` on, the number of an entry being that of its
+    /// line (ADM-6.6). Lines that are no entry are left out.
     pub fn read(&self, first: u64, count: usize) -> Result<Vec<Entry>, RecordError> {
         let Some(reader) = self.disk.reader(&self.file)? else {
             return Ok(Vec::new());
         };
         let mut entries = Vec::new();
-        for line in BufReader::new(reader).split(b'\n') {
+        for (number, line) in (1..).zip(BufReader::new(reader).split(b'\n')) {
             if entries.len() == count {
                 break;
             }
-            let entry = Entry::read(&line.map_err(DiskError::from)?);
-            entries.extend(entry.filter(|entry| entry.entry >= first));
+            let line = line.map_err(DiskError::from)?;
+            entries.extend(Entry::read(&line).filter(|_| number >= first));
         }
         Ok(entries)
     }

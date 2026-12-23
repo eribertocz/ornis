@@ -29,6 +29,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "before": { "description": "Only in a review (ADM-6.6).", "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "issuer": { "type": "string" },
         "item": { "type": "string" },
         "new": { "type": "string" },

@@ -1,6 +1,6 @@
-//! The check of the chain (ADM-6.2, ADM-6.4), as a pure function over the bytes of the record.
+//! The check of the chain (ADM-6.2, ADM-6.4 to ADM-6.7), as a pure function over the bytes of the record.
 
-use crate::digest::EntryDigest;
+use crate::digest::{EntryDigest, RunningDigest};
 use crate::entry::{Action, Entry};
 use crate::head::Head;
 use ornis_random::TaskIdentifier;
@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Read};
 /// What the check of the record found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Examination {
-    /// The number of the last entry, 0 when there is none.
+    /// The number of the last entry, that of its line; 0 when there is none.
     pub entries: u64,
     /// The first entry that fails, when the record was altered and no administrator reviewed it
     /// since (ADM-6.5).
@@ -29,10 +29,11 @@ pub(crate) enum Ending {
 }
 
 /// The state of the file, from which the next entry goes on.
-#[derive(Clone, Copy, Debug)]
 pub(crate) struct Reading {
     pub examination: Examination,
     pub head: EntryDigest,
+    /// The digest of every byte, the line end that is missing included.
+    pub bytes: RunningDigest,
     pub length: u64,
     pub ending: Ending,
     pub last_task: Option<(Action, TaskIdentifier)>,
@@ -43,6 +44,7 @@ struct Walk {
     stored: Option<Head>,
     entries: u64,
     head: EntryDigest,
+    bytes: RunningDigest,
     altered: Option<u64>,
     last_task: Option<(Action, TaskIdentifier)>,
 }
@@ -57,25 +59,38 @@ impl Walk {
         Some(entry.entry) == self.entries.checked_add(1) && entry.previous == self.head
     }
 
-    /// Take the next line, whatever it holds.
+    /// Take the next line, whatever it holds. Its number is that of the line: what an altered line
+    /// states is never used to count (ADM-6.6).
     fn take(&mut self, line: &[u8]) {
-        let expected = self.entries.saturating_add(1);
+        let number = self.entries.saturating_add(1);
         let entry = Entry::read(line);
         match &entry {
             Some(entry) if self.continues(entry) => {
                 if entry.action == Action::RecordReviewed {
-                    self.altered = None;
+                    self.review(entry, number);
                 }
             }
-            _ => self.fail(expected),
+            _ => self.fail(number),
         }
+        self.entries = number;
         // The next entry is compared with this line as it is, so that one change is one failure.
-        self.entries = entry.as_ref().map_or(expected, |entry| entry.entry);
         self.head = EntryDigest::of(line);
+        self.bytes.take(line);
+        self.bytes.take(b"\n");
         self.last_task = entry.map(|entry| (entry.action, entry.task));
         let stored = self.stored.filter(|stored| stored.entries == self.entries);
         if stored.is_some_and(|stored| stored.head != self.head) {
             self.fail(self.entries);
+        }
+    }
+
+    /// Take a review that continues the chain: it clears what was found before it while no byte
+    /// before it changed since, and otherwise it is one more alteration (ADM-6.6).
+    fn review(&mut self, entry: &Entry, number: u64) {
+        if entry.target.before() == Some(self.bytes.now()) {
+            self.altered = None;
+        } else {
+            self.fail(number);
         }
     }
 
@@ -99,6 +114,7 @@ pub(crate) fn examine(reader: impl Read, stored: Option<Head>) -> std::io::Resul
         stored,
         entries: 0,
         head: EntryDigest::NONE,
+        bytes: RunningDigest::new(),
         altered: None,
         last_task: None,
     };
@@ -114,10 +130,10 @@ pub(crate) fn examine(reader: impl Read, stored: Option<Head>) -> std::io::Resul
         if line.last() == Some(&b'\n') {
             line.pop();
         } else {
-            // Without a line end: the last entry the head knows, or one that is complete, stays.
+            // A power cut leaves the beginning of an entry, which is removed (ADM-6.7). A complete
+            // one stays, and so does one that the head knows: each is checked as any other.
             let told = stored.is_some_and(|stored| stored.entries > walk.entries);
-            let whole = Entry::read(&line).is_some_and(|entry| walk.continues(&entry));
-            if !told && !whole {
+            if !told && !Entry::is_complete(&line) {
                 ending = Ending::Cut(length);
                 break;
             }
@@ -133,6 +149,7 @@ pub(crate) fn examine(reader: impl Read, stored: Option<Head>) -> std::io::Resul
             altered: walk.altered,
         },
         head: walk.head,
+        bytes: walk.bytes,
         length,
         ending,
         last_task: walk.last_task,

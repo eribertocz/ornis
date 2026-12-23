@@ -3,7 +3,8 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::fmt;
 
-/// The SHA-256 of the exact bytes of an entry, without its line end; 64 zeros before the first.
+/// A SHA-256: of the exact bytes of an entry, without its line end, 64 zeros before the first; or
+/// of every byte before a review (ADM-6.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntryDigest([u8; 32]);
 
@@ -13,7 +14,10 @@ impl EntryDigest {
 
     /// The digest of `bytes`.
     pub(crate) fn of(bytes: &[u8]) -> Self {
-        let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes);
+        Self::from_digest(aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes))
+    }
+
+    fn from_digest(digest: aws_lc_rs::digest::Digest) -> Self {
         let mut value = [0; 32];
         value.copy_from_slice(digest.as_ref());
         Self(value)
@@ -43,6 +47,27 @@ impl EntryDigest {
             pair[1] = DIGITS[usize::from(byte & 15)];
         }
         digits
+    }
+}
+
+/// The SHA-256 of the bytes given so far.
+#[derive(Clone)]
+pub(crate) struct RunningDigest(aws_lc_rs::digest::Context);
+
+impl RunningDigest {
+    /// Of no byte yet.
+    pub fn new() -> Self {
+        Self(aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256))
+    }
+
+    /// Take the next bytes.
+    pub fn take(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    /// The digest of the bytes so far; more may come.
+    pub fn now(&self) -> EntryDigest {
+        EntryDigest::from_digest(self.0.clone().finish())
     }
 }
 

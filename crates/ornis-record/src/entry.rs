@@ -3,7 +3,6 @@
 use crate::digest::EntryDigest;
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 /// Who changed something.
@@ -76,9 +75,9 @@ pub enum Action {
     RecordReviewed,
 }
 
-/// A member of the target, in byte order of its name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// A member of the target that is an identifier. The other two have their own types:
+/// [`Target::with_outcome`], and the digest that a review holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetMember {
     /// The issuer of the identity of a person.
     Issuer,
@@ -88,8 +87,6 @@ pub enum TargetMember {
     New,
     /// The old role or choice.
     Old,
-    /// How a task ended.
-    Outcome,
     /// A role.
     Role,
     /// A row of the compatibility table.
@@ -99,7 +96,8 @@ pub enum TargetMember {
 }
 
 /// How a task ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Outcome {
     /// It ended without interruption.
     Done,
@@ -120,27 +118,88 @@ impl Outcome {
     }
 }
 
-/// What was changed: identifiers only, never a secret or a business value (ADM-6.1).
+/// What was changed: identifiers only, never a secret or a business value (ADM-6.1). Its members
+/// are declared in the byte order of their names, that of the written form.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Target(BTreeMap<TargetMember, String>);
+#[serde(default, deny_unknown_fields)]
+pub struct Target {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    before: Option<EntryDigest>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    issuer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    item: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    new: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outcome: Option<Outcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    row: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subject: Option<String>,
+}
 
 impl Target {
     /// A target with no member yet.
-    pub const fn new() -> Self {
-        Self(BTreeMap::new())
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// The same target with `member` set to `value`.
     #[must_use]
     pub fn with(mut self, member: TargetMember, value: impl Into<String>) -> Self {
-        self.0.insert(member, value.into());
+        let place = match member {
+            TargetMember::Issuer => &mut self.issuer,
+            TargetMember::Item => &mut self.item,
+            TargetMember::New => &mut self.new,
+            TargetMember::Old => &mut self.old,
+            TargetMember::Role => &mut self.role,
+            TargetMember::Row => &mut self.row,
+            TargetMember::Subject => &mut self.subject,
+        };
+        *place = Some(value.into());
+        self
+    }
+
+    /// The same target of a task that ended so.
+    #[must_use]
+    pub fn with_outcome(mut self, outcome: Outcome) -> Self {
+        self.outcome = Some(outcome);
+        self
+    }
+
+    /// The same target with the digest of every byte before the entry, or without it.
+    pub(crate) fn with_before(mut self, before: Option<EntryDigest>) -> Self {
+        self.before = before;
         self
     }
 
     /// The value of `member`, if the target has it.
     pub fn get(&self, member: TargetMember) -> Option<&str> {
-        self.0.get(&member).map(String::as_str)
+        let value = match member {
+            TargetMember::Issuer => &self.issuer,
+            TargetMember::Item => &self.item,
+            TargetMember::New => &self.new,
+            TargetMember::Old => &self.old,
+            TargetMember::Role => &self.role,
+            TargetMember::Row => &self.row,
+            TargetMember::Subject => &self.subject,
+        };
+        value.as_deref()
+    }
+
+    /// How the task ended, if the target says it.
+    pub const fn outcome(&self) -> Option<Outcome> {
+        self.outcome
+    }
+
+    /// The SHA-256 of every byte of the record before a review (ADM-6.6).
+    pub const fn before(&self) -> Option<EntryDigest> {
+        self.before
     }
 }
 
@@ -192,6 +251,12 @@ impl Entry {
     pub(crate) fn read(line: &[u8]) -> Option<Self> {
         let entry: Self = serde_json::from_slice(line).ok()?;
         (entry.written() == line).then_some(entry)
+    }
+
+    /// Whether `line` is an entry from its first byte to its last, in its canonical form or not:
+    /// the beginning of one never is.
+    pub(crate) fn is_complete(line: &[u8]) -> bool {
+        serde_json::from_slice::<Self>(line).is_ok()
     }
 }
 

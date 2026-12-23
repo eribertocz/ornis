@@ -26,9 +26,7 @@ fn backup(item: &str) -> NewEntry {
     NewEntry {
         actor: Actor::ORNIS,
         action: Action::Backup,
-        target: Target::new()
-            .with(TargetMember::Outcome, Outcome::Done.as_str())
-            .with(TargetMember::Item, item),
+        target: Target::new().with_outcome(Outcome::Done).with(TargetMember::Item, item),
         task: task(),
     }
 }
@@ -187,6 +185,124 @@ fn adm_6_5_case_7c_an_altered_record_goes_on_and_is_repaired_by_nobody() {
     again.remove(6);
     write_lines(&disk, &again);
     assert_eq!(examine(&disk), (6, Some(7)));
+}
+
+/// The digest of the bytes of `lines`, as the member `before` writes it.
+fn digits_of(lines: &[String]) -> String {
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, lines.concat().as_bytes());
+    digest.as_ref().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// An altered record whose alteration an administrator reviewed: entry 2 changed, 5 the review.
+fn reviewed() -> (SimulatedDisk, Vec<String>) {
+    let disk = disk_with(4);
+    let mut changed = lines(&disk);
+    changed[1] = changed[1].replace("copy", "none");
+    write_lines(&disk, &changed);
+    let (mut record, examination) = Record::open(Arc::new(disk.clone())).expect("opened");
+    assert_eq!(examination.altered, Some(3));
+    record.append(&clock(), review()).expect("written");
+    record.append(&clock(), backup("later")).expect("written");
+    assert_eq!(examine(&disk), (6, None));
+    let lines = lines(&disk);
+    (disk, lines)
+}
+
+#[test]
+fn adm_6_6_case_7d_a_change_after_the_review_is_an_alteration_again() {
+    let (disk, whole) = reviewed();
+    let before = format!("\"target\":{{\"before\":\"{}\"}}", digits_of(&whole[..4]));
+    assert!(whole[4].contains(&before), "{}", whole[4]);
+    let altered = |change: &dyn Fn(&mut Vec<String>)| {
+        let mut lines = whole.clone();
+        change(&mut lines);
+        write_lines(&disk, &lines);
+        examine(&disk).1
+    };
+    assert_eq!(altered(&|_| {}), None);
+    assert_eq!(altered(&|lines| lines[2] = lines[2].replace("copy", "none")), Some(3));
+    assert_eq!(altered(&|lines| lines.swap(0, 2)), Some(1));
+    // What was altered before the review changes again, or comes back whole.
+    assert_eq!(altered(&|lines| lines[1] = lines[1].replace("none", "more")), Some(3));
+    assert_eq!(altered(&|lines| lines[1] = lines[1].replace("none", "copy")), Some(5));
+
+    // Each one is cleared by a review of its own, and only by one that continues the chain.
+    altered(&|lines| lines.swap(0, 2));
+    let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+    record.append(&clock(), review()).expect("written");
+    assert_eq!(examine(&disk), (7, None));
+}
+
+#[test]
+fn adm_6_6_case_7e_the_number_of_an_entry_is_that_of_its_line() {
+    let disk = disk_with(4);
+    let mut changed = lines(&disk);
+    let huge = format!("\"entry\":{}", u64::MAX);
+    changed[1] = changed[1].replace("\"entry\":2", &huge);
+    write_lines(&disk, &changed);
+    assert_eq!(examine(&disk), (4, Some(2)));
+    let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+    assert_eq!(record.read(2, 1).expect("read")[0].entry, u64::MAX);
+    record.append(&clock(), review()).expect("written");
+    assert_eq!(examine(&disk), (5, None));
+    assert!(lines(&disk)[4].contains("\"entry\":5,"));
+}
+
+#[test]
+fn adm_6_6_case_7e_a_review_that_does_not_continue_the_chain_clears_nothing() {
+    let (disk, whole) = reviewed();
+    let zeros = "0".repeat(64);
+    let previous = whole[4].find("\"previous\":\"").expect("a chain") + "\"previous\":\"".len();
+    let mut other_chain = whole.clone();
+    other_chain[4].replace_range(previous..previous + 64, &zeros);
+    let mut other_number = whole.clone();
+    other_number[4] = other_number[4].replace("\"entry\":5", "\"entry\":6");
+    let mut no_digest = whole;
+    let digest = no_digest[4].find("\"before\":\"").expect("a digest") + "\"before\":\"".len();
+    no_digest[4].replace_range(digest..digest + 64, &zeros);
+    for lines in [other_chain, other_number, no_digest] {
+        write_lines(&disk, &lines[..5]);
+        disk.remove(&file(HEAD_FILE)).expect("removed");
+        let head = Record::open(Arc::new(disk.clone())).expect("opened").0.head().1;
+        let head = format!("{{\"version\":1,\"entries\":5,\"head\":\"{head}\"}}");
+        disk.write(&file(HEAD_FILE), head.as_bytes()).expect("written");
+        assert_eq!(examine(&disk), (5, Some(3)), "{}", lines[4]);
+    }
+}
+
+#[test]
+fn adm_6_7_case_7f_a_last_line_without_its_end() {
+    let whole = lines(&disk_with(3));
+    let ended_by = |last: &str| {
+        let disk = disk_with(2);
+        disk.append(&file(RECORD_FILE), last.as_bytes(), Sync::Durable)
+            .expect("written");
+        let found = examine(&disk);
+        assert_eq!(examine(&disk), found, "the same at every start");
+        (found, lines(&disk))
+    };
+    let third = whole[2].trim_end();
+    assert_eq!(ended_by(&third[..third.len() / 2]), ((2, None), whole[..2].to_vec()));
+    assert_eq!(ended_by(third), ((3, None), whole.clone()));
+    for other in [
+        third.replace("\"entry\":3", "\"entry\":4"),
+        third.replace("\"entry\":3", "\"entry\": 3"),
+        whole[1].trim_end().to_owned(),
+    ] {
+        let kept = [&whole[..2], &[format!("{other}\n")]].concat();
+        assert_eq!(ended_by(&other), ((3, Some(3)), kept), "{other}");
+    }
+}
+
+#[test]
+fn adm_6_1_an_outcome_is_one_of_the_three() {
+    for (outcome, altered) in [("done", None), ("finished", None), ("undone", None), ("other", Some(1))] {
+        let disk = disk_with(1);
+        let changed = lines(&disk)[0].replace("\"done\"", &format!("\"{outcome}\""));
+        write_lines(&disk, &[changed]);
+        disk.remove(&file(HEAD_FILE)).expect("removed");
+        assert_eq!(examine(&disk).1, altered, "{outcome}");
+    }
 }
 
 #[test]
