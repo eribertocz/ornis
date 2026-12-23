@@ -55,16 +55,23 @@ DLV-8).
 
 - **PRC-4.1.** Scheduled work (backups, the restore test, renewals, reviews) runs at the quiet hour
   the administrator chose (default 02:30 local time). On a day when that hour does not exist, it
-  runs at the first minute after the change; when it happens twice, at the first.
+  runs at the first minute after the change; when it happens twice, at the first. Work starts up to 15
+  minutes [Default] after its hour; later, it is missed. It runs at most once per local date; a last
+  run more than one day in the future (the clock was wrong) is ignored.
 - **PRC-4.2.** Work missed while the computer was off runs at the next start only if it does not
   pause anyone; a backup that pauses runs at the next quiet hour, and a notice says it was
-  missed.
+  missed. "Off" includes asleep and `ornis` stopped. Work missed on several days runs once; the notice
+  is one, with the count of the days (NTC-1.5).
 - **PRC-4.3.** Times shown to a person name their time zone. It is that of the computer, read again
   at each use; when it cannot be read, `ornis` uses UTC, for the quiet hour too, and the times
-  shown say UTC.
+  shown say UTC. A time is written `2026-12-23 02:30 (America/Bogota)` in both languages, with the
+  offset, `(UTC-05:00)`, when the zone has no IANA name.
 - **PRC-4.4.** Lifetimes of links and locks use a monotonic clock. When the system clock moves
   more than 5 minutes from the time of the last trusted answer (a certificate, the table), `ornis`
-  shows a severe notice.
+  shows a severe notice. While the computer is on, the time expected is that of the last trusted
+  answer plus the monotonic time since it. After a restart, only a clock earlier than the last
+  trusted time by more than 5 minutes raises the notice, until the next trusted answer. The notice is solved when a
+  trusted answer is within 5 minutes of the clock.
 
 ## PRC-5 Privileges
 
@@ -124,6 +131,14 @@ DLV-8).
 ## PRC-7 Interrupted tasks
 
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
+- **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
+  `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `schedule.json`,
+  `notices.json` and `lock`, always empty. Each JSON file is one object with `version`, `1`. The hold
+  is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
+- **PRC-7.5.** **Command line.** `ornis run --configuration <folder> --state <folder>`, both
+  mandatory, and `ornis --version`. Exit codes: 0, stopped cleanly; 1, the configuration or the start
+  failed; 2, wrong arguments. An error of `run` is one log line on standard output, and also its
+  text on standard error when that is a terminal.
 - **PRC-7.2.** At start, before any held service, `ornis` reads an unfinished journal and either finishes
   or undoes the task, as the journal allows, then shows the outcome in the console and records it
   (ADM-6).
@@ -136,10 +151,12 @@ DLV-8).
 
 ## PRC-8 Disk
 
+Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
+
 - **PRC-8.1.** The logs that `ornis` keeps of each service take at most 200 MB [Default]; the
   oldest are deleted first.
 - **PRC-8.2.** When a disk that holds programs, state or logs has less than 10 % free, or less than
-  5 GB, a lasting notice says so; under 2 GB, a severe one [Default]. `ornis` never deletes state,
+  5 GB, a lasting notice says so; under 2 GB, a severe one takes its place [Default]. Each folder is one cause. `ornis` never deletes state,
   a backup or an archive to make room.
 - **PRC-8.3.** Every task that writes checks the room it needs before its first step. When the disk
   fills up in the middle, the task is undone (EXP-3.3) and the services start again.
@@ -155,6 +172,10 @@ DLV-8).
 | 5 | Pause from the icon without signing in | Refused | PRC-3.1 |
 | 6 | Quiet hour 02:30 on the spring change day | Runs once, after the change | PRC-4.1 |
 | 7 | Computer off at the quiet hour | Backup at the next quiet hour; notice | PRC-4.2 |
+| 7b | `ornis` started 14 and 16 minutes after the quiet hour | Runs; missed | PRC-4.1, PRC-4.2 |
+| 7c | Clock set back one hour after the work of the day; clock corrected from one year ahead | Not repeated; runs at the next quiet hour | PRC-4.1 |
+| 7d | Off for three days | Work that pauses nobody runs once; one notice with count 3 for a backup that pauses | PRC-4.2 |
+| 7e | Started without its folders, with an invalid configuration, and stopped by the system | Exit 2, 1 and 0 | PRC-7.5 |
 | 8 | Updater given an older row, or one with a wrong signature | Refused; nothing changed | PRC-5.2 |
 | 9 | Every service account, and that of `ornis`, reads every secret file | Only its own | PRC-5.4 |
 | 10 | Power cut during an upgrade | At start, finished or undone; outcome shown | PRC-7.2 |
