@@ -95,6 +95,9 @@ The answers file of INS-3.4 has the same keys.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
 - **CFG-3.6.** CFG-3.2 holds for every port, and has one exception: a connection to a loopback address of this computer is
   direct. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4).
+- **CFG-3.7.** **What loopback is.** A host is loopback only by how it is written: an address of `127.0.0.0/8`, `::1`, or the name
+  `localhost` or one that ends in `.localhost`, which `ornis` takes as `127.0.0.1` and `::1` without asking any DNS server (RFC 6761). With a proxy,
+  any other name goes to the proxy, whatever it resolves to, and is resolved here only when a condition asks for it (CFG-3.5).
 - **CFG-3.5.** **One resolution.** Who asks for a connection may give a condition for the address (IDP-2.1). Without a proxy, the door resolves the name once,
   checks the condition and connects to that same address, with the name for TLS. With a proxy, it checks the name as this computer resolves it. No other crate resolves a name.
 - **CFG-3.3.** No connection sends usage data, telemetry or any business value.
