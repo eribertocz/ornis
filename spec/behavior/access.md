@@ -157,7 +157,10 @@ ACS-5 applies instead.
   administration screens are not shown to persons.
 - **ACS-6.2.** An invitation is a one-time link (IDP-8), valid for 7 days [Default]. The console
   shows it to copy and as a QR code, for a person who is present to open it on the phone or tablet where it will work, and sends it by mail only if a mail server is
-  configured. The code is drawn on the screen only, never kept, and hidden when the link is used, expires or the page closes. The name of the person is
+  configured. The code is drawn on the screen only, never kept, and hidden when the link is used, expires or the page closes.
+  A page shows one QR code at a time, dark on light in every theme, because a camera may not read the opposite. `ornis` does not keep the link, so a pending
+  invitation offers "Create a new invitation", which voids the one before, and "Cancel the invitation". While the installation is used only on
+  its computer, the screen offers first to allow other devices (NET-1.6). The name of the person is
   required, its mail address optional. With the local authority, what is copied or sent has first the
   address of the guide that prepares a device, its fingerprint (NET-2.4) and then the link: a device that does not
   trust the certificate cannot open the link without a warning.
@@ -223,6 +226,8 @@ ACS-5 applies instead.
 | 17c | A person who is not technical invites another, on a computer and a phone, without help | The actions of ACS-6.6 are counted, none more; both end inside Ornis | ACS-6.6 |
 | 17d | The provider's page closed, or "skip" pressed, before the passkey is made | "Try again" works in the same browser | ACS-6.6, IDP-8.5 |
 | 17e | Two persons with the same name; a name in another alphabet | Two user names, both accepted | ACS-6.6 |
+| 17f | A pending invitation opened again; a new one created; the first link then used | The link is shown nowhere; the first answers `ORN_IDP_LINK_EXPIRED` | ACS-6.2 |
+| 17g | Every QR code in the four themes, read by a program from an image of the screen | Each one is read; never two on one page | ACS-6.2 |
 | 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
 | 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
 | 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |

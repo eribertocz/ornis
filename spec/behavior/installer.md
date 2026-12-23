@@ -246,13 +246,17 @@ start up to the first sign-in of the first administrator. One program serves the
   step. A failure while `ornis` changes something undoes the steps of phase 2 before it,
   including any account created in the bundled provider, and keeps the package. In both cases, what the
   person typed is kept, except a secret.
-- **INS-6.4.** **Identity question.** The text, in the catalog of both languages, is:
-  - Question: "Does your organization already have an identity provider (single sign-on)?"
-  - Help: "Choose "Yes" if your team already signs in with a company account, such as the
-    work e-mail account. Ornis will connect to it through OpenID Connect."
-  - Options: "Yes, connect the organization's identity provider" and "No, use the identity
-    provider included in Ornis (recommended if you are not sure)", selected.
-  The Spanish text is the one approved by the maintainer (decision 13). With "Yes", the assistant
+- **INS-6.4.** **Identity question.** The text, in the catalog of both languages, is, with no other word on the page than those of the sketch:
+
+  | Part | English | Spanish |
+  |---|---|---|
+  | Question | "How will people sign in?" | "¿Cómo entrarán las personas?" |
+  | First option, selected and marked as recommended | "With their fingerprint, their face or their PIN" | "Con su huella, su rostro o su PIN" |
+  | Its help | "No passwords. Ornis takes care of everything and you invite each person." | "Sin contraseñas. Ornis se encarga de todo y usted invita a cada persona." |
+  | Second option | "With the company account" | "Con la cuenta de la empresa" |
+  | Its help | "If your team already signs in to its programs with a work account. You will need the person who manages those accounts." | "Si su equipo ya entra a sus programas con una cuenta del trabajo. Necesitará a la persona que administra esas cuentas." |
+
+  The maintainer approved this text (decision 66). The first option is the bundled provider. With the second, the assistant
   follows IDP-2 and IDP-7.2, then asks which group maps to each role (ACS-2.3).
 - **INS-6.5.** **First administrator.** The person holding the first-start link registers its
   passkey (bundled provider) or signs in (company provider, ACS-5.2) and becomes the first
