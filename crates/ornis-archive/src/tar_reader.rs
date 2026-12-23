@@ -1,5 +1,5 @@
-//! Tar archives, plain or gzip-compressed, read by the one reading that every reader gives them
-//! (DLV-3.9).
+//! Tar archives, plain or gzip-compressed, accepted only in the one form that every reader
+//! understands alike (DLV-3.9).
 
 use crate::Visit;
 use crate::counting::{Counted, Meter, RatioGuard, Tripwire};
@@ -8,6 +8,7 @@ use crate::error::ArchiveError;
 use crate::extended::Extended;
 use crate::headers::{BLOCK, Header, HeaderKind};
 use crate::limits::{Limits, Tally};
+use crate::one_path;
 use crate::path::{self, Links};
 use flate2::bufread::MultiGzDecoder;
 use std::io::{self, BufReader, Read};
@@ -24,8 +25,8 @@ pub fn read_tar(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<V
     Ok(listing)
 }
 
-/// Reads a gzip-compressed tar archive (DLV-3.2) as [`read_tar`] does. The decompressed stream
-/// is refused as soon as it passes the compression ratio to the compressed bytes read so far.
+/// Reads a gzip-compressed tar archive (DLV-3.2) as [`read_tar`] does, with one file for each path
+/// (DLV-3.10). The decompressed stream is refused as soon as it passes the compression ratio to the compressed bytes read so far.
 pub fn read_tar_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<Vec<Entry>, ArchiveError> {
     let mut listing = Vec::new();
     let tripwire = Tripwire::default();
@@ -37,6 +38,7 @@ pub fn read_tar_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Res
         &mut listed(&mut listing, visit),
     );
     settle(read, &tripwire)?;
+    one_path::check(&listing)?;
     Ok(listing)
 }
 
@@ -141,22 +143,28 @@ fn read_stream(reader: impl Read, tally: &mut Tally, links: Links, visit: Visit<
     let position = Meter::default();
     let mut reader = Counted::new(reader, position.clone());
     let mut extended = Extended::default();
-    while let Some(block) = next_block(&mut reader)? {
+    loop {
+        let is_first = position.get() == 0;
+        let Some(block) = next_block(&mut reader)? else {
+            // Without one block it is not a tar; after one, it lacks its end.
+            let empty = || io::Error::from(io::ErrorKind::UnexpectedEof).into();
+            return Err(if is_first { empty() } else { ArchiveError::Ambiguous });
+        };
         if block.iter().all(|byte| *byte == 0) {
             read_end(&mut reader, tally)?;
-            break;
+            return if extended.is_empty() {
+                Ok(())
+            } else {
+                Err(ArchiveError::Ambiguous)
+            };
         }
-        let header = Header::parse(&block)?;
-        let kind = match header.kind {
-            HeaderKind::File => EntryKind::File,
-            HeaderKind::Directory => EntryKind::Directory,
-            HeaderKind::Device => EntryKind::Other,
-            HeaderKind::HardLink => EntryKind::HardLink(String::new()),
-            HeaderKind::SymbolicLink => EntryKind::SymbolicLink(String::new()),
-            HeaderKind::LongPath | HeaderKind::LongTarget | HeaderKind::Records | HeaderKind::GlobalRecords => {
-                read_extended(&mut reader, &header, tally, &mut extended)?;
-                continue;
-            }
+        let header = Header::parse(&block).map_err(|error| match error {
+            ArchiveError::Unreadable(_) if !is_first => ArchiveError::Ambiguous,
+            error => error,
+        })?;
+        let Some(kind) = kind_of(header.kind) else {
+            read_extended(&mut reader, &header, tally, &mut extended)?;
+            continue;
         };
         let entry = entry(header, kind, std::mem::take(&mut extended), tally)?.starting_at(position.get());
         path::check(&entry, links)?;
@@ -165,24 +173,35 @@ fn read_stream(reader: impl Read, tally: &mut Tally, links: Links, visit: Visit<
         skip(&mut content)?;
         skip_padding(&mut reader, entry.size())?;
     }
-    if extended.is_empty() {
-        Ok(())
-    } else {
-        Err(ArchiveError::Ambiguous)
+}
+
+/// What an entry is, the target of a link still to be given; `None` for an extended header.
+fn kind_of(kind: HeaderKind) -> Option<EntryKind> {
+    match kind {
+        HeaderKind::File => Some(EntryKind::File),
+        HeaderKind::Directory => Some(EntryKind::Directory),
+        HeaderKind::Device => Some(EntryKind::Other),
+        HeaderKind::HardLink => Some(EntryKind::HardLink(String::new())),
+        HeaderKind::SymbolicLink => Some(EntryKind::SymbolicLink(String::new())),
+        HeaderKind::LongPath | HeaderKind::LongTarget | HeaderKind::Records => None,
     }
 }
 
-/// Reads what follows the end of the archive: only zeros, which count as its size.
+/// Reads what follows the first empty block: only zeros, at least one block more, which count as
+/// the size of the archive.
 fn read_end(reader: &mut impl Read, tally: &mut Tally) -> Result<(), ArchiveError> {
     let zeros = vec![0; BUFFER];
     let mut buffer = zeros.clone();
+    let mut total = 0_usize;
     loop {
         let read = match reader.read(&mut buffer) {
+            Ok(0) if total < BLOCK => return Err(ArchiveError::Ambiguous),
             Ok(0) => return Ok(()),
             Ok(read) => read,
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error.into()),
         };
+        total = total.saturating_add(read);
         tally.admit_size(u64::try_from(read).unwrap_or(u64::MAX))?;
         if buffer.get(..read) != zeros.get(..read) {
             return Err(ArchiveError::Ambiguous);
@@ -215,7 +234,12 @@ fn entry(header: Header, kind: EntryKind, extended: Extended, tally: &mut Tally)
     let is_file = matches!(kind, EntryKind::File);
     let is_folder = matches!(kind, EntryKind::Directory);
     let has_content = size != 0 || header.size != 0;
-    if (has_content && !is_file) || (path.ends_with(b"/") && !is_folder) {
+    let is_link = matches!(kind, EntryKind::HardLink(_) | EntryKind::SymbolicLink(_));
+    if (has_content && !is_file)
+        || (path.ends_with(b"/") && !is_folder)
+        || path.is_empty()
+        || (is_link && target.is_empty())
+    {
         return Err(ArchiveError::Ambiguous);
     }
     let text = || String::from_utf8_lossy(&target).into_owned();

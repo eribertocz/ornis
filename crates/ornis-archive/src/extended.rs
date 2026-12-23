@@ -1,12 +1,26 @@
 //! What the extended headers of a tar archive say of the entry that follows them: its long path,
-//! its long target and its size, each given once (DLV-3.9).
+//! its long target and its size, in the one form that every reader understands alike (DLV-3.9).
 
 use crate::error::ArchiveError;
 use crate::headers::HeaderKind;
 use crate::limits::{Limit, Limits};
 
-/// The records of the POSIX form that describe a sparse file, by the start of their names.
-const SPARSE: [&[u8]; 2] = [b"GNU.sparse", b"SCHILY.realsize"];
+/// The records of the POSIX form that change nothing of what an entry is for any reader.
+const HARMLESS: [&[u8]; 13] = [
+    b"uid",
+    b"gid",
+    b"uname",
+    b"gname",
+    b"mtime",
+    b"atime",
+    b"ctime",
+    b"SCHILY.dev",
+    b"SCHILY.ino",
+    b"SCHILY.nlink",
+    b"SCHILY.fflags",
+    b"LIBARCHIVE.creationtime",
+    b"SCHILY.xattr.security.capability",
+];
 
 /// What the extended headers read so far say of the next entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -17,7 +31,7 @@ pub(crate) struct Extended {
     pub(crate) target: Option<Vec<u8>>,
     /// Its size.
     pub(crate) size: Option<u64>,
-    /// Whether a header of the POSIX form was read.
+    /// Whether a header of the POSIX form was read, which is then the only one.
     records: bool,
 }
 
@@ -30,7 +44,11 @@ struct Record<'a> {
 /// The first record of a text and what follows it.
 fn record(text: &[u8]) -> Option<(Record<'_>, &[u8])> {
     let space = text.iter().position(|byte| *byte == b' ')?;
-    let length = usize::try_from(decimal(text.get(..space)?)?).ok()?;
+    let digits = text.get(..space)?;
+    if digits.first() == Some(&b'0') {
+        return None;
+    }
+    let length = usize::try_from(decimal(digits)?).ok()?;
     let (record, rest) = text.split_at_checked(length)?;
     let record = record.get(space.checked_add(1)?..)?.strip_suffix(b"\n")?;
     let equals = record.iter().position(|byte| *byte == b'=')?;
@@ -62,8 +80,7 @@ fn within(value: &[u8], longest: u64, limit: Limit) -> Result<(), ArchiveError> 
     }
 }
 
-/// The text of a GNU extended header, without the one zero byte that ends it. Of more than one,
-/// some readers keep the others as part of the text.
+/// The text of a GNU extended header, without the one zero byte that ends it.
 fn without_end(text: &[u8]) -> &[u8] {
     text.strip_suffix(b"\0").unwrap_or(text)
 }
@@ -77,23 +94,11 @@ impl Extended {
     /// Adds the content of an extended header.
     pub(crate) fn add(&mut self, kind: HeaderKind, content: &[u8], limits: Limits) -> Result<(), ArchiveError> {
         match kind {
-            HeaderKind::LongPath => self.give_path(without_end(content), limits),
-            HeaderKind::LongTarget => self.give_target(without_end(content), limits),
-            // A second header hides the first one from some readers.
-            HeaderKind::Records if !self.records => {
+            HeaderKind::LongPath if !self.records => self.give_path(without_end(content), limits),
+            HeaderKind::LongTarget if !self.records => self.give_target(without_end(content), limits),
+            HeaderKind::Records if self.is_empty() => {
                 self.records = true;
                 self.add_records(content, limits)
-            }
-            // The entry that follows a global header is not the one the others describe for
-            // some readers.
-            HeaderKind::GlobalRecords if self.is_empty() => {
-                let mut global = Self::default();
-                global.add_records(content, limits)?;
-                if global.is_empty() {
-                    Ok(())
-                } else {
-                    Err(ArchiveError::Ambiguous)
-                }
             }
             _ => Err(ArchiveError::Ambiguous),
         }
@@ -110,6 +115,7 @@ impl Extended {
     }
 
     fn add_records(&mut self, mut text: &[u8], limits: Limits) -> Result<(), ArchiveError> {
+        let mut seen: Vec<&[u8]> = Vec::new();
         while !text.is_empty() {
             let (Record { name, value }, rest) = record(text).ok_or(ArchiveError::Ambiguous)?;
             match name {
@@ -118,11 +124,8 @@ impl Extended {
                 b"size" if self.size.is_none() => {
                     self.size = Some(decimal(value).ok_or(ArchiveError::Ambiguous)?);
                 }
-                b"size" => return Err(ArchiveError::Ambiguous),
-                _ if SPARSE.iter().any(|sparse| name.starts_with(sparse)) => {
-                    return Err(ArchiveError::Ambiguous);
-                }
-                _ => {}
+                _ if HARMLESS.contains(&name) && !seen.contains(&name) => seen.push(name),
+                _ => return Err(ArchiveError::Ambiguous),
             }
             text = rest;
         }

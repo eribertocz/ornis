@@ -201,7 +201,6 @@ fn dlv_14_11_case_10b_a_long_name_or_target_is_refused_by_its_declared_length() 
         (b'L', Limit::PathLength),
         (b'K', Limit::LinkLength),
         (b'x', Limit::ExtendedHeader),
-        (b'g', Limit::ExtendedHeader),
     ] {
         let first = extended_header(kind, DECLARED).as_bytes().to_vec();
         assert_stopped(&first, expected);
@@ -209,7 +208,7 @@ fn dlv_14_11_case_10b_a_long_name_or_target_is_refused_by_its_declared_length() 
         let mut later = support::header("f", 700).as_bytes().to_vec();
         later.extend_from_slice(&[b'c'; 1024]);
         let other = if kind == b'K' { b'L' } else { b'K' };
-        if kind != b'g' {
+        if kind != b'x' {
             later.extend_from_slice(extended_header(other, 5).as_bytes());
             later.extend_from_slice(b"name\0");
             later.resize(512 * 5, 0);
@@ -273,10 +272,10 @@ fn tar_of_record(size: usize, name: &str) -> Vec<u8> {
 #[test]
 fn dlv_14_11_case_10c_an_extended_header_of_1_mib_and_one_byte() {
     let longest = 1024 * 1024;
-    let entries = list_tar(&tar_of_record(longest, "comment")).expect("an extended header of 1 MiB");
+    let entries = list_tar(&tar_of_record(longest, "uname")).expect("an extended header of 1 MiB");
     assert_eq!(entries[0].path(), "f");
     assert_eq!(
-        limit(list_tar(&tar_of_record(longest + 1, "comment"))),
+        limit(list_tar(&tar_of_record(longest + 1, "uname"))),
         Limit::ExtendedHeader
     );
     assert_eq!(limit(list_tar(&tar_of_record(2000, "path"))), Limit::PathLength);
@@ -293,7 +292,7 @@ fn dlv_14_11_case_10c_what_follows_the_end_counts_as_the_size() {
 #[test]
 fn dlv_14_11_the_content_of_the_extended_headers_counts_as_the_size() {
     let extended = 1024 * 1024;
-    let mut bytes = tar_of_record(extended, "comment");
+    let mut bytes = tar_of_record(extended, "uname");
     bytes.truncate(512 + extended);
     let total = Limits::DLV_14_11.total_size();
     bytes.extend_from_slice(support::header("big", total - extended as u64 + 1).as_bytes());
@@ -302,11 +301,15 @@ fn dlv_14_11_the_content_of_the_extended_headers_counts_as_the_size() {
 
 #[test]
 fn dlv_14_11_case_10c_a_layer_of_2_gib_three_times() {
-    let size = 2 * 1024 * 1024 * 1024;
+    // With the zeros of its end, 2 GiB.
+    let size = 2 * 1024 * 1024 * 1024 - 1024;
     let header = support::header("big", size);
     let mut tally = Tally::new(Limits::DLV_14_11);
     let mut layer = || {
-        let bytes = header.as_bytes().chain(std::io::repeat(1).take(size));
+        let bytes = header
+            .as_bytes()
+            .chain(std::io::repeat(1).take(size))
+            .chain(std::io::repeat(0).take(1024));
         read_layer(bytes, &mut tally, &mut ornis_archive::list_only)
     };
     assert!(layer().is_ok());

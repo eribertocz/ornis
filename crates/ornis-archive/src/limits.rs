@@ -125,8 +125,7 @@ impl Tally {
         Ok(())
     }
 
-    /// Counts an extended header of this kind and size, or refuses it by its declared length. A
-    /// global one counts as an entry, for no entry has to follow it.
+    /// Counts an extended header of this kind and size, or refuses it by its declared length.
     pub(crate) fn admit_extended(&mut self, kind: HeaderKind, size: u64) -> Result<(), Limit> {
         // The text of a GNU extended header ends with a zero byte.
         let (longest, limit) = match kind {
@@ -137,11 +136,7 @@ impl Tally {
         if size > longest {
             return Err(limit);
         }
-        if kind == HeaderKind::GlobalRecords {
-            self.admit(&[], size)
-        } else {
-            self.admit_size(size)
-        }
+        self.admit_size(size)
     }
 
     /// Refuses an archive that declares more entries than the limit, before any is read.
@@ -162,7 +157,8 @@ impl Tally {
         }
     }
 
-    pub(crate) const fn limits(&self) -> Limits {
+    /// The limits it counts within.
+    pub const fn limits(&self) -> Limits {
         self.limits
     }
 }

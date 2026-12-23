@@ -1,5 +1,5 @@
-//! One reading of a tar (DLV-3.9), with the test cases 7l and 7m of `spec/delivery/contract.md`:
-//! an archive and a layer are both refused when readers understand them in more than one way.
+//! One form of a tar (DLV-3.9), with the test cases 7l and 7m of `spec/delivery/contract.md`: an
+//! archive and a layer are both refused when anything in them departs from the form.
 #![allow(
     clippy::expect_used,
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
@@ -7,29 +7,47 @@
 
 mod support;
 
-use ornis_archive::{ArchiveError, Entry, Limits, Tally, read_layer, read_tar, read_tar_gzip};
+use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, Tally, read_layer, read_tar, read_tar_gzip};
 use ornis_findings::{Code, ReleaseFileName, Rule};
 use std::io::Read;
 
 /// The path of the program that one reader sees and another does not.
 const PROGRAM: &str = "usr/local/bin/ceyx";
 
-/// A header of this type, path and size in the POSIX or the GNU form, changed by `change` before
-/// its checksum is written.
-fn block(posix: bool, kind: u8, path: &str, size: u64, change: impl FnOnce(&mut [u8; 512])) -> Vec<u8> {
-    let mut header = if posix {
-        tar::Header::new_ustar()
-    } else {
-        tar::Header::new_gnu()
-    };
-    header.set_entry_type(tar::EntryType::new(kind));
-    header.set_mode(0o755);
-    header.set_size(size);
-    header.as_old_mut().name[..path.len()].copy_from_slice(path.as_bytes());
-    change(header.as_mut_bytes());
-    header.set_cksum();
-    header.as_bytes().to_vec()
+/// The two forms of a header.
+#[derive(Clone, Copy)]
+enum Form {
+    Posix,
+    Gnu,
 }
+use Form::{Gnu, Posix};
+
+/// A header of this type, path and size, changed by `change` before its checksum is written.
+fn block(form: Form, kind: u8, path: &str, size: u64, change: impl FnOnce(&mut [u8; 512])) -> Vec<u8> {
+    let mut block = [0_u8; 512];
+    block[..path.len()].copy_from_slice(path.as_bytes());
+    block[100..108].copy_from_slice(b"0000755\0");
+    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+    block[156] = kind;
+    if matches!(kind, b'1' | b'2') {
+        block[157] = b'x';
+    }
+    block[257..265].copy_from_slice(match form {
+        Posix => b"ustar\x0000",
+        Gnu => b"ustar  \0",
+    });
+    change(&mut block);
+    with_checksum(block, i64::from)
+}
+
+fn with_checksum(mut block: [u8; 512], value: impl Fn(u8) -> i64) -> Vec<u8> {
+    block[148..156].fill(b' ');
+    let sum: i64 = block.iter().map(|byte| value(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    block.to_vec()
+}
+
+fn same(_: &mut [u8; 512]) {}
 
 fn padded(content: &[u8]) -> Vec<u8> {
     let mut content = content.to_vec();
@@ -38,14 +56,14 @@ fn padded(content: &[u8]) -> Vec<u8> {
 }
 
 /// An entry with its content.
-fn entry(kind: u8, path: &str, content: &[u8]) -> Vec<u8> {
-    let mut bytes = block(true, kind, path, content.len() as u64, |_| {});
+fn entry(form: Form, kind: u8, path: &str, content: &[u8]) -> Vec<u8> {
+    let mut bytes = block(form, kind, path, content.len() as u64, same);
     bytes.extend_from_slice(&padded(content));
     bytes
 }
 
-/// The records of the POSIX form.
-fn records(records: &[(&str, &[u8])]) -> Vec<u8> {
+/// An extended header `x` with these records.
+fn extended(records: &[(&str, &[u8])]) -> Vec<u8> {
     let mut text = Vec::new();
     for (name, value) in records {
         let rest = name.len() + value.len() + 3;
@@ -57,15 +75,16 @@ fn records(records: &[(&str, &[u8])]) -> Vec<u8> {
         text.extend_from_slice(value);
         text.push(b'\n');
     }
-    text
+    entry(Posix, b'x', "extended", &text)
 }
 
-fn extended(kind: u8, given: &[(&str, &[u8])]) -> Vec<u8> {
-    entry(kind, "extended", &records(given))
+/// A long name `L` or a long target `K`.
+fn long(kind: u8, text: &[u8]) -> Vec<u8> {
+    entry(Gnu, kind, "././@LongLink", &[text, b"\0"].concat())
 }
 
 fn file() -> Vec<u8> {
-    entry(b'0', "other", b"program")
+    entry(Posix, b'0', "other", b"program")
 }
 
 fn archive(parts: &[Vec<u8>]) -> Vec<u8> {
@@ -94,7 +113,11 @@ fn readings(bytes: &[u8]) -> [Result<Vec<Entry>, ArchiveError>; 3] {
 }
 
 fn assert_refused(what: &str, parts: &[Vec<u8>]) {
-    for reading in readings(&archive(parts)) {
+    assert_bytes_refused(what, &archive(parts));
+}
+
+fn assert_bytes_refused(what: &str, bytes: &[u8]) {
+    for reading in readings(bytes) {
         assert!(matches!(reading, Err(ArchiveError::Ambiguous)), "{what}: {reading:?}");
     }
 }
@@ -108,7 +131,7 @@ fn assert_paths(what: &str, parts: &[Vec<u8>], expected: &[&str]) {
 }
 
 #[test]
-fn dlv_3_9_case_7l_a_header_of_another_form() {
+fn dlv_3_9_case_7l_point_1_the_magic_and_the_version() {
     let magic = |text: &'static [u8; 8]| move |block: &mut [u8; 512]| block[257..265].copy_from_slice(text);
     for text in [
         b"ustar\x0011",
@@ -118,179 +141,284 @@ fn dlv_3_9_case_7l_a_header_of_another_form() {
         b"\0\0\0\0\0\0\0\0",
         b"USTAR\x0000",
     ] {
-        assert_refused("a magic", &[block(true, b'0', PROGRAM, 0, magic(text))]);
+        assert_refused("an entry", &[block(Posix, b'0', PROGRAM, 0, magic(text))]);
         let name = [PROGRAM.as_bytes(), b"\0"].concat();
-        let long = block(false, b'L', "long", name.len() as u64, magic(text));
-        assert_refused("the magic of a long name", &[long, padded(&name), file()]);
-        let given = records(&[("path", PROGRAM.as_bytes())]);
-        let long = block(true, b'x', "long", given.len() as u64, magic(text));
-        assert_refused("the magic of records", &[long, padded(&given), file()]);
+        for kind in *b"LKx" {
+            let header = block(Posix, kind, "long", name.len() as u64, magic(text));
+            assert_refused("an extended header", &[header, padded(&name), file()]);
+        }
     }
 }
 
 #[test]
-fn dlv_3_9_case_7l_a_header_whose_path_starts_elsewhere_for_some_readers() {
-    let star = |block: &mut [u8; 512]| block[508..512].copy_from_slice(b"tar\0");
-    assert_refused("the end of another form", &[block(true, b'0', "ceyx", 0, star)]);
-    let folder = |block: &mut [u8; 512]| block[345..358].copy_from_slice(b"usr/local/bin");
-    assert_refused("times that are a folder", &[block(false, b'0', "ceyx", 0, folder)]);
+fn dlv_3_9_case_7l_point_1_what_follows_the_device_numbers() {
+    let put =
+        |at: usize, text: &'static [u8]| move |block: &mut [u8; 512]| block[at..at + text.len()].copy_from_slice(text);
+    for (at, text) in [(500, &b"x"[..]), (508, b"tar\0"), (511, b"\x01")] {
+        assert_refused(
+            "the end of a POSIX header",
+            &[block(Posix, b'0', "ceyx", 0, put(at, text))],
+        );
+    }
+    for (at, text) in [
+        (345, &b"usr/local/bin"[..]),
+        (345, b"\t1          1           /../usr/local/bin"),
+        (345, b"00000000001\x0000000000001\0"),
+        (400, b"x"),
+        (511, b"\x01"),
+    ] {
+        assert_refused("a GNU header", &[block(Gnu, b'0', "ceyx", 0, put(at, text))]);
+    }
 }
 
 #[test]
-fn dlv_3_9_case_7l_a_value_given_twice() {
+fn dlv_3_9_case_7l_point_2_the_numbers() {
+    let fields = [(100, 8), (108, 8), (116, 8), (124, 12), (136, 12), (329, 8), (337, 8)];
+    for (at, length) in fields {
+        for text in [
+            &b"\t0000001"[..],
+            b"        ",
+            b"000 0001",
+            b"0000008\0",
+            b"\x000000001",
+            b"-000001\0",
+            b"0000001\n",
+            b"0x00001\0",
+        ] {
+            let change = |block: &mut [u8; 512]| {
+                block[at..at + length].fill(0);
+                block[at..at + 8].copy_from_slice(text);
+            };
+            assert_refused(&format!("{at} {text:?}"), &[block(Posix, b'0', PROGRAM, 0, change)]);
+        }
+        let zero = |block: &mut [u8; 512]| block[at..at + length].fill(0);
+        assert_paths("a field of zero bytes", &[block(Posix, b'0', "x", 0, zero)], &["x"]);
+        let spaces = |block: &mut [u8; 512]| {
+            block[at..at + length].fill(0);
+            block[at..at + 8].copy_from_slice(b"  0 \0 \0 ");
+        };
+        assert_paths("spaces", &[block(Posix, b'0', "x", 0, spaces)], &["x"]);
+        let binary = |first: u8| {
+            move |block: &mut [u8; 512]| {
+                block[at..at + length].fill(0);
+                block[at] = first;
+            }
+        };
+        let is_allowed = matches!(at, 108 | 116 | 124 | 136);
+        if is_allowed {
+            assert_paths("base 256", &[block(Gnu, b'0', "x", 0, binary(0x80))], &["x"]);
+        } else {
+            assert_refused("base 256", &[block(Gnu, b'0', "x", 0, binary(0x80))]);
+        }
+        for first in [0xff, 0xc0, 0x81] {
+            assert_refused(
+                "a negative or a huge number",
+                &[block(Gnu, b'0', "x", 0, binary(first))],
+            );
+        }
+    }
+    let size = |block: &mut [u8; 512]| block[124..136].copy_from_slice(b"\x80\0\0\0\0\0\0\0\0\0\0\x07");
+    let parts = [block(Gnu, b'0', "x", 0, size), padded(b"program")];
+    assert_paths("a size in base 256", &parts, &["x"]);
+}
+
+#[test]
+fn dlv_3_9_case_7l_point_2_the_checksum_of_signed_bytes() {
+    let mut header: [u8; 512] = block(Posix, b'0', "x", 0, same).try_into().expect("a block");
+    header[0] = 0xe9;
+    let signed = with_checksum(header, |byte| i64::from(byte.cast_signed()));
+    assert_refused("the first header", std::slice::from_ref(&signed));
+    assert_refused("a later header", &[file(), signed]);
+    let unsigned = with_checksum(header, i64::from);
+    assert_paths("unsigned bytes", &[unsigned], &["\u{fffd}"]);
+}
+
+#[test]
+fn dlv_3_9_case_7l_point_3_the_types() {
+    for kind in *b"7gSXNMVDAZ89\x01" {
+        assert_refused("a type", &[block(Posix, kind, PROGRAM, 0, same)]);
+        assert_refused("a type", &[block(Gnu, kind, PROGRAM, 0, same)]);
+    }
+    for kind in *b"\x000123456" {
+        assert_paths("a type", &[block(Posix, kind, "x", 0, same)], &["x"]);
+    }
+}
+
+#[test]
+fn dlv_3_9_case_7l_point_3_the_extended_headers_of_an_entry() {
     let path = PROGRAM.as_bytes();
-    let long = |kind: u8, text: &[u8]| {
-        let text = [text, b"\0"].concat();
-        [block(false, kind, "long", text.len() as u64, |_| {}), padded(&text)].concat()
-    };
-    for (name, value) in [("path", path), ("linkpath", path), ("size", b"7")] {
-        let twice = extended(b'x', &[(name, value), (name, value)]);
-        assert_refused("twice in one header", &[twice, file()]);
-        let once = extended(b'x', &[(name, value)]);
-        assert_refused("in two headers", &[once.clone(), once, file()]);
+    let record = extended(&[("path", path)]);
+    let harmless = extended(&[("uname", b"x")]);
+    for (what, headers) in [
+        ("two x", vec![record.clone(), record.clone()]),
+        ("two x of other records", vec![record.clone(), harmless.clone()]),
+        ("two long names", vec![long(b'L', path), long(b'L', b"x")]),
+        ("two long targets", vec![long(b'K', path), long(b'K', b"x")]),
+        ("a long name and x", vec![long(b'L', b"x"), harmless.clone()]),
+        ("x and a long name", vec![harmless.clone(), long(b'L', b"x")]),
+        ("x and a long target", vec![harmless.clone(), long(b'K', b"x")]),
+        ("a long target and x", vec![long(b'K', b"x"), harmless.clone()]),
+    ] {
+        assert_refused(what, &[headers, vec![file()]].concat());
     }
-    assert_refused("two long names", &[long(b'L', path), long(b'L', b"x"), file()]);
-    assert_refused("two long targets", &[long(b'K', path), long(b'K', b"x"), file()]);
-    let record = extended(b'x', &[("path", path)]);
-    assert_refused("a long name and a record", &[long(b'L', b"x"), record.clone(), file()]);
-    assert_refused("a record and a long name", &[record.clone(), long(b'L', b"x"), file()]);
-    let target = extended(b'x', &[("linkpath", path)]);
-    assert_refused("a long target and a record", &[long(b'K', b"x"), target, file()]);
-    let comment = extended(b'x', &[("comment", b"x")]);
-    assert_refused("a header that hides another", &[record, comment, file()]);
+    for header in [record, harmless, long(b'L', path), long(b'K', path)] {
+        assert_refused("a header without its entry", &[file(), header]);
+    }
+    let global = entry(Posix, b'g', PROGRAM, b"13 comment=x\n");
+    assert_refused("a global header", &[global, file()]);
 }
 
 #[test]
-fn dlv_3_9_case_7l_a_value_that_is_empty_or_has_a_zero_byte() {
-    for name in ["path", "linkpath", "size"] {
-        for value in [&b""[..], b"usr\0x", b"\0"] {
-            assert_refused(name, &[extended(b'x', &[(name, value)]), file()]);
-        }
+fn dlv_3_9_case_7l_point_3_the_sizes_and_the_names() {
+    let inside = archive(&[entry(Posix, b'0', PROGRAM, b"program")]);
+    let nothing = || extended(&[("size", b"0")]);
+    for kind in *b"123456" {
+        assert_refused("a size", &[entry(Posix, kind, "x", &inside)]);
+        let size = extended(&[("size", b"512")]);
+        let parts = [size, block(Posix, kind, "x", 0, same), vec![0; 512]];
+        assert_refused("a size of a record", &parts);
+        assert_refused(
+            "a size that a record hides",
+            &[nothing(), entry(Posix, kind, "x", b"x")],
+        );
     }
-    for kind in *b"LK" {
-        for text in [&b"\0"[..], b"usr\0x\0", b"", b"usr\0\0", b"usr\0\0\0"] {
-            let long = block(false, kind, "long", text.len() as u64, |_| {});
-            assert_refused("a long text", &[long, padded(text), file()]);
-        }
+    for kind in *b"\x0001234" {
+        assert_refused("a name", &[block(Posix, kind, "usr/local/", 0, same)]);
+        let record = extended(&[("path", b"usr/local/")]);
+        assert_refused("a long name", &[record, block(Posix, kind, "x", 0, same)]);
     }
 }
 
 #[test]
-fn dlv_3_9_case_7l_records_that_are_not_well_formed() {
+fn dlv_3_9_case_7l_point_4_the_records() {
+    for name in [
+        "comment",
+        "hdrcharset",
+        "charset",
+        "GNU.sparse.name",
+        "GNU.sparse.major",
+        "SCHILY.realsize",
+        "SCHILY.xattr.trusted.overlay.redirect",
+        "SCHILY.xattr.trusted.overlay.opaque",
+        "SCHILY.xattr.user.x",
+        "SCHILY.acl.access",
+        "LIBARCHIVE.symlinktype",
+        "LIBARCHIVE.xattr.security.capability",
+        "PATH",
+        "path ",
+        "",
+    ] {
+        assert_refused(name, &[extended(&[(name, PROGRAM.as_bytes())]), file()]);
+    }
+    let allowed: [(&str, &[u8]); 13] = [
+        ("uid", b"1"),
+        ("gid", b"1"),
+        ("uname", b"x"),
+        ("gname", b"x"),
+        ("mtime", b"1.5"),
+        ("atime", b"1.5"),
+        ("ctime", b"1.5"),
+        ("SCHILY.dev", b"1"),
+        ("SCHILY.ino", b"1"),
+        ("SCHILY.nlink", b"1"),
+        ("SCHILY.fflags", b"x"),
+        ("LIBARCHIVE.creationtime", b"1"),
+        ("SCHILY.xattr.security.capability", b"\x01\0\0\x02"),
+    ];
+    assert_paths("every record", &[extended(&allowed), file()], &["other"]);
+    for (name, value) in allowed
+        .into_iter()
+        .chain([("path", &b"x"[..]), ("linkpath", b"x"), ("size", b"7")])
+    {
+        assert_paths(
+            "once",
+            &[extended(&[(name, value)]), file()],
+            &[if name == "path" { "x" } else { "other" }],
+        );
+        assert_refused("twice", &[extended(&[(name, value), (name, value)]), file()]);
+    }
+}
+
+#[test]
+fn dlv_3_9_case_7l_point_4_the_form_of_a_record() {
     for text in [
         &b"path"[..],
         b"99 path=x\n",
         b"8 path=x\n",
         b"9 path=x ",
         b"+9 path=x\n",
+        b"010 path=x\n",
+        b" 10 path=x\n",
+        b"10\tpath=x\n",
         b"5 =x\n",
         b"7 path\n",
+        b"10 path=x\n\0\0",
+        b"0 ",
     ] {
-        assert_refused("records", &[entry(b'x', "extended", text), file()]);
+        assert_refused("a record", &[entry(Posix, b'x', "extended", text), file()]);
     }
-    for size in [&b"+7"[..], b"-1", b"7 ", b"0x7", b"99999999999999999999"] {
-        assert_refused("a size", &[extended(b'x', &[("size", size)]), file()]);
-    }
-}
-
-#[test]
-fn dlv_3_9_case_7l_a_sparse_file() {
-    for name in [
-        "GNU.sparse.name",
-        "GNU.sparse.major",
-        "GNU.sparse.map",
-        "SCHILY.realsize",
-    ] {
-        assert_refused(name, &[extended(b'x', &[(name, PROGRAM.as_bytes())]), file()]);
-        assert_refused(name, &[extended(b'g', &[(name, PROGRAM.as_bytes())]), file()]);
-    }
-    assert_refused("a sparse file of GNU", &[block(false, b'S', PROGRAM, 0, |_| {})]);
-}
-
-#[test]
-fn dlv_3_9_case_7l_a_global_header_that_names_an_entry() {
-    for (name, value) in [("path", PROGRAM.as_bytes()), ("linkpath", b"x"), ("size", b"7")] {
-        assert_refused(name, &[extended(b'g', &[(name, value)]), file()]);
-    }
-    let path = extended(b'x', &[("path", PROGRAM.as_bytes())]);
-    let global = extended(b'g', &[("comment", b"x")]);
-    assert_refused("between a header and its entry", &[path, global, file()]);
-}
-
-#[test]
-fn dlv_3_9_case_7l_a_size_or_a_name_that_does_not_fit_the_entry() {
-    let inside = archive(&[entry(b'0', PROGRAM, b"program")]);
-    for kind in *b"123456" {
-        assert_refused("a size", &[entry(kind, "x", &inside)]);
-        let size = extended(b'x', &[("size", b"512")]);
-        assert_refused(
-            "a size of a record",
-            &[size, block(true, kind, "x", 0, |_| {}), vec![0; 512]],
-        );
-        let size = extended(b'x', &[("size", b"0")]);
-        assert_refused("a size that a record hides", &[size, entry(kind, "x", b"x")]);
-    }
-    for kind in [0, b'0', b'1', b'2', b'3', b'7'] {
-        assert_refused("a name", &[block(true, kind, "usr/local/", 0, |_| {})]);
-        let long = extended(b'x', &[("path", b"usr/local/")]);
-        assert_refused("a long name", &[long, block(true, kind, "x", 0, |_| {})]);
+    for size in [&b"+7"[..], b"-1", b"7 ", b"0x7", b"", b"99999999999999999999"] {
+        assert_refused("a size", &[extended(&[("size", size)]), file()]);
     }
 }
 
 #[test]
-fn dlv_3_9_case_7l_what_follows_the_end() {
-    let empty = vec![0_u8; 512];
+fn dlv_3_9_case_7l_point_5_the_names() {
+    for name in ["path", "linkpath"] {
+        for value in [&b""[..], b"usr\0x", b"usr\0", b"\0"] {
+            assert_refused(name, &[extended(&[(name, value)]), file()]);
+        }
+    }
+    for kind in *b"LK" {
+        for text in [&b""[..], b"\0", b"usr\0x\0", b"usr\0\0"] {
+            assert_refused("a long text", &[entry(Gnu, kind, "long", text), file()]);
+        }
+    }
+    assert_refused("an empty path", &[block(Posix, b'0', "", 0, same)]);
+    let no_target = |block: &mut [u8; 512]| block[157] = 0;
+    for kind in *b"12" {
+        assert_refused("an empty target", &[block(Posix, kind, "x", 0, no_target)]);
+    }
+    for at in [0, 157, 345] {
+        let inside = |block: &mut [u8; 512]| block[at..at + 5].copy_from_slice(b"usr\0x");
+        assert_refused("a zero byte in a field", &[block(Posix, b'2', "x", 0, inside)]);
+    }
+}
+
+#[test]
+fn dlv_3_9_case_7l_point_6_the_end() {
+    let hidden = entry(Posix, b'0', PROGRAM, b"program");
     for (what, rest) in [
+        ("nothing", vec![]),
+        ("one empty block", vec![0; 512]),
+        ("less than two", vec![0; 1023]),
         (
-            "an entry after one empty block",
-            vec![empty.clone(), entry(b'0', PROGRAM, b"program")],
+            "an entry after one",
+            [vec![0; 512], hidden.clone(), vec![0; 1024]].concat(),
         ),
-        (
-            "an entry after two",
-            vec![empty.clone(), empty.clone(), entry(b'0', PROGRAM, b"program")],
-        ),
-        ("one byte", vec![empty.clone(), vec![0; 100], vec![1]]),
+        ("an entry after two", [vec![0; 1024], hidden, vec![0; 1024]].concat()),
+        ("one byte", [vec![0; 2000], vec![1]].concat()),
     ] {
-        assert_refused(what, &[vec![file()], rest].concat());
+        assert_bytes_refused(what, &[file(), rest].concat());
     }
-    let long = extended(b'x', &[("path", PROGRAM.as_bytes())]);
-    assert_refused("a header without its entry", &[file(), long]);
-}
-
-#[test]
-fn dlv_3_9_a_size_that_is_not_a_number_for_every_reader() {
-    for size in [
-        b"            ",
-        b"\0\0\0\0\0\0\0\0\0\0\0\0",
-        b"0000000001 2",
-        b"00000000019\0",
-        b"0000\x000000007",
-        b"-0000000001\0",
-    ] {
-        let change = |block: &mut [u8; 512]| block[124..136].copy_from_slice(size);
-        assert_refused("a size", &[block(true, b'0', PROGRAM, 0, change)]);
-    }
-    let binary = |block: &mut [u8; 512]| block[124..136].copy_from_slice(b"\x80\0\0\0\0\0\0\0\0\0\0\x07");
-    let parts = [block(false, b'0', "x", 0, binary), padded(b"program")];
-    assert_paths("a binary size", &parts, &["x"]);
-}
-
-#[test]
-fn dlv_3_9_a_type_that_readers_do_not_share() {
-    for kind in *b"XNMVDAZ" {
-        assert_refused("a type", &[block(true, kind, PROGRAM, 0, |_| {})]);
+    for zeros in [1024, 1025, 10_240] {
+        for reading in readings(&[file(), vec![0; zeros]].concat()) {
+            assert_eq!(reading.expect("an archive").len(), 1);
+        }
     }
 }
 
 #[test]
-fn dlv_3_9_a_block_that_is_not_a_header_cannot_be_read() {
-    let mut bytes = archive(&[file()]);
+fn dlv_3_9_what_is_not_a_tar_cannot_be_read() {
+    let mut bytes = archive(&[file(), file()]);
     bytes[0] ^= 1;
-    for reading in readings(&bytes) {
-        assert!(matches!(reading, Err(ArchiveError::Unreadable(_))), "{reading:?}");
+    for bytes in [&bytes[..], b"", b"not a tar", &[b'x'; 2048]] {
+        for reading in readings(bytes) {
+            assert!(matches!(reading, Err(ArchiveError::Unreadable(_))), "{reading:?}");
+        }
     }
     let whole = archive(&[file()]);
-    for length in [100, 512, 515, 700] {
+    for length in [100, 512, 515, 700, 1030] {
         for reading in readings(&whole[..length]) {
             assert!(
                 matches!(reading, Err(ArchiveError::Unreadable(_))),
@@ -298,87 +426,63 @@ fn dlv_3_9_a_block_that_is_not_a_header_cannot_be_read() {
             );
         }
     }
+    assert_refused("a later block that is not a header", &[file(), vec![b'x'; 512]]);
 }
 
 #[test]
-fn dlv_3_9_a_tar_with_more_than_one_reading_is_an_unsafe_archive() {
+fn dlv_3_9_another_form_is_an_unsafe_archive() {
     let file = ReleaseFileName::new("ceyx-0.2.0-linux-x86-64.tar.gz").expect("a name");
     let finding = ArchiveError::Ambiguous.finding(&file).expect("a finding");
     assert_eq!(finding.code(), Code::ArchiveUnsafe);
     assert_eq!(finding.rule(), Rule::DLV_3_5);
 }
 
+/// A tar that a tool wrote of one invented tree: `./`, `./usr/` with a folder of 120 characters
+/// and a file in it, a program, a hard link to it and a symbolic link to the file.
+const TOOLS: [(&str, &[u8]); 8] = [
+    ("GNU tar, GNU", include_bytes!("data/gnu-tar-gnu.tar")),
+    ("GNU tar, POSIX", include_bytes!("data/gnu-tar-posix.tar")),
+    ("bsdtar, GNU", include_bytes!("data/bsdtar-gnutar.tar")),
+    ("bsdtar, POSIX", include_bytes!("data/bsdtar-pax.tar")),
+    ("Go, GNU", include_bytes!("data/go-gnu.tar")),
+    ("Go, POSIX", include_bytes!("data/go-pax.tar")),
+    ("Python, GNU", include_bytes!("data/python-gnu.tar")),
+    ("Python, POSIX", include_bytes!("data/python-pax.tar")),
+];
+
 #[test]
 fn dlv_3_9_case_7m_what_the_usual_tools_write_is_accepted() {
-    let long = format!("usr/{}/x", "a".repeat(120));
-    let text = [long.as_bytes(), b"\0"].concat();
-    let name = [
-        block(false, b'L', "././@LongLink", text.len() as u64, |_| {}),
-        padded(&text),
-    ]
-    .concat();
-    assert_paths(
-        "a long name",
-        &[name.clone(), block(false, b'0', "x", 0, |_| {})],
-        &[&long],
-    );
-    let both = [
-        name,
-        block(false, b'K', "././@LongLink", text.len() as u64, |_| {}),
-        padded(&text),
-        block(false, b'2', "x", 0, |_| {}),
-    ];
-    assert_paths("a long name and a long target", &both, &[&long]);
-    let given = extended(b'x', &[("path", long.as_bytes()), ("size", b"7"), ("mtime", b"1.5")]);
-    assert_paths("a long name of records", &[given, file()], &[&long]);
-    let global = block(true, b'g', "/tmp/GlobalHead.1.1", 13, |_| {});
-    assert_paths(
-        "a comment for every entry",
-        &[global, padded(b"13 comment=x\n"), file()],
-        &["other"],
-    );
-    let attribute = extended(b'x', &[("SCHILY.xattr.security.capability", b"\x01\0\0\x02")]);
-    assert_paths("an extended attribute", &[attribute, file()], &["other"]);
-    let folder = [
-        block(false, b'5', "./", 0, |_| {}),
-        block(false, b'5', "./usr/", 0, |_| {}),
-    ];
-    assert_paths("a name after a dot", &folder, &["./", "./usr/"]);
-    let prefix = |block: &mut [u8; 512]| block[345..354].copy_from_slice(b"usr/local");
-    assert_paths(
-        "a folder of a header",
-        &[block(true, b'0', "x", 0, prefix)],
-        &["usr/local/x"],
-    );
-    assert_paths("padding", &[file(), vec![0; 10_240]], &["other"]);
+    let long = "long".repeat(30);
+    for (tool, bytes) in TOOLS {
+        for reading in readings(bytes) {
+            let entries = reading.expect(tool);
+            let mut paths: Vec<String> = entries.iter().map(Entry::normalized_path).collect();
+            paths.sort();
+            let expected = [
+                String::new(),
+                "usr".to_owned(),
+                "usr/link".to_owned(),
+                format!("usr/{long}"),
+                format!("usr/{long}/file"),
+                "usr/tool".to_owned(),
+                "usr/tool-again".to_owned(),
+            ];
+            assert_eq!(paths, expected, "{tool}");
+            let hard_links = entries
+                .iter()
+                .filter(|entry| matches!(entry.kind(), EntryKind::HardLink(_)));
+            assert_eq!(hard_links.count(), 1, "{tool}");
+            let target = entries.iter().find_map(|entry| match entry.kind() {
+                EntryKind::SymbolicLink(target) => Some(target.clone()),
+                _ => None,
+            });
+            assert_eq!(target, Some(format!("{long}/file")), "{tool}");
+        }
+    }
 }
 
 #[test]
-fn dlv_3_9_the_reader_and_the_usual_library_see_the_same_entries() {
-    let long = "d/".repeat(300) + "x";
-    let mut builder = tar::Builder::new(Vec::new());
-    for (path, content) in [("a", &b"1"[..]), (long.as_str(), b"22"), ("b", b"")] {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(content.len() as u64);
-        builder.append_data(&mut header, path, content).expect("an entry");
-    }
-    let bytes = builder.into_inner().expect("an archive");
-    let mut library = tar::Archive::new(bytes.as_slice());
-    let expected: Vec<(String, u64, u64)> = library
-        .entries()
-        .expect("entries")
-        .map(|entry| {
-            let entry = entry.expect("an entry");
-            let path = String::from_utf8(entry.path_bytes().into_owned()).expect("text");
-            (path, entry.size(), entry.raw_file_position())
-        })
-        .collect();
-    for reading in readings(&bytes) {
-        let entries = reading.expect("a readable archive");
-        let seen: Vec<_> = entries
-            .iter()
-            .map(|entry| (entry.path().to_owned(), entry.size(), entry.start()))
-            .collect();
-        assert_eq!(seen, expected);
-    }
+fn dlv_3_9_case_7m_the_folder_of_a_posix_header() {
+    let folder = |block: &mut [u8; 512]| block[345..354].copy_from_slice(b"usr/local");
+    assert_paths("a folder", &[block(Posix, b'0', "x", 0, folder)], &["usr/local/x"]);
 }
