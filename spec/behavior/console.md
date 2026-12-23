@@ -97,6 +97,12 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-6.5.** **An altered record** never stops `ornis`: it goes on writing after the last entry,
   repairs and deletes nothing, and shows the severe notice `notice.record-altered`, solved only when an
   administrator marks it as reviewed, which is an entry of the record.
+- **ADM-6.6.** **What a review covers.** Its entry holds in `target` the member `before`: the SHA-256 of every byte of the record
+  before that entry. A review clears the alterations before it only while that value matches and the entry itself continues the chain, so a later
+  change of any earlier byte is an alteration again. The number of an entry is that of its line; the number that an
+  altered line states is never used to count.
+- **ADM-6.7.** **An unfinished last line** is what a power cut leaves, and is removed at start; but when it is a complete entry
+  without its line end, it stays if it continues the chain, and otherwise the record is altered (ADM-6.5).
 
 ## ADM-7 Lock
 
@@ -130,7 +136,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | `instant` | RFC 3339, UTC, milliseconds | When it was written |
 | `actor` | `{issuer, subject}`, `"ornis"` or `"rescue"` | Who |
 | `action` | text key | `role.changed`, `person.joined`, `upgrade`, `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
-| `target` | object | What it changed: identifiers only, each a string, among `issuer`, `subject`, `role`, `old`, `new`, `item` (a service, key, backup or choice), `row` and `outcome` (`done`, `finished` or `undone`); any other member is refused when it is written |
+| `target` | object | What it changed: identifiers only, each a string, among `issuer`, `subject`, `role`, `old`, `new`, `item` (a service, key, backup or choice), `row`, `before` (ADM-6.6) and `outcome` (`done`, `finished` or `undone`); any other member is refused when it is written |
 | `task` | text | The identifier of ARC-4.1: 128 random bits as 32 lower-case hexadecimal digits, also the field `task` of a log line |
 | `previous` | 64 lower-case hexadecimal digits | SHA-256 of the exact bytes of the previous entry, without its line end |
 
@@ -154,6 +160,9 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 7 | One record entry altered | Chain check fails | ADM-6.2 |
 | 7b | The last entry altered or removed; a power cut between the entry and its head | Altered; accepted | ADM-6.4 |
 | 7c | Start with an altered record | `ornis` runs; severe notice; nothing repaired; gone only once reviewed | ADM-6.5 |
+| 7d | An altered record, reviewed; then another earlier entry changed, and two swapped | Severe notice again, each time | ADM-6.6 |
+| 7e | An altered line that states a huge number, then a review; a review that does not continue the chain | Cleared; not cleared | ADM-6.6 |
+| 7f | A last line without its end: half an entry, a whole one that continues, a whole one that does not | Removed; kept; altered | ADM-6.7 |
 | 8 | Upgrade while a backup runs | `ORN_ADM_BUSY` | ADM-7.1 |
 | 9 | Uninstall | Items as the table; authority gone from the system store | ADM-8.1 |
 | 10 | A change asked from the page of another service of the same domain, and with another `Host` | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 |
