@@ -44,23 +44,13 @@ pub(crate) fn one_member<R: Read>(
     let mut source = BufReader::new(io::Cursor::new(first).chain(source));
     source.read_exact(&mut [0; HEADER_BYTES])?;
     if flags & HAS_NAME != 0 {
-        skip_name(&mut source)?;
+        source.skip_until(0)?;
     }
     Ok(OneMember {
         content: CrcReader::new(Inflated::new(source)),
         has_ended: false,
         tripwire,
     })
-}
-
-/// Reads a name up to the zero byte that ends it, without keeping it.
-fn skip_name(source: &mut impl Read) -> io::Result<()> {
-    for byte in source.bytes() {
-        if byte? == 0 {
-            return Ok(());
-        }
-    }
-    Err(io::ErrorKind::UnexpectedEof.into())
 }
 
 impl<R: BufRead> OneMember<R> {
