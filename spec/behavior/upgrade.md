@@ -59,6 +59,10 @@ and the commitment for security fixes.
   the state first and the programs last, with `ORN_UPG_FAILED` naming the step and the module. After it, nothing is undone by
   itself, because a person may have worked: a service that fails has the actions of ADM-5.2. The entry of the updater alone
   decides which of both applies; the journal of `ornis` follows it.
+- **UPG-1.22.** **Steps that changed.** When the steps of an upgrade are not the same in the `ornis` of both rows, PRC-7.10 leaves its journal unsettled.
+  Before the commit, the updater then undoes the upgrade, `ornis` included, and the previous `ornis`, whose steps they are,
+  ends the task. After the commit, the new `ornis` has nothing to do or undo: it writes the entry of the record and removes
+  the journal and the hold. Every row keeps being able to do both with the journals of the rows in its `upgrades_from`.
 - **UPG-1.12.** The previous row of an upgrade is the row in service when it began, never an intermediate one.
   The updater records it before step 4, and one backup serves for the whole upgrade.
 - **UPG-1.13.** An automatic undo MAY return to a withdrawn row and open its services, with the severe
@@ -176,4 +180,5 @@ and the commitment for security fixes.
 | 21 | An invented tool, a provider and three services with migrations; one that lasts 50 minutes and one that never ends | The order of UPG-1.20; it goes on; `ORN_UPG_FAILED` after 60 minutes and undone | UPG-1.20 |
 | 22 | Step 6 fails after Accipiter sealed outside; the same without network, then with it | A known undo, never tampering | UPG-1.21 |
 | 23 | Return, only of programs, over a key that the upgrade renamed | The earlier program starts with its own key | UPG-1.9 |
+| 25 | A row whose upgrade has one more step, and one whose has one less; a power cut after each step | Before the commit, the previous row works; after it, the new one; no hold left | UPG-1.22 |
 | 24 | A power cut just after the commit, then a return | Restored from the backup of that upgrade, not of the one before | UPG-1.9 |
