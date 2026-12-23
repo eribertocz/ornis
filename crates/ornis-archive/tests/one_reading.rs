@@ -388,6 +388,26 @@ fn dlv_3_9_case_7l_point_4_the_form_of_a_record() {
 }
 
 #[test]
+fn dlv_3_9_point_4_a_record_ends_where_its_length_says() {
+    let long = format!("usr/{}\n{}/file", "long".repeat(20), "long".repeat(20));
+    let capability = ("SCHILY.xattr.security.capability", &b"\x01\n\x02\n"[..]);
+    let path = ("path", long.as_bytes());
+    for records in [&[path][..], &[capability, path], &[path, capability]] {
+        let [archive, compressed, layer] = readings(&archive(&[extended(records), file()]));
+        for reading in [archive, layer] {
+            let entries = reading.expect("a line end in a value");
+            assert_eq!(entries.iter().map(Entry::path).collect::<Vec<_>>(), [&long]);
+        }
+        // The archive of a module has no such name (DLV-3.11).
+        assert!(matches!(compressed, Err(ArchiveError::Ambiguous)), "{compressed:?}");
+    }
+    let target = [extended(&[("linkpath", b"a\nb")]), entry(Posix, b'2', "link", b"")];
+    let [_, _, layer] = readings(&archive(&target));
+    let entries = layer.expect("a line end in a target");
+    assert_eq!(entries.first().and_then(Entry::target_bytes), Some(&b"a\nb"[..]));
+}
+
+#[test]
 fn dlv_3_9_case_7l_point_5_the_names() {
     for name in ["path", "linkpath"] {
         for value in [&b""[..], b"usr\0x", b"usr\0", b"\0"] {

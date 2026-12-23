@@ -52,9 +52,9 @@ fn run(arguments: &[&str], administrator: bool) -> (u8, Vec<Message>, Vec<u8>, C
 }
 
 #[test]
-fn prt_2_1_the_program_is_released_with_the_version_of_the_workspace_0_2_1() {
-    assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.1");
-    assert_eq!(version_line(), "ornis-practical-test 0.2.1\n");
+fn prt_2_1_the_program_is_released_with_the_version_of_the_workspace_0_2_2() {
+    assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.2");
+    assert_eq!(version_line(), "ornis-practical-test 0.2.2\n");
 }
 
 #[test]

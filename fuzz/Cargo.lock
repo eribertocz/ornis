@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-archive"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "flate2",
  "ornis-findings",
@@ -899,7 +899,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-bom"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "cyclonedx-bom",
  "ornis-findings",
@@ -910,14 +910,14 @@ dependencies = [
 
 [[package]]
 name = "ornis-catalog"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "toml",
 ]
 
 [[package]]
 name = "ornis-clock"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "jiff",
  "rustix",
@@ -926,7 +926,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-compatibility"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ornis-findings",
  "ornis-release-files",
@@ -937,7 +937,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-configuration"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ornis-catalog",
  "ornis-clock",
@@ -948,7 +948,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-durable"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ornis-windows",
  "rustix",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-findings"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
 ]
@@ -988,7 +988,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-image"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "oci-spec",
  "ornis-archive",
@@ -1000,7 +1000,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-outbound"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "ornis-clock",
  "ornis-configuration",
@@ -1013,7 +1013,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-program-inspection"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "object",
  "ornis-findings",
@@ -1021,14 +1021,14 @@ dependencies = [
 
 [[package]]
 name = "ornis-random"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aws-lc-rs",
 ]
 
 [[package]]
 name = "ornis-record"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aws-lc-rs",
  "ornis-clock",
@@ -1040,7 +1040,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-release-files"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aws-lc-rs",
  "ornis-findings",
@@ -1048,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-release-sheet"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "jsonschema",
  "ornis-findings",
@@ -1059,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "ornis-windows"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "windows-service",
  "windows-sys 0.101.0",
