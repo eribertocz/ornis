@@ -30,6 +30,9 @@ DLV-8).
 - **PRC-1.3.** In the office and server doors, if `ornis` stops, every service keeps working and
   the service manager starts `ornis` again. In the trial door, services stop with `ornis`.
 - **PRC-1.4.** Persons who view or author dashboards install nothing: they use a browser.
+- **PRC-1.5.** **Commands in the server door.** Each `commands.*` of a module, except `commands.start` and `commands.probe`, runs in a new
+  container of the same image digest, user, limits, secrets and mounts as its service, plus the folder of `{destination}` or `{source}`, and
+  without a network. It is removed when it ends. A running container cannot receive another folder, and a stopped one cannot run a command.
 
 ## PRC-2 Who starts what
 
@@ -38,13 +41,15 @@ DLV-8).
   Manager through `ornis-service-host`, one instance per service, which runs the module in its own
   process group and job object and turns the stop request into the event of DLV-7.2.
 - **PRC-2.2.** **Server door:** the container engine, as the Compose file states, with
-  `commands.probe` as health check.
+  `commands.probe` as health check. The containers have no start policy at boot: one unit of the system, which checks the hold (PRC-7.3),
+  asks the engine helper (INS-4.7) to start them in the order of PRC-2.4 once the engine answers. While the engine runs, it starts a
+  failed container again.
 - **PRC-2.3.** **Trial door:** `ornis` starts them as child processes and stops them when it ends.
 - **PRC-2.4.** Start order: bundled provider, Accipiter, Ceyx, Nucifraga, each after the previous
   `commands.probe` ends with 0; stop order is the opposite.
 - **PRC-2.5.** `ornis` may start, stop and restart only the services of its installation: on Linux
   and macOS by asking the updater (PRC-5.2, operation 6), on Windows by the permissions of each
-  service, in the server door through the engine (INS-4.3). On Linux `ornis` has no polkit right:
+  service, in the server door by asking the engine helper (INS-4.7). On Linux `ornis` has no polkit right:
   the right to manage units also starts a transient unit as root. On Windows each service gives
   `ornis` only the rights to query, start and stop; the updater and the helpers give only query.
 
@@ -191,7 +196,7 @@ DLV-8).
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
   `ornis` writes a durable hold. The unit of systemd and `ornis-service-host` check it, so a held
   service does not start, neither by itself after a power cut nor by hand. In the server door
-  `ornis` first turns off the restart policy of the container and starts it itself when the hold ends.
+  the hold removes the container and keeps its state, so that no command of the engine can start it; the engine helper creates it again when the hold ends.
   On macOS the office door brings its own check with the door (INS-1.7). The hold is removed only
   when the task is finished or undone.
 
@@ -258,3 +263,5 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 25 | `ornis` asks the backup helper for the intermediate key | Only ciphertext leaves | PRC-5.6 |
 | 26 | Power cut between installing a new `ornis` and its first probe | At boot the updater finishes or returns to the old one | PRC-5.5, UPG-1.7 |
 | 27 | Server door: power cut while a service is held | The engine does not start its container | PRC-7.3 |
+| 28 | Server door: a held service, then `start` and `compose up` by hand; a restart of the computer with nobody signed in | Never starts; every service up, in order | PRC-7.3, PRC-2.2 |
+| 29 | Server door: a backup while the module serves, its check, and a migration with the module held | All pass; no container left | PRC-1.5 |

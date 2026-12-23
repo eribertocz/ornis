@@ -39,13 +39,16 @@ start up to the first sign-in of the first administrator. One program serves the
 - **INS-1.6.** Every door is tested on every release; a release whose door fails is not published
   (CMP-4).
 - **INS-1.7.** **Platforms by door** [Maintainer, decision 34]: Windows and Linux have the
-  office door from version 0.3.0 and the server door from version 0.4.0; the trial door comes in the
+  office door from version 0.3.0; Linux has the server door from version 0.4.0 (INS-4.2); the trial door comes in the
   first row that meets INS-2.2; macOS has the trial door, and the office door when
   a customer asks for it. Modules still deliver macOS under C6 (DLV-2.2).
 - **INS-1.8.** `ornis` itself is released under DLV-4, with its own signer in CMP-6. The trial line
   downloads a small starter that verifies the bundle of `ornis` before running it; the download
   page shows the expected SHA-256. For every first download, the guide gives the one command that
   verifies its Sigstore bundle against the signer of CMP-6; SEC-4.7 states what holds without it.
+- **INS-1.9.** A door is offered on a platform only when the row lists that platform (`rows[].platforms`), which means that every
+  release of the row has it and CMP-4 passed there. Elsewhere phase 1 ends with `ORN_INS_PLATFORM_UNSUPPORTED` before any change. An
+  image of another architecture is never started, not even by emulation.
 
 ## INS-2 Trial door
 
@@ -99,22 +102,50 @@ start up to the first sign-in of the first administrator. One program serves the
 ## INS-4 Server door
 
 - **INS-4.1.** One Compose file starts each module in its own container from the image the module
-  publishes (DLV-2.5). Every image is referenced by `files[].image_digest`, never by a tag. Online,
-  `ornis` verifies the `.oci.tar` and loads it into the engine; it never pulls by tag. `ornis` never
+  publishes (DLV-2.5). Every image is referenced by `files[].image_digest`, never by a tag. It is loaded only from the
+  verified `.oci.tar` (INS-4.8); no registry is ever contacted. `ornis` never
   rebuilds an image (PRI-1).
-- **INS-4.2.** Supported engines: Podman and Docker Engine, rootful and rootless, with `podman
-  compose` or `docker compose`. The guide names Podman first, because it is free for every use
-  and runs without administrator rights [Maintainer, decision 38]. On Docker Desktop, `ornis`
-  works and shows the warning "Docker Desktop is meant for testing, and its licence may have a
-  cost for your organization. For daily use, use the official installer or a Linux server."
+- **INS-4.2.** Supported engines, on Linux only: Podman 5.4 or later and Docker Engine 29 or later [Default], rootful and
+  rootless, with `podman compose` or `docker compose` and cgroup v2. The guide names Podman first, because it is free for every use
+  and runs without administrator rights [Maintainer, decision 38]. Phase 1 states an older engine, Docker Desktop, a missing Compose
+  provider, cgroup v1, missing subordinate identifiers or the image store of INS-4.8 as `ORN_INS_ENGINE_UNSUPPORTED`, with the step that corrects
+  each, and changes nothing. `ornis` never installs nor upgrades the engine: at every start its version is read again, and one
+  that is not supported gives a severe notice, with no service changed.
   Containers listen on high ports; the ports of NET-4.2 are published
-  mappings, on the internal addresses of NET-5.4 only. Volumes carry SELinux labels.
+  mappings, on the internal addresses of NET-5.4 only.
 - **INS-4.3.** `ornis` runs on the host, not in a container, installed by the package of INS-3, and
-  controls the engine to pause, back up and upgrade. Control of a rootful engine is equal to
-  administrator rights on the host; rootless Podman is recommended, and SEC-4 states the risk.
+  never calls the engine: it asks the engine helper (INS-4.7) to pause, back up and upgrade.
 - **INS-4.4.** Each secret is mounted only into the container of its service, as a file of mode
   `0400` owned by `files[].user`. Configuration and state are the files and places of DLV-6 and
   DLV-9.
+- **INS-4.7.** **Who holds the engine.** Control of an engine is control of everything that its account can touch, secrets included, even
+  rootless. So one privileged program, `ornis-engine-helper` (ARC-1.1), is the only one that calls it. `ornis` has no access to its
+  socket and belongs to no group that has it, and no container mounts it. The helper has these operations and refuses any other: load the images of the row
+  that the updater installed; create, start, stop and remove the containers of this installation; run a declared command of
+  a module (PRC-1.5); read the state, the digest and the logs of those containers. It builds the Compose file by itself from the release sheets that the
+  updater verified, and never takes from `ornis` a path, an image, a command or an option. With a rootless engine, phase 1 creates one
+  account without sign-in that owns only this engine, with its own subordinate identifiers and with lingering on.
+- **INS-4.8.** **The digest decides.** After loading an image, the engine helper reads its digest from the engine and compares it with
+  `files[].image_digest`; a difference is `ORN_INS_UNVERIFIED`. The Compose file states `pull_policy: never`. Docker Engine needs its containerd image
+  store, because the classic one does not load an OCI layout [Verified: test with Docker 29.9.3, 2026-12-23].
+- **INS-4.9.** **Hardening of every container:** read-only root; every capability dropped; `no-new-privileges`; the default seccomp profile of
+  the engine; the user `files[].user`; a limit of memory (PRC-6) and one of 512 processes [Default]; a temporary folder in memory of at most 64 MiB [Default]; never
+  privileged, with a namespace of the host or with a device. Services share a network only with those that their `peers` or their issuer
+  name. The logs have the limit of PRC-8.1. A module that cannot start like this does not enter a row (CMP-3).
+- **INS-4.10.** The Compose file is generated and is passed by name, so that no other file is merged with it. A change that a person makes in it
+  is not kept, and a notice says so.
+- **INS-4.11.** **Secrets and certificates** are mounted as the folder of their service, read-only, never file by file: a mounted file keeps its
+  old content when it is replaced by renaming [Verified: test on Linux, 2026-12-23]. The owner of each file on the host is the identifier that the engine maps to
+  `files[].user`. After a certificate changes, `tls_reload` is applied through the engine and `ornis` checks that the service presents the new one.
+- **INS-4.12.** **State.** Every place of `state[]` is a folder of the host inside the state folder of the installation, never a volume of the engine, so that no
+  cleaning command of the engine deletes it. It has the private SELinux label. A place that another module reads (DLV-6) has the shared label
+  and is mounted read-only in the reader. A restore gives each file its owner and label again.
+- **INS-4.13.** A tool without an image runs on the host from its archive, under its own account, with access only to its own places.
+- **INS-4.14.** The image of the bundled provider is built by `ornis`: only the provider's own program, verified as IDP-4.3, over an
+  empty base, reproducible and signed as a file of `ornis`. So it is the same program as in the other doors (INS-1.2).
+- **INS-4.15.** During a preparation (IDP-4.4), the provider is published only on the loopback address of the host.
+- **INS-4.16.** Phase 1 checks that the engine can publish the ports chosen. With a rootless engine it states the setting of the system for ports
+  under 1024, or offers ports above it.
 - **INS-4.5.** The server door uses an own domain or DNS records, never mDNS (NET-2.1).
 - **INS-4.6.** On a server without a desktop, `ornis first-start-link` prints the link to the
   terminal of the administrator who runs it, never to a log.
@@ -219,7 +250,9 @@ start up to the first sign-in of the first administrator. One program serves the
 
 | Code | Rule | Meaning |
 |---|---|---|
-| `ORN_INS_UNVERIFIED` | INS-1.3 | A file failed its signature, checksum or admission |
+| `ORN_INS_ENGINE_UNSUPPORTED` | INS-4.2, INS-4.8 | The container engine lacks what Ornis needs |
+| `ORN_INS_PLATFORM_UNSUPPORTED` | INS-1.9 | The row does not include this platform |
+| `ORN_INS_UNVERIFIED` | INS-1.3, INS-4.8 | A file failed its signature, checksum or admission |
 | `ORN_INS_SPACE` | INS-5.1 | Not enough free space |
 | `ORN_INS_SYSTEM_VERSION` | INS-5.1 | Operating system older than the reference |
 | `ORN_INS_PORT_IN_USE` | INS-5.1, INS-5.6 | A port of NET-4.2 is taken |
@@ -259,3 +292,12 @@ start up to the first sign-in of the first administrator. One program serves the
 | 24 | Trial door: cookies of every service | No two with the same name | INS-2.2 |
 | 25 | "Back" from step 5 to step 2, and another name | The first start goes on without a warning; the first root is no longer trusted | INS-6.3, INS-6.7 |
 | 26 | A later installer over an installation in use; the same with a service that does not answer afterwards; an earlier installer | Nothing lost; programs and state of before back; refused | INS-3.8 |
+| 27 | The account of `ornis` opens the socket of each engine; `inspect` of every container; a request to the engine helper with a path, an image or an option | Refused; none mounts the socket; refused | INS-4.7 |
+| 28 | Docker with the classic image store; an image with the same tag already in the engine | `ORN_INS_ENGINE_UNSUPPORTED` before any change; the digest decides | INS-4.8 |
+| 29 | Podman 4.3; no Compose provider; cgroup v1; Docker Desktop; the engine upgraded under an installation in use | The cause with its step; services back, or the notice | INS-4.2 |
+| 30 | A leaf renewed, rootful and rootless | The service presents the new one, without a new container where `tls_reload` is `signal` | INS-4.11 |
+| 31 | `inspect` of every container; an override file beside the Compose file | Every item of INS-4.9; the override is not read | INS-4.9, INS-4.10 |
+| 32 | SELinux enforcing: a place of Mergus read by Accipiter, a backup, a restore, every unused volume deleted | All work; nothing lost | INS-4.12 |
+| 33 | A row whose Mergus has no image | Installed and backed up | INS-4.13 |
+| 34 | A preparation, rootful and rootless, seen from another device | The provider does not answer | INS-4.15 |
+| 35 | `linux-arm64` with a row that does not list it | `ORN_INS_PLATFORM_UNSUPPORTED`; nothing changed | INS-1.9 |
