@@ -172,15 +172,22 @@ DLV-8).
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
 - **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
   `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `schedule.json`,
-  `notices.json` and `lock`, always empty. Each JSON file is one object with `version`, `1`. The hold
+  `notices.json`, `lock` and `run.lock`, both always empty. Each JSON file is one object with `version`, `1`. The hold
   is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
 - **PRC-7.5.** **Command line.** `ornis run --configuration <folder> --state <folder>`, both
   mandatory, and `ornis --version`. Exit codes: 0, stopped cleanly; 1, the configuration or the start
-  failed; 2, wrong arguments. An error of `run` is one log line on standard output, and also its
+  failed; 2, wrong arguments, with only the two command lines on standard error. An error of `run` is one log line on standard output, and also its
   text on standard error when that is a terminal.
+- **PRC-7.6.** **One at a time.** Before it reads anything else of the state folder, `ornis run` takes the exclusive lock
+  of the system on `run.lock` and keeps it until it ends; the system frees it if the process dies. A second
+  `run` on the same folder ends with `ORN_PRC_ALREADY_RUNNING` and changes nothing, so it never undoes
+  the task of the first. Then a state folder that cannot be used, or a file of it that is damaged or of an unknown
+  version, ends the start with `ORN_PRC_STATE_UNUSABLE` or `ORN_PRC_STATE_UNKNOWN`: `ornis` never
+  repairs, replaces nor deletes it. An altered record is not one of them: ADM-6.5 applies.
 - **PRC-7.2.** At start, before any held service, `ornis` reads an unfinished journal and either finishes
   or undoes the task, as the journal allows, then shows the outcome in the console and records it
-  (ADM-6).
+  (ADM-6). A task that can be neither finished nor undone keeps its hold, and `ornis` goes on
+  running, so that the console shows `task.unsettled`; it is also an error line of the log.
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
   `ornis` writes a durable hold. The unit of systemd and `ornis-service-host` check it, so a held
   service does not start, neither by itself after a power cut nor by hand. In the server door
@@ -204,6 +211,9 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 
 | Code | Rule | Meaning |
 |---|---|---|
+| `ORN_PRC_ALREADY_RUNNING` | PRC-7.6 | Another `ornis` uses the state folder |
+| `ORN_PRC_STATE_UNUSABLE` | PRC-7.6 | The state folder is missing or cannot be read or written |
+| `ORN_PRC_STATE_UNKNOWN` | PRC-7.6 | A file of the state folder is damaged or of an unknown version |
 | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 | The folder chosen cannot be used for backups or seals |
 
 ## Test cases
@@ -221,6 +231,8 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 7c | Clock set back one hour after the work of the day; clock corrected from one year ahead | Not repeated; runs at the next quiet hour | PRC-4.1 |
 | 7d | Off for three days | Work that pauses nobody runs once; one notice with count 3 for a backup that pauses | PRC-4.2 |
 | 7e | Started without its folders, with an invalid configuration, and stopped by the system | Exit 2, 1 and 0 | PRC-7.5 |
+| 7f | A second `run` on the same folder during a task of the first; the first killed, and a new `run` | `ORN_PRC_ALREADY_RUNNING`, task untouched; the new one starts | PRC-7.6 |
+| 7g | State folder missing, without permission; `schedule.json` cut short, and of version 2 | `ORN_PRC_STATE_UNUSABLE` twice; `ORN_PRC_STATE_UNKNOWN` twice; every file unchanged | PRC-7.6 |
 | 8 | Updater given an older row, or one with a wrong signature | Refused; nothing changed | PRC-5.2 |
 | 9 | Every service account, and that of `ornis`, reads every secret file | Only its own | PRC-5.4 |
 | 10 | Power cut during an upgrade | At start, finished or undone; outcome shown | PRC-7.2 |
