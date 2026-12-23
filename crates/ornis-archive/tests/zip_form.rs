@@ -138,12 +138,14 @@ fn dlv_3_10_the_sizes_in_a_zip64_field() {
         })
     };
     assert_accepted("both", marked());
-    let other = field(1, &long(&[1, 1]));
     for (what, entry) in [
-        ("listed twice", marked().but(|entry| entry.extra.extend(other.clone()))),
+        (
+            "listed twice",
+            marked().but(|entry| entry.extra.extend(entry.extra.clone())),
+        ),
         (
             "local twice",
-            marked().but(|entry| entry.local_extra.extend(other.clone())),
+            marked().but(|entry| entry.local_extra.extend(entry.local_extra.clone())),
         ),
         ("another local size", marked().but(|entry| entry.local_extra[4] ^= 1)),
         ("no field", marked().but(|entry| entry.extra.clear())),
@@ -325,6 +327,24 @@ fn dlv_3_10_an_entry_starts_where_the_one_before_ends() {
         }
     });
     assert_bytes_refused("over the next one", &taken.bytes());
+}
+
+#[test]
+fn dlv_3_10_the_first_entry_starts_the_archive() {
+    let mut zip = two();
+    zip.entries.splice(0..0, *b"hidden");
+    let header = zip.directory.len() / 2;
+    for at in [42, header + 42] {
+        zip.directory[at] += 6;
+    }
+    assert_bytes_refused("bytes before it", &zip.bytes());
+    assert!(
+        list(Format::Zip, &RawZip::of(&[]).bytes())
+            .expect("no entry")
+            .is_empty()
+    );
+    let nothing = RawZip::of(&[]).but(|zip| zip.entries = b"hidden".to_vec());
+    assert_bytes_refused("bytes and no entry", &nothing.bytes());
 }
 
 #[test]
