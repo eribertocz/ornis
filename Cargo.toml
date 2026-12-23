@@ -27,6 +27,7 @@ members = [
     "crates/ornis-release-files",
     "crates/ornis-release-sheet",
     "crates/ornis-schedule",
+    "crates/ornis-service-host",
     "crates/ornis-services",
     "crates/ornis-sigstore",
     "crates/ornis-task",

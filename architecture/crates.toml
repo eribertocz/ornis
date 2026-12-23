@@ -115,6 +115,20 @@ depends_on = [
     "ornis-windows",
 ]
 
+# The program that runs one service and keeps its log (PRC-2.1, PRC-8.6).
+[crates.ornis-service-host]
+layer = "programs"
+depends_on = [
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-durable",
+    "ornis-findings",
+    "ornis-module",
+    "ornis-release-sheet",
+    "ornis-services",
+    "ornis-windows",
+]
+
 # The program of the practical test of 0.2.0 (PRT-2.1), removed in 0.3.0.
 [crates.ornis-practical-test]
 layer = "programs"

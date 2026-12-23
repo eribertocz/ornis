@@ -391,7 +391,13 @@ const DOORS: [(&str, &[&str]); 4] = [
     ("mdns-sd", &["ornis-names"]),
     (
         "rustix",
-        &["ornis-clock", "ornis-durable", "ornis-local-call", "ornis-services"],
+        &[
+            "ornis-clock",
+            "ornis-durable",
+            "ornis-local-call",
+            "ornis-service-host",
+            "ornis-services",
+        ],
     ),
     ("zbus", &["ornis-names"]),
 ];

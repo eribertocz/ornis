@@ -42,6 +42,9 @@ pub struct Hosted {
     pub hold: PathBuf,
     /// The file of the permission (PRC-7.8).
     pub permission: PathBuf,
+    /// The file that exists while the updater has not settled its own operation (PRC-5.5): a service
+    /// that a task may hold does not start meanwhile, because its programs may be half replaced.
+    pub unsettled: PathBuf,
     /// The folder of its logs (PRC-8.6).
     pub logs: PathBuf,
     /// The most bytes of its logs (PRC-8.1).

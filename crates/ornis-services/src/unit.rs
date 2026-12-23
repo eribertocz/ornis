@@ -56,7 +56,7 @@ RuntimeDirectoryMode=0755
 /// How a unit that starts with the computer is started again after a failure (PRC-2.1).
 const AGAIN: &str = "\
 Restart=on-failure
-RestartSec=5
+RestartSec=2
 ";
 
 /// How many seconds after the clean stop of a service the system ends it.

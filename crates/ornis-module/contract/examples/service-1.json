@@ -12,6 +12,7 @@
   "memory_bytes": 1073741824,
   "hold": "/var/lib/ornis/state/ornis/hold.json",
   "permission": "/var/lib/ornis/updater/permission.json",
+  "unsettled": "/var/lib/ornis/updater/journal.json",
   "logs": "/var/log/ornis/ceyx",
   "log_bytes": 170000000
 }

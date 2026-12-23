@@ -149,6 +149,7 @@ impl Installation {
             memory_bytes: None,
             hold: self.layout.state(Owner::Ornis).join("hold.json"),
             permission: self.layout.updater().join("permission.json"),
+            unsettled: self.layout.updater().join("journal.json"),
             logs: self.layout.logs(owner),
             log_bytes: SERVICE_LOG_LIMIT,
         }

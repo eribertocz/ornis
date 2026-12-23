@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": [
     "version", "service", "held_as", "program", "arguments", "probe", "commands", "exit_codes", "after",
-    "stop_seconds", "memory_bytes", "hold", "permission", "logs", "log_bytes"
+    "stop_seconds", "memory_bytes", "hold", "permission", "unsettled", "logs", "log_bytes"
   ],
   "properties": {
     "version": { "const": 1 },
@@ -21,6 +21,7 @@
     "memory_bytes": { "type": ["integer", "null"], "minimum": 1 },
     "hold": { "type": "string" },
     "permission": { "type": "string" },
+    "unsettled": { "type": "string" },
     "logs": { "type": "string" },
     "log_bytes": { "type": "integer", "minimum": 1 }
   }
