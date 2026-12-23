@@ -217,7 +217,8 @@
     }
   ],
   "backup": {
-    "method": "commands"
+    "method": "commands",
+    "while": "both"
   },
   "upgrade": {
     "reads_state_from": ">=0.8.0, <0.10.0",

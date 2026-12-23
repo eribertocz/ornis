@@ -103,6 +103,7 @@ knowledge of a module that the sheet could hold.
 | `state[].role` | `durable`, `cache`, `temporary` | Yes | Whether losing it loses something | DLV-9.3 |
 | `state[].configuration_key` | string or `null` | Yes | The configuration key that sets the place, in dotted form; `null` for the directory that holds `{configuration}` (DLV-9.6) | DLV-9.1, DLV-9.6 |
 | `backup.method` | `none`, `commands`, `stopped_copy` | Yes | How the durable state is backed up | DLV-10.1 |
+| `backup.while` | `running`, `stopped`, `both` | No; from C6 1.1, only with the method `commands` | The state of the service in which `commands.backup` works; without it, `stopped` | DLV-10.8 |
 | `upgrade.reads_state_from` | version range | Yes | The earlier versions whose state this release reads | DLV-11.1 |
 | `upgrade.migration` | `none`, `automatic`, `command` | Yes | How that state is migrated | DLV-11.2 |
 | `upgrade.downgrade` | `supported`, `restore_only` | Yes | Whether the previous version reads the state this one writes | DLV-11.3 |
@@ -141,7 +142,8 @@ knowledge of a module that the sheet could hold.
 | 12 | A generated secret of 8 bytes | `ORN_DLV_SHEET_INVALID` | DLV-6.7 |
 | 13 | `stop_seconds` = 301 | `ORN_DLV_SHEET_INVALID` | DLV-7.3 |
 | 14 | Two places with `configuration_key` = `null`, or one with `places` = `["directory", "object_store"]` | `ORN_DLV_SHEET_INVALID` | DLV-9.6 |
-| 14b | A sheet of C6 `1.1` without the fields of DLV-6.8, and with the three | Valid | DLV-5.2 |
+| 14b | A sheet of C6 `1.1` without the fields of DLV-6.8 and DLV-10.8, and with the four | Valid | DLV-5.2 |
 | 14c | A sheet of C6 `1.0` with `peer_places` | `ORN_DLV_SHEET_INVALID` | DLV-5.2 |
 | 14d | `peer_places` that names the module of the sheet | `ORN_DLV_SHEET_INVALID` | DLV-6.8 |
+| 14e | A sheet of C6 `1.0` with `backup.while`; one of `1.1` with it and the method `stopped_copy` or `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.8 |
 | 15 | One `durable` place with `configuration_key` = `null` and `places` = `["directory"]` | Accepted; no finding | DLV-9.6 |

@@ -26,10 +26,9 @@ Standard: the age file format (age-encryption.org/v1).
   the configuration of `ornis`; its record (ADM-6); the sealed root key of the local authority
   (NET-2.9); and the secrets. State and secrets are read and written through the backup helper
   (PRC-5.6).
-- **BKP-1.4.** **Coherent instant.** Modules whose method is `commands` and works while running are
-  backed up without a pause. Otherwise `ornis` pauses the entries (Ceyx, Nucifraga), then
-  Accipiter, backs up each module, and starts them in the opposite order. The pause is stated
-  before (EXP-2.3).
+- **BKP-1.4.** **Coherent instant.** A module whose `backup.while` is `running` or `both` (DLV-10.8), or that has no durable place, needs no pause. When
+  one of the installation needs it, `ornis` stops the services in the order of PRC-2.4, the provider excepted, backs up each module, and starts them
+  again. The pause is stated before (EXP-2.3).
 - **BKP-1.5.** Before a backup, `ornis` checks that the folder has room for it; otherwise it refuses
   with `ORN_BKP_SPACE` and a severe notice. A lasting notice appears when the folder has room for
   fewer than 3 more backups.
@@ -181,7 +180,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 
 | # | Case | Expected | Rule |
 |---|---|---|---|
-| 1 | Backup with every module of method `commands` running | No pause | BKP-1.4 |
+| 1 | Backup with every module `running` or `both`; with one that has no `backup.while` | No pause; a pause, stated before | BKP-1.4, DLV-10.8 |
 | 2 | `age -d -i <recovery> backup.age \| tar -t` on each platform | Lists the manifest and parts | BKP-2.1 |
 | 2b | The printed sheet read with a phone and with a computer: straight, turned, in poor light; a code of another product; the camera refused | Key and fingerprint filled in; ignored; the page says so and typing works | BKP-2.3, BKP-5.1 |
 | 3 | A backup built with the public recipient by someone else | `ORN_BKP_SIGNATURE_INVALID` | BKP-2.3, BKP-5.1 |

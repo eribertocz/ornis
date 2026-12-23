@@ -145,7 +145,7 @@ beyond its release sheet and its published configuration reference.
 | `backup.method` | Meaning |
 |---|---|
 | `none` | The module has no durable place |
-| `commands` | `commands.backup` writes a consistent backup into the directory `{destination}`, as one file or several, while the module runs or is stopped as its reference documents; `commands.restore` restores it from the directory `{source}` while the module is stopped |
+| `commands` | `commands.backup` writes a consistent backup into the directory `{destination}`, as one file or several, in the state of the service that DLV-10.8 gives; `commands.restore` restores it from the directory `{source}` while the module is stopped |
 | `stopped_copy` | `ornis` stops the module, copies every `durable` place and starts it again; restoring is copying back while stopped |
 
 - **DLV-10.2.** Restoring a backup with the same version of the module gives the same state: the
@@ -164,6 +164,9 @@ beyond its release sheet and its published configuration reference.
   the `{source}` that `commands.verify_backup` receives, hold one directory per `durable` place,
   named exactly its `state[].name`, with the content of the place at its root. Restoring copies
   each directory back to its place while the module is stopped.
+- **DLV-10.8.** **When the backup command works.** From C6 1.1, a sheet with `backup.method` `commands` MAY have `backup.while`:
+  `running`, only while the service runs; `stopped`, only while it is stopped; `both`. Without it, `ornis` takes `stopped`. The command
+  uses only the configuration and the places of the module, never a connection to its service: in a container it has no network (PRC-1.5).
 
 ## DLV-11 Upgrade
 
@@ -229,6 +232,7 @@ These cases are run by `ornis` on every required platform when it admits a relea
 | 15b | Accipiter with `scope_claim`, and a token whose `scope` holds more than the claim | Only the scopes of the claim | DLV-6.8 |
 | 15c | A place of Mergus read through `peer_places` | Read; a write by the reader is refused by the system | DLV-6.8 |
 | 15d | `http://localhost` with `loopback_http`, on loopback and on another address | Starts; `commands.check_configuration` refuses it | DLV-6.8 |
+| 15e | `commands.backup` with `backup.while` `running`, `stopped` and `both`, each in the states it names and without a network | A backup that `commands.verify_backup` accepts | DLV-10.8 |
 | 16 | Every place set to a local directory, no object store reachable | The module's example runs complete | DLV-9.4 |
 
 ## Open verification
