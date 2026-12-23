@@ -44,6 +44,7 @@ pub(crate) fn mark(service: &Hosted) {
 /// Take away the mark of an earlier run, or that of this one at its end.
 pub fn remove_mark(service: &Hosted) {
     let _none = std::fs::remove_file(service.ready_mark());
+    let _none = std::fs::remove_file(service.memory_mark());
 }
 
 /// Whether the mark is that of the process `host`; without a number, that of any.

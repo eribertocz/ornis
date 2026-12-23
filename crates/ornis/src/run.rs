@@ -2,7 +2,10 @@
 
 use crate::arguments::Folders;
 use crate::language;
+use crate::memory_watch::MemoryWatch;
+use crate::office::{Office, is_unsettled};
 use crate::output::Output;
+use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
 use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
@@ -10,6 +13,7 @@ use ornis_clock::{Clock, Monotonic, ZoneSource};
 use ornis_configuration::{CONFIGURATION_FILE, Configuration};
 use ornis_durable::{Disk, Level, SystemDisk};
 use ornis_findings::Code;
+use ornis_module::ServiceName;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError, Waiting};
@@ -36,6 +40,8 @@ pub struct Parts {
     pub randomness: Arc<dyn Randomness + Send + Sync>,
     /// The folders whose disks are watched.
     pub watched: Vec<WatchedFolder>,
+    /// The office door, when this installation has it.
+    pub office: Option<Office>,
 }
 
 /// The assistants of this version: each comes with its own issue.
@@ -74,7 +80,8 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
         }
     };
     output.log(Level::Info, LogKey::STARTED);
-    go_on(&mut state, &engine, parts, stop).await;
+    tell_unsettled(parts, output);
+    go_on(&mut state, &engine, parts, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     STOPPED
 }
@@ -108,12 +115,43 @@ fn settle(engine: &Engine, folders: &Folders, parts: &Parts, output: &mut Output
     }
 }
 
+/// Tell that the updater could not settle its operation: no service of a module starts until it does
+/// (PRC-5.5).
+fn tell_unsettled(parts: &Parts, output: &mut Output<'_>) {
+    if parts
+        .office
+        .as_ref()
+        .is_some_and(|office| is_unsettled(office.layout()))
+    {
+        let task = ServiceName::updater().to_string();
+        output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", task));
+    }
+}
+
 /// Look every minute until `stop` ends, and go on with the task that waits (PRC-8.5).
-async fn go_on(state: &mut State, engine: &Engine, parts: &Parts, stop: impl Future<Output = ()>) {
+async fn go_on(
+    state: &mut State,
+    engine: &Engine,
+    parts: &Parts,
+    output: &mut Output<'_>,
+    stop: impl Future<Output = ()>,
+) {
     let mut watch = Watch::new(parts.watched.clone(), state);
+    let (mut services, mut memory) = (ServiceWatch::default(), MemoryWatch::default());
     let mut stop = std::pin::pin!(stop);
     loop {
+        if let Some(office) = &parts.office {
+            // Before the watch of the disks, which keeps the notices when they changed.
+            let (clock, monotonic) = (parts.clock.as_ref(), parts.monotonic.as_ref());
+            memory.look(&office.services, &mut state.board, clock, monotonic);
+        }
         watch.look(state, parts.clock.as_ref(), parts.monotonic.as_ref());
+        if let Some(office) = &parts.office {
+            for down in services.look(&office.services, parts.clock.as_ref(), parts.monotonic.as_ref()) {
+                let zone = parts.zone.zone();
+                output.error_with(|catalog| down.message(catalog, &zone));
+            }
+        }
         // One that still waits, or that another task delays, is tried again at the next look.
         let _waits = engine.go_on_waiting(&NoAssistants);
         if tokio::time::timeout(ASK_AGAIN, stop.as_mut()).await.is_ok() {

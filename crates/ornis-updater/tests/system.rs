@@ -125,36 +125,39 @@ fn install(layout: &Layout) {
     // The programs of the fixtures are invented bytes: the real ones, and a script, take their place.
     let current = layout.current();
     let own = Path::new(env!("CARGO_BIN_EXE_ornis-updater"));
-    let host = own.with_file_name("ornis-service-host");
-    let host = if host.exists() { host } else { find_host(own) };
-    for (from, to) in [(own.to_owned(), "ornis-updater"), (host, "ornis-service-host")] {
-        std::fs::copy(from, current.join("ornis").join(to)).expect("copied");
+    for name in ["ornis-updater", "ornis-service-host", "ornis"] {
+        let from = if name == "ornis-updater" {
+            own.to_owned()
+        } else {
+            find_program(own, name)
+        };
+        std::fs::copy(from, current.join("ornis").join(name)).expect("copied");
     }
-    for script in ["ornis/ornis", "accipiter/accipiter", "menura/menura"] {
+    std::fs::write("/etc/ornis/ornis/ornis.toml", "").expect("written");
+    std::fs::set_permissions("/etc/ornis/ornis/ornis.toml", PermissionsExt::from_mode(0o644)).expect("a mode");
+    for script in ["accipiter/accipiter", "menura/menura"] {
         std::fs::write(current.join(script), SERVICE).expect("written");
     }
     std::fs::copy(std::env::current_exe().expect("a program"), CLIENT).expect("copied");
     std::fs::set_permissions(CLIENT, PermissionsExt::from_mode(0o755)).expect("a mode");
 }
 
-/// The service host, which cargo built with the tests of its own crate, wherever this version puts it.
-fn find_host(own: &Path) -> PathBuf {
+/// Another program of `ornis`, which cargo built with the tests of its own crate: the newest one, wherever
+/// this version puts it.
+fn find_program(own: &Path, name: &str) -> PathBuf {
     let target = own
         .ancestors()
         .find(|folder| folder.join("debug").is_dir())
         .expect("the folder of cargo");
-    let found = run(
-        "find",
-        &[
-            &target.display().to_string(),
-            "-name",
-            "ornis-service-host",
-            "-type",
-            "f",
-        ],
-    );
+    let arguments = ["-name", name, "-type", "f", "-perm", "/111"];
+    let found = Command::new("find").arg(target).args(arguments).output().expect("ran");
     let found = String::from_utf8(found.stdout).expect("text");
-    PathBuf::from(found.lines().next().expect("the service host is built"))
+    let made = |path: &PathBuf| path.metadata().and_then(|file| file.modified()).expect("readable");
+    found
+        .lines()
+        .map(PathBuf::from)
+        .max_by_key(made)
+        .expect("the program is built")
 }
 
 fn has_nothing_of_ornis() -> bool {
@@ -173,9 +176,33 @@ fn has_nothing_of_ornis() -> bool {
     folders.iter().all(|path| !Path::new(path).exists()) && !names("/etc/passwd") && !names("/etc/group") && !units
 }
 
+/// The process of the service `name`.
+fn process(name: &str) -> String {
+    let shown = run("systemctl", &["show", "--property=MainPID", "--value", name]);
+    String::from_utf8(shown.stdout).expect("text").trim().to_owned()
+}
+
+/// Case 1 of PRC-1.3: the real `ornis` starts in its unit, and when it dies the services go on and the
+/// service manager starts it again.
+fn ornis_is_killed_and_comes_back() {
+    let started = || {
+        let logs = std::fs::read_dir("/var/log/ornis/ornis").expect("readable").flatten();
+        let logs = logs.filter_map(|file| std::fs::read_to_string(file.path()).ok());
+        logs.map(|log| log.matches("ornis started").count()).sum::<usize>()
+    };
+    assert!(systemctl(&["start", "ornis"]));
+    until("ornis starts", || started() == 1);
+    let (ornis, service) = (process("ornis"), process("ornis-accipiter"));
+    assert!(systemctl(&["kill", "--signal=KILL", "ornis"]));
+    until("ornis starts again", || started() == 2);
+    assert_ne!(process("ornis"), ornis);
+    assert_eq!(process("ornis-accipiter"), service);
+    assert!(systemctl(&["is-active", "ornis-accipiter"]));
+}
+
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
-fn prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the_updater() {
+fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the_updater() {
     let layout = layout_here().expect("folders");
     assert!(has_nothing_of_ornis(), "a computer without ornis");
     install(&layout);
@@ -229,6 +256,7 @@ fn prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the_updater() {
         }
     }
     assert_eq!(secrets, 2);
+    ornis_is_killed_and_comes_back();
     // Without a firewall, nothing is opened for `ornis` only.
     assert_eq!(
         outcome(&json!({ "kind": "open-for-ornis", "services": ["accipiter"] })),

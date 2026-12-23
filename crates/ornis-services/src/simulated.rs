@@ -2,7 +2,7 @@
 
 use crate::error::SystemError;
 use crate::manager::{Phase, ServiceManager, Status};
-use ornis_module::{Role, Service, ServiceName};
+use ornis_module::{Hosted, Role, Service, ServiceName};
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -92,6 +92,7 @@ pub struct SimulatedServices {
     power: Power,
     services: Arc<Mutex<BTreeMap<ServiceName, Installed>>>,
     folders: Arc<Mutex<BTreeMap<String, PathBuf>>>,
+    used: Arc<Mutex<BTreeMap<ServiceName, u64>>>,
 }
 
 const STOPPED: Status = Status {
@@ -121,6 +122,12 @@ impl SimulatedServices {
     /// The folders where `ornis` may write besides its own, by their usage.
     pub fn allowed(&self) -> BTreeMap<String, PathBuf> {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Let the service `name` use so many bytes of memory.
+    pub fn uses(&self, name: &ServiceName, bytes: u64) {
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        used.insert(name.clone(), bytes);
     }
 
     /// Let the service `name` be in this state.
@@ -189,6 +196,11 @@ impl ServiceManager for SimulatedServices {
             .get(name)
             .map(|installed| installed.status)
             .ok_or(SystemError::Unknown)
+    }
+
+    fn memory(&self, service: &Hosted) -> Option<u64> {
+        let used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        used.get(&service.service).copied()
     }
 
     fn allow_folder(&self, usage: &str, folder: &Path) -> Result<(), SystemError> {

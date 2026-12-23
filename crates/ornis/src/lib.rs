@@ -7,8 +7,12 @@
 
 pub mod arguments;
 pub mod language;
+pub mod memory_watch;
+pub mod office;
 pub mod output;
 pub mod run;
+pub mod service_watch;
 pub mod state;
 pub mod stop;
+pub mod updater_call;
 pub mod watch;

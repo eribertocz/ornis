@@ -3,7 +3,7 @@
 
 use crate::error::SystemError;
 use crate::manager::{Phase, ServiceManager, Status};
-use ornis_module::{Layout, Owner, Role, Service, ServiceName};
+use ornis_module::{Hosted, Layout, Owner, Role, Service, ServiceName};
 use ornis_windows::{
     Ended, NEVER_STARTED, Rights, ServiceSetup, delete_service, set_up_service, start_service, stop_and_wait,
     view_service,
@@ -102,6 +102,11 @@ impl ServiceManager for WindowsServices {
             Some(_) => Phase::Failed,
         };
         Ok(Status { phase, exit })
+    }
+
+    fn memory(&self, service: &Hosted) -> Option<u64> {
+        // The host of the service writes it: only its account may ask for the memory of its program.
+        std::fs::read_to_string(service.memory_mark()).ok()?.parse().ok()
     }
 
     fn allow_folder(&self, _usage: &str, _folder: &Path) -> Result<(), SystemError> {

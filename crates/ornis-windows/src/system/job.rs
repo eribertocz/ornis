@@ -5,10 +5,11 @@ use std::os::windows::io::AsRawHandle;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_JOB_MEMORY, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
-    TerminateJobObject,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation,
+    QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
 };
-use windows_sys::Win32::System::Threading::GetCurrentProcess;
+use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
 /// A job object whose processes end when it is closed or terminated.
 #[derive(Debug)]
@@ -78,6 +79,33 @@ impl Job {
         }
     }
 
+    /// The bytes of memory that the processes of the job, of this account, use together.
+    pub fn memory(&self) -> io::Result<u64> {
+        // Room for 1 000 processes: a header of two numbers, and the number of each. Eight-byte units,
+        // so that the structure is aligned.
+        const NUMBERS: usize = 1000;
+        let mut list = vec![0u64; NUMBERS + 1];
+        let size = u32::try_from(list.len() * 8).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // SAFETY: the job is open; `list` has `size` bytes for the class given, and the system writes no
+        // more than them.
+        let read = unsafe {
+            QueryInformationJobObject(
+                self.0,
+                JobObjectBasicProcessIdList,
+                list.as_mut_ptr().cast(),
+                size,
+                std::ptr::null_mut(),
+            )
+        };
+        if read == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // The second half of the first unit is how many numbers follow.
+        let count = usize::try_from(list[0] >> 32).unwrap_or(0).min(NUMBERS);
+        let processes = list[1..=count].iter().filter_map(|number| u32::try_from(*number).ok());
+        Ok(processes.filter_map(|process| memory_of(process).ok()).sum())
+    }
+
     /// End every process of the job.
     pub fn terminate(&self) -> io::Result<()> {
         // SAFETY: the job handle is open while this value lives.
@@ -87,6 +115,29 @@ impl Job {
         } else {
             Ok(())
         }
+    }
+}
+
+/// The bytes of memory that only the process `number` uses.
+fn memory_of(number: u32) -> io::Result<u64> {
+    // SAFETY: the call takes three numbers; the handle is closed below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, number) };
+    if process.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
+    let size = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+    counters.cb = size;
+    // SAFETY: the process is open; `counters` has `size` bytes, and its first part is the structure that
+    // the call names.
+    let read = unsafe { K32GetProcessMemoryInfo(process, (&raw mut counters).cast(), size) };
+    let error = io::Error::last_os_error();
+    // SAFETY: the handle was opened above and is used no more.
+    unsafe { CloseHandle(process) };
+    if read == 0 {
+        Err(error)
+    } else {
+        Ok(counters.PrivateUsage as u64)
     }
 }
 

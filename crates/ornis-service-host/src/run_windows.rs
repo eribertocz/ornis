@@ -19,6 +19,8 @@ const LOOK: Duration = Duration::from_millis(50);
 /// How long the services wait for the first try of the updater at the start of the computer
 /// (PRC-5.5).
 const UPDATER_WAIT: Duration = Duration::from_secs(900);
+/// How often the host writes how much memory the service uses (PRC-6.1).
+const MEMORY_AGAIN: Duration = Duration::from_secs(30);
 /// What a clean stop may take over the time of the release sheet.
 const STOP_MARGIN: Duration = Duration::from_secs(5);
 /// The start argument with which the service runs one command of its module instead (PRC-1.1).
@@ -152,7 +154,7 @@ fn run_program(service: &Hosted, running: &Running, log: &ServiceLog) -> std::io
     // The command holds the ends that the module writes: without this, its output would never end.
     drop(command);
     let readers = [log.follow(output), log.follow(errors)];
-    let code = until_it_ends(&mut child, service, running)?;
+    let code = until_it_ends(&mut child, service, running, &job)?;
     // A process that the module left behind may keep its output open: it is not waited for.
     let end = Deadline::after(Duration::from_secs(2));
     while readers.iter().any(|reader| !reader.is_finished()) && end.remaining().is_some() {
@@ -162,13 +164,21 @@ fn run_program(service: &Hosted, running: &Running, log: &ServiceLog) -> std::io
 }
 
 /// Wait for the end of `child`, and say meanwhile what the service is doing.
-fn until_it_ends(child: &mut Child, service: &Hosted, running: &Running) -> std::io::Result<u32> {
+fn until_it_ends(child: &mut Child, service: &Hosted, running: &Running, job: &Job) -> std::io::Result<u32> {
     let (mut probing, mut is_ready, mut is_told) = (Probing::new(service), false, false);
     let late = Deadline::after(LONGEST_WAIT);
     let mut stopping: Option<Deadline> = None;
+    let mut next_memory = Deadline::after(Duration::ZERO);
     loop {
         if let Some(status) = child.try_wait()? {
             return Ok(status.code().map_or(NOT_STARTED, i32::cast_unsigned));
+        }
+        if next_memory.remaining().is_none() {
+            next_memory = Deadline::after(MEMORY_AGAIN);
+            // Without it, for example on a full disk, `ornis` does not know how much it uses.
+            let _written = job
+                .memory()
+                .and_then(|bytes| std::fs::write(service.memory_mark(), bytes.to_string()));
         }
         if running.must_stop() && stopping.is_none() {
             stopping = Some(Deadline::after(

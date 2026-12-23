@@ -4,7 +4,7 @@ use crate::error::SystemError;
 use crate::linux_files::{replace_file, run};
 use crate::manager::{Phase, ServiceManager, Status};
 use crate::unit::unit;
-use ornis_module::{Layout, Owner, Role, Service, ServiceName};
+use ornis_module::{Hosted, Layout, Owner, Role, Service, ServiceName};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -163,6 +163,12 @@ impl ServiceManager for Systemd {
     fn status(&self, name: &ServiceName) -> Result<Status, SystemError> {
         let properties = "--property=LoadState,ActiveState,ExecMainCode,ExecMainStatus";
         status_of(&systemctl(&["show", properties, &file(name)])?)
+    }
+
+    fn memory(&self, service: &Hosted) -> Option<u64> {
+        let shown = systemctl(&["show", "--property=MemoryCurrent", "--value", &file(&service.service)]);
+        // `[not set]` for one that does not run.
+        shown.ok()?.trim().parse().ok()
     }
 
     fn allow_folder(&self, usage: &str, folder: &Path) -> Result<(), SystemError> {

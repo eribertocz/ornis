@@ -1,7 +1,7 @@
 //! The interface of the service manager (PRC-2.1, PRC-2.5).
 
 use crate::error::SystemError;
-use ornis_module::{Service, ServiceName};
+use ornis_module::{Hosted, Service, ServiceName};
 use std::path::Path;
 
 /// What a service is doing.
@@ -43,6 +43,9 @@ pub trait ServiceManager: Send + Sync {
 
     /// What a service is doing.
     fn status(&self, name: &ServiceName) -> Result<Status, SystemError>;
+
+    /// The bytes of memory that a running service uses, when they are known (PRC-6.1).
+    fn memory(&self, service: &Hosted) -> Option<u64>;
 
     /// Let `ornis` write in `folder`, besides its own, from its next start on (PRC-5.2, operation 8).
     /// It takes the place of the one that had the same `usage`, a plain word.

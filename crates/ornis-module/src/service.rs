@@ -66,4 +66,10 @@ impl Hosted {
     pub fn ready_mark(&self) -> PathBuf {
         self.logs.join(format!("{}.ready", self.service))
     }
+
+    /// The file with the bytes of memory that the service uses, where only its own account may ask for
+    /// them (Windows).
+    pub fn memory_mark(&self) -> PathBuf {
+        self.logs.join(format!("{}.memory", self.service))
+    }
 }
