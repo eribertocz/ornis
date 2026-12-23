@@ -59,6 +59,7 @@ fn image(first: &[u8], second: &[u8]) -> (Vec<u8>, String) {
     let index = format!(r#"{{"schemaVersion":2,"manifests":[{index}]}}"#);
     let mut archive = Vec::new();
     let mut written = std::collections::BTreeSet::new();
+    add(&mut archive, "oci-layout", b"{}");
     add(&mut archive, "index.json", index.as_bytes());
     for blob in [configuration.as_bytes(), manifest.as_bytes(), first, second] {
         if written.insert(Sha256::of(blob).to_hex()) {
@@ -87,8 +88,9 @@ fuzz_target!(|data: &[u8]| {
         Err(ornis_image::ImageError::DigestMismatch
             | ornis_image::ImageError::ManifestNotFound
             | ornis_image::ImageError::BlobNotFound
-            | ornis_image::ImageError::RepeatedFile
+            | ornis_image::ImageError::Layout
             | ornis_image::ImageError::AmbiguousKey
+            | ornis_image::ImageError::Document
             | ornis_image::ImageError::Invalid)
     ));
 });

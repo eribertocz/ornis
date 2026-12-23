@@ -20,15 +20,12 @@ fn check(entry: &Entry, content: &mut dyn Read) -> Result<Seen, ArchiveError> {
     Ok((entry.path_bytes().to_vec(), target, bytes))
 }
 
-/// The entries that the library finds, the global headers left out.
+/// The entries that the library finds.
 fn library(data: &[u8]) -> std::io::Result<Vec<Seen>> {
     let mut seen = Vec::new();
     for entry in tar::Archive::new(data).entries()? {
         let mut entry = entry?;
         let kind = entry.header().entry_type();
-        if kind.is_pax_global_extensions() {
-            continue;
-        }
         let is_link = kind.is_symlink() || kind.is_hard_link();
         let target = entry
             .link_name_bytes()
