@@ -47,6 +47,9 @@ Accipiter); it adds the one thing no module can state alone: that the whole work
   and, for every contract listed, the version that release `provides` is inside
   `accepts[].contracts[].versions`.
 - **CMP-2.2.** An `accepts` entry for a module that the row does not include is not checked.
+- **CMP-2.4.** Each `peer_places` entry of a release (DLV-6.8) names a place that the sheet of that module, in the
+  same row, has in `state[]` with the role `durable`; otherwise `ORN_CMP_PLACE_ABSENT`. An entry for a module that the
+  row does not include is not checked.
 - **CMP-2.3.** A contract listed in `accepts[].contracts` that the other release does not list
   in `provides` makes the releases not fit (`ORN_CMP_CONTRACT_ABSENT`).
 
@@ -147,6 +150,7 @@ with `table` set to `1` and the list `rows`. An example is in
 |---|---|---|
 | `ORN_CMP_NOT_FITTING` | A release is outside another's accepted range | CMP-2.1 |
 | `ORN_CMP_CONTRACT_ABSENT` | An accepted contract is not provided | CMP-2.3 |
+| `ORN_CMP_PLACE_ABSENT` | A place read by another module is not in the sheet of its owner | CMP-2.4 |
 | `ORN_CMP_ROW_INCOMPLETE` | A row lacks Mergus, Accipiter or Ceyx | CMP-1.3 |
 | `ORN_CMP_INSTALL_FAILED` | The release does not install from its archive | CMP-3 |
 | `ORN_CMP_RUNTIME_FAILED` | A case of `delivery/runtime.md` fails | CMP-3 |
@@ -158,6 +162,7 @@ with `table` set to `1` and the list `rows`. An example is in
 |---|---|---|---|
 | 1 | Ceyx accepts Accipiter `">=0.5.0, <0.6.0"`; the row has Accipiter `0.6.0` | `ORN_CMP_NOT_FITTING` | CMP-2.1 |
 | 2 | Accipiter accepts a Mergus contract `manifest` the Mergus release does not provide | `ORN_CMP_CONTRACT_ABSENT` | CMP-2.3 |
+| 2b | Accipiter reads a place `published` that the Mergus release does not list | `ORN_CMP_PLACE_ABSENT` | CMP-2.4 |
 | 3 | Ceyx accepts a Nucifraga range; the row does not include Nucifraga | Fits | CMP-2.2 |
 | 4 | A row without Accipiter | `ORN_CMP_ROW_INCOMPLETE` | CMP-1.3 |
 | 5 | A row that changes only Ceyx `0.2.0` to `0.2.1` | `ornis` patch version | CMP-1.4 |
