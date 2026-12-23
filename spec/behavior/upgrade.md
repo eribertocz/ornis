@@ -25,7 +25,7 @@ and the commitment for security fixes.
 - **UPG-1.4.** One button, a quiet hour, a warning before the pause. Until Ceyx shows notices (OPEN-4), persons are told by the page of
   NET-4.4 and, where a mail server is configured, by mail at least 30 minutes before a pause outside the quiet hour [Default]. The
   mail goes to each person with an address in the bundled provider and to the administrators whose address `ornis` knows. The console says how many
-  will not be warned, or that nobody will.
+  will not be warned, that nobody will, or, with a company provider, that only administrators will.
 - **UPG-1.5.** A backup first; if a step fails, the whole set returns to the previous row by
   itself (EXP-3.3), in the order and up to the point of UPG-1.10 and UPG-1.11.
 - **UPG-1.6.** Several rows behind: one button; `ornis` passes through every intermediate row that
@@ -98,7 +98,7 @@ and the commitment for security fixes.
   agent with no version (EXP-6.2). A check missed runs at the next start (PRC-4.2).
 - **UPG-2.2.** `ornis` keeps the highest table it has verified and refuses a lower one (`ORN_UPG_TABLE_OLDER`). What it knows of versions is in `versions.json`:
   `{"version":1,"last_check":"<instant>" or null,"failed_row":"<version>" or null,"kept_backup":"<file name>" or null}`, where `last_check` is
-  the last that succeeded.
+  the last that succeeded. When the file is missing, every value is `null`.
   The highest is that whose newest row names the latest `ornis`. When no check has succeeded for 14
   days [Default], a lasting notice says so. The first start makes the first check when the computer
   is online and says when a later row exists. An offline installation learns of a
@@ -171,7 +171,7 @@ and the commitment for security fixes.
 | 16 | Backup disk taken out, and disk filled, during the migration; a power cut during that undo | Undone from the state kept, each time; no copy left | UPG-1.17 |
 | 17 | A failed upgrade with a person signed in | The session goes on after it | UPG-1.18 |
 | 18 | Security row and backup on the same night; the row fails; a person returns from one that ended well | One backup; not tried the next night; severe notice; not tried again either | UPG-3.2 |
-| 19 | Upgrade by day, with a mail server and one person of three without an address; without a mail server | Mail 30 minutes before, and "1" is said; it is said that nobody is warned | UPG-1.4 |
+| 19 | Upgrade by day, with a mail server and one person of three without an address; without a mail server; with a company provider | Mail 30 minutes before, and "1" is said; it is said that nobody is warned; that only administrators are | UPG-1.4 |
 | 20 | Three rows behind, each with a migration | Each migrates, in order; one pause, one backup; the pause stated is the sum | UPG-1.19, UPG-1.2 |
 | 21 | An invented tool, a provider and three services with migrations; one that lasts 50 minutes and one that never ends | The order of UPG-1.20; it goes on; `ORN_UPG_FAILED` after 60 minutes and undone | UPG-1.20 |
 | 22 | Step 6 fails after Accipiter sealed outside; the same without network, then with it | A known undo, never tampering | UPG-1.21 |

@@ -169,7 +169,7 @@ DLV-8).
   place. The secrets of `ornis` itself are in its own secret folder, that only its account reads.
 - **PRC-5.8.** **What the updater keeps**, in a folder that only it writes:
   1. `installed.json`: `{"version":1,"row":"<version>","previous":"<version>" or null,"door":"<door>","provider":true or
-     false,"complete":true or false,"trust":{"root":<n>,"timestamp":<n>}}`;
+     false,"complete":true or false,"trust":{"root":<n>,"timestamp":<n>} or null}`, `null` before 0.4.0;
   2. `journal.json`: `{"version":1,"task":"<identifier>","operation":"<name>","from":"<version>" or null,"path":["<version>"],
      "row":"<version>" or null,"step":"<identifier>","committed":true or false}`;
   3. `permission.json` (PRC-7.8), the highest table that it verified, `compatibility.json`, and the trust material that it used last, `trust/`.
@@ -235,7 +235,8 @@ DLV-8).
 - **PRC-7.9.** **A file of a later version.** From 0.4.0, because a person may return to an earlier row, a program that reads a file of the state folder or an entry of
   the record ignores a member, a kind of notice or an action that it does not know, and keeps it when it writes the file again. An action
   that it does not know is shown by its key. A change that an earlier version cannot follow like this raises the `version` of the file: it is
-  written only after the commit of UPG-1.11, and the row says `restore_only` for `ornis` (UPG-1.15).
+  written only after the commit of UPG-1.11, the row says `restore_only` for `ornis` (UPG-1.15), and the file of before is kept beside it
+  until the next upgrade, so that a return puts it back.
 
 ## PRC-8 Disk
 
@@ -298,6 +299,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 17d | A power cut between the journal and the hold of a step | The service is held while that step is undone | PRC-7.3 |
 | 17e | A held service opened for `ornis` only: reached from another computer; started by hand after a power cut; a power cut when the task has just ended | Refused; never starts; every device reaches it | PRC-7.8 |
 | 17f | `versions.json`, `notices.json` and the record with a member, a kind and an action of a later version | Read, and kept whole after the next write; the record is not altered | PRC-7.9 |
+| 17h | A return to a row before the one that raised the `version` of `notices.json` | The earlier `ornis` starts with its own file | PRC-7.9 |
 | 17g | A power cut before and after each write of the updater, the commit included | At boot, `installed.json` says the row whose programs are there | PRC-5.8 |
 | 18b | The state disk filled at each write of a task, at every point | Undone, with its entry in the record; the next task runs with no restart | PRC-8.4 |
 | 18 | Disk filled during a backup and during a restore | Task undone; services working; severe notice | PRC-8.2, PRC-8.3 |

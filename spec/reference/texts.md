@@ -88,6 +88,7 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `upgrade.pause` | | "Ornis will stop for about {minutes} minutes. A backup is made first." | "Ornis se detendrá unos {minutes} minutos. Antes se hace una copia de seguridad." |
 | `upgrade.nobody-warned` | | "Warn the others yourself: Ornis has no mail server and will not warn anyone." | "Avise usted a los demás: Ornis no tiene servidor de correo y no avisará a nadie." |
 | `upgrade.not-warned` | | "Warn those without a mail address in Ornis yourself: {count}." | "Avise usted a quienes no tienen dirección de correo en Ornis: {count}." |
+| `upgrade.only-administrators` | | "Warn the others yourself: only the administrators receive a mail." | "Avise usted a los demás: solo los administradores reciben un correo." |
 | `upgrade.applied-at-night` | | "Ornis was updated last night to the version {row}. You have nothing to do." | "Anoche Ornis se actualizó a la versión {row}. No tiene que hacer nada." |
 | `upgrade.mail.subject` | | "Ornis will stop at {time}" | "Ornis se detendrá a las {time}" |
 | `upgrade.mail.body` | | "Save your work before {time}. Ornis will stop for about {minutes} minutes to update, and then you can go on." | "Guarde su trabajo antes de las {time}. Ornis se detendrá unos {minutes} minutos para actualizarse y después podrá continuar." |
