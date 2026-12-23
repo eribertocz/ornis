@@ -1,0 +1,17 @@
+[package]
+name = "ornis-random"
+description = "The randomness interface, its system implementation and a test implementation: the only place that draws random bytes (ENG-1.7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

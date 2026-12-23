@@ -72,6 +72,50 @@ fn allowed_graph(text: &str) -> Graph {
         .collect()
 }
 
+/// The layer of each crate of `architecture/crates.toml` (ARC-2.1).
+fn layers(text: &str) -> BTreeMap<String, String> {
+    let document: toml::Table = toml::from_str(text).expect("crates.toml is TOML");
+    let crates = document["crates"].as_table().expect("a [crates] table");
+    crates
+        .iter()
+        .map(|(name, entry)| (name.clone(), entry["layer"].as_str().expect("a layer").to_owned()))
+        .collect()
+}
+
+/// The layers a layer may use: those above it in the table of ARC-2.1, and the wrappers of the
+/// system where that layer may touch the system.
+fn usable_layers(layer: &str) -> &'static [&'static str] {
+    let known = match layer {
+        "system" => Some(&[] as &[&str]),
+        "foundation" => Some(&["system"]),
+        "rules" => Some(&["foundation"]),
+        "doors" => Some(&["foundation", "rules", "system"]),
+        "tasks" => Some(&["foundation", "rules", "doors"]),
+        "programs" => Some(&["foundation", "rules", "doors", "tasks", "system"]),
+        "delivery" => Some(&["foundation", "delivery"]),
+        _ => None,
+    };
+    known.expect("a layer of ARC-2.1")
+}
+
+/// Edges inside one layer that are older than the layers.
+const OLDER_EDGES: [(&str, &str); 1] = [("ornis-authority", "ornis-names")];
+
+/// Every edge of `graph` that goes to a layer not above that of its crate.
+fn layer_problems(graph: &Graph, layers: &BTreeMap<String, String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (name, dependencies) in graph {
+        let usable = usable_layers(&layers[name]);
+        for dependency in dependencies {
+            let older = OLDER_EDGES.contains(&(name.as_str(), dependency.as_str()));
+            if !older && !usable.contains(&layers[dependency].as_str()) {
+                problems.push(format!("layer not above: {name} -> {dependency}"));
+            }
+        }
+    }
+    problems
+}
+
 /// Every problem of the actual graph against the allowed one, and every cycle of the allowed one.
 fn graph_problems(actual: &Graph, allowed: &Graph) -> Vec<String> {
     let mut problems = Vec::new();
@@ -119,6 +163,41 @@ fn graph(edges: &[(&str, &[&str])]) -> Graph {
 fn eng_1_4_the_workspace_graph_is_the_allowed_one() {
     let allowed = allowed_graph(&read("architecture/crates.toml"));
     assert_eq!(graph_problems(&actual_graph(), &allowed), Vec::<String>::new());
+}
+
+#[test]
+fn arc_2_1_every_crate_uses_only_the_layers_above_its_own() {
+    let text = read("architecture/crates.toml");
+    assert_eq!(
+        layer_problems(&allowed_graph(&text), &layers(&text)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn arc_2_1_case_3_a_rules_crate_that_depends_on_a_door_fails() {
+    let named = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(name, layer)| (name.to_string(), layer.to_string()))
+            .collect()
+    };
+    let layers = named(&[
+        ("a-rule", "rules"),
+        ("a-door", "doors"),
+        ("a-task", "tasks"),
+        ("base", "foundation"),
+    ]);
+    let actual = graph(&[
+        ("a-rule", &["a-door", "base"]),
+        ("a-door", &["a-rule"]),
+        ("a-task", &["a-door"]),
+        ("base", &["a-task"]),
+    ]);
+    assert_eq!(
+        layer_problems(&actual, &layers),
+        vec!["layer not above: a-rule -> a-door", "layer not above: base -> a-task"]
+    );
 }
 
 #[test]

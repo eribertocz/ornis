@@ -3,55 +3,90 @@
 # may use, in any kind of dependency. Dependencies point one way: the graph has no cycle.
 # The test `eng_1_4_*` of `crates/ornis-findings/tests/architecture.rs` reads `cargo metadata`
 # and fails on any edge, or any crate, not listed here.
+#
+# `layer` is the layer of ARC-2.1: `foundation`, `rules`, `doors`, `tasks` or `programs`. A crate
+# depends only on layers above its own in that table. Two more names hold what the table does not:
+# `system`, the crates of TEC-3, which only wrap calls of the system and which `rules` and `tasks`
+# never use; and `delivery`, the crates of `ornis-delivery`, older than the layers (0.1.0).
 
 [crates.ornis-findings]
+layer = "foundation"
 depends_on = []
 
 # The clock interface (ENG-1.7): the only crate that reads the time.
 [crates.ornis-clock]
+layer = "foundation"
+depends_on = []
+
+# The randomness interface (ENG-1.7): the only crate that draws random bytes.
+[crates.ornis-random]
+layer = "foundation"
+depends_on = []
+
+# The durable files, the lock and the kept logs (PRC-7.1, PRC-8).
+[crates.ornis-durable]
+layer = "foundation"
+depends_on = []
+
+# The texts a person reads (ENG-1.9).
+[crates.ornis-catalog]
+layer = "foundation"
 depends_on = []
 
 # The doors of TEC-3, each the only crate allowed `unsafe` for its system.
 [crates.ornis-windows]
+layer = "system"
 depends_on = []
 
 [crates.ornis-macos]
+layer = "system"
 depends_on = []
 
 [crates.ornis-names]
+layer = "doors"
 depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]
 
 [crates.ornis-authority]
+layer = "doors"
 depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 
 # The program of the practical test of 0.2.0 (PRT-2.1), removed in 0.3.0.
 [crates.ornis-practical-test]
+layer = "programs"
 depends_on = ["ornis-authority", "ornis-clock", "ornis-names", "ornis-windows"]
 
 [crates.ornis-sigstore]
+layer = "delivery"
 depends_on = ["ornis-findings"]
 
 [crates.ornis-archive]
+layer = "delivery"
 depends_on = ["ornis-findings", "ornis-test-fixtures"]
 
 [crates.ornis-program-inspection]
+layer = "delivery"
 depends_on = ["ornis-findings"]
 
 [crates.ornis-release-files]
+layer = "delivery"
 depends_on = ["ornis-findings", "ornis-test-fixtures"]
 
 [crates.ornis-bom]
+layer = "delivery"
 depends_on = ["ornis-findings", "ornis-release-files", "ornis-test-fixtures"]
 
 [crates.ornis-release-sheet]
+layer = "delivery"
 depends_on = ["ornis-findings", "ornis-release-files", "ornis-test-fixtures"]
 
 # Invented module releases for tests (ENG-2.3): only ever a dev-dependency, which the test
 # `eng_2_3_*` of `crates/ornis-test-fixtures/tests/architecture.rs` checks.
 [crates.ornis-test-fixtures]
+layer = "delivery"
 depends_on = []
 
 [crates.ornis-image]
+layer = "delivery"
 depends_on = [
     "ornis-archive",
     "ornis-findings",
@@ -61,9 +96,11 @@ depends_on = [
 ]
 
 [crates.ornis-compatibility]
+layer = "delivery"
 depends_on = ["ornis-findings", "ornis-release-files", "ornis-release-sheet"]
 
 [crates.ornis-delivery-check]
+layer = "delivery"
 depends_on = [
     "ornis-archive",
     "ornis-bom",
@@ -78,6 +115,7 @@ depends_on = [
 ]
 
 [crates.ornis-delivery]
+layer = "delivery"
 depends_on = [
     "ornis-compatibility",
     "ornis-delivery-check",

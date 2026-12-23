@@ -4,6 +4,13 @@
 //! input and the same clock give the same output, and tests set the time they need.
 #![forbid(unsafe_code)]
 
+pub mod instant;
+mod monotonic;
+mod zone;
+
+pub use monotonic::{Lifetime, ManualClock, Monotonic, SystemMonotonic};
+pub use zone::{Date, FixedZone, HourOfDay, SystemZone, Zone, ZoneSource};
+
 use std::time::{Duration, SystemTime};
 
 /// A source of the current time.
