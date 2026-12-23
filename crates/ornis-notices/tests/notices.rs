@@ -1,0 +1,327 @@
+//! The lasting notices (NTC) and the room of a disk (PRC-8.2).
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+use ornis_catalog::{Catalogs, Key, Language};
+use ornis_clock::{Clock, FixedClock, Zone, instant};
+use ornis_durable::{Disk, FileName, Room, SimulatedDisk};
+use ornis_notices::{Board, CannotClose, Cause, DiskLevel, Mail, MailError, MemoryMail, NOTICES_FILE};
+use ornis_notices::{Person, Role, Severity, Viewer, disk_level};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+fn now() -> SystemTime {
+    FixedClock::at_unix_seconds(1_800_000_000).now()
+}
+
+fn person(subject: &str) -> Person {
+    Person {
+        issuer: "https://identity.example".into(),
+        subject: subject.into(),
+    }
+}
+
+fn viewer(subject: &str, roles: &[Role]) -> Viewer {
+    Viewer {
+        person: person(subject),
+        roles: roles.iter().copied().collect(),
+    }
+}
+
+fn administrator() -> Viewer {
+    viewer("person-1", &[Role::Administrator])
+}
+
+fn disk(level: DiskLevel) -> Cause {
+    Cause::DiskRoom {
+        folder: "/var/lib/ornis".into(),
+        level,
+    }
+}
+
+/// One cause of each row of the table of NTC-2.3.
+fn every_cause() -> Vec<Cause> {
+    let name = || "ornis.local".to_owned();
+    vec![
+        Cause::BackupFailed,
+        Cause::RestoreTestFailed,
+        Cause::RescueUsed,
+        Cause::NoAdministrator,
+        Cause::CertificateEnding { name: name() },
+        Cause::RowWithdrawn,
+        Cause::NameTaken { name: name() },
+        Cause::PortTaken { port: 443 },
+        disk(DiskLevel::AlmostFull),
+        Cause::ClockMoved,
+        Cause::SecondPasskey {
+            person: person("person-1"),
+        },
+        Cause::SecondAdministrator,
+        Cause::OutsideCopy,
+        Cause::CertificateLastThird { name: name() },
+        Cause::BackupRoomLow,
+        disk(DiskLevel::Low),
+        Cause::NoDevice,
+        Cause::NoVersionCheck,
+        Cause::MemoryNearLimit { service: "ceyx".into() },
+        Cause::UpgradeAvailable,
+        Cause::ReviewAdministrators,
+        Cause::BackupMissed { next: now() },
+        Cause::RecordAltered { entry: 7 },
+    ]
+}
+
+#[test]
+fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/reference/texts.md");
+    let text = std::fs::read_to_string(path).expect("the texts of the specification are readable");
+    let rows = text.lines().filter_map(|line| line.strip_prefix("| `notice."));
+    let specified: BTreeMap<String, (String, String)> = rows
+        .map(|row| {
+            let cells: Vec<&str> = row.split('|').map(|cell| cell.trim().trim_matches('`')).collect();
+            (
+                format!("notice.{}", cells[0]),
+                (cells[1].to_owned(), cells[2].to_owned()),
+            )
+        })
+        .collect();
+    let written: BTreeMap<String, (String, String)> = every_cause()
+        .iter()
+        .map(|cause| {
+            let severity = if cause.severity() == Severity::Severe {
+                "severe"
+            } else {
+                "attention"
+            };
+            let place = cause.place().identifier().to_owned();
+            (cause.key().identifier().to_owned(), (severity.to_owned(), place))
+        })
+        .collect();
+    assert_eq!(written, specified);
+}
+
+#[test]
+fn ntc_1_1_and_ntc_1_3_every_notice_of_the_catalog_has_a_cause_and_a_place() {
+    let causes = every_cause();
+    for key in Key::ALL.iter().filter(|key| key.identifier().starts_with("notice.")) {
+        let cause = causes.iter().find(|cause| cause.key() == *key).expect("a cause");
+        assert!(!cause.place().identifier().is_empty());
+    }
+}
+
+#[test]
+fn ntc_1_6_every_text_has_its_values_in_both_languages() {
+    let catalogs = Catalogs::read().expect("the catalogs");
+    let zone = Zone::named("America/Bogota").expect("a zone");
+    for language in Language::all() {
+        let catalog = catalogs.of(language).expect("a catalog");
+        for cause in every_cause() {
+            let text = catalog.render(&cause.message(&zone));
+            assert!(!text.is_empty() && !text.contains('{'), "{language}: {text}");
+        }
+    }
+    let missed = Cause::BackupMissed { next: now() }.message(&zone);
+    let text = catalogs.of(Language::ENGLISH).expect("a catalog").render(&missed);
+    assert!(
+        text.ends_with("The next one: 2027-01-15 03:00 (America/Bogota)."),
+        "{text}"
+    );
+}
+
+#[test]
+fn ntc_1_5_case_1_and_ntc_1_4_case_2_one_cause_is_one_notice_until_it_is_solved() {
+    let mut board = Board::default();
+    for night in 0..3 {
+        board.happened(Cause::BackupFailed, 1, now() + Duration::from_secs(night * 86_400));
+    }
+    let seen = board.seen_by(&administrator());
+    assert_eq!((seen.len(), seen[0].count, seen[0].since), (1, 3, now()));
+    board.solved(&Cause::BackupFailed);
+    assert!(board.seen_by(&administrator()).is_empty());
+}
+
+#[test]
+fn ntc_1_2_case_3_only_the_addressee_sees_a_notice() {
+    let mut board = Board::default();
+    board.found(Cause::ClockMoved, now());
+    board.found(
+        Cause::SecondPasskey {
+            person: person("person-2"),
+        },
+        now(),
+    );
+    let kinds =
+        |viewer: &Viewer| -> Vec<Key> { board.seen_by(viewer).iter().map(|notice| notice.cause.key()).collect() };
+    assert_eq!(
+        kinds(&viewer("person-3", &[Role::Reader, Role::Author, Role::Auditor])),
+        []
+    );
+    assert_eq!(kinds(&administrator()), [Key::NOTICE_CLOCK_MOVED]);
+    assert_eq!(
+        kinds(&viewer("person-2", &[Role::Reader])),
+        [Key::NOTICE_SECOND_PASSKEY]
+    );
+}
+
+#[test]
+fn ntc_1_4_case_4_a_severe_notice_cannot_be_closed() {
+    let mut board = Board::default();
+    for cause in every_cause() {
+        board.found(cause.clone(), now());
+        let closed = board.close(&cause, &administrator());
+        assert_eq!(closed.is_ok(), cause.severity() == Severity::Attention, "{cause:?}");
+        board.solved(&cause);
+    }
+    assert_eq!(board.close(&Cause::NoDevice, &administrator()), Err(CannotClose));
+    board.found(Cause::NoDevice, now());
+    assert_eq!(
+        board.close(&Cause::NoDevice, &viewer("person-1", &[Role::Reader])),
+        Err(CannotClose)
+    );
+}
+
+#[test]
+fn ntc_1_4_case_4b_a_closed_notice_opens_again_only_when_its_cause_returns() {
+    let mut board = Board::default();
+    let missed = |hours: u64| Cause::BackupMissed {
+        next: now() + Duration::from_secs(hours * 3_600),
+    };
+    board.happened(missed(0), 1, now());
+    board.close(&missed(0), &administrator()).expect("closed");
+    board.happened(missed(24), 2, now());
+    assert!(board.seen_by(&administrator()).is_empty());
+    let kept = serde_json::to_value(&board).expect("JSON");
+    assert_eq!(kept["notices"][0]["count"], 3);
+    board.solved(&missed(48));
+    board.happened(missed(48), 1, now());
+    let seen = board.seen_by(&administrator());
+    assert_eq!((seen.len(), seen[0].count, &seen[0].cause), (1, 1, &missed(48)));
+}
+
+#[test]
+fn prc_8_2_the_severe_notice_of_a_disk_takes_the_place_of_the_other() {
+    let mut board = Board::default();
+    let level = |board: &Board| {
+        board
+            .seen_by(&administrator())
+            .first()
+            .map(|notice| notice.cause.severity())
+    };
+    board.found(disk(DiskLevel::Low), now());
+    board.found(disk(DiskLevel::Low), now());
+    assert_eq!(board.seen_by(&administrator())[0].count, 1);
+    board.close(&disk(DiskLevel::Low), &administrator()).expect("closed");
+    board.found(disk(DiskLevel::AlmostFull), now());
+    assert_eq!(
+        (level(&board), board.seen_by(&administrator()).len()),
+        (Some(Severity::Severe), 1)
+    );
+    let other = Cause::DiskRoom {
+        folder: "/backups".into(),
+        level: DiskLevel::Low,
+    };
+    board.found(other, now());
+    assert_eq!(board.seen_by(&administrator()).len(), 2);
+    board.solved(&disk(DiskLevel::Low));
+    assert_eq!(level(&board), Some(Severity::Attention));
+}
+
+#[test]
+fn prc_8_2_a_disk_is_low_under_a_tenth_or_5_gb_and_almost_full_under_2_gb() {
+    const GB: u64 = 1_000_000_000;
+    for (free, total, level) in [
+        (100 * GB, 1_000 * GB, None),
+        (100 * GB - 1, 1_000 * GB, Some(DiskLevel::Low)),
+        (5 * GB, 20 * GB, None),
+        (5 * GB - 1, 20 * GB, Some(DiskLevel::Low)),
+        (2 * GB, 20 * GB, Some(DiskLevel::Low)),
+        (2 * GB - 1, 20 * GB, Some(DiskLevel::AlmostFull)),
+        (0, 0, Some(DiskLevel::AlmostFull)),
+        (u64::MAX, u64::MAX, None),
+    ] {
+        assert_eq!(disk_level(Room { free, total }), level, "{free} of {total}");
+    }
+}
+
+#[test]
+fn ntc_1_7_the_severe_notices_are_shown_to_anyone_when_nobody_can_sign_in() {
+    let mut board = Board::default();
+    for cause in every_cause() {
+        board.found(cause, now());
+    }
+    assert!(board.without_sign_in(true).is_empty());
+    let shown = board.without_sign_in(false);
+    // Eleven rows are severe; both levels of a disk are one notice, now of attention.
+    assert_eq!(shown.len(), 10);
+    assert!(shown.iter().all(|notice| notice.cause.severity() == Severity::Severe));
+}
+
+/// What every implementation of the door of mail keeps.
+fn mail_conformance(mail: &dyn Mail) {
+    assert_eq!(mail.send(&person("person-1"), "A text."), Ok(()));
+}
+
+#[test]
+fn arc_2_2_every_mail_door_passes_the_same_suite() {
+    mail_conformance(&MemoryMail::default());
+}
+
+#[test]
+fn ntc_1_2_case_5_a_person_who_can_no_longer_sign_in_is_told_by_mail_once() {
+    let mut board = Board::default();
+    board.happened_for(person("removed"), Cause::NoAdministrator, now());
+    board.happened_for(person("present"), Cause::NoAdministrator, now());
+    board.found(Cause::NoAdministrator, now());
+    let mail = MemoryMail::default();
+    let send = |board: &mut Board| {
+        let can_sign_in = |one: &Person| *one != person("removed");
+        board.send(&mail, can_sign_in, |notice| notice.cause.key().identifier().to_owned());
+    };
+    mail.fail(true);
+    assert_eq!(mail.send(&person("removed"), "x"), Err(MailError));
+    send(&mut board);
+    mail.fail(false);
+    send(&mut board);
+    send(&mut board);
+    assert_eq!(mail.sent(), [(person("removed"), "notice.no-administrator".to_owned())]);
+}
+
+#[test]
+fn arc_2_5_case_7_the_notices_of_every_version_are_read_and_written_the_same() {
+    let example = include_bytes!("../contract/examples/notices-1.json");
+    let disk = SimulatedDisk::new();
+    let file = FileName::new(NOTICES_FILE).expect("a file name");
+    assert_eq!(Board::read(&disk), Ok(Board::default()));
+    disk.write(&file, example).expect("written");
+    let board = Board::read(&disk).expect("read");
+    assert_eq!(board.seen_by(&administrator()).len(), 2);
+    disk.remove(&file).expect("removed");
+    board.keep(&disk).expect("kept");
+    assert_eq!(disk.read(&file), Ok(Some(example.to_vec())));
+}
+
+#[test]
+fn prc_7_4_every_cause_is_written_with_the_fields_of_the_schema() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../contract/notices-1.schema.json")).expect("JSON");
+    let mut board = Board::default();
+    for cause in every_cause() {
+        board.found(cause, instant::read("2027-01-15T08:00:00.000Z").expect("an instant"));
+    }
+    let disk = SimulatedDisk::new();
+    board.keep(&disk).expect("kept");
+    assert_eq!(Board::read(&disk), Ok(board.clone()));
+    let written = serde_json::to_value(&board).expect("JSON");
+    let item = &schema["properties"]["notices"]["items"]["properties"];
+    for notice in written["notices"].as_array().expect("a list") {
+        for name in notice.as_object().expect("an object").keys() {
+            assert!(item.get(name).is_some(), "{name}");
+        }
+        for name in notice["cause"].as_object().expect("an object").keys() {
+            assert!(item["cause"]["properties"].get(name).is_some(), "{name}");
+        }
+    }
+}

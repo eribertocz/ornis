@@ -169,7 +169,7 @@ pub struct Entry {
     /// The number of the entry: 1, 2, 3, … without gaps.
     pub entry: u64,
     /// When it was written.
-    #[serde(serialize_with = "write_instant", deserialize_with = "read_instant")]
+    #[serde(with = "ornis_clock::instant")]
     pub instant: SystemTime,
     /// The digest of the previous entry.
     pub previous: EntryDigest,
@@ -193,15 +193,6 @@ impl Entry {
         let entry: Self = serde_json::from_slice(line).ok()?;
         (entry.written() == line).then_some(entry)
     }
-}
-
-fn write_instant<S: Serializer>(instant: &SystemTime, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&ornis_clock::instant::written(*instant))
-}
-
-fn read_instant<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SystemTime, D::Error> {
-    let text = std::borrow::Cow::<str>::deserialize(deserializer)?;
-    ornis_clock::instant::read(&text).ok_or_else(|| de::Error::custom("not an instant"))
 }
 
 fn write_task<S: Serializer>(task: &TaskIdentifier, serializer: S) -> Result<S::Ok, S::Error> {

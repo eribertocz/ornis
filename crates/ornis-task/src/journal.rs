@@ -1,6 +1,5 @@
 //! The journal (PRC-7.1): what the task is and how far it is, written before each step.
 
-use ornis_clock::instant;
 use ornis_durable::Version;
 use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Actor, Outcome, Target};
@@ -60,7 +59,7 @@ pub(crate) struct Journal {
     /// What it changes.
     pub target: Target,
     /// When it should end.
-    #[serde(serialize_with = "write_instant", deserialize_with = "read_instant")]
+    #[serde(with = "ornis_clock::instant")]
     pub expected_end: SystemTime,
     /// Whether a crash or a power cut interrupted it.
     pub interrupted: bool,
@@ -96,13 +95,4 @@ fn write_task<S: Serializer>(task: &TaskIdentifier, serializer: S) -> Result<S::
 fn read_task<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TaskIdentifier, D::Error> {
     let text = String::deserialize(deserializer)?;
     TaskIdentifier::parse(&text).ok_or_else(|| de::Error::custom("not an identifier"))
-}
-
-fn write_instant<S: Serializer>(instant: &SystemTime, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&instant::written(*instant))
-}
-
-fn read_instant<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SystemTime, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    instant::read(&text).ok_or_else(|| de::Error::custom("not an instant"))
 }

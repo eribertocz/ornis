@@ -1,0 +1,20 @@
+[package]
+name = "ornis-schedule"
+description = "When scheduled work runs, and whether the clock of the computer moved: pure decisions (PRC-4)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

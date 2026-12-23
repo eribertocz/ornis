@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "schedule.json, version 1 (PRC-4, PRC-7.4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "work"],
+  "$defs": {
+    "instant": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "work": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settled"],
+        "properties": { "settled": { "$ref": "#/$defs/instant" }, "last_run": { "$ref": "#/$defs/instant" } }
+      }
+    },
+    "trusted": { "$ref": "#/$defs/instant" }
+  }
+}

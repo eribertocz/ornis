@@ -38,6 +38,16 @@ depends_on = []
 layer = "rules"
 depends_on = ["ornis-clock", "ornis-durable", "ornis-random"]
 
+# When scheduled work runs, and whether the clock moved (PRC-4).
+[crates.ornis-schedule]
+layer = "rules"
+depends_on = ["ornis-clock", "ornis-durable"]
+
+# The lasting notices (NTC) and the interface that sends one by mail (NTC-1.2).
+[crates.ornis-notices]
+layer = "rules"
+depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable"]
+
 # The one engine of the assistants: the only crate that writes the journal, the hold and the
 # lock (ARC-2.3).
 [crates.ornis-task]
