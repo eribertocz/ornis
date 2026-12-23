@@ -9,7 +9,7 @@ import { Administration, CLIENT_HOST, dataFolder, pin } from "./lib/candidate.mj
 import { launch, signInOnTestClient, trustRoot } from "./lib/browser.mjs";
 import { expectedRules, rulesProblem, systemRules } from "./lib/firewall.mjs";
 import * as items from "./lib/items.mjs";
-import { heldPortProblems, setNetworkCategory, startTextsProblems } from "./lib/starts.mjs";
+import { heldPortProblems, portHolders, setNetworkCategory, startTextsProblems } from "./lib/starts.mjs";
 import { p4 } from "./lib/leaves.mjs";
 import { namesProblems } from "./lib/names.mjs";
 import { discovery } from "./lib/oidc.mjs";
@@ -134,10 +134,8 @@ async function checkItems(t, rows) {
 
 /** What the job log shows of a candidate that did not start, for the person who reads the job. */
 function diagnose() {
-  if (process.platform === "win32") {
-    const listening = output("netstat", ["-ano", "-p", "tcp"]).split(/\r?\n/).filter((line) => /:(80|443|8443)\s.*LISTENING/.test(line));
-    process.stderr.write(`listening on 80, 443 and 8443:\n${listening.join("\n")}\n`);
-  } else {
+  process.stderr.write(`${portHolders()}\n`);
+  if (!WINDOWS) {
     const unit = `ornis-practical-test-${candidate}.service`;
     process.stderr.write(output("journalctl", ["-u", unit, "--no-pager", "-n", "40"]));
     process.stderr.write(output("systemctl", ["status", unit, "--no-pager"]));
