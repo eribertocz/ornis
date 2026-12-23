@@ -286,6 +286,10 @@ allow = [
     # practical test (PRT-2.7).
     "windows-service",
     "widestring",
+    # rustix (TEC-1, system calls on Linux and macOS), in `ornis-durable`; also brought by `zbus`.
+    "rustix",
+    "linux-raw-sys",
+    "errno",
     # zbus (TEC-1, Avahi over D-Bus), in `ornis-names` only, on Linux.
     "zbus",
     "zbus_macros",
@@ -295,12 +299,9 @@ allow = [
     "zruntime",
     "async-trait",
     "endi",
-    "errno",
     "futures-io",
-    "linux-raw-sys",
     "memoffset",
     "ordered-stream",
-    "rustix",
     "serde_repr",
     "signal-hook-registry",
     "tempfile",

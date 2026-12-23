@@ -1,6 +1,7 @@
 //! The free room of a disk (PRC-8.2, PRC-8.3).
 
 use crate::disk::DiskError;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The room of the disk that holds a folder, in bytes.
@@ -16,6 +17,36 @@ pub struct Room {
 pub trait RoomSource: Send + Sync {
     /// The room now.
     fn room(&self) -> Result<Room, DiskError>;
+}
+
+/// The disk that holds a folder of this computer.
+#[derive(Clone, Debug)]
+pub struct SystemRoom {
+    folder: PathBuf,
+}
+
+impl SystemRoom {
+    /// The disk of `folder`, which already exists.
+    pub fn new(folder: impl Into<PathBuf>) -> Self {
+        Self { folder: folder.into() }
+    }
+}
+
+impl RoomSource for SystemRoom {
+    #[cfg(unix)]
+    fn room(&self) -> Result<Room, DiskError> {
+        let disk = rustix::fs::statvfs(&self.folder).map_err(|error| DiskError::from(error.kind()))?;
+        Ok(Room {
+            free: disk.f_bavail.saturating_mul(disk.f_frsize),
+            total: disk.f_blocks.saturating_mul(disk.f_frsize),
+        })
+    }
+
+    #[cfg(windows)]
+    fn room(&self) -> Result<Room, DiskError> {
+        let (free, total) = ornis_windows::disk_room(&self.folder)?;
+        Ok(Room { free, total })
+    }
 }
 
 /// The room a test sets. Its copies share the same room.

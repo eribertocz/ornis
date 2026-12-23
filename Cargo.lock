@@ -1315,6 +1315,8 @@ dependencies = [
 name = "ornis-durable"
 version = "0.2.1"
 dependencies = [
+ "ornis-windows",
+ "rustix",
  "serde",
  "serde_json",
 ]

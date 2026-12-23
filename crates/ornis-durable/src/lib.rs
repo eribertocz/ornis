@@ -18,6 +18,6 @@ pub use disk::{Disk, DiskError, FileName, Lock, Sync};
 pub use document::{DocumentError, read_document, replace, replace_document};
 pub use kept_logs::{KeptLogs, SERVICE_LOG_LIMIT};
 pub use log::{Level, Log, LogLine, MemoryLog, StreamLog};
-pub use room::{Room, RoomSource, SimulatedRoom};
+pub use room::{Room, RoomSource, SimulatedRoom, SystemRoom};
 pub use simulated::{Fault, SimulatedDisk};
 pub use system::SystemDisk;

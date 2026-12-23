@@ -6,6 +6,7 @@
 )]
 
 use ornis_durable::{Disk, DiskError, Fault, FileName, SimulatedDisk, Sync, SystemDisk, replace};
+use ornis_durable::{Room, RoomSource, SimulatedRoom, SystemRoom};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -53,6 +54,23 @@ fn conformance(disk: &dyn Disk) {
 fn arc_2_2_every_disk_passes_the_same_suite() {
     conformance(&SimulatedDisk::new());
     conformance(&SystemDisk::new(new_folder("conformance")));
+}
+
+/// What every source of the room of a disk keeps.
+fn room_conformance(source: &dyn RoomSource) {
+    let room = source.room().expect("the room is read");
+    assert!(room.free > 0 && room.free <= room.total, "{room:?}");
+}
+
+#[test]
+fn arc_2_2_every_source_of_room_passes_the_same_suite() {
+    let folder = new_folder("room");
+    room_conformance(&SystemRoom::new(&folder));
+    assert_eq!(SystemRoom::new(folder.join("absent")).room(), Err(DiskError::Missing));
+    let simulated = SimulatedRoom::new(Room { free: 1, total: 2 });
+    room_conformance(&simulated);
+    simulated.set(Err(DiskError::Missing));
+    assert_eq!(simulated.room(), Err(DiskError::Missing));
 }
 
 #[test]

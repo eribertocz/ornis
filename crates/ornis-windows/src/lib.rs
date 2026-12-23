@@ -1,7 +1,7 @@
 //! The doors of Windows that have no safe wrapper (TEC-3), each behind a safe interface: the
 //! service host and the services of the Service Control Manager, job objects, explicit file
-//! permissions, the environment of a service in the registry, the elevation of the process and
-//! the user interface language (PRT-2.6 to PRT-2.9). On other systems it is empty.
+//! permissions, the environment of a service in the registry, the elevation of the process,
+//! the user interface language (PRT-2.6 to PRT-2.9) and the free room of a disk (PRC-8.2). On other systems it is empty.
 #![deny(unsafe_code)]
 
 #[cfg(windows)]
@@ -11,6 +11,8 @@
 )]
 mod system;
 
+#[cfg(windows)]
+pub use system::disk::disk_room;
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]

@@ -26,7 +26,7 @@ depends_on = []
 # The durable files, the lock and the kept logs (PRC-7.1, PRC-8).
 [crates.ornis-durable]
 layer = "foundation"
-depends_on = []
+depends_on = ["ornis-windows"]
 
 # The texts a person reads (ENG-1.9).
 [crates.ornis-catalog]
