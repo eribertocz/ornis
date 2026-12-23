@@ -9,7 +9,9 @@ use std::path::PathBuf;
 /// What a folder is for, which decides its owner and its permissions on each system.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Purpose {
-    /// Of the system: everybody reads it and only the system writes it.
+    /// Of the system, for programs: everybody reads it and only the system writes it.
+    Programs,
+    /// Of the system, and only it writes it. Whoever has a folder below goes through it.
     Shared,
     /// Of the system alone: nobody else opens it nor a file of it.
     Private,
@@ -46,6 +48,9 @@ pub struct Folder {
     pub accounts: Vec<ServiceName>,
     /// The services of other modules that read it.
     pub readers: Vec<ServiceName>,
+    /// Whether it is a configuration that its module writes too, because it is one of its places
+    /// (DLV-9.6).
+    pub is_written: bool,
 }
 
 /// The services of `module`: its own and those of its commands.
@@ -65,10 +70,10 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         purpose,
         accounts: vec![ServiceName::ornis()],
         readers: Vec::new(),
+        is_written: false,
     };
+    let programs = [layout.programs_parent(), layout.programs().to_owned()];
     let shared = [
-        layout.programs_parent(),
-        layout.programs().to_owned(),
         layout.configurations().to_owned(),
         layout.data().to_owned(),
         layout.states(),
@@ -76,7 +81,9 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         layout.exchanges(),
         layout.all_logs().to_owned(),
     ];
-    let mut folders: Vec<Folder> = shared.into_iter().map(|path| of_ornis(path, Purpose::Shared)).collect();
+    let programs = programs.map(|path| of_ornis(path, Purpose::Programs));
+    let shared = shared.map(|path| of_ornis(path, Purpose::Shared));
+    let mut folders: Vec<Folder> = programs.into_iter().chain(shared).collect();
     folders.extend([
         of_ornis(layout.updater(), Purpose::Private),
         of_ornis(layout.staging(), Purpose::Staging),
@@ -101,6 +108,7 @@ fn of_module(installation: &Installation, module: Module, sheet: &ReleaseSheet) 
         purpose,
         accounts: accounts.clone(),
         readers,
+        is_written: false,
     };
     let readers = |place: &str| -> Vec<ServiceName> {
         let modules = installation.modules().iter();
@@ -118,7 +126,10 @@ fn of_module(installation: &Installation, module: Module, sheet: &ReleaseSheet) 
         .flat_map(|place| readers(place.name.as_str()))
         .collect();
     let mut folders = vec![
-        folder(layout.configuration(owner), Purpose::Configuration, Vec::new()),
+        Folder {
+            is_written: sheet.state().iter().any(|place| place.configuration_key.is_none()),
+            ..folder(layout.configuration(owner), Purpose::Configuration, Vec::new())
+        },
         folder(layout.secrets(owner), Purpose::Secrets, Vec::new()),
         folder(layout.exchange(owner), Purpose::Exchange, Vec::new()),
         folder(layout.logs(owner), Purpose::Logs, Vec::new()),

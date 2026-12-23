@@ -95,14 +95,14 @@ impl Ground for SimulatedGround {
         Ok(())
     }
 
-    fn write_secret(&self, owner: Owner, path: &Path, bytes: &[u8]) -> Result<(), SystemError> {
+    fn write_secret(&self, folder: &Folder, name: &str, bytes: &[u8]) -> Result<(), SystemError> {
         self.power.change(|| {
             let mut state = self.state();
-            let parent = path.parent().is_some_and(|parent| state.folders.contains_key(parent));
-            if !parent {
+            if !state.folders.contains_key(&folder.path) {
                 return Err(SystemError::Failed(ErrorKind::NotFound));
             }
-            state.secrets.insert(path.to_owned(), (owner, bytes.to_vec()));
+            let secret = (folder.owner, bytes.to_vec());
+            state.secrets.insert(folder.path.join(name), secret);
             Ok(())
         })
     }

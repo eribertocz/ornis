@@ -22,6 +22,10 @@ mod simulated_ground;
 #[cfg(target_os = "linux")]
 mod systemd;
 mod unit;
+#[cfg(windows)]
+mod windows_ground;
+#[cfg(windows)]
+mod windows_services;
 
 pub use error::SystemError;
 pub use foreign::{FOREIGN_LIMIT, read_foreign};
@@ -34,3 +38,7 @@ pub use simulated_ground::SimulatedGround;
 #[cfg(target_os = "linux")]
 pub use systemd::Systemd;
 pub use unit::unit;
+#[cfg(windows)]
+pub use windows_ground::WindowsGround;
+#[cfg(windows)]
+pub use windows_services::WindowsServices;

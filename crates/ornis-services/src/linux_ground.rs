@@ -4,7 +4,7 @@ use crate::error::SystemError;
 use crate::ground::Ground;
 use crate::linux_files::{replace_with, sync_names};
 use crate::systemd::{account, group};
-use ornis_module::{Folder, Owner, Purpose, ServiceName};
+use ornis_module::{Folder, Purpose, ServiceName};
 use rustix::fs::{AtFlags, Gid, Mode, OFlags, Uid, fchmod, fchown, mkdirat, openat, statat};
 use std::fs::Permissions;
 use std::io::ErrorKind;
@@ -28,7 +28,7 @@ fn rights(folder: &Folder) -> Result<(u32, u32, u32), SystemError> {
     let own = || account(folder.owner.service().as_str());
     // A folder with the bit 2000 gives its group to what is made in it.
     Ok(match &folder.purpose {
-        Purpose::Shared => (SYSTEM, SYSTEM, 0o755),
+        Purpose::Shared | Purpose::Programs => (SYSTEM, SYSTEM, 0o755),
         // Nobody lists it, but whoever knows the name of a file may know whether it exists (PRC-5.5).
         Purpose::Private => (SYSTEM, SYSTEM, 0o711),
         Purpose::OwnState => (own()?.0, own()?.1, 0o700),
@@ -37,6 +37,7 @@ fn rights(folder: &Folder) -> Result<(u32, u32, u32), SystemError> {
         Purpose::Place(None) | Purpose::Exchange => (own()?.0, own()?.1, 0o700),
         Purpose::Place(Some(readers)) => (own()?.0, group(readers)?, 0o2750),
         Purpose::Secrets => (SYSTEM, own()?.1, 0o750),
+        // The unit of a module opens its configuration only to be read, unless it is a place.
         Purpose::Configuration | Purpose::Logs => (SYSTEM, own()?.1, 0o2770),
     })
 }
@@ -99,9 +100,9 @@ impl Ground for LinuxGround {
         Ok(())
     }
 
-    fn write_secret(&self, owner: Owner, path: &Path, bytes: &[u8]) -> Result<(), SystemError> {
-        let (user, group) = account(owner.service().as_str())?;
-        replace_with(path, bytes, SECRET_MODE, |file| {
+    fn write_secret(&self, folder: &Folder, name: &str, bytes: &[u8]) -> Result<(), SystemError> {
+        let (user, group) = account(folder.owner.service().as_str())?;
+        replace_with(&folder.path.join(name), bytes, SECRET_MODE, |file| {
             give_file(file, Some(user), Some(group))
         })
     }

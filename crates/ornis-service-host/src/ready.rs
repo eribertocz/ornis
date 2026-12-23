@@ -8,9 +8,9 @@ use std::time::Duration;
 use tokio::process::Command;
 
 /// The time between two probes.
-const AGAIN: Duration = Duration::from_millis(500);
+pub(crate) const AGAIN: Duration = Duration::from_millis(500);
 /// How long one probe may take: twice what DLV-8.4 gives it.
-const PROBE_TIME: Duration = Duration::from_secs(10);
+pub(crate) const PROBE_TIME: Duration = Duration::from_secs(10);
 
 /// How long the services after one wait for it: then it is down (PRC-2.6), and they start.
 pub const LONGEST_WAIT: Duration = Duration::from_secs(120);
@@ -32,6 +32,11 @@ pub async fn until_ready(service: &Hosted) {
     while !is_ready(service).await {
         tokio::time::sleep(AGAIN).await;
     }
+    mark(service);
+}
+
+/// Leave the mark of this process.
+pub(crate) fn mark(service: &Hosted) {
     // Without the mark, on a full disk, the service counts as one that does not answer.
     let _marked = std::fs::write(service.ready_mark(), std::process::id().to_string());
 }

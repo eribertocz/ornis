@@ -10,7 +10,8 @@ const HELD: u8 = 1;
 /// The arguments, or the file that they name, are wrong.
 const WRONG: u8 = 255;
 
-/// The runtime of this process. The threads that wait for the output are never waited for at the end.
+/// The runtime of this process, on the systems where a signal is an event of it. The threads that wait for the output are never waited for at the end.
+#[cfg(unix)]
 fn block_on<T>(work: impl Future<Output = T>) -> Option<T> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -55,7 +56,13 @@ fn main() -> ExitCode {
             block_on(ornis_service_host::run::run(&service, log)).unwrap_or(WRONG)
         }
         #[cfg(windows)]
-        Command::Run(_) | Command::Ready(_) => WRONG,
+        Command::Run(_) => {
+            let ran = ornis_windows::run_service(service.service.as_str(), ornis_service_host::run_windows::run);
+            if ran.is_ok() { 0 } else { WRONG }
+        }
+        // Only systemd asks: on Windows the service itself says that it has started.
+        #[cfg(windows)]
+        Command::Ready(_) => WRONG,
     };
     ExitCode::from(code)
 }

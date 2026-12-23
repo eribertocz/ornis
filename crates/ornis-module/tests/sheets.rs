@@ -257,10 +257,8 @@ fn prc_5_9_every_folder_comes_after_the_one_that_holds_it() {
         let mut seen = BTreeSet::new();
         for folder in &folders {
             let parent = folder.path.parent().expect("a parent").to_owned();
-            assert!(
-                folder.purpose == Purpose::Shared || seen.contains(&parent),
-                "{folder:?}"
-            );
+            let is_first = matches!(folder.purpose, Purpose::Shared | Purpose::Programs);
+            assert!(is_first || seen.contains(&parent), "{folder:?}");
             assert!(seen.insert(folder.path.clone()), "twice: {folder:?}");
         }
     }

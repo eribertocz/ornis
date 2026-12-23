@@ -52,6 +52,15 @@ pub struct Hosted {
 }
 
 impl Hosted {
+    /// Make it the run of one command of the same program, with `arguments`: nobody waits for it, no
+    /// task holds it and it has no probe (PRC-1.1).
+    pub fn becomes_command(&mut self, arguments: Vec<String>) {
+        self.arguments = arguments;
+        self.held_as = None;
+        self.probe = None;
+        self.after = None;
+    }
+
     /// The file that exists while the service runs and is ready. It holds the number of the process
     /// that wrote it, so that what an earlier run left is known.
     pub fn ready_mark(&self) -> PathBuf {

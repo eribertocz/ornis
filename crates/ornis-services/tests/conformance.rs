@@ -7,7 +7,7 @@
 
 mod support;
 
-use ornis_module::{Installation, Owner, Purpose, ServiceName, folders_of};
+use ornis_module::{Folder, Installation, Owner, Purpose, ServiceName, folders_of};
 use ornis_services::{
     Ground, Phase, Power, ServiceManager, SimulatedGround, SimulatedServices, SystemError, SystemFault,
 };
@@ -21,14 +21,21 @@ fn the_ground_conforms(ground: &dyn Ground, installation: &Installation) {
     for _ in 0..2 {
         assert_eq!(ground.make(&folders), Ok(()));
     }
-    let secret = installation.layout().secrets(OWNER).join("keys.sessions");
+    let folder = folders
+        .iter()
+        .find(|folder| folder.owner == OWNER && folder.purpose == Purpose::Secrets);
+    let folder = folder.expect("a secret folder");
+    let secret = folder.path.join("keys.sessions");
     assert_eq!(ground.has_secret(&secret), Ok(false));
     for content in [&b"one"[..], b"two"] {
-        assert_eq!(ground.write_secret(OWNER, &secret, content), Ok(()));
+        assert_eq!(ground.write_secret(folder, "keys.sessions", content), Ok(()));
         assert_eq!(ground.has_secret(&secret), Ok(true));
     }
-    let absent = installation.layout().secrets(Owner::Provider).join("x");
-    assert!(ground.write_secret(OWNER, &absent, b"x").is_err());
+    let absent = Folder {
+        path: installation.layout().secrets(Owner::Provider),
+        ..folder.clone()
+    };
+    assert!(ground.write_secret(&absent, "x", b"x").is_err());
     for _ in 0..2 {
         assert_eq!(ground.remove(&folders), Ok(()));
     }
@@ -106,6 +113,28 @@ mod linux {
         // The accounts of the folders are those of the services.
         manager.install(&installation.services()).expect("installed");
         the_ground_conforms(&LinuxGround, &installation);
+        manager.remove(&installation.services()).expect("removed");
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use ornis_module::Layout;
+    use ornis_services::{WindowsGround, WindowsServices};
+    use ornis_windows::{data_folder, programs_folder};
+
+    #[test]
+    #[ignore = "it makes folders and services of the system: `just system` runs it"]
+    fn arc_2_2_case_4_the_doors_of_windows_conform() {
+        let (programs, data) = (programs_folder().expect("a folder"), data_folder().expect("a folder"));
+        let layout = Layout::windows(&programs, &data);
+        let installation = support::installation_in(layout.clone());
+        let manager = WindowsServices::new(layout);
+        the_manager_conforms(&manager, &installation);
+        // The accounts of the folders are those of the services.
+        manager.install(&installation.services()).expect("installed");
+        the_ground_conforms(&WindowsGround, &installation);
         manager.remove(&installation.services()).expect("removed");
     }
 }

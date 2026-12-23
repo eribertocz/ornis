@@ -21,11 +21,16 @@ fn sheet(module: &str, change: impl FnOnce(&mut Value)) -> ReleaseSheet {
 
 /// Two invented services under `root`: Nucifraga reads the place `durable` of Accipiter.
 pub fn installation(root: &Path) -> Installation {
+    installation_in(Layout::linux(root))
+}
+
+/// The same in the folders `layout`.
+pub fn installation_in(layout: Layout) -> Installation {
     let accipiter = sheet("accipiter", |_| {});
     let nucifraga = sheet("nucifraga", |sheet| {
         sheet["commands"]["start"] = json!(["serve", "%n $HOME \"go\"", "{configuration}"]);
         let read = json!([{ "module": "accipiter", "place": "durable", "key": "other" }]);
         sheet["configuration"]["bindings"]["peer_places"] = read;
     });
-    Installation::new(Layout::linux(root), vec![accipiter, nucifraga], 8 << 30)
+    Installation::new(layout, vec![accipiter, nucifraga], 8 << 30)
 }

@@ -150,6 +150,13 @@ jobs:
         env:
           ORNIS_CASE_3_REPORT: ${{ runner.temp }}/case-3-report.json
           RUSTFLAGS: -D warnings
+      # The tests that need an administrator, which the account of this runner is: real services with
+      # their accounts (PRC-2.1, PRC-5.4, PRC-5.9). The command is that of the `system` recipe.
+      - name: Test with the rights of an administrator
+        if: runner.os == 'Windows' && !cancelled()
+        run: cargo test -p ornis-services -p ornis-service-host --locked --no-fail-fast -- --ignored --test-threads=1
+        env:
+          RUSTFLAGS: -D warnings
       # Case 3 of `spec/delivery/check.md`: the same fixture gives the report of Linux (DLV-14.6).
       - name: Compare the report of case 3 with Linux
         run: |

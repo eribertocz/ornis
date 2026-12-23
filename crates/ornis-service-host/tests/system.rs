@@ -7,7 +7,7 @@
 )]
 
 use ornis_findings::Module;
-use ornis_module::{Installation, Layout, Owner, folders_of};
+use ornis_module::{Folder, Installation, Layout, Owner, Purpose, folders_of};
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
 use ornis_services::{Ground, LinuxGround, Phase, ServiceManager, Status, SystemError, Systemd};
 use serde_json::{Value, json};
@@ -257,8 +257,13 @@ fn prc_5_4_case_9_and_prc_5_9_case_19c_no_account_opens_what_is_of_another() {
     let world = World::new(SERVES, SERVES);
     let layout = world.installation.layout();
     let folders = [FIRST, SECOND].map(|owner| {
-        let secret = layout.secrets(owner).join("keys.sessions");
-        LinuxGround.write_secret(owner, &secret, b"a secret").expect("written");
+        let of_owner = |folder: &&Folder| folder.owner == owner && folder.purpose == Purpose::Secrets;
+        let folders = folders_of(&world.installation);
+        let folder = folders.iter().find(of_owner).expect("a secret folder");
+        LinuxGround
+            .write_secret(folder, "keys.sessions", b"a secret")
+            .expect("written");
+        let secret = folder.path.join("keys.sessions");
         let configuration = layout.configuration_file(owner);
         assert!(as_account(
             Owner::Ornis,

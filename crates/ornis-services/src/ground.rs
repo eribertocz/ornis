@@ -1,7 +1,7 @@
 //! The interface of the folders and the secret files of an installation.
 
 use crate::error::SystemError;
-use ornis_module::{Folder, Owner};
+use ornis_module::Folder;
 use std::path::Path;
 
 /// The folders of an installation and what is in the secret ones.
@@ -18,9 +18,9 @@ pub trait Ground: Send + Sync {
     /// and one that does not exist is already deleted.
     fn remove(&self, folders: &[Folder]) -> Result<(), SystemError>;
 
-    /// Write the secret file `path` of `owner`: whole beside the old one, with its owner and its
-    /// permissions, and then in its place (PRC-5.7).
-    fn write_secret(&self, owner: Owner, path: &Path, bytes: &[u8]) -> Result<(), SystemError>;
+    /// Write the secret file `name` in the secret folder `folder`: whole beside the old one, with its
+    /// owner and its permissions, and then in its place (PRC-5.7).
+    fn write_secret(&self, folder: &Folder, name: &str, bytes: &[u8]) -> Result<(), SystemError>;
 
     /// Whether the secret file `path` exists.
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError>;
