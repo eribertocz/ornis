@@ -22,6 +22,11 @@ fn read(relative: &str) -> String {
 
 /// The crates of the workspace, as `cargo metadata` describes them.
 fn packages() -> Vec<Value> {
+    packages_of(&root())
+}
+
+/// The crates of the workspace or of the crate in `folder`.
+fn packages_of(folder: &Path) -> Vec<Value> {
     let output = Command::new(env!("CARGO"))
         .args([
             "metadata",
@@ -31,7 +36,7 @@ fn packages() -> Vec<Value> {
             "--offline",
             "--manifest-path",
         ])
-        .arg(root().join("Cargo.toml"))
+        .arg(folder.join("Cargo.toml"))
         .output()
         .expect("cargo metadata runs");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -278,6 +283,24 @@ const NETWORK_LIBRARIES: [&str; 14] = [
 /// local network are not a connection: `ornis-names` uses no call of the list.
 const OUTBOUND_CRATES: [&str; 3] = ["ornis-delivery", "ornis-outbound", "ornis-practical-test"];
 
+/// The Rust files of the program of `package`, with their contents: every one of its folder but
+/// those of its tests, `build.rs` included, and any other that its manifest names.
+fn code_of(package: &Value) -> Vec<(PathBuf, String)> {
+    let manifest = Path::new(package["manifest_path"].as_str().expect("a path"));
+    let folder = manifest.parent().expect("a folder");
+    let tests = ["tests", "benches", "examples"].map(|name| folder.join(name));
+    let mut code = sources(folder);
+    code.retain(|(path, _)| !tests.iter().any(|tests| path.starts_with(tests)));
+    for target in package["targets"].as_array().expect("targets is a list") {
+        let path = PathBuf::from(target["src_path"].as_str().expect("a path"));
+        if !path.starts_with(folder) {
+            let text = std::fs::read_to_string(&path).expect("a source file is text");
+            code.push((path, text));
+        }
+    }
+    code
+}
+
 /// The Rust files under `folder`, with their contents.
 fn sources(folder: &Path) -> Vec<(PathBuf, String)> {
     let mut found = Vec::new();
@@ -325,7 +348,7 @@ fn cfg_3_1_and_exp_6_1_only_the_door_opens_outbound_connections() {
             continue;
         }
         assert_eq!(network_libraries(&package), Vec::<String>::new(), "{name}");
-        for (path, text) in sources(&root().join("crates").join(name).join("src")) {
+        for (path, text) in code_of(&package) {
             assert_eq!(outbound_names(&text), Vec::<&str>::new(), "{}", path.display());
         }
     }
@@ -370,17 +393,64 @@ const DOORS: [(&str, &[&str]); 4] = [
     ("zbus", &["ornis-names"]),
 ];
 
+/// The libraries of [`DOORS`] that `package` depends on without being their door, whatever name it
+/// gives them and in any kind of dependency.
+fn libraries_of_a_door(package: &Value) -> Vec<&'static str> {
+    let name = package["name"].as_str().expect("a name");
+    let dependencies = package["dependencies"].as_array().expect("dependencies is a list");
+    let depends = |library: &str| dependencies.iter().any(|dependency| dependency["name"] == library);
+    let others = DOORS.into_iter().filter(|(_, doors)| !doors.contains(&name));
+    others
+        .map(|(library, _)| library)
+        .filter(|library| depends(library))
+        .collect()
+}
+
 #[test]
 fn arc_2_2_a_library_with_a_door_is_named_by_no_other_crate() {
-    for name in actual_graph().keys() {
-        let manifest = read(&format!("crates/{name}/Cargo.toml"));
-        for (library, doors) in DOORS.into_iter().filter(|(_, doors)| !doors.contains(&name.as_str())) {
-            let names = |line: &str| line.split(['.', ' ', '=']).next() == Some(library);
-            assert!(
-                !manifest.lines().any(names),
-                "{name} names {library}, whose doors are {doors:?}"
-            );
-        }
+    for package in packages() {
+        assert_eq!(libraries_of_a_door(&package), Vec::<&str>::new(), "{}", package["name"]);
+    }
+}
+
+#[test]
+fn arc_2_2_and_cfg_3_1_another_name_another_table_and_a_build_script_hide_nothing() {
+    for (test, dependencies, libraries, network) in [
+        (
+            "renamed",
+            "[dependencies]\nzones = { package = 'jiff', version = '0' }",
+            vec!["jiff"],
+            vec![],
+        ),
+        ("table", "[dependencies.jiff]\nversion = '0'", vec!["jiff"], vec![]),
+        (
+            "system",
+            "[target.'cfg(unix)'.dependencies]\nsystem = { package = 'rustix', version = '1' }",
+            vec!["rustix"],
+            vec![],
+        ),
+        (
+            "build",
+            "[build-dependencies.net]\npackage = 'socket2'\nversion = '0'",
+            vec![],
+            vec!["socket2"],
+        ),
+    ] {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("hidden-{test}"));
+        std::fs::create_dir_all(folder.join("src")).expect("a folder");
+        std::fs::create_dir_all(folder.join("tests")).expect("a folder");
+        let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).expect("written");
+        let manifest = format!("[package]\nname = 'hidden'\nversion = '0.0.0'\n{dependencies}\n[workspace]\n");
+        write("Cargo.toml", &manifest);
+        write("src/lib.rs", "");
+        write("tests/a.rs", "use std::net::TcpStream;");
+        write("build.rs", "fn main() { std::net::TcpStream::connect(\"host:1\"); }");
+        let packages = packages_of(&folder);
+        assert_eq!(libraries_of_a_door(&packages[0]), libraries, "{test}");
+        assert_eq!(network_libraries(&packages[0]), network, "{test}");
+        let code = code_of(&packages[0]);
+        let found: Vec<&str> = code.iter().flat_map(|(_, text)| outbound_names(text)).collect();
+        assert_eq!((code.len(), found), (2, vec!["TcpStream"]), "{test}");
     }
 }
 
