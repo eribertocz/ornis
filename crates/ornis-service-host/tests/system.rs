@@ -253,7 +253,7 @@ fn prc_2_6_case_3b_a_service_that_never_starts_leaves_the_others_working() {
 
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
-fn prc_5_4_case_9_and_prc_5_9_case_19c_no_account_opens_what_is_of_another() {
+fn prc_5_4_case_9_sec_2_1_and_prc_5_9_case_19c_no_account_opens_what_is_of_another() {
     let world = World::new(SERVES, SERVES);
     let layout = world.installation.layout();
     let folders = [FIRST, SECOND].map(|owner| {

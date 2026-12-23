@@ -4,7 +4,7 @@ use crate::error::SystemError;
 use crate::ground::Ground;
 use crate::windows_services::account;
 use ornis_module::{Folder, Purpose, ServiceName};
-use ornis_windows::{Allowed, allow, owner_of, rename_durably};
+use ornis_windows::{Allowed, allow, delete_at_next_start, owner_of, rename_durably};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
@@ -123,6 +123,11 @@ impl Ground for WindowsGround {
     fn remove(&self, folders: &[Folder]) -> Result<(), SystemError> {
         for folder in folders.iter().rev() {
             match std::fs::remove_dir_all(&folder.path) {
+                // The updater removes the programs while it runs from them: what is in use goes at the
+                // next start of the computer.
+                Err(error) if error.kind() != ErrorKind::NotFound && folder.purpose == Purpose::Programs => {
+                    delete_at_next_start(&folder.path)?;
+                }
                 Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
                 _ => {}
             }

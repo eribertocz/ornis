@@ -19,12 +19,16 @@ ornis-configuration = { path = "../crates/ornis-configuration" }
 ornis-durable = { path = "../crates/ornis-durable" }
 ornis-findings = { path = "../crates/ornis-findings" }
 ornis-image = { path = "../crates/ornis-image" }
+ornis-local-call = { path = "../crates/ornis-local-call" }
+ornis-module = { path = "../crates/ornis-module" }
 ornis-outbound = { path = "../crates/ornis-outbound" }
 ornis-program-inspection = { path = "../crates/ornis-program-inspection" }
 ornis-random = { path = "../crates/ornis-random" }
 ornis-record = { path = "../crates/ornis-record" }
 ornis-release-files = { path = "../crates/ornis-release-files" }
 ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
+ornis-updater = { path = "../crates/ornis-updater" }
+serde_json = "1"
 tar = { version = "0.4", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
@@ -118,6 +122,20 @@ bench = false
 [[bin]]
 name = "image_layers"
 path = "fuzz_targets/image_layers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hold"
+path = "fuzz_targets/hold.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "updater_call"
+path = "fuzz_targets/updater_call.rs"
 test = false
 doc = false
 bench = false

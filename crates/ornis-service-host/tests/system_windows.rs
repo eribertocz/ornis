@@ -295,7 +295,7 @@ fn prc_5_9_case_19e_the_hold_is_read_with_the_real_rights() {
 
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
-fn prc_5_4_case_9_and_prc_5_9_case_19c_no_account_opens_what_is_of_another() {
+fn prc_5_4_case_9_sec_2_1_and_prc_5_9_case_19c_no_account_opens_what_is_of_another() {
     let world = World::new();
     let layout = world.installation.layout();
     let folders = folders_of(&world.installation);
