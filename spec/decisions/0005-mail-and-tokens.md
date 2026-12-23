@@ -15,7 +15,7 @@ already has.
 | | `lettre` 0.11.26 | `mail-send` 0.7.0 |
 |---|---|---|
 | Standard | SMTP, RFC 5321; TLS from the start or by STARTTLS | The same |
-| Security history | 14 advisories, all fixed; 11 of them published in 2026 and fixed between November and December | None published |
+| Security history | 14 advisories, all fixed; 12 of them published in 2026 and fixed between May and December | None published |
 | Use | 11.9 million recent downloads | 0.24 million |
 | Licence | MIT | MIT or Apache-2.0 |
 | Crates | 68, 68, 71 | 30, 27, 32 |
