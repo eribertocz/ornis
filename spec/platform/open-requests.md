@@ -23,3 +23,4 @@ is closed when the module publishes it in a release; the specification author re
 | OPEN-13 | Mergus | `commands.serve` for its scheduler | DLV-1.7 |
 | OPEN-14 | Accipiter | Recording every change of issuers and scope ceilings it reads | SEC-3 T27 |
 | OPEN-15 | Accipiter, Ceyx, Nucifraga | Accepting `http://localhost:<port>` for its own address and its issuer while it listens only on loopback, outside its development mode, with cookie names of its own: an optional rule that enters C6 1.1 before the request is sent (DLV-1.6) | INS-2.2, DLV-12.2 |
+| OPEN-16 | Accipiter, Mergus | Who writes `mergus.catalog_url`, the place where Mergus publishes: without it Accipiter starts but has no data (accipiter#348). Proposed: a binding of C6 1.1. Settled before #162 starts | DLV-6.6 |
