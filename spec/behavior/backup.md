@@ -52,7 +52,8 @@ Standard: the age file format (age-encryption.org/v1).
   key**, whose identity is shown once at installation and stored nowhere, used when the computer
   is lost. The key is shown in numbered groups of 4 characters, and the administrator
   confirms it by typing one group chosen by `ornis`, never of the fixed beginning nor the last one. Until then
-  it may be seen again, held only in memory. Its page sends `Cache-Control: no-store`, offers a printable sheet, and never puts the key
+  it may be seen again, held only in memory. The page shows it covered; the person uncovers it, and may copy it with a button that says to keep it
+  in a password manager. While the group is asked, the key is covered. Its page sends `Cache-Control: no-store`, offers a printable sheet, and never puts the key
   in an address.
 - **BKP-2.3.** `manifest.json` is signed with the backup signing key, a secret of the installation.
   The printable sheet holds the SHA-256 fingerprint of its public key beside the recovery key, and one QR
@@ -92,7 +93,8 @@ Standard: the age file format (age-encryption.org/v1).
   its published configuration (OPEN-10).
 - **BKP-4.2.** The recommended choice is a public time-stamping service (RFC 3161), two of them,
   whose answers are verified against the seal. A folder on another disk or a cloud folder is
-  offered as "a copy", not as independent proof, unless it is append-only storage.
+  offered as "a copy", not as independent proof, unless it is append-only storage. When neither service answers
+  while they are turned on, `ORN_BKP_SEALS_UNREACHABLE`: nothing is turned on and the person may skip (BKP-4.4).
 - **BKP-4.3.** The head of the record of `ornis` (ADM-6.2) is stamped with the seals.
 - **BKP-4.4.** If skipped, a lasting notice stays until it is turned on or marked "Not wanted";
   that choice is recorded.
@@ -169,6 +171,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | `ORN_BKP_KEY_WRONG` | BKP-5.1 | The key does not open the backup |
 | `ORN_BKP_SIGNATURE_INVALID` | BKP-5.1 | The manifest is not signed by the fingerprint given |
 | `ORN_BKP_ROW_UNKNOWN` | BKP-5.3 | The backup names a row this `ornis` does not know |
+| `ORN_BKP_SEALS_UNREACHABLE` | BKP-4.2 | No time-stamping service answers |
 | `ORN_BKP_TEST_FAILED` | BKP-3.3 | The weekly test failed |
 
 ## Test cases
@@ -194,6 +197,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 14 | Rotate the signing key; restore a backup made before and one made after | Each restores with the sheet of its time | BKP-2.6 |
 | 15 | Rotate the recovery key | New key shown; old backups deleted only after the next good one | BKP-2.5 |
 | 16 | Undo a restore over a running installation | State of the archive back | BKP-5.5 |
+| 16b | Both time-stamping services without answer at the first start | `ORN_BKP_SEALS_UNREACHABLE`; the step can be skipped, with its lasting notice | BKP-4.2 |
 | 17 | First start that skips the outside copy; then a time-stamping service whose answer does not match the seal | Lasting notice; answer refused | BKP-4.2, BKP-4.4 |
 | 18 | On Monday A is the only administrator; on Tuesday A names B and B removes A; restore to Monday | Services held until an administrator is named or created; then A removed | BKP-5.6 |
 | 19 | A passkey removed and a key rotated after X | The passkey is refused; the key is rotated again | BKP-5.6 |
