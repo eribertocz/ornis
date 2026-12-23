@@ -1213,6 +1213,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis"
+version = "0.2.1"
+dependencies = [
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-configuration",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-notices",
+ "ornis-random",
+ "ornis-record",
+ "ornis-schedule",
+ "ornis-task",
+ "ornis-windows",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ornis-archive"
 version = "0.2.1"
 dependencies = [

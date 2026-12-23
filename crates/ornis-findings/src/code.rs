@@ -58,11 +58,23 @@ pub enum Code {
     ConfigurationInvalid,
     /// Another task holds the lock of the installation (ADM-7.1).
     TaskRunning,
+    /// The state folder is missing or cannot be used (PRC-7.6).
+    StateUnusable,
+    /// A file of the state folder is damaged or of an unknown version (PRC-7.6).
+    StateUnknown,
+    /// Another `ornis` uses the state folder (PRC-7.6).
+    AlreadyRunning,
 }
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 2] = [Self::ConfigurationInvalid, Self::TaskRunning];
+    pub const PLATFORM: [Self; 5] = [
+        Self::ConfigurationInvalid,
+        Self::TaskRunning,
+        Self::StateUnusable,
+        Self::StateUnknown,
+        Self::AlreadyRunning,
+    ];
 
     /// Every code of the delivery check, in the order of the table of `spec/delivery/check.md`.
     pub const ALL: [Self; 23] = [
@@ -119,6 +131,9 @@ impl Code {
             Self::CheckIncomplete => "ORN_DLV_CHECK_INCOMPLETE",
             Self::ConfigurationInvalid => "ORN_CFG_INVALID",
             Self::TaskRunning => "ORN_ADM_BUSY",
+            Self::StateUnusable => "ORN_PRC_STATE_UNUSABLE",
+            Self::StateUnknown => "ORN_PRC_STATE_UNKNOWN",
+            Self::AlreadyRunning => "ORN_PRC_ALREADY_RUNNING",
         }
     }
 }

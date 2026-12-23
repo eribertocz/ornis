@@ -13,6 +13,7 @@ ornis-catalog = { path = "../ornis-catalog" }
 ornis-clock = { path = "../ornis-clock" }
 ornis-configuration = { path = "../ornis-configuration" }
 ornis-durable = { path = "../ornis-durable" }
+ornis-findings = { path = "../ornis-findings" }
 ornis-notices = { path = "../ornis-notices" }
 ornis-random = { path = "../ornis-random" }
 ornis-record = { path = "../ornis-record" }
@@ -24,6 +25,7 @@ tokio = { workspace = true, features = ["signal"] }
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["macros", "test-util"] }
 serde_json.workspace = true
 
 [lints]

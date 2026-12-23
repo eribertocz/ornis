@@ -71,6 +71,11 @@ fn every_cause() -> Vec<Cause> {
         Cause::ReviewAdministrators,
         Cause::BackupMissed { next: now() },
         Cause::RecordAltered { entry: 7 },
+        Cause::RolesDiffer { name: name() },
+        Cause::LocalCallTaken,
+        Cause::BackupFolderAbsent {
+            folder: "/backups".into(),
+        },
     ]
 }
 
@@ -254,8 +259,8 @@ fn ntc_1_7_the_severe_notices_are_shown_to_anyone_when_nobody_can_sign_in() {
     }
     assert!(board.without_sign_in(true).is_empty());
     let shown = board.without_sign_in(false);
-    // Eleven rows are severe; both levels of a disk are one notice, now of attention.
-    assert_eq!(shown.len(), 10);
+    // Fourteen rows are severe; both levels of a disk are one notice, now of attention.
+    assert_eq!(shown.len(), 13);
     assert!(shown.iter().all(|notice| notice.cause.severity() == Severity::Severe));
 }
 

@@ -89,6 +89,7 @@ depends_on = [
     "ornis-clock",
     "ornis-configuration",
     "ornis-durable",
+    "ornis-findings",
     "ornis-notices",
     "ornis-random",
     "ornis-record",

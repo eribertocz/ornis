@@ -107,6 +107,18 @@ pub enum Cause {
         /// The first entry that fails.
         entry: u64,
     },
+    /// The roles of a person differ from the record (ACS-1.10).
+    RolesDiffer {
+        /// The name of the person.
+        name: String,
+    },
+    /// Another program answers a local call of `ornis` (ARC-1.4).
+    LocalCallTaken,
+    /// The backup folder cannot be reached (BKP-1.7).
+    BackupFolderAbsent {
+        /// The folder.
+        folder: String,
+    },
 }
 
 /// The key of a cause, its severity and its place: one row of the table of NTC-2.3.
@@ -141,6 +153,9 @@ impl Cause {
             Self::ReviewAdministrators => (Key::NOTICE_REVIEW_ADMINISTRATORS, Attention, "people"),
             Self::BackupMissed { .. } => (Key::NOTICE_BACKUP_MISSED, Attention, "backups"),
             Self::RecordAltered { .. } => (Key::NOTICE_RECORD_ALTERED, Severe, "record"),
+            Self::RolesDiffer { .. } => (Key::NOTICE_ROLES_DIFFER, Severe, "people"),
+            Self::LocalCallTaken => (Key::NOTICE_LOCAL_CALL_TAKEN, Severe, "services"),
+            Self::BackupFolderAbsent { .. } => (Key::NOTICE_BACKUP_FOLDER_ABSENT, Severe, "backups"),
         }
     }
 
@@ -182,11 +197,12 @@ impl Cause {
     pub fn message(&self, zone: &Zone) -> Message {
         let message = Message::new(self.key());
         match self {
-            Self::CertificateEnding { name } | Self::NameTaken { name } | Self::CertificateLastThird { name } => {
-                message.with("name", name)
-            }
+            Self::CertificateEnding { name }
+            | Self::NameTaken { name }
+            | Self::CertificateLastThird { name }
+            | Self::RolesDiffer { name } => message.with("name", name),
             Self::PortTaken { port } => message.with("port", port.to_string()),
-            Self::DiskRoom { folder, .. } => message.with("folder", folder),
+            Self::DiskRoom { folder, .. } | Self::BackupFolderAbsent { folder } => message.with("folder", folder),
             Self::MemoryNearLimit { service } => message.with("service", service),
             Self::BackupMissed { next } => message.with("time", zone.written(*next)),
             Self::RecordAltered { entry } => message.with("entry", entry.to_string()),

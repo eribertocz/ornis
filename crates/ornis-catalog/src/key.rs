@@ -52,6 +52,9 @@ keys! {
     NOTICE_REVIEW_ADMINISTRATORS = "notice.review-administrators";
     NOTICE_BACKUP_MISSED = "notice.backup-missed";
     NOTICE_RECORD_ALTERED = "notice.record-altered";
+    NOTICE_ROLES_DIFFER = "notice.roles-differ";
+    NOTICE_LOCAL_CALL_TAKEN = "notice.local-call-taken";
+    NOTICE_BACKUP_FOLDER_ABSENT = "notice.backup-folder-absent";
 }
 
 keys! {
@@ -65,6 +68,9 @@ keys! {
     BUSY = "error.busy";
     TASK_UNSETTLED = "task.unsettled";
     TASK_NO_ROOM = "task.no-room";
+    STATE_UNUSABLE = "error.state.unusable";
+    STATE_UNKNOWN = "error.state.unknown";
+    ALREADY_RUNNING = "error.already-running";
 }
 
 keys! {
