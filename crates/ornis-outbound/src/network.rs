@@ -32,7 +32,7 @@ pub trait Network: Send + Sync {
     fn connect(&self, address: SocketAddr) -> Connecting<'_>;
 }
 
-/// The network of the computer. It is not public: outside this crate nothing opens a connection.
+/// The network of the computer. It is not public: no other crate can use it.
 pub(crate) struct SystemNetwork;
 
 impl Network for SystemNetwork {

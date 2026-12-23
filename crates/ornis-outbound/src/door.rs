@@ -9,7 +9,7 @@ use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use std::fmt;
 use std::io::ErrorKind;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -101,8 +101,9 @@ impl Outbound {
         })
     }
 
-    /// Through the proxy when there is one, whatever the port; directly to a loopback address
-    /// (CFG-3.6), because a proxy would reach its own.
+    /// Through the proxy when there is one, whatever the port; directly to a host that is written
+    /// as a loopback one (CFG-3.6, CFG-3.7), because a proxy would reach its own. What a name
+    /// resolves to never decides it.
     async fn reach(
         &self,
         endpoint: &Endpoint,
@@ -112,26 +113,28 @@ impl Outbound {
             let addresses = self.addresses(endpoint, condition).await?;
             return Ok(self.connect(&addresses).await?);
         };
-        // Only the proxy resolves the other names: this computer may be unable to.
-        if condition.is_some() || may_be_loopback(&endpoint.host) {
+        let loopback = is_loopback(&endpoint.host);
+        // Only the proxy resolves a name without a condition: this computer may be unable to.
+        if loopback || condition.is_some() {
             let addresses = self.addresses(endpoint, condition).await?;
-            if addresses
-                .iter()
-                .all(|address| address.ip().to_canonical().is_loopback())
-            {
+            if loopback {
                 return Ok(self.connect(&addresses).await?);
             }
         }
         self.through(proxy, endpoint).await
     }
 
-    /// Every address of `endpoint`, its name resolved once, if all of them meet `condition`.
+    /// Every address of `endpoint`, its name resolved once, if all of them meet `condition`. The
+    /// names of this computer are never asked to a server (CFG-3.7).
     async fn addresses(
         &self,
         endpoint: &Endpoint,
         condition: Option<AddressCondition<'_>>,
     ) -> Result<Vec<SocketAddr>, OutboundError> {
         let addresses = match &endpoint.host {
+            Host::Name(_) if is_loopback(&endpoint.host) => {
+                LOOPBACK.map(|address| SocketAddr::new(address, endpoint.port)).into()
+            }
             Host::Name(name) => self.network.resolve(name, endpoint.port).await?,
             Host::Address(address) => vec![SocketAddr::new(*address, endpoint.port)],
         };
@@ -142,13 +145,16 @@ impl Outbound {
         Ok(addresses)
     }
 
-    /// A connection to the first of `addresses` that answers.
+    /// A connection to the first of `addresses` that answers. Each has an equal part of the time,
+    /// so that one that never answers does not stop the next.
     async fn connect(&self, addresses: &[SocketAddr]) -> std::io::Result<Box<dyn Stream>> {
         let mut last = ErrorKind::NotFound.into();
+        let part = LONGEST_OPENING / u32::try_from(addresses.len()).unwrap_or(u32::MAX).max(1);
         for address in addresses {
-            match self.network.connect(*address).await {
-                Ok(stream) => return Ok(stream),
-                Err(error) => last = error,
+            match tokio::time::timeout(part, self.network.connect(*address)).await {
+                Ok(Ok(stream)) => return Ok(stream),
+                Ok(Err(error)) => last = error,
+                Err(_) => last = ErrorKind::TimedOut.into(),
             }
         }
         Err(last)
@@ -168,8 +174,12 @@ impl Outbound {
     }
 }
 
-/// Whether `host` is an address of this computer alone, or a name that is kept for one.
-fn may_be_loopback(host: &Host) -> bool {
+/// The addresses of a name that is kept for this computer (RFC 6761).
+const LOOPBACK: [IpAddr; 2] = [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
+
+/// Whether `host` is written as this computer alone (CFG-3.7): an address of `127.0.0.0/8`, also in
+/// its IPv6 form, `::1`, or a name that is kept for it.
+fn is_loopback(host: &Host) -> bool {
     match host {
         Host::Address(address) => address.to_canonical().is_loopback(),
         Host::Name(name) => name == "localhost" || name.ends_with(".localhost"),

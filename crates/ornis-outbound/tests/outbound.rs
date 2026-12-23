@@ -115,6 +115,9 @@ fn cfg_3_1_and_cfg_3_4_only_the_hosts_of_each_row_are_reached() {
                 ("id.example.com", 8443),
                 ("127.0.0.1", 1412),
                 ("acme.example.com", 80),
+                ("dns.example.com", 443),
+                ("one.example.com", 80),
+                ("two.example.com", 8443),
             ];
             for (host, port) in hosts.iter().copied().chain(others) {
                 let expected = own.contains(&(host, port))
@@ -427,25 +430,94 @@ fn cfg_3_5_with_a_proxy_the_name_is_checked_as_this_computer_resolves_it() {
     });
 }
 
+/// A door behind a proxy that may reach these `hosts`.
+fn behind_a_proxy(hosts: &[&str]) -> (Outbound, SimulatedNetwork) {
+    let other = OtherHosts {
+        identity_provider: hosts.iter().map(|host| endpoint(host, 1411)).collect(),
+        ..OtherHosts::default()
+    };
+    simulated(PROXY, other)
+}
+
 #[test]
-fn cfg_3_6_a_loopback_address_is_reached_without_the_proxy() {
+fn cfg_3_6_and_cfg_3_7_a_host_written_as_loopback_is_reached_without_the_proxy() {
     block_on(async {
-        let hosts = ["127.0.0.1", "127.0.0.2", "[::1]", "[::ffff:127.0.0.1]", "localhost"];
-        let other = OtherHosts {
-            identity_provider: hosts.map(|host| endpoint(host, 1411)).into(),
-            ..OtherHosts::default()
-        };
-        let (door, network) = simulated(PROXY, other);
-        network.answers("localhost", [vec![address("::1")]]);
-        for host in hosts {
+        let hosts = [
+            ("127.0.0.1", "127.0.0.1"),
+            ("127.0.0.2", "127.0.0.2"),
+            ("[::1]", "::1"),
+            ("[::ffff:127.0.0.1]", "::ffff:127.0.0.1"),
+            ("localhost", "127.0.0.1"),
+            ("LOCALHOST", "127.0.0.1"),
+            ("id.localhost", "127.0.0.1"),
+        ];
+        let (door, network) = behind_a_proxy(&hosts.map(|(host, _)| host));
+        // What a server answers for these names is never asked.
+        for name in ["localhost", "id.localhost"] {
+            network.answers(name, [vec![address("198.51.100.7")]]);
+        }
+        for (host, reached) in hosts {
             let provider = request(Destination::IdentityProvider, host, 1411);
             assert!(door.open(&provider).await.is_ok(), "{host}");
-            let reached = network.opened()[0].0;
-            assert!(
-                reached.ip().to_canonical().is_loopback() && reached.port() == 1411,
-                "{host}"
-            );
+            assert_eq!(network.opened()[0].0, SocketAddr::new(address(reached), 1411), "{host}");
+            assert_eq!(network.resolved(), Vec::<String>::new(), "{host}");
+            let refused = door.open_if(&provider, &is_outside).await;
+            assert_eq!(refused.err(), Some(OutboundError::AddressRefused), "{host}");
         }
+        // The provider may listen on one of the two addresses alone.
+        network.faults([Some(NetworkFault::Refuse)]);
+        let provider = request(Destination::IdentityProvider, "localhost", 1411);
+        assert!(door.open(&provider).await.is_ok());
+        assert_eq!(network.opened()[0].0.ip(), address("::1"));
+    });
+}
+
+#[test]
+fn cfg_3_7_what_a_name_resolves_to_never_avoids_the_proxy() {
+    block_on(async {
+        let hosts = ["id.example.com", "localhost.example.com", "notlocalhost"];
+        let (door, network) = behind_a_proxy(&hosts);
+        for host in hosts {
+            network.answers(host, [vec![address("127.0.0.1")]]);
+            let provider = request(Destination::IdentityProvider, host, 1411);
+            let any = |_: IpAddr| true;
+            for conditioned in [false, true] {
+                let near = async {
+                    let opening = if conditioned {
+                        door.open_if(&provider, &any)
+                    } else {
+                        door.open(&provider)
+                    };
+                    opening.await.is_ok()
+                };
+                let far = async { far_end(&network).await.0 };
+                let (opened, reached) = both(near, far).await;
+                assert!(!opened, "here nobody answers as a proxy");
+                assert_eq!(reached, SocketAddr::new(SIMULATED_ADDRESS, 3128), "{host}");
+                let mut resolved = vec!["proxy.example.com"];
+                if conditioned {
+                    resolved.insert(0, host);
+                }
+                assert_eq!(network.resolved(), resolved, "{host}");
+            }
+        }
+    });
+}
+
+#[test]
+fn arc_4_4_an_address_that_never_answers_leaves_time_for_the_next() {
+    block_on_paused(async {
+        let (door, network) = simulated("", OtherHosts::default());
+        let allowed = request(Destination::Table, "github.com", 443);
+        let addresses = ["198.51.100.7", "198.51.100.8", "198.51.100.9"].map(address);
+        network.answers("github.com", [addresses.into()]);
+        let never = Some(NetworkFault::Delay(Duration::from_secs(3_600)));
+        network.faults([never, never, None]);
+        assert!(door.open(&allowed).await.is_ok());
+        assert_eq!(network.opened()[0].0.ip(), addresses[2]);
+        network.faults([never, never, never]);
+        let timed_out = Some(OutboundError::Failed(ErrorKind::TimedOut));
+        assert_eq!(door.open(&allowed).await.err(), timed_out);
     });
 }
 
