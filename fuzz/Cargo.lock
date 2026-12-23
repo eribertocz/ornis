@@ -922,6 +922,7 @@ name = "ornis-clock"
 version = "0.2.1"
 dependencies = [
  "jiff",
+ "rustix",
  "serde",
 ]
 
