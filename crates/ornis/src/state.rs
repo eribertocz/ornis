@@ -60,12 +60,14 @@ pub struct State {
 }
 
 impl State {
-    /// Take the folder `disk` for this program alone, then read it. An altered record goes on, with its severe notice kept before
+    /// Take the folder `disk` for this program alone, close it to every other account (PRC-7.4),
+    /// then read it. An altered record goes on, with its severe notice kept before
     /// anything else is written (ADM-6.5).
     pub fn open(disk: Arc<dyn Disk>, clock: &dyn Clock) -> Result<Self, StateError> {
         let file = FileName::new(RUN_LOCK_FILE).ok_or(StateError::Unusable)?;
         let alone = disk.lock(&file).map_err(|_| StateError::Unusable)?;
         let alone = alone.ok_or(StateError::AlreadyRunning)?;
+        disk.keep_private().map_err(|_| StateError::Unusable)?;
         let mut board = Board::read(disk.as_ref()).map_err(of_document(NOTICES_FILE))?;
         let memory = Memory::read(disk.as_ref()).map_err(of_document(SCHEDULE_FILE))?;
         let (record, examination) = Record::open(disk.clone()).map_err(|_| StateError::Unusable)?;

@@ -109,6 +109,8 @@ fn prc_7_5_and_cfg_1_1_an_invalid_configuration_is_told_and_exits_1() {
 fn prc_7_5_it_starts_and_stops_cleanly() {
     block_on(async {
         let folders = folders("clean", Some(""));
+        write_state(&folders, "record.jsonl", RECORD);
+        write_state(&folders, "record-head.json", HEAD);
         let program = Program::new();
         for _ in 0..2 {
             let (code, shown) = program.run(&folders, "en", async {}).await;
@@ -142,7 +144,7 @@ fn prc_7_6_case_7g_a_state_folder_that_cannot_be_used_ends_the_start_unchanged()
         std::fs::create_dir(closed.state.join("run.lock")).expect("a folder in its place");
         unusable(&closed).await;
 
-        for name in ["notices.json", "schedule.json", "task.json"] {
+        for name in ["notices.json", "schedule.json", "task.json", "hold.json"] {
             for content in [&b"{\"version\":2}\n"[..], b"{\"version\":1,\"wor", b""] {
                 let folders = folders("unknown", Some(""));
                 write_state(&folders, name, content);
@@ -156,6 +158,21 @@ fn prc_7_6_case_7g_a_state_folder_that_cannot_be_used_ends_the_start_unchanged()
                 assert_eq!(std::fs::read(folders.state.join(name)).expect("still there"), content);
             }
         }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn prc_7_4_the_state_folder_is_closed_to_every_other_account() {
+    block_on(async {
+        use std::os::unix::fs::PermissionsExt;
+        let folders = folders("private", Some(""));
+        let open = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(&folders.state, open).expect("changed");
+        assert_eq!(Program::new().run(&folders, "en", async {}).await.0, STOPPED);
+        let mode = |path: &std::path::Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
+        assert_eq!(mode(&folders.state), 0o700);
+        assert_eq!(mode(&folders.state.join("run.lock")), 0o600);
     });
 }
 
@@ -219,11 +236,7 @@ fn adm_6_5_case_7c_an_altered_record_starts_with_its_notice_until_it_is_reviewed
         write_state(&folders, "record.jsonl", altered.as_bytes());
         write_state(&folders, "record-head.json", HEAD);
         let program = Program::new();
-        // The last entry of the example is a review: the change before it is told only without it.
-        let (code, _) = program.run(&folders, "en", async {}).await;
-        assert_eq!((code, notices(&folders)), (STOPPED, vec![]));
-        let unreviewed: String = altered.split_inclusive('\n').take(3).collect();
-        write_state(&folders, "record.jsonl", unreviewed.as_bytes());
+        // The change came after the review of the example, which does not cover it (ADM-6.6).
         for _ in 0..2 {
             let (code, _) = program.run(&folders, "en", async {}).await;
             assert_eq!(
@@ -232,7 +245,7 @@ fn adm_6_5_case_7c_an_altered_record_starts_with_its_notice_until_it_is_reviewed
             );
         }
         let kept = std::fs::read(folders.state.join("record.jsonl")).expect("the record");
-        assert_eq!(kept, unreviewed.as_bytes());
+        assert_eq!(kept, altered.as_bytes());
         // Whole again, the notice stays: only the review of an administrator solves it.
         write_state(&folders, "record.jsonl", RECORD);
         program.run(&folders, "en", async {}).await;
@@ -257,7 +270,7 @@ fn prc_7_2_a_task_that_cannot_be_settled_is_told_and_keeps_its_hold() {
 
         // One that had not begun its first step needs no assistant, and is undone.
         let checking = String::from_utf8(JOURNAL.to_vec()).expect("text");
-        let checking = checking.replace("{\"phase\":\"applying\",\"step\":1}", "{\"phase\":\"checking\"}");
+        let checking = checking.replace("{\"phase\":\"applying\",\"step\":\"two\"}", "{\"phase\":\"checking\"}");
         write_state(&folders, "task.json", checking.as_bytes());
         let (code, shown) = program.run(&folders, "en", async {}).await;
         assert_eq!((code, shown.as_str()), (STOPPED, ""));

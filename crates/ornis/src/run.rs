@@ -12,7 +12,7 @@ use ornis_durable::{Level, SystemDisk};
 use ornis_findings::Code;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
-use ornis_task::{Assistant, Assistants, Engine, JOURNAL_FILE, Parameters, TaskError};
+use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError};
 use std::sync::Arc;
 
 /// The program stopped cleanly.
@@ -86,13 +86,11 @@ fn settle(state: &State, folders: &Folders, parts: &Parts, output: &mut Output<'
     };
     match engine.recover(&NoAssistants) {
         Ok(_) => Ok(()),
-        Err(TaskError::Unsettled {
-            assistant: Some(assistant),
-        }) => {
+        Err(TaskError::Unsettled { assistant }) => {
             output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
             Ok(())
         }
-        Err(TaskError::Unsettled { assistant: None }) => Err(StateError::Unknown(JOURNAL_FILE).message(&folders.state)),
+        Err(TaskError::Unknown(file)) => Err(StateError::Unknown(file).message(&folders.state)),
         Err(TaskError::Busy(running)) => Err(ErrorMessage::new(ErrorKey::BUSY, Some(Code::TaskRunning.as_str()))
             .with("task", running.assistant)
             .with("time", parts.zone.zone().written(running.expected_end))),
