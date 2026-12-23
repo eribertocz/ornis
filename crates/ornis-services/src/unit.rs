@@ -99,13 +99,14 @@ fn writable(service: &Service) -> impl Iterator<Item = String> {
     service.writes.iter().map(|folder| format!("-{}", folder.display()))
 }
 
-/// The updater: it settles its own operation before any other unit starts (PRC-5.5).
+/// The updater: it tries to settle its own operation before any other unit starts (PRC-5.5). When it
+/// cannot, it goes on trying while it serves, and `ornis` starts to say so.
 fn updater(service: &Service, layout: &Layout) -> String {
     let program = layout.program(Owner::Ornis, "ornis-updater");
     let program = program.display();
     let stop = service.hosted.stop_seconds + STOP_MARGIN;
     format!(
-        "Type=exec\nExecStartPre={program} settle\nExecStart={program} serve\nTimeoutStartSec=900\nTimeoutStopSec={stop}\n\
+        "Type=exec\nExecStartPre=-{program} settle\nExecStart={program} serve\nTimeoutStartSec=900\nTimeoutStopSec={stop}\n\
          UMask=0077\n{AGAIN}{PRIVILEGED}"
     )
 }
@@ -123,7 +124,7 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
         text += &format!("ExecCondition=+{host} may-start {file}\n");
     }
     if service.hosted.probe.is_some() {
-        // The unit is started once its service is ready, and those after it wait (PRC-2.4).
+        // The unit counts as started once its service is ready, or late: those after it wait (PRC-2.4).
         text += &format!("ExecStartPost={host} ready {file}\n");
     }
     if service.role != Role::Command {
@@ -147,26 +148,4 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
         _ => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nProtectHome=yes\n",
     };
     text + UNPRIVILEGED
-}
-
-/// What lets `ornis` write in the folders that a person chose, beside its unit. Each is seen even
-/// where its home is hidden.
-pub fn allowed_folders(folders: &[String]) -> String {
-    let lines = folders.iter().map(|folder| format!("BindPaths=-{}\n", quoted(folder)));
-    format!("[Service]\n{}", lines.collect::<String>())
-}
-
-/// `path` as one word of a unit: the quotes, the backslashes and the `%` and `:` of a name that a
-/// person chose mean nothing.
-fn quoted(path: &str) -> String {
-    let mut word = String::from("\"");
-    for letter in path.chars() {
-        match letter {
-            '%' => word.push_str("%%"),
-            ':' => word.push_str("\\\\:"),
-            '"' | '\\' => word.extend(['\\', letter]),
-            other => word.push(other),
-        }
-    }
-    word + "\""
 }

@@ -1,9 +1,11 @@
 //! Running the program of a service on Linux (PRC-2.1): the signals and the exit code pass through.
 
 use crate::kept::ServiceLog;
+use crate::ready::{remove_mark, until_ready};
 use ornis_module::Hosted;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use std::os::unix::process::ExitStatusExt;
+use std::pin::Pin;
 use std::process::{ExitStatus, Stdio};
 use std::task::Poll;
 use std::time::Duration;
@@ -46,6 +48,9 @@ fn pass(child: &Child, signal: Signal) {
     }
 }
 
+/// The wait of the host until the service is ready, which it does while the module runs.
+type Probing<'service> = Pin<Box<dyn Future<Output = ()> + 'service>>;
+
 /// What happens to a running module.
 enum Event {
     /// It ended.
@@ -56,11 +61,21 @@ enum Event {
 
 /// Wait for the end of the module or for a signal, the end first: nothing is sent to a module that
 /// has ended.
-async fn next_event(child: &mut Child, signals: &mut [(tokio::signal::unix::Signal, Signal)]) -> Event {
+async fn next_event(
+    child: &mut Child,
+    signals: &mut [(tokio::signal::unix::Signal, Signal)],
+    probing: &mut Option<Probing<'_>>,
+) -> Event {
     let mut ended = std::pin::pin!(child.wait());
     std::future::poll_fn(|context| {
         if let Poll::Ready(status) = ended.as_mut().poll(context) {
             return Poll::Ready(Event::Ended(status));
+        }
+        if probing
+            .as_mut()
+            .is_some_and(|probing| probing.as_mut().poll(context).is_ready())
+        {
+            *probing = None;
         }
         for (signal, passed) in signals.iter_mut() {
             if signal.poll_recv(context).is_ready() {
@@ -75,7 +90,9 @@ async fn next_event(child: &mut Child, signals: &mut [(tokio::signal::unix::Sign
 /// Run the program of `service` until it ends, and keep both its outputs in `log`. When this process
 /// dies, systemd ends the module with it, because they share the unit.
 pub async fn run(service: &Hosted, log: ServiceLog) -> u8 {
+    remove_mark(service);
     let code = run_program(service, &log).await.unwrap_or(NOT_STARTED);
+    remove_mark(service);
     log.end();
     code
 }
@@ -94,8 +111,9 @@ async fn run_program(service: &Hosted, log: &ServiceLog) -> std::io::Result<u8> 
     // The command holds the ends that the module writes: without this, its output would never end.
     drop(command);
     let readers = [log.follow(output), log.follow(errors)];
+    let mut probing: Option<Probing<'_>> = Some(Box::pin(until_ready(service)));
     let status = loop {
-        match next_event(&mut child, &mut signals).await {
+        match next_event(&mut child, &mut signals, &mut probing).await {
             Event::Ended(status) => break status?,
             Event::Asked(signal) => pass(&child, signal),
         }

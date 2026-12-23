@@ -10,6 +10,7 @@ use ornis_clock::FixedClock;
 use ornis_durable::{Fault, SimulatedDisk};
 use ornis_module::Hosted;
 use ornis_service_host::kept::ServiceLog;
+use ornis_service_host::ready::{LONGEST_WAIT, until_started};
 use serde_json::{Value, json};
 use std::io::Cursor;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -174,27 +175,56 @@ fn prc_7_3_a_held_service_is_told_and_one_that_no_task_holds_starts() {
 }
 
 #[test]
-fn prc_2_4_case_3c_a_service_is_ready_only_once_its_probe_ends_with_0() {
+fn prc_2_4_a_service_is_ready_only_once_its_probe_ends_with_0() {
     let world = World::new("ready");
     let mark = world.path("mark").display().to_string();
-    world.describe("", |service| {
-        service["probe"] = json!(["-c", format!("test -e {mark}")])
-    });
-    let mut host = world.host("ready");
+    let probe = |service: &mut Value| service["probe"] = json!(["-c", format!("test -e {mark}")]);
+    world.describe("trap 'exit 0' TERM; echo up; while :; do sleep 0.01; done", probe);
+    // What an earlier run left is not the mark of this one.
+    std::fs::write(world.path("logs/ornis-ceyx.ready"), "1").expect("written");
+    let mut host = world.host("run");
+    world.until_logged("up");
+    let ready = || {
+        let mut ready = Command::new(HOST);
+        ready
+            .arg("ready")
+            .arg(world.path("service"))
+            .env("MAINPID", host.id().to_string());
+        ready.spawn().expect("started")
+    };
+    let mut waiting = ready();
     std::thread::sleep(Duration::from_millis(1200));
-    assert!(host.try_wait().expect("asked").is_none(), "it waits");
+    assert!(waiting.try_wait().expect("asked").is_none(), "it waits");
     world.write("mark", "");
-    assert_eq!(host.wait().expect("ended").code(), Some(0));
+    assert_eq!(waiting.wait().expect("ended").code(), Some(0));
     // Once its service has ended, it does not wait: the services after it start (PRC-2.6).
     std::fs::remove_file(world.path("mark")).expect("removed");
-    let mut ended = Command::new("/bin/true").spawn().expect("started");
-    let number = ended.id().to_string();
-    ended.wait().expect("ended");
-    let mut waiting = Command::new(HOST);
-    waiting.arg("ready").arg(world.path("service")).env("MAINPID", number);
-    assert_eq!(waiting.status().expect("ended").code(), Some(1));
+    signal(host.id(), "TERM");
+    assert_eq!(host.wait().expect("ended").code(), Some(0));
+    assert!(!world.path("logs/ornis-ceyx.ready").exists());
+    let mut late = Command::new(HOST);
+    late.arg("ready")
+        .arg(world.path("service"))
+        .env("MAINPID", host.id().to_string());
+    assert_eq!(late.status().expect("ended").code(), Some(1));
     world.describe("", |service| service["probe"] = Value::Null);
     assert_eq!(world.code("ready"), Some(0));
+}
+
+#[test]
+fn prc_2_4_case_3c_the_wait_for_a_service_that_never_answers_ends_after_2_minutes() {
+    let world = World::new("late");
+    let service = ornis_service_host::arguments::read(&world.path("service")).expect("a service");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let started = Instant::now();
+    let (longest, runs) = (Duration::from_secs(1), || true);
+    let started_late = runtime.block_on(until_started(&service, None, runs, longest));
+    // It runs, so it counts as started and is not stopped.
+    assert!(started_late && started.elapsed() >= longest);
+    assert_eq!(LONGEST_WAIT, Duration::from_secs(120));
 }
 
 #[test]

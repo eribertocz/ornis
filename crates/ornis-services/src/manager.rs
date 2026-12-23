@@ -9,8 +9,8 @@ use std::path::PathBuf;
 pub enum Phase {
     /// It is starting, or waits to start again, and is not ready yet.
     Starting,
-    /// It runs, and its probe ended with 0.
-    Ready,
+    /// It runs. It is ready too, unless its probe has not ended with 0 for 2 minutes (PRC-2.6).
+    Running,
     /// It does not run, because nobody started it, somebody stopped it or it is held.
     Stopped,
     /// It ended with a failure and its manager does not start it again.

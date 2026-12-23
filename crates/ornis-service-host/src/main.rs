@@ -41,8 +41,9 @@ fn main() -> ExitCode {
         Command::Ready(_) => {
             let main = std::env::var("MAINPID").ok();
             let runs = || ornis_service_host::run::is_running(main.as_deref());
-            let ready = block_on(ornis_service_host::ready::until_ready(&service, runs));
-            u8::from(ready != Some(true))
+            let longest = ornis_service_host::ready::LONGEST_WAIT;
+            let started = ornis_service_host::ready::until_started(&service, main.as_deref(), runs, longest);
+            u8::from(block_on(started) != Some(true))
         }
         #[cfg(unix)]
         Command::Run(_) => {

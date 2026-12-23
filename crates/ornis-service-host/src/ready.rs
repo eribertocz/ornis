@@ -1,5 +1,7 @@
-//! Waiting until a service is ready (PRC-2.4): its own probe ends with 0 (DLV-8.4).
+//! When a service is ready (PRC-2.4): its own probe ends with 0 (DLV-8.4). The host that runs the
+//! service asks, and leaves a mark beside its logs; whoever waits looks at the mark.
 
+use ornis_clock::Deadline;
 use ornis_module::Hosted;
 use std::process::Stdio;
 use std::time::Duration;
@@ -10,8 +12,11 @@ const AGAIN: Duration = Duration::from_millis(500);
 /// How long one probe may take: twice what DLV-8.4 gives it.
 const PROBE_TIME: Duration = Duration::from_secs(10);
 
+/// How long the services after one wait for it: then it is down (PRC-2.6), and they start.
+pub const LONGEST_WAIT: Duration = Duration::from_secs(120);
+
 /// Whether one run of the probe ends with 0 in its time. What it writes is for nobody.
-pub async fn is_ready(service: &Hosted) -> bool {
+async fn is_ready(service: &Hosted) -> bool {
     let Some(probe) = &service.probe else {
         return true;
     };
@@ -22,12 +27,37 @@ pub async fn is_ready(service: &Hosted) -> bool {
     matches!(ended, Ok(Ok(status)) if status.success())
 }
 
-/// Wait, for as long as it takes, until the service is ready; `false` once `runs` says that it has
-/// ended. systemd does not end this wait by itself then, and the services after it would never start.
-pub async fn until_ready(service: &Hosted, runs: impl Fn() -> bool) -> bool {
+/// Wait, for as long as it takes, until the service is ready, and then leave its mark.
+pub async fn until_ready(service: &Hosted) {
     while !is_ready(service).await {
+        tokio::time::sleep(AGAIN).await;
+    }
+    // Without the mark, on a full disk, the service counts as one that does not answer.
+    let _marked = std::fs::write(service.ready_mark(), std::process::id().to_string());
+}
+
+/// Take away the mark of an earlier run, or that of this one at its end.
+pub fn remove_mark(service: &Hosted) {
+    let _none = std::fs::remove_file(service.ready_mark());
+}
+
+/// Whether the mark is that of the process `host`; without a number, that of any.
+fn is_marked(service: &Hosted, host: Option<&str>) -> bool {
+    let mark = std::fs::read_to_string(service.ready_mark());
+    mark.is_ok_and(|mark| host.is_none_or(|host| mark == host))
+}
+
+/// Wait at most `longest` until the service that the process `host` runs is ready. `false` when
+/// `runs` says that it has ended: systemd does not end this wait by itself then, and the services
+/// after it would never start. A service that is late counts as started, because it still runs.
+pub async fn until_started(service: &Hosted, host: Option<&str>, runs: impl Fn() -> bool, longest: Duration) -> bool {
+    let end = Deadline::after(longest);
+    while service.probe.is_some() && !is_marked(service, host) {
         if !runs() {
             return false;
+        }
+        if end.remaining().is_none() {
+            return true;
         }
         tokio::time::sleep(AGAIN).await;
     }

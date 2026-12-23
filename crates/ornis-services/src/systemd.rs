@@ -3,7 +3,7 @@
 use crate::error::SystemError;
 use crate::linux_files::{replace_file, run};
 use crate::manager::{Phase, ServiceManager, Status};
-use crate::unit::{allowed_folders, unit};
+use crate::unit::unit;
 use ornis_module::{Layout, Owner, Role, Service, ServiceName};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -174,6 +174,32 @@ impl ServiceManager for Systemd {
     }
 }
 
+/// What lets `ornis` write in the folders that a person chose, beside its unit. Each is seen even
+/// where its home is hidden. In a pair of paths, `:` stands between both.
+fn allowed_folders(folders: &[String]) -> String {
+    let lines = folders.iter().map(|folder| {
+        let word = quoted(folder);
+        format!("BindPaths={}\nReadWritePaths={word}\n", word.replace(':', "\\:"))
+    });
+    format!("[Service]\n{}", lines.collect::<String>())
+}
+
+/// `path` as one word of a unit, after the sign that lets it be absent: the quotes, the backslashes
+/// and the `%` of a name that a person chose mean nothing.
+fn quoted(path: &str) -> String {
+    let mut word = String::from("\"-");
+    for letter in path.chars() {
+        match letter {
+            '%' => word.push_str("%%"),
+            '"' | '\\' => word.extend(['\\', letter]),
+            // A line end would begin another setting.
+            '\n' => word.push_str("\\n"),
+            other => word.push(other),
+        }
+    }
+    word + "\""
+}
+
 /// What the answer of `systemctl show` says.
 fn status_of(properties: &str) -> Result<Status, SystemError> {
     let value = |name: &str| {
@@ -185,7 +211,7 @@ fn status_of(properties: &str) -> Result<Status, SystemError> {
         return Err(SystemError::Unknown);
     }
     let phase = match value("ActiveState") {
-        Some("active" | "reloading") => Phase::Ready,
+        Some("active" | "reloading") => Phase::Running,
         Some("activating") => Phase::Starting,
         Some("failed") => Phase::Failed,
         _ => Phase::Stopped,
@@ -211,7 +237,7 @@ mod tests {
             ))
         };
         for (active, code, number, phase, exit) in [
-            ("active", 0, 0, Phase::Ready, None),
+            ("active", 0, 0, Phase::Running, None),
             ("activating", 1, 2, Phase::Starting, Some(2)),
             ("failed", 1, 2, Phase::Failed, Some(2)),
             // Ended by a signal: 9 is no code of the program.
@@ -224,6 +250,16 @@ mod tests {
             status_of("LoadState=not-found\nActiveState=inactive\n"),
             Err(SystemError::Unknown)
         );
+    }
+
+    #[test]
+    fn prc_5_2_the_name_of_a_folder_means_nothing_to_the_unit() {
+        let folder = "/mnt/a b/%h:\"$x\\\nUser=root".to_owned();
+        let expected = r#"[Service]
+BindPaths="-/mnt/a b/%%h\:\"$x\\\nUser=root"
+ReadWritePaths="-/mnt/a b/%%h:\"$x\\\nUser=root"
+"#;
+        assert_eq!(allowed_folders(&[folder]), expected);
     }
 
     #[test]

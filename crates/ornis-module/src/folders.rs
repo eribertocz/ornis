@@ -11,7 +11,7 @@ use std::path::PathBuf;
 pub enum Purpose {
     /// Of the system: everybody reads it and only the system writes it.
     Shared,
-    /// Of the system alone: nobody else opens it.
+    /// Of the system alone: nobody else opens it nor a file of it.
     Private,
     /// The state of `ornis`, which only `ornis` opens.
     OwnState,
@@ -28,7 +28,8 @@ pub enum Purpose {
     Configuration,
     /// The logs of an owner, which only it writes and only `ornis` reads.
     Logs,
-    /// The folder of the backups that a command reads or writes.
+    /// The folder of the backups that a command reads or writes: only its module opens it, not even
+    /// `ornis`, because it holds a copy of the state.
     Exchange,
 }
 

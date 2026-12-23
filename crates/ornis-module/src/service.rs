@@ -50,3 +50,11 @@ pub struct Hosted {
     /// The most bytes of its logs (PRC-8.1).
     pub log_bytes: u64,
 }
+
+impl Hosted {
+    /// The file that exists while the service runs and is ready. It holds the number of the process
+    /// that wrote it, so that what an earlier run left is known.
+    pub fn ready_mark(&self) -> PathBuf {
+        self.logs.join(format!("{}.ready", self.service))
+    }
+}

@@ -182,8 +182,8 @@ fn prc_2_4_case_3_each_service_waits_until_the_one_before_is_ready() {
     assert_eq!(world.status(FIRST).phase, Phase::Starting);
     assert!(processes(SECOND).is_empty(), "the second waits");
     world.silent(FIRST, false);
-    world.until(FIRST, Phase::Ready);
-    world.until(SECOND, Phase::Ready);
+    world.until(FIRST, Phase::Running);
+    world.until(SECOND, Phase::Running);
     let log = world
         .installation
         .layout()
@@ -204,7 +204,7 @@ fn prc_2_4_case_3_each_service_waits_until_the_one_before_is_ready() {
 fn prc_8_6_case_19b_and_prc_2_1_when_the_host_is_killed_the_module_ends_and_starts_again() {
     let world = World::new(SERVES, SERVES);
     world.start(FIRST);
-    world.until(FIRST, Phase::Ready);
+    world.until(FIRST, Phase::Running);
     let before = processes(FIRST);
     let kill = ["kill", "--kill-who=main", "--signal=KILL", "ornis-accipiter"];
     let status = Command::new("systemctl").args(kill).status().expect("ran");
@@ -213,7 +213,7 @@ fn prc_8_6_case_19b_and_prc_2_1_when_the_host_is_killed_the_module_ends_and_star
         let now = processes(FIRST);
         before.iter().all(|process| !now.contains(process))
     });
-    world.until(FIRST, Phase::Ready);
+    world.until(FIRST, Phase::Running);
     assert!(!processes(FIRST).is_empty());
 }
 
@@ -225,13 +225,13 @@ fn prc_7_3_and_prc_7_8_case_17e_a_held_service_does_not_start_by_hand() {
     let starts = |starts: bool| {
         let started = Command::new("systemctl").args(["start", "ornis-accipiter"]).status();
         assert!(started.expect("ran").success());
-        let phase = if starts { Phase::Ready } else { Phase::Stopped };
+        let phase = if starts { Phase::Running } else { Phase::Stopped };
         assert_eq!(world.status(FIRST).phase, phase);
     };
     starts(false);
     // One that is not held starts: it waits for no service that is held.
     world.start(SECOND);
-    world.until(SECOND, Phase::Ready);
+    world.until(SECOND, Phase::Running);
     world.hold(FIRST, "permission.json", &["accipiter"]);
     starts(true);
     world.manager.stop(&FIRST.service()).expect("stopped");
@@ -248,7 +248,7 @@ fn prc_2_6_case_3b_a_service_that_never_starts_leaves_the_others_working() {
     world.start(FIRST);
     until("its code", || world.status(FIRST).exit == Some(2));
     world.start(SECOND);
-    world.until(SECOND, Phase::Ready);
+    world.until(SECOND, Phase::Running);
 }
 
 #[test]
@@ -348,8 +348,8 @@ fn prc_5_9_case_19d_a_folder_of_a_person_or_a_link_stops_the_installation() {
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_5_2_case_22e_the_folder_of_the_backups_is_never_reached_through_a_link() {
-    let _world = World::new(SERVES, SERVES);
-    let chosen = std::env::temp_dir().join(format!("ornis-chosen-{}", std::process::id()));
+    let world = World::new(SERVES, SERVES);
+    let chosen = Path::new("/srv").join(format!("ornis-chosen-{}", std::process::id()));
     std::fs::create_dir_all(chosen.join("real/inner")).expect("a folder");
     symlink(chosen.join("real"), chosen.join("link")).expect("a link");
     let make = |path: &Path| LinuxGround.make_inside(path, "ornis-backups");
@@ -373,6 +373,21 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_never_reached_through_a_link() 
     let made = real.join("ornis-backups");
     assert!(as_account(Owner::Ornis, &[], &format!("touch {}/x", made.display())));
     assert!(!as_account(FIRST, &[], &format!("ls {}", made.display())));
+    // Its unit lets `ornis` write there and nowhere else beside it, whatever the name (operation 8).
+    let odd = real.join("a b%h:\"$x\\");
+    std::fs::create_dir(&odd).expect("made");
+    assert_eq!(make(&odd), Ok(()));
+    let inside = odd.join("ornis-backups");
+    world
+        .manager
+        .allow_folders(std::slice::from_ref(&inside))
+        .expect("allowed");
+    let program = world.installation.layout().program(Owner::Ornis, "ornis");
+    let script = "#!/bin/sh\nfor folder in /srv/ornis-chosen-*/real/a*/ornis-backups /etc; do touch \"$folder/x\"; done\nexec sleep 1000\n";
+    std::fs::write(program, script).expect("written");
+    world.start(Owner::Ornis);
+    until("it writes there", || inside.join("x").exists());
+    assert!(!Path::new("/etc/x").exists());
     // A person who put a link, or a folder of its own, where it goes.
     std::fs::remove_dir_all(&made).expect("removed");
     symlink("/etc", &made).expect("a link");
@@ -394,7 +409,7 @@ fn prc_6_1_case_11_a_service_over_its_limit_is_stopped_and_started_again() {
     let world = World::new(&script, SERVES);
     world.start(FIRST);
     until("the first run", || Path::new(place).exists());
-    world.until(FIRST, Phase::Ready);
+    world.until(FIRST, Phase::Running);
     let shown = Command::new("systemctl")
         .args(["show", "-p", "MemoryMax", "--value", "ornis-accipiter"])
         .output();

@@ -108,7 +108,7 @@ fn prc_1_1_and_prc_1_5_a_command_runs_on_demand_as_its_module_and_without_a_netw
 fn prc_5_5_the_updater_settles_before_ornis_starts_and_opens_no_connection() {
     let updater = unit_of("ornis-updater");
     let program = "/opt/ornis/programs/current/ornis/ornis-updater";
-    assert_eq!(values(&updater, "ExecStartPre"), [format!("{program} settle")]);
+    assert_eq!(values(&updater, "ExecStartPre"), [format!("-{program} settle")]);
     assert_eq!(values(&updater, "RestrictAddressFamilies"), ["AF_UNIX"]);
     let ornis = unit_of("ornis");
     assert_eq!(values(&ornis, "After"), ["ornis-updater.service"]);

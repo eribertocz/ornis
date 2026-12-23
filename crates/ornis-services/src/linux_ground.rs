@@ -29,14 +29,15 @@ fn rights(folder: &Folder) -> Result<(u32, u32, u32), SystemError> {
     // A folder with the bit 2000 gives its group to what is made in it.
     Ok(match &folder.purpose {
         Purpose::Shared => (SYSTEM, SYSTEM, 0o755),
-        Purpose::Private => (SYSTEM, SYSTEM, 0o700),
+        // Nobody lists it, but whoever knows the name of a file may know whether it exists (PRC-5.5).
+        Purpose::Private => (SYSTEM, SYSTEM, 0o711),
         Purpose::OwnState => (own()?.0, own()?.1, 0o700),
         Purpose::Staging => (SYSTEM, own()?.1, 0o770),
         Purpose::Places(is_read) => (SYSTEM, own()?.1, if *is_read { 0o751 } else { 0o750 }),
-        Purpose::Place(None) => (own()?.0, own()?.1, 0o700),
+        Purpose::Place(None) | Purpose::Exchange => (own()?.0, own()?.1, 0o700),
         Purpose::Place(Some(readers)) => (own()?.0, group(readers)?, 0o2750),
         Purpose::Secrets => (SYSTEM, own()?.1, 0o750),
-        Purpose::Configuration | Purpose::Logs | Purpose::Exchange => (SYSTEM, own()?.1, 0o2770),
+        Purpose::Configuration | Purpose::Logs => (SYSTEM, own()?.1, 0o2770),
     })
 }
 

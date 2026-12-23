@@ -135,7 +135,7 @@ impl SimulatedServices {
         for installed in self.services().values_mut() {
             installed.status = STOPPED;
             if installed.service.role != Role::Command {
-                installed.status.phase = Phase::Ready;
+                installed.status.phase = Phase::Running;
             }
         }
     }
@@ -176,7 +176,7 @@ impl ServiceManager for SimulatedServices {
     }
 
     fn start(&self, name: &ServiceName) -> Result<(), SystemError> {
-        self.set(name, Phase::Ready)
+        self.set(name, Phase::Running)
     }
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {

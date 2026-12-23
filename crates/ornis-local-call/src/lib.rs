@@ -8,6 +8,7 @@
 //! What a message means belongs to the receiver, which keeps its schema beside its code.
 #![forbid(unsafe_code)]
 
+#[cfg(any(target_os = "linux", windows))]
 mod deadline;
 mod door;
 mod framing;
