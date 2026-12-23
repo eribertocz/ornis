@@ -95,6 +95,10 @@ start up to the first sign-in of the first administrator. One program serves the
   installed by running its installer over the present one. The installer refuses an earlier version,
   and goes on only after a good backup (BKP-1.6) with the services held (PRC-7.3); if a service does
   not answer its probe afterwards, it returns to the programs and the state of before.
+- **INS-3.9.** **From version 0.4.0**, the updater and the package of the system never overwrite each other. Going from 0.3 to 0.4.0 follows
+  INS-3.8. Over an installation, a package changes no program by itself: a later one hands its row to the updater as a loaded
+  file (UPG-1.16); an earlier one is refused; an equal one, or a repair, only puts back missing files of the row that the
+  updater recorded. Removing the package removes every program that the updater installed.
 
 ## INS-4 Server door
 
@@ -260,3 +264,4 @@ start up to the first sign-in of the first administrator. One program serves the
 | 24 | Trial door: cookies of every service | No two with the same name | INS-2.2 |
 | 25 | "Back" from step 5 to step 2, and another name | The first start goes on without a warning; the first root is no longer trusted | INS-6.3, INS-6.7 |
 | 26 | A later installer over an installation in use; the same with a service that does not answer afterwards; an earlier installer | Nothing lost; programs and state of before back; refused | INS-3.8 |
+| 26b | Upgraded by the console; then a repair, the old package, a later one, and its removal, on each system | Same row; refused; upgraded with its backup; nothing left | INS-3.9 |
