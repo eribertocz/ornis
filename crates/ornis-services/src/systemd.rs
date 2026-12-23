@@ -79,7 +79,7 @@ impl Systemd {
 
     fn make_accounts(services: &[Service]) -> Result<(), SystemError> {
         let (accounts, groups) = names(services);
-        let users = accounts.iter().map(|name| format!("u! {name} - \"{name}\" / -\n"));
+        let users = accounts.iter().map(|name| format!("u {name} - \"{name}\" / -\n"));
         let groups = groups.iter().map(|name| format!("g {name} - -\n"));
         let text: String = users.chain(groups).collect();
         std::fs::create_dir_all(Path::new(ACCOUNTS).with_file_name(""))?;

@@ -145,7 +145,8 @@ jobs:
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
-        run: cargo test --workspace --locked
+        # Every test runs, so that one failure does not hide those of the other crates.
+        run: cargo test --workspace --locked --no-fail-fast
         env:
           ORNIS_CASE_3_REPORT: ${{ runner.temp }}/case-3-report.json
           RUSTFLAGS: -D warnings
