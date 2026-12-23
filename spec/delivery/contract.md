@@ -165,7 +165,7 @@ other files of this directory. What a module publishes for one version under the
   passes through a link of the archive, and no path has `\`. In a `.zip`, the local header of each entry has the name, the method and, unless its flag says that they come after the content, the sizes of
   the central directory, and no bytes are outside what the directory lists. Otherwise `ORN_DLV_ARCHIVE_UNSAFE`.
 - **DLV-3.11.** **The envelope of an archive.** Outside this list, `ORN_DLV_ARCHIVE_UNSAFE`:
-  1. **Names.** Each part of a path has only letters and digits of ASCII, space, and `.`, `_`, `-`, `+`, `@`, `(`, `)`, `,`, `=` and `~`; it does not end in a space or a full stop, and it is not a
+  1. **Names.** Each part of a path has only letters and digits of ASCII, space, and `.`, `_`, `-`, `+`, `@`, `(`, `)`, `,` and `=`, not `~`, with which Windows writes short names; it does not end in a space or a full stop, and it is not a
      name that Windows reserves for a device.
   2. **`.tar.gz`.** One gzip member, whose header has no flag but that of the file name. Its first 512 bytes, before decompressing, are not a tar header.
   3. **`.zip`.** Entries made by DOS, Windows or Unix, stored or deflated, not encrypted, without a comment. Extra fields only of Zip64, the time and the owner
@@ -240,7 +240,7 @@ other files of this directory. What a module publishes for one version under the
 | 7m | Tars written by GNU tar, bsdtar, Go and Python, in the POSIX and GNU forms: long names, `./` before each name, `security.capability`, padding of zeros | Accepted; no finding | DLV-3.9 |
 | 7n | Whiteouts named `.wh.`, `.wh..` and `.wh..wh.x`; one of 1 byte; one that hides a file and one that hides a folder of its own layer; `.wh..wh..opq` in a folder with files of its layer | `ORN_DLV_IMAGE_MISMATCH`; the last, accepted | DLV-3.8 |
 | 7o | An archive with `accipiter` twice, with `accipiter` and `Accipiter`, with `.\accipiter`, with a link `a` to `.` and a file `a/accipiter`; a `.zip` whose local header has another name | `ORN_DLV_ARCHIVE_UNSAFE` each time | DLV-3.10 |
-| 7p | For each point of DLV-3.11, an archive that departs from it in one thing; among them `accipiter.exe.`, a comment of an entry, a link made by DOS, a stored entry with a descriptor, a `LICENSE` with a wrong checksum | `ORN_DLV_ARCHIVE_UNSAFE` each time | DLV-3.11 |
+| 7p | For each point of DLV-3.11, an archive that departs from it in one thing; among them `accipiter.exe.`, `ACCIPI~1.EXE`, a comment of an entry, a link made by DOS, a stored entry with a descriptor, a `LICENSE` with a wrong checksum | `ORN_DLV_ARCHIVE_UNSAFE` each time | DLV-3.11 |
 | 7q | Zips written by bsdtar, by the `tar` of Windows, Info-ZIP, Python and Go, and the published archives of Menura 1.6.2 and `ornis` 0.2.1 | Accepted; no finding | DLV-3.11 |
 | 7r | An index with two manifests of `linux/amd64`, and one whose second has no platform; one with an image and an attestation of BuildKit; one whose only manifest has no platform; a layer with `.wh..wh..opq` after a file of its folder | `ORN_DLV_IMAGE_MISMATCH`; those with one image, accepted | DLV-3.8 |
 | 8 | A checksums file with upper-case digits or unsorted lines | `ORN_DLV_CHECKSUMS_FORMAT` | DLV-4.1 |
