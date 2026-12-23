@@ -25,6 +25,8 @@ notices through it. Until Ceyx offers it, the console of `ornis` shows them.
 - **NTC-1.8.** The cause of a notice is its kind and what it is about: the certificate, the port, the folder, the service, or the person as
   (issuer, subject) (ACS-1.3), never only a name shown. Two levels of one cause, as those of a certificate and of a disk (PRC-8.2), are
   one notice: the severe one takes the place of the other.
+- **NTC-1.9.** **A change of level.** A notice of attention that a person closed, and that became severe, is closed again when it goes back to attention, if its
+  cause was never solved. A notice sent by mail (NTC-1.2) is sent once more when it becomes severe, and never when it goes down.
 - **NTC-1.6.** A notice holds no secret and no business value; its text comes from the catalog, in
   Spanish and English.
 - **NTC-1.7.** When nobody can sign in, the severe notices appear on the console start screen and
@@ -51,6 +53,8 @@ notices through it. Until Ceyx offers it, the console of `ornis` shows them.
 | 1 | Backup fails three nights | One notice with count 3 | NTC-1.5 |
 | 1b | Two ports taken, two services near their limit, two persons of the same name whose roles differ; one of each solved | Two notices of each; the other stays | NTC-1.8 |
 | 1c | A certificate in its last third, then in its last 7 days | One notice, now severe | NTC-1.8 |
+| 1d | Low disk room, closed; then almost none; then low again; then enough, and low once more | Shown severe; closed; shown | NTC-1.9 |
+| 1e | A notice mailed as attention becomes severe, goes down, and rises again | Two mails in all | NTC-1.9 |
 | 2 | The next backup succeeds | Notice gone | NTC-1.4 |
 | 3 | A Reader's home with a notice for administrators | Nothing shown | NTC-1.2 |
 | 4 | Close a severe notice without solving | Not possible | NTC-1.4 |
