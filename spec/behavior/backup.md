@@ -144,6 +144,9 @@ Standard: the age file format (age-encryption.org/v1).
   is created. The `ornis` that began the restore finishes it before the `ornis` of an older row
   starts, and leaves it the record of the outcome. That older `ornis` first offers the upgrade when
   BKP-5.3 asks for it.
+- **BKP-5.8.** **An internal address does not enter the server door.** A backup whose `address.kind` is `internal` is refused there with
+  `ORN_BKP_ADDRESS_UNSUPPORTED` before any change (INS-4.5). The text says to give that office an own domain first, where it is (NET-1.4, from 0.5.0), and
+  then to make a new backup.
 
 ## Fields and codes
 
@@ -175,6 +178,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | `ORN_BKP_KEY_WRONG` | BKP-5.1 | The key does not open the backup |
 | `ORN_BKP_SIGNATURE_INVALID` | BKP-5.1 | The manifest is not signed by the fingerprint given |
 | `ORN_BKP_ROW_UNKNOWN` | BKP-5.3 | The backup names a row this `ornis` does not know |
+| `ORN_BKP_ADDRESS_UNSUPPORTED` | BKP-5.8 | The backup has an internal address, which the server door does not offer |
 | `ORN_BKP_SEALS_UNREACHABLE` | BKP-4.2 | No time-stamping service answers |
 | `ORN_BKP_TEST_FAILED` | BKP-3.3 | The weekly test failed |
 
@@ -208,3 +212,4 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 19 | A passkey removed and a key rotated after X | The passkey is refused; the key is rotated again | BKP-5.6 |
 | 20 | Restore at the first start of a new computer | Steps in the order of BKP-5.7; one authority, one recovery key, those of the backup | BKP-5.7 |
 | 21 | A backup of 0.3.0 given to 0.4.0 | `ORN_BKP_ROW_UNKNOWN` with that way; nothing changed | BKP-5.3 |
+| 22 | In the server door, a backup with an internal address, and one with an own domain | `ORN_BKP_ADDRESS_UNSUPPORTED`, nothing changed; restored | BKP-5.8 |

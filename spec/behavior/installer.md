@@ -129,27 +129,38 @@ start up to the first sign-in of the first administrator. One program serves the
   rebuilds an image (PRI-1).
 - **INS-4.2.** Supported engines, on Linux only: Podman 5.4 or later and Docker Engine 29 or later [Default], rootful and
   rootless, with `podman compose` or `docker compose` and cgroup v2. The guide names Podman first, because it is free for every use
-  and runs without administrator rights [Maintainer, decision 38]. Phase 1 states an older engine, Docker Desktop, a missing Compose
-  provider, cgroup v1, missing subordinate identifiers or the image store of INS-4.8 as `ORN_INS_ENGINE_UNSUPPORTED`, with the step that corrects
+  and runs without administrator rights [Maintainer, decision 38], and says which systems have a version of it that serves: Debian 13 has 5.4.2, but
+  Ubuntu 24.04 has 4.9.3 [Verified: package lists of both, 2026-12-23], so there it names Docker Engine. Phase 1 states no engine, an older one, Docker
+  Desktop, a missing Compose provider, cgroup v1, missing subordinate identifiers or the image store of INS-4.8 as `ORN_INS_ENGINE_UNSUPPORTED`, with the step that corrects
   each, and changes nothing. `ornis` never installs nor upgrades the engine: at every start its version is read again, and one
   that is not supported gives a severe notice, with no service changed.
   Containers listen on high ports; the ports of NET-4.2 are published
   mappings, on the internal addresses of NET-5.4 only.
 - **INS-4.3.** `ornis` runs on the host, not in a container, installed by the package of INS-3, and
   never calls the engine: it asks the engine helper (INS-4.7) to pause, back up and upgrade.
-- **INS-4.4.** Each secret is mounted only into the container of its service, as a file of mode
+- **INS-4.4.** Each secret is in the folder mounted only into the container of its service (INS-4.11), as a file of mode
   `0400` owned by `files[].user`. Configuration and state are the files and places of DLV-6 and
   DLV-9.
 - **INS-4.7.** **Who holds the engine.** Control of an engine is control of everything that its account can touch, secrets included, even
   rootless. So one privileged program, `ornis-engine-helper` (ARC-1.1), is the only one that calls it. `ornis` has no access to its
-  socket and belongs to no group that has it, and no container mounts it. The helper has these operations and refuses any other: load the images of the row
-  that the updater installed; create, start, stop and remove the containers of this installation; run a declared command of
-  a module (PRC-1.5); read the state, the digest and the logs of those containers. It builds the Compose file by itself from the release sheets that the
+  socket and belongs to no group that has it, and no container mounts it. The helper has these operations and refuses any other:
+  1. read the kind, the version and the settings of the engine, and check that it can publish the ports of the installation;
+  2. load the images of the row that the updater installed, and remove those of a row that is neither the installed one nor the previous one;
+  3. prepare the containers, the networks and the names (NET-5.5) of the installed row;
+  4. start, stop or remove one service, given its name, on the addresses that the updater recorded;
+  5. start the provider for a preparation (INS-4.15);
+  6. send one service the reload signal of its `tls_reload` (INS-4.11);
+  7. run one declared command of a module (PRC-1.5);
+  8. start and end the page of a pause (NET-4.7);
+  9. read the state, the digest and the logs of those containers.
+
+  It builds the Compose file by itself from the release sheets that the
   updater verified, and never takes from `ornis` a path, an image, a command or an option. With a rootless engine, phase 1 creates one
   account without sign-in that owns only this engine, with its own subordinate identifiers and with lingering on.
 - **INS-4.8.** **The digest decides.** After loading an image, the engine helper reads its digest from the engine and compares it with
   `files[].image_digest`; a difference is `ORN_INS_UNVERIFIED`. The Compose file states `pull_policy: never`. Docker Engine needs its containerd image
-  store, because the classic one does not load an OCI layout [Verified: test with Docker 29.9.3, 2026-12-23].
+  store, because the classic one does not load an OCI layout [Verified: test with Docker 29.9.3, 2026-12-23]. That Podman gives the same digest
+  after loading, and starts an image by it without a name, is proved in the first commit of its implementation [To verify].
 - **INS-4.9.** **Hardening of every container:** read-only root; every capability dropped; `no-new-privileges`; the default seccomp profile of
   the engine; the user `files[].user`; a limit of memory (PRC-6) and one of 512 processes [Default]; a temporary folder in memory of at most 64 MiB [Default]; never
   privileged, with a namespace of the host or with a device. Services share a network only with those that their `peers` or their issuer
@@ -168,8 +179,9 @@ start up to the first sign-in of the first administrator. One program serves the
   `provider/ornis-provider-<version>-<platform>.oci` in the package of the row, and is not attached apart.
 - **INS-4.15.** During a preparation (IDP-4.4), the provider is published only on the loopback address of the host.
 - **INS-4.16.** Phase 1 checks that the engine can publish the ports chosen. With a rootless engine it states the setting of the system for ports
-  under 1024, or offers ports above it.
-- **INS-4.5.** The server door uses an own domain or DNS records, never mDNS (NET-2.1).
+  under 1024, or offers the ports of NET-4.2 with 11443 for Ceyx; one address per name (NET-5.4) then needs that setting.
+- **INS-4.5.** The server door offers only the rows "Own domain" and "Company certificate" of NET-1.2, never the local authority nor mDNS [Maintainer,
+  decision 64]. Its names are records of the name server of the company, and the guide lists them.
 - **INS-4.6.** On a server without a desktop, `ornis first-start-link` prints the link to the
   terminal of the administrator who runs it, never to a log.
 
@@ -332,3 +344,6 @@ start up to the first sign-in of the first administrator. One program serves the
 | 37 | A row of 3 GB: every part, and one missing | Installed; the missing part named and nothing changed | INS-1.12 |
 | 38 | The installer with its package beside and no network; alone, with a network | Installed with no connection; the package downloaded | INS-1.13 |
 | 39 | An office with a company certificate moved to the server door, and back | Same address, passkeys and history | INS-1.11 |
+| 40 | The first start and an answers file of the server door that ask for an internal address | Not offered; `ORN_CFG_INVALID` naming `address.kind` | INS-4.5 |
+| 41 | A rootless engine that cannot publish 443, without the setting and with it | 11443 offered for Ceyx, and the installation works; 443 | INS-4.16 |
+| 42 | Three upgrades of the server door | Only the images of the installed row and of the previous one are left | INS-4.7 |
