@@ -48,6 +48,9 @@ pub struct HourOfDay {
 }
 
 impl HourOfDay {
+    /// 00:00.
+    pub const MIDNIGHT: Self = Self { hour: 0, minute: 0 };
+
     /// The hour `hour`:`minute`, or `None` outside 00:00 to 23:59.
     pub const fn new(hour: i8, minute: i8) -> Option<Self> {
         if hour < 0 || hour > 23 || minute < 0 || minute > 59 {

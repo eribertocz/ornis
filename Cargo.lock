@@ -1278,6 +1278,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-configuration"
+version = "0.2.1"
+dependencies = [
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-durable",
+ "ornis-findings",
+ "toml",
+]
+
+[[package]]
 name = "ornis-delivery"
 version = "0.2.1"
 dependencies = [

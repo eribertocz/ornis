@@ -1,0 +1,21 @@
+[package]
+name = "ornis-configuration"
+description = "The one schema of ornis.toml and of the answers file: its keys, their forms and their defaults (CFG-1, CFG-2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-findings = { path = "../ornis-findings" }
+toml.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

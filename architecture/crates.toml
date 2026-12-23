@@ -48,6 +48,11 @@ depends_on = ["ornis-clock", "ornis-durable"]
 layer = "rules"
 depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable"]
 
+# The schema of `ornis.toml` and of the answers file (CFG-1, CFG-2).
+[crates.ornis-configuration]
+layer = "rules"
+depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-findings"]
+
 # The one engine of the assistants: the only crate that writes the journal, the hold and the
 # lock (ARC-2.3).
 [crates.ornis-task]

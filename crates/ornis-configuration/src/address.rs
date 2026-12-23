@@ -1,0 +1,138 @@
+//! The forms of the addresses (CFG-1.3) and of a reference to a secret (CFG-1.2).
+
+use std::fmt;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+/// A host: a DNS name in lower case, or an IP address.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Host {
+    /// A DNS name.
+    Name(String),
+    /// An IP address.
+    Address(IpAddr),
+}
+
+impl Host {
+    /// The DNS name `text`: labels of letters, digits and hyphens, at most 253 characters.
+    pub fn name(text: &str) -> Option<Self> {
+        let allowed = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+        let label = |label: &str| {
+            let ends = !label.starts_with('-') && !label.ends_with('-');
+            (1..=63).contains(&label.len()) && ends && label.bytes().all(allowed)
+        };
+        let last = text.rsplit('.').next()?;
+        // A last label of digits only is a wrong IPv4 address, not a name.
+        let name = text.len() <= 253 && text.split('.').all(label) && !last.bytes().all(|byte| byte.is_ascii_digit());
+        name.then(|| Self::Name(text.to_ascii_lowercase()))
+    }
+
+    /// The host `text` of an address, where an IPv6 address stands between brackets.
+    pub fn parse(text: &str) -> Option<Self> {
+        if let Some(inside) = text.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+            return inside
+                .parse::<Ipv6Addr>()
+                .ok()
+                .map(|address| Self::Address(address.into()));
+        }
+        let address = text.parse::<Ipv4Addr>().ok();
+        address
+            .map(|address| Self::Address(address.into()))
+            .or_else(|| Self::name(text))
+    }
+}
+
+impl fmt::Display for Host {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name(name) => formatter.write_str(name),
+            Self::Address(IpAddr::V4(address)) => address.fmt(formatter),
+            Self::Address(IpAddr::V6(address)) => write!(formatter, "[{address}]"),
+        }
+    }
+}
+
+/// A host and a port, `default` when `text` gives none.
+fn host_and_port(text: &str, default: u16) -> Option<(Host, u16)> {
+    let port_at = text.rfind(':').filter(|at| !text[*at..].contains(']'));
+    let Some(at) = port_at else {
+        return Some((Host::parse(text)?, default));
+    };
+    let digits = &text[at + 1..];
+    let plain = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+    let port = plain.then(|| digits.parse::<u16>().ok()).flatten()?;
+    (port > 0).then_some((Host::parse(&text[..at])?, port))
+}
+
+/// An `https` address without user, password, query or fragment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HttpsAddress {
+    /// The host.
+    pub host: Host,
+    /// The port, 443 when the address gives none.
+    pub port: u16,
+    /// The path, empty or from its first `/`.
+    pub path: String,
+    written: String,
+}
+
+impl HttpsAddress {
+    /// The address `text`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (scheme, rest) = text.split_once("://")?;
+        if !scheme.eq_ignore_ascii_case("https") {
+            return None;
+        }
+        let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+        let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@%/".contains(&byte);
+        // `@` in the host part would be a user; `?` and `#` begin a query and a fragment.
+        if authority.contains('@') || !path.bytes().all(allowed) {
+            return None;
+        }
+        let (host, port) = host_and_port(authority, 443)?;
+        Some(Self {
+            host,
+            port,
+            path: path.to_owned(),
+            written: text.to_owned(),
+        })
+    }
+
+    /// The address exactly as the file writes it: an issuer is compared byte for byte.
+    pub fn as_str(&self) -> &str {
+        &self.written
+    }
+}
+
+/// The mail server of the customer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailServer {
+    /// The host.
+    pub host: Host,
+    /// The port, 465 when the file gives none.
+    pub port: u16,
+}
+
+impl MailServer {
+    /// The server `text`, `host` or `host:port`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (host, port) = host_and_port(text, 465)?;
+        Some(Self { host, port })
+    }
+}
+
+/// A reference to a secret, `secret:<name>` (CFG-1.2): the name of a file of the secret places.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecretReference(String);
+
+impl SecretReference {
+    /// The reference `text`; anything else may be the secret itself, and is refused.
+    pub fn parse(text: &str) -> Option<Self> {
+        let name = text.strip_prefix("secret:")?;
+        crate::values::is_identifier(name).then(|| Self(name.to_owned()))
+    }
+
+    /// The name of the secret.
+    pub fn name(&self) -> &str {
+        &self.0
+    }
+}
