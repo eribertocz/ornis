@@ -29,9 +29,14 @@ fuzz_target!(|data: &[u8]| {
         target: Target::new(),
         task: TaskIdentifier::draw(&CountingRandomness::starting_at(0)).unwrap(),
     };
-    record.append(&FixedClock::at_unix_seconds(1_800_000_000), entry).unwrap();
+    record
+        .append(&FixedClock::at_unix_seconds(1_800_000_000), entry)
+        .unwrap();
     let after = disk.read(&file(RECORD_FILE)).unwrap().unwrap();
     assert!(lines(&after) > lines(record_bytes));
-    let kept = record_bytes.iter().rposition(|byte| *byte == b'\n').map_or(0, |end| end + 1);
+    let kept = record_bytes
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |end| end + 1);
     assert!(after.starts_with(&record_bytes[..kept]));
 });
