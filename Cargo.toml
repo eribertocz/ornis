@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/ornis",
     "crates/ornis-archive",
     "crates/ornis-authority",
     "crates/ornis-bom",

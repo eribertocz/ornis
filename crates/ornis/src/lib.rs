@@ -1,0 +1,14 @@
+//! The program `ornis` (PRC-1.2, PRC-7.5): it reads its configuration and its state folder,
+//! settles the task that was interrupted, watches the disk and the clock, and stops cleanly.
+//!
+//! It joins the parts and decides nothing by itself; everything it touches comes from outside, so
+//! that the tests run the same code as `main`.
+#![forbid(unsafe_code)]
+
+pub mod arguments;
+pub mod language;
+pub mod output;
+pub mod run;
+pub mod state;
+pub mod stop;
+pub mod watch;

@@ -38,6 +38,7 @@ allow-wildcard-paths = true
 # Every crate of the graph, by the approved crate of TEC-1 that brings it.
 allow = [
     # The workspace.
+    "ornis",
     "ornis-archive",
     "ornis-authority",
     "ornis-bom",
@@ -219,7 +220,7 @@ allow = [
     "typed-path",
     "windows-sys",
     "zeroize_derive",
-    # tokio (TEC-1, asynchronous runtime), in `ornis-delivery` and `ornis-practical-test`.
+    # tokio (TEC-1, asynchronous runtime), in `ornis`, `ornis-outbound`, `ornis-delivery` and `ornis-practical-test`.
     "tokio",
     "mio",
     "pin-project-lite",
