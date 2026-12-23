@@ -4,10 +4,10 @@ use crate::blobs::Layout;
 use crate::error::ImageError;
 use crate::image::Image;
 use crate::keys;
-use crate::layers::apply_layer;
+use crate::layers::Layers;
 use crate::path::ProgramPath;
 use oci_spec::image::{Descriptor, ImageConfiguration, ImageIndex, ImageManifest};
-use ornis_archive::{ArchiveError, Limit, Limits, Tally};
+use ornis_archive::{ArchiveError, Limit, Limits};
 use ornis_release_files::Sha256;
 use std::io::{Read, Seek};
 
@@ -51,7 +51,8 @@ pub fn read_image<R: Read + Seek>(
 
 /// The program at the path in the tree that the layers give together, in the order of the
 /// manifest (DLV-3.7), each layer the one of its entry of `diff_ids` (DLV-3.8). All the layers
-/// together, a repeated one counted each time, keep the limits of one archive (DLV-14.11).
+/// together, a repeated one counted each time, keep the limits of one archive, compressed and
+/// decompressed (DLV-14.11).
 fn program_in_layers<R: Read + Seek>(
     layout: &mut Layout<'_, R>,
     layers: &[Descriptor],
@@ -65,11 +66,17 @@ fn program_in_layers<R: Read + Seek>(
     if layers.len() != diff_ids.len() {
         return Err(ImageError::DigestMismatch);
     }
+    let compressed = layers
+        .iter()
+        .fold(0_u64, |total, layer| total.saturating_add(layout.blob_size(layer)));
+    if compressed > limits.total_size() {
+        return Err(ArchiveError::Limit(Limit::TotalSize).into());
+    }
     let path = ProgramPath::new(program_path);
     let mut image = Image::new(&path);
-    let mut tally = Tally::new(limits);
+    let mut read = Layers::new(layout, limits);
     for (descriptor, diff_id) in layers.iter().zip(diff_ids) {
-        apply_layer(layout, (descriptor, diff_id), &mut tally, &mut image)?;
+        read.apply(descriptor, diff_id, &mut image)?;
     }
     Ok(image.program())
 }

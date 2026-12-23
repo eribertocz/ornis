@@ -6,6 +6,9 @@ use crate::error::ImageError;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+/// The byte order mark of UTF-8.
+const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
+
 /// What the format defines at one place of a document.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Shape {
@@ -107,10 +110,21 @@ pub(crate) const CONFIGURATION: Shape = Object(&[
     ("history", List(&HISTORY)),
 ]);
 
-/// Checks every key of a document of this shape.
+/// Checks the form of a document and every key of it, in this shape.
 pub(crate) fn check(document: &[u8], shape: Shape) -> Result<(), ImageError> {
+    if document.starts_with(BYTE_ORDER_MARK) {
+        return Err(ImageError::Document);
+    }
     // The reader below follows the form of a document that is known to be JSON.
-    serde_json::from_slice::<Value>(document).map_err(|_| ImageError::Invalid)?;
+    let mut values = serde_json::Deserializer::from_slice(document).into_iter::<Value>();
+    match values.next() {
+        Some(Ok(_)) => {}
+        Some(Err(_)) | None => return Err(ImageError::Invalid),
+    }
+    let after = document.get(values.byte_offset()..).unwrap_or_default();
+    if after.iter().any(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r')) {
+        return Err(ImageError::Document);
+    }
     Reader { rest: document }.value(shape)
 }
 

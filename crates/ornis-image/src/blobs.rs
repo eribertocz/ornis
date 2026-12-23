@@ -14,6 +14,10 @@ const BLOBS: &str = "blobs/sha256";
 
 /// The name of the index of an image layout.
 const INDEX: &str = "index.json";
+/// The file that says that an archive is an image layout.
+const LAYOUT: &str = "oci-layout";
+/// The files that some engines read in place of the index.
+const OTHER_INDEXES: [&[u8]; 2] = [b"manifest.json", b"repositories"];
 /// The largest index, manifest or configuration: 4 MiB, the largest that the engines read. It
 /// keeps the memory of the check within DLV-14.11.
 const LARGEST_DOCUMENT: u64 = 4 * 1024 * 1024;
@@ -33,7 +37,7 @@ pub(crate) struct Layout<'a, R> {
 
 /// Whether a path of the archive is one that a check may ask for.
 fn is_known(path: &str) -> bool {
-    path == INDEX || path.strip_prefix(BLOBS).is_some_and(|name| name.len() == 65)
+    path == INDEX || path == LAYOUT || path.strip_prefix(BLOBS).is_some_and(|name| name.len() == 65)
 }
 
 /// The content of a document, within the largest one.
@@ -53,13 +57,14 @@ fn blob_path(descriptor: &Descriptor) -> String {
 }
 
 impl<'a, R: Read + Seek> Layout<'a, R> {
-    /// Finds the index and the blobs of the archive. A path given twice is refused, unless both
-    /// are folders (DLV-3.8).
+    /// Finds the index and the blobs of the archive. It is refused when a path is given twice,
+    /// unless both are folders, without `oci-layout`, or with another index (DLV-3.8).
     pub(crate) fn open(image: &'a mut R) -> Result<Self, ImageError> {
         image.seek(SeekFrom::Start(0)).map_err(ArchiveError::from)?;
         let mut folders = BTreeMap::<Vec<u8>, bool>::new();
         let mut files = BTreeMap::new();
         let mut repeated = false;
+        let mut another_index = false;
         let mut visit = |entry: &Entry, _: &mut dyn Read| {
             let path = components(entry.path_bytes()).collect::<Vec<_>>().join(&b'/');
             if matches!(entry.kind(), EntryKind::File)
@@ -69,12 +74,13 @@ impl<'a, R: Read + Seek> Layout<'a, R> {
                 files.insert(name.to_owned(), Span { start, size });
             }
             let folder = matches!(entry.kind(), EntryKind::Directory);
+            another_index |= OTHER_INDEXES.contains(&path.as_slice());
             repeated |= folders.insert(path, folder).is_some_and(|before| !(before && folder));
             Ok(())
         };
         visit_tar(&mut *image, Limits::DLV_14_11, &mut visit)?;
-        if repeated {
-            return Err(ImageError::RepeatedFile);
+        if repeated || another_index || !files.contains_key(LAYOUT) {
+            return Err(ImageError::Layout);
         }
         Ok(Self { image, files })
     }
@@ -101,6 +107,11 @@ impl<'a, R: Read + Seek> Layout<'a, R> {
         Ok(Some(Read::by_ref(self.image).take(span.size)))
     }
 
+    /// The size of the blob that a descriptor names, 0 when the archive has none.
+    pub(crate) fn blob_size(&self, descriptor: &Descriptor) -> u64 {
+        self.files.get(&blob_path(descriptor)).map_or(0, |span| span.size)
+    }
+
     /// The content of a blob, which has already been verified.
     pub(crate) fn blob(&mut self, descriptor: &Descriptor) -> Result<BufReader<Take<&mut R>>, ImageError> {
         let content = self.file(&blob_path(descriptor))?;
@@ -108,7 +119,7 @@ impl<'a, R: Read + Seek> Layout<'a, R> {
     }
 
     /// Verifies that the blob a descriptor names has its size and its SHA-256.
-    fn verify(&mut self, descriptor: &Descriptor) -> Result<(), ImageError> {
+    pub(crate) fn verify(&mut self, descriptor: &Descriptor) -> Result<(), ImageError> {
         let content = self.file(&blob_path(descriptor))?.ok_or(ImageError::BlobNotFound)?;
         let size = content.limit();
         let digest = Sha256::of_reader(content).map_err(ArchiveError::from)?;
@@ -117,12 +128,6 @@ impl<'a, R: Read + Seek> Layout<'a, R> {
         } else {
             Err(ImageError::DigestMismatch)
         }
-    }
-
-    /// The content of a blob, verified before it is read.
-    pub(crate) fn verified(&mut self, descriptor: &Descriptor) -> Result<BufReader<Take<&mut R>>, ImageError> {
-        self.verify(descriptor)?;
-        self.blob(descriptor)
     }
 }
 

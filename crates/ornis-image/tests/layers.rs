@@ -96,11 +96,29 @@ fn dlv_3_7_a_directory_in_the_place_of_a_link_starts_empty() {
 #[test]
 fn dlv_3_7_a_whiteout_hides_only_the_layers_below() {
     for folder in FOLDERS {
-        let name = whiteout(folder);
-        assert_accepted(&[layer().with_file(&name, b"").with_file(PROGRAM, RIGHT)]);
-        assert_accepted(&[layer().with_file(PROGRAM, RIGHT).with_file(&name, b"")]);
-        assert_accepted(&[layer().with_file(&name, b""), layer().with_file(PROGRAM, RIGHT)]);
-        assert_mismatch(&[layer().with_file(&name, b"").with_directory(folder)]);
+        let removed = layer().with_file(&whiteout(folder), b"");
+        assert_mismatch(std::slice::from_ref(&removed));
+        assert_accepted(&[removed.clone(), layer().with_file(PROGRAM, RIGHT)]);
+        assert_mismatch(&[removed, layer().with_directory(folder)]);
+        let emptied = layer().with_file(&format!("{folder}/.wh..wh..opq"), b"");
+        assert_accepted(&[emptied.clone().with_file(PROGRAM, RIGHT)]);
+        assert_accepted(&[layer().with_file(PROGRAM, RIGHT), emptied.with_file(PROGRAM, RIGHT)]);
+    }
+}
+
+#[test]
+fn dlv_3_7_a_folder_in_the_place_of_a_file_starts_empty() {
+    for folder in FOLDERS {
+        let file = layer().with_file(folder, b"x");
+        assert_mismatch(&[file.clone(), layer().with_directory(folder)]);
+        assert_mismatch(&[file.clone().with_directory(folder)]);
+        assert_mismatch(&[layer()
+            .with_file(PROGRAM, RIGHT)
+            .with_file(folder, b"x")
+            .with_directory(folder)]);
+        let program = layer().with_file(PROGRAM, RIGHT);
+        assert_mismatch(&[file.clone(), program, layer().with_directory(folder)]);
+        assert_accepted(&[file, layer().with_directory(folder).with_file(PROGRAM, RIGHT)]);
     }
 }
 

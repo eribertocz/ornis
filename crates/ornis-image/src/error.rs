@@ -22,9 +22,14 @@ pub enum ImageError {
     HardLink,
     /// A key of a document is given twice, or looks like one that the format defines (DLV-3.8).
     AmbiguousKey,
-    /// The archive of the image holds a file twice (DLV-3.8).
-    RepeatedFile,
-    /// A layer has an entry that readers understand in more than one way (DLV-3.9).
+    /// The archive of the image holds a file twice, lacks `oci-layout` or has a file that some
+    /// engines read in place of `index.json` (DLV-3.8).
+    Layout,
+    /// A document of the image has a byte order mark, or something after its end (DLV-3.8).
+    Document,
+    /// A whiteout has not the form of one, or hides what its own layer holds (DLV-3.8).
+    Whiteout,
+    /// A layer is not of the one form that every reader understands alike (DLV-3.9).
     Ambiguous,
     /// A layer has a media type this reader does not read, such as zstd.
     UnsupportedLayer,
@@ -53,7 +58,9 @@ impl ImageError {
             | Self::ThroughLink
             | Self::HardLink
             | Self::AmbiguousKey
-            | Self::RepeatedFile
+            | Self::Layout
+            | Self::Document
+            | Self::Whiteout
             | Self::Ambiguous => true,
             Self::Archive(_) | Self::Invalid | Self::UnsupportedLayer => false,
         }

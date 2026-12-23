@@ -17,12 +17,17 @@ pub(crate) enum Name<'a> {
 }
 
 impl<'a> Name<'a> {
-    pub(crate) fn of(name: &'a [u8]) -> Self {
-        match name.strip_prefix(WHITEOUT) {
-            _ if name == OPAQUE => Self::Opaque,
-            Some(removed) => Self::Whiteout(removed),
-            None => Self::Put,
+    /// What a name says; `None` for a whiteout that hides nothing that can be named, or another
+    /// whiteout (DLV-3.8).
+    pub(crate) fn of(name: &'a [u8]) -> Option<Self> {
+        if name == OPAQUE {
+            return Some(Self::Opaque);
         }
+        let Some(removed) = name.strip_prefix(WHITEOUT) else {
+            return Some(Self::Put);
+        };
+        let is_name = !matches!(removed, b"" | b"." | b"..") && !removed.starts_with(WHITEOUT);
+        is_name.then_some(Self::Whiteout(removed))
     }
 }
 

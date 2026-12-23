@@ -26,6 +26,8 @@ pub enum ImagePart {
     MissingDiffId,
     /// `diff_ids`, with one entry more.
     ExtraDiffId,
+    /// `oci-layout`, left out.
+    LayoutFile,
 }
 
 /// A document of an image.
@@ -51,6 +53,12 @@ impl ImageLayer {
             entries: Vec::new(),
             tar: Some(tar.to_vec()),
         }
+    }
+
+    /// The layer with the entries of another one after its own.
+    pub fn with_entries_of(mut self, other: &Self) -> Self {
+        self.entries.extend(other.entries.iter().cloned());
+        self
     }
 
     fn with(mut self, path: &str, kind: EntryKind) -> Self {

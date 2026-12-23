@@ -166,10 +166,13 @@ pub(crate) fn build(platform: Platform, version: &str, held: &ImageContent<'_>) 
         "mediaType": INDEX_TYPE,
         "manifests": [manifest_descriptor],
     }))?;
-    let mut entries = vec![
-        Entry::file("oci-layout", br#"{"imageLayoutVersion":"1.0.0"}"#.to_vec(), false),
-        Entry::file("index.json", held.rewritten(ImageDocument::Index, index), false),
-    ];
+    let mut entries = Vec::new();
+    if !held.is_corrupt(ImagePart::LayoutFile) {
+        let version = br#"{"imageLayoutVersion":"1.0.0"}"#.to_vec();
+        entries.push(Entry::file("oci-layout", version, false));
+    }
+    let index = held.rewritten(ImageDocument::Index, index);
+    entries.push(Entry::file("index.json", index, false));
     entries.extend(blobs(held, &config, &manifest, &layers));
     let files = held.files.iter();
     entries.extend(files.map(|(path, content)| Entry::file(*path, *content, false)));

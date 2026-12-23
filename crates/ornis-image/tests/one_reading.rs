@@ -1,5 +1,5 @@
-//! What the check reads in an image is what runs (DLV-3.8, DLV-3.9), with the test cases 7e to 7m
-//! of `spec/delivery/contract.md` and the images that the review of #225 found.
+//! What the check reads in an image is what runs (DLV-3.8, DLV-3.9), with the test cases 7e to 7n
+//! of `spec/delivery/contract.md` and the images that the reviews of #225 found.
 #![allow(
     clippy::expect_used,
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
@@ -7,8 +7,12 @@
 
 mod support;
 
+use ornis_archive::{ArchiveError, Limit};
 use ornis_findings::{Code, Finding, Rule};
+use ornis_image::{ImageError, read_image};
+use ornis_release_files::Sha256;
 use ornis_test_fixtures::{ImageDocument, ImageLayer, ImagePart};
+use std::io::Cursor;
 use support::{
     LINUX, PROGRAM, RIGHT, assert_accepted, assert_mismatch, assert_one, assert_release_mismatch, findings_of, layer,
     release,
@@ -204,7 +208,7 @@ fn dlv_3_8_case_7i_the_keys_of_the_documents() {
 }
 
 #[test]
-fn dlv_3_8_case_7j_a_file_twice_in_the_archive_of_the_image() {
+fn dlv_3_8_case_7j_the_archive_of_the_image() {
     for path in ["index.json", "./index.json", "oci-layout"] {
         assert_release_mismatch(&release(&[]).with_image_file(LINUX, path, b"{}"), path);
     }
@@ -212,6 +216,77 @@ fn dlv_3_8_case_7j_a_file_twice_in_the_archive_of_the_image() {
         .with_image_file(LINUX, "x", b"1")
         .with_image_file(LINUX, "x", b"1");
     assert_release_mismatch(&twice, "any file");
+    for path in ["manifest.json", "repositories", "./manifest.json"] {
+        assert_release_mismatch(&release(&[]).with_image_file(LINUX, path, b"[]"), path);
+    }
+    let other = release(&[]).with_image_file(LINUX, "x/manifest.json", b"[]");
+    assert_eq!(findings_of(&other), Vec::<Finding>::new());
+    let without = release(&[]).with_image_part_changed(LINUX, ImagePart::LayoutFile);
+    assert_release_mismatch(&without, "without oci-layout");
+}
+
+#[test]
+fn dlv_3_8_what_is_around_a_document() {
+    use ImageDocument::{Configuration, Index, Manifest};
+    for document in [Index, Manifest, Configuration] {
+        for (text, by) in [("{", "\u{feff}{"), ("{", "{}{"), ("{", "0 {")] {
+            let release = release(&[]).with_image_document_text(LINUX, document, text, by);
+            assert_release_mismatch(&release, by);
+        }
+        let blanks = release(&[]).with_image_document_text(LINUX, document, "{", " \t\r\n{");
+        assert_eq!(findings_of(&blanks), Vec::<Finding>::new());
+    }
+}
+
+#[test]
+fn dlv_3_8_case_7n_the_whiteouts() {
+    let below = layer().with_file("etc/x", b"x").with_file("opt/x", b"x");
+    for name in [
+        ".wh.",
+        ".wh..",
+        ".wh...",
+        ".wh..wh.x",
+        ".wh..wh.",
+        ".wh..wh..wh..opq",
+        ".wh..wh.plnk",
+    ] {
+        assert_mismatch(&[below.clone(), layer().with_file(&format!("etc/{name}"), b"")]);
+    }
+    for (what, whiteout) in [
+        ("of 1 byte", layer().with_file("etc/.wh.x", b"x")),
+        ("an opaque one of 1 byte", layer().with_file("etc/.wh..wh..opq", b"x")),
+        ("a folder", layer().with_directory("etc/.wh.x")),
+        ("a link", layer().with_link("etc/.wh.x", "y")),
+        (
+            "a hard link",
+            layer().with_file("y", b"").with_hard_link("etc/.wh.x", "y"),
+        ),
+    ] {
+        assert_eq!(findings_of(&release(&[below.clone(), whiteout])).len(), 1, "{what}");
+    }
+    let hides = |layer: ImageLayer| layer.with_file("etc/.wh.x", b"");
+    for own in [
+        layer().with_file("etc/x", b""),
+        layer().with_directory("etc/x"),
+        layer().with_link("etc/x", "y"),
+        layer().with_file("etc/x/y/z", b""),
+        layer().with_file("etc/x/.wh.y", b""),
+        layer().with_file("etc/x/.wh..wh..opq", b""),
+    ] {
+        assert_mismatch(&[below.clone(), hides(own.clone())]);
+        assert_mismatch(&[below.clone(), hides(layer()).with_entries_of(&own)]);
+    }
+    for own in [
+        layer().with_file("etc/x-y", b""),
+        layer().with_file("etc/xy/z", b""),
+        layer().with_file("x", b""),
+        layer().with_file("etc/.wh.y", b""),
+        layer().with_file("etc/.wh..wh..opq", b""),
+    ] {
+        assert_accepted(&[below.clone(), hides(own)]);
+    }
+    let opaque = layer().with_file("etc/y", b"").with_file("etc/.wh..wh..opq", b"");
+    assert_accepted(&[below, opaque.with_file("etc/x", b"")]);
 }
 
 /// A block of a tar archive, a header of this type and path changed by `change`.
@@ -293,22 +368,60 @@ fn dlv_3_9_case_7l_a_layer_with_more_than_one_reading() {
 
 #[test]
 fn dlv_3_9_case_7m_a_layer_of_the_usual_tools() {
-    let comment = b"13 comment=x\n";
-    let attribute = b"40 SCHILY.xattr.security.capability=\x01\0\0\n";
+    for tar in [
+        &include_bytes!("../../ornis-archive/tests/data/gnu-tar-gnu.tar")[..],
+        include_bytes!("../../ornis-archive/tests/data/gnu-tar-posix.tar"),
+        include_bytes!("../../ornis-archive/tests/data/go-gnu.tar"),
+        include_bytes!("../../ornis-archive/tests/data/go-pax.tar"),
+        include_bytes!("../../ornis-archive/tests/data/python-gnu.tar"),
+        include_bytes!("../../ornis-archive/tests/data/python-pax.tar"),
+        include_bytes!("../../ornis-archive/tests/data/bsdtar-gnutar.tar"),
+        include_bytes!("../../ornis-archive/tests/data/bsdtar-pax.tar"),
+    ] {
+        assert_accepted(&[ImageLayer::from_tar(tar)]);
+    }
+}
+
+/// A layer of these blocks and its end.
+fn tar(parts: &[Vec<u8>]) -> ImageLayer {
+    let mut tar = parts.concat();
+    tar.extend_from_slice(&[0; 1024]);
+    ImageLayer::from_tar(&tar)
+}
+
+#[test]
+fn dlv_3_9_a_global_header_named_as_the_program() {
     let same = |_: &mut [u8; 512]| {};
-    let mut tar = [
-        block(b'g', "/tmp/GlobalHead", 13, same),
-        padded(comment),
-        block(b'5', "./", 0, same),
-        block(b'5', "./usr/", 0, same),
-        block(b'x', "x", 40, same),
-        padded(attribute),
-        block(b'0', "./usr/x", 1, same),
-        padded(b"x"),
-    ]
-    .concat();
-    tar.resize(tar.len() + 10_240, 0);
-    assert_accepted(&[ImageLayer::from_tar(&tar)]);
+    let below = layer().with_file(PROGRAM, b"another program");
+    for name in [PROGRAM, "usr", "usr/local/bin/.wh.accipiter", "pax_global_header"] {
+        let top = tar(&[
+            block(b'0', PROGRAM, RIGHT.len() as u64, same),
+            padded(RIGHT),
+            block(b'g', name, 12, same),
+            padded(b"12 comment=\n"),
+        ]);
+        assert_mismatch(&[below.clone(), top]);
+    }
+}
+
+#[test]
+fn dlv_3_9_a_gnu_time_that_some_readers_take_for_a_folder() {
+    let folder = b"\t1          1           /../usr/local/bin";
+    let header = block(b'0', "accipiter", 15, |block| {
+        block[257..265].copy_from_slice(b"ustar  \0");
+        block[345..345 + folder.len()].copy_from_slice(folder);
+    });
+    assert_mismatch(&[tar(&[header, padded(b"another program")])]);
+}
+
+#[test]
+fn dlv_3_9_an_attribute_that_moves_a_folder() {
+    let record = b"57 SCHILY.xattr.trusted.overlay.redirect=/usr/local/evil\n";
+    let same = |_: &mut [u8; 512]| {};
+    let below = layer().with_file("usr/local/evil/accipiter", b"another program");
+    let header = block(b'x', "x", record.len() as u64, same);
+    let folder = block(b'5', "usr/local/bin", 0, same);
+    assert_mismatch(&[below, tar(&[header, padded(record), folder])]);
 }
 
 /// A layer of this many entries, each in 30 folders.
@@ -337,10 +450,69 @@ fn dlv_14_11_case_10c_the_layers_of_an_image_together() {
 }
 
 #[test]
-fn dlv_14_11_a_document_of_an_image_has_a_limit() {
-    let long = format!("\"author\":\"{}\",\"config\":", "a".repeat(4 * 1024 * 1024));
-    let release = release(&[]).with_image_document_text(LINUX, ImageDocument::Configuration, "\"config\":", &long);
-    let findings = findings_of(&release);
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].code(), Code::ArchiveLimit);
+fn dlv_14_11_case_10c_a_document_of_4_mib_and_one_byte() {
+    use ImageDocument::{Configuration, Index, Manifest};
+    let longest = 4 * 1024 * 1024;
+    let blanks = |count: usize| format!("{}{{", " ".repeat(count));
+    for document in [Index, Manifest, Configuration] {
+        let with = |count| findings_of(&release(&[]).with_image_document_text(LINUX, document, "{", &blanks(count)));
+        assert_eq!(with(longest - 2000), Vec::<Finding>::new());
+        let findings = with(longest);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].code(), Code::ArchiveLimit);
+    }
+}
+
+/// An image layout archive with one layer, given this many times, and the digest of its manifest.
+fn repeated(media_type: &str, layer: &[u8], stream: &[u8], times: usize) -> (Vec<u8>, String) {
+    let digest = |content: &[u8]| format!("sha256:{}", Sha256::of(content).to_hex());
+    let descriptor = |kind: &str, content: &[u8]| {
+        let (digest, size) = (digest(content), content.len());
+        format!(r#"{{"mediaType":"application/vnd.oci.image.{kind}","digest":"{digest}","size":{size}}}"#)
+    };
+    let list = |one: String| vec![one; times].join(",");
+    let diff_ids = list(format!("\"{}\"", digest(stream)));
+    let rootfs = format!(r#"{{"type":"layers","diff_ids":[{diff_ids}]}}"#);
+    let configuration = format!(r#"{{"architecture":"amd64","os":"linux","rootfs":{rootfs}}}"#);
+    let layers = list(descriptor(media_type, layer));
+    let config = descriptor("config.v1+json", configuration.as_bytes());
+    let manifest = format!(r#"{{"schemaVersion":2,"config":{config},"layers":[{layers}]}}"#);
+    let manifest_descriptor = descriptor("manifest.v1+json", manifest.as_bytes());
+    let index = format!(r#"{{"schemaVersion":2,"manifests":[{manifest_descriptor}]}}"#);
+    let mut archive = Vec::new();
+    let mut add = |path: &str, content: &[u8]| {
+        archive.extend_from_slice(&block(b'0', path, content.len() as u64, |_| {}));
+        archive.extend_from_slice(content);
+        archive.resize(archive.len().next_multiple_of(512), 0);
+    };
+    add("oci-layout", b"{}");
+    add("index.json", index.as_bytes());
+    for blob in [configuration.as_bytes(), manifest.as_bytes(), layer] {
+        add(&format!("blobs/sha256/{}", Sha256::of(blob).to_hex()), blob);
+    }
+    archive.resize(archive.len() + 1024, 0);
+    (archive, digest(manifest.as_bytes()))
+}
+
+#[test]
+fn dlv_14_11_case_10c_the_compressed_bytes_of_a_repeated_layer() {
+    // An empty member of gzip, over and over: 34 MiB that are nothing once decompressed.
+    let empty = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let members = empty.repeat(34 * 1024 * 1024 / empty.len());
+    let (image, manifest) = repeated("layer.v1.tar+gzip", &members, b"", 127);
+    let read = read_image(&mut Cursor::new(image), &manifest, "/usr/local/bin/accipiter");
+    assert!(
+        matches!(read, Err(ImageError::Archive(ArchiveError::Limit(Limit::TotalSize)))),
+        "{read:?}"
+    );
+}
+
+#[test]
+fn dlv_14_11_a_repeated_layer_is_read_each_time_and_verified_once() {
+    let layer = [block(b'5', "usr", 0, |_| {}), vec![0; 1024]].concat();
+    let (image, manifest) = repeated("layer.v1.tar", &layer, &layer, 127);
+    assert!(read_image(&mut Cursor::new(image), &manifest, "/x").is_ok());
+    let (image, manifest) = repeated("layer.v1.tar", &layer, b"another stream", 2);
+    let read = read_image(&mut Cursor::new(image), &manifest, "/x");
+    assert!(matches!(read, Err(ImageError::DigestMismatch)), "{read:?}");
 }
