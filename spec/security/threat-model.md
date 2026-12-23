@@ -73,6 +73,8 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T36 | A module plants a link or a crafted file to read secrets through a backup | Backup helper follows no link and parses nothing; module commands run as the module (PRC-1.1, PRC-5.6) |
 | T37 | Data lost by a power cut or a full disk | Journal, hold and disk rules (PRC-7, PRC-8) |
 | T38 | A stolen phone or key | One passkey removed (ACS-6.4) |
+| T39 | A person deceived into approving the sign-in of someone else | No sign-in from another device and no device code flow (IDP-4.7, IDP-7.4) |
+| T40 | The administration of the bundled provider taken by the first visitor, or by an assistant that acts for a person | Its first page never opens; no person holds it (IDP-4.9, IDP-4.10) |
 
 ## SEC-4 Accepted risks and out of scope
 

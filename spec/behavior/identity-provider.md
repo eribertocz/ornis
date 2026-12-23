@@ -71,13 +71,47 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   DLV-4 verifies a module, and never rebuilt. It runs as its own service with its own
   unprivileged account (PRC-1). Its state is part of every backup (BKP-1.3).
 - **IDP-4.4.** `ornis` talks to it only through one adapter with one implementation, which uses
-  its published administration interface with the narrowest permission it offers. Clients, claims
-  that reach a token, brand and settings are written only in a **preparation**, at the first start, a rotation and a
+  its published administration interface with the narrowest permission it offers. Clients, their permissions and the claims
+  that reach a token are written only in a **preparation**, at the first start, a rotation and a
   restore: the provider answers only on loopback, with an administration key made for that run and
-  deleted when it ends. Every other call uses a key limited to people, groups, login codes and the audit log. PRI-4 holds
+  deleted when it ends. Every other call uses the client of IDP-4.8. Brand and settings are those of IDP-4.7. PRI-4 holds
   for every module: no module depends on the bundled provider.
 - **IDP-4.5.** It offers no password sign-in: passkeys only.
 - **IDP-4.6.** Its fixes follow UPG-4.
+- **IDP-4.7.** **Only what `ornis` uses is on.** The program is never changed (IDP-4.3); what is not used is turned off by its settings,
+  which `ornis` gives to the service as environment variables at each start. With `UI_CONFIG_DISABLED` they are the whole configuration, and no
+  screen or call can change it. For Pocket ID 3 they are these [Verified: its code and its program 3.3.0, 2026-12-23]:
+
+| Setting | Value | What it does |
+|---|---|---|
+| `UI_CONFIG_DISABLED` | `true` | The settings are only these |
+| `ALLOW_USER_SIGNUPS` | `disabled` | Nobody creates an account alone: every person is invited (ACS-6.2) |
+| `EMAIL_LOGIN_CODES`, `EMAIL_LOGIN_CODES_FOR_ADMINS` | `disabled`, `false` | No sign-in with a code by mail (IDP-4.5) |
+| `DEVICE_LOGIN_ENABLED` | `false` | No sign-in approved from another device, which a deceived person could approve for someone else. It is on unless this is set |
+| `SMTP_ENABLED`, `REQUIRE_USER_EMAIL`, `EMAILS_VERIFIED` | `false` each | `ornis` sends the mail; an address is optional and never counts as proved |
+| `ALLOW_OWN_ACCOUNT_EDIT` | `false` | A name and an address change only in "People and roles", because IDP-6.1 joins by address |
+| `LDAP_ENABLED`, `CIMD_URL_ALLOWLIST`, `ENABLED_FEATURES` | `false`, `[]`, `[]` | No directory, no client that registers itself, no page of an optional part |
+| `WEBAUTHN_USER_VERIFICATION` | `required` | A passkey always asks for the finger, the face or the PIN |
+| `SESSION_DURATION` | `1440` | A session of the provider lasts one day |
+| `ANALYTICS_DISABLED`, `VERSION_CHECK_DISABLED` | `true` each | It tells its authors nothing and asks for no version |
+| `FIDO_MDS_URL`, `FIDO_CMDS_URL`, `ICON_LIBRARY_URL` | `disabled` each | It downloads nothing |
+| each `OUTBOUND_ALLOWED_HOSTS_…` of its release | `none` | It opens no connection to a private or loopback address |
+| `ALLOW_INSECURE_CALLBACK_URLS`, `DISABLE_RATE_LIMITING`, `TRUST_PROXY` | `false` each | Its protections stay on |
+| `APP_NAME`, `APPEARANCE` and the paths of its images | those of `ornis` | The brand (IDP-3.2) |
+
+  `STATIC_API_KEY`, `MAXMIND_LICENSE_KEY`, `AUDIT_LOG_STREAM_URL` and the exporters of measurements are never set, the first one apart, and only
+  in a preparation. A release of the provider with a setting or an optional part that this table and its tests do not know is not
+  admitted to a row until this rule says what to do with it.
+- **IDP-4.8.** **`ornis` is a client, not a person.** Outside a preparation `ornis` uses the provider as the client `ornis-administration`, with a
+  secret, no redirect address and no person: it asks for an access token of its own, of 5 minutes, with only `users:read`, `users:write`,
+  `users:login-codes`, `groups:read`, `groups:write` and `audit-logs:read` on the interface of the provider. That client cannot read or change
+  a client, a setting or a permission, nor create an administrator of the provider. Its secret has no end date and is changed by "Rotate keys" (SEC-5).
+- **IDP-4.9.** **No person administers the provider.** No person has the administrator mark of the provider, an administrator of Ornis included: its
+  administration screens and its door for assistants of artificial intelligence, which cannot be turned off, then refuse everyone. The check of
+  ACS-1.10 includes the mark, and one that appears is the severe notice of that rule.
+- **IDP-4.10.** **Its first-administrator page never opens.** The provider gives its own administration to the first visitor while it has no person.
+  So a preparation creates first the person `ornis-setup`, deactivated, with no group, passkey or address, and the provider answers outside loopback only
+  after `GET /api/signup/setup` answers 404. `ornis` never shows, counts, changes or removes that person, and creates it again when it is missing.
 
 ## IDP-5 Practical test of the bundled provider
 
@@ -152,7 +186,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-7.2.** With the bundled provider, `ornis` registers them itself. With a company provider,
   the assistant shows a checklist with every value to create and verifies each client by a test
   sign-in before going on.
-- **IDP-7.4.** With the bundled provider, only the groups of `ornis` may use its clients. The address of a
+- **IDP-7.4.** With the bundled provider, only the groups of `ornis` may use its clients. Each client requires PKCE, has the device
+  code flow off, which is on unless it is said, and shows no consent page, because the three belong to the installation. The address of a
   resource is written without a final `/` everywhere, because the provider removes it.
 - **IDP-7.3.** Machine callers (for example Ceyx to Accipiter) use what each module publishes;
   `ornis` only configures it.
@@ -173,7 +208,10 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   content; it sends the fragment in the body of a request. Where a passkey is to be registered in the
   bundled provider, `ornis` then asks it for a login code of at most 5 minutes and sends the browser to the
   provider's own page. That second address is the one exception to IDP-8.1, and `ornis` never logs
-  it. A person who does not finish receives a new link from an administrator.
+  it. The use of a link starts a session bound to that browser: until the passkey exists or the link expires, it asks for another
+  code with "Try again", and voids the one before. After that, or in another browser, the person receives a new link from an administrator.
+- **IDP-8.6.** **Used only by a person.** Opening the page of a link uses nothing: it shows what the link is for and one button, and only the
+  button sends the fragment. A program that opens links to look at them, as those of mail and chat do, does not spend it.
 - **IDP-8.4.** A link never appears in a log, a notice or the record.
 
 ## Fields and codes
@@ -197,12 +235,20 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 4 | Address with no discovery | Three choices; installation not blocked | IDP-2.3 |
 | 4b | An issuer that ends in `/`; a redirect; a body of 100 MB; a second DNS answer that is loopback | Connected with the exact issuer; `ORN_IDP_NOT_OIDC` twice; `ORN_IDP_ADDRESS_REFUSED` | IDP-2.1, IDP-2.2 |
 | 5 | Path `company` | Bundled provider off: no process, secret, state, name or rule | IDP-4.2 |
+| 5b | The real provider with the settings of IDP-4.7: an account created alone, a code by mail, a sign-in from another device, a setting changed with the preparation key, an own address changed by a person | Each refused, or nothing changes | IDP-4.7 |
+| 5c | The real provider for 24 hours of its clock, with the network watched | No connection out | IDP-4.7 |
+| 5d | A release with one more setting or optional part | Not admitted; the new one is named | IDP-4.7 |
+| 5e | The client `ornis-administration` asks for `clients:write`, reads the clients and the settings, and creates an administrator of the provider | Refused each time | IDP-4.8 |
+| 5f | An administrator of Ornis opens the administration of the provider, by its screens, its calls and its door for assistants | Refused each time | IDP-4.9 |
+| 5g | The page of the first administrator, from another computer, at each step of the first start, of a restore and of a rescue; the person `ornis-setup` removed by hand | Never available; created again | IDP-4.10 |
+| 5h | A client of the installation used with the device code flow, and without PKCE | Refused | IDP-7.4 |
 | 6 | New provider token with `email_verified` false | Not joined | IDP-6.1 |
 | 7 | Join of a Reader | Pending until confirmed; no role meanwhile | IDP-6.1 |
 | 8 | Old provider after the switch | Every sign-in refused | IDP-6.1 |
 | 9 | A module without the alias mechanism | Change not offered | IDP-6.3 |
 | 10 | Link opened twice; second at the same instant | One redemption | IDP-8.2 |
-| 10b | A link opened, and the registration left for 6 minutes | The code of the provider is refused; a new link works | IDP-8.5 |
+| 10b | A link opened, and the registration left for 6 minutes | The code of the provider is refused; "Try again" works in that browser, and in no other | IDP-8.5 |
+| 10c | The page of a link opened ten times by a program that runs its scripts, then by the person | The person's use works | IDP-8.6 |
 | 11 | Link in the query string | Refused | IDP-8.1 |
 | 12 | Eleven redemptions in a minute | The eleventh refused | IDP-8.3 |
 | 13 | Company path, client of Ceyx missing | `ORN_IDP_CLIENT_FAILED`; checklist shown | IDP-7.2 |
