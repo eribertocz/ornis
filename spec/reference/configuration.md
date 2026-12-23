@@ -13,9 +13,15 @@ connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
 ## CFG-1 Files
 
 - **CFG-1.1.** `ornis` reads one TOML 1.0 file, `ornis.toml`, in its configuration folder. An
-  unknown key or an invalid value stops the start with `ORN_CFG_INVALID`, naming the key.
+  unknown key or an invalid value stops the start with `ORN_CFG_INVALID`, naming every such key in
+  byte order. A missing file does too; an empty one is valid and means every default.
 - **CFG-1.2.** Secrets are never values in that file: it holds references to the secret places
-  (SEC-2.1).
+  (SEC-2.1). A reference is `secret:<name>`, with lower-case letters, digits and hyphens; anything else in a
+  key that takes one is `ORN_CFG_INVALID`, without its value.
+- **CFG-1.3.** **Forms of the values.** `installation.name` as NET-2.1; `roles.<role>`, only the roles of
+  ACS-1.1; `identity.issuer` and `network.proxy`, an `https` address without user, password, query or
+  fragment; `mail.server`, `host` or `host:port`, 465 when absent; `address.dns_provider`, lower-case
+  letters, digits and hyphens; `backup.folder`, an absolute path.
 
 ## CFG-2 Keys
 
@@ -61,6 +67,9 @@ The answers file of INS-3.2 has the same keys.
 | 6 | Two RFC 3161 time-stamping services, or the chosen folder | `chosen` | Seal hashes only (BKP-4) |
 | 7 | The customer's mail server | `chosen` | Invitations and notices (NTC-1.2) |
 
+- **CFG-3.4.** The program refuses any host outside the rows. Those of rows 3, 4 and 6 are given at
+  start from the configuration; without them, the row is closed. A module registry is closed until
+  its host is written in row 2.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
 - **CFG-3.3.** No connection sends usage data, telemetry or any business value.
 
