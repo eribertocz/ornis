@@ -29,7 +29,7 @@ mod signature;
 
 pub use error::FixtureError;
 pub use files::ReleaseFiles;
-pub use layer::ImageLayer;
+pub use layer::{ImageLayer, ImagePart};
 pub use platform::Platform;
 pub use release::Release;
 pub use signature::Signer;

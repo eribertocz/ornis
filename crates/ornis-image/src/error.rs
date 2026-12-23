@@ -13,6 +13,13 @@ pub enum ImageError {
     ManifestNotFound,
     /// A blob that the manifest names is not in the layout.
     BlobNotFound,
+    /// A manifest, a configuration or a layer is not what its descriptor says, or a layer is not
+    /// the one of its `diff_ids` entry (DLV-3.8).
+    DigestMismatch,
+    /// A link leads an entry of a layer to the program or to a folder of its path (DLV-3.8).
+    DivertedEntry,
+    /// A link on the way of an entry leads to itself, or the chain is too long (DLV-3.8).
+    EndlessLink,
     /// A layer has a media type this reader does not read, such as zstd.
     UnsupportedLayer,
 }

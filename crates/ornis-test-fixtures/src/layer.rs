@@ -8,6 +8,21 @@ pub struct ImageLayer {
     pub(crate) entries: Vec<Entry>,
 }
 
+/// A part of an image that a digest covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImagePart {
+    /// The manifest, whose digest the index and the sheet give.
+    Manifest,
+    /// The configuration, whose digest the manifest gives.
+    Configuration,
+    /// The last layer, whose digest the manifest gives.
+    Layer,
+    /// The size of the last layer in the manifest.
+    LayerSize,
+    /// The entry of the last layer in `diff_ids`.
+    DiffId,
+}
+
 impl ImageLayer {
     /// A layer without entries.
     pub fn new() -> Self {

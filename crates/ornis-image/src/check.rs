@@ -17,11 +17,16 @@ fn is_root(user: Option<&str>) -> bool {
     name.is_empty() || ROOT.contains(&name)
 }
 
+fn mismatch(image_file: &ReleaseFileName) -> Finding {
+    Finding::new(Code::ImageMismatch, Rule::DLV_2_5, image_file.clone())
+}
+
 /// `ORN_DLV_IMAGE_MISMATCH` (DLV-2.5) for an image whose program at `files[].program_path` is
 /// absent or has another SHA-256 than the program of the archive of its platform, or that runs
 /// as root or as a user other than `files[].user`. `archive_program` is the SHA-256 of the main
 /// program in the archive; `None`, when the archive lacks it, leaves the program uncompared.
-/// An image refused for a limit or an unsafe entry is that finding instead (DLV-14.11, DLV-3.5).
+/// So is an image that is not what its digests say, or with an entry that a link leads to the
+/// program (DLV-3.8). An image refused for a limit or an unsafe entry is that finding instead (DLV-14.11, DLV-3.5).
 pub fn image_findings<R: Read + Seek>(
     image_file: &ReleaseFileName,
     image: &mut R,
@@ -36,13 +41,16 @@ pub fn image_findings<R: Read + Seek>(
                 .map(|finding| vec![finding])
                 .ok_or(ImageError::Archive(error));
         }
+        Err(ImageError::DigestMismatch | ImageError::DivertedEntry | ImageError::EndlessLink) => {
+            return Ok(vec![mismatch(image_file)]);
+        }
         Err(error) => return Err(error),
     };
     let user = contents.user.as_deref();
     let wrong_user = is_root(user) || user != Some(details.user.as_str());
     let wrong_program = archive_program.is_some_and(|program| contents.program != Some(program));
     Ok(if wrong_user || wrong_program {
-        vec![Finding::new(Code::ImageMismatch, Rule::DLV_2_5, image_file.clone())]
+        vec![mismatch(image_file)]
     } else {
         Vec::new()
     })

@@ -1,13 +1,8 @@
 //! The part of the tree of an image that leads to its program (DLV-3.7): what each folder of the
-//! path of the program, and the program itself, is once every layer is applied in order. No link
-//! is followed: a path through a link is another path.
+//! path of the program, and the program itself, is once every layer is applied in order.
 
+use crate::path::{Meeting, ProgramPath};
 use ornis_release_files::Sha256;
-
-/// The prefix of a whiteout file of the OCI layer format.
-const WHITEOUT: &str = ".wh.";
-/// The name of the opaque whiteout of a directory.
-const OPAQUE: &str = ".wh..wh..opq";
 
 /// What a layer, or the tree, holds at one part of the path of the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,63 +20,8 @@ fn is_not_directory(part: Option<Node>) -> bool {
     part.is_some_and(|node| node != Node::Directory)
 }
 
-/// How the path of an entry meets the path of the program.
-enum Meeting {
-    /// The entry is the part of the path with this index.
-    Part(usize),
-    /// The entry removes, from the layers below, the part with this index and what is under it.
-    Whiteout(usize),
-    /// The entry is under the program, which is therefore a directory.
-    UnderProgram,
-}
-
-/// The components of the path of an entry of a layer. Only `/` separates them, as in the
-/// container; empty and `.` components are left out.
-fn components(path: &str) -> impl Iterator<Item = &str> {
-    path.split('/')
-        .filter(|component| !component.is_empty() && *component != ".")
-}
-
-/// The path of the program: its folders, then its name.
-pub(crate) struct ProgramPath<'a> {
-    parts: Vec<&'a str>,
-}
-
-impl<'a> ProgramPath<'a> {
-    /// The parts of an absolute path such as `/usr/local/bin/accipiter`.
-    pub(crate) fn new(path: &'a str) -> Self {
-        Self {
-            parts: path.trim_start_matches('/').split('/').collect(),
-        }
-    }
-
-    fn meeting(&self, entry_path: &str) -> Option<Meeting> {
-        let mut same = 0;
-        let mut entry = components(entry_path).peekable();
-        while entry
-            .peek()
-            .is_some_and(|component| self.parts.get(same) == Some(component))
-        {
-            entry.next();
-            same += 1;
-        }
-        match (entry.next(), entry.next()) {
-            (None, _) => same.checked_sub(1).map(Meeting::Part),
-            (Some(OPAQUE), None) if same < self.parts.len() => Some(Meeting::Whiteout(same)),
-            (Some(name), None) if self.is_whiteout_of(name, same) => Some(Meeting::Whiteout(same)),
-            _ if same == self.parts.len() => Some(Meeting::UnderProgram),
-            _ => None,
-        }
-    }
-
-    fn is_whiteout_of(&self, name: &str, index: usize) -> bool {
-        name.strip_prefix(WHITEOUT)
-            .is_some_and(|removed| self.parts.get(index) == Some(&removed))
-    }
-}
-
 /// What one layer does to the parts of the path of the program.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub(crate) struct LayerChange {
     /// What the layer holds at each part.
     parts: Vec<Option<Node>>,
@@ -93,27 +33,18 @@ impl LayerChange {
     /// A layer that does nothing to the path.
     pub(crate) fn new(path: &ProgramPath<'_>) -> Self {
         Self {
-            parts: vec![None; path.parts.len()],
-            hidden_from: path.parts.len(),
+            parts: vec![None; path.len()],
+            hidden_from: path.len(),
         }
     }
 
-    /// Applies the next entry of the layer. `node` tells what the entry is; it is called only
-    /// for an entry at a part of the path, and told whether that part is the program.
-    pub(crate) fn apply<E>(
-        &mut self,
-        path: &ProgramPath<'_>,
-        entry_path: &str,
-        node: impl FnOnce(bool) -> Result<Node, E>,
-    ) -> Result<(), E> {
-        let program = self.parts.len().saturating_sub(1);
-        match path.meeting(entry_path) {
-            Some(Meeting::Part(index)) => self.place(index, node(index == program)?),
-            Some(Meeting::Whiteout(index)) => self.hidden_from = self.hidden_from.min(index),
-            Some(Meeting::UnderProgram) => self.place(program, Node::Directory),
-            None => {}
+    /// Applies the next entry of the layer, a node that meets the path of the program so.
+    pub(crate) fn apply(&mut self, meeting: Meeting, node: Node) {
+        match meeting {
+            Meeting::Part(index) => self.place(index, node),
+            Meeting::Whiteout(index) => self.hidden_from = self.hidden_from.min(index),
+            Meeting::UnderProgram => self.place(self.parts.len().saturating_sub(1), Node::Directory),
         }
-        Ok(())
     }
 
     /// Puts a node at a part. A node that is not a directory leaves nothing under it, neither of
@@ -139,7 +70,7 @@ impl Tree {
     /// The tree of no layer.
     pub(crate) fn new(path: &ProgramPath<'_>) -> Self {
         Self {
-            parts: vec![None; path.parts.len()],
+            parts: vec![None; path.len()],
         }
     }
 

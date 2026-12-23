@@ -3,7 +3,7 @@
 use crate::archive::Entry;
 use crate::error::FixtureError;
 use crate::files::ReleaseFiles;
-use crate::layer::ImageLayer;
+use crate::layer::{ImageLayer, ImagePart};
 use crate::platform::Platform;
 use crate::sheet::Example;
 use crate::signature::{SignatureChange, Signer};
@@ -32,6 +32,7 @@ pub(crate) enum ImageChange {
     Program(Vec<u8>),
     User(String),
     Layer(ImageLayer),
+    Corrupt(ImagePart),
 }
 
 /// A change of the release sheet.

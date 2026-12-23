@@ -47,7 +47,13 @@ fn one_image(
     };
     match image_findings(&file_name, &mut file, details, archive_program) {
         Ok(findings) => findings,
-        Err(ImageError::ManifestNotFound | ImageError::BlobNotFound) => {
+        Err(
+            ImageError::ManifestNotFound
+            | ImageError::BlobNotFound
+            | ImageError::DigestMismatch
+            | ImageError::DivertedEntry
+            | ImageError::EndlessLink,
+        ) => {
             vec![Finding::new(Code::ImageMismatch, Rule::DLV_2_5, file_name)]
         }
         Err(ImageError::Archive(_) | ImageError::Invalid | ImageError::UnsupportedLayer) => {
