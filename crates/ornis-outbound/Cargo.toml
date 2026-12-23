@@ -9,6 +9,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ornis-clock = { path = "../ornis-clock" }
 ornis-configuration = { path = "../ornis-configuration" }
 ornis-random = { path = "../ornis-random" }
 rustls.workspace = true

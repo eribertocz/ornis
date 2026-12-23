@@ -57,7 +57,7 @@ depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-findings"]
 # depends on a library of the network.
 [crates.ornis-outbound]
 layer = "doors"
-depends_on = ["ornis-configuration", "ornis-random"]
+depends_on = ["ornis-clock", "ornis-configuration", "ornis-random"]
 
 # The one engine of the assistants: the only crate that writes the journal, the hold and the
 # lock (ARC-2.3).
