@@ -9,21 +9,25 @@
 mod support;
 
 use ornis_archive::{
-    ArchiveError, Entry, EntryKind, Limit, Limits, read_layer, read_layer_gzip, read_layer_stream, read_tar,
+    ArchiveError, Entry, EntryKind, Limit, Limits, Tally, read_layer, read_layer_gzip, read_layer_stream, read_tar,
 };
 use std::io::Read;
 
 /// The entries of a plain and of a compressed layer, or why each was refused.
 fn both(bytes: &[u8]) -> [Result<Vec<Entry>, ArchiveError>; 2] {
     let (mut plain, mut compressed) = (Vec::new(), Vec::new());
-    let read = read_layer(bytes, Limits::DLV_14_11, &mut |entry: &Entry, _: &mut dyn Read| {
-        plain.push(entry.clone());
-        Ok(())
-    });
+    let read = read_layer(
+        bytes,
+        &mut Tally::new(Limits::DLV_14_11),
+        &mut |entry: &Entry, _: &mut dyn Read| {
+            plain.push(entry.clone());
+            Ok(())
+        },
+    );
     let gzip = support::gzip(bytes);
     let read_gzip = read_layer_gzip(
         gzip.as_slice(),
-        Limits::DLV_14_11,
+        &mut Tally::new(Limits::DLV_14_11),
         &mut |entry: &Entry, _: &mut dyn Read| {
             compressed.push(entry.clone());
             Ok(())
@@ -103,7 +107,7 @@ fn dlv_14_11_a_layer_keeps_every_limit_of_an_archive() {
 #[test]
 fn dlv_3_8_the_stream_of_a_layer_is_given_whole_and_within_the_ratio() {
     let mut bytes = support::tar_of(&[("a", b"a")]);
-    bytes.extend_from_slice(b"what follows the end of the archive");
+    bytes.extend_from_slice(&[0_u8; 700]);
     let whole = |stream: &mut dyn Read| {
         let mut content = Vec::new();
         stream.read_to_end(&mut content).map(|_| content)

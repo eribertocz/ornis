@@ -16,7 +16,7 @@ impl Meter {
             .set(self.0.get().saturating_add(u64::try_from(bytes).unwrap_or(u64::MAX)));
     }
 
-    fn get(&self) -> u64 {
+    pub(crate) fn get(&self) -> u64 {
         self.0.get()
     }
 }
@@ -27,7 +27,7 @@ impl Meter {
 pub(crate) struct Tripwire(Rc<Cell<Option<Limit>>>);
 
 impl Tripwire {
-    pub(crate) fn trip(&self, limit: Limit) -> io::Error {
+    fn trip(&self, limit: Limit) -> io::Error {
         self.0.set(Some(limit));
         io::Error::from(io::ErrorKind::FileTooLarge)
     }
@@ -89,35 +89,6 @@ impl<R: Read> Read for RatioGuard<R> {
         if self.decompressed > self.compressed.get().saturating_mul(self.ratio) {
             return Err(self.tripwire.trip(Limit::CompressionRatio));
         }
-        Ok(read)
-    }
-}
-
-/// A reader that fails as soon as it gives more bytes than a total.
-pub(crate) struct Capped<R> {
-    inner: R,
-    remaining: u64,
-    tripwire: Tripwire,
-}
-
-impl<R> Capped<R> {
-    pub(crate) fn new(inner: R, total: u64, tripwire: Tripwire) -> Self {
-        Self {
-            inner,
-            remaining: total,
-            tripwire,
-        }
-    }
-}
-
-impl<R: Read> Read for Capped<R> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let read = self.inner.read(buffer)?;
-        let counted = u64::try_from(read).unwrap_or(u64::MAX);
-        self.remaining = self
-            .remaining
-            .checked_sub(counted)
-            .ok_or_else(|| self.tripwire.trip(Limit::TotalSize))?;
         Ok(read)
     }
 }

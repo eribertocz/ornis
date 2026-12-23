@@ -22,6 +22,7 @@ pub struct Entry {
     path: String,
     kind: EntryKind,
     size: u64,
+    start: u64,
     /// The bytes of the path, when they are not UTF-8.
     path_bytes: Option<Box<[u8]>>,
     /// The bytes of the target of the link, when they are not UTF-8.
@@ -39,6 +40,7 @@ impl Entry {
             path: String::from_utf8_lossy(path).into_owned(),
             kind,
             size,
+            start: 0,
             path_bytes: not_text(path),
             target_bytes: None,
         }
@@ -48,6 +50,18 @@ impl Entry {
     pub(crate) fn with_target(mut self, target: &[u8]) -> Self {
         self.target_bytes = not_text(target);
         self
+    }
+
+    /// The entry with the position of its content.
+    pub(crate) fn starting_at(mut self, start: u64) -> Self {
+        self.start = start;
+        self
+    }
+
+    /// Where the content starts in a tar archive, in uncompressed bytes from its start; 0 in a
+    /// zip archive.
+    pub fn start(&self) -> u64 {
+        self.start
     }
 
     /// The path, byte for byte as the archive writes it: two paths that are not UTF-8 may have

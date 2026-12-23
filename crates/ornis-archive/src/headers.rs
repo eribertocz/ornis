@@ -1,134 +1,150 @@
-//! The extended headers of a tar archive, which hold the long path and the long target of the
-//! entry that follows them, refused by the length they declare (DLV-14.11): the tar reader keeps
-//! the whole text of an extended header in memory before it gives the entry.
+//! The headers of a tar archive, accepted only when every reader understands them alike
+//! (DLV-3.9).
 
-use crate::counting::Tripwire;
-use crate::limits::{Limit, Limits};
-use std::cell::Cell;
-use std::io::{self, Read};
-use std::rc::Rc;
+use crate::error::ArchiveError;
+use std::io;
 
 /// The size of a header, and what the content of an entry is padded to.
-const BLOCK: u64 = 512;
-const BLOCK_BYTES: usize = 512;
-/// The largest extended header of the POSIX form (`x`), which holds the path, the target and any
-/// other attribute: 1 MiB, the largest that the engines of the container images read.
-const LARGEST_POSIX_HEADER: u64 = 1024 * 1024;
+pub(crate) const BLOCK: usize = 512;
 
-/// Where the next header of the archive starts, told by the reader of the entries, which knows
-/// the size of the content between two headers.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct HeaderPosition {
-    read: Rc<Cell<u64>>,
-    next: Rc<Cell<Option<u64>>>,
+/// The magic and the version of a POSIX header: `ustar`, a zero byte, `00`.
+const POSIX: &[u8] = b"ustar\x0000";
+/// The magic and the version of a GNU header: `ustar`, two spaces, a zero byte.
+const GNU: &[u8] = b"ustar  \0";
+
+/// What a header describes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeaderKind {
+    /// A regular file.
+    File,
+    /// A hard link.
+    HardLink,
+    /// A symbolic link.
+    SymbolicLink,
+    /// A folder.
+    Directory,
+    /// A device or a pipe.
+    Device,
+    /// The long path of the entry that follows, in the GNU form.
+    LongPath,
+    /// The long target of the entry that follows, in the GNU form.
+    LongTarget,
+    /// The records of the entry that follows, in the POSIX form.
+    Records,
+    /// Records for every entry that follows, in the POSIX form.
+    GlobalRecords,
 }
 
-impl HeaderPosition {
-    /// The next header comes after a content of this size, which starts where the archive is
-    /// read up to now.
-    pub(crate) fn after(&self, content: u64) {
-        self.next.set(after_content(self.read.get(), content));
+/// One header, with the path and the target it holds itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Header {
+    pub(crate) kind: HeaderKind,
+    pub(crate) path: Vec<u8>,
+    pub(crate) target: Vec<u8>,
+    pub(crate) size: u64,
+}
+
+/// A part of the header, empty when out of it.
+fn field(block: &[u8; BLOCK], start: usize, length: usize) -> &[u8] {
+    block.get(start..start.saturating_add(length)).unwrap_or_default()
+}
+
+/// The text of a field, up to its first zero byte.
+fn text(field: &[u8]) -> &[u8] {
+    field.split(|byte| *byte == 0).next().unwrap_or_default()
+}
+
+/// The number of a field: octal digits after spaces, with only spaces and zero bytes after
+/// them; or, with the first bit set, a binary one. `None` when it is neither.
+fn number(field: &[u8]) -> Option<u64> {
+    if field.first() == Some(&0x80) {
+        return field.iter().skip(1).try_fold(0_u64, |value, byte| {
+            value.checked_mul(256)?.checked_add(u64::from(*byte))
+        });
     }
-}
-
-/// The position after a content and its padding.
-fn after_content(start: u64, content: u64) -> Option<u64> {
-    start.checked_add(content.checked_next_multiple_of(BLOCK)?)
-}
-
-/// A reader of a tar archive that refuses an extended header longer than the limits.
-pub(crate) struct HeaderGuard<R> {
-    inner: R,
-    limits: Limits,
-    position: HeaderPosition,
-    header: Vec<u8>,
-    tripwire: Tripwire,
-}
-
-impl HeaderGuard<()> {
-    /// The size of the largest tar archive that the limits allow: its content and, for each
-    /// entry, its padding, its header and its extended headers with theirs.
-    pub(crate) fn largest_archive(limits: Limits) -> u64 {
-        let of_an_entry = LARGEST_POSIX_HEADER
-            .saturating_add(limits.path_bytes())
-            .saturating_add(limits.link_bytes())
-            .saturating_add(BLOCK.saturating_mul(8));
-        limits
-            .entries()
-            .saturating_mul(of_an_entry)
-            .saturating_add(limits.total_size())
+    let digits = field.trim_ascii_start();
+    let end = digits
+        .iter()
+        .position(|byte| !byte.is_ascii_digit())
+        .unwrap_or(digits.len());
+    let (digits, rest) = digits.split_at(end);
+    if rest.iter().any(|byte| !matches!(byte, b' ' | 0)) {
+        return None;
     }
+    digits.iter().try_fold(0_u64, |value, digit| {
+        let digit = digit.checked_sub(b'0').filter(|digit| *digit < 8)?;
+        value.checked_mul(8)?.checked_add(u64::from(digit))
+    })
 }
 
-impl<R> HeaderGuard<R> {
-    pub(crate) fn new(inner: R, limits: Limits, position: HeaderPosition, tripwire: Tripwire) -> Self {
-        position.next.set(Some(0));
-        Self {
-            inner,
-            limits,
-            position,
-            header: Vec::with_capacity(BLOCK_BYTES),
-            tripwire,
+/// Whether the checksum is that of the header, its bytes added with or without a sign.
+fn has_its_checksum(block: &[u8; BLOCK]) -> bool {
+    let bytes = || {
+        block
+            .iter()
+            .enumerate()
+            .map(|(index, byte)| if (148..156).contains(&index) { b' ' } else { *byte })
+    };
+    let unsigned: i64 = bytes().map(i64::from).sum();
+    let signed: i64 = bytes().map(|byte| i64::from(byte.cast_signed())).sum();
+    let written = number(field(block, 148, 8)).and_then(|sum| i64::try_from(sum).ok());
+    written.is_some_and(|sum| sum == unsigned || sum == signed)
+}
+
+/// Whether every reader finds the same path in a header of these forms: some read the end of a
+/// POSIX header as another form of it, and the times of a GNU one as the start of its path.
+fn has_one_path(block: &[u8; BLOCK], posix: bool) -> bool {
+    if posix {
+        return field(block, 500, 12).iter().all(|byte| *byte == 0);
+    }
+    [field(block, 345, 12), field(block, 357, 12)]
+        .iter()
+        .all(|time| time.first() == Some(&0) || number(time).is_some())
+}
+
+fn kind(byte: u8) -> Option<HeaderKind> {
+    Some(match byte {
+        0 | b'0' | b'7' => HeaderKind::File,
+        b'1' => HeaderKind::HardLink,
+        b'2' => HeaderKind::SymbolicLink,
+        b'3' | b'4' | b'6' => HeaderKind::Device,
+        b'5' => HeaderKind::Directory,
+        b'L' => HeaderKind::LongPath,
+        b'K' => HeaderKind::LongTarget,
+        b'x' => HeaderKind::Records,
+        b'g' => HeaderKind::GlobalRecords,
+        _ => return None,
+    })
+}
+
+impl Header {
+    /// The header of this block. A block without its checksum is not a header, so the archive
+    /// cannot be read; one that readers understand in more than one way is refused.
+    pub(crate) fn parse(block: &[u8; BLOCK]) -> Result<Self, ArchiveError> {
+        if !has_its_checksum(block) {
+            return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         }
-    }
-
-    /// Takes the part of the next header that these bytes hold, the first of them at `start`.
-    fn watch(&mut self, mut start: u64, mut bytes: &[u8]) -> io::Result<()> {
-        while let Some(next) = self.position.next.get() {
-            let wanted = next.saturating_add(u64::try_from(self.header.len()).unwrap_or(u64::MAX));
-            let skipped = usize::try_from(wanted.saturating_sub(start)).unwrap_or(usize::MAX);
-            let Some(rest) = bytes.get(skipped..).filter(|rest| !rest.is_empty()) else {
-                return Ok(());
-            };
-            let missing = BLOCK_BYTES.saturating_sub(self.header.len());
-            let (taken, left) = rest.split_at(missing.min(rest.len()));
-            self.header.extend_from_slice(taken);
-            start = wanted.saturating_add(u64::try_from(taken.len()).unwrap_or(u64::MAX));
-            bytes = left;
-            if self.header.len() == BLOCK_BYTES {
-                self.position.next.set(self.after_header(start)?);
-                self.header.clear();
-            }
+        let magic = field(block, 257, 8);
+        let posix = magic == POSIX;
+        if !(posix || magic == GNU) || !has_one_path(block, posix) {
+            return Err(ArchiveError::Ambiguous);
         }
-        Ok(())
-    }
-
-    /// The position of the header after the extended header just read, whose content starts at
-    /// `start`; `None` after the header of an entry, or at the end of the archive.
-    fn after_header(&self, start: u64) -> io::Result<Option<u64>> {
-        let header = tar::Header::from_byte_slice(&self.header);
-        if header.as_ustar().is_none() && header.as_gnu().is_none() {
-            return Ok(None);
-        }
-        let kind = header.entry_type();
-        // The text of a GNU extended header ends with a NUL.
-        let (limit, longest) = if kind.is_gnu_longname() {
-            (Limit::PathLength, self.limits.path_bytes().saturating_add(1))
-        } else if kind.is_gnu_longlink() {
-            (Limit::LinkLength, self.limits.link_bytes().saturating_add(1))
-        } else if kind.is_pax_local_extensions() {
-            (Limit::LinkLength, LARGEST_POSIX_HEADER)
+        let kind = block.get(156).copied().and_then(kind).ok_or(ArchiveError::Ambiguous)?;
+        let size = number(field(block, 124, 12)).ok_or(ArchiveError::Ambiguous)?;
+        let mut path = if posix {
+            text(field(block, 345, 155)).to_vec()
         } else {
-            return Ok(None);
+            Vec::new()
         };
-        // A size that cannot be read is reported by the reader of the entries.
-        let Ok(size) = header.entry_size() else {
-            return Ok(None);
-        };
-        if size > longest {
-            return Err(self.tripwire.trip(limit));
+        if !path.is_empty() {
+            path.push(b'/');
         }
-        Ok(after_content(start, size))
-    }
-}
-
-impl<R: Read> Read for HeaderGuard<R> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let read = self.inner.read(buffer)?;
-        let start = self.position.read.get();
-        let bytes = u64::try_from(read).unwrap_or(u64::MAX);
-        self.position.read.set(start.saturating_add(bytes));
-        self.watch(start, buffer.get(..read).unwrap_or_default())?;
-        Ok(read)
+        path.extend_from_slice(text(field(block, 0, 100)));
+        Ok(Self {
+            kind,
+            path,
+            target: text(field(block, 157, 100)).to_vec(),
+            size,
+        })
     }
 }

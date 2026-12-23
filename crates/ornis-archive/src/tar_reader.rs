@@ -1,10 +1,12 @@
-//! Tar archives, plain or gzip-compressed.
+//! Tar archives, plain or gzip-compressed, read by the one reading that every reader gives them
+//! (DLV-3.9).
 
 use crate::Visit;
-use crate::counting::{Capped, Counted, Meter, RatioGuard, Tripwire};
+use crate::counting::{Counted, Meter, RatioGuard, Tripwire};
 use crate::entry::{Entry, EntryKind};
 use crate::error::ArchiveError;
-use crate::headers::{HeaderGuard, HeaderPosition};
+use crate::extended::Extended;
+use crate::headers::{BLOCK, Header, HeaderKind};
 use crate::limits::{Limits, Tally};
 use crate::path::{self, Links};
 use flate2::bufread::MultiGzDecoder;
@@ -18,7 +20,7 @@ const BUFFER: usize = 64 * 1024;
 /// in the order of the archive.
 pub fn read_tar(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<Vec<Entry>, ArchiveError> {
     let mut listing = Vec::new();
-    read_plain(reader, limits, Links::Inside, &mut listed(&mut listing, visit))?;
+    visit_tar(reader, limits, &mut listed(&mut listing, visit))?;
     Ok(listing)
 }
 
@@ -26,19 +28,56 @@ pub fn read_tar(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<V
 /// is refused as soon as it passes the compression ratio to the compressed bytes read so far.
 pub fn read_tar_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<Vec<Entry>, ArchiveError> {
     let mut listing = Vec::new();
-    read_gzip(reader, limits, Links::Inside, &mut listed(&mut listing, visit))?;
+    let tripwire = Tripwire::default();
+    let stream = decompressed(reader, limits, &tripwire);
+    let read = read_stream(
+        stream,
+        &mut Tally::new(limits),
+        Links::Inside,
+        &mut listed(&mut listing, visit),
+    );
+    settle(read, &tripwire)?;
     Ok(listing)
 }
 
-/// Reads a plain layer of an image as [`read_tar`] does, except that a link may point anywhere
-/// (DLV-3.7), and without a list of the entries.
-pub fn read_layer(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<(), ArchiveError> {
-    read_plain(reader, limits, Links::Any, visit)
+/// Reads a plain tar archive as [`read_tar`] does, without a list of the entries.
+pub fn visit_tar(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<(), ArchiveError> {
+    read_stream(
+        BufReader::with_capacity(BUFFER, reader),
+        &mut Tally::new(limits),
+        Links::Inside,
+        visit,
+    )
+}
+
+/// Reads a plain layer of an image as [`visit_tar`] does, except that a symbolic link may point
+/// anywhere (DLV-3.7). The tally is that of the whole image: every layer adds to it (DLV-14.11).
+pub fn read_layer(reader: impl Read, tally: &mut Tally, visit: Visit<'_>) -> Result<(), ArchiveError> {
+    read_stream(BufReader::with_capacity(BUFFER, reader), tally, Links::Any, visit)
 }
 
 /// Reads a gzip-compressed layer of an image as [`read_layer`] does, within the compression ratio.
-pub fn read_layer_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<(), ArchiveError> {
-    read_gzip(reader, limits, Links::Any, visit)
+pub fn read_layer_gzip(reader: impl Read, tally: &mut Tally, visit: Visit<'_>) -> Result<(), ArchiveError> {
+    let tripwire = Tripwire::default();
+    let stream = decompressed(reader, tally.limits(), &tripwire);
+    settle(read_stream(stream, tally, Links::Any, visit), &tripwire)
+}
+
+/// Gives the whole decompressed stream of a gzip-compressed layer to `read`, within the
+/// compression ratio. A layer that [`read_layer_gzip`] accepts has a stream within the limits.
+pub fn read_layer_stream<T>(
+    reader: impl Read,
+    limits: Limits,
+    read: impl FnOnce(&mut dyn Read) -> io::Result<T>,
+) -> Result<T, ArchiveError> {
+    let tripwire = Tripwire::default();
+    let mut stream = decompressed(reader, limits, &tripwire);
+    settle(read(&mut stream).map_err(ArchiveError::from), &tripwire)
+}
+
+/// The limit that stopped the stream, when one did, in the place of the error it caused.
+fn settle<T>(read: Result<T, ArchiveError>, tripwire: &Tripwire) -> Result<T, ArchiveError> {
+    read.map_err(|error| tripwire.tripped().map_or(error, ArchiveError::Limit))
 }
 
 /// The visitor that also adds each entry it accepts to the listing.
@@ -53,15 +92,6 @@ fn listed<'a>(
     }
 }
 
-fn read_plain(reader: impl Read, limits: Limits, links: Links, visit: Visit<'_>) -> Result<(), ArchiveError> {
-    read_stream(reader, limits, links, &Tripwire::default(), visit)
-}
-
-fn read_gzip(reader: impl Read, limits: Limits, links: Links, visit: Visit<'_>) -> Result<(), ArchiveError> {
-    let tripwire = Tripwire::default();
-    read_stream(decompressed(reader, limits, &tripwire), limits, links, &tripwire, visit)
-}
-
 /// The decompressed stream, within the compression ratio.
 fn decompressed(reader: impl Read, limits: Limits, tripwire: &Tripwire) -> impl Read {
     let compressed = Meter::default();
@@ -74,73 +104,125 @@ fn decompressed(reader: impl Read, limits: Limits, tripwire: &Tripwire) -> impl 
     )
 }
 
-/// Gives the whole decompressed stream of a gzip-compressed layer to `read`, what follows the end
-/// of its tar archive included, within the compression ratio and the largest tar archive that the
-/// limits allow (DLV-3.8).
-pub fn read_layer_stream<T>(
-    reader: impl Read,
-    limits: Limits,
-    read: impl FnOnce(&mut dyn Read) -> io::Result<T>,
-) -> Result<T, ArchiveError> {
-    let tripwire = Tripwire::default();
-    let stream = decompressed(reader, limits, &tripwire);
-    let mut stream = Capped::new(stream, HeaderGuard::largest_archive(limits), tripwire.clone());
-    read(&mut stream).map_err(|error| tripwire.tripped().map_or(error.into(), ArchiveError::Limit))
+/// The next block, or `None` at the end of the stream.
+fn next_block(reader: &mut impl Read) -> io::Result<Option<[u8; BLOCK]>> {
+    let mut block = [0; BLOCK];
+    let mut filled = 0;
+    while let Some(rest) = block.get_mut(filled..).filter(|rest| !rest.is_empty()) {
+        match reader.read(rest) {
+            Ok(0) if filled == 0 => return Ok(None),
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(read) => filled = filled.saturating_add(read),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(Some(block))
 }
 
-fn read_stream(
-    reader: impl Read,
-    limits: Limits,
-    links: Links,
-    tripwire: &Tripwire,
-    visit: Visit<'_>,
-) -> Result<(), ArchiveError> {
-    let settle = |error: ArchiveError| tripwire.tripped().map_or(error, ArchiveError::Limit);
-    let headers = HeaderPosition::default();
-    let guarded = HeaderGuard::new(reader, limits, headers.clone(), tripwire.clone());
-    let mut archive = tar::Archive::new(guarded);
-    let mut tally = Tally::new(limits);
-    let entries = archive.entries().map_err(|error| settle(error.into()))?;
-    for item in entries {
-        let mut item = item.map_err(|error| settle(error.into()))?;
-        headers.after(stored_size(&mut item)?);
-        let entry = describe(&item, &mut tally)?;
+/// Reads what follows a content of this size up to the next header.
+fn skip_padding(reader: &mut impl Read, size: u64) -> io::Result<()> {
+    let block = u64::try_from(BLOCK).unwrap_or(u64::MAX);
+    let padding = size.next_multiple_of(block).saturating_sub(size);
+    skip(&mut reader.take(padding))
+}
+
+/// Reads a content up to its end, which the stream must reach.
+fn skip<R: Read>(content: &mut io::Take<R>) -> io::Result<()> {
+    io::copy(content, &mut io::sink())?;
+    if content.limit() == 0 {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::UnexpectedEof.into())
+    }
+}
+
+fn read_stream(reader: impl Read, tally: &mut Tally, links: Links, visit: Visit<'_>) -> Result<(), ArchiveError> {
+    let position = Meter::default();
+    let mut reader = Counted::new(reader, position.clone());
+    let mut extended = Extended::default();
+    while let Some(block) = next_block(&mut reader)? {
+        if block.iter().all(|byte| *byte == 0) {
+            read_end(&mut reader, tally)?;
+            break;
+        }
+        let header = Header::parse(&block)?;
+        let kind = match header.kind {
+            HeaderKind::File => EntryKind::File,
+            HeaderKind::Directory => EntryKind::Directory,
+            HeaderKind::Device => EntryKind::Other,
+            HeaderKind::HardLink => EntryKind::HardLink(String::new()),
+            HeaderKind::SymbolicLink => EntryKind::SymbolicLink(String::new()),
+            HeaderKind::LongPath | HeaderKind::LongTarget | HeaderKind::Records | HeaderKind::GlobalRecords => {
+                read_extended(&mut reader, &header, tally, &mut extended)?;
+                continue;
+            }
+        };
+        let entry = entry(header, kind, std::mem::take(&mut extended), tally)?.starting_at(position.get());
         path::check(&entry, links)?;
-        visit(&entry, &mut item).map_err(settle)?;
+        let mut content = reader.by_ref().take(entry.size());
+        visit(&entry, &mut content)?;
+        skip(&mut content)?;
+        skip_padding(&mut reader, entry.size())?;
     }
-    Ok(())
+    if extended.is_empty() {
+        Ok(())
+    } else {
+        Err(ArchiveError::Ambiguous)
+    }
 }
 
-/// The size of an entry in the archive. Of a sparse file, the entry gives instead the size of
-/// the file it describes.
-fn stored_size<R: Read>(item: &mut tar::Entry<'_, R>) -> io::Result<u64> {
-    if !item.header().entry_type().is_gnu_sparse() {
-        return Ok(item.size());
+/// Reads what follows the end of the archive: only zeros, which count as its size.
+fn read_end(reader: &mut impl Read, tally: &mut Tally) -> Result<(), ArchiveError> {
+    let zeros = vec![0; BUFFER];
+    let mut buffer = zeros.clone();
+    loop {
+        let read = match reader.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error.into()),
+        };
+        tally.admit_size(u64::try_from(read).unwrap_or(u64::MAX))?;
+        if buffer.get(..read) != zeros.get(..read) {
+            return Err(ArchiveError::Ambiguous);
+        }
     }
-    let declared = item.header().entry_size()?;
-    let extensions = item.pax_extensions()?.into_iter().flatten().flatten();
-    let written = extensions
-        .filter(|extension| extension.key_bytes() == b"size")
-        .find_map(|extension| extension.value().ok()?.parse().ok());
-    Ok(written.unwrap_or(declared))
 }
 
-/// The entry of a tar header, once the tally admits it.
-fn describe<R: Read>(item: &tar::Entry<'_, R>, tally: &mut Tally) -> Result<Entry, ArchiveError> {
-    let path = item.path_bytes();
-    let size = item.size();
+/// Reads the content of an extended header, refused by its declared length before it is kept.
+fn read_extended(
+    reader: &mut impl Read,
+    header: &Header,
+    tally: &mut Tally,
+    extended: &mut Extended,
+) -> Result<(), ArchiveError> {
+    tally.admit_extended(header.kind, header.size)?;
+    let mut content = Vec::new();
+    let mut declared = reader.by_ref().take(header.size);
+    declared.read_to_end(&mut content)?;
+    skip(&mut declared)?;
+    skip_padding(reader, header.size)?;
+    extended.add(header.kind, &content, tally.limits())
+}
+
+/// The entry of a header and of the extended headers before it, once the tally admits it.
+fn entry(header: Header, kind: EntryKind, extended: Extended, tally: &mut Tally) -> Result<Entry, ArchiveError> {
+    let path = extended.path.unwrap_or(header.path);
+    let target = extended.target.unwrap_or(header.target);
+    let size = extended.size.unwrap_or(header.size);
     tally.admit(&path, size)?;
-    let target = item.link_name_bytes().unwrap_or_default();
-    let text = || String::from_utf8_lossy(&target).into_owned();
-    let kind = match item.header().entry_type() {
-        tar::EntryType::Regular | tar::EntryType::Continuous => EntryKind::File,
-        tar::EntryType::Directory => EntryKind::Directory,
-        tar::EntryType::Symlink => EntryKind::SymbolicLink(text()),
-        tar::EntryType::Link => EntryKind::HardLink(text()),
-        _ => EntryKind::Other,
-    };
-    if matches!(kind, EntryKind::SymbolicLink(_) | EntryKind::HardLink(_)) {
-        tally.admit_link(&target)?;
+    let is_file = matches!(kind, EntryKind::File);
+    let is_folder = matches!(kind, EntryKind::Directory);
+    let has_content = size != 0 || header.size != 0;
+    if (has_content && !is_file) || (path.ends_with(b"/") && !is_folder) {
+        return Err(ArchiveError::Ambiguous);
     }
+    let text = || String::from_utf8_lossy(&target).into_owned();
+    let kind = match kind {
+        EntryKind::HardLink(_) => EntryKind::HardLink(text()),
+        EntryKind::SymbolicLink(_) => EntryKind::SymbolicLink(text()),
+        other => other,
+    };
     Ok(Entry::new(&path, kind, size).with_target(&target))
 }
