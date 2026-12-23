@@ -54,7 +54,7 @@ implementers, in issues; this file is what they must do.
   2. it builds the programs for every required platform of DLV-2.2, reproducibly, with
      `--locked`;
   3. it builds, from those same programs and never rebuilt: the installer of each system, the
-     container image, the composition file and the complete offline packages;
+     container image of the bundled provider (INS-4.14) and the complete offline packages;
   4. it generates the bill of materials (CycloneDX) and the signed provenance of every file, in
      the one signing method of C6 (DLV-4), and the release sheet (DLV-5);
   5. it runs `ornis-delivery check` on its own files and fails on any finding;

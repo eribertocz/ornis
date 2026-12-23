@@ -64,7 +64,7 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T27 | `ornis` compromised | Unprivileged; cannot write programs (PRC-5.1); the updater verifies its own copy (PRC-5.5); keys behind helpers (PRC-5.3); changes it writes are recorded by the modules where they publish it |
 | T28 | Downgrade or freeze through an old table or row | Only later rows; highest table kept by `ornis` and by the updater (UPG-1.1, UPG-2.2, PRC-5.5). The only ways back are the row the updater recorded and the row of a verified backup (PRC-5.2). Freeze: SEC-4.8 |
 | T29 | Stale Sigstore trust | TUF metadata carried with every release (DLV-14.10) |
-| T30 | Image swapped in a registry | Digest pinning; local load of the verified file (INS-4.1) |
+| T30 | Image swapped in a registry or in the engine | No registry; the digest is read from the engine after loading (INS-4.1, INS-4.8) |
 | T31 | Decompression bomb in a release | Limits (DLV-14.11) |
 | T32 | Disk of the computer stolen | Recommendation of disk encryption at the first start (INS-5.2) |
 | T33 | Wrong system clock | Notice when the clock moves; monotonic lifetimes (PRC-4.4) |
@@ -80,8 +80,8 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
   devices. The guides state what the customer must do.
 - **SEC-4.2.** A person with administrator rights on the installation's computer can do anything
   there; the rescue (ADM-5.3) relies on it on purpose.
-- **SEC-4.3.** In the server door with a rootful engine, `ornis` controls the engine, which equals
-  administrator rights on the host (INS-4.3).
+- **SEC-4.3.** In the server door, the engine helper controls the engine: with a rootful one, that equals administrator
+  rights on the host. `ornis` does not (INS-4.7), so a compromised `ornis` only reaches the closed operations of the helper.
 - **SEC-4.4.** A legitimately signed release of a module whose maintainer was compromised. Rows are
   admitted only after the joint test, which reduces but does not remove this risk.
 - **SEC-4.5.** An offline installation learns of a withdrawn row only when a new file is loaded.

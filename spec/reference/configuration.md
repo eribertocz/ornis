@@ -82,7 +82,7 @@ The answers file of INS-3.4 has the same keys.
 | # | To | Kind | Sends |
 |---|---|---|---|
 | 1 | The list of releases of `ornis` on GitHub, and the table of the latest one with its signature (UPG-2.4), from the hosts of row 2 | `chosen` (on by default, off with `connections.version_check`) | Only the request, with a fixed user agent (UPG-2.1) |
-| 2 | Release files of a row on GitHub (`api.github.com`, `github.com` and its download redirects `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, DLV-14.2) and the module registries | `action` (an upgrade, or `ornis-delivery check --release`) or `chosen` (UPG-3) | Only the requests, with the user agent `ornis-delivery/<version>` (DLV-14.15) |
+| 2 | Release files of a row on GitHub (`api.github.com`, `github.com` and its download redirects `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, DLV-14.2) | `action` (an upgrade, or `ornis-delivery check --release`) or `chosen` (UPG-3) | Only the requests, with the user agent `ornis-delivery/<version>` (DLV-14.15) |
 | 3 | The ACME authority | `chosen` (own domain) | What ACME requires (NET-3) |
 | 4 | The customer's DNS provider | `chosen` (own domain) | The challenge records (NET-3.2) |
 | 5 | The identity provider | `always` | Discovery, keys, administration (IDP) |
@@ -90,8 +90,7 @@ The answers file of INS-3.4 has the same keys.
 | 7 | The customer's mail server | `chosen` | Invitations and notices (NTC-1.2) |
 
 - **CFG-3.4.** The program refuses any host outside the rows. Those of rows 3, 4 and 6 are given at
-  start from the configuration; without them, the row is closed. A module registry is closed until
-  its host is written in row 2.
+  start from the configuration; without them, the row is closed.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
 - **CFG-3.6.** CFG-3.2 holds for every port, and has one exception: a connection to a loopback address of this computer is
   direct. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4).
