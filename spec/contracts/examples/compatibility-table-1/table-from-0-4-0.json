@@ -1,0 +1,64 @@
+{
+  "table": 1,
+  "rows": [
+    {
+      "ornis": "0.4.0",
+      "status": "current",
+      "delivery_contract": "1.0",
+      "platforms": [
+        "linux-x86-64",
+        "windows-x86-64"
+      ],
+      "modules": {
+        "accipiter": "0.6.0",
+        "ceyx": "0.4.0",
+        "mergus": "0.9.0"
+      },
+      "not_included": [
+        "menura",
+        "nucifraga"
+      ],
+      "bundled_provider": {
+        "name": "pocket-id",
+        "version": "1.0.0",
+        "signer": "https://github.com/example/pocket-id/.github/workflows/release.yml@refs/tags/v1.0.0"
+      },
+      "tested_commit": "0123456789abcdef0123456789abcdef01234567",
+      "summary": {
+        "es": "Example text in Spanish: what this version brings.",
+        "en": "Example text in English: what this version brings."
+      },
+      "pause_minutes": 6,
+      "security_only": false,
+      "upgrades_from": [],
+      "downgrade": {
+        "ornis": "restore_only",
+        "bundled_provider": "restore_only"
+      }
+    },
+    {
+      "ornis": "0.3.0",
+      "status": "withdrawn",
+      "delivery_contract": "1.0",
+      "platforms": [
+        "linux-x86-64",
+        "windows-x86-64"
+      ],
+      "modules": {
+        "accipiter": "0.5.0",
+        "ceyx": "0.4.0",
+        "mergus": "0.9.0"
+      },
+      "not_included": [
+        "menura",
+        "nucifraga"
+      ],
+      "bundled_provider": null,
+      "tested_commit": "89abcdef0123456789abcdef0123456789abcdef",
+      "withdrawn_for": [
+        "GHSA-xxxx-xxxx-xxxx"
+      ],
+      "move_to": "0.4.0"
+    }
+  ]
+}

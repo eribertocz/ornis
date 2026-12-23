@@ -31,11 +31,28 @@ start up to the first sign-in of the first administrator. One program serves the
   installation with `ORN_INS_UNVERIFIED` and names the file.
 - **INS-1.4.** From trial to office, one assistant keeps data, model and history (PRI-8). It
   creates new secrets and a new local authority, and every person registers its passkey again
-  (NET-1.4), because the trial address differs. Between office and server, the move is a backup
-  and its restore (PRI-11, BKP-5).
-- **INS-1.5.** For the doors `system` and `containers`, a complete offline package holds every file
+  (NET-1.4), because the trial address differs.
+- **INS-1.11.** Between the office door and the server door, the move is a backup and its restore (PRI-11, BKP-5, BKP-5.8).
+- **INS-1.5.** For the doors `system` and `containers`, the package of the row (INS-1.10) holds every file
   of the row and the trust material of DLV-14.10. Upgrades can be loaded from the console as a
   file (UPG-1.6).
+- **INS-1.10.** **The package of a row** is one file for each door and platform, `ornis-<version>-row-<door>-<platform>.tar`, with `<door>`
+  `system` or `containers`. The same file serves to install without a network, to upgrade by download and to be loaded by a person. It is an
+  uncompressed tar, attached to the release and signed as DLV-4.2, that holds regular files only:
+  1. `row.json` and its `row.json.sigstore.json`, so that a person loads one file and nothing else;
+  2. `ornis/`, `provider/` and one folder for each module: every file with its published name, beside its `.sigstore.json`, with the release sheet
+     and the checksums of its release; for the provider, what verifies it is that of IDP-4.3. `ornis/` also has the compatibility table;
+  3. `trust/`, the chain of UPG-2.5.
+
+  `row.json` is `{"package":1,"ornis":"<version>","door":"<door>","platform":"<platform>","part":1,"parts":1,"files":[{"path":"<path>","bytes":<n>,"sha256":"<sha256>"}]}`,
+  with every other file, in the order of the tar, which is that of the bytes of the paths. A link, a file that `row.json` does not
+  name, one missing or one with other bytes is `ORN_INS_UNVERIFIED` in an installation and `ORN_UPG_UNVERIFIED` in an upgrade.
+- **INS-1.12.** **A package that is too large.** GitHub accepts files under 2 GiB, 1 000 in each release, with no limit of the whole [Verified: GitHub documentation,
+  2026-12-23]. A package that would pass 1 900 000 000 bytes is made of parts, the second named `ornis-<version>-row-<door>-<platform>-2.tar`, and
+  so on. Each part is a package with its own `row.json` and whole files, and `parts` says how many there are. Nothing changes until every part is there; those
+  missing are named. A file of a module that does not fit in one part stops the release.
+- **INS-1.13.** **The installer of the system** holds the programs of `ornis` and takes the rest from the package of its row that is in its own
+  folder. When there is none, it downloads it (CFG-3).
 - **INS-1.6.** Every door is tested on every release; a release whose door fails is not published
   (CMP-4).
 - **INS-1.7.** **Platforms by door** [Maintainer, decision 34]: Windows and Linux have the
@@ -99,8 +116,9 @@ start up to the first sign-in of the first administrator. One program serves the
   and goes on only after a good backup (BKP-1.6) with the services held (PRC-7.3); if a service does
   not answer its probe afterwards, it returns to the programs and the state of before.
 - **INS-3.9.** **From version 0.4.0**, the updater and the package of the system never overwrite each other. Going from 0.3 to 0.4.0 follows
-  INS-3.8. Over an installation, a package changes no program by itself: a later one hands its row to the updater as a loaded
-  file (UPG-1.16); an earlier one is refused; an equal one, or a repair, only puts back missing files of the row that the
+  INS-3.8. Over an installation, a package changes no program by itself: a later one leaves its row in the staging folder and
+  asks `ornis` to upgrade, as an administrator of the computer; it waits and shows the outcome. When `ornis` does not answer in 60 seconds [Default], it changes
+  nothing: `ORN_INS_ORNIS_ABSENT`, which names the rescue. An earlier one is refused; an equal one, or a repair, only puts back missing files of the row that the
   updater recorded. Removing the package removes every program that the updater installed.
 
 ## INS-4 Server door
@@ -111,27 +129,38 @@ start up to the first sign-in of the first administrator. One program serves the
   rebuilds an image (PRI-1).
 - **INS-4.2.** Supported engines, on Linux only: Podman 5.4 or later and Docker Engine 29 or later [Default], rootful and
   rootless, with `podman compose` or `docker compose` and cgroup v2. The guide names Podman first, because it is free for every use
-  and runs without administrator rights [Maintainer, decision 38]. Phase 1 states an older engine, Docker Desktop, a missing Compose
-  provider, cgroup v1, missing subordinate identifiers or the image store of INS-4.8 as `ORN_INS_ENGINE_UNSUPPORTED`, with the step that corrects
+  and runs without administrator rights [Maintainer, decision 38], and says which systems have a version of it that serves: Debian 13 has 5.4.2, but
+  Ubuntu 24.04 has 4.9.3 [Verified: package lists of both, 2026-12-23], so there it names Docker Engine. Phase 1 states no engine, an older one, Docker
+  Desktop, a missing Compose provider, cgroup v1, missing subordinate identifiers or the image store of INS-4.8 as `ORN_INS_ENGINE_UNSUPPORTED`, with the step that corrects
   each, and changes nothing. `ornis` never installs nor upgrades the engine: at every start its version is read again, and one
   that is not supported gives a severe notice, with no service changed.
   Containers listen on high ports; the ports of NET-4.2 are published
   mappings, on the internal addresses of NET-5.4 only.
 - **INS-4.3.** `ornis` runs on the host, not in a container, installed by the package of INS-3, and
   never calls the engine: it asks the engine helper (INS-4.7) to pause, back up and upgrade.
-- **INS-4.4.** Each secret is mounted only into the container of its service, as a file of mode
+- **INS-4.4.** Each secret is in the folder mounted only into the container of its service (INS-4.11), as a file of mode
   `0400` owned by `files[].user`. Configuration and state are the files and places of DLV-6 and
   DLV-9.
 - **INS-4.7.** **Who holds the engine.** Control of an engine is control of everything that its account can touch, secrets included, even
   rootless. So one privileged program, `ornis-engine-helper` (ARC-1.1), is the only one that calls it. `ornis` has no access to its
-  socket and belongs to no group that has it, and no container mounts it. The helper has these operations and refuses any other: load the images of the row
-  that the updater installed; create, start, stop and remove the containers of this installation; run a declared command of
-  a module (PRC-1.5); read the state, the digest and the logs of those containers. It builds the Compose file by itself from the release sheets that the
+  socket and belongs to no group that has it, and no container mounts it. The helper has these operations and refuses any other:
+  1. read the kind, the version and the settings of the engine, and check that it can publish the ports of the installation;
+  2. load the images of the row that the updater installed, and remove those of a row that is neither the installed one nor the previous one;
+  3. prepare the containers, the networks and the names (NET-5.5) of the installed row;
+  4. start, stop or remove one service, given its name, on the addresses that the updater recorded;
+  5. start the provider for a preparation (INS-4.15);
+  6. send one service the reload signal of its `tls_reload` (INS-4.11);
+  7. run one declared command of a module (PRC-1.5);
+  8. start and end the page of a pause (NET-4.7);
+  9. read the state, the digest and the logs of those containers.
+
+  It builds the Compose file by itself from the release sheets that the
   updater verified, and never takes from `ornis` a path, an image, a command or an option. With a rootless engine, phase 1 creates one
   account without sign-in that owns only this engine, with its own subordinate identifiers and with lingering on.
 - **INS-4.8.** **The digest decides.** After loading an image, the engine helper reads its digest from the engine and compares it with
   `files[].image_digest`; a difference is `ORN_INS_UNVERIFIED`. The Compose file states `pull_policy: never`. Docker Engine needs its containerd image
-  store, because the classic one does not load an OCI layout [Verified: test with Docker 29.9.3, 2026-12-23].
+  store, because the classic one does not load an OCI layout [Verified: test with Docker 29.9.3, 2026-12-23]. That Podman gives the same digest
+  after loading, and starts an image by it without a name, is proved in the first commit of its implementation [To verify].
 - **INS-4.9.** **Hardening of every container:** read-only root; every capability dropped; `no-new-privileges`; the default seccomp profile of
   the engine; the user `files[].user`; a limit of memory (PRC-6) and one of 512 processes [Default]; a temporary folder in memory of at most 64 MiB [Default]; never
   privileged, with a namespace of the host or with a device. Services share a network only with those that their `peers` or their issuer
@@ -146,11 +175,13 @@ start up to the first sign-in of the first administrator. One program serves the
   and is mounted read-only in the reader. A restore gives each file its owner and label again.
 - **INS-4.13.** A tool without an image runs on the host from its archive, under its own account, with access only to its own places.
 - **INS-4.14.** The image of the bundled provider is built by `ornis`: only the provider's own program, verified as IDP-4.3, over an
-  empty base, reproducible and signed as a file of `ornis`. So it is the same program as in the other doors (INS-1.2).
+  empty base, reproducible and signed as a file of `ornis`. So it is the same program as in the other doors (INS-1.2). It is
+  `provider/ornis-provider-<version>-<platform>.oci` in the package of the row, and is not attached apart.
 - **INS-4.15.** During a preparation (IDP-4.4), the provider is published only on the loopback address of the host.
 - **INS-4.16.** Phase 1 checks that the engine can publish the ports chosen. With a rootless engine it states the setting of the system for ports
-  under 1024, or offers ports above it.
-- **INS-4.5.** The server door uses an own domain or DNS records, never mDNS (NET-2.1).
+  under 1024, or offers the ports of NET-4.2 with 11443 for Ceyx; one address per name (NET-5.4) then needs that setting.
+- **INS-4.5.** The server door offers only the rows "Own domain" and "Company certificate" of NET-1.2, never the local authority nor mDNS [Maintainer,
+  decision 64]. Its names are records of the name server of the company, and the guide lists them.
 - **INS-4.6.** On a server without a desktop, `ornis first-start-link` prints the link to the
   terminal of the administrator who runs it, never to a log.
 
@@ -256,10 +287,11 @@ start up to the first sign-in of the first administrator. One program serves the
 |---|---|---|
 | `ORN_INS_ENGINE_UNSUPPORTED` | INS-4.2, INS-4.8 | The container engine lacks what Ornis needs |
 | `ORN_INS_PLATFORM_UNSUPPORTED` | INS-1.9 | The row does not include this platform |
-| `ORN_INS_UNVERIFIED` | INS-1.3, INS-4.8 | A file failed its signature, checksum or admission |
+| `ORN_INS_UNVERIFIED` | INS-1.3, INS-1.10, INS-4.8 | A file failed its signature, checksum or admission |
 | `ORN_INS_SPACE` | INS-5.1 | Not enough free space |
 | `ORN_INS_SYSTEM_VERSION` | INS-5.1 | Operating system older than the reference |
 | `ORN_INS_PORT_IN_USE` | INS-5.1, INS-5.6 | A port of NET-4.2 is taken |
+| `ORN_INS_ORNIS_ABSENT` | INS-3.9 | `ornis` does not answer the installer of a later row |
 | `ORN_INS_NAME_UNRESOLVED` | INS-5.2 | A name does not resolve to this computer |
 | `ORN_INS_LINK_REQUIRED` | INS-6.2 | A first-start step without its link |
 | `ORN_INS_NETWORK_PUBLIC` | INS-5.2 | The network of Windows is public, so no other device arrives |
@@ -298,6 +330,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | 25 | "Back" from step 5 to step 2, and another name | The first start goes on without a warning; the first root is no longer trusted | INS-6.3, INS-6.7 |
 | 26 | A later installer over an installation in use; the same with a service that does not answer afterwards; an earlier installer | Nothing lost; programs and state of before back; refused | INS-3.8 |
 | 26b | Upgraded by the console; then a repair, the old package, a later one, and its removal, on each system | Same row; refused; upgraded with its backup; nothing left | INS-3.9 |
+| 26c | A later package with `ornis` stopped, and with the lock taken | `ORN_INS_ORNIS_ABSENT`; `ORN_ADM_BUSY`; nothing changed | INS-3.9 |
 | 27 | The account of `ornis` opens the socket of each engine; `inspect` of every container; a request to the engine helper with a path, an image or an option | Refused; none mounts the socket; refused | INS-4.7 |
 | 28 | Docker with the classic image store; an image with the same tag already in the engine | `ORN_INS_ENGINE_UNSUPPORTED` before any change; the digest decides | INS-4.8 |
 | 29 | Podman 4.3; no Compose provider; cgroup v1; Docker Desktop; the engine upgraded under an installation in use | The cause with its step; services back, or the notice | INS-4.2 |
@@ -307,3 +340,10 @@ start up to the first sign-in of the first administrator. One program serves the
 | 33 | A row whose Mergus has no image | Installed and backed up | INS-4.13 |
 | 34 | A preparation, rootful and rootless, seen from another device | The provider does not answer | INS-4.15 |
 | 35 | `linux-arm64` with a row that does not list it | `ORN_INS_PLATFORM_UNSUPPORTED`; nothing changed | INS-1.9 |
+| 36 | A package with `row.json` altered, a file more, one missing, a link, and one byte changed in a module | Refused, each naming the file; nothing changed | INS-1.10 |
+| 37 | A row of 3 GB: every part, and one missing | Installed; the missing part named and nothing changed | INS-1.12 |
+| 38 | The installer with its package beside and no network; alone, with a network | Installed with no connection; the package downloaded | INS-1.13 |
+| 39 | An office with a company certificate moved to the server door, and back | Same address, passkeys and history | INS-1.11 |
+| 40 | The first start of the server door; its answers file with an internal address, and with both forms of `server.address`; one of the office door with a key `server.*` | No internal address offered; `ORN_CFG_INVALID` naming the key, three times | INS-4.5, CFG-1.4 |
+| 41 | A rootless engine that cannot publish 443, without the setting and with it | 11443 offered for Ceyx, and the installation works; 443 | INS-4.16 |
+| 42 | Three upgrades of the server door | Only the images of the installed row and of the previous one are left | INS-4.7 |

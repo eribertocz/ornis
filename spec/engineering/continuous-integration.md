@@ -54,12 +54,13 @@ implementers, in issues; this file is what they must do.
   2. it builds the programs for every required platform of DLV-2.2, reproducibly, with
      `--locked`;
   3. it builds, from those same programs and never rebuilt: the installer of each system, the
-     container image of the bundled provider (INS-4.14) and the complete offline packages;
+     container images of `ornis` (INS-4.14, NET-4.7) and the packages of the row (INS-1.10);
   4. it generates the bill of materials (CycloneDX) and the signed provenance of every file, in
      the one signing method of C6 (DLV-4), and the release sheet (DLV-5);
   5. it runs `ornis-delivery check` on its own files and fails on any finding;
-  6. it attaches every file, the SHA-256 sums, every contract schema, the compatibility table
-     (CMP-7.1) and the measured sizing table.
+  6. it runs the tests of the row with those files (CMP-4.4) and fails on any failure;
+  7. it attaches every file, the SHA-256 sums, every contract schema, the compatibility table
+     (CMP-7.1), the results of C2 (XMC-1.6), the chain of UPG-2.5 and the measured sizing table.
 - **CIN-2.4.** If any step fails, nothing partial is attached: the release stays without files
   and is corrected with a new patch version. A published tag is never moved or reused.
 - **CIN-2.5.** **Verification by whoever installs.** `docs/verify-a-release.md` explains how to

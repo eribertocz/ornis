@@ -129,6 +129,7 @@ DLV-8).
      unit. It refuses a link, a folder reached through one, the root of the system disk, and a folder
      of the system, of programs, of state or of secrets, with `ORN_PRC_FOLDER_REFUSED`.
   9. **Turn the bundled provider on or off** (IDP-4.2).
+  10. **Open a held service for `ornis` only**, and end that (PRC-7.8).
 
   A row also brings the updater and the helpers: the updater installs their new version beside the
   running one, and the new one takes over only after it answers its own probe (UPG-1.7).
@@ -147,7 +148,7 @@ DLV-8).
   replaced never leaves it without a program.
 - **PRC-5.6.** **Backup helper.** One privileged helper with a fixed interface reads or writes the
   declared places (DLV-9.1) and the secret files of one service of the installation, sets their
-  owner and permissions, and builds or opens the backup of BKP-2.1. Secret files leave it only encrypted to
+  owner and permissions, and builds or opens the backup of BKP-2.1. It also makes, puts back and deletes the copy of UPG-1.17. Secret files leave it only encrypted to
   the recipients of BKP-2.2, and return only from a backup whose signature it verified; it alone holds the
   identity of the installation key and the backup signing key, so `ornis` never reads a secret of a
   service nor signs a backup. It builds the tar, computes every checksum, writes `manifest.json` with
@@ -168,6 +169,16 @@ DLV-8).
 
   The file is written whole beside the old one, given its owner and permissions, and then takes its
   place. The secrets of `ornis` itself are in its own secret folder, that only its account reads.
+- **PRC-5.8.** **What the updater keeps**, in a folder that only it writes:
+  1. `installed.json`: `{"version":1,"row":"<version>","previous":"<version>" or null,"door":"<door>","provider":true or
+     false,"complete":true or false,"trust":{"root":<n>,"timestamp":<n>} or null}`, `null` before 0.4.0;
+  2. `journal.json`: `{"version":1,"task":"<identifier>","operation":"<name>","from":"<version>" or null,"path":["<version>"],
+     "row":"<version>" or null,"step":"<identifier>","committed":true or false}`;
+  3. `permission.json` (PRC-7.8), the highest table that it verified, `compatibility.json`, and the trust material that it used last, `trust/`.
+
+  The commit of UPG-1.11 is the replacement of `journal.json` by one with `committed` `true`. `installed.json` is written after it and from
+  it, also at boot when a power cut came between both. `trust/` is written before its versions. An updater reads what every earlier
+  one wrote.
 
 ## PRC-6 Memory limits
 
@@ -188,7 +199,8 @@ DLV-8).
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
 - **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
   `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `schedule.json`,
-  `notices.json`, `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). Each JSON file is one object with `version`, `1`. The hold
+  `notices.json`, `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
+  highest table verified with its exact bytes, and `progress.json` (ADM-1.6). Each JSON file but the table is one object with `version`, `1`. The hold
   is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
   The journal names a step by its identifier, never by its position: a step that this version does not know keeps the hold (PRC-7.2). On Linux and
   macOS the files have the mode `0600` and the folder `0700`, whatever the mask of the process.
@@ -216,10 +228,22 @@ DLV-8).
   running, so that the console shows `task.unsettled`; it is also an error line of the log.
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
   `ornis` writes a durable hold; also before it undoes such a step. The unit of systemd and `ornis-service-host` check it, so a held
-  service does not start, neither by itself after a power cut nor by hand. In the server door
+  service does not start, neither by itself after a power cut nor by hand, except as PRC-7.8 allows. In the server door
   the hold removes the container and keeps its state, so that no command of the engine can start it; the engine helper creates it again when the hold ends.
   On macOS the office door brings its own check with the door (INS-1.7). The hold is removed only
   when the task is finished or undone.
+- **PRC-7.8.** **Started for `ornis` only.** A task may start a service that it holds, for a backup, a restore, or step 6 of UPG-1.10. `ornis` asks the updater
+  to open it for `ornis` only. The updater first makes the firewall refuse every other computer on the ports of that service, and then writes
+  `permission.json`, `{"version":1,"task":"<identifier>","services":["<service>"]}`, in its own folder, which the unit, `ornis-service-host` and the
+  engine helper read beside `hold.json`. The service keeps its address, its name and its certificate. The updater deletes the
+  permission when the task asks for it, and at every start of the computer before any service starts, so that after a power cut the service is held
+  again. It opens the firewall again only when no hold names the service, and checks that at each of its starts too. What a person does meanwhile on that same computer is lost if the
+  task is undone: the page of the task says not to use Ornis until it ends (`task.wait`).
+- **PRC-7.9.** **A file of a later version.** From 0.4.0, because a person may return to an earlier row, a program that reads a file of the state folder or an entry of
+  the record ignores a member, a kind of notice or an action that it does not know, and keeps it when it writes the file again. An action
+  that it does not know is shown by its key. A change that an earlier version cannot follow like this raises the `version` of the file: it is
+  written only after the commit of UPG-1.11, the row says `restore_only` for `ornis` (UPG-1.15), and the file of before is kept beside it
+  until the next upgrade, so that a return puts it back.
 
 ## PRC-8 Disk
 
@@ -288,6 +312,10 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 17c | A journal left by a version whose assistant had other steps before | Nothing done nor undone; the hold stays; `task.unsettled` | PRC-7.10 |
 | 17i | An assistant with two steps of the same identifier | Refused; no file written | PRC-7.10 |
 | 17d | A power cut between the journal and the hold of a step | The service is held while that step is undone | PRC-7.3 |
+| 17e | A held service opened for `ornis` only: reached from another computer; started by hand after a power cut; a power cut when the task has just ended | Refused; never starts; every device reaches it | PRC-7.8 |
+| 17f | `versions.json`, `notices.json` and the record with a member, a kind and an action of a later version | Read, and kept whole after the next write; the record is not altered | PRC-7.9 |
+| 17h | A return to a row before the one that raised the `version` of `notices.json` | The earlier `ornis` starts with its own file | PRC-7.9 |
+| 17g | A power cut before and after each write of the updater, the commit included | At boot, `installed.json` says the row whose programs are there | PRC-5.8 |
 | 18b | The state disk filled at each write of a task, at every point | Undone, with its entry in the record; the next task runs with no restart | PRC-8.4 |
 | 18c | Another program takes the room of the reserve as soon as it is emptied, at every point | Every step undone and services working, or the hold stays until there is room; then it ends with no restart, with its entry in the record | PRC-8.5 |
 | 18d | As 18c, and the computer starts again at every point after the last step is undone, once a service has written if it could start | What the service wrote is kept; no step is undone twice after a service worked | PRC-8.5 |

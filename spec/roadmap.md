@@ -51,8 +51,8 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
   request.
 - **RDM-2.7.** Before the implementation of a version starts, every needed neighbor version is
   published and passes `ornis-delivery check`
-  (FLU-8.4). If one is missing, the version waits. The one exception is #154 of 0.3.0, which uses no
-  neighbor and starts before them [Maintainer, decision 59].
+  (FLU-8.4). If one is missing, the version waits. An issue that uses no neighbor
+  may start before them when the specification author says so in the issue [Maintainer, decisions 59 and 65].
 
 ## RDM-3 Gates of a version
 
@@ -64,7 +64,7 @@ A version is released only when every gate that applies to it passes on the tag 
 | Rule coverage | Every rule in the version's scope (`spec/coverage/<version>.md`) has a passing test that names it | 0.1.0 |
 | Delivery | `ornis-delivery check` passes on the files of `ornis` itself and on every neighbor release of the row | 0.1.0 |
 | Neighbors | Every neighbor version the row names is a published release (RDM-2.7) | 0.1.0 |
-| Three doors | The trial door once INS-2.2 is met, the installer of each system and the containers each install, start, back up, restore and uninstall on every required platform | 0.3.0; containers 0.4.0 |
+| Three doors | The trial door once INS-2.2 is met, the installer of each system and the containers each install, start, back up, restore and uninstall on every platform that INS-1.7 gives them | 0.3.0; containers 0.4.0 |
 | Conformance C2 | The cross-module suite passes on the row of the compatibility table | 0.4.0 |
 | Upgrade | Upgrade from the previous version and rollback both pass, with no loss | 0.4.0 |
 | Sizing | The measured sizing table is produced; the stated minimum machines pass | 0.3.0 |
@@ -119,7 +119,7 @@ A version is released only when every gate that applies to it passes on the tag 
 - **RDM-4.9.** Every release publishes notes written for its users: added, changed, fixed,
   deprecated; the row of the compatibility table; whether the upgrade pauses the service and
   for how long. The notes of the repository are in English (FLU-10.1); the summary the console
-  shows before an upgrade comes from the text catalog, in Spanish and English (ENG-1.9).
+  shows before an upgrade is the `summary` of the row, in Spanish and English (CMP-7.3).
 - **RDM-4.10.** Before tagging, the RDM-1 row of the version and its rule scope list exactly
   what ships; anything moved out is listed in a later row, never dropped.
 - **RDM-4.11.** **Target date.** Every version of RDM-1 has a target date in advance: five days

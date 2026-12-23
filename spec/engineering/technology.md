@@ -90,7 +90,7 @@ workflows; this file names what is approved and for what.
   object on standard output and nothing else, and exits with `0` when the bundle is verified,
   `1` when it is not, and `2` when it could not run. The object holds `result`, one of
   `verified`, `signature_invalid` and `signer_unexpected`, and, when verified, the certificate
-  extensions of the signer that DLV-14.12 names. `ornis-delivery` maps `signature_invalid` to
+  extensions of the signer that DLV-14.12 names and, from 0.4.0, `trust`, `{"root":<n>,"timestamp":<n>}`, the versions of the metadata that it used (UPG-2.5). `ornis-delivery` maps `signature_invalid` to
   `ORN_DLV_SIGNATURE_INVALID`, `signer_unexpected` to `ORN_DLV_SIGNER_UNEXPECTED`, and exit `2`
   to `ORN_DLV_CHECK_INCOMPLETE`.
 - **TEC-5.4.** **Shipped together, checked before use.** `ornis-sigstore` is built for every

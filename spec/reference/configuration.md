@@ -22,6 +22,8 @@ connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
   ACS-1.1; `identity.issuer` and `network.proxy`, an `https` address without user, password, query or
   fragment; `mail.server`, `host` or `host:port`, 465 when absent; `address.dns_provider`, lower-case
   letters, digits and hyphens; `backup.folder`, an absolute path.
+- **CFG-1.4.** **The keys of the server door.** The keys `server.*` are valid only in the server door, which needs `server.address`, one address for all, or
+  `server.addresses.<service>`, one for each service of NET-4.1 in the row, never both. There `address.kind` has no default and is not `internal` (INS-4.5).
 
 ## CFG-2 Keys
 
@@ -64,6 +66,10 @@ These keys are added by the issue that uses them, and are unknown (CFG-1.1) unti
 | `mail.sender` | mail address | — | ACS-6.2 |
 | `mail.user` | text | — | ACS-6.2 |
 | `identity.console_client` | text | — | IDP-7.2 |
+| `server.engine` | `podman` \| `docker` | the one found, Podman first | INS-4.2 |
+| `server.rootless` | boolean | `true` with Podman, `false` with Docker | INS-4.2 |
+| `server.address` | IP address | — | NET-5.4 |
+| `server.addresses.<service>` | IP address | — | NET-5.4 |
 
 With `starttls`, a server that does not offer it receives nothing. The certificate of the server is always
 verified, and no key turns that off. The password of `mail.user` is a secret of `ornis` (SEC-2), written by the updater
@@ -81,8 +87,8 @@ The answers file of INS-3.4 has the same keys.
 
 | # | To | Kind | Sends |
 |---|---|---|---|
-| 1 | The list of releases of `ornis` on GitHub, and the table of the latest one with its signature (UPG-2.4), from the hosts of row 2 | `chosen` (on by default, off with `connections.version_check`) | Only the request, with a fixed user agent (UPG-2.1) |
-| 2 | Release files of a row on GitHub (`api.github.com`, `github.com` and its download redirects `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, DLV-14.2) | `action` (an upgrade, or `ornis-delivery check --release`) or `chosen` (UPG-3) | Only the requests, with the user agent `ornis-delivery/<version>` (DLV-14.15) |
+| 1 | The list of releases of `ornis` on GitHub, and the table of the latest one with its signature (UPG-2.4) and, when it is needed, its chain (UPG-2.5), from the hosts of row 2 | `chosen` (on by default, off with `connections.version_check`) | Only the request, with a fixed user agent (UPG-2.1) |
+| 2 | The packages of a row (INS-1.10) and, for `ornis-delivery`, the release files of a module on GitHub (`api.github.com`, `github.com` and its download redirects `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, DLV-14.2) | `action` (an installation, an upgrade, a restore, or `ornis-delivery check --release`) or `chosen` (UPG-3) | Only the requests. An installation uses the fixed user agent of row 1; `ornis-delivery`, its own (DLV-14.15) |
 | 3 | The ACME authority | `chosen` (own domain) | What ACME requires (NET-3) |
 | 4 | The customer's DNS provider | `chosen` (own domain) | The challenge records (NET-3.2) |
 | 5 | The identity provider | `always` | Discovery, keys, administration (IDP) |

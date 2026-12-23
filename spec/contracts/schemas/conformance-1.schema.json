@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eribertocz/ornis/spec/contracts/schemas/conformance-1.schema.json",
+  "title": "Result of a run of the conformance suite C2, version 1",
+  "description": "One platform and one door (spec/platform/conformance.md, XMC-1.6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "conformance",
+    "ornis",
+    "commit",
+    "door",
+    "platform",
+    "engine",
+    "files",
+    "cases"
+  ],
+  "properties": {
+    "conformance": {
+      "const": 1
+    },
+    "ornis": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "door": {
+      "enum": [
+        "system",
+        "containers"
+      ]
+    },
+    "platform": {
+      "enum": [
+        "linux-x86-64",
+        "linux-arm64",
+        "macos-x86-64",
+        "macos-arm64",
+        "windows-x86-64"
+      ]
+    },
+    "engine": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version",
+            "rootless"
+          ],
+          "properties": {
+            "name": {
+              "enum": [
+                "podman",
+                "docker"
+              ]
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rootless": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case",
+          "outcome",
+          "code",
+          "milliseconds"
+        ],
+        "properties": {
+          "case": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*[a-z]?$"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "failed",
+              "incomplete"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^ORN_[A-Z0-9_]+$"
+          },
+          "milliseconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "if": {
+          "properties": {
+            "outcome": {
+              "const": "passed"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "code": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "code": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "door": {
+        "const": "containers"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "engine": {
+        "type": "object"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "engine": {
+        "type": "null"
+      }
+    }
+  }
+}

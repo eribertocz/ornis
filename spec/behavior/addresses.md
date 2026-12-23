@@ -145,7 +145,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
   In the office door every name gives the one address of NET-2.8, always with these ports: `ornis`
   never adds an address to the computer. The port is part of the address of each service, its issuer
   and its redirect addresses included. In the server door, NET-5.4 also allows one address per name,
-  all on 443.
+  all on 443, and INS-4.16 allows 11443 for Ceyx.
 - **NET-4.3.** Each service listens itself, with its own certificate, through the bindings its
   release sheet declares (DLV-6.6). `ornis` does not forward any request of a service (PRI-2).
 - **NET-4.4.** During a pause (ADM-3), while Ceyx is stopped, `ornis` serves on Ceyx's name only a
@@ -154,6 +154,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-4.7.** `ornis` cannot read the key of Ceyx (PRC-5.7), so the page of NET-4.4 is served by a small program of `ornis`,
   `ornis-pause-page`, under the account of Ceyx and with its certificate. The updater, or the engine helper in the server door, starts it when Ceyx has freed its
   port and ends it before Ceyx starts. It answers every path with that page and status 503, and reads nothing else.
+  In the server door it is an image that `ornis` builds as that of INS-4.14, `ornis/ornis-pause-page-<version>-<platform>.oci` in the package of the row. It runs
+  with the user, the limits and the certificate folder of Ceyx, and with no other folder.
 - **NET-4.5.** HTTP is never served, not even to redirect, except the ACME challenge of NET-3.3,
   the trial door on `localhost`, and, with the local authority, two files on port 80 of Ceyx's
   name: the root certificate at `/root`, and at `/guide` the page that says how to install it, without a
@@ -182,7 +184,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
   the administrator chose: one per name, all on 443, or one for all with the ports of NET-4.2; never on `0.0.0.0` or `[::]`, because the ports a container engine publishes
   may pass outside the host firewall. They MUST be internal unless NET-5.2 was confirmed, and
   even then the console stays on an internal one.
-- **NET-5.5.** **Services that reach each other in the server door.** Each container reaches every other service by the same name, port and
+- **NET-5.5.** **Services that reach each other in the server door.** Each container reaches the services that its `peers` and its issuer name, and no other, by the same name, port and
   certificate as a person does, without the name server of the host: the engine helper writes the names in each container. Before the first start ends,
   `ornis` proves from inside each container the discovery document of the issuer and the `/readyz` of each peer, or stops with
   `ORN_INS_NAME_UNRESOLVED`. How each engine does it is proved in the first commit of its implementation. [To verify]

@@ -35,8 +35,11 @@ between them, and what every part owes to security, reliability, speed and obser
   only the two accounts can open, and the receiver also checks the account of the caller through
   the system. A message is one JSON object of at most 1 MiB with a `version`, valid against a
   JSON Schema kept beside the code of the receiver, because it is internal to `ornis`: both sides
-  always come from the same row. An unknown version, operation or field is refused.
+  come from the same row, except during an upgrade. An unknown version, operation or field is refused.
   Content that is large travels as a stream after its message, with its length declared.
+- **ARC-1.5.** **Calls between two rows.** From the start of an upgrade to its commit or its undo, each program of the new row accepts and speaks also the local
+  calls of the row in service when the upgrade began, each version with its own schema. A row whose programs cannot do that does not name the
+  earlier one in `upgrades_from`.
 - **ARC-1.4.** **The caller checks too.** Before it sends anything, the caller checks through the
   system that the other end runs as the account of the program it means to call; otherwise it sends
   nothing and shows the severe notice `notice.local-call-taken`. On Windows the pipe is created as the first
@@ -115,5 +118,6 @@ between them, and what every part owes to security, reliability, speed and obser
 | 8 | An operation of the HTTP interface without a permission | CI fails | ARC-3.2 |
 | 9 | Browser closed during a backup, console opened again | The task goes on and is shown | ARC-3.3 |
 | 9b | Another account creates the pipe or the socket first | Nothing sent; severe notice | ARC-1.4 |
+| 9c | An upgrade between two rows with different versions of the local calls: each new program with the old ones, and the old updater with the new `ornis`; after the commit, a call of the old version | Every call answered; refused | ARC-1.5 |
 | 10 | A task that fails inside a helper | One identifier in the error, the log lines of both programs and the record | ARC-4.1 |
 | 11 | A helper asked to open a network connection | Impossible by its unit or service rules; the capture shows none but the DNS server of the issuing helper | ARC-1.2 |

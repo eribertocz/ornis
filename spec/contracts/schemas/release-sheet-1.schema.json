@@ -631,6 +631,25 @@
             "commands",
             "stopped_copy"
           ]
+        },
+        "while": {
+          "enum": [
+            "running",
+            "stopped",
+            "both"
+          ]
+        }
+      },
+      "if": {
+        "required": [
+          "while"
+        ]
+      },
+      "then": {
+        "properties": {
+          "method": {
+            "const": "commands"
+          }
         }
       }
     },
@@ -1007,6 +1026,13 @@
                   }
                 }
               }
+            }
+          },
+          "backup": {
+            "not": {
+              "required": [
+                "while"
+              ]
             }
           }
         }

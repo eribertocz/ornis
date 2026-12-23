@@ -26,10 +26,9 @@ Standard: the age file format (age-encryption.org/v1).
   the configuration of `ornis`; its record (ADM-6); the sealed root key of the local authority
   (NET-2.9); and the secrets. State and secrets are read and written through the backup helper
   (PRC-5.6).
-- **BKP-1.4.** **Coherent instant.** Modules whose method is `commands` and works while running are
-  backed up without a pause. Otherwise `ornis` pauses the entries (Ceyx, Nucifraga), then
-  Accipiter, backs up each module, and starts them in the opposite order. The pause is stated
-  before (EXP-2.3).
+- **BKP-1.4.** **Coherent instant.** A module whose `backup.while` is `running` or `both` (DLV-10.8), or that has no durable place, needs no pause. When
+  one of the installation needs it, `ornis` stops the services in the order of PRC-2.4, the provider excepted, backs up each module, and starts them
+  again; one that is `running` is started for `ornis` only (PRC-7.8) for its command. The pause is stated before (EXP-2.3).
 - **BKP-1.5.** Before a backup, `ornis` checks that the folder has room for it; otherwise it refuses
   with `ORN_BKP_SPACE` and a severe notice. A lasting notice appears when the folder has room for
   fewer than 3 more backups.
@@ -122,13 +121,15 @@ Standard: the age file format (age-encryption.org/v1).
   copied back from the archive. A gap between the outside seals and the restored audit is shown as
   a known restore, not as tampering, when it matches a recorded restore.
 - **BKP-5.3.** A backup is restored with the row that made it (DLV-10.5), even if withdrawn, with no
-  service open to persons until the installation is upgraded to a row not withdrawn (UPG-1.8).
+  service open to persons until the installation is upgraded to a row not withdrawn (UPG-1.8). A backup of a row before 0.4.0, which has no
+  upgrades, is not restored by a later one: `ORN_BKP_ROW_UNKNOWN` says how to go on: install that row on an empty computer, restore there, and then
+  upgrade it, to 0.4.0 with its installer (INS-3.9).
 - **BKP-5.4.** The assistant proposes the same address, so every passkey stays valid. A different
   address follows NET-1.4.
 - **BKP-5.5.** Restoring over a running installation can be undone from the archive of BKP-5.2.
 
 - **BKP-5.6.** **A restore never returns access.** Before a service opens after a restore, `ornis`
-  starts the bundled provider for itself only, ends every session in it, revokes every refresh
+  starts the bundled provider for itself only (PRC-7.8), ends every session in it, revokes every refresh
   token, voids every one-time link but the session that drives the restore, and applies again every
   removal, deactivation, lowering and removal of a passkey (ACS-6.4) of the record made after the
   instant X. When those entries are not available, as on a new computer, the same session shows the
@@ -143,6 +144,9 @@ Standard: the age file format (age-encryption.org/v1).
   is created. The `ornis` that began the restore finishes it before the `ornis` of an older row
   starts, and leaves it the record of the outcome. That older `ornis` first offers the upgrade when
   BKP-5.3 asks for it.
+- **BKP-5.8.** **An internal address does not enter the server door.** A backup whose `address.kind` is `internal` is refused there with
+  `ORN_BKP_ADDRESS_UNSUPPORTED` before any change (INS-4.5). The text says to give that office an own domain first, where it is (NET-1.4, from 0.5.0), and
+  then to make a new backup.
 
 ## Fields and codes
 
@@ -174,6 +178,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | `ORN_BKP_KEY_WRONG` | BKP-5.1 | The key does not open the backup |
 | `ORN_BKP_SIGNATURE_INVALID` | BKP-5.1 | The manifest is not signed by the fingerprint given |
 | `ORN_BKP_ROW_UNKNOWN` | BKP-5.3 | The backup names a row this `ornis` does not know |
+| `ORN_BKP_ADDRESS_UNSUPPORTED` | BKP-5.8 | The backup has an internal address, which the server door does not offer |
 | `ORN_BKP_SEALS_UNREACHABLE` | BKP-4.2 | No time-stamping service answers |
 | `ORN_BKP_TEST_FAILED` | BKP-3.3 | The weekly test failed |
 
@@ -181,7 +186,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 
 | # | Case | Expected | Rule |
 |---|---|---|---|
-| 1 | Backup with every module of method `commands` running | No pause | BKP-1.4 |
+| 1 | Backup with every module `running` or `both`; with one that has no `backup.while` | No pause; a pause, stated before | BKP-1.4, DLV-10.8 |
 | 2 | `age -d -i <recovery> backup.age \| tar -t` on each platform | Lists the manifest and parts | BKP-2.1 |
 | 2b | The printed sheet read with a phone and with a computer: straight, turned, in poor light; a code of another product; the camera refused | Key and fingerprint filled in; ignored; the page says so and typing works | BKP-2.3, BKP-5.1 |
 | 3 | A backup built with the public recipient by someone else | `ORN_BKP_SIGNATURE_INVALID` | BKP-2.3, BKP-5.1 |
@@ -206,3 +211,5 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 18 | On Monday A is the only administrator; on Tuesday A names B and B removes A; restore to Monday | Services held until an administrator is named or created; then A removed | BKP-5.6 |
 | 19 | A passkey removed and a key rotated after X | The passkey is refused; the key is rotated again | BKP-5.6 |
 | 20 | Restore at the first start of a new computer | Steps in the order of BKP-5.7; one authority, one recovery key, those of the backup | BKP-5.7 |
+| 21 | A backup of 0.3.0 given to 0.4.0 | `ORN_BKP_ROW_UNKNOWN` with that way; nothing changed | BKP-5.3 |
+| 22 | In the server door, a backup with an internal address, and one with an own domain | `ORN_BKP_ADDRESS_UNSUPPORTED`, nothing changed; restored | BKP-5.8 |
