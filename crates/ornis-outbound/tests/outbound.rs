@@ -4,10 +4,10 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_clock::Monotonic;
-use ornis_configuration::{Configuration, Host};
-use ornis_outbound::{Destination, Endpoint, Kind, List, NetworkFault, OtherHosts, Outbound, OutboundError};
-use ornis_outbound::{Request, SIMULATED_ADDRESS, SimulatedNetwork, proxy_accepts, system_tls};
+mod support;
+
+use ornis_outbound::{Destination, Kind, List, NetworkFault, OtherHosts, Outbound, OutboundError};
+use ornis_outbound::{Request, SIMULATED_ADDRESS, SimulatedNetwork, proxy_accepts};
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ClientConfig, RootCertStore, ServerConfig};
@@ -16,63 +16,10 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
+use support::{TimerClock, address, block_on, block_on_paused, configuration, endpoint, request, simulated, tls};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
-
-/// The clock of the timers of `tokio`, which a test may stop and move.
-struct TimerClock(tokio::time::Instant);
-
-impl TimerClock {
-    fn new() -> Self {
-        Self(tokio::time::Instant::now())
-    }
-}
-
-impl Monotonic for TimerClock {
-    fn elapsed(&self) -> Duration {
-        self.0.elapsed()
-    }
-}
-
-fn configuration(text: &str) -> Configuration {
-    Configuration::parse(text.as_bytes()).expect("a valid configuration")
-}
-
-fn endpoint(host: &str, port: u16) -> Endpoint {
-    Endpoint {
-        host: Host::parse(host).expect("a host"),
-        port,
-    }
-}
-
-fn request(destination: Destination, host: &str, port: u16) -> Request {
-    Request {
-        destination,
-        endpoint: endpoint(host, port),
-        action: None,
-    }
-}
-
-fn tls() -> Arc<ClientConfig> {
-    system_tls().expect("the roots of the system")
-}
-
-fn simulated(text: &str, other: OtherHosts) -> (Outbound, SimulatedNetwork) {
-    let network = SimulatedNetwork::default();
-    let configuration = configuration(text);
-    let list = List::new(&configuration, other);
-    (
-        Outbound::over(
-            &configuration,
-            list,
-            tls(),
-            Box::new(network.clone()),
-            Arc::new(TimerClock::new()),
-        ),
-        network,
-    )
-}
 
 fn other_hosts() -> OtherHosts {
     OtherHosts {
@@ -85,20 +32,6 @@ fn other_hosts() -> OtherHosts {
 
 const PROXY: &str = "network.proxy = 'https://proxy.example.com:3128'\n";
 const MAIL_AND_ISSUER: &str = "mail.server = 'mail.example.com:587'\nidentity.issuer = 'https://id.example.com/one'\n";
-
-/// Run `test` to its end.
-fn block_on<T>(test: impl Future<Output = T>) -> T {
-    let mut runtime = tokio::runtime::Builder::new_current_thread();
-    let runtime = runtime.enable_all().build();
-    runtime.expect("a runtime").block_on(test)
-}
-
-/// Run `test` to its end, with a clock that jumps to the next wait.
-fn block_on_paused<T>(test: impl Future<Output = T>) -> T {
-    let mut runtime = tokio::runtime::Builder::new_current_thread();
-    let runtime = runtime.enable_all().start_paused(true).build();
-    runtime.expect("a runtime").block_on(test)
-}
 
 #[test]
 fn cfg_3_1_and_cfg_3_4_only_the_hosts_of_each_row_are_reached() {
@@ -405,10 +338,6 @@ fn cfg_3_2_a_proxy_that_refuses_or_is_not_trusted_gives_no_connection() {
     });
 }
 
-fn address(text: &str) -> IpAddr {
-    text.parse().expect("an address")
-}
-
 /// The condition of IDP-2.1, in short.
 fn is_outside(address: IpAddr) -> bool {
     !address.is_loopback()
@@ -534,65 +463,6 @@ fn cfg_3_7_what_a_name_resolves_to_never_avoids_the_proxy() {
                 }
                 assert_eq!(network.resolved(), resolved, "{host}");
             }
-        }
-    });
-}
-
-#[test]
-fn arc_4_4_an_address_that_never_answers_leaves_time_for_the_next() {
-    block_on_paused(async {
-        let (door, network) = simulated("", OtherHosts::default());
-        let allowed = request(Destination::Table, "github.com", 443);
-        let addresses = ["198.51.100.7", "198.51.100.8", "198.51.100.9"].map(address);
-        network.answers("github.com", [addresses.into()]);
-        let never = Some(NetworkFault::Delay(Duration::from_secs(3_600)));
-        network.faults([never, never, None]);
-        assert!(door.open(&allowed).await.is_ok());
-        assert_eq!(network.opened()[0].0.ip(), addresses[2]);
-        network.faults([never, never, never]);
-        let timed_out = Some(OutboundError::Failed(ErrorKind::TimedOut));
-        assert_eq!(door.open(&allowed).await.err(), timed_out);
-    });
-}
-
-#[test]
-fn arc_4_4_the_time_that_an_address_did_not_use_is_for_the_next_ones() {
-    block_on_paused(async {
-        let after = |seconds| Some(NetworkFault::Delay(Duration::from_secs(seconds)));
-        let refused = Some(NetworkFault::Refuse);
-        let (three, two) = (
-            ["198.51.100.7", "198.51.100.8", "198.51.100.9"],
-            ["198.51.100.7", "198.51.100.8"],
-        );
-        // Of 30 s: all of it after a refusal; a half each of what a refusal left; and the first
-        // that never answers takes only its part.
-        for (addresses, faults, reached) in [
-            (&two[..], &[refused, after(16)][..], Some(1)),
-            (&two, &[refused, after(29)], Some(1)),
-            (&two, &[refused, after(31)], None),
-            (&three, &[refused, after(14), None], Some(1)),
-            (&three, &[refused, after(16), after(14)], Some(2)),
-            (&three, &[refused, refused, after(29)], Some(2)),
-            (&two, &[after(16), after(14)], Some(1)),
-            (&two, &[after(16), after(16)], None),
-        ] {
-            let (door, network) = simulated("", OtherHosts::default());
-            let allowed = request(Destination::Table, "github.com", 443);
-            network.answers("github.com", [addresses.iter().copied().map(address).collect()]);
-            network.faults(faults.iter().copied());
-            let opened = door.open(&allowed).await;
-            let timed_out = Some(OutboundError::Failed(ErrorKind::TimedOut));
-            assert_eq!(
-                opened.err(),
-                if reached.is_some() { None } else { timed_out },
-                "{faults:?}"
-            );
-            let last = network.opened().last().map(|(reached, _)| reached.ip());
-            assert_eq!(
-                last,
-                reached.map(|position: usize| address(addresses[position])),
-                "{faults:?}"
-            );
         }
     });
 }
