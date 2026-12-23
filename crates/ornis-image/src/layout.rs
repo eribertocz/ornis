@@ -2,10 +2,12 @@
 //! its layers, each read in one pass over the archive.
 
 use crate::error::ImageError;
-use crate::layers::{LayerOutcome, read_layer};
+use crate::layers::layer_change;
+use crate::tree::{ProgramPath, Tree};
 use oci_spec::image::{Descriptor, ImageConfiguration, ImageIndex, ImageManifest};
 use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, read_tar};
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry as MapEntry;
 use std::io::{Read, Seek, SeekFrom};
 
 /// The name of the index of an image layout.
@@ -76,31 +78,27 @@ pub fn read_image<R: Read + Seek>(
     Ok(ImageContents { user, program })
 }
 
-/// The program at the path once every layer is applied in the order of the manifest.
+/// The program at the path in the tree that the layers give together, in the order of the
+/// manifest (DLV-3.7).
 fn program_in_layers<R: Read + Seek>(
     image: &mut R,
     layers: &[Descriptor],
     program_path: &str,
 ) -> Result<Option<ornis_release_files::Sha256>, ImageError> {
-    let mut outcomes = BTreeMap::new();
+    let path = ProgramPath::new(program_path);
+    let mut changes = BTreeMap::new();
+    let mut tree = Tree::new(&path);
     for layer in layers {
-        let path = blob_path(layer);
-        if outcomes.contains_key(&path) {
-            continue;
-        }
-        let outcome = read_entry(image, &path, |content| {
-            read_layer(layer.media_type(), content, program_path)
-        })?
-        .ok_or(ImageError::BlobNotFound)?;
-        outcomes.insert(path, outcome);
+        let change = match changes.entry(blob_path(layer)) {
+            MapEntry::Occupied(read) => read.into_mut(),
+            MapEntry::Vacant(unread) => {
+                let change = read_entry(image, unread.key(), |content| {
+                    layer_change(layer.media_type(), content, &path)
+                })?;
+                unread.insert(change.ok_or(ImageError::BlobNotFound)?)
+            }
+        };
+        tree.apply(change);
     }
-    let mut program = None;
-    for layer in layers {
-        match outcomes.get(&blob_path(layer)) {
-            Some(LayerOutcome::Program(digest)) => program = Some(*digest),
-            Some(LayerOutcome::Removed | LayerOutcome::NotRegular) => program = None,
-            Some(LayerOutcome::Absent) | None => {}
-        }
-    }
-    Ok(program)
+    Ok(tree.program())
 }

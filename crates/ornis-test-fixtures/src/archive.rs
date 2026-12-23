@@ -21,6 +21,8 @@ pub(crate) enum EntryKind {
     Directory,
     /// A symbolic link to a target.
     Link { target: String },
+    /// A hard link to another entry, only in a tar archive.
+    HardLink { target: String },
 }
 
 /// An archive entry: its path, written as given, and what it is.
@@ -57,7 +59,7 @@ pub(crate) fn tar(entries: &[Entry]) -> Result<Vec<u8>, FixtureError> {
         let header = tar_header(entry)?;
         let content: &[u8] = match &entry.kind {
             EntryKind::File { content, .. } => content,
-            EntryKind::Directory | EntryKind::Link { .. } => &[],
+            EntryKind::Directory | EntryKind::Link { .. } | EntryKind::HardLink { .. } => &[],
         };
         builder.append(&header, content)?;
     }
@@ -80,6 +82,7 @@ fn tar_header(entry: &Entry) -> Result<tar::Header, FixtureError> {
         }
         EntryKind::Directory => (tar::EntryType::Directory, 0o755, 0),
         EntryKind::Link { .. } => (tar::EntryType::Symlink, 0o777, 0),
+        EntryKind::HardLink { .. } => (tar::EntryType::Link, 0o644, 0),
     };
     header.set_entry_type(kind);
     header.set_mode(mode);
@@ -88,7 +91,7 @@ fn tar_header(entry: &Entry) -> Result<tar::Header, FixtureError> {
     header.set_uid(0);
     header.set_gid(0);
     copy_field(&mut header.as_old_mut().name, &entry.path)?;
-    if let EntryKind::Link { target } = &entry.kind {
+    if let EntryKind::Link { target } | EntryKind::HardLink { target } = &entry.kind {
         copy_field(&mut header.as_old_mut().linkname, target)?;
     }
     header.set_cksum();
@@ -123,6 +126,7 @@ pub(crate) fn zip(entries: &[Entry]) -> Result<Vec<u8>, FixtureError> {
             }
             EntryKind::Directory => writer.add_directory(&entry.path, options.unix_permissions(0o755))?,
             EntryKind::Link { target } => writer.add_symlink(&entry.path, target, options)?,
+            EntryKind::HardLink { .. } => return Err(FixtureError::EntryPath(entry.path.clone())),
         }
     }
     Ok(writer.finish()?.into_inner())

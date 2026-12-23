@@ -1,5 +1,6 @@
 //! The ways to break the sheet, the checksums file and the set of files of a fixture release.
 
+use crate::layer::ImageLayer;
 use crate::platform::Platform;
 use crate::release::{ChecksumsChange, ImageChange, Release, SheetChange};
 use serde_json::Value;
@@ -107,6 +108,13 @@ impl Release {
     /// sheet still gives `65532:65532`; an empty user is the default of the image, root.
     pub fn with_image_user(mut self, platform: Platform, user: &str) -> Self {
         self.image_changes.push((platform, ImageChange::User(user.to_owned())));
+        self
+    }
+
+    /// The image of a platform with one more layer above those it has: the first layer holds
+    /// the main program.
+    pub fn with_image_layer(mut self, platform: Platform, layer: ImageLayer) -> Self {
+        self.image_changes.push((platform, ImageChange::Layer(layer)));
         self
     }
 }

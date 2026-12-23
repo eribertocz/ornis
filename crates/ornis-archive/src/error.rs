@@ -9,8 +9,8 @@ use std::io;
 pub enum ArchiveError {
     /// The archive passes a limit of DLV-14.11.
     Limit(Limit),
-    /// An entry has an absolute path, a `..` or a link that points outside the archive
-    /// (DLV-3.5). It holds the path of the entry, as the archive writes it.
+    /// An entry has an absolute path, a `..` or, except in a layer of an image (DLV-3.7), a link
+    /// that points outside the archive (DLV-3.5). It holds the path of the entry, as the archive writes it.
     Unsafe(String),
     /// The archive is not one of its format, or reading it failed.
     Unreadable(io::Error),

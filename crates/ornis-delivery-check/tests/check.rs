@@ -10,7 +10,7 @@ mod support;
 
 use ornis_delivery_check::{Conclusion, LITERAL_SHEET_NAME, ReleaseDirectory, check_directory, group_lines};
 use ornis_findings::{Code, Report};
-use ornis_test_fixtures::{Platform, Release};
+use ornis_test_fixtures::{ImageLayer, Platform, Release};
 use serde_json::json;
 use std::path::Path;
 use support::{TestVerifier, accipiter_signer, directory, written};
@@ -373,4 +373,17 @@ fn dlv_14_14_the_size_of_a_file_is_not_checked() {
     let release = meeting().with_sheet_value(&format!("/files/{index}/size"), json!(1));
     let report = check("size", release);
     assert_eq!(parts(&report), [], "{}", names.sheet_name());
+}
+
+#[test]
+fn dlv_3_7_cases_7b_7c_and_7d_through_the_whole_check() {
+    let image = "accipiter-0.9.0-linux-x86-64.oci.tar";
+    let checked = |name: &str, layer: ImageLayer| check(name, meeting().with_image_layer(Platform::LinuxX64, layer));
+    let absolute = ImageLayer::new().with_link("etc/localtime", "/usr/share/zoneinfo/UTC");
+    let report = checked("layer-link", absolute.with_link("x", "../../../etc/x"));
+    assert_eq!(parts(&report), []);
+    let report = checked("layer-path", ImageLayer::new().with_file("../x", b"x"));
+    assert_eq!(parts(&report), [finding(Code::ArchiveUnsafe, "DLV-3.5", image)]);
+    let report = checked("layer-hides", ImageLayer::new().with_link("usr/local", "/opt"));
+    assert_eq!(parts(&report), [finding(Code::ImageMismatch, "DLV-2.5", image)]);
 }

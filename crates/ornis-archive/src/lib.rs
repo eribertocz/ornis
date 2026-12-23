@@ -3,7 +3,8 @@
 //! A gzip-compressed tar, a plain tar or a zip is read entry by entry: each entry is checked
 //! against the limits of DLV-14.11 and the safety rules of DLV-3.5 before any of its content is
 //! read, then handed with its content to a visitor that the caller gives. A refused entry is
-//! never handed over, and reading stops at it. Nothing is written anywhere: the reader only
+//! never handed over, and reading stops at it. The layers of an image are read the same way, but
+//! their links may point anywhere, for none is followed nor created (DLV-3.7). Nothing is written anywhere: the reader only
 //! holds what the visitor keeps.
 #![forbid(unsafe_code)]
 
@@ -20,7 +21,7 @@ pub use entry::{Entry, EntryKind};
 pub use error::ArchiveError;
 pub use layout::{LICENSE_PATH, NOTICES_PATH, has_enclosing_directory, has_root_file, layout_findings};
 pub use limits::{Limit, Limits};
-pub use tar_reader::{read_tar, read_tar_gzip};
+pub use tar_reader::{read_layer, read_layer_gzip, read_tar, read_tar_gzip};
 pub use zip_reader::read_zip;
 
 /// What the reader hands to the visitor for each entry it accepts: the entry and its content.

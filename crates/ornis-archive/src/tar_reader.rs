@@ -5,7 +5,7 @@ use crate::counting::{Counted, Meter, RatioGuard, Tripwire};
 use crate::entry::{Entry, EntryKind};
 use crate::error::ArchiveError;
 use crate::limits::{Limits, Tally};
-use crate::path;
+use crate::path::{self, Links};
 use flate2::bufread::MultiGzDecoder;
 use std::io::{BufReader, Read};
 
@@ -16,12 +16,47 @@ const BUFFER: usize = 64 * 1024;
 /// within the limits, and gives every entry it accepts to the visitor. It returns the entries,
 /// in the order of the archive.
 pub fn read_tar(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<Vec<Entry>, ArchiveError> {
-    read_stream(reader, limits, &Tripwire::default(), visit)
+    let mut listing = Vec::new();
+    read_plain(reader, limits, Links::Inside, &mut listed(&mut listing, visit))?;
+    Ok(listing)
 }
 
 /// Reads a gzip-compressed tar archive (DLV-3.2) as [`read_tar`] does. The decompressed stream
 /// is refused as soon as it passes the compression ratio to the compressed bytes read so far.
 pub fn read_tar_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<Vec<Entry>, ArchiveError> {
+    let mut listing = Vec::new();
+    read_gzip(reader, limits, Links::Inside, &mut listed(&mut listing, visit))?;
+    Ok(listing)
+}
+
+/// Reads a plain layer of an image as [`read_tar`] does, except that a link may point anywhere
+/// (DLV-3.7), and without a list of the entries.
+pub fn read_layer(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<(), ArchiveError> {
+    read_plain(reader, limits, Links::Any, visit)
+}
+
+/// Reads a gzip-compressed layer of an image as [`read_layer`] does, within the compression ratio.
+pub fn read_layer_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<(), ArchiveError> {
+    read_gzip(reader, limits, Links::Any, visit)
+}
+
+/// The visitor that also adds each entry it accepts to the listing.
+fn listed<'a>(
+    listing: &'a mut Vec<Entry>,
+    visit: Visit<'a>,
+) -> impl FnMut(&Entry, &mut dyn Read) -> Result<(), ArchiveError> + 'a {
+    move |entry, content| {
+        visit(entry, content)?;
+        listing.push(entry.clone());
+        Ok(())
+    }
+}
+
+fn read_plain(reader: impl Read, limits: Limits, links: Links, visit: Visit<'_>) -> Result<(), ArchiveError> {
+    read_stream(reader, limits, links, &Tripwire::default(), visit)
+}
+
+fn read_gzip(reader: impl Read, limits: Limits, links: Links, visit: Visit<'_>) -> Result<(), ArchiveError> {
     let compressed = Meter::default();
     let tripwire = Tripwire::default();
     let source = BufReader::with_capacity(BUFFER, Counted::new(reader, compressed.clone()));
@@ -31,28 +66,27 @@ pub fn read_tar_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Res
         limits.compression_ratio(),
         tripwire.clone(),
     );
-    read_stream(decompressed, limits, &tripwire, visit)
+    read_stream(decompressed, limits, links, &tripwire, visit)
 }
 
 fn read_stream(
     reader: impl Read,
     limits: Limits,
+    links: Links,
     tripwire: &Tripwire,
     visit: Visit<'_>,
-) -> Result<Vec<Entry>, ArchiveError> {
+) -> Result<(), ArchiveError> {
     let settle = |error: ArchiveError| tripwire.tripped().map_or(error, ArchiveError::Limit);
     let mut archive = tar::Archive::new(reader);
     let mut tally = Tally::new(limits);
-    let mut listing = Vec::new();
     let entries = archive.entries().map_err(|error| settle(error.into()))?;
     for item in entries {
         let mut item = item.map_err(|error| settle(error.into()))?;
         let entry = describe(&item, &mut tally)?;
-        path::check(&entry)?;
+        path::check(&entry, links)?;
         visit(&entry, &mut item).map_err(settle)?;
-        listing.push(entry);
     }
-    Ok(listing)
+    Ok(())
 }
 
 /// The entry of a tar header, once the tally admits it.

@@ -6,7 +6,7 @@ use crate::counting::Declared;
 use crate::entry::{Entry, EntryKind};
 use crate::error::ArchiveError;
 use crate::limits::{Limits, Tally};
-use crate::path;
+use crate::path::{self, Links};
 use std::io::{self, Read, Seek, SeekFrom};
 
 /// The signature of the end of central directory record.
@@ -37,7 +37,7 @@ pub fn read_zip(mut reader: impl Read + Seek, limits: Limits, visit: Visit<'_>) 
         let size = file.size();
         let kind = kind(&mut file, tally.limits())?;
         let entry = Entry::new(file.name_raw(), kind, size);
-        path::check(&entry)?;
+        path::check(&entry, Links::Inside)?;
         if matches!(entry.kind(), EntryKind::File) {
             visit(&entry, &mut Declared::new(&mut file, size))?;
         } else {
