@@ -16,11 +16,21 @@ mod system;
 #[cfg(windows)]
 pub use system::accounts::{own_sid, sid_of_account};
 #[cfg(windows)]
+pub use system::configured::{
+    Ended, Rights, ServiceSetup, ServiceView, delete_service, set_up_service, stop_and_wait, view_service,
+};
+#[cfg(windows)]
+pub use system::console::{SEPARATE_GROUP, have_console, send_break};
+#[cfg(windows)]
 pub use system::disk::{disk_room, rename_durably};
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]
+pub use system::folders::{Allowed, allow, data_folder, owner_of, programs_folder};
+#[cfg(windows)]
 pub use system::host::run_service_host;
+#[cfg(windows)]
+pub use system::hosted::{NEVER_STARTED, Running, run_service};
 #[cfg(windows)]
 pub use system::job::Job;
 #[cfg(windows)]
