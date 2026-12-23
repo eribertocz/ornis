@@ -95,7 +95,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | `SESSION_DURATION` | `1440` | A session of the provider lasts one day |
 | `ANALYTICS_DISABLED`, `VERSION_CHECK_DISABLED` | `true` each | It tells its authors nothing and asks for no version |
 | `FIDO_MDS_URL`, `FIDO_CMDS_URL`, `ICON_LIBRARY_URL` | `disabled` each | It downloads nothing |
-| each `OUTBOUND_ALLOWED_HOSTS_…` of its release | `none` | It opens no connection to a private or loopback address |
+| each `OUTBOUND_ALLOWED_HOSTS_…` of its release | `none`, but the list of IDP-7.8 for `…_BACKCHANNEL_LOGOUT` | It opens no connection to a private or loopback address, but the sign-out notices of the modules |
 | `ALLOW_INSECURE_CALLBACK_URLS`, `DISABLE_RATE_LIMITING`, `TRUST_PROXY` | `false` each | Its protections stay on |
 | `APP_NAME`, `APPEARANCE` and the paths of its images | those of `ornis` | The brand (IDP-3.2) |
 
@@ -194,6 +194,12 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   with the address of that one (OPEN-19), and no token is good for two modules. [Verified in `spec/reports/acting-for-a-person.md`]
 - **IDP-7.6.** **No introspection with the bundled provider.** It answers a client only about the tokens of that client, so a good token of another one reads as
   not active. `ornis` never configures it in a module; the short life of a token is the bound (ACS-4.1).
+- **IDP-7.7.** **Claims travel with `openid`.** Pocket ID adds a claim only when the request has a scope to which its claim policy ties it, and a
+  module asks only for the scopes that it needs. So the policy of each client ties to `openid` the claim `groups`, in the ID token, and the claim
+  `ornis_scopes`, in the access token (ACS-1.8). Without the first, Ceyx refuses everybody with `CYX_SIGN_NO_ROLE`. [Verified with Ceyx at `9baeeae0`, 2026-12-23]
+- **IDP-7.8.** **Sign-out notice.** When a module publishes an address for the back-channel sign-out of OpenID Connect, its client has it, so the session of a person who
+  signs out, is deactivated or loses its group ends in the module at once and not at the next renewal. `OUTBOUND_ALLOWED_HOSTS_BACKCHANNEL_LOGOUT` lists the exact
+  names of those addresses and nothing else, and the provider trusts the authority of their certificates. A notice that does not arrive leaves the bound of ACS-4.1.
 - **IDP-7.3.** Machine callers (for example Ceyx to Accipiter) use what each module publishes;
   `ornis` only configures it.
 
@@ -241,7 +247,9 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 4b | An issuer that ends in `/`; a redirect; a body of 100 MB; a second DNS answer that is loopback | Connected with the exact issuer; `ORN_IDP_NOT_OIDC` twice; `ORN_IDP_ADDRESS_REFUSED` | IDP-2.1, IDP-2.2 |
 | 5 | Path `company` | Bundled provider off: no process, secret, state, name or rule | IDP-4.2 |
 | 5b | The real provider with the settings of IDP-4.7: an account created alone, a code by mail, a sign-in from another device, a setting changed with the preparation key, an own address changed by a person | Each refused, or nothing changes | IDP-4.7 |
-| 5c | The real provider for 24 hours of its clock, with the network watched | No connection out | IDP-4.7 |
+| 5c | The real provider for 24 hours of its clock, with the network watched | No connection, but the sign-out notices to the installed modules | IDP-4.7, IDP-7.8 |
+| 5h | A person signs in to Ceyx with the clients that `ornis` registers | The ID token has `groups`, the access token has `ornis_scopes`, and Ceyx opens with the role of the group | IDP-7.7 |
+| 5i | That person signs out at the provider, is deactivated, or is moved to no group; again with Ceyx stopped for the notice | The session ends in Ceyx within 5 seconds; the second time, at the next renewal | IDP-7.8 |
 | 5d | A release with one more setting or optional part | Not admitted; the new one is named | IDP-4.7 |
 | 5e | The client `ornis-administration` asks for `clients:write`, reads the clients and the settings, and creates an administrator of the provider | Refused each time | IDP-4.8 |
 | 5f | An administrator of Ornis opens the administration of the provider, by its screens, its calls and its door for assistants | Refused each time | IDP-4.9 |
