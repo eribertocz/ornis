@@ -166,7 +166,7 @@ impl Configuration {
         Self::parse(&bytes.ok_or(ConfigurationError::Unreadable)?)
     }
 
-    /// The configuration that `bytes` writes in TOML 1.0: the content of `ornis.toml` or of an
+    /// The configuration that `bytes` writes in TOML 1.1: the content of `ornis.toml` or of an
     /// answers file (INS-3.2).
     pub fn parse(bytes: &[u8]) -> Result<Self, ConfigurationError> {
         let mut keys = Keys::read(bytes)?;

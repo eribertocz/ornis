@@ -27,7 +27,7 @@ impl Problem {
 pub enum ConfigurationError {
     /// The file does not exist or cannot be read.
     Unreadable,
-    /// The file is not TOML 1.0; its first wrong line, from 1.
+    /// The file is not TOML 1.1; its first wrong line, from 1.
     Format {
         /// The line.
         line: usize,
