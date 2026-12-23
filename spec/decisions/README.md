@@ -9,3 +9,5 @@ this directory under **Read**: every decision is already written into the rules 
 | [0002](0002-delivery-contract-1-0.md) | The technical choices of C6 1.0 | DLV |
 | [0003](0003-platform-duties.md) | The platform duties of `ornis`, decided on 2026-12-19 | EXP, INS, IDP, ACS, NET, PRC, BKP, UPG, GRW, ADM, NTC |
 | [0004](0004-time-zones.md) | The library of time zones | TEC-1, PRC-4.3 |
+| [0005](0005-mail-and-tokens.md) | The libraries for mail and for tokens | TEC-1, ACS-6.2, ADM-1 |
+| [0006](0006-recovery-sheet-code.md) | The library that draws and reads the code of the recovery sheet | TEC-1, BKP-2.3, BKP-5.1 |

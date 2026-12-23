@@ -211,7 +211,7 @@ start up to the first sign-in of the first administrator. One program serves the
   does the same and opens the browser, with no terminal (EXP-1.2) and under INS-3.3.
 - **INS-6.3.** Every step has "Next", a recommended answer selected, "Back", and visible progress
   with the time left (EXP-1.4). The first step has no "Back". The count starts at 10
-  and only goes down, when an answer makes a step unnecessary. An unmet check changes nothing and stays on its
+  and goes down when an answer makes a step unnecessary; it goes up only when the person goes back and changes that answer. An unmet check changes nothing and stays on its
   step. A failure while `ornis` changes something undoes the steps of phase 2 before it,
   including any account created in the bundled provider, and keeps the package. In both cases, what the
   person typed is kept, except a secret.
@@ -285,6 +285,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | 15 | Windows on a public network, other devices wanted | `ORN_INS_NETWORK_PUBLIC` with the button; the category is not changed by `ornis` | INS-5.2 |
 | 16 | A phone opens the QR code | "Your device reached Ornis" | INS-5.5 |
 | 17 | No device opens it in 2 minutes, and the person goes on | The causes in order; lasting notice until one arrives | INS-5.5 |
+| 17b | "Only this computer", then back and "other devices" | The count goes from 10 to 8, and again to 10 | INS-6.3 |
 | 18 | Every port scanned from another computer during steps 1 to 4 | None answers | INS-6.7 |
 | 19 | First-start link opened in a second browser | `ORN_IDP_LINK_USED`; the first goes on | INS-6.2 |
 | 20 | `ornis first-start-link` during a first start | New link; the session of the old one ends | INS-6.2 |
