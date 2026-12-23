@@ -31,11 +31,28 @@ start up to the first sign-in of the first administrator. One program serves the
   installation with `ORN_INS_UNVERIFIED` and names the file.
 - **INS-1.4.** From trial to office, one assistant keeps data, model and history (PRI-8). It
   creates new secrets and a new local authority, and every person registers its passkey again
-  (NET-1.4), because the trial address differs. Between office and server, the move is a backup
-  and its restore (PRI-11, BKP-5).
-- **INS-1.5.** For the doors `system` and `containers`, a complete offline package holds every file
+  (NET-1.4), because the trial address differs.
+- **INS-1.11.** Between the office door and the server door, the move is a backup and its restore (PRI-11, BKP-5, BKP-5.8).
+- **INS-1.5.** For the doors `system` and `containers`, the package of the row (INS-1.10) holds every file
   of the row and the trust material of DLV-14.10. Upgrades can be loaded from the console as a
   file (UPG-1.6).
+- **INS-1.10.** **The package of a row** is one file for each door and platform, `ornis-<version>-row-<door>-<platform>.tar`, with `<door>`
+  `system` or `containers`. The same file serves to install without a network, to upgrade by download and to be loaded by a person. It is an
+  uncompressed tar, attached to the release and signed as DLV-4.2, that holds regular files only:
+  1. `row.json` and its `row.json.sigstore.json`, so that a person loads one file and nothing else;
+  2. `ornis/`, `provider/` and one folder for each module: every file with its published name, beside its `.sigstore.json`, with the release sheet
+     and the checksums of its release; for the provider, what verifies it is that of IDP-4.3. `ornis/` also has the compatibility table;
+  3. `trust/`, the chain of UPG-2.5.
+
+  `row.json` is `{"package":1,"ornis":"<version>","door":"<door>","platform":"<platform>","part":1,"parts":1,"files":[{"path":"<path>","bytes":<n>,"sha256":"<sha256>"}]}`,
+  with every other file, in the order of the tar, which is that of the bytes of the paths. A link, a file that `row.json` does not
+  name, one missing or one with other bytes is `ORN_INS_UNVERIFIED` in an installation and `ORN_UPG_UNVERIFIED` in an upgrade.
+- **INS-1.12.** **A package that is too large.** GitHub accepts files under 2 GiB, 1 000 in each release, with no limit of the whole [Verified: GitHub documentation,
+  2026-12-23]. A package that would pass 1 900 000 000 bytes is made of parts, the second named `ornis-<version>-row-<door>-<platform>-2.tar`, and
+  so on. Each part is a package with its own `row.json` and whole files, and `parts` says how many there are. Nothing changes until every part is there; those
+  missing are named. A file of a module that does not fit in one part stops the release.
+- **INS-1.13.** **The installer of the system** holds the programs of `ornis` and takes the rest from the package of its row that is in its own
+  folder. When there is none, it downloads it (CFG-3).
 - **INS-1.6.** Every door is tested on every release; a release whose door fails is not published
   (CMP-4).
 - **INS-1.7.** **Platforms by door** [Maintainer, decision 34]: Windows and Linux have the
@@ -146,7 +163,8 @@ start up to the first sign-in of the first administrator. One program serves the
   and is mounted read-only in the reader. A restore gives each file its owner and label again.
 - **INS-4.13.** A tool without an image runs on the host from its archive, under its own account, with access only to its own places.
 - **INS-4.14.** The image of the bundled provider is built by `ornis`: only the provider's own program, verified as IDP-4.3, over an
-  empty base, reproducible and signed as a file of `ornis`. So it is the same program as in the other doors (INS-1.2).
+  empty base, reproducible and signed as a file of `ornis`. So it is the same program as in the other doors (INS-1.2). It is
+  `provider/ornis-provider-<version>-<platform>.oci` in the package of the row, and is not attached apart.
 - **INS-4.15.** During a preparation (IDP-4.4), the provider is published only on the loopback address of the host.
 - **INS-4.16.** Phase 1 checks that the engine can publish the ports chosen. With a rootless engine it states the setting of the system for ports
   under 1024, or offers ports above it.
@@ -256,7 +274,7 @@ start up to the first sign-in of the first administrator. One program serves the
 |---|---|---|
 | `ORN_INS_ENGINE_UNSUPPORTED` | INS-4.2, INS-4.8 | The container engine lacks what Ornis needs |
 | `ORN_INS_PLATFORM_UNSUPPORTED` | INS-1.9 | The row does not include this platform |
-| `ORN_INS_UNVERIFIED` | INS-1.3, INS-4.8 | A file failed its signature, checksum or admission |
+| `ORN_INS_UNVERIFIED` | INS-1.3, INS-1.10, INS-4.8 | A file failed its signature, checksum or admission |
 | `ORN_INS_SPACE` | INS-5.1 | Not enough free space |
 | `ORN_INS_SYSTEM_VERSION` | INS-5.1 | Operating system older than the reference |
 | `ORN_INS_PORT_IN_USE` | INS-5.1, INS-5.6 | A port of NET-4.2 is taken |
@@ -307,3 +325,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | 33 | A row whose Mergus has no image | Installed and backed up | INS-4.13 |
 | 34 | A preparation, rootful and rootless, seen from another device | The provider does not answer | INS-4.15 |
 | 35 | `linux-arm64` with a row that does not list it | `ORN_INS_PLATFORM_UNSUPPORTED`; nothing changed | INS-1.9 |
+| 36 | A package with `row.json` altered, a file more, one missing, a link, and one byte changed in a module | Refused, each naming the file; nothing changed | INS-1.10 |
+| 37 | A row of 3 GB: every part, and one missing | Installed; the missing part named and nothing changed | INS-1.12 |
+| 38 | The installer with its package beside and no network; alone, with a network | Installed with no connection; the package downloaded | INS-1.13 |
+| 39 | An office with a company certificate moved to the server door, and back | Same address, passkeys and history | INS-1.11 |
