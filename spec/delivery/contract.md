@@ -145,8 +145,9 @@ other files of this directory. What a module publishes for one version under the
      the format defines there. The keys that the author of the image chooses (annotations, labels, volumes, ports) are only not given twice.
   4. **The layout.** The archive of the image without `oci-layout`, with a file given twice, or with `manifest.json` or `repositories`, which
      some engines read in place of `index.json`. A JSON document with anything but blanks after its end, or with a byte order mark.
-  5. **Whiteouts.** An entry whose name starts with `.wh.` is `.wh..wh..opq` or hides one name, which is not empty, `.`, `..` nor another that starts with
-     `.wh.`; it is an empty regular file; and its own layer holds nothing at the path that it hides nor under it.
+  5. **One image.** The index has one manifest, that of the sheet. Any other one says the platform `unknown/unknown`, as an attestation does.
+  6. **Whiteouts.** An entry whose name starts with `.wh.` is `.wh..wh..opq` or hides one name, which is not empty, `.`, `..` nor another that starts with
+     `.wh.`; it is an empty regular file; and its own layer holds nothing at the path that it hides nor under it. `.wh..wh..opq` comes before every entry of its layer under its folder.
 - **DLV-3.9.** **One form of a tar.** A tar, of an archive or of a layer, is accepted only when everything in it has the form of this list, which every reader
   understands alike. Anything else, known or not, is refused with `ORN_DLV_ARCHIVE_UNSAFE` in an archive and `ORN_DLV_IMAGE_MISMATCH` in a layer.
   1. **Header.** Magic and version of POSIX (`ustar`, a zero byte, `00`), with its last 12 bytes zero; or of GNU (`ustar`, two spaces, a zero byte), with every byte after the
@@ -163,6 +164,17 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-3.10.** **One file for each path of an archive.** In an archive, `.tar.gz` or `.zip`, no path is given twice, also when the two differ only in letter case, no path
   passes through a link of the archive, and no path has `\`. In a `.zip`, the local header of each entry has the name, the method and, unless its flag says that they come after the content, the sizes of
   the central directory, and no bytes are outside what the directory lists. Otherwise `ORN_DLV_ARCHIVE_UNSAFE`.
+- **DLV-3.11.** **The envelope of an archive.** Outside this list, `ORN_DLV_ARCHIVE_UNSAFE`:
+  1. **Names.** Each part of a path has only letters and digits of ASCII, space, and `.`, `_`, `-`, `+`, `@`, `(`, `)`, `,`, `=` and `~`; it does not end in a space or a full stop, and it is not a
+     name that Windows reserves for a device.
+  2. **`.tar.gz`.** One gzip member, whose header has no flag but that of the file name. Its first 512 bytes, before decompressing, are not a tar header.
+  3. **`.zip`.** Entries made by DOS, Windows or Unix, stored or deflated, not encrypted, without a comment. Extra fields only of Zip64, the time and the owner
+     (`0x0001`, `0x000a`, `0x5455`, `0x5855`, `0x7855`, `0x7875`). An entry is a folder when its name ends in `/`, and then its attributes do not say otherwise and it has no content; a link only when it was made by Unix and its mode says so. A stored entry has no data
+     descriptor, and a deflated one ends where its size says. The sizes in a local header may be the real ones also when the flag says that they come after.
+  4. **Content.** Every entry is read to its end, with its size and its checksum right.
+- **DLV-3.12.** **What the check does not promise.** These rules make the check, `ornis` and the usual tools see the same files. `ornis` unpacks an archive with the reader of the
+  check, and starts an image by its digest (INS-4.8), so nothing else reads them in an installation. A file made on purpose to be also valid in a format that the check does not
+  read needs the signature of its module, and SEC-4.4 accepts that case.
 
 ## DLV-4 Verification of every release file
 
@@ -228,6 +240,9 @@ other files of this directory. What a module publishes for one version under the
 | 7m | Tars written by GNU tar, bsdtar, Go and Python, in the POSIX and GNU forms: long names, `./` before each name, `security.capability`, padding of zeros | Accepted; no finding | DLV-3.9 |
 | 7n | Whiteouts named `.wh.`, `.wh..` and `.wh..wh.x`; one of 1 byte; one that hides a file and one that hides a folder of its own layer; `.wh..wh..opq` in a folder with files of its layer | `ORN_DLV_IMAGE_MISMATCH`; the last, accepted | DLV-3.8 |
 | 7o | An archive with `accipiter` twice, with `accipiter` and `Accipiter`, with `.\accipiter`, with a link `a` to `.` and a file `a/accipiter`; a `.zip` whose local header has another name | `ORN_DLV_ARCHIVE_UNSAFE` each time | DLV-3.10 |
+| 7p | For each point of DLV-3.11, an archive that departs from it in one thing; among them `accipiter.exe.`, a comment of an entry, a link made by DOS, a stored entry with a descriptor, a `LICENSE` with a wrong checksum | `ORN_DLV_ARCHIVE_UNSAFE` each time | DLV-3.11 |
+| 7q | Zips written by bsdtar, by the `tar` of Windows, Info-ZIP, Python and Go, and the published archives of Menura 1.6.2 and `ornis` 0.2.1 | Accepted; no finding | DLV-3.11 |
+| 7r | An index with two manifests of `linux/amd64`, and one whose second has no platform; one with an image and an attestation of BuildKit; one whose only manifest has no platform; a layer with `.wh..wh..opq` after a file of its folder | `ORN_DLV_IMAGE_MISMATCH`; those with one image, accepted | DLV-3.8 |
 | 8 | A checksums file with upper-case digits or unsorted lines | `ORN_DLV_CHECKSUMS_FORMAT` | DLV-4.1 |
 | 9 | One archive whose SHA-256 differs from its line | `ORN_DLV_CHECKSUM_MISMATCH` naming the file | DLV-4.1 |
 | 10 | An archive without `.sigstore.json` | `ORN_DLV_SIGNATURE_MISSING` | DLV-4.2 |
