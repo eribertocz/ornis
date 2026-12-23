@@ -129,6 +129,11 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-3.6.** A program is named `<module>` or `<module>-<suffix>` (for example `accipiter` and
   `accipiter-worker`, and `ornis-delivery` for `ornis`), with `.exe` on Windows. Its name is the same on every platform, apart from
   `.exe`.
+- **DLV-3.7.** **Links in an image.** DLV-3.5 is about archives. In a layer of an image, a link may be absolute, or go up beyond the
+  root, because a container reads it from the root of the image; the check never follows nor creates it. The path of an
+  entry keeps the limits of DLV-3.5. The program is a regular file, and no part of `files[].program_path` is a link, in the tree
+  that all the layers give together: a layer that puts a link, a file or a whiteout in the place of a folder of that path hides
+  what the layers below hold there. Otherwise `ORN_DLV_IMAGE_MISMATCH`.
 
 ## DLV-4 Verification of every release file
 
@@ -180,6 +185,9 @@ other files of this directory. What a module publishes for one version under the
 | 5b | A file `accipiter-0.5.0-openapi.yaml` attached and not named by the sheet | Ignored; no finding | DLV-3.4 |
 | 6 | An archive with an enclosing directory `ceyx-0.2.0/` | `ORN_DLV_ARCHIVE_LAYOUT` | DLV-3.5 |
 | 7 | An archive entry `../etc/passwd`, or a link to `/usr/bin` | `ORN_DLV_ARCHIVE_UNSAFE`; nothing is extracted | DLV-3.5 |
+| 7b | A layer with a link to `/usr/share/zoneinfo/UTC`, and one with a link `../../../etc/x` at the root | Accepted; no finding | DLV-3.7 |
+| 7c | A layer with an entry `../x`, and with one `/x` | `ORN_DLV_ARCHIVE_UNSAFE` | DLV-3.7 |
+| 7d | The right program in one layer, and in the next one a link, a file or a whiteout in the place of `usr` or of `usr/local` | `ORN_DLV_IMAGE_MISMATCH` | DLV-3.7 |
 | 8 | A checksums file with upper-case digits or unsorted lines | `ORN_DLV_CHECKSUMS_FORMAT` | DLV-4.1 |
 | 9 | One archive whose SHA-256 differs from its line | `ORN_DLV_CHECKSUM_MISMATCH` naming the file | DLV-4.1 |
 | 10 | An archive without `.sigstore.json` | `ORN_DLV_SIGNATURE_MISSING` | DLV-4.2 |
