@@ -129,7 +129,9 @@ does once running is checked by `ornis` when it admits a release into the compat
   entry is its declared uncompressed size against its compressed size, checked before the entry
   is read. The ratio of a gzip-compressed tar is that of the whole stream: the bytes decompressed
   so far against the compressed bytes read so far, checked while reading. A path or a link target
-  over its limit is refused by its declared length, before its text is kept.
+  over its limit is refused by its declared length, before its text is kept; one inside an extended header, when that header is read, and an extended header has
+  at most 1 MiB. An image has at most 127 layers, and all of them together, a repeated one counted each time, keep the limits of size and of
+  entries of one archive. What follows the end of a tar counts as its size. The check of an image uses at most 256 MiB of memory.
 - **DLV-14.12.** **Signer.** A bundle is accepted only when its certificate has the issuer
   `https://token.actions.githubusercontent.com`, the subject
   `https://github.com/<owner>/<module>/<release_workflow>@refs/tags/v<version>`, the build
@@ -148,12 +150,12 @@ does once running is checked by `ornis` when it admits a release into the compat
 | `ORN_DLV_ARCHIVE_LIMIT` | An archive exceeds a limit of DLV-14.11 | DLV-14.11 |
 | `ORN_DLV_GLIBC_TOO_NEW` | A Linux program needs a glibc symbol newer than 2.34 | DLV-2.3 |
 | `ORN_DLV_MISSING_IMAGE` | No image for a Linux platform where DLV-2.5 requires one | DLV-2.5 |
-| `ORN_DLV_IMAGE_MISMATCH` | The program inside the image differs from the archive's, or the image is not what its digests say | DLV-2.5 |
+| `ORN_DLV_IMAGE_MISMATCH` | The program inside the image differs from the archive's, or the image can be read in more than one way or is not what its digests say (DLV-3.8) | DLV-2.5 |
 | `ORN_DLV_FILE_NAME` | A file has a reserved ending but not a name of DLV-3 | DLV-3.2, DLV-3.4 |
 | `ORN_DLV_FILE_MISSING` | A file listed in the sheet, or the checksums file, is absent | DLV-5.4, DLV-4.1 |
 | `ORN_DLV_FILE_UNLISTED` | A file of DLV-3.2 or DLV-3.3 is not listed in the sheet | DLV-5.4 |
 | `ORN_DLV_ARCHIVE_LAYOUT` | An archive has an enclosing directory, or lacks the license or notices | DLV-3.5 |
-| `ORN_DLV_ARCHIVE_UNSAFE` | An archive entry has an absolute path, `..`, or a link outside the archive | DLV-3.5 |
+| `ORN_DLV_ARCHIVE_UNSAFE` | An archive entry has an absolute path, `..`, a link outside the archive, or a header with more than one reading (DLV-3.9) | DLV-3.5 |
 | `ORN_DLV_PROGRAM_MISSING` | A program of the sheet is absent from an archive | DLV-5.5 |
 | `ORN_DLV_CHECKSUMS_FORMAT` | The checksums file breaks the format | DLV-4.1 |
 | `ORN_DLV_CHECKSUM_MISMATCH` | A file's SHA-256 differs from its checksums line or its sheet entry | DLV-4.1, DLV-5.4 |
@@ -194,6 +196,8 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 9 | An image whose program has another SHA-256 than the archive's | `ORN_DLV_IMAGE_MISMATCH` | DLV-2.5 |
 | 10 | An archive of 100 001 entries | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
 | 10b | A tar entry that declares a long name of 3 GiB, and one a link target of 3 GiB | `ORN_DLV_ARCHIVE_LIMIT`; the memory used stays below 64 MiB | DLV-14.11 |
+| 10c | An image of 128 layers; one of three layers of 40 000 entries; one that repeats a layer of 2 GiB three times; an extended header of 1 MiB and one byte; a layer with 5 GiB of zeros after its end | `ORN_DLV_ARCHIVE_LIMIT` each time | DLV-14.11 |
+| 10d | An image at the limits of layers and of entries, each entry in folders 30 deep | Read in less than 60 seconds and 256 MiB on the reference machine | DLV-14.11 |
 | 11 | A zip entry, or the stream of a `.tar.gz`, whose compression ratio exceeds 200 to 1 | `ORN_DLV_ARCHIVE_LIMIT`; reading stops at the limit | DLV-14.11 |
 | 12 | A Linux program that needs the symbol version `GLIBC_2.35` | `ORN_DLV_GLIBC_TOO_NEW` | DLV-2.3 |
 | 13 | A bundle signed from a branch instead of the tag, or from a repository with another numeric identifier | `ORN_DLV_SIGNER_UNEXPECTED` | DLV-14.12 |
