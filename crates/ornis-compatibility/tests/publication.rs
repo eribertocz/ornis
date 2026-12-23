@@ -5,7 +5,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_compatibility::{Table, publish};
+use ornis_compatibility::{SourceTable, Table, publish};
 use ornis_findings::Version;
 use serde_json::Value;
 
@@ -13,8 +13,8 @@ const EXAMPLE: &str = include_str!("data/table.json");
 const SCHEMA: &str = include_str!("../../../spec/contracts/schemas/compatibility-table-1.schema.json");
 const TABLE: &str = include_str!("../../../compatibility/table.json");
 
-fn example() -> Table {
-    Table::read(EXAMPLE.as_bytes()).expect("the example is a valid table")
+fn example() -> SourceTable {
+    SourceTable::read(EXAMPLE.as_bytes()).expect("the example is a valid table")
 }
 
 fn version(text: &str) -> Version {
@@ -48,17 +48,20 @@ fn cmp_7_1_the_files_are_named_after_the_release_of_ornis() {
 fn cmp_7_1_the_json_is_valid_against_its_schema_and_reads_back() {
     let schema: Value = serde_json::from_str(SCHEMA).expect("the schema is JSON");
     let validator = jsonschema::validator_for(&schema).expect("the schema compiles");
-    for table in [example(), Table::read(TABLE.as_bytes()).expect("the table of ornis")] {
+    for table in [
+        example(),
+        SourceTable::read(TABLE.as_bytes()).expect("the table of ornis"),
+    ] {
         let publication = publish(&table, &version("0.1.0")).expect("published");
         let json: Value = serde_json::from_str(&publication.json).expect("JSON");
         assert!(validator.is_valid(&json));
-        assert_eq!(Table::read(publication.json.as_bytes()).expect("reads back"), table);
+        assert_eq!(Table::read(publication.json.as_bytes()).as_ref(), Ok(table.table()));
     }
 }
 
 #[test]
 fn cmp_7_1_the_table_of_ornis_publishes_an_empty_table() {
-    let table = Table::read(TABLE.as_bytes()).expect("the table of ornis");
+    let table = SourceTable::read(TABLE.as_bytes()).expect("the table of ornis");
     let publication = publish(&table, &version("0.1.0")).expect("published");
     assert_eq!(publication.json, "{\n  \"table\": 1,\n  \"rows\": []\n}\n");
     assert_eq!(publication.json, TABLE);
@@ -72,7 +75,7 @@ fn cmp_7_1_the_table_of_ornis_publishes_an_empty_table() {
 #[test]
 fn cmp_7_1_a_value_never_breaks_the_page() {
     let text = EXAMPLE.replacen("\"pocket-id\"", "\"pocket|id\\nnext\"", 1);
-    let table = Table::read(text.as_bytes()).expect("a valid table");
+    let table = SourceTable::read(text.as_bytes()).expect("a valid table");
     let publication = publish(&table, &version("0.4.0")).expect("published");
     assert!(publication.page.contains("pocket\\|id\\u{000a}next 1.0.0"));
     assert_eq!(publication.page.lines().count(), EXAMPLE_PAGE.lines().count());

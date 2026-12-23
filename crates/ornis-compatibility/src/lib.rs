@@ -25,4 +25,4 @@ pub use fit::fit_findings;
 pub use identity::{IDENTITIES, Identity, OWNER_IDENTIFIER, Project, identity};
 pub use publication::{Publication, publish, table_json, table_page};
 pub use row::{BundledProvider, CommitId, ContractVersion, PlatformSet, Row, Status, Text};
-pub use table::Table;
+pub use table::{SourceTable, Table};

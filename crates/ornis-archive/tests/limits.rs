@@ -299,3 +299,17 @@ fn dlv_14_11_the_content_of_the_extended_headers_counts_as_the_size() {
     bytes.extend_from_slice(support::header("big", total - extended as u64 + 1).as_bytes());
     assert_eq!(limit(list_tar(&bytes)), Limit::TotalSize);
 }
+
+#[test]
+fn dlv_14_11_case_10c_a_layer_of_2_gib_three_times() {
+    let size = 2 * 1024 * 1024 * 1024;
+    let header = support::header("big", size);
+    let mut tally = Tally::new(Limits::DLV_14_11);
+    let mut layer = || {
+        let bytes = header.as_bytes().chain(std::io::repeat(1).take(size));
+        read_layer(bytes, &mut tally, &mut ornis_archive::list_only)
+    };
+    assert!(layer().is_ok());
+    assert!(layer().is_ok());
+    assert!(matches!(layer(), Err(ArchiveError::Limit(Limit::TotalSize))));
+}

@@ -5,7 +5,7 @@
 //! `ornis-<version>-compatibility.md` into `<directory>`.
 #![forbid(unsafe_code)]
 
-use ornis_compatibility::{Table, publish};
+use ornis_compatibility::{SourceTable, publish};
 use ornis_findings::Version;
 use std::path::{Path, PathBuf};
 
@@ -42,7 +42,7 @@ fn arguments() -> Result<(PathBuf, Version, PathBuf), Failure> {
 /// Reads the table and writes its two files into the directory.
 fn write_publication(table: &Path, version: &Version, directory: &Path) -> Result<(), Failure> {
     let bytes = std::fs::read(table).map_err(failure)?;
-    let table = Table::read_source(&bytes).map_err(failure)?;
+    let table = SourceTable::read(&bytes).map_err(failure)?;
     let publication = publish(&table, version).map_err(failure)?;
     std::fs::write(directory.join(&publication.json_name), publication.json).map_err(failure)?;
     std::fs::write(directory.join(&publication.page_name), publication.page).map_err(failure)

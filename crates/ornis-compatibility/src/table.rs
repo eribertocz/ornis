@@ -11,6 +11,24 @@ pub struct Table {
     rows: Vec<Row>,
 }
 
+/// The table to publish. Only [`SourceTable::read`] makes one, so that no table is published from
+/// a reading that may have ignored a field (CMP-7.4).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SourceTable(Table);
+
+impl SourceTable {
+    /// The table of these bytes, read as [`Table::read`] does, except that a field this program
+    /// does not know is refused: publishing the table would lose it (CMP-7.4).
+    pub fn read(bytes: &[u8]) -> Result<Self, TableError> {
+        reader::read(bytes, UnknownFields::Refused).map(Self)
+    }
+
+    /// The table.
+    pub fn table(&self) -> &Table {
+        &self.0
+    }
+}
+
 impl Table {
     pub(crate) fn new(rows: Vec<Row>) -> Self {
         Self { rows }
@@ -22,12 +40,6 @@ impl Table {
     /// (CMP-7.4).
     pub fn read(bytes: &[u8]) -> Result<Self, TableError> {
         reader::read(bytes, UnknownFields::Ignored)
-    }
-
-    /// The table to publish, read as [`Table::read`] does, except that a field this program does
-    /// not know is refused: publishing the table would lose it (CMP-7.4).
-    pub fn read_source(bytes: &[u8]) -> Result<Self, TableError> {
-        reader::read(bytes, UnknownFields::Refused)
     }
 
     /// Every row, newest first.

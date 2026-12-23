@@ -5,7 +5,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_compatibility::{CompatibilityCode, ModuleName, Status, Table, TableError, row_findings};
+use ornis_compatibility::{CompatibilityCode, ModuleName, SourceTable, Status, Table, TableError, row_findings};
 use ornis_findings::{Module, Version};
 use serde_json::{Value, json};
 
@@ -161,8 +161,9 @@ fn cmp_7_4_case_12_the_reader_ignores_a_field_that_it_does_not_know() {
 
 #[test]
 fn cmp_7_4_case_12_the_writer_refuses_a_field_that_it_does_not_know() {
-    let source = |table: &Value| Table::read_source(table.to_string().as_bytes());
-    assert_eq!(source(&example()), read(&example()));
+    let source = |table: &Value| SourceTable::read(table.to_string().as_bytes());
+    let known = source(&example()).expect("a table to publish");
+    assert_eq!(Ok(known.table()), read(&example()).as_ref());
     for (table, row) in with_unknown_fields() {
         assert_eq!(source(&table), Err(TableError::UnknownField { row }));
     }
