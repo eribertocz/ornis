@@ -1,7 +1,7 @@
 //! What is remembered of the scheduled work: `schedule.json` (PRC-7.4).
 
-use crate::work::{QuietTime, Work, is_due};
-use ornis_clock::{Date, HourOfDay};
+use crate::work::{QuietTime, Work, missed_before_a_change};
+use ornis_clock::{Date, HourOfDay, Zone};
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Version, read_document, replace_document};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -26,7 +26,7 @@ pub struct LastRun {
 }
 
 /// What is remembered of one piece of work.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Remembered {
     /// The quiet hours up to this instant are settled: run, or told as missed.
@@ -34,9 +34,20 @@ pub struct Remembered {
     pub settled: SystemTime,
     /// The quiet hour that counts since then (PRC-4.5).
     pub quiet_hour: HourOfDay,
+    /// Its zone, as [`Zone::identifier`] writes it (PRC-4.6).
+    pub zone: String,
+    /// The days missed by an earlier quiet hour or zone, which nobody was told yet.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub missed: u32,
     /// When it last ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_run: Option<LastRun>,
+}
+
+/// Whether no day was missed: the document leaves it out.
+#[allow(clippy::trivially_copy_pass_by_ref, reason = "serde gives the field by reference")]
+const fn is_none(days: &u32) -> bool {
+    *days == 0
 }
 
 /// An instant that may be absent.
@@ -58,11 +69,34 @@ mod optional_instant {
 
 impl Remembered {
     /// Work that is known since `now`, with this quiet hour, and never ran.
-    pub const fn new(now: SystemTime, quiet_hour: HourOfDay) -> Self {
+    pub fn new(now: SystemTime, quiet: QuietTime<'_>) -> Self {
         Self {
             settled: now,
-            quiet_hour,
+            quiet_hour: quiet.hour,
+            zone: quiet.zone.identifier(now),
+            missed: 0,
             last_run: None,
+        }
+    }
+
+    /// Whether `quiet` is the hour and the zone that count. A zone without a name is known by its
+    /// offset at that time, so that a change of its clock is no change of zone.
+    fn counts_by(&self, quiet: QuietTime<'_>) -> bool {
+        self.quiet_hour == quiet.hour && self.zone == quiet.zone.identifier(self.settled)
+    }
+
+    /// The same work once `quiet` is seen in the place of its hour or its zone: the new one counts
+    /// from the next time that it arrives, and what the old one missed is still told (PRC-4.5 to
+    /// PRC-4.7).
+    fn changed(&self, work: &Work, now: SystemTime, quiet: QuietTime<'_>) -> Self {
+        // A zone that this computer no longer knows can only be counted in that of now.
+        let zone = Zone::of_identifier(&self.zone).unwrap_or_else(|| quiet.zone.clone());
+        let hour = self.quiet_hour;
+        let missed = missed_before_a_change(work, self, now, QuietTime { hour, zone: &zone });
+        Self {
+            missed: self.missed.saturating_add(missed),
+            last_run: self.last_run,
+            ..Self::new(now, quiet)
         }
     }
 
@@ -101,15 +135,15 @@ impl Memory {
 
     /// What is remembered of `work`. Work never seen, or whose last run is more than one day in
     /// the future, is known since `now`: it runs at the next quiet hour. So does work whose quiet
-    /// hour changed, once nothing that was missed before is left to run or to tell (PRC-4.5).
+    /// hour or zone changed (PRC-4.5, PRC-4.6).
     pub fn of(&mut self, work: &Work, now: SystemTime, quiet: QuietTime<'_>) -> Remembered {
         let known = self.work.get(work.identifier).filter(|known| !known.is_wrong(now));
-        let mut remembered = known.copied().unwrap_or(Remembered::new(now, quiet.hour));
-        if remembered.quiet_hour != quiet.hour && !is_due(work, &remembered, now, quiet.zone) {
-            remembered.quiet_hour = quiet.hour;
-            remembered.settled = now;
-        }
-        self.work.insert(work.identifier.to_owned(), remembered);
+        let remembered = match known {
+            Some(known) if known.counts_by(quiet) => known.clone(),
+            Some(known) => known.changed(work, now, quiet),
+            None => Remembered::new(now, quiet),
+        };
+        self.work.insert(work.identifier.to_owned(), remembered.clone());
         remembered
     }
 
@@ -121,7 +155,7 @@ impl Memory {
         };
         let remembered = Remembered {
             last_run: Some(last_run),
-            ..Remembered::new(now, quiet.hour)
+            ..Remembered::new(now, quiet)
         };
         self.work.insert(work.identifier.to_owned(), remembered);
     }
@@ -130,7 +164,7 @@ impl Memory {
     pub fn told(&mut self, work: &Work, now: SystemTime, quiet: QuietTime<'_>) {
         let remembered = Remembered {
             last_run: self.of(work, now, quiet).last_run,
-            ..Remembered::new(now, quiet.hour)
+            ..Remembered::new(now, quiet)
         };
         self.work.insert(work.identifier.to_owned(), remembered);
     }

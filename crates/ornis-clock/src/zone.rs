@@ -153,8 +153,30 @@ impl Zone {
     /// offset, `(UTC-05:00)`, when the zone has no name.
     pub fn written(&self, instant: SystemTime) -> String {
         let (date, hour) = self.local(instant);
-        let zone = self.name().map_or_else(|| self.offset_written(instant), str::to_owned);
-        format!("{date} {hour} ({zone})")
+        format!("{date} {hour} ({})", self.identifier(instant))
+    }
+
+    /// The text that a document keeps of this zone: its IANA name, or its offset at `instant`,
+    /// `UTC-05:00`, when it has none.
+    pub fn identifier(&self, instant: SystemTime) -> String {
+        self.name().map_or_else(|| self.offset_written(instant), str::to_owned)
+    }
+
+    /// The zone of an [`identifier`](Self::identifier), or `None` when this computer does not know
+    /// it.
+    pub fn of_identifier(text: &str) -> Option<Self> {
+        let offset = text.strip_prefix("UTC").filter(|offset| !offset.is_empty());
+        let Some(offset) = offset else {
+            return Self::named(text);
+        };
+        let (digits, sign) = match (offset.strip_prefix('-'), offset.strip_prefix('+')) {
+            (Some(digits), _) => (digits, -1),
+            (None, digits) => (digits?, 1),
+        };
+        let hour = HourOfDay::parse(digits)?;
+        let minutes = i32::from(hour.hour) * 60 + i32::from(hour.minute);
+        let offset = jiff::tz::Offset::from_seconds(sign * minutes * 60).ok()?;
+        Some(Self(TimeZone::fixed(offset)))
     }
 
     fn offset_written(&self, instant: SystemTime) -> String {

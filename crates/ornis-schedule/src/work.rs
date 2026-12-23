@@ -73,38 +73,54 @@ fn not_before(work: &Work, remembered: &Remembered, date: Date) -> Date {
     last_run.map_or(date, |last| date.max(last.plus_days(every)))
 }
 
-/// The first and the last day whose quiet hour came by `now` and is not settled, by the hour that
-/// counted until now; `None` when there is none.
-fn due(work: &Work, remembered: &Remembered, now: SystemTime, zone: &Zone) -> Option<(Date, Date)> {
-    let hour = remembered.quiet_hour;
-    let quiet = QuietTime { hour, zone };
+/// The first and the last day whose `quiet` hour came by `now` and is not settled; `None` when there
+/// is none.
+fn due(work: &Work, remembered: &Remembered, now: SystemTime, quiet: QuietTime<'_>) -> Option<(Date, Date)> {
     let first = not_before(work, remembered, quiet.first_after(remembered.settled));
     let latest = quiet.first_after(now).plus_days(-1);
     (first <= latest).then_some((first, latest))
 }
 
-/// Whether a quiet hour of `work` came by `now` and is not settled.
-pub(crate) fn is_due(work: &Work, remembered: &Remembered, now: SystemTime, zone: &Zone) -> bool {
-    due(work, remembered, now, zone).is_some()
+/// Whether work of the `quiet` hour of `date` may still start at `now` (PRC-4.1).
+fn may_start(date: Date, now: SystemTime, quiet: QuietTime<'_>) -> bool {
+    let late = now.duration_since(quiet.on(date));
+    late.is_ok_and(|late| late <= LATEST_START)
 }
 
-/// Decide about `work` at `now`, from what is remembered of it. After a change of the quiet hour,
-/// only what was missed before it is left to decide (PRC-4.5): the memory takes the new hour then.
+/// The days from `first` to `last`, both counted.
+fn days(first: Date, last: Date) -> u32 {
+    u32::try_from(last.days_since(first) + 1).unwrap_or(0)
+}
+
+/// The days that `work` missed by the `old` hour and zone when another is seen first at `now`: those
+/// whose 15 minutes had ended. Work that might still start is work of the new hour (PRC-4.7).
+pub(crate) fn missed_before_a_change(work: &Work, remembered: &Remembered, now: SystemTime, old: QuietTime<'_>) -> u32 {
+    due(work, remembered, now, old).map_or(0, |(first, latest)| {
+        let still = i32::from(may_start(latest, now, old));
+        days(first, latest.plus_days(-still))
+    })
+}
+
+/// Decide about `work` at `now`, from what [`Memory::of`](crate::Memory::of) remembers of it with the
+/// same `quiet` hour.
 pub fn decide(work: &Work, remembered: &Remembered, now: SystemTime, quiet: QuietTime<'_>) -> Decision {
     let next = quiet.first_after(now.max(remembered.settled));
     let until = quiet.on(not_before(work, remembered, next));
-    let Some((first, latest)) = due(work, remembered, now, quiet.zone) else {
-        return Decision::Wait { until, missed_days: 0 };
+    let (missed_days, in_time) = match due(work, remembered, now, quiet) {
+        None => (remembered.missed, false),
+        Some((first, latest)) => {
+            let in_time = may_start(latest, now, quiet);
+            let missed = days(first, latest) - u32::from(in_time);
+            (remembered.missed.saturating_add(missed), in_time)
+        }
     };
-    let late = now.duration_since(quiet.on(latest));
-    let in_time = remembered.quiet_hour == quiet.hour && late.is_ok_and(|late| late <= LATEST_START);
-    let days = u32::try_from(latest.days_since(first)).unwrap_or(0);
-    match (work.pauses, in_time) {
-        (true, true) => Decision::Run { missed_days: days },
-        (true, false) => Decision::Wait {
-            until,
-            missed_days: days + 1,
-        },
-        (false, _) => Decision::Run { missed_days: 0 },
+    let today = quiet.zone.local(now).0;
+    // Work that pauses nobody runs late too, but never twice on one date.
+    let late = !work.pauses && missed_days > 0 && not_before(work, remembered, today) <= today;
+    match (work.pauses, in_time || late) {
+        (true, true) => Decision::Run { missed_days },
+        (true, false) => Decision::Wait { until, missed_days },
+        (false, true) => Decision::Run { missed_days: 0 },
+        (false, false) => Decision::Wait { until, missed_days: 0 },
     }
 }

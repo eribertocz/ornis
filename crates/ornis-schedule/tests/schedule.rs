@@ -213,6 +213,90 @@ fn prc_4_5_what_was_missed_before_a_new_quiet_hour_is_still_told() {
 }
 
 #[test]
+fn prc_4_6_case_7i_a_new_zone_counts_from_the_next_time_the_hour_arrives() {
+    for work in [BACKUP, RENEWAL] {
+        let mut computer = Computer::new("America/Bogota");
+        computer.on(&work, at("2027-01-10T06:00"), at("2027-01-10T20:00"));
+        computer.zone = Zone::named("Asia/Tokyo").expect("a zone");
+        computer.on(&work, at("2027-01-10T20:00"), at("2027-01-12T12:00"));
+        assert_eq!(computer.runs, [at("2027-01-10T07:30"), at("2027-01-11T17:30")]);
+        assert_eq!(computer.missed, [0; 0]);
+    }
+}
+
+#[test]
+fn prc_4_6_case_7j_what_was_missed_is_counted_in_the_old_zone_up_to_the_start() {
+    let start = at("2027-01-12T09:00");
+    for (work, runs, missed) in [(BACKUP, vec![], vec![2]), (RENEWAL, vec![start], vec![])] {
+        let mut computer = Computer::new("America/Bogota");
+        computer.on(&work, at("2027-01-10T18:00"), at("2027-01-10T20:00"));
+        computer.zone = Zone::named("Asia/Tokyo").expect("a zone");
+        // In Tokyo the hour came only once in that time.
+        computer.on(&work, start, start + HOUR);
+        assert_eq!((computer.runs, computer.missed), (runs, missed), "{}", work.identifier);
+    }
+}
+
+#[test]
+fn prc_4_6_the_clock_change_of_a_zone_without_a_name_is_no_new_zone() {
+    let mut computer = Computer::new("UTC");
+    computer.zone = Zone::of_variable("<+01>-1<+02>,M3.5.0,M10.5.0/3").expect("a zone");
+    computer.on(&BACKUP, at("2027-03-26T12:00"), at("2027-03-29T12:00"));
+    let expected = ["2027-03-27T01:30", "2027-03-28T01:00", "2027-03-29T00:30"];
+    assert_eq!((computer.runs, computer.missed), (expected.map(at).into(), vec![]));
+}
+
+#[test]
+fn prc_4_7_case_7k_work_that_might_still_start_is_work_of_the_new_hour() {
+    for work in [BACKUP, RENEWAL] {
+        // Changed at 02:30, before the work began.
+        let mut computer = Computer::new("UTC");
+        computer.on(&work, at("2027-01-10T12:00"), at("2027-01-11T02:30"));
+        computer.hour = "03:00";
+        computer.on(&work, at("2027-01-11T02:30"), at("2027-01-11T12:00"));
+        assert_eq!((computer.runs, computer.missed), (vec![at("2027-01-11T03:00")], vec![]));
+
+        // Off at 02:29, and on again with another hour. After 02:45 the old one was missed.
+        for (start, missed) in [("02:40", false), ("02:45", false), ("02:46", true)] {
+            let start = at(&format!("2027-01-11T{start}"));
+            let mut computer = Computer::new("UTC");
+            computer.on(&work, at("2027-01-10T12:00"), at("2027-01-11T02:29"));
+            computer.hour = "05:00";
+            computer.on(&work, start, at("2027-01-11T12:00"));
+            let late = missed && !work.pauses;
+            assert_eq!(computer.runs, [if late { start } else { at("2027-01-11T05:00") }]);
+            let told = if missed && work.pauses { vec![1] } else { vec![] };
+            assert_eq!(computer.missed, told);
+        }
+        // The same with another zone, where 02:30 comes an hour later.
+        let mut computer = Computer::new("Europe/Madrid");
+        computer.on(&work, at("2027-01-10T12:00"), at("2027-01-11T01:29"));
+        computer.zone = Zone::named("Europe/London").expect("a zone");
+        computer.on(&work, at("2027-01-11T01:40"), at("2027-01-11T12:00"));
+        assert_eq!((computer.runs, computer.missed), (vec![at("2027-01-11T02:30")], vec![]));
+    }
+}
+
+#[test]
+fn prc_4_7_days_missed_before_a_change_are_told_once_even_if_the_first_look_told_nobody() {
+    let mut computer = Computer::new("UTC");
+    computer.on(&BACKUP, at("2027-01-08T12:00"), at("2027-01-08T13:00"));
+    computer.hour = "05:00";
+    // Three quiet hours came; the last one is still within its 15 minutes.
+    for minutes in [40, 50] {
+        let now = at("2027-01-11T02:00") + MINUTE * minutes;
+        let missed_days = 2;
+        let until = at("2027-01-11T05:00");
+        assert_eq!(computer.decide(&BACKUP, now), Decision::Wait { until, missed_days });
+    }
+    computer.on(&BACKUP, at("2027-01-11T02:51"), at("2027-01-11T12:00"));
+    assert_eq!(
+        (computer.runs, computer.missed),
+        (vec![at("2027-01-11T05:00")], vec![2])
+    );
+}
+
+#[test]
 fn prc_4_1_weekly_work_runs_every_seven_days() {
     let weekly = Work {
         every_days: 7,

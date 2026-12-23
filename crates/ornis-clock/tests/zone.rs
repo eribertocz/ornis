@@ -149,3 +149,22 @@ fn adm_6_2_an_instant_is_written_in_utc_with_milliseconds() {
         assert_eq!(instant::read(text), None, "{text}");
     }
 }
+
+#[test]
+fn prc_4_6_a_zone_is_read_again_from_the_text_that_a_document_keeps() {
+    let noon = instant::read("2027-07-10T12:00:00.000Z").expect("an instant");
+    for (variable, identifier) in [
+        ("America/Bogota", "America/Bogota"),
+        ("<-05>5", "UTC-05:00"),
+        ("<+0530>-5:30", "UTC+05:30"),
+        ("UTC", "UTC"),
+    ] {
+        let zone = Zone::of_variable(variable).expect("a zone");
+        assert_eq!(zone.identifier(noon), identifier);
+        let again = Zone::of_identifier(identifier).expect("a zone");
+        assert_eq!(again.local(noon), zone.local(noon), "{identifier}");
+    }
+    for unknown in ["Nowhere/Invented", "UTC05:00", "UTC+5", "UTC+99:00", "UTC-"] {
+        assert!(Zone::of_identifier(unknown).is_none(), "{unknown}");
+    }
+}

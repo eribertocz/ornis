@@ -14,10 +14,19 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["settled", "quiet_hour"],
+        "required": ["settled", "quiet_hour", "zone"],
         "properties": {
           "settled": { "$ref": "#/$defs/instant" },
           "quiet_hour": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" },
+          "zone": {
+            "description": "The zone of the quiet hour: its IANA name, or its offset, UTC-05:00, when it has none (PRC-4.6).",
+            "type": "string"
+          },
+          "missed": {
+            "description": "The days missed by an earlier quiet hour or zone, still to tell (PRC-4.5, PRC-4.6).",
+            "type": "integer",
+            "minimum": 1
+          },
           "last_run": {
             "description": "The date is that of the zone of then (PRC-4.1).",
             "type": "object",
