@@ -230,6 +230,85 @@ fn eng_1_4_a_cycle_in_the_architecture_fails() {
     );
 }
 
+/// What opens a connection, or resolves a name to open one.
+const OUTBOUND_CALLS: [&str; 10] = [
+    "TcpStream::connect",
+    "TcpSocket",
+    "UdpSocket",
+    "UnixDatagram",
+    "hyper_util::client",
+    "HttpsConnector",
+    "lookup_host",
+    "to_socket_addrs",
+    "ToSocketAddrs",
+    "SystemNetwork",
+];
+
+/// The crates that may: the door itself; the program `ornis-delivery`, which is not `ornis` and
+/// has its own rule (DLV-14.15); and the practical test, which leaves with #158. The names of the
+/// local network are not a connection: `ornis-names` uses no call of the list.
+const OUTBOUND_CRATES: [&str; 3] = ["ornis-delivery", "ornis-outbound", "ornis-practical-test"];
+
+/// The Rust files under `folder`, with their contents.
+fn sources(folder: &Path) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).expect("a folder of the workspace is readable") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(sources(&path));
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            let text = std::fs::read_to_string(&path).expect("a source file is text");
+            found.push((path, text));
+        }
+    }
+    found
+}
+
+/// Every call of `OUTBOUND_CALLS` in the code of `text`, its comments left out.
+fn outbound_calls(text: &str) -> Vec<&'static str> {
+    let code = |line: &&str| !line.trim_start().starts_with("//");
+    let code: String = text.lines().filter(code).flat_map(|line| [line, "\n"]).collect();
+    OUTBOUND_CALLS.into_iter().filter(|call| code.contains(call)).collect()
+}
+
+#[test]
+fn cfg_3_1_and_exp_6_1_only_the_door_opens_outbound_connections() {
+    for name in actual_graph()
+        .keys()
+        .filter(|name| !OUTBOUND_CRATES.contains(&name.as_str()))
+    {
+        for (path, text) in sources(&root().join("crates").join(name).join("src")) {
+            assert_eq!(outbound_calls(&text), Vec::<&str>::new(), "{}", path.display());
+        }
+    }
+    let door = sources(&root().join("crates/ornis-outbound/src"));
+    assert!(door.iter().any(|(_, text)| !outbound_calls(text).is_empty()));
+}
+
+#[test]
+fn cfg_3_1_a_connection_opened_anywhere_else_is_found() {
+    assert_eq!(outbound_calls("// TcpStream::connect\nlet a = 1;"), Vec::<&str>::new());
+    let text = "let stream = std::net::TcpStream::connect(\"host:1\");";
+    assert_eq!(outbound_calls(text), vec!["TcpStream::connect"]);
+}
+
+/// The libraries that one crate alone names (TEC-1), so that another can take their place.
+const ONE_DOOR: [(&str, &str); 2] = [("jiff", "ornis-clock"), ("rustix", "ornis-durable")];
+
+#[test]
+fn arc_2_2_a_library_with_one_door_is_named_by_no_other_crate() {
+    for name in actual_graph().keys() {
+        let manifest = read(&format!("crates/{name}/Cargo.toml"));
+        for (library, door) in ONE_DOOR.into_iter().filter(|(_, door)| door != name) {
+            let names = |line: &str| line.split(['.', ' ', '=']).next() == Some(library);
+            assert!(
+                !manifest.lines().any(names),
+                "{name} names {library}, whose door is {door}"
+            );
+        }
+    }
+}
+
 #[test]
 fn eng_1_1_the_toolchain_is_a_pinned_stable_version() {
     let document: toml::Table = toml::from_str(&read("rust-toolchain.toml")).expect("rust-toolchain.toml is TOML");

@@ -16,6 +16,7 @@ members = [
     "crates/ornis-macos",
     "crates/ornis-names",
     "crates/ornis-notices",
+    "crates/ornis-outbound",
     "crates/ornis-practical-test",
     "crates/ornis-program-inspection",
     "crates/ornis-random",

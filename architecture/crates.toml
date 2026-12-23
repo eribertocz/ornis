@@ -53,6 +53,11 @@ depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable"]
 layer = "rules"
 depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-findings"]
 
+# The one door of the outbound connections (CFG-3): no other crate opens one.
+[crates.ornis-outbound]
+layer = "doors"
+depends_on = ["ornis-configuration", "ornis-random"]
+
 # The one engine of the assistants: the only crate that writes the journal, the hold and the
 # lock (ARC-2.3).
 [crates.ornis-task]

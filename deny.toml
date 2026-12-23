@@ -53,6 +53,7 @@ allow = [
     "ornis-macos",
     "ornis-names",
     "ornis-notices",
+    "ornis-outbound",
     "ornis-practical-test",
     "ornis-program-inspection",
     "ornis-random",
@@ -266,7 +267,7 @@ allow = [
     # rustls-platform-verifier (TEC-1, public roots), in `ornis-delivery` and the download of
     # `ornis-practical-test` (PRT-3.1).
     "rustls-platform-verifier",
-    # rcgen (TEC-1, local authority), in `ornis-authority` only.
+    # rcgen (TEC-1, local authority), in `ornis-authority`, and in the tests of `ornis-outbound`.
     "rcgen",
     "pem",
     "yasna",

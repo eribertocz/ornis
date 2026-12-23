@@ -1,0 +1,99 @@
+//! The door: the list first, then the network, through the proxy when there is one.
+
+use crate::list::{Endpoint, List, Request};
+use crate::network::{Network, Stream, SystemNetwork};
+use crate::proxy::connect_through;
+use ornis_configuration::{Configuration, Host};
+use rustls::ClientConfig;
+use rustls::pki_types::ServerName;
+use std::fmt;
+use std::io::ErrorKind;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio_rustls::TlsConnector;
+
+/// The longest time to open a connection, the proxy included.
+const LONGEST_OPENING: Duration = Duration::from_secs(30);
+
+/// Why a connection was not opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutboundError {
+    /// The list of CFG-3 does not allow it: nothing left the computer.
+    NotAllowed,
+    /// The other end, or the proxy, could not be reached or refused.
+    Failed(ErrorKind),
+}
+
+impl fmt::Display for OutboundError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotAllowed => formatter.write_str("the list of outbound connections does not allow it"),
+            Self::Failed(kind) => write!(formatter, "the connection failed: {kind}"),
+        }
+    }
+}
+
+impl std::error::Error for OutboundError {}
+
+impl From<std::io::Error> for OutboundError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Failed(error.kind())
+    }
+}
+
+/// A connection being opened by the door.
+pub type Opening<'a> = Pin<Box<dyn Future<Output = Result<Box<dyn Stream>, OutboundError>> + Send + 'a>>;
+
+/// The door of the outbound connections. It sends nothing of its own but the request to the
+/// proxy (CFG-3.3).
+pub struct Outbound {
+    list: List,
+    proxy: Option<Endpoint>,
+    tls: TlsConnector,
+    network: Box<dyn Network>,
+}
+
+impl Outbound {
+    /// The door of this computer, with the `list` of its configuration. `tls` is what the proxy
+    /// must prove, [`system_tls`](crate::system_tls) in a program.
+    pub fn new(configuration: &Configuration, list: List, tls: Arc<ClientConfig>) -> Self {
+        Self::over(configuration, list, tls, Box::new(SystemNetwork))
+    }
+
+    /// The same door over another `network`, for tests.
+    pub fn over(configuration: &Configuration, list: List, tls: Arc<ClientConfig>, network: Box<dyn Network>) -> Self {
+        Self {
+            list,
+            proxy: configuration.network.proxy.as_ref().map(Endpoint::of),
+            tls: TlsConnector::from(tls),
+            network,
+        }
+    }
+
+    /// Open the connection that `request` asks, if the list allows it now.
+    pub fn open<'a>(&'a self, request: &'a Request) -> Opening<'a> {
+        Box::pin(async move {
+            if !self.list.allows(request) {
+                return Err(OutboundError::NotAllowed);
+            }
+            let opening = tokio::time::timeout(LONGEST_OPENING, self.reach(&request.endpoint));
+            let opened = opening.await;
+            Ok(opened.map_err(|_| OutboundError::Failed(ErrorKind::TimedOut))??)
+        })
+    }
+
+    async fn reach(&self, endpoint: &Endpoint) -> std::io::Result<Box<dyn Stream>> {
+        let Some(proxy) = &self.proxy else {
+            return self.network.connect(endpoint).await;
+        };
+        let name = match &proxy.host {
+            Host::Name(name) => ServerName::try_from(name.clone()).map_err(|_| ErrorKind::InvalidInput)?,
+            Host::Address(address) => ServerName::from(*address),
+        };
+        let stream = self.network.connect(proxy).await?;
+        let mut stream = self.tls.connect(name, stream).await?;
+        connect_through(&mut stream, endpoint).await?;
+        Ok(Box::new(stream))
+    }
+}
