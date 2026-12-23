@@ -15,8 +15,13 @@ pub enum Fault {
     /// This call takes this long, then works.
     Delay(Duration),
     /// The disk is full after so many bytes of this call, and stays full until there is room. A
-    /// rename, a deletion or a cut of a file needs no room, and works.
+    /// rename, a deletion or a cut of a file needs no room, and works. What they give back is
+    /// room again, in whole blocks only: a small file gives nothing back.
     FillAfter(usize),
+    /// This call fails after so many bytes, and every later one that changes the disk fails and
+    /// changes nothing, until [`SimulatedDisk::work_again`]. Reading works. The error is not that
+    /// of a full disk.
+    RefuseAfter(usize),
     /// The power is cut after so many bytes of this call; every later call fails until the
     /// computer starts again.
     CutAfter(usize),
@@ -30,6 +35,12 @@ enum Size {
     Names,
 }
 
+/// The bytes of a block, the unit in which a file takes room and gives it back.
+const BLOCK: usize = 4_096;
+
+/// The error of every call of a disk that refuses to change.
+const REFUSES: DiskError = DiskError::Failed(ErrorKind::Other);
+
 /// The error of every call without power.
 const NO_POWER: DiskError = DiskError::Failed(ErrorKind::BrokenPipe);
 
@@ -39,9 +50,32 @@ struct State {
     locks: BTreeSet<FileName>,
     calls: usize,
     fault: Option<(usize, Fault)>,
-    full: bool,
+    /// The free blocks of a disk that filled up; `None` when there is room for everything.
+    room: Option<usize>,
+    refuses: bool,
     off: bool,
     starts: usize,
+}
+
+impl State {
+    /// Put `bytes` at the end of a file, as many as there is room for: whether they all fit.
+    fn put(&mut self, name: &FileName, bytes: &[u8]) -> bool {
+        let fitting = self.room.map_or(bytes.len(), |blocks| blocks.saturating_mul(BLOCK));
+        let fitting = bytes.len().min(fitting);
+        self.room = self.room.map(|blocks| blocks - fitting.div_ceil(BLOCK));
+        let content = self.files.entry(name.clone()).or_default();
+        content.extend_from_slice(&bytes[..fitting]);
+        fitting == bytes.len()
+    }
+
+    /// Cut a file to `length` bytes, and give back the room of the whole blocks that go.
+    fn cut(&mut self, name: &FileName, length: usize) {
+        if let Some(content) = self.files.get_mut(name) {
+            let gone = content.len().saturating_sub(length) / BLOCK;
+            content.truncate(length);
+            self.room = self.room.map(|blocks| blocks + gone);
+        }
+    }
 }
 
 /// A folder in memory. Its copies are the same folder.
@@ -70,13 +104,19 @@ impl SimulatedDisk {
 
     /// Make room again on a full disk.
     pub fn make_room(&self) {
-        self.state().full = false;
+        self.state().room = None;
+    }
+
+    /// Take the changes again, after [`Fault::RefuseAfter`].
+    pub fn work_again(&self) {
+        self.state().refuses = false;
     }
 
     /// Start the computer again after a power cut: the files stay, the locks do not.
     pub fn start_again(&self) {
         let mut state = self.state();
         state.off = false;
+        state.refuses = false;
         state.fault = None;
         state.starts += 1;
         state.locks.clear();
@@ -86,9 +126,9 @@ impl SimulatedDisk {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Do one call that changes the disk of `size`: `change` receives the files
-    /// and how many bytes it may write.
-    fn change(&self, size: Size, change: impl FnOnce(&mut State, usize)) -> Result<(), DiskError> {
+    /// Do one call that changes the disk of `size`: `change` receives the files and how many bytes
+    /// it may write, and says whether there was room for them.
+    fn change(&self, size: Size, change: impl FnOnce(&mut State, usize) -> bool) -> Result<(), DiskError> {
         let mut state = self.state();
         if state.off {
             return Err(NO_POWER);
@@ -99,33 +139,35 @@ impl SimulatedDisk {
         };
         let call = state.calls;
         state.calls += 1;
+        if state.refuses {
+            return Err(REFUSES);
+        }
         let fault = state.fault.filter(|(at, _)| *at == call).map(|(_, fault)| fault);
         match fault {
-            Some(Fault::Fail) => return Err(DiskError::Failed(ErrorKind::Other)),
+            Some(Fault::Fail) => return Err(REFUSES),
             Some(Fault::Delay(time)) => std::thread::sleep(time),
-            Some(Fault::FillAfter(_)) if !writes => state.full = true,
+            Some(Fault::FillAfter(_)) if !writes => state.room = Some(0),
             Some(Fault::FillAfter(bytes)) => {
-                state.full = true;
                 change(&mut state, bytes.min(size));
+                state.room = Some(0);
                 return Err(DiskError::Full);
             }
-            Some(Fault::CutAfter(bytes)) => {
-                state.off = true;
+            Some(Fault::RefuseAfter(bytes)) => {
                 change(&mut state, bytes.min(size));
+                state.refuses = true;
+                return Err(REFUSES);
+            }
+            Some(Fault::CutAfter(bytes)) => {
+                change(&mut state, bytes.min(size));
+                state.off = true;
                 return Err(NO_POWER);
             }
             None => {}
         }
-        change(&mut state, size);
-        Ok(())
-    }
-
-    /// Fail when a call that needs new room finds the disk full.
-    fn need_room(&self) -> Result<(), DiskError> {
-        if self.state().full {
-            Err(DiskError::Full)
-        } else {
+        if change(&mut state, size) {
             Ok(())
+        } else {
+            Err(DiskError::Full)
         }
     }
 
@@ -162,27 +204,25 @@ impl Disk for SimulatedDisk {
     }
 
     fn write(&self, name: &FileName, bytes: &[u8]) -> Result<(), DiskError> {
-        self.need_room()?;
         self.change(Size::Bytes(bytes.len()), |state, allowed| {
-            state.files.insert(name.clone(), bytes[..allowed].to_vec());
+            state.cut(name, 0);
+            state.put(name, &bytes[..allowed])
         })
     }
 
     fn append(&self, name: &FileName, bytes: &[u8], _sync: Sync) -> Result<(), DiskError> {
-        self.need_room()?;
         self.change(Size::Bytes(bytes.len()), |state, allowed| {
-            let content = state.files.entry(name.clone()).or_default();
-            content.extend_from_slice(&bytes[..allowed]);
+            state.put(name, &bytes[..allowed])
         })
     }
 
     fn truncate(&self, name: &FileName, length: u64) -> Result<(), DiskError> {
         self.present(name)?;
         self.change(Size::Names, |state, allowed| {
-            let content = state.files.entry(name.clone()).or_default();
             if allowed > 0 {
-                content.truncate(usize::try_from(length).unwrap_or(usize::MAX));
+                state.cut(name, usize::try_from(length).unwrap_or(usize::MAX));
             }
+            true
         })
     }
 
@@ -192,17 +232,25 @@ impl Disk for SimulatedDisk {
             if allowed > 0
                 && let Some(content) = state.files.remove(from)
             {
+                state.cut(to, 0);
                 state.files.insert(to.clone(), content);
             }
+            true
         })
     }
 
     fn remove(&self, name: &FileName) -> Result<(), DiskError> {
         self.change(Size::Names, |state, allowed| {
             if allowed > 0 {
+                state.cut(name, 0);
                 state.files.remove(name);
             }
+            true
         })
+    }
+
+    fn keep_private(&self) -> Result<(), DiskError> {
+        Ok(())
     }
 
     fn files(&self) -> Result<Vec<(FileName, u64)>, DiskError> {

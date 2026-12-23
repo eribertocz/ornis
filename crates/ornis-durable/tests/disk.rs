@@ -42,6 +42,7 @@ fn conformance(disk: &dyn Disk) {
 
     disk.remove(&second).expect("removed");
     disk.remove(&second).expect("an absent file is no error");
+    disk.keep_private().expect("closed to the others");
     let lock = name("lock");
     let held = disk.lock(&lock).expect("no failure").expect("the lock");
     assert!(disk.lock(&lock).expect("no failure").is_none());
@@ -54,6 +55,90 @@ fn conformance(disk: &dyn Disk) {
 fn arc_2_2_every_disk_passes_the_same_suite() {
     conformance(&SimulatedDisk::new());
     conformance(&SystemDisk::new(new_folder("conformance")));
+}
+
+/// A full disk takes room back in whole blocks: what a small file leaves is no room.
+#[test]
+fn prc_8_4_a_full_disk_has_room_again_when_a_large_file_is_emptied() {
+    let disk = SimulatedDisk::new();
+    let (large, small) = (name("reserve"), name("small"));
+    disk.write(&large, &[1; 10_000]).expect("written");
+    disk.write(&small, b"small").expect("written");
+    disk.fault_at(0, Fault::FillAfter(0));
+    assert_eq!(disk.append(&small, b"x", Sync::Durable), Err(DiskError::Full));
+    disk.remove(&small).expect("removed");
+    assert_eq!(disk.write(&small, b"x"), Err(DiskError::Full));
+    disk.truncate(&large, 0).expect("emptied");
+    assert_eq!(disk.write(&small, &[1; 8_192]), Ok(()));
+    assert_eq!(disk.write(&large, b"x"), Err(DiskError::Full));
+}
+
+#[test]
+fn prc_7_7_a_disk_that_refuses_changes_goes_on_refusing_until_it_works_again() {
+    let disk = SimulatedDisk::new();
+    disk.write(&name("a"), b"old").expect("written");
+    // The rename is done, and its confirmation fails.
+    disk.fault_at(0, Fault::RefuseAfter(1));
+    assert!(disk.rename(&name("a"), &name("b")).is_err());
+    assert!(disk.write(&name("a"), b"x").is_err() && disk.remove(&name("b")).is_err());
+    assert_eq!(disk.files(), Ok(vec![(name("b"), 3)]));
+    disk.work_again();
+    assert_eq!(disk.remove(&name("b")), Ok(()));
+}
+
+/// The folder of [`prc_7_4_the_files_are_private_whatever_the_mask`], for the process it starts.
+#[cfg(unix)]
+const PRIVATE_FOLDER: &str = "ORNIS_TEST_PRIVATE_FOLDER";
+
+/// The process with another mask: this program running only this test, with its folder given.
+#[cfg(unix)]
+#[test]
+fn writes_its_files_when_it_is_the_process_with_another_mask() {
+    let Ok(folder) = std::env::var(PRIVATE_FOLDER) else {
+        return;
+    };
+    let disk = SystemDisk::new(folder);
+    disk.write(&name("written"), b"x").expect("written");
+    disk.append(&name("added"), b"x", Sync::Later).expect("added");
+    disk.append(&name("older"), b"x", Sync::Durable).expect("added");
+    replace(&disk, &name("replaced"), b"x").expect("replaced");
+    drop(disk.lock(&name("lock")).expect("no failure"));
+    disk.keep_private().expect("private");
+}
+
+#[cfg(unix)]
+#[test]
+fn prc_7_4_the_files_are_private_whatever_the_mask() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &std::path::Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
+    let set = |path: &std::path::Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("changed");
+    };
+    for mask in ["000", "022", "777"] {
+        let folder = new_folder(&format!("private-{mask}"));
+        std::fs::write(folder.join("older"), b"x").expect("written");
+        set(&folder.join("older"), 0o644);
+        set(&folder, 0o755);
+        let script =
+            format!("umask {mask}; exec \"$0\" --exact writes_its_files_when_it_is_the_process_with_another_mask");
+        let status = std::process::Command::new("sh")
+            .args(["-c", &script])
+            .arg(std::env::current_exe().expect("this program"))
+            .env(PRIVATE_FOLDER, &folder)
+            .stdout(std::process::Stdio::null())
+            .status();
+        assert!(status.expect("it runs").success(), "{mask}");
+        assert_eq!(mode(&folder), 0o700, "{mask}");
+        for file in ["written", "added", "older", "replaced", "lock"] {
+            assert_eq!(mode(&folder.join(file)), 0o600, "{mask} {file}");
+        }
+    }
+    // A right that the account itself lacks is not given back.
+    let folder = new_folder("private-closed");
+    set(&folder, 0o555);
+    SystemDisk::new(&folder).keep_private().expect("private");
+    assert_eq!(mode(&folder), 0o500);
+    set(&folder, 0o700);
 }
 
 /// What every source of the room of a disk keeps.

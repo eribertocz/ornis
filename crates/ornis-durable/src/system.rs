@@ -5,16 +5,25 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
+/// The mode of every file (PRC-7.4): only its account reads and writes it.
+#[cfg(unix)]
+const FILE_MODE: u32 = 0o600;
+
 /// A folder of the computer, through the standard library.
 #[derive(Clone, Debug)]
 pub struct SystemDisk {
     folder: PathBuf,
+    /// Bring a file, or on Unix a folder, to the disk: [`File::sync_all`], which a test observes.
+    flush: fn(&File) -> std::io::Result<()>,
 }
 
 impl SystemDisk {
     /// The folder `folder`, which already exists.
     pub fn new(folder: impl Into<PathBuf>) -> Self {
-        Self { folder: folder.into() }
+        Self {
+            folder: folder.into(),
+            flush: File::sync_all,
+        }
     }
 
     /// The path of the folder.
@@ -26,14 +35,54 @@ impl SystemDisk {
         self.folder.join(name.as_str())
     }
 
-    /// Make the names of the folder durable. Windows has no such call: its file system keeps a
-    /// journal of the names.
+    /// Make the names of the folder durable. Windows has no such call: there, a rename is durable
+    /// by itself, and a name that a deletion or a new file changed is in the journal of the file
+    /// system.
     fn sync_names(&self) -> Result<(), DiskError> {
         if cfg!(unix) {
-            File::open(&self.folder)?.sync_all()?;
+            (self.flush)(&File::open(&self.folder)?)?;
         }
         Ok(())
     }
+}
+
+/// How a file is opened to be written: a new one is for this account only (PRC-7.4).
+#[cfg(unix)]
+fn writing() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, FILE_MODE);
+    options
+}
+
+/// How a file is opened to be written: a new one takes the permissions of its folder.
+#[cfg(windows)]
+fn writing() -> OpenOptions {
+    OpenOptions::new()
+}
+
+/// Give a file its mode, whatever the mask of the process took from a new one, or an older program
+/// or a person gave.
+fn keep_file_private(file: &File) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let metadata = file.metadata()?;
+        if metadata.is_file() && metadata.permissions().mode() & 0o777 != FILE_MODE {
+            file.set_permissions(std::fs::Permissions::from_mode(FILE_MODE))?;
+        }
+    }
+    #[cfg(windows)]
+    let _inherits_the_permissions_of_the_folder = file;
+    Ok(())
+}
+
+/// Give a file another name, on the disk when it returns on Windows; on Unix the caller flushes
+/// the folder.
+fn rename_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    return ornis_windows::rename_durably(from, to);
+    #[cfg(unix)]
+    std::fs::rename(from, to)
 }
 
 /// The result of an operation on a file that may not exist.
@@ -52,23 +101,29 @@ impl Disk for SystemDisk {
     }
 
     fn write(&self, name: &FileName, bytes: &[u8]) -> Result<(), DiskError> {
-        let mut file = File::create(self.path(name))?;
+        let mut file = writing()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(self.path(name))?;
+        keep_file_private(&file)?;
         file.write_all(bytes)?;
-        file.sync_all()?;
+        (self.flush)(&file)?;
         self.sync_names()
     }
 
     fn append(&self, name: &FileName, bytes: &[u8], sync: Sync) -> Result<(), DiskError> {
         let path = self.path(name);
-        let existing = found(OpenOptions::new().append(true).open(&path))?;
+        let existing = found(writing().append(true).open(&path))?;
         let created = existing.is_none();
         let mut file = match existing {
             Some(file) => file,
-            None => OpenOptions::new().append(true).create(true).open(&path)?,
+            None => writing().append(true).create(true).open(&path)?,
         };
+        keep_file_private(&file)?;
         file.write_all(bytes)?;
         if sync == Sync::Durable {
-            file.sync_all()?;
+            (self.flush)(&file)?;
             if created {
                 self.sync_names()?;
             }
@@ -80,13 +135,13 @@ impl Disk for SystemDisk {
         let file = OpenOptions::new().write(true).open(self.path(name))?;
         if length < file.metadata()?.len() {
             file.set_len(length)?;
-            file.sync_all()?;
+            (self.flush)(&file)?;
         }
         Ok(())
     }
 
     fn rename(&self, from: &FileName, to: &FileName) -> Result<(), DiskError> {
-        std::fs::rename(self.path(from), self.path(to))?;
+        rename_file(&self.path(from), &self.path(to))?;
         self.sync_names()
     }
 
@@ -114,15 +169,135 @@ impl Disk for SystemDisk {
         Ok(files)
     }
 
+    fn keep_private(&self) -> Result<(), DiskError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&self.folder)?.permissions().mode() & 0o777;
+            if mode & 0o077 != 0 {
+                // Rights that its own account lacks are not given: someone took them.
+                let private = std::fs::Permissions::from_mode(mode & 0o700);
+                std::fs::set_permissions(&self.folder, private)?;
+            }
+        }
+        Ok(())
+    }
+
     fn lock(&self, name: &FileName) -> Result<Option<Lock>, DiskError> {
         // Windows locks only a file opened to read or to write, not one opened only to append.
-        let mut options = OpenOptions::new();
+        let mut options = writing();
         let options = options.read(true).write(true).create(true).truncate(false);
         let file = options.open(self.path(name))?;
+        keep_file_private(&file)?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Lock::holding(file))),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(error)) => Err(error.into()),
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[allow(
+    clippy::expect_used,
+    reason = "tests: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+mod tests {
+    use super::*;
+    use crate::document::replace;
+    use std::cell::RefCell;
+    use std::os::fd::AsRawFd;
+
+    thread_local! {
+        /// What was flushed, in order, each with the files of the folder at that moment.
+        static FLUSHED: RefCell<Vec<(String, Vec<String>)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Note which file or folder is flushed and what the folder held then, and flush it.
+    fn observed(file: &File) -> std::io::Result<()> {
+        let path = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
+        let folder = if path.is_dir() {
+            path.clone()
+        } else {
+            path.with_file_name("")
+        };
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(folder)? {
+            let entry = entry?;
+            let size = entry.metadata()?.len();
+            files.push(format!("{} {size}", entry.file_name().to_string_lossy()));
+        }
+        files.sort();
+        let name = path.file_name().expect("a name").to_string_lossy().into_owned();
+        FLUSHED.with_borrow_mut(|flushed| flushed.push((name, files)));
+        file.sync_all()
+    }
+
+    /// A new folder whose flushes are observed.
+    fn observed_disk(test: &str) -> SystemDisk {
+        let folder = std::env::temp_dir().join(format!("ornis-durable-{}", std::process::id()));
+        let folder = folder.join(test);
+        std::fs::create_dir_all(&folder).expect("a folder");
+        SystemDisk {
+            flush: observed,
+            ..SystemDisk::new(folder)
+        }
+    }
+
+    fn name(text: &str) -> FileName {
+        FileName::new(text).expect("a file name")
+    }
+
+    /// What `change` flushes, as (what, the files then).
+    fn flushed_by(change: impl FnOnce() -> Result<(), DiskError>) -> Vec<(String, Vec<String>)> {
+        FLUSHED.with_borrow_mut(Vec::clear);
+        change().expect("done");
+        FLUSHED.with_borrow_mut(std::mem::take)
+    }
+
+    fn step(what: &str, files: &[&str]) -> (String, Vec<String>) {
+        (what.to_owned(), files.iter().map(|file| (*file).to_owned()).collect())
+    }
+
+    #[test]
+    fn prc_7_7_a_replacement_flushes_the_file_then_renames_it_then_flushes_the_folder() {
+        let disk = observed_disk("replace");
+        std::fs::write(disk.path(&name("a.json")), b"old").expect("written");
+        let flushed = flushed_by(|| replace(&disk, &name("a.json"), b"the new"));
+        // The name of the unfinished copy is flushed too, before the rename.
+        let expected = [
+            step("a.json.new", &["a.json 3", "a.json.new 7"]),
+            step("replace", &["a.json 3", "a.json.new 7"]),
+            step("replace", &["a.json 7"]),
+        ];
+        assert_eq!(flushed, expected);
+        std::fs::remove_dir_all(disk.folder()).expect("removed");
+    }
+
+    #[test]
+    fn prc_7_7_every_other_change_is_flushed_too_except_the_lines_of_a_log() {
+        let disk = observed_disk("change");
+        let file = name("b");
+        let append = |sync| flushed_by(|| disk.append(&file, b"1234", sync));
+        assert_eq!(append(Sync::Durable), [step("b", &["b 4"]), step("change", &["b 4"])]);
+        assert_eq!(append(Sync::Durable), [step("b", &["b 8"])]);
+        assert_eq!(append(Sync::Later), []);
+        assert_eq!(flushed_by(|| disk.truncate(&file, 2)), [step("b", &["b 2"])]);
+        assert_eq!(flushed_by(|| disk.remove(&file)), [step("change", &[])]);
+        std::fs::remove_dir_all(disk.folder()).expect("removed");
+    }
+
+    #[test]
+    fn prc_7_7_a_flush_is_that_of_the_system() {
+        // The system refuses to flush `/dev/null`, and takes everything else that is done to it:
+        // only a call that asks the system for a flush fails.
+        let disk = observed_disk("system");
+        let disk = SystemDisk::new(disk.folder());
+        std::os::unix::fs::symlink("/dev/null", disk.path(&name("null"))).expect("a link");
+        let refused = Err(DiskError::from(ErrorKind::InvalidInput));
+        assert_eq!(disk.write(&name("null"), b"x"), refused);
+        assert_eq!(disk.append(&name("null"), b"x", Sync::Durable), refused);
+        assert_eq!(disk.append(&name("null"), b"x", Sync::Later), Ok(()));
+        std::fs::remove_dir_all(disk.folder()).expect("removed");
     }
 }

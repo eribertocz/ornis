@@ -98,7 +98,7 @@ impl fmt::Debug for Lock {
 }
 
 /// One folder of the disk. Except with [`Sync::Later`], what a call did is on the disk when it
-/// returns. A power cut during a call leaves a prefix of its bytes, or a rename done or not done.
+/// returns, content and name (PRC-7.7). A power cut during a call leaves a prefix of its bytes, or a rename done or not done.
 pub trait Disk: Send + std::marker::Sync {
     /// The content of a file, or `None` when it does not exist.
     fn reader(&self, name: &FileName) -> Result<Option<Box<dyn Read + Send>>, DiskError>;
@@ -122,6 +122,10 @@ pub trait Disk: Send + std::marker::Sync {
     /// The files of the folder and their sizes, in byte order of their names. A file whose name
     /// is not a [`FileName`] is left out.
     fn files(&self) -> Result<Vec<(FileName, u64)>, DiskError>;
+
+    /// Close the folder to every other account (PRC-7.4): on Linux and macOS, no right of its group
+    /// or of the others stays. On Windows the permissions are those the installer gives.
+    fn keep_private(&self) -> Result<(), DiskError>;
 
     /// The exclusive use of the lock file `name`, or `None` while another holder has it.
     fn lock(&self, name: &FileName) -> Result<Option<Lock>, DiskError>;
