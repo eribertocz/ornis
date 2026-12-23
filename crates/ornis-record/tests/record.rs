@@ -294,6 +294,61 @@ fn adm_6_7_case_7f_a_last_line_without_its_end() {
     }
 }
 
+/// The third entry as a later version could write it, with an action and members that this one does
+/// not know.
+fn of_a_later_version(line: &str) -> String {
+    line.replace("\"action\":\"backup\"", "\"action\":\"plan.signed\"")
+        .replace("\"target\":{", "\"target\":{\"area\":\"one\",")
+        .replace("\"outcome\":\"done\"", "\"outcome\":\"done\",\"plan\":\"plan-1\"")
+}
+
+#[test]
+fn adm_6_8_case_7g_an_entry_of_a_later_version_is_kept_and_shown() {
+    let whole = lines(&disk_with(3));
+    let third = of_a_later_version(whole[2].trim_end());
+    // With its line end, and as a power cut leaves it.
+    for ending in ["\n", ""] {
+        let disk = disk_with(2);
+        disk.append(&file(RECORD_FILE), format!("{third}{ending}").as_bytes(), Sync::Durable)
+            .expect("written");
+        assert_eq!(examine(&disk), (3, None));
+        let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+        assert!(!record.ends_with(Action::Backup, task()));
+        let read = record.read(3, 1).expect("read");
+        assert_eq!(read[0].action.to_string(), "plan.signed");
+        assert_eq!(read[0].action.known(), None);
+        assert_eq!(read[0].target.known.get(TargetMember::Item), Some("copy-2"));
+        assert_eq!(read[0].target.later["plan"], "plan-1");
+        record.append(&clock(), backup("later")).expect("written");
+        assert_eq!(examine(&disk), (4, None));
+        assert_eq!(lines(&disk)[2], format!("{third}\n"));
+        assert_eq!(record.read(4, 1).expect("read")[0].action.to_string(), "backup");
+    }
+    // Its chain wrong, or another form than that of the table.
+    let mut other_chain = third.clone();
+    let digest = third.find("\"previous\":\"").expect("a chain") + "\"previous\":\"".len();
+    other_chain.replace_range(digest..digest + 64, &"0".repeat(64));
+    for altered in [
+        other_chain,
+        third.replace("\"entry\":3", "\"entry\":4"),
+        third.replace("\"plan.signed\"", "7"),
+        third.replace("\"plan-1\"", "{}"),
+        third.replace("\"actor\":\"ornis\"", "\"actor\":\"other\""),
+        third.replace(
+            "{\"area\":\"one\",\"item\":\"copy-2\"",
+            "{\"item\":\"copy-2\",\"area\":\"one\"",
+        ),
+        third.replace("\"area\":\"one\"", "\"area\":\"one\",\"area\":\"one\""),
+        third.replace("\"task\":", "\"plan\":\"x\",\"task\":"),
+    ] {
+        assert_ne!(altered, third);
+        let disk = disk_with(2);
+        disk.append(&file(RECORD_FILE), format!("{altered}\n").as_bytes(), Sync::Durable)
+            .expect("written");
+        assert_eq!(examine(&disk), (3, Some(3)), "{altered}");
+    }
+}
+
 #[test]
 fn adm_6_1_an_outcome_is_one_of_the_three() {
     for (outcome, altered) in [("done", None), ("finished", None), ("undone", None), ("other", Some(1))] {

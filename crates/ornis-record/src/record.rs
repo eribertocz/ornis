@@ -113,12 +113,12 @@ impl Record {
         let last_task = (new.action, new.task);
         let before = (new.action == Action::RecordReviewed).then(|| self.bytes.now());
         let mut line = Entry {
-            action: new.action,
+            action: new.action.into(),
             actor: new.actor,
             entry: self.entries.saturating_add(1),
             instant: clock.now(),
             previous: self.head,
-            target: new.target.with_before(before),
+            target: new.target.with_before(before).into(),
             task: new.task,
         }
         .written();

@@ -9,9 +9,11 @@ mod digest;
 mod entry;
 mod examination;
 mod head;
+mod later;
 mod record;
 
 pub use digest::EntryDigest;
 pub use entry::{Action, Actor, Entry, NewEntry, Outcome, ProgramActor, Target, TargetMember};
 pub use examination::Examination;
+pub use later::{EntryAction, EntryTarget};
 pub use record::{HEAD_FILE, RECORD_FILE, Record, RecordError};

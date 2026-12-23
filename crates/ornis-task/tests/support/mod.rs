@@ -155,9 +155,12 @@ impl World {
 
     /// The entries of the record: the action and the outcome of each.
     pub fn recorded(&self) -> Vec<(Action, String)> {
-        let outcome = |entry: &Entry| entry.target.outcome().map_or("", Outcome::as_str).to_owned();
+        let outcome = |entry: &Entry| entry.target.known.outcome().map_or("", Outcome::as_str).to_owned();
         let entries = self.entries();
-        entries.iter().map(|entry| (entry.action, outcome(entry))).collect()
+        entries
+            .iter()
+            .map(|entry| (entry.action.known().expect("known"), outcome(entry)))
+            .collect()
     }
 
     pub fn entries(&self) -> Vec<Entry> {

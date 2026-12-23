@@ -24,7 +24,7 @@ impl EntryDigest {
     }
 
     /// The digest `text` writes: 64 lower-case hexadecimal digits.
-    fn parse(text: &str) -> Option<Self> {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
         let digit = |byte: u8| match byte {
             b'0'..=b'9' => Some(byte - b'0'),
             b'a'..=b'f' => Some(byte - b'a' + 10),

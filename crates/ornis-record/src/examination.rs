@@ -66,7 +66,7 @@ impl Walk {
         let entry = Entry::read(line);
         match &entry {
             Some(entry) if self.continues(entry) => {
-                if entry.action == Action::RecordReviewed {
+                if entry.action.known() == Some(Action::RecordReviewed) {
                     self.review(entry, number);
                 }
             }
@@ -77,7 +77,7 @@ impl Walk {
         self.head = EntryDigest::of(line);
         self.bytes.take(line);
         self.bytes.take(b"\n");
-        self.last_task = entry.map(|entry| (entry.action, entry.task));
+        self.last_task = entry.and_then(|entry| Some((entry.action.known()?, entry.task)));
         let stored = self.stored.filter(|stored| stored.entries == self.entries);
         if stored.is_some_and(|stored| stored.head != self.head) {
             self.fail(self.entries);
@@ -87,7 +87,7 @@ impl Walk {
     /// Take a review that continues the chain: it clears what was found before it while no byte
     /// before it changed since, and otherwise it is one more alteration (ADM-6.6).
     fn review(&mut self, entry: &Entry, number: u64) {
-        if entry.target.before() == Some(self.bytes.now()) {
+        if entry.target.known.before() == Some(self.bytes.now()) {
             self.altered = None;
         } else {
             self.fail(number);

@@ -1,6 +1,7 @@
 //! One entry of the record and its only written form, the canonical JSON of RFC 8785.
 
 use crate::digest::EntryDigest;
+use crate::later::{EntryAction, EntryTarget};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::time::SystemTime;
@@ -108,6 +109,12 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// The outcome that `text` is the value of.
+    fn parse(text: &str) -> Option<Self> {
+        let all = [Self::Done, Self::Finished, Self::Undone];
+        all.into_iter().find(|outcome| outcome.as_str() == text)
+    }
+
     /// The value of the member `outcome`.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -192,6 +199,48 @@ impl Target {
         value.as_deref()
     }
 
+    /// Every member and its value, in the byte order of their names.
+    pub(crate) fn members(&self) -> Vec<(&'static str, String)> {
+        let members = [
+            ("before", self.before.map(|digest| digest.to_string())),
+            ("issuer", self.issuer.clone()),
+            ("item", self.item.clone()),
+            ("new", self.new.clone()),
+            ("old", self.old.clone()),
+            ("outcome", self.outcome.map(|outcome| outcome.as_str().to_owned())),
+            ("role", self.role.clone()),
+            ("row", self.row.clone()),
+            ("subject", self.subject.clone()),
+        ];
+        let present = members.into_iter().filter_map(|(name, value)| Some((name, value?)));
+        present.collect()
+    }
+
+    /// Set the member `name` as an entry says it: the value again when this version has no such
+    /// member, or an error when the member cannot have it.
+    pub(crate) fn take(&mut self, name: &str, value: String) -> Result<Option<String>, &'static str> {
+        let place = match name {
+            "before" => {
+                self.before = Some(EntryDigest::parse(&value).ok_or("not a SHA-256")?);
+                return Ok(None);
+            }
+            "outcome" => {
+                self.outcome = Some(Outcome::parse(&value).ok_or("not an outcome")?);
+                return Ok(None);
+            }
+            "issuer" => &mut self.issuer,
+            "item" => &mut self.item,
+            "new" => &mut self.new,
+            "old" => &mut self.old,
+            "role" => &mut self.role,
+            "row" => &mut self.row,
+            "subject" => &mut self.subject,
+            _ => return Ok(Some(value)),
+        };
+        *place = Some(value);
+        Ok(None)
+    }
+
     /// How the task ended, if the target says it.
     pub const fn outcome(&self) -> Option<Outcome> {
         self.outcome
@@ -216,13 +265,13 @@ pub struct NewEntry {
     pub task: TaskIdentifier,
 }
 
-/// One entry. Its fields are declared in the order of RFC 8785, that of their names; the written
+/// One entry, of this version or of a later one (ADM-6.8). Its fields are declared in the order of RFC 8785, that of their names; the written
 /// form depends on it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
     /// What was done.
-    pub action: Action,
+    pub action: EntryAction,
     /// Who did it.
     pub actor: Actor,
     /// The number of the entry: 1, 2, 3, … without gaps.
@@ -233,7 +282,7 @@ pub struct Entry {
     /// The digest of the previous entry.
     pub previous: EntryDigest,
     /// What was changed.
-    pub target: Target,
+    pub target: EntryTarget,
     /// The identifier of the task or the request.
     #[serde(serialize_with = "write_task", deserialize_with = "read_task")]
     pub task: TaskIdentifier,
