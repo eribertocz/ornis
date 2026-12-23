@@ -17,9 +17,9 @@ Rewritten whole when a version closes (FLU-14.3), kept current during it (FLU-14
 **0.2.x is closed.** The device test ended on 2026-12-22 and the maintainer removed the test roots. The
 report is `spec/reports/practical-test.md`: no red.
 
-**First action:** start the implementation session of #154 (`create_session`, FLU-4.5), and note when
-it starts and when it merges, to measure it (RDM-4.13). It uses no neighbor (decision 59). #155 and
-later wait for Mergus 0.9.0, Accipiter 0.6.0 and Ceyx 0.4.0 (RDM-2.7).
+**#154 is under way** since 2026-12-23 02:05 UTC, pull request #182; note when it merges, to measure it
+(RDM-4.13). It uses no neighbor (decision 59). #155 and later wait for Mergus 0.9.0, Accipiter 0.6.0
+and Ceyx 0.4.0 (RDM-2.7).
 
 **0.3.0**, the office door on Windows and Linux. Specified, reviewed twice by a session without
 context (#149; the changes of its second round were not reviewed again), with its architecture
@@ -28,8 +28,12 @@ context (#149; the changes of its second round were not reviewed again), with it
 - **Issues, in order, one at a time:** #154 foundation; #155 services and privileges; #156 network
   and certificates; #157 own domain; #158 identity and people; #159 backups; #160 console; #161 first
   start and rescue; #162 installers and joint test.
-- **Before #160 and #161:** the sketches of EXP-7.3, made by the specification author and approved
-  by the maintainer.
+- **An attack on the rules of #155 to #159** by a session without context found 25 gaps, closed in #181; drawing the
+  screens found more, closed in #184. The rule IDs, "Read" and "Files" of #155 to #161 are up to date.
+- **Sketches (EXP-7.3):** https://claude.ai/artifact/NQNCAJ588Pv8M5VoKkjv3r. The maintainer asked for a
+  second, premium version with the tokens of Ceyx; not approved yet.
+- **Before #161:** prove on real devices the points "To verify" of INS-6.6 and NET-2.4, and choose the library that
+  reads the QR code of the recovery sheet (BKP-5.1).
 - **#158 starts with evidence** on ACS-6.4, M20 and M4 against Pocket ID; the specification author
   answers it there.
 - **Facts on Pocket ID 3.3.0** proved or read on 2026-12-22: in the body of #158.
@@ -38,9 +42,8 @@ context (#149; the changes of its second round were not reviewed again), with it
   device of Apple.
 - **Dates.** None for 0.3.0 until #154 and #155 are merged; then propose one, with the pilot and the
   later versions (RDM-4.13).
-- **From the report, to specify:** #158, the claim that carries the Accipiter scopes of each person
-  (M4) and the guide text on where a passkey is stored; #161, a warning about a wrong clock and about
-  the cost of changing the name; #155, a service says that it is stopping.
+- **From the report, to specify:** #161, a warning about a wrong clock and about the cost of changing the
+  name; #155, a service says that it is stopping. M4 is settled: ACS-1.8 to ACS-1.10, proved.
 
 ## Neighbors
 
@@ -58,6 +61,7 @@ Read 2026-12-22 from the published releases. Dates and margins: the board #28.
 
 - #28, the board, re-rendered at every daily round.
 - The "Delivery check" issues that passed can be closed once the maintainer agrees.
+- C6 1.1: OPEN-15, OPEN-16 and OPEN-17 (`scope_claim`, asked on accipiter#348). Write it before #158.
 - OPEN-16, who writes `mergus.catalog_url`: Accipiter waits for the answer; settle it before #162.
 
 ## Requests to modules
@@ -71,7 +75,7 @@ refuses that address outside its development mode today; Accipiter was not confi
 55 Menura's release workflow, `ornis` 0.1.1; 56 the fault of P1 is fixed and proved in CI before the
 maintainer repeats the test, `ornis` 0.2.1; 57 the next version is specified and its issues prepared
 ahead, medium or large and explicit; 58 the own domain is offered, never required; 59 no date for
-0.3.0 yet, and #154 starts now.
+0.3.0 yet, and #154 starts now; 60 `jiff`; 61 `rustix`; 62 `lettre` and `jsonwebtoken`.
 
 ## Decisions pending
 
