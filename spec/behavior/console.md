@@ -35,6 +35,10 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   its own name.
 - **ADM-1.5.** Before the console is shown inside Ceyx (ADM-1.2), this file states how that piece is
   authenticated without a token; until then, the console is served only on its own name.
+- **ADM-1.6.** **The progress of an upgrade is not lost.** Step 4 of UPG-1.10 ends the session of the console while the provider is stopped. So,
+  before it, the browser that began the upgrade receives one more `__Host-` cookie with `SameSite=Strict`, which opens only the page of the progress and of
+  the outcome, to read. `ornis` keeps `progress.json`, `{"version":1,"task":"<identifier>","sha256":"<sha256 of the cookie>"}`, until 1 hour
+  after the task ends [Default].
 
 ## ADM-2 Section "Installation"
 
@@ -134,9 +138,9 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 |---|---|---|
 | `entry` | integer | 1, 2, 3, … without gaps |
 | `instant` | RFC 3339, UTC, milliseconds | When it was written |
-| `actor` | `{issuer, subject}`, `"ornis"` or `"rescue"` | Who |
-| `action` | text key | `role.changed`, `person.joined`, `upgrade`, `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
-| `target` | object | What it changed: identifiers only, each a string, among `issuer`, `subject`, `role`, `old`, `new`, `item` (a service, key, backup or choice), `row`, `before` (ADM-6.6) and `outcome` (`done`, `finished` or `undone`); any other member is refused when it is written |
+| `actor` | `{issuer, subject}`, `"ornis"`, `"rescue"` or `"installer"` (INS-3.9) | Who |
+| `action` | text key | `role.changed`, `person.joined`, `upgrade`, `returned` (UPG-1.9, with `old` and `new`), `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
+| `target` | object | What it changed: identifiers only, each a string, among `issuer`, `subject`, `role`, `old`, `new`, `item` (a service, key, backup or choice), `row`, `before` (ADM-6.6), `since` (the instant that a restore or an undo goes back to, BKP-5.2 and UPG-1.21) and `outcome` (`done`, `finished` or `undone`); any other member is refused when it is written |
 | `task` | text | The identifier of ARC-4.1: 128 random bits as 32 lower-case hexadecimal digits, also the field `task` of a log line |
 | `previous` | 64 lower-case hexadecimal digits | SHA-256 of the exact bytes of the previous entry, without its line end |
 
@@ -171,3 +175,4 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 13 | Rescue with the provider stopped and its data broken | Return and restore offered, and both work | ADM-5.2, ADM-5.3 |
 | 14 | Return from the provider with the `state` of another browser | Refused | ADM-1.4 |
 | 15 | Company provider: a person leaves the administrator group with the console open | Refused once the token ends | ADM-1.4, ACS-4.2 |
+| 16 | The browser that began an upgrade, and another, while `ornis` is replaced; the same cookie on any other page | Progress and outcome; asks to sign in; refused | ADM-1.6 |

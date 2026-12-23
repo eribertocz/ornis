@@ -59,7 +59,7 @@ implementers, in issues; this file is what they must do.
      the one signing method of C6 (DLV-4), and the release sheet (DLV-5);
   5. it runs `ornis-delivery check` on its own files and fails on any finding;
   6. it attaches every file, the SHA-256 sums, every contract schema, the compatibility table
-     (CMP-7.1) and the measured sizing table.
+     (CMP-7.1), the chain of UPG-2.5 and the measured sizing table.
 - **CIN-2.4.** If any step fails, nothing partial is attached: the release stays without files
   and is corrected with a new patch version. A published tag is never moved or reused.
 - **CIN-2.5.** **Verification by whoever installs.** `docs/verify-a-release.md` explains how to

@@ -116,8 +116,9 @@ start up to the first sign-in of the first administrator. One program serves the
   and goes on only after a good backup (BKP-1.6) with the services held (PRC-7.3); if a service does
   not answer its probe afterwards, it returns to the programs and the state of before.
 - **INS-3.9.** **From version 0.4.0**, the updater and the package of the system never overwrite each other. Going from 0.3 to 0.4.0 follows
-  INS-3.8. Over an installation, a package changes no program by itself: a later one hands its row to the updater as a loaded
-  file (UPG-1.16); an earlier one is refused; an equal one, or a repair, only puts back missing files of the row that the
+  INS-3.8. Over an installation, a package changes no program by itself: a later one leaves its row in the staging folder and
+  asks `ornis` to upgrade, as an administrator of the computer; it waits and shows the outcome. When `ornis` does not answer in 60 seconds [Default], it changes
+  nothing: `ORN_INS_ORNIS_ABSENT`, which names the rescue. An earlier one is refused; an equal one, or a repair, only puts back missing files of the row that the
   updater recorded. Removing the package removes every program that the updater installed.
 
 ## INS-4 Server door
@@ -278,6 +279,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | `ORN_INS_SPACE` | INS-5.1 | Not enough free space |
 | `ORN_INS_SYSTEM_VERSION` | INS-5.1 | Operating system older than the reference |
 | `ORN_INS_PORT_IN_USE` | INS-5.1, INS-5.6 | A port of NET-4.2 is taken |
+| `ORN_INS_ORNIS_ABSENT` | INS-3.9 | `ornis` does not answer the installer of a later row |
 | `ORN_INS_NAME_UNRESOLVED` | INS-5.2 | A name does not resolve to this computer |
 | `ORN_INS_LINK_REQUIRED` | INS-6.2 | A first-start step without its link |
 | `ORN_INS_NETWORK_PUBLIC` | INS-5.2 | The network of Windows is public, so no other device arrives |
@@ -316,6 +318,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | 25 | "Back" from step 5 to step 2, and another name | The first start goes on without a warning; the first root is no longer trusted | INS-6.3, INS-6.7 |
 | 26 | A later installer over an installation in use; the same with a service that does not answer afterwards; an earlier installer | Nothing lost; programs and state of before back; refused | INS-3.8 |
 | 26b | Upgraded by the console; then a repair, the old package, a later one, and its removal, on each system | Same row; refused; upgraded with its backup; nothing left | INS-3.9 |
+| 26c | A later package with `ornis` stopped, and with the lock taken | `ORN_INS_ORNIS_ABSENT`; `ORN_ADM_BUSY`; nothing changed | INS-3.9 |
 | 27 | The account of `ornis` opens the socket of each engine; `inspect` of every container; a request to the engine helper with a path, an image or an option | Refused; none mounts the socket; refused | INS-4.7 |
 | 28 | Docker with the classic image store; an image with the same tag already in the engine | `ORN_INS_ENGINE_UNSUPPORTED` before any change; the digest decides | INS-4.8 |
 | 29 | Podman 4.3; no Compose provider; cgroup v1; Docker Desktop; the engine upgraded under an installation in use | The cause with its step; services back, or the notice | INS-4.2 |

@@ -119,7 +119,7 @@ A version is released only when every gate that applies to it passes on the tag 
 - **RDM-4.9.** Every release publishes notes written for its users: added, changed, fixed,
   deprecated; the row of the compatibility table; whether the upgrade pauses the service and
   for how long. The notes of the repository are in English (FLU-10.1); the summary the console
-  shows before an upgrade comes from the text catalog, in Spanish and English (ENG-1.9).
+  shows before an upgrade is the `summary` of the row, in Spanish and English (CMP-7.3).
 - **RDM-4.10.** Before tagging, the RDM-1 row of the version and its rule scope list exactly
   what ships; anything moved out is listed in a later row, never dropped.
 - **RDM-4.11.** **Target date.** Every version of RDM-1 has a target date in advance: five days

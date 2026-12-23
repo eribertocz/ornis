@@ -146,7 +146,7 @@ DLV-8).
   replaced never leaves it without a program.
 - **PRC-5.6.** **Backup helper.** One privileged helper with a fixed interface reads or writes the
   declared places (DLV-9.1) and the secret files of one service of the installation, sets their
-  owner and permissions, and builds or opens the backup of BKP-2.1. Secret files leave it only encrypted to
+  owner and permissions, and builds or opens the backup of BKP-2.1. It also makes, puts back and deletes the copy of UPG-1.17. Secret files leave it only encrypted to
   the recipients of BKP-2.2, and return only from a backup whose signature it verified; it alone holds the
   identity of the installation key and the backup signing key, so `ornis` never reads a secret of a
   service nor signs a backup. It builds the tar, computes every checksum, writes `manifest.json` with
