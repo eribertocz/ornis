@@ -4,8 +4,9 @@
 use crate::entry::{Entry, EntryKind};
 use crate::error::ArchiveError;
 
-/// The characters of a name besides the letters and the digits of ASCII.
-const SIGNS: &[u8] = b" ._-+@(),=~";
+/// The characters of a name besides the letters and the digits of ASCII. Not `~`, with which
+/// Windows writes short names.
+const SIGNS: &[u8] = b" ._-+@(),=";
 
 /// The names that Windows reserves for a device, alone or before a full stop. Those of a port are
 /// followed by a digit from 1 to 9.
