@@ -5,78 +5,74 @@ Rewritten whole when a version closes (FLU-14.3), kept current during it (FLU-14
 
 ## Released
 
-`v0.1.0` on 2026-12-20, https://github.com/eribertocz/ornis/releases/tag/v0.1.0: C6 1.0, the
-program `ornis-delivery` with `ornis-sigstore`, the compatibility table, CI, the release workflow
-and the daily watch. 50 files for five platforms, signed with Sigstore. Tagged the day #76
-merged, without a freeze day (decision 54). The first release run stopped at its `tag` job
-because CI on `main` was still running; a re-run of the failed jobs passed.
+- `v0.2.1` on 2026-12-22, https://github.com/eribertocz/ornis/releases/tag/v0.2.1: on Windows the
+  names of the practical test come from the own responder (#143, decision 56), and `start` states why
+  it cannot go on (#147). 50 files.
+- `v0.2.0` on 2026-12-22, the program `ornis-practical-test`. On the devices it stopped at P1: no
+  computer found `prueba.local`.
+- `v0.1.1` on 2026-12-21, Menura's release workflow in CMP-6 (decision 55).
 
 ## Next version
 
-0.2.0, the practical test of RDM-3.3 (`spec/behavior/practical-test.md`, PRT).
+**First, the end of 0.2.x:** the maintainer runs the device test with 0.2.1 (the afternoon of
+2026-12-22), guided one step per message; the specification author fills the results sheet of the
+guide, https://claude.ai/artifact/CEEKt77DUBwGo4rvjUgxSw. Then the report of RDM-3.4. Only a red
+reopens a decision.
 
-- **Dates.** Implementation from 2026-12-21 to 2026-12-24, freeze and tag on 2026-12-25
-  (decisions 48, 54; RDM-4.12 if it ends early).
-- **Issues, in order:** #81, the local authority and the names, done (PR #85, merged
-  2026-12-20; its spec-defect #83 answered in #84; lifetimes of the authority in #87, from its
-  review). #82, the program `ornis-practical-test`, its CI job and its release: its spec-defect
-  #88 (ten points) was answered in #89; a session started on 2026-12-20 at 22:20 stopped on a
-  second spec-defect, #92 (ports, the Linux files of the candidate, its commands, its
-  administration calls, `--version`), answered in the pull request that closes #92. A third session
-  stopped on #94 (the client on later runs, the Windows service and firewall, readiness,
-  `groups`, the version, the stream), answered in the pull request that closes #94; a new
-  session takes #82 once it merges. Review its pull request against PRT and the
-  review note of #85 (Windows key permissions, now in #82's "Files").
-- **Candidates**, pinned in `spec/platform/practical-test.json`: Pocket ID 3.3.0 (BSD-2-Clause,
-  a program for each platform); Rauthy 0.38.4 publishes source archives only, so it is red for
-  M7 and M18.
-- **Devices** (PRT-1.1): the server is an Alienware Area-51m R2 with Windows; the office
-  computer is a Surface Pro 8; the phone is a Galaxy S24 Ultra and the tablet a Galaxy Tab S8.
-  No iPhone. The maintainer gets a guide in Spanish without commands, as a Claude doc, before
-  the device tests (PRT-5.3); not written yet. Pocket ID's settings, commands and administration
-  calls, taken from its source at `v3.3.0`, are in `spec/platform/practical-test.json`.
-- **Then:** the report of RDM-3.4. No issue of 0.3.0 is created before it.
+**0.3.0**, the office door on Windows and Linux. Specified, reviewed twice by a session without
+context (#149; the changes of its second round were not reviewed again), with its architecture
+(ARC) and its coverage (`spec/coverage/0.3.0.md`).
+
+- **Issues, in order, one at a time:** #154 foundation; #155 services and privileges; #156 network
+  and certificates; #157 own domain; #158 identity and people; #159 backups; #160 console; #161 first
+  start and rescue; #162 installers and joint test. None starts before the report (decision 57).
+- **Before #160 and #161:** the sketches of EXP-7.3, made by the specification author and approved
+  by the maintainer.
+- **#158 starts with evidence** on ACS-6.4 and M20 against Pocket ID; the specification author
+  answers it there.
+- **Dates.** Target 2026-12-30 (RDM-1). Nine medium and large issues one at a time do not fit
+  safely: see Decisions pending.
+- **Left out:** the trial door (INS-2.2, OPEN-15), upgrades and containers (0.4.0).
 
 ## Neighbors
 
-Read 2026-12-20 from the published releases. Dates and margins: the board #28,
-https://github.com/eribertocz/ornis/issues/28. 0.2.0 needs no neighbor.
+Read 2026-12-22 from the published releases. Dates and margins: the board #28.
 
 | Neighbor | Last release | Needed by `ornis` |
 |---|---|---|
-| Mergus | v0.7.0 (2026-12-14, pre-release) | A C6 release for 0.3.0 (Mergus 0.9.0) |
-| Menura | v1.5.0 (2026-12-17) | 1.6.0, its C6 release, for 0.3.0; it waited for `ornis` 0.1.0, now out |
-| Accipiter | v0.4.0 (2026-12-18, pre-release) | 0.5.0 local directory storage for 0.3.0; 0.12.0 for 0.5.0 |
+| Mergus | v0.8.0 (2026-12-21, pre-release) | A C6 release for 0.3.0 (Mergus 0.9.0) |
+| Menura | v1.6.2 (2026-12-21) | Its C6 release |
+| Accipiter | v0.5.1 (2026-12-21, pre-release) | 0.6.0, its first C6 delivery, planned for 2026-12-26; 0.12.0 for 0.5.0 |
 | Ceyx | v0.2.0 (2026-12-19, pre-release) | 0.4.0 C6 delivery for 0.3.0; 0.17.0 for 0.6.0 |
 | Nucifraga | No release | Not before its first release |
 
 ## Open items
 
-- #82 and its session (above); its pull request when it opens.
 - #28, the board, re-rendered at every daily round.
-- Menura asked on menura#850 for the SHA-256 of `ornis-0.1.0-linux-x86-64.tar.gz` for its 1.6.0;
-  answered on 2026-12-20 (`daf2f9c8…7e15`). Menura 1.6.0 is not released yet.
+- The "Delivery check" issues that passed can be closed once the maintainer agrees.
+- After the device test: the maintainer stops the program and removes the test roots from the
+  devices and any firewall permission Windows created.
 
 ## Requests to modules
 
 On the "ornis request" issues: mergus#783, menura#850, accipiter#348, ceyx#614, nucifraga#1.
-Every active module adopted issues by area, dates and the hand-over. Accipiter has not answered
-the request to regroup its open issues by area (sent 2026-12-20): tell the maintainer on
-2026-12-23 if it still has not (DEP-3.5). Nucifraga starts in January 2027; its silence is not
-reported before then.
+OPEN-15 (`http://localhost` for the trial door) is not sent: it enters C6 1.1 first (DLV-1.6). Ceyx
+refuses that address outside its development mode today; Accipiter was not confirmed.
 
 ## Decisions
 
-Since the hand-over before: 53 the licence of `ornis` is Apache-2.0; 54 `ornis` 0.1.0 is tagged on
-2026-12-20 without a freeze day, and 0.2.0 moves up to 2026-12-25.
+55 Menura's release workflow, `ornis` 0.1.1; 56 the fault of P1 is fixed and proved in CI before the
+maintainer repeats the test, `ornis` 0.2.1; 57 the next version is specified and its issues prepared
+ahead, medium or large and explicit.
 
 ## Decisions pending
 
-None.
+- The date of 0.3.0, or what of it ships on 2026-12-30 (RDM-4.3, RDM-4.11). To be brought with the
+  report of RDM-3.4 and a recommendation.
 
 ## To verify
 
-wixl service installation; Rauthy as a candidate (no program published); passkeys over `.local`
-names and trust installation per browser (PRT-4.3); the Windows DNS client registration versus
-mdns-sd (P5); SignPath eligibility (decision 40); a proxy for `--release` if the pilot needs one
-(DLV-14.15). See `spec/platform/open-requests.md`.
+wixl service installation (#162); Rauthy (no program published); passkeys over `.local` and trust
+per browser (PRT-4.3); a question for a name from another device through the firewall of Windows,
+which CI could not prove; one passkey removed and administration apart in Pocket ID (#158).
+See `spec/platform/open-requests.md`.

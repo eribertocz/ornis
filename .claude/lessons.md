@@ -66,3 +66,26 @@ How the specification author works, and every lesson of the work, each as one ru
 - Pin a candidate's administration calls (method, path, body, header) from its source at the
   pinned tag, not only its settings, and give each test service its own port of NET-4.2 on one
   address: #92 stopped #82 a second time on both.
+- Never subscribe to an implementer's pull request while its session works: the events of a pull
+  request go to one session only, and the implementer stops hearing its CI. Subscribe once it is
+  archived.
+- Put the whole scope in the issue before the session starts. A point added while it runs is not
+  read: archive the session when its work is pushed and start one for the point.
+- Never give the maintainer a time without measuring the steps it is made of; say what is not
+  known.
+- A specification pull request that changes the texts or tables a test compares with the program
+  turns `main` red until the program follows, because its own CI skips the Rust tests: say it to
+  the maintainer in the same message as the link, and merge both together.
+- Marking a pull request ready, or editing its description, runs CI again on the same commit.
+- "The system accepted it" is not "it works": a rule that hands work to the system asks for the
+  result the way another device sees it (#143: Windows accepted the names and published none).
+- Before the maintainer tests on devices, read the whole path of the program for what can stop a
+  person (ports, network category, expired links, a second run): #147 found six in an hour, after
+  an evening lost to two of them.
+- When the maintainer tests, he reports what he sees and the specification author fills the
+  results sheet; one step per message, and the exact window to type in.
+- Before the issues of a version, give its specification to a session without context to attack, and
+  then give it the answers too: the second round found twelve points in the text that closed the
+  first fifteen (#149).
+- A formula in an issue ("the format is documented") hides a missing rule: before an issue is
+  filed, every format written to disk or signed has its fields in the specification.
