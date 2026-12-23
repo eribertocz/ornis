@@ -112,3 +112,10 @@ path = "fuzz_targets/proxy_answer.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "image_layers"
+path = "fuzz_targets/image_layers.rs"
+test = false
+doc = false
+bench = false
