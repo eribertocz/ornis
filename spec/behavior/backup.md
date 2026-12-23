@@ -28,7 +28,7 @@ Standard: the age file format (age-encryption.org/v1).
   (PRC-5.6).
 - **BKP-1.4.** **Coherent instant.** A module whose `backup.while` is `running` or `both` (DLV-10.8), or that has no durable place, needs no pause. When
   one of the installation needs it, `ornis` stops the services in the order of PRC-2.4, the provider excepted, backs up each module, and starts them
-  again. The pause is stated before (EXP-2.3).
+  again; one that is `running` is started for `ornis` only (PRC-7.8) for its command. The pause is stated before (EXP-2.3).
 - **BKP-1.5.** Before a backup, `ornis` checks that the folder has room for it; otherwise it refuses
   with `ORN_BKP_SPACE` and a severe notice. A lasting notice appears when the folder has room for
   fewer than 3 more backups.
@@ -127,7 +127,7 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-5.5.** Restoring over a running installation can be undone from the archive of BKP-5.2.
 
 - **BKP-5.6.** **A restore never returns access.** Before a service opens after a restore, `ornis`
-  starts the bundled provider for itself only, ends every session in it, revokes every refresh
+  starts the bundled provider for itself only (PRC-7.8), ends every session in it, revokes every refresh
   token, voids every one-time link but the session that drives the restore, and applies again every
   removal, deactivation, lowering and removal of a passkey (ACS-6.4) of the record made after the
   instant X. When those entries are not available, as on a new computer, the same session shows the

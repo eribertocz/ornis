@@ -62,8 +62,7 @@ and the commitment for security fixes.
   the advisory and is confirmed (ACS-3.5).
 - **UPG-1.14.** **The updater changes itself** by replacing one stable link in one durable step, and keeps
   its previous version until the commit. A start step of the system, which no upgrade replaces before its commit, returns the
-  previous updater when the new one has not confirmed its start. Until the commit, the updater accepts the local calls of
-  `ornis` of both rows.
+  previous updater when the new one has not confirmed its start. Until the commit, ARC-1.5 applies.
 - **UPG-1.15.** The table states, for each row, `downgrade` for `ornis` and for the bundled provider
   (CMP-7.3). A value that CMP-4 did not prove is `restore_only`.
 - **UPG-1.16.** **Path.** The shortest one through `upgrades_from` (CMP-7.3); between equals, the one with the later

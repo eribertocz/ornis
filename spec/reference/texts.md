@@ -50,6 +50,7 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `task.unsettled.next` | | "Restart the computer to try again. The services that the task stopped stay stopped until it is undone." | "Reinicie la computadora para intentarlo de nuevo. Los servicios que la tarea detuvo siguen detenidos hasta que se deshaga." |
 | `task.no-room.happened` | the code of the task | "There is not enough disk space: {needed} are needed and {free} are free." | "No hay suficiente espacio en el disco: se necesitan {needed} y hay {free} libres." |
 | `task.no-room.next` | | "Free some space on the disk, and try again." | "Libere espacio en el disco e inténtelo de nuevo." |
+| `task.wait` | | "Do not use Ornis until this ends." | "No use Ornis hasta que esto termine." |
 
 ## Notices
 
