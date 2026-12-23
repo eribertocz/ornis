@@ -1,4 +1,4 @@
-//! The rules of DLV-5 and DLV-9.6 that the schema cannot express, or expresses only in part,
+//! The rules of DLV-5, DLV-6.8 and DLV-9.6 that the schema cannot express, or expresses only in part,
 //! checked on the sheet as JSON so that each finding has its place. A member of another type
 //! than the schema gives is left to the schema.
 
@@ -72,6 +72,19 @@ fn version_ranges(sheet: &Value, findings: &mut Vec<SheetFinding>) {
     }
 }
 
+/// DLV-6.8: each place of `peer_places` is of another module than the one of the sheet.
+fn places_of_other_modules(sheet: &Value, findings: &mut Vec<SheetFinding>) {
+    let Some(module) = sheet["module"].as_str() else {
+        return;
+    };
+    for (index, place) in elements(&sheet["configuration"]["bindings"]["peer_places"]) {
+        if place["module"] == module {
+            let location = at(&["configuration", "bindings", "peer_places", &index, "module"]);
+            findings.push(SheetFinding::invalid(SheetRule::Dlv6_8, location));
+        }
+    }
+}
+
 /// DLV-9.6: at most one place has no configuration key, and it accepts only `directory`.
 fn configuration_directory(sheet: &Value, findings: &mut Vec<SheetFinding>) {
     let without_key: Vec<(String, &Value)> = elements(&sheet["state"])
@@ -97,6 +110,7 @@ pub(crate) fn findings(sheet: &Value) -> Vec<SheetFinding> {
     one_main_program(sheet, &mut findings);
     whole_placeholders(sheet, &mut findings);
     version_ranges(sheet, &mut findings);
+    places_of_other_modules(sheet, &mut findings);
     configuration_directory(sheet, &mut findings);
     findings
 }

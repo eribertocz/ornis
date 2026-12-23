@@ -300,7 +300,7 @@ fn dlv_14_3_check_case_2_an_unknown_c6_version_is_the_only_finding() {
 
 #[test]
 fn dlv_14_3_a_minor_version_this_check_does_not_know() {
-    let release = Release::tool().with_sheet_value("/delivery_contract", json!("1.1"));
+    let release = Release::tool().with_sheet_value("/delivery_contract", json!("1.2"));
     assert_eq!(
         findings(release),
         [(Code::ContractUnknown, "DLV-14.3", "/delivery_contract".to_owned())]

@@ -114,11 +114,13 @@ fn is_identifier_text(text: &str) -> bool {
 pub enum DeliveryContract {
     /// C6 1.0.
     V1_0,
+    /// C6 1.1.
+    V1_1,
 }
 
 impl DeliveryContract {
     /// Every version this check knows, oldest first.
-    pub const ALL: [Self; 1] = [Self::V1_0];
+    pub const ALL: [Self; 2] = [Self::V1_0, Self::V1_1];
 
     /// The version of this text, or `None` when it is not one this check knows.
     pub fn parse(text: &str) -> Option<Self> {
@@ -129,6 +131,7 @@ impl DeliveryContract {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::V1_0 => "1.0",
+            Self::V1_1 => "1.1",
         }
     }
 }

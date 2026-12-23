@@ -49,6 +49,8 @@ reads nothing from the network.
    It prints one line per rule group, `ok` or `failed`, and writes the findings to
    `report.json`. The exit code is `0` when the release meets C6 and every signature verifies,
    `1` when there is at least one finding, and `2` when the check could not be completed.
+   It knows the versions `1.0` and `1.1` of C6; a release sheet that declares another version is
+   the finding `ORN_DLV_CONTRACT_UNKNOWN`, and nothing else is checked.
 
 The program you run verifies the files, so start from a copy of `ornis-delivery` you already
 trust when you can: the `ornis-delivery` of an earlier release checks a newer release in the

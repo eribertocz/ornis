@@ -33,7 +33,7 @@ impl std::error::Error for SchemaError {}
 /// The embedded schema of the release sheet of a C6 major version, as text.
 pub fn schema_for(contract: DeliveryContract) -> &'static str {
     match contract {
-        DeliveryContract::V1_0 => RELEASE_SHEET_1,
+        DeliveryContract::V1_0 | DeliveryContract::V1_1 => RELEASE_SHEET_1,
     }
 }
 

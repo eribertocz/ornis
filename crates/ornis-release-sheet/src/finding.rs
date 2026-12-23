@@ -15,6 +15,8 @@ pub enum SheetRule {
     Dlv5_6,
     /// DLV-5.7: the form of a version range.
     Dlv5_7,
+    /// DLV-6.8: a place read is of another module.
+    Dlv6_8,
     /// DLV-9.6: at most one place without a configuration key, which accepts only `directory`.
     Dlv9_6,
     /// DLV-14.3: a C6 version the check does not know.
@@ -30,6 +32,7 @@ impl SheetRule {
             Self::Dlv5_5 => "DLV-5.5",
             Self::Dlv5_6 => "DLV-5.6",
             Self::Dlv5_7 => "DLV-5.7",
+            Self::Dlv6_8 => "DLV-6.8",
             Self::Dlv9_6 => "DLV-9.6",
             Self::Dlv14_3 => "DLV-14.3",
         }

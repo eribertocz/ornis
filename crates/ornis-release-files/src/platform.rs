@@ -76,8 +76,8 @@ impl Platform {
     /// Whether this version of C6 requires an archive for the platform (DLV-2.2).
     pub const fn requirement(self, contract: DeliveryContract) -> Requirement {
         match (contract, self) {
-            (DeliveryContract::V1_0, Self::LinuxArm64) => Requirement::Recommended,
-            (DeliveryContract::V1_0, _) => Requirement::Required,
+            (DeliveryContract::V1_0 | DeliveryContract::V1_1, Self::LinuxArm64) => Requirement::Recommended,
+            (DeliveryContract::V1_0 | DeliveryContract::V1_1, _) => Requirement::Required,
         }
     }
 

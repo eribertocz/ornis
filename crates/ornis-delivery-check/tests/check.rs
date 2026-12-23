@@ -387,3 +387,22 @@ fn dlv_3_7_cases_7b_7c_and_7d_through_the_whole_check() {
     let report = checked("layer-hides", ImageLayer::new().with_link("usr/local", "/opt"));
     assert_eq!(parts(&report), [finding(Code::ImageMismatch, "DLV-2.5", image)]);
 }
+
+#[test]
+fn dlv_14_3_a_release_of_c6_1_1_is_checked_for_1_1() {
+    let sheet = "accipiter-0.9.0-release.json";
+    let declared = || meeting().with_sheet_value("/delivery_contract", json!("1.1"));
+    let place = |module: &str| json!([{"module": module, "place": "published", "key": "mergus.catalog_url"}]);
+    let places = "/configuration/bindings/peer_places";
+    let report = check("contract-1-1", declared().with_sheet_value(places, place("mergus")));
+    assert_eq!(parts(&report), []);
+    assert_eq!(
+        report.delivery_contract().map(|contract| contract.as_str()),
+        Some("1.1")
+    );
+    let report = check("own-place", declared().with_sheet_value(places, place("accipiter")));
+    assert_eq!(parts(&report), [finding(Code::SheetInvalid, "DLV-6.8", sheet)]);
+    assert_eq!(group_lines(report.findings())[3], "failed DLV-5");
+    let report = check("later-field", meeting().with_sheet_value(places, place("mergus")));
+    assert_eq!(parts(&report), [finding(Code::SheetInvalid, "DLV-5.2", sheet)]);
+}

@@ -51,6 +51,7 @@ fn rule(rule: SheetRule) -> Rule {
         SheetRule::Dlv5_5 => Rule::DLV_5_5,
         SheetRule::Dlv5_6 => Rule::DLV_5_6,
         SheetRule::Dlv5_7 => Rule::DLV_5_7,
+        SheetRule::Dlv6_8 => Rule::DLV_6_8,
         SheetRule::Dlv9_6 => Rule::DLV_9_6,
         SheetRule::Dlv14_3 => Rule::DLV_14_3,
     }
