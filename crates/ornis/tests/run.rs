@@ -9,6 +9,7 @@ mod support;
 use ornis::arguments::{Command, Folders, parse};
 use ornis::language;
 use ornis::run::{FAILED, STOPPED};
+use ornis_catalog::{Catalogs, ErrorKey, ErrorMessage, Language};
 use ornis_durable::{Disk, FileName, Level, Room, SystemDisk};
 use ornis_notices::{Cause, DiskLevel};
 use std::ffi::OsString;
@@ -60,16 +61,22 @@ async fn prc_7_5_and_cfg_1_1_an_invalid_configuration_is_told_and_exits_1() {
     let program = Program::new();
     let (code, shown) = program.run(&folders, "es", async {}).await;
     assert_eq!(code, FAILED);
-    let file = folders.configuration.join("ornis.toml");
-    let file = file.display();
-    assert_eq!(
-        shown,
-        format!(
-            "El archivo {file} tiene una clave que no existe: mail.port. Elimine la clave o corrija su nombre, e \
-             inicie de nuevo. [ORN_CFG_INVALID]\nLa clave schedule.quiet_hour del archivo {file} tiene un valor que no \
-             es v\u{e1}lido. Corrija el valor de la clave, e inicie de nuevo. [ORN_CFG_INVALID]\n"
-        )
-    );
+    let file = folders.configuration.join("ornis.toml").display().to_string();
+    let error = |key, name: &str| {
+        ErrorMessage::new(key, Some("ORN_CFG_INVALID"))
+            .with("file", file.clone())
+            .with("key", name)
+    };
+    let errors = [
+        error(ErrorKey::CONFIGURATION_UNKNOWN_KEY, "mail.port"),
+        error(ErrorKey::CONFIGURATION_INVALID_VALUE, "schedule.quiet_hour"),
+    ];
+    let catalogs = Catalogs::read().expect("the catalogs");
+    let spanish = catalogs
+        .of(Language::of_code("es").expect("Spanish"))
+        .expect("a catalog");
+    let expected = errors.map(|error| spanish.render_error(&error).line() + "\n").concat();
+    assert_eq!(shown, expected);
     let lines = program.log.lines();
     assert!(
         lines
@@ -78,10 +85,8 @@ async fn prc_7_5_and_cfg_1_1_an_invalid_configuration_is_told_and_exits_1() {
     );
     assert_eq!(lines.len(), 2);
     assert!(lines[0].message.starts_with("The file ") && lines[0].message.ends_with("[ORN_CFG_INVALID]"));
-    assert!(
-        !exists(&folders, "lock"),
-        "nothing was written before the configuration was valid"
-    );
+    let written = std::fs::read_dir(&folders.state).expect("the state folder").count();
+    assert_eq!(written, 0, "nothing is written before the configuration is valid");
 }
 
 #[tokio::test]

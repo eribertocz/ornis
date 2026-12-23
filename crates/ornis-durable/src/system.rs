@@ -115,8 +115,10 @@ impl Disk for SystemDisk {
     }
 
     fn lock(&self, name: &FileName) -> Result<Option<Lock>, DiskError> {
-        let options = OpenOptions::new().append(true).create(true).open(self.path(name));
-        let file = options?;
+        // Windows locks only a file opened to read or to write, not one opened only to append.
+        let mut options = OpenOptions::new();
+        let options = options.read(true).write(true).create(true).truncate(false);
+        let file = options.open(self.path(name))?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Lock::holding(file))),
             Err(TryLockError::WouldBlock) => Ok(None),
