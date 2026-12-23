@@ -88,7 +88,7 @@ impl Engine {
                 Err(error) => Err(error),
             };
         }
-        self.undo(&assistant, task, position)?;
+        self.undo(&assistant, task, position + 1)?;
         Ok(false)
     }
 }

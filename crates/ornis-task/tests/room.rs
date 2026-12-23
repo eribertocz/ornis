@@ -199,6 +199,45 @@ fn prc_8_5_case_18d_what_a_service_wrote_after_the_undo_is_never_undone() {
     assert!(worked > 0 && held > 0);
 }
 
+#[test]
+fn prc_8_5_case_18c_a_step_that_could_not_begin_is_never_undone_over_a_service() {
+    let mut worked = 0;
+    for finish_from in [0, 2, STEPS.len()] {
+        for call in 0.. {
+            for restart in [false, true] {
+                let context = format!("finish from {finish_from}, call {call}, restart {restart}");
+                let disk = SimulatedDisk::new();
+                let mut world = world(&disk, finish_from);
+                disk.fault_at(call, Fault::TakeAfter(0));
+                let result = world.engine.run(&world, &world.assistant(), Actor::ORNIS);
+                disk.make_room();
+                if result.is_ok() || world.exists(HOLD_FILE) {
+                    continue;
+                }
+                write(&disk, "two", "of the service");
+                if restart {
+                    disk.start_again();
+                    world = World::start(Arc::new(disk.clone()), finish_from);
+                    world.engine.recover(&world).expect("recovered");
+                } else {
+                    world.engine.go_on_waiting(&world).expect("there is room");
+                }
+                if left(&world).len() == STEPS.len() {
+                    // The start finished the task, which did `two` then.
+                    continue;
+                }
+                let kept = disk.read(&file("two")).expect("readable");
+                assert_eq!(kept.as_deref(), Some(&b"of the service"[..]), "{context}");
+                worked += 1;
+            }
+            if call > 60 {
+                break;
+            }
+        }
+    }
+    assert!(worked > 0);
+}
+
 /// The failures of a disk other than a lack of room: the call did nothing, or did all and only its
 /// confirmation failed; alone, or with every later one.
 const OTHER_FAILURES: [Fault; 3] = [Fault::Fail, Fault::RefuseAfter(0), Fault::RefuseAfter(usize::MAX)];

@@ -40,6 +40,16 @@ pub(crate) enum Progress {
     },
 }
 
+impl Progress {
+    /// Whether it says that the step `identifier` began.
+    pub fn is_of(&self, identifier: &str) -> bool {
+        match self {
+            Self::Applying { step } | Self::Undoing { step } => step == identifier,
+            Self::Checking | Self::Settling { .. } => false,
+        }
+    }
+}
+
 /// The document of `task.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

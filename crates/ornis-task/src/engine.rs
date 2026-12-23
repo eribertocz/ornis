@@ -129,8 +129,14 @@ impl Engine {
     /// Do the steps from `first` on, then settle the task; undo it when one fails.
     pub(crate) fn go_on(&self, assistant: &Assistant, task: &mut Task, first: usize) -> Result<(), TaskError> {
         for (position, step) in assistant.steps.iter().enumerate().skip(first) {
-            if let Err(failure) = self.do_step(assistant, task, step.as_ref()) {
-                self.undo(assistant, task, position)?;
+            // The hold comes first (PRC-7.3): without it the step does not begin, and it is not undone
+            // over what its services write, unless a run before this one began it.
+            let began = task.journal.progress.is_of(step.identifier());
+            let held = self.hold_for(assistant, task, step.as_ref());
+            let to_undo = position + usize::from(held.is_ok() || began);
+            let done = held.map_err(Failure::from);
+            if let Err(failure) = done.and_then(|()| self.do_step(task, step.as_ref())) {
+                self.undo(assistant, task, to_undo)?;
                 return Err(TaskError::Undone(failure));
             }
         }
@@ -140,22 +146,26 @@ impl Engine {
             Outcome::Done
         };
         if let Err(error) = self.write_journal(task, Progress::Settling { outcome }) {
-            let last = assistant.steps.len().saturating_sub(1);
-            self.undo(assistant, task, last)?;
+            self.undo(assistant, task, assistant.steps.len())?;
             return Err(TaskError::Undone(error.into()));
         }
         self.settle_or_leave(task)
     }
 
-    fn do_step(&self, assistant: &Assistant, task: &mut Task, step: &dyn Step) -> Result<(), Failure> {
+    /// Hold the services of the task, when `step` touches any.
+    fn hold_for(&self, assistant: &Assistant, task: &mut Task, step: &dyn Step) -> Result<(), DiskError> {
+        if step.services().is_empty() {
+            return Ok(());
+        }
+        self.hold(assistant, task)
+    }
+
+    fn do_step(&self, task: &mut Task, step: &dyn Step) -> Result<(), Failure> {
         let context = self.context(task.journal.task);
         let applying = Progress::Applying {
             step: step.identifier().to_owned(),
         };
         self.write_journal(task, applying)?;
-        if !step.services().is_empty() {
-            self.hold(assistant, task)?;
-        }
         let applied = step.apply(&context);
         context.log_step(level_of(&applied), step.identifier(), "apply");
         applied?;
@@ -164,9 +174,9 @@ impl Engine {
         verified
     }
 
-    /// Undo the steps from `last` back to the first, then settle the task.
-    pub(crate) fn undo(&self, assistant: &Assistant, task: &mut Task, last: usize) -> Result<(), TaskError> {
-        task.to_undo = assistant.steps.len().min(last + 1);
+    /// Undo the first `count` steps, the last of them first, then settle the task.
+    pub(crate) fn undo(&self, assistant: &Assistant, task: &mut Task, count: usize) -> Result<(), TaskError> {
+        task.to_undo = assistant.steps.len().min(count);
         self.undo_left(assistant, task)
     }
 
@@ -221,9 +231,7 @@ impl Engine {
         if task.may_be_finished(assistant) {
             written?;
         }
-        if !step.services().is_empty() {
-            self.with_reserve(|| self.hold(assistant, task))?;
-        }
+        self.with_reserve(|| self.hold_for(assistant, task, step))?;
         let context = self.context(task.journal.task);
         let undone = step.undo(&context);
         context.log_step(level_of(&undone), step.identifier(), "undo");
