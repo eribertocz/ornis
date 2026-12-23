@@ -28,7 +28,8 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
 
 - **ACS-1.2.** A person MAY hold several roles; each module applies its own rule for several
   (Ceyx: the highest, ROL-1.4). Auditor is never implied by another role. "People and roles" shows one
-  choice of Reader, Author and Administrator, and Auditor apart.
+  choice of Reader, Author, Administrator and "Only Auditor", and with the first three a box that adds Auditor
+  (the groups of ACS-1.9).
 - **ACS-1.3.** **Identity of a person.** Everywhere in `ornis` (roles, records, notices, the
   checks of ACS-3) a person is the pair (issuer, subject). Mail address and name are only shown.
   A subject removed from the installation MUST NOT be reused by a new invitation.
