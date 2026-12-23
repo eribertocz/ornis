@@ -1,0 +1,6 @@
+# The messages of the log lines, always in English (`spec/reference/texts.md`). This file is not
+# a language: a language has a name of two letters.
+"log.started" = "ornis started"
+"log.stopped" = "ornis stopped"
+"log.step" = "step {step} of the task: {phase}"
+"log.task-ended" = "the task ended: {outcome}"

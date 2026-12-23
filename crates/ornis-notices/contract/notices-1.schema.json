@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "notices.json, version 1 (NTC, PRC-7.4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "notices"],
+  "$defs": {
+    "instant": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" },
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuer", "subject"],
+      "properties": { "issuer": { "type": "string" }, "subject": { "type": "string" } }
+    }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "notices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cause", "addressee", "count", "since", "closed", "mailed"],
+        "properties": {
+          "cause": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind"],
+            "properties": {
+              "kind": { "type": "string" },
+              "name": { "type": "string" },
+              "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+              "folder": { "type": "string" },
+              "level": { "enum": ["low", "almost-full", "last-third", "ending"] },
+              "person": { "$ref": "#/$defs/person" },
+              "service": { "type": "string" },
+              "next": { "$ref": "#/$defs/instant" },
+              "entry": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "addressee": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["role"],
+                "properties": { "role": { "enum": ["reader", "author", "administrator", "auditor"] } }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["person"],
+                "properties": { "person": { "$ref": "#/$defs/person" } }
+              }
+            ]
+          },
+          "count": { "type": "integer", "minimum": 1 },
+          "since": { "$ref": "#/$defs/instant" },
+          "closed": { "type": "boolean" },
+          "mailed": {
+            "description": "How severe it was, at most, when it was sent by mail (NTC-1.9).",
+            "enum": [null, "attention", "severe"]
+          }
+        }
+      }
+    }
+  }
+}

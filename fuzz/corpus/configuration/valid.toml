@@ -1,0 +1,13 @@
+language = 'es'
+[installation]
+name = 'office'
+[identity]
+issuer = 'https://id.example.com:8443/one'
+[backup]
+daily_kept = 3
+[schedule]
+quiet_hour = '03:15'
+[network]
+internal_ranges = ['10.0.0.0/8', 'fd00::/8']
+[mail]
+server = '[::1]:587'

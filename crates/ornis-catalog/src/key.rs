@@ -1,0 +1,83 @@
+//! The keys of the catalog: a text exists only as one of these.
+
+/// Declares a kind of key: its constants, each with its identifier, and the list of them all.
+macro_rules! keys {
+    ($(#[$documentation:meta])* $kind:ident $($name:ident = $identifier:literal;)*) => {
+        $(#[$documentation])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub struct $kind(&'static str);
+
+        impl $kind {
+            $(
+                #[doc = concat!("`", $identifier, "`.")]
+                pub const $name: Self = Self($identifier);
+            )*
+
+            /// Every key of this kind.
+            pub const ALL: &'static [Self] = &[$(Self::$name),*];
+
+            /// The identifier of the key, stable between versions.
+            pub const fn identifier(self) -> &'static str {
+                self.0
+            }
+        }
+    };
+}
+
+keys! {
+    /// The key of one text.
+    Key
+    TASK_FINISHED = "task.finished";
+    TASK_UNDONE = "task.undone";
+    NOTICE_BACKUP_FAILED = "notice.backup-failed";
+    NOTICE_RESTORE_TEST_FAILED = "notice.restore-test-failed";
+    NOTICE_RESCUE_USED = "notice.rescue-used";
+    NOTICE_NO_ADMINISTRATOR = "notice.no-administrator";
+    NOTICE_CERTIFICATE_ENDING = "notice.certificate-ending";
+    NOTICE_ROW_WITHDRAWN = "notice.row-withdrawn";
+    NOTICE_NAME_TAKEN = "notice.name-taken";
+    NOTICE_PORT_TAKEN = "notice.port-taken";
+    NOTICE_DISK_ALMOST_FULL = "notice.disk-almost-full";
+    NOTICE_CLOCK_MOVED = "notice.clock-moved";
+    NOTICE_SECOND_PASSKEY = "notice.second-passkey";
+    NOTICE_SECOND_ADMINISTRATOR = "notice.second-administrator";
+    NOTICE_OUTSIDE_COPY = "notice.outside-copy";
+    NOTICE_CERTIFICATE_LAST_THIRD = "notice.certificate-last-third";
+    NOTICE_BACKUP_ROOM_LOW = "notice.backup-room-low";
+    NOTICE_DISK_LOW = "notice.disk-low";
+    NOTICE_NO_DEVICE = "notice.no-device";
+    NOTICE_NO_VERSION_CHECK = "notice.no-version-check";
+    NOTICE_MEMORY_NEAR_LIMIT = "notice.memory-near-limit";
+    NOTICE_UPGRADE_AVAILABLE = "notice.upgrade-available";
+    NOTICE_REVIEW_ADMINISTRATORS = "notice.review-administrators";
+    NOTICE_BACKUP_MISSED = "notice.backup-missed";
+    NOTICE_RECORD_ALTERED = "notice.record-altered";
+    NOTICE_ROLES_DIFFER = "notice.roles-differ";
+    NOTICE_LOCAL_CALL_TAKEN = "notice.local-call-taken";
+    NOTICE_BACKUP_FOLDER_ABSENT = "notice.backup-folder-absent";
+}
+
+keys! {
+    /// The key of an error a person reads (EXP-4.1): the catalog holds what happened under
+    /// `<key>.happened` and what to do next under `<key>.next`.
+    ErrorKey
+    CONFIGURATION_UNKNOWN_KEY = "error.configuration.unknown-key";
+    CONFIGURATION_INVALID_VALUE = "error.configuration.invalid-value";
+    CONFIGURATION_FORMAT = "error.configuration.format";
+    CONFIGURATION_UNREADABLE = "error.configuration.unreadable";
+    BUSY = "error.busy";
+    TASK_UNSETTLED = "task.unsettled";
+    TASK_NO_ROOM = "task.no-room";
+    STATE_UNUSABLE = "error.state.unusable";
+    STATE_UNKNOWN = "error.state.unknown";
+    ALREADY_RUNNING = "error.already-running";
+}
+
+keys! {
+    /// The key of the message of a log line, always in English.
+    LogKey
+    STARTED = "log.started";
+    STOPPED = "log.stopped";
+    STEP = "log.step";
+    TASK_ENDED = "log.task-ended";
+}

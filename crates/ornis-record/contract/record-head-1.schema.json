@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "record-head.json, version 1 (ADM-6.4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "entries", "head"],
+  "properties": {
+    "version": { "const": 1 },
+    "entries": { "type": "integer", "minimum": 0 },
+    "head": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

@@ -1,0 +1,63 @@
+//! One step of an assistant.
+
+use crate::failure::Failure;
+use crate::hold::ServiceName;
+use ornis_catalog::{LogKey, log_message};
+use ornis_clock::{Clock, instant};
+use ornis_durable::{Level, Log, LogLine};
+use ornis_random::TaskIdentifier;
+
+/// What a step receives: the identifier of its task, and its log.
+#[derive(Clone, Copy)]
+pub struct Context<'engine> {
+    pub(crate) task: TaskIdentifier,
+    pub(crate) clock: &'engine dyn Clock,
+    pub(crate) log: &'engine dyn Log,
+}
+
+impl Context<'_> {
+    /// The identifier of the task, which a step hands to every helper it calls (ARC-4.1).
+    pub const fn task(&self) -> TaskIdentifier {
+        self.task
+    }
+
+    /// Write a log line with the identifier of the task.
+    pub fn log(&self, level: Level, key: LogKey, values: &[(&'static str, String)]) {
+        self.log.write(&LogLine {
+            timestamp: instant::written(self.clock.now()),
+            level,
+            message: log_message(key, values),
+            task: Some(self.task.to_string()),
+        });
+    }
+
+    pub(crate) fn log_step(&self, level: Level, step: &str, phase: &str) {
+        let values = [("step", step.to_owned()), ("phase", phase.to_owned())];
+        self.log(level, LogKey::STEP, &values);
+    }
+}
+
+/// One step of an assistant. `apply` and `undo` may run more than once, and after an earlier run
+/// that was interrupted anywhere: both bring the same end whatever they find.
+pub trait Step: Send + Sync {
+    /// The identifier of the step in the log lines.
+    fn identifier(&self) -> &'static str;
+
+    /// The services whose state or programs the step touches: they are held (PRC-7.3).
+    fn services(&self) -> Vec<ServiceName> {
+        Vec::new()
+    }
+
+    /// The preconditions of the step that are not met, each with the step that fixes it
+    /// (EXP-1.3). It changes nothing.
+    fn check(&self, context: &Context<'_>) -> Vec<Failure>;
+
+    /// Do the step.
+    fn apply(&self, context: &Context<'_>) -> Result<(), Failure>;
+
+    /// Prove that the step did what it says (EXP-3.4).
+    fn verify(&self, context: &Context<'_>) -> Result<(), Failure>;
+
+    /// Bring back what was before the step, whether it ran whole, in part or not at all.
+    fn undo(&self, context: &Context<'_>) -> Result<(), Failure>;
+}

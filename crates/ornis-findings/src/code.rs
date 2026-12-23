@@ -1,9 +1,11 @@
-//! The finding codes of the delivery check (`spec/delivery/check.md`, "Codes").
+//! The codes of the registry (`spec/reference/codes.md`): the findings of the delivery check
+//! (`spec/delivery/check.md`, "Codes") and the errors of the program `ornis`.
 
 use serde::{Serialize, Serializer};
 
-/// A finding code of the delivery check. Its text form is the code of the registry
-/// (`spec/reference/codes.md`), for example `ORN_DLV_SHEET_MISSING`.
+/// A code of the registry (`spec/reference/codes.md`), for example `ORN_DLV_SHEET_MISSING`. The
+/// delivery check gives only those of [`Code::ALL`], the program `ornis` those of
+/// [`Code::PLATFORM`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Code {
     /// The sheet declares a C6 version this check does not know (DLV-14.3).
@@ -52,10 +54,29 @@ pub enum Code {
     BomInvalid,
     /// The check could not be completed (DLV-14.7).
     CheckIncomplete,
+    /// `ornis.toml` or an answers file has an unknown key or an invalid value (CFG-1.1).
+    ConfigurationInvalid,
+    /// Another task holds the lock of the installation (ADM-7.1).
+    TaskRunning,
+    /// The state folder is missing or cannot be used (PRC-7.6).
+    StateUnusable,
+    /// A file of the state folder is damaged or of an unknown version (PRC-7.6).
+    StateUnknown,
+    /// Another `ornis` uses the state folder (PRC-7.6).
+    AlreadyRunning,
 }
 
 impl Code {
-    /// Every code, in the order of the table of `spec/delivery/check.md`.
+    /// Every code of the program `ornis` that is written so far.
+    pub const PLATFORM: [Self; 5] = [
+        Self::ConfigurationInvalid,
+        Self::TaskRunning,
+        Self::StateUnusable,
+        Self::StateUnknown,
+        Self::AlreadyRunning,
+    ];
+
+    /// Every code of the delivery check, in the order of the table of `spec/delivery/check.md`.
     pub const ALL: [Self; 23] = [
         Self::ContractUnknown,
         Self::SheetMissing,
@@ -108,6 +129,11 @@ impl Code {
             Self::BomMissing => "ORN_DLV_BOM_MISSING",
             Self::BomInvalid => "ORN_DLV_BOM_INVALID",
             Self::CheckIncomplete => "ORN_DLV_CHECK_INCOMPLETE",
+            Self::ConfigurationInvalid => "ORN_CFG_INVALID",
+            Self::TaskRunning => "ORN_ADM_BUSY",
+            Self::StateUnusable => "ORN_PRC_STATE_UNUSABLE",
+            Self::StateUnknown => "ORN_PRC_STATE_UNKNOWN",
+            Self::AlreadyRunning => "ORN_PRC_ALREADY_RUNNING",
         }
     }
 }
@@ -115,5 +141,20 @@ impl Code {
 impl Serialize for Code {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Code;
+
+    #[test]
+    fn eng_1_6_every_code_of_the_platform_is_in_the_registry() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/reference/codes.md");
+        let registry = std::fs::read_to_string(path).expect("the registry of codes is readable");
+        for code in Code::PLATFORM {
+            assert!(registry.contains(&format!("| `{}` |", code.as_str())), "{code:?}");
+            assert!(!Code::ALL.contains(&code));
+        }
     }
 }

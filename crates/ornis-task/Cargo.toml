@@ -1,0 +1,23 @@
+[package]
+name = "ornis-task"
+description = "The one engine of every assistant: steps with check, apply, verify and undo, the journal, the hold and the lock (ARC-2.3, PRC-7, ADM-7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-random = { path = "../ornis-random" }
+ornis-record = { path = "../ornis-record" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -14,9 +14,15 @@ libfuzzer-sys = "0.4"
 ornis-archive = { path = "../crates/ornis-archive" }
 ornis-bom = { path = "../crates/ornis-bom" }
 ornis-compatibility = { path = "../crates/ornis-compatibility" }
+ornis-clock = { path = "../crates/ornis-clock" }
+ornis-configuration = { path = "../crates/ornis-configuration" }
+ornis-durable = { path = "../crates/ornis-durable" }
 ornis-findings = { path = "../crates/ornis-findings" }
 ornis-image = { path = "../crates/ornis-image" }
+ornis-outbound = { path = "../crates/ornis-outbound" }
 ornis-program-inspection = { path = "../crates/ornis-program-inspection" }
+ornis-random = { path = "../crates/ornis-random" }
+ornis-record = { path = "../crates/ornis-record" }
 ornis-release-files = { path = "../crates/ornis-release-files" }
 ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
 
@@ -82,6 +88,27 @@ bench = false
 [[bin]]
 name = "compatibility_table"
 path = "fuzz_targets/compatibility_table.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "configuration"
+path = "fuzz_targets/configuration.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "record"
+path = "fuzz_targets/record.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "proxy_answer"
+path = "fuzz_targets/proxy_answer.rs"
 test = false
 doc = false
 bench = false
