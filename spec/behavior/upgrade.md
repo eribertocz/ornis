@@ -41,7 +41,7 @@ and the commitment for security fixes.
   for every module (DLV-11.3), for `ornis` and for the bundled provider (UPG-1.15), returning changes only the programs, and writes the
   configuration again from the sheets of the row returned to. Otherwise it is a restore of the backup made
   before the upgrade: the screen states first the instant it goes back to and that everything after
-  it is lost, and BKP-5.2 and BKP-5.6 apply. Without that backup the action is not offered. The
+  it is lost (`return.restore`), and BKP-5.2 and BKP-5.6 apply. Without that backup the action is not offered. The
   backup made before an upgrade is kept until the commit of the next one: BKP-1.1 neither counts nor deletes it. Its name enters `versions.json` only
   after the commit, from the journal, also when a power cut came between both. A return is recorded as `returned`.
 - **UPG-1.10.** **Order of an upgrade.**

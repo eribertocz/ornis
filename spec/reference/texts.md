@@ -12,7 +12,7 @@ braces are filled by the program; the quotes are not part of the text. Every key
 [`../behavior/notices.md`](../behavior/notices.md) (NTC),
 [`../behavior/processes.md`](../behavior/processes.md) (PRC),
 [`../behavior/console.md`](../behavior/console.md) (ADM-7), [`configuration.md`](configuration.md)
-(CFG-1).
+(CFG-1), [`../behavior/upgrade.md`](../behavior/upgrade.md) (UPG), [`../behavior/installer.md`](../behavior/installer.md) (INS).
 
 ## Errors and outcomes
 
@@ -51,6 +51,49 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `task.no-room.happened` | the code of the task | "There is not enough disk space: {needed} are needed and {free} are free." | "No hay suficiente espacio en el disco: se necesitan {needed} y hay {free} libres." |
 | `task.no-room.next` | | "Free some space on the disk, and try again." | "Libere espacio en el disco e inténtelo de nuevo." |
 | `task.wait` | | "Do not use Ornis until this ends." | "No use Ornis hasta que esto termine." |
+| `error.upgrade.unverified.happened` | `ORN_UPG_UNVERIFIED` | "The file {file} is damaged or is not from Ornis. Nothing changed." | "El archivo {file} está dañado o no es de Ornis. Nada cambió." |
+| `error.upgrade.unverified.next` | | "Download it again from the page of Ornis, and try again." | "Descárguelo de nuevo de la página de Ornis e inténtelo otra vez." |
+| `error.upgrade.table-older.happened` | `ORN_UPG_TABLE_OLDER` | "That file is older than what this installation already knows. Nothing changed." | "Ese archivo es más antiguo que lo que esta instalación ya conoce. Nada cambió." |
+| `error.upgrade.table-older.next` | | "Download the latest file from the page of Ornis." | "Descargue el archivo más reciente de la página de Ornis." |
+| `error.upgrade.failed.happened` | `ORN_UPG_FAILED` | "The update could not be completed. Ornis works again with the version from before, and nothing was lost." | "La actualización no se pudo completar. Ornis funciona de nuevo con la versión anterior y no se perdió nada." |
+| `error.upgrade.failed.next` | | "Create the diagnostic report and send it to whoever helps you. It stopped at {service}, step {step}." | "Cree el informe de diagnóstico y envíelo a quien le ayuda. Se detuvo en {service}, paso {step}." |
+| `error.upgrade.ornis-failed.happened` | `ORN_UPG_ORNIS_FAILED` | "The new version did not start. Ornis works again with the version from before, and nothing was lost." | "La versión nueva no arrancó. Ornis funciona de nuevo con la versión anterior y no se perdió nada." |
+| `error.upgrade.ornis-failed.next` | | "Create the diagnostic report and send it to whoever helps you." | "Cree el informe de diagnóstico y envíelo a quien le ayuda." |
+| `error.upgrade.no-path.happened` | `ORN_UPG_NO_PATH` | "This installation cannot go directly to the version {row}. Nothing changed." | "Esta instalación no puede pasar directamente a la versión {row}. Nada cambió." |
+| `error.upgrade.no-path.next` | | "Choose another version of the list." | "Elija otra versión de la lista." |
+| `error.upgrade.rows-missing.happened` | `ORN_UPG_ROWS_MISSING` | "More files are needed to reach the version {row}. Nothing changed." | "Faltan archivos para llegar a la versión {row}. Nada cambió." |
+| `error.upgrade.rows-missing.next` | | "Download these files and load them too: {files}." | "Descargue estos archivos y cárguelos también: {files}." |
+| `error.platform.happened` | `ORN_INS_PLATFORM_UNSUPPORTED` | "This version of Ornis does not work on this type of computer ({platform}). Nothing changed." | "Esta versión de Ornis no funciona en este tipo de computadora ({platform}). Nada cambió." |
+| `error.platform.next` | | "Use one of the computers that the download page lists." | "Use una de las computadoras que indica la página de descarga." |
+| `error.ornis-absent.happened` | `ORN_INS_ORNIS_ABSENT` | "Ornis does not answer, so it was not updated. Nothing changed." | "Ornis no responde, así que no se actualizó. Nada cambió." |
+| `error.ornis-absent.next` | | "Restart the computer and run the installer again. If it happens again, run: ornis rescue." | "Reinicie la computadora y ejecute el instalador de nuevo. Si vuelve a pasar, ejecute: ornis rescue." |
+| `error.backup-row.happened` | `ORN_BKP_ROW_UNKNOWN` | "This backup was made with the version {row}, which this one cannot restore. Nothing changed." | "Esta copia de seguridad se hizo con la versión {row}, y esta no puede restaurarla. Nada cambió." |
+| `error.backup-row.next` | | "Install the version {row} on an empty computer, restore the backup there, and then run the installer of the version 0.4.0." | "Instale la versión {row} en una computadora vacía, restaure allí la copia y después ejecute el instalador de la versión 0.4.0." |
+| `error.backup-address.happened` | `ORN_BKP_ADDRESS_UNSUPPORTED` | "This backup uses an address that works only inside an office, and a server needs an own domain. Nothing changed." | "Esta copia de seguridad usa una dirección que solo funciona dentro de una oficina, y un servidor necesita un dominio propio. Nada cambió." |
+| `error.backup-address.next` | | "In the office installation, change the address to an own domain. Then make a new backup and restore it here." | "En la instalación de la oficina, cambie la dirección a un dominio propio. Después haga una copia nueva y restáurela aquí." |
+| `error.engine.absent.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "No container engine was found." | "No se encontró un motor de contenedores." |
+| `error.engine.absent.next` | | "Install {engine} as the guide shows, and start the installer again." | "Instale {engine} como muestra la guía e inicie el instalador de nuevo." |
+| `error.engine.old.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "The version {version} of {engine} is too old." | "La versión {version} de {engine} es demasiado antigua." |
+| `error.engine.old.next` | | "Install the version {needed} or a later one, and start the installer again." | "Instale la versión {needed} o una posterior e inicie el instalador de nuevo." |
+| `error.engine.desktop.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "Docker Desktop is not made for servers." | "Docker Desktop no es para servidores." |
+| `error.engine.desktop.next` | | "Install Docker Engine or Podman as the guide shows, and start the installer again." | "Instale Docker Engine o Podman como muestra la guía e inicie el instalador de nuevo." |
+| `error.engine.compose.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "The Compose part of {engine} is missing." | "Falta la parte Compose de {engine}." |
+| `error.engine.compose.next` | | "Install it as the guide shows, and start the installer again." | "Instálela como muestra la guía e inicie el instalador de nuevo." |
+| `error.engine.cgroup.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "This system limits the memory of the services in an old way (cgroup v1)." | "Este sistema limita la memoria de los servicios de una forma antigua (cgroup v1)." |
+| `error.engine.cgroup.next` | | "Turn on cgroup v2 as the guide shows, restart the computer and start the installer again." | "Active cgroup v2 como muestra la guía, reinicie la computadora e inicie el instalador de nuevo." |
+| `error.engine.identifiers.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "The system has no user numbers reserved for the containers." | "El sistema no tiene números de usuario reservados para los contenedores." |
+| `error.engine.identifiers.next` | | "Reserve them as the guide shows, and start the installer again." | "Resérvelos como muestra la guía e inicie el instalador de nuevo." |
+| `error.engine.image-store.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "Docker keeps its images in an old way that Ornis cannot check." | "Docker guarda sus imágenes de una forma antigua que Ornis no puede comprobar." |
+| `error.engine.image-store.next` | | "Turn on the containerd image store as the guide shows, and start the installer again." | "Active el almacén de imágenes de containerd como muestra la guía e inicie el instalador de nuevo." |
+| `upgrade.pause` | | "Ornis will stop for about {minutes} minutes. A backup is made first." | "Ornis se detendrá unos {minutes} minutos. Antes se hace una copia de seguridad." |
+| `upgrade.nobody-warned` | | "Warn the others yourself: Ornis has no mail server and will not warn anyone." | "Avise usted a los demás: Ornis no tiene servidor de correo y no avisará a nadie." |
+| `upgrade.not-warned` | | "Warn those without a mail address in Ornis yourself: {count}." | "Avise usted a quienes no tienen dirección de correo en Ornis: {count}." |
+| `upgrade.applied-at-night` | | "Ornis was updated last night to the version {row}. You have nothing to do." | "Anoche Ornis se actualizó a la versión {row}. No tiene que hacer nada." |
+| `upgrade.mail.subject` | | "Ornis will stop at {time}" | "Ornis se detendrá a las {time}" |
+| `upgrade.mail.body` | | "Save your work before {time}. Ornis will stop for about {minutes} minutes to update, and then you can go on." | "Guarde su trabajo antes de las {time}. Ornis se detendrá unos {minutes} minutos para actualizarse y después podrá continuar." |
+| `return.programs` | | "Nothing is lost: only the version changes, from {old} to {new}." | "No se pierde nada: solo cambia la versión, de {old} a {new}." |
+| `return.restore` | | "Everything done after {time} will be lost. Ornis goes back to that moment, with the version {new}." | "Se perderá todo lo hecho después de {time}. Ornis vuelve a ese momento, con la versión {new}." |
+| `return.withdrawn` | | "The version {new} was withdrawn because of a security fault: {advisory}. Go back only if you cannot wait." | "La versión {new} se retiró por un fallo de seguridad: {advisory}. Vuelva a ella solo si no puede esperar." |
 
 ## Notices
 
@@ -85,6 +128,9 @@ each its address.
 | `notice.roles-differ` | severe | `people` | "The permissions of {name} were changed outside ornis." | "Los permisos de {name} se modificaron fuera de ornis." |
 | `notice.local-call-taken` | severe | `services` | "Another program is answering in place of a part of ornis. Nothing was sent to it." | "Otro programa responde en lugar de una parte de ornis. No se le envió nada." |
 | `notice.backup-folder-absent` | severe | `backups` | "The backup folder {folder} cannot be reached. Connect the disk or choose another folder." | "No se puede acceder a la carpeta de copias de seguridad {folder}. Conecte el disco o elija otra carpeta." |
+| `notice.upgrade-failed` | severe | `versions` | "Update Ornis yourself when you can. Last night it could not, and the version from before is working." | "Actualice Ornis usted cuando pueda. Anoche no se pudo, y la versión anterior está funcionando." |
+| `notice.engine-unsupported` | severe | `services` | "Update {engine}. Ornis does not support the version {version}." | "Actualice {engine}. Ornis no admite la versión {version}." |
+| `notice.compose-changed` | attention | `services` | "Change the services only from this console. The Compose file was changed by hand and was made again." | "Cambie los servicios solo desde esta consola. El archivo de Compose se modificó a mano y se creó de nuevo." |
 
 ## Log messages
 
