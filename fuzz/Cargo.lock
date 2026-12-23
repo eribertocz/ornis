@@ -1001,6 +1001,7 @@ dependencies = [
 name = "ornis-outbound"
 version = "0.2.1"
 dependencies = [
+ "ornis-clock",
  "ornis-configuration",
  "ornis-random",
  "rustls",
