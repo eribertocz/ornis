@@ -138,7 +138,8 @@ start up to the first sign-in of the first administrator. One program serves the
   another computer. `ornis` sees the request arrive from another address and says "Your device
   reached Ornis". If none arrived in 2 minutes it states the causes in order, each with its step:
   another Wi-Fi network, a VPN on the device, a network that keeps devices apart, the assistant of
-  NET-2.6. The person can go on without it; a lasting notice stays until a device arrives.
+  NET-2.6. After the arrival, the console shows the guide of the system of that device (NET-2.4), so that
+  its certificate is also installed. The person can go on without it; a lasting notice stays until a device arrives.
 - **INS-5.6.** A port that another program takes after the installation gives a severe notice that
   names it, instead of a service that only does not start.
 - **INS-5.3.** A check that is a recommendation never blocks the installation.
@@ -161,8 +162,8 @@ start up to the first sign-in of the first administrator. One program serves the
   5. the identity question of INS-6.4;
   6. the first administrator (INS-6.5);
   7. backups: the folder, then the recovery key (BKP-2.2), which seals the root key (NET-2.9);
-  8. offers already selected: the outside copy of the seals (BKP-4) and night-time security
-     fixes (UPG-3);
+  8. offers already selected: the outside copy of the seals (BKP-4) and, from the version that has
+     UPG-3, night-time security fixes;
   9. when other devices use the installation, the proof of INS-5.5;
   10. a summary with the address to sign in.
 - **INS-6.2.** **First-start link.** Phase 1 creates a one-time link (IDP-8) valid for 60 minutes
@@ -170,10 +171,15 @@ start up to the first sign-in of the first administrator. One program serves the
   step of the first start requires and which ends with INS-6.5; without it, the console answers only
   a page that says how to get the link. When it expires, `ornis first-start-link`, run by an
   administrator of the computer, creates a new one and voids the old one and its
-  session.
+  session. On a computer with a desktop, the applications menu has the entry "Continue setting up
+  Ornis" until the first start ends: it asks for an administrator of the computer in the dialog of the system,
+  does the same and opens the browser, with no terminal (EXP-1.2) and under INS-3.3.
 - **INS-6.3.** Every step has "Next", a recommended answer selected, "Back", and visible progress
-  with the time left (EXP-1.4). A failure in a step undoes the steps of phase 2 before it,
-  including any account created in the bundled provider, and keeps the package.
+  with the time left (EXP-1.4). The first step has no "Back". The count starts at 10
+  and only goes down, when an answer makes a step unnecessary. An unmet check changes nothing and stays on its
+  step. A failure while `ornis` changes something undoes the steps of phase 2 before it,
+  including any account created in the bundled provider, and keeps the package. In both cases, what the
+  person typed is kept, except a secret.
 - **INS-6.4.** **Identity question.** The text, in the catalog of both languages, is:
   - Question: "Does your organization already have an identity provider (single sign-on)?"
   - Help: "Choose "Yes" if your team already signs in with a company account, such as the
@@ -184,9 +190,14 @@ start up to the first sign-in of the first administrator. One program serves the
   follows IDP-2 and IDP-7.2, then asks which group maps to each role (ACS-2.3).
 - **INS-6.5.** **First administrator.** The person holding the first-start link registers its
   passkey (bundled provider) or signs in (company provider, ACS-5.2) and becomes the first
-  administrator, recorded by (issuer, subject). The session of INS-6.2 then goes on as that person.
-- **INS-6.6.** Right after, the console recommends a second passkey on another device, with a
-  lasting notice until done or marked "Not wanted".
+  administrator, recorded by (issuer, subject). With the bundled provider the console first asks its
+  name, and says which place to choose when the system asks where to keep the passkey: this computer on
+  Windows, the password manager of the phone on Android. A passkey that was not created
+  gives `error.passkey-not-created` and the step stays. The session of INS-6.2 then goes on as that person.
+- **INS-6.6.** The summary of step 10 recommends a second passkey, with a
+  lasting notice until done or marked "Not wanted". It is registered on another device that already trusts the
+  certificate (NET-2.4) or, from this computer, on a phone through the code that the browser itself shows
+  [To verify on a real phone, before its implementation].
 - **INS-6.7.** **Before the certificate exists**, `ornis` serves the first start on loopback only,
   over HTTP on the console's port of the trial (NET-4.2); no other computer can reach it. After step
   4 it opens the console's HTTPS name by itself, handing over the session with a one-time link
@@ -240,6 +251,8 @@ start up to the first sign-in of the first administrator. One program serves the
 | 18 | Every port scanned from another computer during steps 1 to 4 | None answers | INS-6.7 |
 | 19 | First-start link opened in a second browser | `ORN_IDP_LINK_USED`; the first goes on | INS-6.2 |
 | 20 | `ornis first-start-link` during a first start | New link; the session of the old one ends | INS-6.2 |
+| 20b | The menu entry with an expired link, as an administrator of the computer and as another person | The first start goes on without a terminal; refused | INS-6.2 |
+| 20c | Step 3 finds a public network, and it is corrected | Same step, nothing undone, answers kept | INS-6.3 |
 | 21 | Another user of the computer lists processes and files while the link opens | The link is not readable | INS-3.3 |
 | 22 | First start of a computer without a desktop, through SSH | Completed; no HTTP answered outside loopback | INS-3.3, INS-6.7 |
 | 23 | System disk without encryption | Recommendation shown; installation goes on | INS-5.2, INS-5.3 |
