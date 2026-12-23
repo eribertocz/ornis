@@ -235,9 +235,10 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 - **PRC-8.4.** **Reserve.** So that a full disk never stops an undo, the state folder has the file `reserve`, of 1 MiB written in full [Default], made before
   the first task. When the journal, the hold or the record finds no room, `ornis` empties it, ends the task and its entry with that room, and makes it
   again when there is room. Without a whole reserve no task begins (PRC-8.3).
-- **PRC-8.5.** **When the room of the reserve is lost too.** The reserve holds bytes that do not compress. Once every step is undone, the hold is removed even if the
-  entry of the record cannot be written; the journal keeps it for later. When an undo must stop because the journal cannot be written, the hold
-  is there or stays. In both cases, `ornis` goes on by itself as soon as there is room, with no restart, and before any other task.
+- **PRC-8.5.** **When the room of the reserve is lost too.** The reserve holds bytes that do not compress. The hold is removed only when the disk says that
+  the task ended: once every step is undone, the journal that says so, or the entry of the record, is written before. Without room for either, or
+  when an undo must stop, the hold is there or stays, because a start would undo the steps again, over what the services wrote since. `ornis` tries
+  again every minute by itself, with no restart, and before any other task; meanwhile the console shows that there is no room.
 
 ## Fields and codes
 
@@ -288,6 +289,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 17d | A power cut between the journal and the hold of a step | The service is held while that step is undone | PRC-7.3 |
 | 18b | The state disk filled at each write of a task, at every point | Undone, with its entry in the record; the next task runs with no restart | PRC-8.4 |
 | 18c | Another program takes the room of the reserve as soon as it is emptied, at every point | Every step undone and services working, or the hold stays until there is room; then it ends with no restart, with its entry in the record | PRC-8.5 |
+| 18d | As 18c, and the computer starts again at every point after the last step is undone, once a service has written if it could start | What the service wrote is kept; no step is undone twice after a service worked | PRC-8.5 |
 | 18 | Disk filled during a backup and during a restore | Task undone; services working; severe notice | PRC-8.2, PRC-8.3 |
 | 19 | A service that writes 1 GB of log | At most 200 MB kept | PRC-8.1 |
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
