@@ -36,7 +36,7 @@ the tests with people, and the machines they run on.
 
 ## TST-3 Platform test
 
-- **TST-3.1.** The joint test runs on every platform and door of INS-1.7: installation, sign-in by
+- **TST-3.1.** The joint test, whose cases between modules are those of XMC, runs on every platform and door of INS-1.7: installation, sign-in by
   each identity path, role mapping, one end-to-end query with its signed receipt verified, backup
   and restore, upgrade from the previous row and its return, uninstall.
 - **TST-3.2.** It uses only published releases and examples of the modules (CMP-4.3).

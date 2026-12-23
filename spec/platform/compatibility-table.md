@@ -72,7 +72,7 @@ admission and its code is recorded.
 
 - **CMP-4.1.** Before a row becomes a release of `ornis`, on every required platform: a fresh
   installation of the whole set; the first start (both identity paths: a company provider and the
-  bundled provider); the cross-module conformance suite C2, once it is specified; a backup and a
+  bundled provider); the cross-module conformance suite C2 (XMC, from 0.4.0); a backup and a
   restore of the whole installation, compared; and the upgrade from the latest current row and from each other row of `upgrades_from`.
 - **CMP-4.2.** A row whose test fails on any required platform is not published.
 - **CMP-4.3.** The tests of CMP-3 and CMP-4 use only invented data and the published examples of

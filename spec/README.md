@@ -78,10 +78,10 @@ A rule file targets 300 lines and never exceeds 500.
 | TEC | Technology | `engineering/technology.md` |
 | TST | Testing | `engineering/testing.md` |
 | PRF | Performance and measurement | `engineering/performance.md` |
+| XMC | Cross-module conformance C2 | `platform/conformance.md` |
 | RDM | Roadmap | `roadmap.md` |
 
-Prefix reserved for a file still to be written: `XMC` (cross-module conformance C2, version
-0.4.0), `GDE` (guides).
+Prefix reserved for a file still to be written: `GDE` (guides).
 
 ## CNV-3 Technical identifiers
 
