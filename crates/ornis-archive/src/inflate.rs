@@ -35,7 +35,6 @@ impl<R: BufRead> Read for Inflated<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         while !self.has_ended && !buffer.is_empty() {
             let input = self.source.fill_buf()?;
-            let is_last = input.is_empty();
             let (taken, given) = (self.state.total_in(), self.state.total_out());
             let status = self
                 .state
@@ -48,11 +47,9 @@ impl<R: BufRead> Read for Inflated<R> {
             if given > 0 {
                 return Ok(given);
             }
-            if is_last && !self.has_ended {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
+            // Nothing goes on without more bytes, and there are none.
             if taken == 0 && !self.has_ended {
-                return Err(io::ErrorKind::InvalidData.into());
+                return Err(io::ErrorKind::UnexpectedEof.into());
             }
         }
         Ok(0)
