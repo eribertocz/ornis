@@ -442,6 +442,15 @@ fn dlv_3_10_the_zip64_records() {
         .with_zip64(|_, _, _| {})
         .but(|zip| drop(zip.before_end.splice(56..56, *b"hidden")));
     refused("between the two", between);
+    for count in [0, 2] {
+        let disks = two().with_zip64(|_, _, _| {}).but(|zip| zip.before_end[72] = count);
+        refused("the number of disks", disks);
+    }
+    // Its own size says that it ends elsewhere.
+    for size in [43, 45, 0] {
+        let sized = two().with_zip64(|_, _, _| {}).but(|zip| zip.before_end[4] = size);
+        refused("the size of the record", sized);
+    }
     // A field of the end record that is not marked says something else.
     for (index, value) in [(0, 1), (1, 1), (2, 1), (3, 1)] {
         refused(

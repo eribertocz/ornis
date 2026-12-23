@@ -16,6 +16,8 @@ const END_RECORD: u64 = 22;
 const LONGEST_COMMENT: u64 = 65_535;
 const LOCATOR: u64 = 20;
 const ZIP64_RECORD: u64 = 56;
+/// What the Zip64 record says of its own size, which leaves out its first two fields.
+const ZIP64_REST: u64 = ZIP64_RECORD - 12;
 /// The number of entries in the end record when the Zip64 record holds the real one.
 const COUNT_IN_ZIP64: u16 = u16::MAX;
 
@@ -48,16 +50,16 @@ pub(crate) fn directory(reader: &mut (impl Read + Seek)) -> Result<Directory, Ar
     let disks = [fields.u16()?, fields.u16()?];
     let counts = [fields.u16()?, fields.u16()?];
     let [size, start] = [fields.u32()?, fields.u32()?];
-    is(fields.u16()? == 0)?;
+    is(fields.u16()? == 0 && disks == [0, 0])?;
     if counts.contains(&COUNT_IN_ZIP64) || [size, start].contains(&IN_ZIP64) {
         let directory = zip64_directory(reader, end)?;
         let same_count = |count| count == COUNT_IN_ZIP64 || u64::from(count) == directory.entries;
         let size_is = |size, real| size == IN_ZIP64 || u64::from(size) == real;
-        is(disks.iter().all(|disk| matches!(disk, 0 | &u16::MAX)) && counts.into_iter().all(same_count))?;
+        is(counts.into_iter().all(same_count))?;
         is(size_is(size, directory.end.saturating_sub(directory.start)) && size_is(start, directory.start))?;
         return Ok(directory);
     }
-    is(disks == [0, 0] && counts[0] == counts[1])?;
+    is(counts[0] == counts[1])?;
     let start = u64::from(start);
     is(start.checked_add(u64::from(size)) == Some(end))?;
     let entries = u64::from(counts[1]);
@@ -71,9 +73,10 @@ fn zip64_directory(reader: &mut (impl Read + Seek), end_record: u64) -> Result<D
     let mut fields = Fields(locator.strip_prefix(LOCATOR_SIGNATURE).ok_or_else(not_a_zip)?);
     let disk = fields.u32()?;
     let end = fields.u64()?;
+    is(fields.u32()? == 1)?;
     let record = read_at(reader, end, ZIP64_RECORD)?;
     let mut fields = Fields(record.strip_prefix(ZIP64_SIGNATURE).ok_or_else(not_a_zip)?);
-    let _size_of_the_record = fields.u64()?;
+    is(fields.u64()? == ZIP64_REST)?;
     let _versions = fields.u32()?;
     let disks = [disk, fields.u32()?, fields.u32()?];
     let counts = [fields.u64()?, fields.u64()?];
