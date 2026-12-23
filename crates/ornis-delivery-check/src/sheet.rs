@@ -23,7 +23,7 @@ pub(crate) enum SheetState {
     /// A valid sheet.
     Valid(Box<ReleaseSheet>),
     /// A sheet that breaks a rule of DLV-5: its findings, and the C6 version its rules are
-    /// checked for.
+    /// checked for: the one it declares, or 1.0 when it declares none.
     Invalid(Vec<Finding>, DeliveryContract),
     /// A sheet that declares a C6 version the check does not know: nothing else is checked
     /// (DLV-14.3).
@@ -39,8 +39,7 @@ pub(crate) fn header(bytes: &[u8]) -> Header {
     Header {
         module: text("module").and_then(Deliverer::parse),
         version: text("version").and_then(Version::parse),
-        delivery_contract: text("delivery_contract")
-            .and_then(|contract| (contract == DeliveryContract::V1_0.as_str()).then_some(DeliveryContract::V1_0)),
+        delivery_contract: text("delivery_contract").and_then(DeliveryContract::parse),
     }
 }
 
@@ -76,7 +75,8 @@ pub(crate) fn read(reader: &SheetReader, name: &ReleaseFileName, bytes: &[u8]) -
                 return SheetState::ContractUnknown(finding(name, unknown));
             }
             let findings = found.iter().map(|found| finding(name, found)).collect();
-            SheetState::Invalid(findings, DeliveryContract::V1_0)
+            let declared = header(bytes).delivery_contract;
+            SheetState::Invalid(findings, declared.unwrap_or(DeliveryContract::V1_0))
         }
     }
 }

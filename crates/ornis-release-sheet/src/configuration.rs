@@ -1,7 +1,7 @@
 //! `configuration` of the typed sheet (DLV-6).
 
 use crate::de;
-use crate::text::{ArchivePath, ConfigurationKey, RoleName, Url};
+use crate::text::{ArchivePath, ConfigurationKey, RoleName, StateName, Url};
 use ornis_findings::Module;
 use serde::Deserialize;
 
@@ -44,6 +44,9 @@ pub struct IssuerKeys {
     pub groups_claim: Option<ConfigurationKey>,
     /// The key of the ceiling of scopes.
     pub scope_ceiling: Option<ConfigurationKey>,
+    /// The key with the name of the claim that carries the scopes (DLV-6.8, from C6 1.1).
+    #[serde(default)]
+    pub scope_claim: Option<ConfigurationKey>,
 }
 
 /// `configuration.bindings.role_mapping` (DLV-6.7).
@@ -73,7 +76,20 @@ pub struct Peer {
     pub key: ConfigurationKey,
 }
 
-/// `configuration.bindings`: the keys `ornis` writes (DLV-6.6, DLV-6.7).
+/// One entry of `configuration.bindings.peer_places[]` (DLV-6.8, from C6 1.1): a place of
+/// another module that this one reads.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct PeerPlace {
+    /// The other module, the owner of the place.
+    #[serde(deserialize_with = "de::module")]
+    pub module: Module,
+    /// The name of the place in `state[]` of the sheet of that module.
+    pub place: StateName,
+    /// The key where this module takes the location of the place.
+    pub key: ConfigurationKey,
+}
+
+/// `configuration.bindings`: the keys `ornis` writes (DLV-6.6 to DLV-6.8).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Bindings {
     /// Where the service listens: the address.
@@ -105,6 +121,13 @@ pub struct Bindings {
     pub language: Option<ConfigurationKey>,
     /// How secrets are written.
     pub secret_reference: SecretReference,
+    /// Places of other modules that this one reads; empty when the sheet has none (DLV-6.8).
+    #[serde(default)]
+    pub peer_places: Vec<PeerPlace>,
+    /// Whether the service accepts `http://localhost` while it listens on loopback; `false` when
+    /// the sheet does not say (DLV-6.8).
+    #[serde(default)]
+    pub loopback_http: bool,
 }
 
 /// `configuration` (DLV-6), when the module has a configuration file.

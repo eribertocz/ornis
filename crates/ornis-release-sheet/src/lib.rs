@@ -15,17 +15,18 @@ mod reader;
 mod rules;
 mod schema;
 mod text;
+mod versions;
 
 pub use configuration::{
-    Bindings, Configuration, ConfigurationFormat, GeneratedSecret, IssuerKeys, Peer, RoleMapping, SecretReference,
-    TlsReload,
+    Bindings, Configuration, ConfigurationFormat, GeneratedSecret, IssuerKeys, Peer, PeerPlace, RoleMapping,
+    SecretReference, TlsReload,
 };
 pub use finding::{SheetFinding, SheetRule};
 pub use model::{DeliveryKind, ReleaseSheet};
 pub use parts::{
-    Accept, Argument, Arguments, BackupMethod, ChangeKind, Commands, ConfigurationChange, ContractRange, Downgrade,
-    ExitCode, FileEntry, FileRole, Identity, ImageDetails, Migration, PlaceKind, Placeholder, Program, ProgramRole,
-    Provided, Resources, Source, StatePlace, StateRole, Upgrade,
+    Accept, Argument, Arguments, BackupMethod, BackupWhile, ChangeKind, Commands, ConfigurationChange, ContractRange,
+    Downgrade, ExitCode, FileEntry, FileRole, Identity, ImageDetails, Migration, PlaceKind, Placeholder, Program,
+    ProgramRole, Provided, Resources, Source, StatePlace, StateRole, Upgrade,
 };
 pub use range::{Comparator, Operator, ReleaseVersion, VersionRange};
 pub use reader::{SchemaError, SheetReader, schema_for};

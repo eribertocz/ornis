@@ -3,7 +3,7 @@
 
 use crate::finding::{SheetFinding, SheetRule};
 use crate::model::{RawSheet, ReleaseSheet};
-use crate::{rules, schema};
+use crate::{rules, schema, versions};
 use jsonschema::Validator;
 use ornis_findings::{DeliveryContract, JsonPointer};
 use serde_json::Value;
@@ -52,14 +52,16 @@ fn declared(sheet: &Value) -> Declared {
         return Declared::Absent;
     };
     let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    if let Some(contract) = DeliveryContract::parse(text) {
+        return Declared::Known(contract);
+    }
     match text.split_once('.') {
-        _ if text == DeliveryContract::V1_0.as_str() => Declared::Known(DeliveryContract::V1_0),
         Some((major, minor)) if digits(major) && digits(minor) => Declared::Unknown,
         _ => Declared::Absent,
     }
 }
 
-/// The reader of release sheets, holding the compiled schema of every C6 version it knows.
+/// The reader of release sheets, holding the compiled schema of C6 1.x.
 pub struct SheetReader {
     version_1: Validator,
 }
@@ -81,16 +83,18 @@ impl SheetReader {
             return Err(whole());
         }
         let text = std::str::from_utf8(bytes).map_err(|_| whole())?;
-        let sheet: Value = serde_json::from_str(text).map_err(|_| whole())?;
+        let mut sheet: Value = serde_json::from_str(text).map_err(|_| whole())?;
         let contract = match declared(&sheet) {
             Declared::Unknown => return Err(vec![SheetFinding::contract_unknown()]),
             Declared::Known(contract) => contract,
             Declared::Absent => DeliveryContract::V1_0,
         };
-        let validator = match contract {
-            DeliveryContract::V1_0 => &self.version_1,
+        let mut findings = if contract == DeliveryContract::V1_0 {
+            versions::take_fields_of_1_1(&mut sheet)
+        } else {
+            Vec::new()
         };
-        let mut findings = schema::findings(validator, &sheet);
+        findings.extend(schema::findings(&self.version_1, &sheet));
         findings.extend(rules::findings(&sheet));
         findings.sort();
         findings.dedup();

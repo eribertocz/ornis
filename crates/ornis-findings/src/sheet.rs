@@ -117,6 +117,14 @@ pub enum DeliveryContract {
 }
 
 impl DeliveryContract {
+    /// Every version this check knows, oldest first.
+    pub const ALL: [Self; 1] = [Self::V1_0];
+
+    /// The version of this text, or `None` when it is not one this check knows.
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|contract| contract.as_str() == text)
+    }
+
     /// The version as the release sheet writes it, for example `1.0`.
     pub const fn as_str(self) -> &'static str {
         match self {
