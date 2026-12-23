@@ -8,3 +8,4 @@ this directory under **Read**: every decision is already written into the rules 
 | [0001](0001-repository-rules.md) | Repository rules follow the module repositories | FLU, CIN, ENG |
 | [0002](0002-delivery-contract-1-0.md) | The technical choices of C6 1.0 | DLV |
 | [0003](0003-platform-duties.md) | The platform duties of `ornis`, decided on 2026-12-19 | EXP, INS, IDP, ACS, NET, PRC, BKP, UPG, GRW, ADM, NTC |
+| [0004](0004-time-zones.md) | The library of time zones | TEC-1, PRC-4.3 |

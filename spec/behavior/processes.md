@@ -59,7 +59,9 @@ DLV-8).
 - **PRC-4.2.** Work missed while the computer was off runs at the next start only if it does not
   pause anyone; a backup that pauses runs at the next quiet hour, and a notice says it was
   missed.
-- **PRC-4.3.** Times shown to a person name their time zone.
+- **PRC-4.3.** Times shown to a person name their time zone. It is that of the computer, read again
+  at each use; when it cannot be read, `ornis` uses UTC, for the quiet hour too, and the times
+  shown say UTC.
 - **PRC-4.4.** Lifetimes of links and locks use a monotonic clock. When the system clock moves
   more than 5 minutes from the time of the last trusted answer (a certificate, the table), `ornis`
   shows a severe notice.
