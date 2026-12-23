@@ -89,3 +89,17 @@ How the specification author works, and every lesson of the work, each as one ru
   first fifteen (#149).
 - A formula in an issue ("the format is documented") hides a missing rule: before an issue is
   filed, every format written to disk or signed has its fields in the specification.
+- What the maintainer asks of every version: first-class specification, architecture, security and
+  experience ("unbreakable"), open standards and no lock-in to a supplier; every possible failure
+  examined before it is built, not after.
+- The maintainer is a beginner in programming and wants few words: write only when something waits
+  for the maintainer or something changed. Explain each technical word, name the exact window and
+  button, and never ask to repeat a tedious step on every device when one device proves it.
+- Prepare the next version while the current one runs (decision 57), and do in parallel whatever
+  does not break the rule of one implementation at a time (FLU-4.5).
+- Stop once the work is done: archive finished sessions and start no new one without a reason.
+- Before asking the maintainer to approve something, say every rule it makes an exception to.
+- A red of an automatic test is checked against the real program before it is reported: M12 was red
+  only because the test opened an address that the candidate no longer has.
+- Screenshots of the maintainer can carry one-time links or codes: never repeat them, and tell the
+  maintainer to use them at once.

@@ -32,6 +32,10 @@ context (#149; the changes of its second round were not reviewed again), with it
   by the maintainer.
 - **#158 starts with evidence** on ACS-6.4, M20 and M4 against Pocket ID; the specification author
   answers it there.
+- **Facts on Pocket ID 3.3.0** proved or read on 2026-12-22: in the body of #158.
+- **Results sheet of the devices:** https://claude.ai/artifact/CEEKt77DUBwGo4rvjUgxSw (Spanish). The
+  devices of the maintainer: two Windows computers, an Android phone and an Android tablet; no
+  device of Apple.
 - **Dates.** None for 0.3.0 until #154 and #155 are merged; then propose one, with the pilot and the
   later versions (RDM-4.13).
 - **From the report, to specify:** #158, the claim that carries the Accipiter scopes of each person
