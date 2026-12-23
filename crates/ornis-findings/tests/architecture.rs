@@ -85,8 +85,8 @@ fn layers(text: &str) -> BTreeMap<String, String> {
 /// The layers a layer may use: those above it in the table of ARC-2.1, and the wrappers of the
 /// system where that layer may touch the system.
 fn usable_layers(layer: &str) -> &'static [&'static str] {
-    let known = match layer {
-        "system" => Some(&[] as &[&str]),
+    let known: Option<&'static [&'static str]> = match layer {
+        "system" => Some(&[]),
         "foundation" => Some(&["system"]),
         "rules" => Some(&["foundation"]),
         "doors" => Some(&["foundation", "rules", "system"]),
