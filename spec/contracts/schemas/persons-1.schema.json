@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eribertocz/ornis/spec/contracts/schemas/persons-1.schema.json",
+  "title": "Persons of an order, C6 1.x",
+  "description": "The file {file} of an order about persons (spec/delivery/runtime.md, DLV-7.10).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "order"
+  ],
+  "properties": {
+    "format": {
+      "const": "1.0"
+    },
+    "order": {
+      "enum": [
+        "end_sessions",
+        "remove_persons",
+        "apply_aliases",
+        "undo_aliases"
+      ]
+    },
+    "persons": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/person"
+      }
+    },
+    "aliases": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "old",
+          "new"
+        ],
+        "properties": {
+          "old": {
+            "$ref": "#/$defs/person"
+          },
+          "new": {
+            "$ref": "#/$defs/person"
+          }
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "order": {
+        "enum": [
+          "end_sessions",
+          "remove_persons"
+        ]
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "persons"
+    ],
+    "properties": {
+      "aliases": false
+    }
+  },
+  "else": {
+    "required": [
+      "aliases"
+    ],
+    "properties": {
+      "persons": false
+    }
+  },
+  "$defs": {
+    "person": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issuer",
+        "subject"
+      ],
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "pattern": "^https?://"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      }
+    }
+  }
+}

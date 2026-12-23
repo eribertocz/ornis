@@ -25,7 +25,7 @@ between them, and what every part owes to security, reliability, speed and obser
 | `ornis-issuing-helper` | Its own account | Signs leaves and writes challenge records | PRC-5.3 |
 | `ornis-engine-helper` | Privileged, or that of the rootless engine; server door only | Calls the container engine, with a closed list | INS-4.7 |
 | `ornis-pause-page` | That of Ceyx | Serves the page of a pause | NET-4.7 |
-| `ornis-service-host` | That of each service | Runs a module as a Windows service | PRC-2.1 |
+| `ornis-service-host` | That of each service | Runs a module as a service and keeps its log | PRC-2.1, PRC-8.6 |
 
 - **ARC-1.2.** A program with more rights than `ornis` never trusts it: it checks every request by
   itself, opens no network connection (except the issuing helper, only to the customer's DNS server

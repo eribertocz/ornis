@@ -210,7 +210,33 @@
         },
         "verify_backup": {
           "$ref": "#/$defs/arguments"
+        },
+        "end_sessions": {
+          "$ref": "#/$defs/persons_order"
+        },
+        "remove_persons": {
+          "$ref": "#/$defs/persons_order"
+        },
+        "apply_aliases": {
+          "$ref": "#/$defs/persons_order"
+        },
+        "undo_aliases": {
+          "$ref": "#/$defs/persons_order"
+        },
+        "count_private_loss": {
+          "$ref": "#/$defs/plain_order"
+        },
+        "first_administrator_link": {
+          "$ref": "#/$defs/plain_order"
         }
+      },
+      "dependentRequired": {
+        "apply_aliases": [
+          "undo_aliases"
+        ],
+        "undo_aliases": [
+          "apply_aliases"
+        ]
       }
     },
     "configuration": {
@@ -437,7 +463,45 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "change_client_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "change_client_secret": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "machine_client_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "machine_client_secret": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "machine_clients": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "agent_clients": {
+                          "type": "string",
+                          "minLength": 1
                         }
+                      },
+                      "dependentRequired": {
+                        "change_client_id": [
+                          "change_client_secret"
+                        ],
+                        "change_client_secret": [
+                          "change_client_id"
+                        ],
+                        "machine_client_id": [
+                          "machine_client_secret"
+                        ],
+                        "machine_client_secret": [
+                          "machine_client_id"
+                        ]
                       }
                     }
                   ]
@@ -531,6 +595,17 @@
                   }
                 },
                 "loopback_http": {
+                  "type": "boolean"
+                },
+                "outside_place": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "network_proxy": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "chosen_addresses": {
                   "type": "boolean"
                 }
               }
@@ -638,6 +713,11 @@
             "stopped",
             "both"
           ]
+        },
+        "signature_path": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^/([A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*)?$"
         }
       },
       "if": {
@@ -649,6 +729,18 @@
         "properties": {
           "method": {
             "const": "commands"
+          }
+        }
+      },
+      "dependentSchemas": {
+        "signature_path": {
+          "properties": {
+            "method": {
+              "enum": [
+                "commands",
+                "stopped_copy"
+              ]
+            }
           }
         }
       }
@@ -1037,6 +1129,134 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "commands"
+            ],
+            "properties": {
+              "commands": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "end_sessions"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "remove_persons"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "apply_aliases"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "undo_aliases"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "count_private_loss"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "first_administrator_link"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "backup"
+            ],
+            "properties": {
+              "backup": {
+                "required": [
+                  "signature_path"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "service"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "delivery_contract": {
+            "enum": [
+              "1.0",
+              "1.1"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "commands": {
+            "properties": {
+              "end_sessions": false,
+              "remove_persons": false,
+              "apply_aliases": false,
+              "undo_aliases": false,
+              "count_private_loss": false,
+              "first_administrator_link": false
+            }
+          },
+          "configuration": {
+            "if": {
+              "type": "object"
+            },
+            "then": {
+              "properties": {
+                "bindings": {
+                  "properties": {
+                    "outside_place": false,
+                    "network_proxy": false,
+                    "chosen_addresses": false,
+                    "issuer_keys": {
+                      "if": {
+                        "type": "object"
+                      },
+                      "then": {
+                        "properties": {
+                          "change_client_id": false,
+                          "change_client_secret": false,
+                          "machine_client_id": false,
+                          "machine_client_secret": false,
+                          "machine_clients": false,
+                          "agent_clients": false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "backup": {
+            "properties": {
+              "signature_path": false
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -1082,6 +1302,24 @@
       "items": {
         "type": "string",
         "pattern": "^(\\{(configuration|destination|source)\\}|[^{}]*)$"
+      }
+    },
+    "persons_order": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(\\{(configuration|file)\\}|[^{}]*)$"
+      },
+      "contains": {
+        "const": "{file}"
+      },
+      "maxContains": 1
+    },
+    "plain_order": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(\\{configuration\\}|[^{}]*)$"
       }
     }
   }

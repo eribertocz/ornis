@@ -33,7 +33,8 @@ knowledge of a module that the sheet could hold.
 - **DLV-5.6.** In `commands`, each command is the list of arguments passed to the main program,
   without the program itself. The only placeholders are `{configuration}` (the path of the
   configuration file), `{destination}` and `{source}` (a directory for backup and restore), each
-  written as a whole argument. `ornis` never builds a command line of a module in any other way.
+  written as a whole argument; from C6 1.2, `{file}` too (DLV-7.10), once in each order that
+  takes persons and in no other command. `ornis` never builds a command line of a module in any other way.
 - **DLV-5.7.** A version range is one or more comparators separated by a comma and a space.
   Each comparator is an operator (`=`, `>=`, `<=`, `>` or `<`) followed by a full version, for
   example `">=1.5.0, <2.0.0"`. No other form is accepted.
@@ -74,6 +75,10 @@ knowledge of a module that the sheet could hold.
 | `commands.migrate` | list of strings | If `upgrade.migration` is `command` | Migrates the state written by an earlier version | DLV-11.2 |
 | `commands.probe` | list of strings | `service`: yes | Ends with 0 when `/readyz` answers 200, otherwise 1; usable as a container health check | DLV-8.4 |
 | `commands.verify_backup` | list of strings | If `backup.method` is not `none` | Checks a backup at `{source}` without starting, without network and without touching the running state; 0 when good | DLV-10.6 |
+| `commands.end_sessions`, `.remove_persons` | list of strings with `{file}` | No; from C6 1.2, `service` only | Orders about persons to the running service | DLV-7.9 |
+| `commands.apply_aliases`, `.undo_aliases` | list of strings with `{file}` | No; from C6 1.2, `service` only, both or none | The change of identity of persons, and its undo | DLV-7.9 |
+| `commands.count_private_loss` | list of strings | No; from C6 1.2, `service` only | How many persons a change of provider would cost their private content | DLV-7.9 |
+| `commands.first_administrator_link` | list of strings | No; from C6 1.2, `service` only | The link of the first administrator of the module | DLV-7.9 |
 | `commands.serve` | list of strings | `tool`: optional | A long-running mode of a tool, supervised by `ornis` like a service | DLV-1.7 |
 | `configuration` | object or `null` | Yes | `null` when the module has no configuration file | DLV-6 |
 | `configuration.format` | `toml` | Yes | The file format | DLV-6.1 |
@@ -90,6 +95,12 @@ knowledge of a module that the sheet could hold.
 | `configuration.bindings.issuer_keys.scope_claim` | key or `null` | No; from C6 1.1 | The key with the name of the claim that carries the scopes | DLV-6.8 |
 | `configuration.bindings.peer_places[]` | list of `{module, place, key}` | No; from C6 1.1 | Places of another module that this one reads | DLV-6.8 |
 | `configuration.bindings.loopback_http` | boolean | No; from C6 1.1 | Whether it accepts `http://localhost` while it listens on loopback | DLV-6.8 |
+| `configuration.bindings.issuer_keys.machine_client_id`, `.machine_client_secret` | key | No; from C6 1.2, both or none | The client for work without a person | DLV-6.9 |
+| `configuration.bindings.issuer_keys.change_client_id`, `.change_client_secret` | key | No; from C6 1.2, both or none | The client that changes something for a person | DLV-6.9 |
+| `configuration.bindings.issuer_keys.machine_clients`, `.agent_clients` | key | No; from C6 1.2 | The lists of callers without a person and of agents | DLV-6.9 |
+| `configuration.bindings.outside_place` | key | No; from C6 1.2 | The folder of the outside copy | DLV-6.9 |
+| `configuration.bindings.network_proxy` | key | No; from C6 1.2 | The proxy for what leaves the installation | DLV-6.9 |
+| `configuration.bindings.chosen_addresses` | boolean | No; from C6 1.2 | Whether it connects to outside addresses that an administrator chooses | DLV-6.9 |
 | `configuration.bindings.role_mapping` | `{key, roles[]}` or `null` | Yes | Where the mapping group → role is written, and the roles the module publishes | DLV-6.7 |
 | `configuration.bindings.generated_secrets[]` | list of `{key, bytes}` | Yes; may be empty | Secrets generated once at installation, 16 to 64 bytes | DLV-6.7 |
 | `configuration.bindings.peers` | object, module name → key | Yes; may be empty | Where the address of each other module is written | DLV-6.7 |
@@ -104,6 +115,7 @@ knowledge of a module that the sheet could hold.
 | `state[].configuration_key` | string or `null` | Yes | The configuration key that sets the place, in dotted form; `null` for the directory that holds `{configuration}` (DLV-9.6) | DLV-9.1, DLV-9.6 |
 | `backup.method` | `none`, `commands`, `stopped_copy` | Yes | How the durable state is backed up | DLV-10.1 |
 | `backup.while` | `running`, `stopped`, `both` | No; from C6 1.1, only with the method `commands` | The state of the service in which `commands.backup` works; without it, `stopped` | DLV-10.8 |
+| `backup.signature_path` | string, a path of letters, digits, `-`, `_` and `/` | No; from C6 1.2, `service` only, not with the method `none` | The page where an administrator signs that a service put back may go on; without it, the service does not wait for a signature | DLV-10.9 |
 | `upgrade.reads_state_from` | version range | Yes | The earlier versions whose state this release reads | DLV-11.1 |
 | `upgrade.migration` | `none`, `automatic`, `command` | Yes | How that state is migrated | DLV-11.2 |
 | `upgrade.downgrade` | `supported`, `restore_only` | Yes | Whether the previous version reads the state this one writes | DLV-11.3 |
@@ -146,4 +158,9 @@ knowledge of a module that the sheet could hold.
 | 14c | A sheet of C6 `1.0` with `peer_places` | `ORN_DLV_SHEET_INVALID` | DLV-5.2 |
 | 14d | `peer_places` that names the module of the sheet | `ORN_DLV_SHEET_INVALID` | DLV-6.8 |
 | 14e | A sheet of C6 `1.0` with `backup.while`; one of `1.1` with it and the method `stopped_copy` or `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.8 |
+| 14f | A sheet of C6 `1.2` without the fields of DLV-6.9, DLV-7.9 and DLV-10.9, and with all of them; the examples of `1.0` and `1.1` | Valid | DLV-5.2 |
+| 14g | A sheet of C6 `1.0` and one of `1.1`, with each of those fields | `ORN_DLV_SHEET_INVALID` naming the field | DLV-5.2 |
+| 14h | `commands.end_sessions` without `{file}`, with it twice, or as `--file={file}`; `{file}` in `commands.start` or in `commands.count_private_loss` | `ORN_DLV_SHEET_INVALID` | DLV-5.6 |
+| 14i | `apply_aliases` without `undo_aliases`; a client identifier without its secret; an order in a `tool` | `ORN_DLV_SHEET_INVALID` | DLV-6.9, DLV-7.9 |
+| 14j | `backup.signature_path` = `//other.example`, `https://other.example`, `/a/../b` or `/a?b`; with the method `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.9 |
 | 15 | One `durable` place with `configuration_key` = `null` and `places` = `["directory"]` | Accepted; no finding | DLV-9.6 |

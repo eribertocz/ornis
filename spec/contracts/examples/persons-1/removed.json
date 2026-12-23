@@ -1,0 +1,10 @@
+{
+  "format": "1.0",
+  "order": "remove_persons",
+  "persons": [
+    {
+      "issuer": "https://identity.example.com:1411",
+      "subject": "invented-person-1"
+    }
+  ]
+}

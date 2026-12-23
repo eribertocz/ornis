@@ -33,27 +33,40 @@ DLV-8).
 - **PRC-1.5.** **Commands in the server door.** Each `commands.*` of a module, except `commands.start` and `commands.probe`, runs in a new
   container of the same image digest, user, limits, secrets and mounts as its service, plus the folder of `{destination}` or `{source}`, and
   without a network. It is removed when it ends. A running container cannot receive another folder, and a stopped one cannot run a command.
+- **PRC-1.6.** **Orders to a running module** (DLV-7.9). They run under the account of the module; in the server door, inside the running
+  container of the service, as operation 7 of INS-4.7, with no other user, variable or privilege.
+  1. The file goes to the folder `orders` of the service, outside its state and every backup, which only the account of the module can read and only `ornis` can
+     write; the container has the folder mounted read-only from its start, as INS-4.11 does. `ornis` deletes the file when the command ends, and at its own next start after a power cut.
+  2. The command has 2 minutes [Default] and then is ended. Only the exit code 0 within that time is "done"; anything else is
+     `ORN_PRC_ORDER_FAILED`. An order with `{file}` is repeated every hour, and when an administrator asks, until it is done; `ornis` makes its file again from its record.
+  3. `ornis` reads at most 4 KiB of the standard output, keeps no output of an order in any log, and refuses one that is not what DLV-7.9 says.
+  4. The record says the order, the module, the persons and the result. The result is the word of the module: what a module that lies cannot give back
+     is the sign-in, which the provider holds.
+
+  How each engine runs it is proved in the first commit of its implementation. [To verify]
 
 ## PRC-2 Who starts what
 
 - **PRC-2.1.** **Office door:** the service manager of the system starts every service at boot and
   restarts it on failure: systemd on Linux, launchd on macOS, and on Windows the Service Control
-  Manager through `ornis-service-host`, one instance per service, which runs the module in its own
-  process group and job object and turns the stop request into the event of DLV-7.2.
+  Manager. On Linux and Windows it runs `ornis-service-host`, one instance per service, which runs the module and keeps its log (PRC-8.6). On Windows it
+  does so in a process group and a job object of its own, and turns the stop request into the event of DLV-7.2.
 - **PRC-2.2.** **Server door:** the container engine, as the Compose file states, with
   `commands.probe` as health check. The containers have no start policy at boot: one unit of the system, which checks the hold (PRC-7.3),
   asks the engine helper (INS-4.7) to start them in the order of PRC-2.4 once the engine answers. While the engine runs, it starts a
   failed container again.
 - **PRC-2.3.** **Trial door:** `ornis` starts them as child processes and stops them when it ends.
 - **PRC-2.4.** Start order: bundled provider, Accipiter, Ceyx, Nucifraga, each after the previous
-  `commands.probe` ends with 0; stop order is the opposite.
+  `commands.probe` ends with 0; stop order is the opposite. The wait also ends when the previous one is held, has ended with a failure, or is `ORN_PRC_SERVICE_DOWN`
+  (PRC-2.6): then the next one starts, because each service must be able to start alone and say what it lacks. The service of a tool (`commands.serve`) has no place in it: it starts once the
+  updater has settled its own operation (PRC-5.5), waits for no other, none waits for it, and it stops first.
 - **PRC-2.5.** `ornis` may start, stop and restart only the services of its installation: on Linux
   and macOS by asking the updater (PRC-5.2, operation 6), on Windows by the permissions of each
   service, in the server door by asking the engine helper (INS-4.7). On Linux `ornis` has no polkit right:
   the right to manage units also starts a transient unit as root. On Windows each service gives
   `ornis` only the rights to query, start and stop; the updater and the helpers give only query.
 - **PRC-2.6.** A service whose probe has not ended with 0 within 2 minutes of its start [Default], or that its manager
-  no longer restarts, is `ORN_PRC_SERVICE_DOWN`, with the name of the service and since when. The console shows it with the
+  no longer restarts, is `ORN_PRC_SERVICE_DOWN`, with the name of the service and since when it does not answer. The console shows it with the
   last cause that the service reported and the way out; the other services keep working.
 
 ## PRC-3 Pause
@@ -145,7 +158,8 @@ DLV-8).
   it to a folder that only it can write, and it installs only from there. It keeps its own highest
   verified table (UPG-2.2) and refuses a lower one, whatever `ornis` gives it. It keeps its own durable journal and, at boot, finishes or
   undoes its own operation before `ornis` starts, so that a power cut while `ornis` itself is being
-  replaced never leaves it without a program.
+  replaced never leaves it without a program. When it can do neither, for example because the disk fails, no service of a module starts, because its programs may be
+  half replaced. `ornis` starts, and its console shows `task.unsettled`. The updater tries again every minute, with no restart, and the services start when it ends.
 - **PRC-5.6.** **Backup helper.** One privileged helper with a fixed interface reads or writes the
   declared places (DLV-9.1) and the secret files of one service of the installation, sets their
   owner and permissions, and builds or opens the backup of BKP-2.1. It also makes, puts back and deletes the copy of UPG-1.17. Secret files leave it only encrypted to
@@ -179,6 +193,35 @@ DLV-8).
   The commit of UPG-1.11 is the replacement of `journal.json` by one with `committed` `true`. `installed.json` is written after it and from
   it, also at boot when a power cut came between both. `trust/` is written before its versions. An updater reads what every earlier
   one wrote.
+
+- **PRC-5.9.** **Names and folders of the office door.** `<module>` is the name of the release sheet, and `provider` for the bundled provider.
+  `ornis` itself uses `ornis` in its place.
+
+| What | Linux | Windows |
+|---|---|---|
+| Programs | `/opt/ornis/programs/<row>/<module>/`; the stable path is `/opt/ornis/programs/current` | `C:\Program Files\Ornis\programs\<row>\<module>\`; `current` beside the rows |
+| Configuration (`{configuration}`) | `/etc/ornis/<module>/<module>.toml` | `C:\ProgramData\Ornis\configuration\<module>\<module>.toml` |
+| `{destination}` and `{source}` of a command | `/var/lib/ornis/exchange/<module>/` | `C:\ProgramData\Ornis\exchange\<module>\` |
+| State | `/var/lib/ornis/state/<module>/<place>/`; that of `ornis`, `/var/lib/ornis/state/ornis/` | `C:\ProgramData\Ornis\state\`, the same |
+| Secrets | `/var/lib/ornis/secrets/<module>/` | `C:\ProgramData\Ornis\secrets\<module>\` |
+| Logs | `/var/log/ornis/<module>/` | `C:\ProgramData\Ornis\logs\<module>\` |
+| Staging; what the updater keeps | `/var/lib/ornis/staging/`; `/var/lib/ornis/updater/` | `C:\ProgramData\Ornis\staging\`; `...\updater\` |
+| Call of the updater | `/run/ornis-updater/call` | `\\.\pipe\ornis-updater` |
+| Service | `ornis-<module>`; on demand `ornis-<module>-<command>`, with `-` in place of `_`; `ornis` and `ornis-updater` | The same |
+| Account | `ornis-<module>`, also for its commands; `ornis` | `NT SERVICE\<service>` |
+
+  1. The folders of Windows are those that the system states for programs and for shared data, `C:` being only the usual disk.
+  2. Every folder down to that of a module belongs to the system, and no service can rename or replace one. `ornis` writes the configuration of a module, which
+     only that module reads. Only the updater writes the programs and the secrets, and only `ornis` writes in the staging folder.
+  3. **A folder that was already there.** Any person of the computer can make a folder in `C:\ProgramData`. When phase 1 finds one of these folders and its owner is not the
+     system or its administrators, or it is a link, nothing is installed: `ORN_INS_FOLDER_TAKEN` names it.
+  4. The updater makes its socket itself. It is never passed to it by the service manager, because the system would then report the account of the manager
+     and not that of the updater (ARC-1.4).
+  5. **The exchange folder** holds a copy of the state for a short time, so only that module and the system open it. The backup helper empties it before and after each
+     use and at every start of the computer, and follows no link that the module left there (PRC-5.6).
+  6. **The hold on Windows.** `ornis-service-host` runs with the account of the module, so the services of the computer (`NT SERVICE\ALL SERVICES`) may read `hold.json`
+     and `permission.json`, also after each time that they are replaced, and may know whether they exist. Nothing else of those two folders opens to them. A file that is there and
+     cannot be read, or an answer that does not tell whether it is there, counts as held.
 
 ## PRC-6 Memory limits
 
@@ -251,6 +294,10 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 
 - **PRC-8.1.** The logs that `ornis` keeps of each service take at most 200 MB [Default]; the
   oldest are deleted first.
+- **PRC-8.6.** **Who keeps them.** In the office door, on Linux as on Windows, `ornis-service-host` runs the module and writes both its outputs (DLV-7.4) in
+  the folder of PRC-5.9, which only `ornis` and that module can read. It never makes the module wait: what it cannot write, because the disk is full
+  or slow, is lost, and a line says how many lines were lost. A line longer than 64 KiB is cut [Default]. The stop signal and the exit code pass through it unchanged, and when
+  it dies the module ends with it. These logs help to find a fault and prove nothing: a module that was broken into can change its own.
 - **PRC-8.2.** When a disk that holds programs, state or logs has less than 10 % free, or less than
   5 GB, a lasting notice says so; under 2 GB, a severe one takes its place [Default]. Each folder is one cause. `ornis` never deletes state,
   a backup or an archive to make room.
@@ -271,6 +318,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 |---|---|---|
 | `ORN_PRC_ALREADY_RUNNING` | PRC-7.6 | Another `ornis` uses the state folder |
 | `ORN_PRC_SERVICE_DOWN` | PRC-2.6 | A service does not start or does not answer |
+| `ORN_PRC_ORDER_FAILED` | PRC-1.6 | A module did not do an order, or did not answer in time |
 | `ORN_PRC_STATE_UNUSABLE` | PRC-7.6 | The state folder is missing or cannot be read or written |
 | `ORN_PRC_STATE_UNKNOWN` | PRC-7.6 | A file of the state folder is damaged or of an unknown version |
 | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 | The folder chosen cannot be used for backups or seals |
@@ -282,6 +330,9 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 1 | Kill `ornis` during a query from Ceyx, office door | Query completes; `ornis` restarted | PRC-1.3 |
 | 2 | Windows: stop a service from the Service Control Manager | Clean stop within `stop_seconds`, exit 0 | PRC-2.1 |
 | 3 | Boot | Services start in the order of PRC-2.4 | PRC-2.4 |
+| 3c | A tool with `commands.serve`, and the bundled provider that never answers | The tool serves; Accipiter waits 2 minutes and then starts | PRC-2.4 |
+| 3d | The bundled provider held, and ended with a failure, at boot | Accipiter starts without waiting 2 minutes | PRC-2.4 |
+| 3e | The disk refuses every write of the updater at boot, in the middle of an operation; then it works | Only `ornis` starts, with `task.unsettled`; within a minute the operation ends and the services start | PRC-5.5 |
 | 3b | Ceyx cannot read one of its files and never starts | `ORN_PRC_SERVICE_DOWN` naming Ceyx; Accipiter keeps answering | PRC-2.6 |
 | 4 | `ornis` account tries to start a service of another program | Refused | PRC-2.5 |
 | 5 | Pause from the icon without signing in | Refused | PRC-3.1 |
@@ -322,6 +373,11 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 18e | As 18c, and then there is room, but one other failure of the disk at each point of going on | It ends by itself at a later try, with no journal and no hold | PRC-8.5 |
 | 18 | Disk filled during a backup and during a restore | Task undone; services working; severe notice | PRC-8.2, PRC-8.3 |
 | 19 | A service that writes 1 GB of log | At most 200 MB kept | PRC-8.1 |
+| 19b | A disk that is full, and one that takes 10 seconds for each write, while a module writes 10 000 lines; a line of 1 MiB; the service host killed | The module does not wait, and a line says how many were lost; cut at 64 KiB; the module ends, and the service starts again | PRC-8.6 |
+| 19c | The account of a module reads the logs, the configuration and the state of another, and renames its own folders of PRC-5.9 | Refused each time | PRC-5.9, PRC-8.6 |
+| 19e | On Windows, with the real rights: no `hold.json`; one that names the service; one replaced; one that cannot be read; and a service that opens the record of `ornis` | Starts; held; held; held; refused | PRC-5.9 |
+| 19f | A link left in the exchange folder to a secret of another module, and a cut during a backup | Never followed; empty after the start | PRC-5.9 |
+| 19d | `C:\ProgramData\Ornis` made by a person before installing; `/var/lib/ornis` as a link | `ORN_INS_FOLDER_TAKEN`; nothing installed | PRC-5.9 |
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
 | 21 | System clock moved 10 minutes | Severe notice | PRC-4.4 |
 | 22 | Pause, then resume with a new sign-in | The provider kept running; every service back | PRC-3.1 |
@@ -337,3 +393,5 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 27 | Server door: power cut while a service is held | The engine does not start its container | PRC-7.3 |
 | 28 | Server door: a held service, then `start` and `compose up` by hand; a restart of the computer with nobody signed in | Never starts; every service up, in order | PRC-7.3, PRC-2.2 |
 | 29 | Server door: a backup while the module serves, its check, and a migration with the module held | All pass; no container left | PRC-1.5 |
+| 30 | An order in every door; one that never ends; one that prints 1 MB; a power cut during it | Done; `ORN_PRC_ORDER_FAILED` after 2 minutes and repeated; the same; no file left after the next start | PRC-1.6 |
+| 31 | During an order, another user of the computer lists programs and folders; then the logs and a backup are searched | No person found | PRC-1.6 |

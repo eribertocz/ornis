@@ -194,6 +194,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
   engine; with a rootless one, in the host firewall.
 - **NET-5.7.** The first start proves that a service sees the real address of another device. When the engine hides it, `ornis`
   states the setting that corrects it, and NET-5.2 is not offered until it is corrected.
+- **NET-5.8.** **Outside addresses of a module** (`chosen_addresses`, DLV-6.9). The list is empty until an administrator adds an entry, confirmed (ACS-3.5) and recorded: one module, one exact name or
+  address, and one port. A pattern, a range, a loopback or link-local address and a name of the installation are refused. The console shows every
+  entry, and `ornis` itself never connects to them (CFG-3.1).
+  1. **Office door:** `ornis` does not close the rest, because the firewall of the system rules what enters (NET-5.1). The console says so.
+  2. **Server door:** NET-5.5 closes the way out, and an entry opens nothing until the way to open only that name is proved. Meanwhile the console says that this door does not offer it. [To verify]
 
 ## Fields and codes
 
@@ -238,8 +243,14 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 15 | The certificate file changed on its way | The fingerprint on the device differs from the console's; the guide says stop | NET-2.4, NET-4.5 |
 | 16 | Uninstall | No firewall rule of `ornis` left | NET-5.1, ADM-8.1 |
 | 17 | Rotate the recovery key without the old one; and with a public certificate | New root, stated first; and no root nor old key asked for | NET-2.9 |
+| 18 | Entries `*.example.com`, `10.0.0.0/8`, `169.254.169.254:80`, `localhost:1` and the name of Accipiter | Refused | NET-5.8 |
+| 19 | The server door with one good entry, while the way out is not proved | The module has no way out; the console says it | NET-5.8 |
 
 ## Open verification
 
+- NET-5.8, to be tried before it is a rule, with Docker and Podman, rootful and rootless: the container of the module has no route out, and a program of `ornis` in its own container
+  is the only exit. It accepts `CONNECT` to the names and ports of the list and no other, resolves the name once, refuses an answer that is loopback, link-local or a service of the installation, opens no TLS, and
+  goes through `network.proxy` when set. It passes only if, from inside the module, these fail: the address of an allowed name on another port, an address
+  without its name, IPv6, a DNS question with data in the name, the host and its other containers; and an entry removed closes the connections that are open.
 - Passkeys over `.local` and the local authority, and trust installation, per system and
   browser (IDP-5.1 M14; plan B in RDM-3.3).

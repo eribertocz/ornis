@@ -172,6 +172,9 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-6.4.** The issuer of the bundled provider is the address of its name with its port (NET-4.1, NET-4.2). A change of address
   (NET-1.4) is therefore a change of provider and follows this section.
 - **IDP-6.5.** The change is an assistant under EXP-3.3.
+- **IDP-6.6.** **The orders of a change** (DLV-7.9). Before step 2, the console shows for each module the number of `count_private_loss`, or that the module
+  does not say it. Each join that is confirmed goes to every module with `apply_aliases`; when one does not do it, the join stays pending and `undo_aliases`
+  takes it back in the others. The undo of IDP-6.2 uses `undo_aliases`.
 
 ## IDP-7 Clients
 
@@ -200,6 +203,9 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-7.8.** **Sign-out notice.** When a module publishes an address for the back-channel sign-out of OpenID Connect, its client has it, so the session of a person who
   signs out, is deactivated or loses its group ends in the module at once and not at the next renewal. `OUTBOUND_ALLOWED_HOSTS_BACKCHANNEL_LOGOUT` lists the exact
   names of those addresses and nothing else, and the provider trusts the authority of their certificates. A notice that does not arrive leaves the bound of ACS-4.1.
+- **IDP-7.9.** **A client without persons.** A module with `machine_client_id` (DLV-6.9) receives a client of its own, with the client credentials
+  flow and no other: no redirect address, no group, no offline access. The module that is called names it in `machine_clients`, and gives it versions and capabilities,
+  never data. It exists only when both modules declare their fields. With a company provider it is one more line of the checklist of IDP-7.2.
 - **IDP-7.3.** Machine callers (for example Ceyx to Accipiter) use what each module publishes;
   `ornis` only configures it.
 
@@ -223,6 +229,9 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   code with "Try again", and voids the one before. After that, or in another browser, the person receives a new link from an administrator.
 - **IDP-8.6.** **Used only by a person.** Opening the page of a link uses nothing: it shows what the link is for and one button, and only the
   button sends the fragment. A program that opens links to look at them, as those of mail and chat do, does not spend it.
+- **IDP-8.7.** **The first administrator of a module.** When a module declares `first_administrator_link` (DLV-7.9), the console offers it to an administrator, confirmed (ACS-3.5),
+  and in the first start at the end of INS-6.5. The link is shown once, in the page that asked for it, with `Cache-Control: no-store`; `ornis` keeps it nowhere and IDP-8.4 holds. `ornis`
+  refuses a link that does not begin with the `public_url` that it wrote itself, so that a module cannot send an administrator to another place. The record says who asked and for which module.
 - **IDP-8.4.** A link never appears in a log, a notice or the record.
 
 ## Fields and codes
@@ -248,8 +257,6 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 5 | Path `company` | Bundled provider off: no process, secret, state, name or rule | IDP-4.2 |
 | 5b | The real provider with the settings of IDP-4.7: an account created alone, a code by mail, a sign-in from another device, a setting changed with the preparation key, an own address changed by a person | Each refused, or nothing changes | IDP-4.7 |
 | 5c | The real provider for 24 hours of its clock, with the network watched | No connection, but the sign-out notices to the installed modules | IDP-4.7, IDP-7.8 |
-| 5h | A person signs in to Ceyx with the clients that `ornis` registers | The ID token has `groups`, the access token has `ornis_scopes`, and Ceyx opens with the role of the group | IDP-7.7 |
-| 5i | That person signs out at the provider, is deactivated, or is moved to no group; again with Ceyx stopped for the notice | The session ends in Ceyx within 5 seconds; the second time, at the next renewal | IDP-7.8 |
 | 5d | A release with one more setting or optional part | Not admitted; the new one is named | IDP-4.7 |
 | 5e | The client `ornis-administration` asks for `clients:write`, reads the clients and the settings, and creates an administrator of the provider | Refused each time | IDP-4.8 |
 | 5f | An administrator of Ornis opens the administration of the provider, by its screens, its calls and its door for assistants | Refused each time | IDP-4.9 |
@@ -257,6 +264,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 5h | A client of the installation used with the device code flow, and without PKCE | Refused | IDP-7.4 |
 | 5i | A sign-in of Ceyx with the bundled provider, with `resource` and without it | A token whose audience has Accipiter and no other module; `invalid_scope` | IDP-7.5 |
 | 5j | The configuration that `ornis` writes in each module | No introspection with the bundled provider | IDP-7.6 |
+| 5k | A person signs in to Ceyx with the clients that `ornis` registers | The ID token has `groups`, the access token has `ornis_scopes`, and Ceyx opens with the role of the group | IDP-7.7 |
+| 5l | That person signs out at the provider, is deactivated, or is moved to no group; again with Ceyx stopped for the notice | The session ends in Ceyx within 5 seconds; the second time, at the next renewal | IDP-7.8 |
 | 6 | New provider token with `email_verified` false | Not joined | IDP-6.1 |
 | 7 | Join of a Reader | Pending until confirmed; no role meanwhile | IDP-6.1 |
 | 8 | Old provider after the switch | Every sign-in refused | IDP-6.1 |
@@ -268,3 +277,6 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 12 | Eleven redemptions in a minute | The eleventh refused | IDP-8.3 |
 | 13 | Company path, client of Ceyx missing | `ORN_IDP_CLIENT_FAILED`; checklist shown | IDP-7.2 |
 | 14 | A link of 24 hours; restart, sleep, and a clock set back one day | Expired in time after the first two; void after the third | IDP-8.2 |
+| 15 | A join that one of three modules does not do | Pending; undone in the other two | IDP-6.6 |
+| 16 | The client without persons asks for data, and signs in a person | Refused both | IDP-7.9 |
+| 17 | A module that gives a link to another host; the logs, the record and the files after a good one | Not shown; no link in any | IDP-8.7 |
