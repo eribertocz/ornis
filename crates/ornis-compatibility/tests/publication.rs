@@ -9,7 +9,7 @@ use ornis_compatibility::{Table, publish};
 use ornis_findings::Version;
 use serde_json::Value;
 
-const EXAMPLE: &str = include_str!("../../../spec/contracts/examples/compatibility-table-1/table.json");
+const EXAMPLE: &str = include_str!("data/table.json");
 const SCHEMA: &str = include_str!("../../../spec/contracts/schemas/compatibility-table-1.schema.json");
 const TABLE: &str = include_str!("../../../compatibility/table.json");
 

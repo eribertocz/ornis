@@ -158,7 +158,8 @@ pub fn table_page(table: &Table, ornis: &Version) -> String {
     page
 }
 
-/// The two files of the table for the release `ornis` of `ornis` (CMP-7.1).
+/// The two files of the table for the release `ornis` of `ornis` (CMP-7.1). The table comes from
+/// [`Table::read_source`], which refuses the fields that these files would lose (CMP-7.4).
 pub fn publish(table: &Table, ornis: &Version) -> Result<Publication, serde_json::Error> {
     Ok(Publication {
         json_name: format!("ornis-{}-compatibility.json", ornis.as_str()),

@@ -9,7 +9,7 @@ use ornis_compatibility::{OrnisChange, PlatformSet, Table, UnclassifiedChange, V
 use ornis_findings::Module;
 use serde_json::{Value, json};
 
-const EXAMPLE: &str = include_str!("../../../spec/contracts/examples/compatibility-table-1/table.json");
+const EXAMPLE: &str = include_str!("data/table.json");
 
 /// The platform set of the first row of the example, changed by `change`.
 fn set(change: impl FnOnce(&mut Value)) -> PlatformSet {
