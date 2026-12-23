@@ -1376,6 +1376,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-local-call"
+version = "0.2.2"
+dependencies = [
+ "ornis-clock",
+ "ornis-windows",
+ "rustix",
+]
+
+[[package]]
 name = "ornis-macos"
 version = "0.2.2"
 

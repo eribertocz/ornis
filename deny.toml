@@ -51,6 +51,7 @@ allow = [
     "ornis-durable",
     "ornis-findings",
     "ornis-image",
+    "ornis-local-call",
     "ornis-macos",
     "ornis-names",
     "ornis-notices",

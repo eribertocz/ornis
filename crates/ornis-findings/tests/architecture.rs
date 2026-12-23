@@ -389,7 +389,7 @@ fn cfg_3_1_a_library_of_the_network_in_another_manifest_is_found() {
 const DOORS: [(&str, &[&str]); 4] = [
     ("jiff", &["ornis-clock"]),
     ("mdns-sd", &["ornis-names"]),
-    ("rustix", &["ornis-clock", "ornis-durable"]),
+    ("rustix", &["ornis-clock", "ornis-durable", "ornis-local-call"]),
     ("zbus", &["ornis-names"]),
 ];
 

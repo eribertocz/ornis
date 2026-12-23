@@ -14,6 +14,7 @@ members = [
     "crates/ornis-durable",
     "crates/ornis-findings",
     "crates/ornis-image",
+    "crates/ornis-local-call",
     "crates/ornis-macos",
     "crates/ornis-names",
     "crates/ornis-notices",
