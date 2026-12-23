@@ -43,10 +43,13 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-2.2.** It holds: the state of each piece; backups (last, next, "Back up now", "Restore");
   upgrades; growing (GRW); changing identity provider (IDP-6); the outside copy of the seals;
   certificates (devices, QR code, end dates); "People and roles" (ACS); "Rotate keys" (SEC-5);
-  "Create diagnostic report"; "Uninstall".
+  "Create diagnostic report"; "Pause"; "Uninstall". A task that the installed version does not have is
+  not shown, not even disabled: upgrades and "Return to the previous version" come with UPG, growing with
+  GRW, and changing identity provider with IDP-6.
 - **ADM-2.3.** **State of a piece.** Every 30 seconds [Default] `ornis` runs its probe: green when it
   answers, yellow after one failure or when a notice of attention is open for it, red after three
-  failures in a row or with a severe notice.
+  failures in a row or with a severe notice. The words beside the color are those of
+  [`../reference/texts.md`](../reference/texts.md): a color never speaks alone (EXP-5).
 - **ADM-2.4.** **Diagnostic report.** Versions, states, the checks of INS-5 and the last 1 000 log
   lines of each piece after `ornis` removes from them every token-shaped string, address query,
   mail address and IP address. It holds no configuration value and no secret. It is shown for

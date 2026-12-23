@@ -31,6 +31,10 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-1.3.** Without a domain, the assistant recommends buying one (about 5 minutes, with a
   guide) and does not insist. If the practical test leaves M14 yellow or red (IDP-5.4), an own
   domain is required for other devices.
+- **NET-1.6.** **From this computer to others.** An installation of "only this computer" is opened later to
+  other devices from the console, with the same name: it runs the checks of INS-5.2, opens the
+  firewall (NET-5.1), publishes the name (NET-2.1) and ends with INS-5.5. It is confirmed (ACS-3.5) and recorded, and
+  no passkey is lost.
 - **NET-1.4.** Changing the address later is a change of provider for the bundled provider
   (IDP-6.4), offered only when IDP-6.3 holds: each person receives a re-registration link (IDP-8),
   valid for 24 hours [Default], shown to the administrator to hand over and mailed only to
@@ -65,7 +69,10 @@ constraints (RFC 5280), mDNS (RFC 6762).
   upper-case hexadecimal pairs separated by colons (`AB:CD:…`, 95 characters), the form Windows,
   Android and Firefox show. The guide tells the person to compare the fingerprint shown on the
   device with the one on the console screen, gives the real steps of each system, and says that a
-  certificate warning means "stop". The product never asks anyone to accept a warning.
+  certificate warning of the browser means "stop". The product never asks anyone to accept one; the question
+  of the system when a person installs the root is another thing, and the guide shows it. Where the
+  dialog of a system shows only a digest other than SHA-256, the console also shows that one, for that system
+  only [To verify on Windows and Android, before its implementation].
 - **NET-2.5.** On the installation computer, once the first start knows the name (INS-6.1), the
   updater (PRC-5.2) trusts the root in the system store and, on Linux, also in the machine-wide
   policy files of the browsers, in folders that only root writes; on macOS, INS-3.7 applies. It never
@@ -145,10 +152,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
   static maintenance page: no script, no cookie, no service worker, with a link to the console's
   name.
 - **NET-4.5.** HTTP is never served, not even to redirect, except the ACME challenge of NET-3.3,
-  the trial door on `localhost`, and, with the local authority, one file on port 80 of Ceyx's
-  name: the root certificate at `/root`, because a device that does not trust it yet can reach no
+  the trial door on `localhost`, and, with the local authority, two files on port 80 of Ceyx's
+  name: the root certificate at `/root`, and at `/guide` the page that says how to install it, without a
+  script and without the fingerprint, because a device that does not trust it yet can reach no
   HTTPS address without a warning. Every other path answers `404`. The fingerprint of NET-2.4,
-  read on the console, is what proves that file. The first start before its certificate exists
+  read on the console or in the invitation (ACS-6.2), is what proves that file. The first start before its certificate exists
   (INS-6.7) and the rescue (ADM-5.3) are served on loopback only.
 - **NET-4.6.** Every service and the console use `__Host-` cookies, a strict content security
   policy and `Cross-Origin-Opener-Policy: same-origin`. For modules this is a request (OPEN-9).

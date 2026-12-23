@@ -50,11 +50,13 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-2.2.** It is encrypted to two X25519 recipients: the **installation key**, whose identity is
   a secret on the computer (SEC-2), used for the tests and automatic returns; and the **recovery
   key**, whose identity is shown once at installation and stored nowhere, used when the computer
-  is lost. The administrator confirms the recovery key by typing 4 of its characters chosen by
-  `ornis`. Its page sends `Cache-Control: no-store`, offers a printable sheet, and never puts the key
+  is lost. The key is shown in numbered groups of 4 characters, and the administrator
+  confirms it by typing one group chosen by `ornis`, never of the fixed beginning nor the last one. Until then
+  it may be seen again, held only in memory. Its page sends `Cache-Control: no-store`, offers a printable sheet, and never puts the key
   in an address.
 - **BKP-2.3.** `manifest.json` is signed with the backup signing key, a secret of the installation.
-  The printable sheet holds the SHA-256 fingerprint of its public key beside the recovery key.
+  The printable sheet holds the SHA-256 fingerprint of its public key beside the recovery key, and one QR
+  code with both, which the page draws itself. The sheet says to scan it only from Ornis.
 - **BKP-2.4.** Accepted risk [Maintainer, decision 5]: losing the recovery key makes the backups
   useless once the computer is lost. The console states it when the key is shown.
 - **BKP-2.5.** "Rotate the recovery key" shows a new key and, after the next good backup, deletes
@@ -99,7 +101,8 @@ Standard: the age file format (age-encryption.org/v1).
 
 - **BKP-5.1.** "Restore a backup" is offered at the first start of a new computer and in the
   console. It asks for the backup file, the recovery key, and the fingerprint of BKP-2.3, typed or
-  scanned from the printable sheet. A signature that does not match the fingerprint is refused
+  scanned from the printable sheet. Spaces, line breaks and capitals are ignored when typed. The camera is
+  read in the page, and no image leaves it. A signature that does not match the fingerprint is refused
   with `ORN_BKP_SIGNATURE_INVALID`; a wrong key with `ORN_BKP_KEY_WRONG`.
 - **BKP-5.2.** A restore needs the confirmation of ACS-3.5. At the first start of a computer and
   in the rescue (ADM-5.3), where nobody can sign in, the one-time link, the recovery key and the

@@ -19,8 +19,8 @@ other behavior file.
   server door (INS-4), and the rescue (ADM-5.3), whose audience has one.
 - **EXP-1.3.** Every assistant MUST check its preconditions by itself before it changes
   anything, and MUST state each unmet one with the exact step that fixes it.
-- **EXP-1.4.** Every question of an assistant MUST have a recommended answer already selected,
-  a "Back" action, and a visible count of steps done and remaining.
+- **EXP-1.4.** Every question of an assistant MUST have a recommended answer already selected, except a free text,
+  a "Back" action except in the first, and a visible count of steps done and remaining.
 - **EXP-1.5.** Before each release, persons who are not technical MUST complete, without help
   and in under 5 minutes each: make a backup, apply an upgrade, and add a device. A release that
   fails this test MUST NOT be published (TST-4).

@@ -27,7 +27,8 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
 | Auditor | `auditor` | Read the audit log and verify receipts; nothing else |
 
 - **ACS-1.2.** A person MAY hold several roles; each module applies its own rule for several
-  (Ceyx: the highest, ROL-1.4). Auditor is never implied by another role.
+  (Ceyx: the highest, ROL-1.4). Auditor is never implied by another role. "People and roles" shows one
+  choice of Reader, Author and Administrator, and Auditor apart.
 - **ACS-1.3.** **Identity of a person.** Everywhere in `ornis` (roles, records, notices, the
   checks of ACS-3) a person is the pair (issuer, subject). Mail address and name are only shown.
   A subject removed from the installation MUST NOT be reused by a new invitation.
@@ -76,7 +77,9 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
   signed in, under ACS-3.5.
 - **ACS-2.3.** **Company provider.** At the first start, the administrator chooses which group of
   the provider maps to each role (INS-6.5), by the group's identifier where the provider emits
-  one, compared byte for byte. A token without the groups claim gives no role.
+  one, compared byte for byte. Where the provider gives a list of its groups, the console shows their names
+  to choose; otherwise it asks for the identifier and says where to find it. Only the group of
+  Administrator is required. A token without the groups claim gives no role.
 
 ## ACS-3 Administrators (bundled provider)
 
@@ -152,7 +155,10 @@ ACS-5 applies instead.
   removes people, through the one adapter of the bundled provider (IDP-4.4). The provider's own
   administration screens are not shown to persons.
 - **ACS-6.2.** An invitation is a one-time link (IDP-8), valid for 7 days [Default]. The console
-  shows it to copy, and sends it by mail only if a mail server is configured.
+  shows it to copy, and sends it by mail only if a mail server is configured. The name of the person is
+  required, its mail address optional. With the local authority, what is copied or sent has first the
+  address of the guide that prepares a device, its fingerprint (NET-2.4) and then the link: a device that does not
+  trust the certificate cannot open the link without a warning.
 - **ACS-6.3.** Removing a person keeps every record that names it: audit, receipts and history are
   never rewritten.
 - **ACS-6.4.** **A lost device.** "People and roles" removes one passkey of a person, ends its
@@ -205,3 +211,4 @@ ACS-5 applies instead.
 | 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
 | 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
 | 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |
+| 21 | An invited person opens the first address of the invitation on a new device, installs the root and opens the link | No warning of the browser at any step | ACS-6.2 |

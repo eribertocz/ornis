@@ -29,8 +29,21 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.configuration.format.next` | | "Correct that line, and start again." | "Corrija esa línea, e inicie de nuevo." |
 | `error.configuration.unreadable.happened` | `ORN_CFG_INVALID` | "The file {file} cannot be read." | "No se puede leer el archivo {file}." |
 | `error.configuration.unreadable.next` | | "Check that the file exists and that the account of ornis can read it, and start again." | "Compruebe que el archivo existe y que la cuenta de ornis puede leerlo, e inicie de nuevo." |
+| `error.state.unusable.happened` | `ORN_PRC_STATE_UNUSABLE` | "The state folder {folder} cannot be used." | "No se puede usar la carpeta de estado {folder}." |
+| `error.state.unusable.next` | | "Check that the folder exists, that its disk has free space and that the account of ornis can write in it, and start again." | "Compruebe que la carpeta existe, que su disco tiene espacio libre y que la cuenta de ornis puede escribir en ella, e inicie de nuevo." |
+| `error.state.unknown.happened` | `ORN_PRC_STATE_UNKNOWN` | "The file {file} of the state folder is damaged or was written by another version of ornis." | "El archivo {file} de la carpeta de estado está dañado o lo escribió otra versión de ornis." |
+| `error.state.unknown.next` | | "Install the version of ornis that wrote it, or restore a backup, and start again." | "Instale la versión de ornis que lo escribió, o restaure una copia de seguridad, e inicie de nuevo." |
+| `error.already-running.happened` | `ORN_PRC_ALREADY_RUNNING` | "Another ornis is already using the state folder {folder}." | "Otro ornis ya está usando la carpeta de estado {folder}." |
+| `error.already-running.next` | | "Use the one that is running, or stop it before starting this one." | "Use el que está en marcha, o deténgalo antes de iniciar este." |
 | `error.busy.happened` | `ORN_ADM_BUSY` | "Another task is running: {task}. Expected end: {time}." | "Hay otra tarea en curso: {task}. Fin previsto: {time}." |
 | `error.busy.next` | | "Wait until it ends, and try again." | "Espere a que termine e inténtelo de nuevo." |
+| `error.passkey-not-created.happened` | | "The passkey was not created." | "La llave de acceso no se creó." |
+| `error.passkey-not-created.next` | | "Try again and accept when the device asks." | "Inténtelo de nuevo y acepte cuando el dispositivo pregunte." |
+| `error.recovery-key-group.happened` | | "That is not group {number} of the recovery key." | "Ese no es el grupo {number} de la clave de recuperación." |
+| `error.recovery-key-group.next` | | "Look at the sheet and type the group again." | "Mire la hoja y escriba el grupo de nuevo." |
+| `state.works` | | "Works" | "Funciona" |
+| `state.attention` | | "Needs attention" | "Requiere atención" |
+| `state.down` | | "Does not answer" | "No responde" |
 | `task.finished` | | "The task {task} was interrupted and is now finished." | "La tarea {task} se interrumpió y ya está terminada." |
 | `task.undone` | | "The task {task} was interrupted and undone. Nothing changed." | "La tarea {task} se interrumpió y se deshizo. Nada cambió." |
 | `task.unsettled.happened` | | "The task {task} could not be undone completely." | "La tarea {task} no se pudo deshacer por completo." |
