@@ -1,7 +1,6 @@
 //! The tree that the layers of an image give together (DLV-3.7, DLV-3.8), on any two layers: the
 //! image around them is written here with right digests, which the fuzzer cannot guess, so that
-//! their content is reached. It never panics, every chain of links ends, and only what the layers
-//! hold is refused.
+//! their content is reached. It never panics, and only what the layers hold is refused.
 //!
 //! The input is the length of the first layer, 4 bytes, little-endian; the first layer; and the
 //! second one. Both are tar archives.
@@ -59,13 +58,16 @@ fn image(first: &[u8], second: &[u8]) -> (Vec<u8>, String) {
     let index = descriptor("manifest.v1+json", manifest.as_bytes());
     let index = format!(r#"{{"schemaVersion":2,"manifests":[{index}]}}"#);
     let mut archive = Vec::new();
+    let mut written = std::collections::BTreeSet::new();
     add(&mut archive, "index.json", index.as_bytes());
     for blob in [configuration.as_bytes(), manifest.as_bytes(), first, second] {
-        add(
-            &mut archive,
-            &format!("blobs/sha256/{}", Sha256::of(blob).to_hex()),
-            blob,
-        );
+        if written.insert(Sha256::of(blob).to_hex()) {
+            add(
+                &mut archive,
+                &format!("blobs/sha256/{}", Sha256::of(blob).to_hex()),
+                blob,
+            );
+        }
     }
     archive.resize(archive.len() + 2 * BLOCK, 0);
     (archive, digest(manifest.as_bytes()))
@@ -85,6 +87,8 @@ fuzz_target!(|data: &[u8]| {
         Err(ornis_image::ImageError::DigestMismatch
             | ornis_image::ImageError::ManifestNotFound
             | ornis_image::ImageError::BlobNotFound
+            | ornis_image::ImageError::RepeatedFile
+            | ornis_image::ImageError::AmbiguousKey
             | ornis_image::ImageError::Invalid)
     ));
 });

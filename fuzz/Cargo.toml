@@ -25,6 +25,7 @@ ornis-random = { path = "../crates/ornis-random" }
 ornis-record = { path = "../crates/ornis-record" }
 ornis-release-files = { path = "../crates/ornis-release-files" }
 ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
+tar = { version = "0.4", default-features = false }
 
 [workspace]
 members = ["."]

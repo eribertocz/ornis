@@ -895,7 +895,6 @@ version = "0.2.1"
 dependencies = [
  "flate2",
  "ornis-findings",
- "tar",
  "zip",
 ]
 
@@ -984,6 +983,7 @@ dependencies = [
  "ornis-record",
  "ornis-release-files",
  "ornis-release-sheet",
+ "tar",
 ]
 
 [[package]]
@@ -995,6 +995,7 @@ dependencies = [
  "ornis-findings",
  "ornis-release-files",
  "ornis-release-sheet",
+ "serde_json",
 ]
 
 [[package]]

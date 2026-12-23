@@ -4,17 +4,20 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use ornis_compatibility::{Table, table_json};
+use ornis_compatibility::{SourceTable, Table, table_json};
 
 fuzz_target!(|data: &[u8]| {
     let read = Table::read(data);
-    if let Ok(source) = Table::read_source(data) {
-        assert_eq!(read.as_ref(), Ok(&source));
+    if let Ok(source) = SourceTable::read(data) {
+        assert_eq!(read.as_ref(), Ok(source.table()));
     }
     if let Ok(table) = read
         && let Ok(json) = table_json(&table)
     {
         assert_eq!(Table::read(json.as_bytes()).as_ref(), Ok(&table));
-        assert_eq!(Table::read_source(json.as_bytes()), Ok(table));
+        assert_eq!(
+            SourceTable::read(json.as_bytes()).as_ref().map(SourceTable::table),
+            Ok(&table)
+        );
     }
 });
