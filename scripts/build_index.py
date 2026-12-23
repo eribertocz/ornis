@@ -15,7 +15,7 @@ CODES = SPEC / "reference" / "codes.md"
 GENERATED = {INDEX, CODES}
 SKIPPED_FOR_REFERENCES = ("requests", "decisions")
 PREFIXES = (
-    "PRI|CNV|ARC|DLV|CMP|DEP|OPEN|EXP|INS|IDP|ACS|NET|PRC|BKP|UPG|GRW|ADM|NTC|SEC|CFG|FLU|CIN|ENG|TEC|TST|PRF|PRT|RDM"
+    "PRI|CNV|ARC|DLV|CMP|DEP|OPEN|EXP|INS|IDP|ACS|NET|PRC|BKP|UPG|GRW|ADM|NTC|SEC|CFG|FLU|CIN|ENG|TEC|TST|PRF|PRT|RDM|XMC"
 )
 RULE = re.compile(r"^- \*\*((?:%s)-\d+(?:\.\d+[a-z]?)?)\.\*\*\s*(.*)$" % PREFIXES, re.M)
 SECTION = re.compile(r"^## ((?:%s)-\d+)\b(.*)$" % PREFIXES, re.M)
