@@ -59,11 +59,14 @@ pub enum TaskError {
     /// A step failed and the task was undone (EXP-3.3): the installation is as before.
     Undone(Failure),
     /// The task could not be undone completely (`task.unsettled`). Its journal and its hold stay,
-    /// and the next start tries again. The assistant is absent when the journal cannot be read.
+    /// and the next start tries again.
     Unsettled {
         /// The identifier of the assistant of the task.
-        assistant: Option<String>,
+        assistant: String,
     },
+    /// This file of the state folder, the journal or the hold, is damaged or of a version that
+    /// this program does not know (PRC-7.6). It stays as it is.
+    Unknown(&'static str),
     /// The state folder failed before anything changed.
     Disk(DiskError),
     /// The source of randomness gave no identifier. Nothing changed.
@@ -83,6 +86,7 @@ impl fmt::Display for TaskError {
             Self::Refused(_) => "a precondition is not met",
             Self::Undone(_) => "a step failed and the task was undone",
             Self::Unsettled { .. } => "the task could not be undone completely",
+            Self::Unknown(_) => "a file of the state folder is damaged or of an unknown version",
             Self::Disk(_) => "the state folder failed",
             Self::Randomness => "no identifier could be drawn",
         })

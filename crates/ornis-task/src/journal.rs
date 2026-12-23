@@ -1,6 +1,7 @@
 //! The journal (PRC-7.1): what the task is and how far it is, written before each step.
 
-use ornis_durable::Version;
+use crate::assistant::Assistant;
+use ornis_durable::{DocumentError, Version};
 use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Actor, Outcome, Target};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
@@ -15,26 +16,26 @@ pub const LOCK_FILE: &str = "lock";
 /// What an assistant needs to be built again: identifiers and choices, never a secret.
 pub type Parameters = BTreeMap<String, String>;
 
-/// How far a task is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// How far a task is. A step is named by its identifier, never by its position: the assistant of
+/// another version may have other steps before it (PRC-7.4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "lowercase", deny_unknown_fields)]
 pub(crate) enum Progress {
     /// Its preconditions are checked; nothing changed.
     Checking,
-    /// The step at this position is being done.
+    /// This step is being done.
     Applying {
-        /// The position, from 0.
-        step: usize,
+        /// Its identifier.
+        step: String,
     },
-    /// The step at this position is being undone; those after it are.
+    /// This step is being undone; those after it are.
     Undoing {
-        /// The position, from 0.
-        step: usize,
+        /// Its identifier.
+        step: String,
     },
     /// Every step is done, or undone; what is left is to record it.
     Settling {
         /// How it ended.
-        #[serde(serialize_with = "write_outcome", deserialize_with = "read_outcome")]
         outcome: Outcome,
     },
 }
@@ -65,27 +66,68 @@ pub(crate) struct Journal {
     pub interrupted: bool,
     /// How far it is.
     pub progress: Progress,
-    /// How far the file says it is, once this program wrote it.
-    #[serde(skip)]
-    pub on_disk: Option<Progress>,
 }
 
-impl Journal {
-    /// Whether a start that found the file now would finish the task instead of undoing it.
-    pub fn would_be_finished(&self, finish_from: usize) -> bool {
-        matches!(self.on_disk, Some(Progress::Applying { step }) if step >= finish_from)
+/// A task that the engine does: its journal, and what is on the disk of it.
+pub(crate) struct Task {
+    /// The journal as it is or should be written.
+    pub journal: Journal,
+    /// Whether the hold is on the disk, written by this run of the program.
+    pub held: bool,
+    /// How far the file may say that the task is, after a power cut now. More than one while the
+    /// last writes failed (PRC-7.7).
+    possible: Vec<Progress>,
+}
+
+impl Task {
+    /// A task whose `journal` was never written.
+    pub const fn new(journal: Journal) -> Self {
+        Self {
+            journal,
+            held: false,
+            possible: Vec::new(),
+        }
     }
-}
 
-fn write_outcome<S: Serializer>(outcome: &Outcome, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(outcome.as_str())
-}
+    /// The task of the `journal` that a start found, which that start interrupted.
+    pub fn found(mut journal: Journal) -> Self {
+        journal.interrupted = true;
+        let possible = vec![journal.progress.clone()];
+        Self {
+            possible,
+            ..Self::new(journal)
+        }
+    }
 
-fn read_outcome<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Outcome, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    let known = [Outcome::Done, Outcome::Finished, Outcome::Undone];
-    let found = known.into_iter().find(|outcome| outcome.as_str() == text);
-    found.ok_or_else(|| de::Error::custom("not an outcome"))
+    /// The journal is on the disk.
+    pub fn is_written(&mut self) {
+        self.possible = vec![self.journal.progress.clone()];
+    }
+
+    /// The journal could not be written, and reading the file again gave `found`. Only the old
+    /// content is a proof that the new one never came: the new one, when it is there, may still
+    /// be lost by a power cut.
+    pub fn is_not_written(&mut self, found: &Result<Option<Journal>, DocumentError>) {
+        let new = &self.journal.progress;
+        let old_is_there = match found {
+            Ok(Some(found)) => found.progress != *new,
+            Ok(None) => true,
+            Err(_) => false,
+        };
+        if !old_is_there && !self.possible.contains(new) {
+            self.possible.push(new.clone());
+        }
+    }
+
+    /// Whether a start that found the file now might finish the task, or take it as done, instead
+    /// of undoing it.
+    pub fn may_be_finished(&self, assistant: &Assistant) -> bool {
+        self.possible.iter().any(|progress| match progress {
+            Progress::Checking | Progress::Undoing { .. } => false,
+            Progress::Applying { step } => assistant.finishes(step),
+            Progress::Settling { outcome } => *outcome != Outcome::Undone,
+        })
+    }
 }
 
 fn write_task<S: Serializer>(task: &TaskIdentifier, serializer: S) -> Result<S::Ok, S::Error> {

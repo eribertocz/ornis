@@ -40,12 +40,12 @@ fn prc_7_1_and_prc_7_3_the_journal_and_the_hold_are_written_before_each_step() {
         Ok(())
     });
     world.engine.run(&world.assistant(), Actor::ORNIS).expect("done");
-    let applying = |step: usize| serde_json::json!({ "phase": "applying", "step": step });
+    let applying = |step: &str| serde_json::json!({ "phase": "applying", "step": step });
     let held = Some(serde_json::json!(["service-three", "service-two"]));
     let expected = [
-        ("one".into(), applying(0), None),
-        ("two".into(), applying(1), held.clone()),
-        ("three".into(), applying(2), held),
+        ("one".into(), applying("one"), None),
+        ("two".into(), applying("two"), held.clone()),
+        ("three".into(), applying("three"), held),
     ];
     assert_eq!(*seen.lock().expect("no panic"), expected);
     assert!(world.is_done());
@@ -68,6 +68,26 @@ fn exp_1_3_case_2_every_unmet_precondition_is_stated_and_nothing_changes() {
     assert_eq!(refused, Err(TaskError::Refused(vec![error(), error()])));
     assert!(!world.is_done() && !world.exists(JOURNAL_FILE) && !world.exists(HOLD_FILE));
     assert!(world.recorded().is_empty());
+}
+
+#[test]
+fn prc_7_2_a_refused_task_whose_journal_stayed_blocks_no_other() {
+    let refusing = |disk| world(disk).with(|_, phase, _| if phase == "check" { Err(error()) } else { Ok(()) });
+    let whole = SimulatedDisk::new();
+    let one = refusing(&whole);
+    assert!(one.engine.run(&one.assistant(), Actor::ORNIS).is_err());
+    // The last call of a refused task removes its journal.
+    let disk = SimulatedDisk::new();
+    let refusing = refusing(&disk);
+    disk.fault_at(whole.calls() - 1, Fault::Fail);
+    let refused = refusing.engine.run(&refusing.assistant(), Actor::ORNIS);
+    assert!(refused.is_err() && refusing.exists(JOURNAL_FILE));
+    let next = world(&disk);
+    next.engine
+        .run(&next.assistant(), Actor::ORNIS)
+        .expect("the next one runs");
+    let settled = (Action::TaskSettled, "undone".to_owned());
+    assert_eq!(next.recorded(), [settled, (Action::Backup, "done".to_owned())]);
 }
 
 #[test]
@@ -129,7 +149,7 @@ fn prc_7_3_a_task_that_cannot_be_undone_keeps_its_hold_and_stops_every_other() {
         }
     });
     let unsettled = Err(TaskError::Unsettled {
-        assistant: Some("invented".into()),
+        assistant: "invented".into(),
     });
     let mut assistant = broken.assistant();
     assistant.steps.remove(0);

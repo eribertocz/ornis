@@ -80,6 +80,10 @@ impl Disk for StoppingDisk {
         self.disk.files()
     }
 
+    fn keep_private(&self) -> Result<(), DiskError> {
+        self.disk.keep_private()
+    }
+
     fn lock(&self, name: &FileName) -> Result<Option<Lock>, DiskError> {
         self.disk.lock(name)
     }

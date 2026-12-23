@@ -31,7 +31,7 @@ pub struct Assistant {
     pub action: Action,
     /// What it changes.
     pub target: Target,
-    /// Its steps, in order.
+    /// Its steps, in order, each with an identifier that no other has.
     pub steps: Vec<Box<dyn Step>>,
     /// The room it needs, disk by disk.
     pub room: Vec<RoomNeeded>,
@@ -46,6 +46,17 @@ impl Assistant {
     /// The services that any of its steps touches.
     pub(crate) fn services(&self) -> BTreeSet<ServiceName> {
         self.steps.iter().flat_map(|step| step.services()).collect()
+    }
+
+    /// The position of the step `identifier`, or `None` when this version has no such step.
+    pub(crate) fn position(&self, identifier: &str) -> Option<usize> {
+        self.steps.iter().position(|step| step.identifier() == identifier)
+    }
+
+    /// Whether a task interrupted at the step `identifier` is finished instead of undone.
+    pub(crate) fn finishes(&self, identifier: &str) -> bool {
+        self.position(identifier)
+            .is_some_and(|position| position >= self.finish_from)
     }
 }
 

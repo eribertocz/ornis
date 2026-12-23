@@ -28,7 +28,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["phase", "step"],
-          "properties": { "phase": { "enum": ["applying", "undoing"] }, "step": { "type": "integer", "minimum": 0 } }
+          "properties": { "phase": { "enum": ["applying", "undoing"] }, "step": { "type": "string" } }
         },
         {
           "type": "object",

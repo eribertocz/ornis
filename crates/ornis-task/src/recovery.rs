@@ -4,8 +4,7 @@ use crate::assistant::Assistants;
 use crate::engine::Engine;
 use crate::failure::TaskError;
 use crate::hold::HOLD_FILE;
-use crate::journal::{Journal, Progress};
-use ornis_durable::DocumentError;
+use crate::journal::{Progress, Task};
 use ornis_random::TaskIdentifier;
 use ornis_record::Outcome;
 
@@ -26,39 +25,27 @@ impl Engine {
     /// any held service.
     pub fn recover(&self, assistants: &dyn Assistants) -> Result<Option<Settled>, TaskError> {
         let _lock = self.lock()?;
-        let mut journal = match self.read_journal() {
-            Ok(Some(journal)) => journal,
-            Ok(None) => {
-                self.remove(HOLD_FILE)?;
-                return Ok(None);
-            }
-            Err(DocumentError::Format) => return Err(TaskError::Unsettled { assistant: None }),
-            Err(DocumentError::Disk(error)) => return Err(error.into()),
+        let Some(journal) = self.left_journal()? else {
+            self.remove(HOLD_FILE)?;
+            return Ok(None);
         };
-        journal.interrupted = true;
-        journal.on_disk = Some(journal.progress);
-        let finished = match journal.progress {
-            Progress::Checking => self.end(&mut journal, Outcome::Undone)?,
+        let progress = journal.progress.clone();
+        let mut task = Task::found(journal);
+        let finished = match progress {
+            Progress::Checking => self.end(&mut task, Outcome::Undone)?,
             Progress::Settling { outcome } => {
                 let undone = outcome == Outcome::Undone;
                 let outcome = if undone { outcome } else { Outcome::Finished };
-                self.end(&mut journal, outcome)?
+                self.end(&mut task, outcome)?
             }
-            Progress::Applying { step } => self.continue_from(assistants, &mut journal, step, true)?,
-            Progress::Undoing { step } => self.continue_from(assistants, &mut journal, step, false)?,
+            Progress::Applying { step } => self.continue_from(assistants, &mut task, &step, true)?,
+            Progress::Undoing { step } => self.continue_from(assistants, &mut task, &step, false)?,
         };
         Ok(Some(Settled {
-            assistant: journal.assistant,
-            task: journal.task,
+            assistant: task.journal.assistant,
+            task: task.journal.task,
             finished,
         }))
-    }
-
-    /// Settle a task that has nothing left to do or to undo; whether it is finished.
-    fn end(&self, journal: &mut Journal, outcome: Outcome) -> Result<bool, TaskError> {
-        journal.progress = Progress::Settling { outcome };
-        self.settle(journal)?;
-        Ok(outcome != Outcome::Undone)
     }
 
     /// Finish the task from `step` on when the journal and the assistant allow it, or undo it from
@@ -66,24 +53,25 @@ impl Engine {
     fn continue_from(
         &self,
         assistants: &dyn Assistants,
-        journal: &mut Journal,
-        step: usize,
+        task: &mut Task,
+        step: &str,
         forward: bool,
     ) -> Result<bool, TaskError> {
-        let built = assistants.build(&journal.assistant, &journal.parameters);
-        let Some(assistant) = built.filter(|assistant| step < assistant.steps.len()) else {
+        let built = assistants.build(&task.journal.assistant, &task.journal.parameters);
+        let known = built.and_then(|assistant| Some((assistant.position(step)?, assistant)));
+        let Some((position, assistant)) = known else {
             return Err(TaskError::Unsettled {
-                assistant: Some(journal.assistant.clone()),
+                assistant: task.journal.assistant.clone(),
             });
         };
-        if forward && step >= assistant.finish_from {
-            return match self.go_on(&assistant, journal, step) {
+        if forward && assistant.finishes(step) {
+            return match self.go_on(&assistant, task, position) {
                 Ok(()) => Ok(true),
                 Err(TaskError::Undone(_)) => Ok(false),
                 Err(error) => Err(error),
             };
         }
-        self.undo(&assistant, journal, step)?;
+        self.undo(&assistant, task, position)?;
         Ok(false)
     }
 }

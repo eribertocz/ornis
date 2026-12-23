@@ -9,7 +9,7 @@ use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::{Clock, FixedClock};
 use ornis_durable::{Disk, FileName, MemoryLog, Sync};
 use ornis_random::SystemRandomness;
-use ornis_record::{Action, Entry, Record, Target, TargetMember};
+use ornis_record::{Action, Entry, Outcome, Record, Target, TargetMember};
 use ornis_task::{Assistant, Assistants, Context, Engine, Failure, Parameters, ServiceName, Step};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -73,6 +73,8 @@ impl Step for CreateFile {
 /// One installation with its engine.
 pub struct World {
     pub disk: Arc<dyn Disk>,
+    /// Where the steps work: the state folder, unless a test gives another.
+    pub work: Arc<dyn Disk>,
     pub log: MemoryLog,
     pub engine: Engine,
     pub finish_from: usize,
@@ -93,6 +95,7 @@ impl World {
             record: Arc::new(Mutex::new(record)),
         };
         Self {
+            work: disk.clone(),
             disk,
             log,
             engine,
@@ -110,11 +113,17 @@ impl World {
         self
     }
 
+    /// The same world with steps that work on `work`.
+    pub fn working_on(mut self, work: Arc<dyn Disk>) -> Self {
+        self.work = work;
+        self
+    }
+
     pub fn assistant(&self) -> Assistant {
         let step = |name| {
             Box::new(CreateFile {
                 name,
-                disk: self.disk.clone(),
+                disk: self.work.clone(),
                 extra: self.extra.clone(),
             }) as Box<dyn Step>
         };
@@ -132,7 +141,7 @@ impl World {
 
     /// Whether every step is done, or none; anything else fails the test.
     pub fn is_done(&self) -> bool {
-        let done = STEPS.map(|name| self.disk.read(&file(name)).expect("readable"));
+        let done = STEPS.map(|name| self.work.read(&file(name)).expect("readable"));
         if done.iter().all(|content| content.as_deref() == Some(b"whole")) {
             return true;
         }
@@ -146,7 +155,7 @@ impl World {
 
     /// The entries of the record: the action and the outcome of each.
     pub fn recorded(&self) -> Vec<(Action, String)> {
-        let outcome = |entry: &Entry| entry.target.get(TargetMember::Outcome).unwrap_or_default().to_owned();
+        let outcome = |entry: &Entry| entry.target.outcome().map_or("", Outcome::as_str).to_owned();
         let entries = self.entries();
         entries.iter().map(|entry| (entry.action, outcome(entry))).collect()
     }
