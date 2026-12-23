@@ -1,6 +1,7 @@
 //! What the layers of an image leave at each path, as far as the links need (DLV-3.8): which
 //! symbolic links are in place, so that an entry whose path passes through one is refused; which
-//! regular files the layer being applied holds, for its hard links; and what its whiteouts hide.
+//! regular files the layer being applied holds, for its hard links; and what its whiteouts hide
+//! or come after.
 //! No link is followed.
 
 use crate::error::ImageError;
@@ -33,6 +34,10 @@ struct Place {
     emptied: u64,
     /// The last moment when an entry that is not a folder was put here: nothing stayed under it.
     covered: u64,
+    /// When the first entry of the last layer that says something of this path came.
+    first: u64,
+    /// When the last opaque whiteout of this path came.
+    opaque: u64,
 }
 
 /// The paths of the image, found by a number computed from their start to each `/`: looking at
@@ -92,12 +97,26 @@ impl Links {
                 removed: 0,
                 emptied: 0,
                 covered: 0,
+                first: 0,
+                opaque: 0,
             });
         }
         match known {
             Some(index) => places.get_mut(index),
             None => places.last_mut(),
         }
+    }
+
+    /// Changes the place of a path as the next entry says, `now` being its moment.
+    fn change(&mut self, path: &[u8], change: impl FnOnce(&mut Place, u64)) {
+        let (now, layer) = (self.now, self.layer);
+        if let Some(place) = self.place_of(path) {
+            if place.first < layer {
+                place.first = now;
+            }
+            change(place, now);
+        }
+        self.now = now.saturating_add(1);
     }
 
     /// Looks at every folder of a path in this one, the folder itself included.
@@ -129,30 +148,27 @@ impl Links {
 
     /// Applies an entry at its path: a link that was there is no longer in place.
     pub(crate) fn put(&mut self, path: &[u8], left: Left) {
-        let now = self.now;
-        if let Some(place) = self.place_of(path) {
+        self.change(path, |place, now| {
             place.left = Some((now, left));
             if left != Left::Directory {
                 place.covered = now;
             }
-        }
-        self.now = now.saturating_add(1);
+        });
     }
 
     /// Applies the whiteout of a path, to the layers below.
     pub(crate) fn white_out(&mut self, path: &[u8]) {
         let layer = self.layer;
-        if let Some(place) = self.place_of(path) {
-            place.removed = layer;
-        }
+        self.change(path, |place, _| place.removed = layer);
     }
 
     /// Applies the opaque whiteout of a folder, to the layers below.
     pub(crate) fn white_out_under(&mut self, folder: &[u8]) {
         let layer = self.layer;
-        if let Some(place) = self.place_of(folder) {
+        self.change(folder, |place, now| {
             place.emptied = layer;
-        }
+            place.opaque = now;
+        });
     }
 }
 
@@ -167,9 +183,10 @@ impl Links {
     }
 
     /// Ends the layer: from now on what it left is of a layer below. A whiteout that hides what
-    /// its own layer holds is refused, for readers do not agree on which of the two stays.
+    /// its own layer holds is refused, for readers do not agree on which of the two stays; so is an
+    /// opaque one that comes after an entry under its folder.
     pub(crate) fn end_layer(&mut self) -> Result<(), ImageError> {
-        if self.hides_its_own() {
+        if self.has_whiteout_of_its_own() {
             return Err(ImageError::Whiteout);
         }
         self.now = self.now.saturating_add(1);
@@ -178,26 +195,44 @@ impl Links {
     }
 
     /// Whether the layer holds something, a whiteout included, at a path that one of its
-    /// whiteouts hides or under it.
-    fn hides_its_own(&self) -> bool {
+    /// whiteouts hides or under it, or before an opaque whiteout under its folder.
+    fn has_whiteout_of_its_own(&self) -> bool {
         let places = || self.places.values().flatten();
         let holds =
             |place: &Place| place.emptied == self.layer || place.left.is_some_and(|(when, _)| when >= self.layer);
         let hides = |place: &Place| place.removed == self.layer;
-        if !places().any(hides) {
+        let empties = |place: &Place| place.emptied == self.layer;
+        if !places().any(|place| hides(place) || empties(place)) {
             return false;
         }
-        let mut held: Vec<&[u8]> = places()
+        let mut held: Vec<(&[u8], u64)> = places()
             .filter(|place| holds(place) || hides(place))
-            .map(|place| &*place.path)
+            .map(|place| (&*place.path, place.first))
             .collect();
         held.sort_unstable();
-        places().filter(|place| hides(place)).any(|place| {
-            let under = [&place.path, &b"/"[..]].concat();
-            let next = held.partition_point(|path| *path < under.as_slice());
-            holds(place) || held.get(next).is_some_and(|path| path.starts_with(&under))
-        })
+        let hides_one = places().filter(|place| hides(place)).any(|place| {
+            let is_held = under(&held, &place.path).next().is_some();
+            holds(place) || is_held
+        });
+        let comes_late = |place: &Place| under(&held, &place.path).any(|first| first < place.opaque);
+        hides_one || places().filter(|place| empties(place)).any(comes_late)
     }
+}
+
+/// When the first entry came of each path under a folder, among these paths in their order.
+fn under<'a>(held: &'a [(&'a [u8], u64)], folder: &[u8]) -> impl Iterator<Item = u64> + use<'a> {
+    let start = if folder.is_empty() {
+        Vec::new()
+    } else {
+        [folder, b"/"].concat()
+    };
+    let next = held.partition_point(|(path, _)| *path < start.as_slice());
+    held.get(next..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(move |(path, _)| path.starts_with(&start))
+        .filter(|(path, _)| !path.is_empty())
+        .map(|(_, first)| *first)
 }
 
 #[cfg(test)]

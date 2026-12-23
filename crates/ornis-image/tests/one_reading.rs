@@ -1,4 +1,4 @@
-//! What the check reads in an image is what runs (DLV-3.8, DLV-3.9), with the test cases 7e to 7n
+//! What the check reads in an image is what runs (DLV-3.8, DLV-3.9), with the test cases 7e to 7n and 7r
 //! of `spec/delivery/contract.md` and the images that the reviews of #225 found.
 #![allow(
     clippy::expect_used,
@@ -221,6 +221,15 @@ fn dlv_3_8_case_7j_the_archive_of_the_image() {
     }
     let other = release(&[]).with_image_file(LINUX, "x/manifest.json", b"[]");
     assert_eq!(findings_of(&other), Vec::<Finding>::new());
+    // A folder may be given twice, also beside the files that it holds.
+    let folders = release(&[])
+        .with_image_folder(LINUX, "blobs/")
+        .with_image_folder(LINUX, "blobs");
+    assert_eq!(findings_of(&folders), Vec::<Finding>::new());
+    for folder in ["index.json", "index.json/", "oci-layout"] {
+        let both = release(&[]).with_image_folder(LINUX, folder);
+        assert_release_mismatch(&both, "a folder and a file");
+    }
     let without = release(&[]).with_image_part_changed(LINUX, ImagePart::LayoutFile);
     assert_release_mismatch(&without, "without oci-layout");
 }
@@ -285,8 +294,94 @@ fn dlv_3_8_case_7n_the_whiteouts() {
     ] {
         assert_accepted(&[below.clone(), hides(own)]);
     }
-    let opaque = layer().with_file("etc/y", b"").with_file("etc/.wh..wh..opq", b"");
+    let opaque = layer().with_file("etc/.wh..wh..opq", b"").with_file("etc/y", b"");
     assert_accepted(&[below, opaque.with_file("etc/x", b"")]);
+}
+
+#[test]
+fn dlv_3_8_case_7r_an_opaque_whiteout_comes_first() {
+    let below = || layer().with_file("etc/x", b"x");
+    for own in [
+        layer().with_file("etc/y", b""),
+        layer().with_directory("etc/y"),
+        layer().with_link("etc/y", "x"),
+        layer().with_file("etc/y/z/w", b""),
+        layer().with_file("etc/.wh.x", b""),
+        layer().with_file("etc/y/.wh.z", b""),
+        layer().with_file("etc/y/.wh..wh..opq", b""),
+    ] {
+        for (folder, last) in [("etc", "etc/.wh..wh..opq"), ("", ".wh..wh..opq")] {
+            let late = own.clone().with_file(last, b"");
+            assert_mismatch_of(&[below(), late.clone()], folder);
+            // It is late for the first entry, also when another one of the same path follows.
+            assert_mismatch_of(&[below(), late.with_entries_of(&own)], folder);
+        }
+        let first = layer().with_file("etc/.wh..wh..opq", b"").with_entries_of(&own);
+        assert_accepted(&[below(), first.clone()]);
+        // What a layer below holds does not count.
+        assert_accepted(&[below(), own, first]);
+    }
+    for beside in ["et", "etc-y", "etcy/z", "opt/etc/y"] {
+        let own = layer().with_file(beside, b"").with_directory("etc");
+        assert_accepted(&[below(), own.with_file("etc/.wh..wh..opq", b"")]);
+    }
+}
+
+/// A layer with an opaque whiteout at the root hides the program too: one finding either way, so
+/// the error is what is compared.
+fn assert_mismatch_of(layers: &[ImageLayer], folder: &str) {
+    let files = release(layers).build().expect("a fixture release");
+    let image = files.get(support::IMAGE).expect("the image").to_vec();
+    let read = read_image(&mut Cursor::new(&image), &manifest_of(&image), PROGRAM);
+    assert!(matches!(read, Err(ImageError::Whiteout)), "{folder}: {read:?}");
+}
+
+/// The first digest of the archive of an image, that of its manifest in the index.
+fn manifest_of(image: &[u8]) -> String {
+    let text = String::from_utf8_lossy(image);
+    let start = text.find("sha256:").expect("a digest");
+    text[start..start + 71].to_owned()
+}
+
+/// A descriptor of the index, of a manifest that is not in the archive.
+fn other_manifest(platform: &str) -> String {
+    let digest = Sha256::of(b"another manifest").to_hex();
+    let media_type = "application/vnd.oci.image.manifest.v1+json";
+    format!(r#"{{"mediaType":"{media_type}","digest":"sha256:{digest}","size":9{platform}}}"#)
+}
+
+#[test]
+fn dlv_3_8_case_7r_one_image_in_the_index() {
+    let platform =
+        |os: &str, architecture: &str| format!(r#","platform":{{"architecture":"{architecture}","os":"{os}"}}"#);
+    let with = |other: &str, is_first: bool| {
+        let (text, by) = if is_first {
+            ("\"manifests\":[", format!("\"manifests\":[{other},"))
+        } else {
+            ("}]", format!("}},{other}]"))
+        };
+        release(&[]).with_image_document_text(LINUX, ImageDocument::Index, text, &by)
+    };
+    for is_first in [true, false] {
+        for other in [
+            platform("linux", "amd64"),
+            platform("linux", "arm64"),
+            platform("unknown", "amd64"),
+            platform("linux", "unknown"),
+            String::new(),
+        ] {
+            assert_release_mismatch(&with(&other_manifest(&other), is_first), &other);
+        }
+        let annotations = r#","annotations":{"vnd.docker.reference.type":"attestation-manifest"}"#;
+        let attestation = other_manifest(&(platform("unknown", "unknown") + annotations));
+        assert_eq!(findings_of(&with(&attestation, is_first)), Vec::<Finding>::new());
+        let two = format!("{attestation},{attestation}");
+        assert_eq!(findings_of(&with(&two, is_first)), Vec::<Finding>::new());
+    }
+    // The only manifest of the other images of these tests has no platform; here it has one.
+    let own = platform("linux", "amd64") + ",\"digest\":";
+    let named = release(&[]).with_image_document_text(LINUX, ImageDocument::Index, ",\"digest\":", &own);
+    assert_eq!(findings_of(&named), Vec::<Finding>::new());
 }
 
 /// A block of a tar archive, a header of this type and path changed by `change`.
@@ -463,6 +558,9 @@ fn dlv_14_11_case_10c_a_document_of_4_mib_and_one_byte() {
     }
 }
 
+/// A gzip member without a content.
+const EMPTY_MEMBER: [u8; 20] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
 /// An image layout archive with one layer, given this many times, and the digest of its manifest.
 fn repeated(media_type: &str, layer: &[u8], stream: &[u8], times: usize) -> (Vec<u8>, String) {
     let digest = |content: &[u8]| format!("sha256:{}", Sha256::of(content).to_hex());
@@ -497,14 +595,58 @@ fn repeated(media_type: &str, layer: &[u8], stream: &[u8], times: usize) -> (Vec
 #[test]
 fn dlv_14_11_case_10c_the_compressed_bytes_of_a_repeated_layer() {
     // An empty member of gzip, over and over: 34 MiB that are nothing once decompressed.
-    let empty = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    let members = empty.repeat(34 * 1024 * 1024 / empty.len());
+    let members = EMPTY_MEMBER.repeat(34 * 1024 * 1024 / EMPTY_MEMBER.len());
     let (image, manifest) = repeated("layer.v1.tar+gzip", &members, b"", 127);
     let read = read_image(&mut Cursor::new(image), &manifest, "/usr/local/bin/accipiter");
     assert!(
         matches!(read, Err(ImageError::Archive(ArchiveError::Limit(Limit::TotalSize)))),
         "{read:?}"
     );
+}
+
+/// The checksum of gzip.
+fn checksum(content: &[u8]) -> u32 {
+    let bit = |sum: u32, _| sum >> 1 ^ (0xedb8_8320 * (sum & 1));
+    let sum = content
+        .iter()
+        .fold(u32::MAX, |sum, byte| (0..8).fold(sum ^ u32::from(*byte), bit));
+    !sum
+}
+
+/// A layer of one folder in this many gzip members, the last ones empty, and its stream.
+fn in_members(count: usize) -> (Vec<u8>, Vec<u8>) {
+    let stream = [block(b'5', "usr", 0, |_| {}), vec![0; 1024]].concat();
+    let mut member = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
+    let length = stream.len() as u16;
+    // One stored block.
+    member.push(1);
+    member.extend(length.to_le_bytes());
+    member.extend((!length).to_le_bytes());
+    member.extend_from_slice(&stream);
+    member.extend(checksum(&stream).to_le_bytes());
+    member.extend(u32::from(length).to_le_bytes());
+    member.extend(EMPTY_MEMBER.repeat(count - 1));
+    (member, stream)
+}
+
+/// Reads the image of a layer in this many gzip members, given this many times.
+fn read_members(count: usize, times: usize) -> Result<(), ImageError> {
+    let (layer, stream) = in_members(count);
+    let (image, manifest) = repeated("layer.v1.tar+gzip", &layer, &stream, times);
+    read_image(&mut Cursor::new(image), &manifest, "/x").map(|_| ())
+}
+
+#[test]
+fn dlv_14_11_case_10c_the_gzip_members_of_the_layers_together() {
+    for (count, times) in [(100_000, 1), (50_000, 2), (1, 127), (787, 127)] {
+        let read = read_members(count, times);
+        assert!(read.is_ok(), "{count} {times}: {read:?}");
+    }
+    for (count, times) in [(100_001, 1), (50_001, 2), (788, 127)] {
+        let read = read_members(count, times);
+        let is_refused = matches!(read, Err(ImageError::Archive(ArchiveError::Limit(Limit::GzipMembers))));
+        assert!(is_refused, "{count} {times}: {read:?}");
+    }
 }
 
 #[test]
