@@ -233,6 +233,57 @@ mod socket {
         assert_eq!(socket.permissions().mode() & 0o777, 0o660);
     }
 
+    /// Call the socket of the variable as the account of this process: what
+    /// `arc_1_3_case_1_another_account_is_refused_by_the_system` starts as another one.
+    #[test]
+    #[ignore = "the other half of a test that needs an administrator: `just system` runs both"]
+    fn call_as_this_account() {
+        // Without the variable nobody started it: it is only the other half.
+        let Some(path) = std::env::var_os("ORNIS_TEST_SOCKET") else {
+            return;
+        };
+        let caller = Real(SocketCaller::new(&path, 0), path.into());
+        let raw = caller.raw(&[0, 0, 0, 1, b'x']);
+        assert!(caller.call(b"abc").is_err() && raw.is_err(), "{raw:?}");
+    }
+
+    #[test]
+    #[ignore = "it needs an administrator, to be two accounts: `just system` runs it"]
+    fn arc_1_3_case_1_another_account_is_refused_by_the_system() {
+        use std::os::unix::process::CommandExt;
+        const ANOTHER: u32 = 65_534;
+        let folder = Folder::new("another");
+        assert_eq!(folder.accounts().0, 0, "it runs as the administrator");
+        let program = folder.0.join("test");
+        std::fs::copy(std::env::current_exe().expect("a program"), &program).expect("copied");
+        mode(&program, 0o755);
+        let call = |path: &Path| {
+            let mut command = std::process::Command::new(&program);
+            command.args(["--ignored", "--exact", "socket::call_as_this_account"]);
+            command.env("ORNIS_TEST_SOCKET", path).current_dir("/");
+            command.uid(ANOTHER).gid(ANOTHER).output().expect("started")
+        };
+        // The socket is closed to it by its mode; opened by hand, the system still names it.
+        for (open, connections) in [(false, 0), (true, 2)] {
+            let mut receiver = SocketReceiver::listen(&folder.socket(), 1, 1).expect("listening");
+            if open {
+                mode(&folder.socket(), 0o666);
+            }
+            let path = folder.socket();
+            let refused = std::thread::scope(|scope| {
+                let serving = scope.spawn(move || {
+                    let mut never = |_: &[u8]| unreachable!("a stranger is never served");
+                    let said: Vec<_> = (0..connections).map(|_| receiver.serve_next(&mut never)).collect();
+                    said
+                });
+                let output = call(&path);
+                assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+                serving.join().expect("ended")
+            });
+            assert_eq!(refused, vec![Err(CallError::Stranger); connections]);
+        }
+    }
+
     #[test]
     fn arc_1_3_nobody_there_is_an_error_of_its_own() {
         let folder = Folder::new("absent");
@@ -247,8 +298,8 @@ mod socket {
 mod pipe {
     use super::*;
     use ornis_local_call::{PipeCaller, PipeReceiver, read_message};
-    use ornis_windows::own_sid;
-    use std::io::Write;
+    use ornis_windows::{PipeEnd, own_sid};
+    use std::time::Duration;
 
     /// The account of the system: another than that of the tests.
     const ANOTHER: &str = "S-1-5-19";
@@ -268,8 +319,8 @@ mod pipe {
     impl AnyCaller for Real {
         fn raw(&self, bytes: &[u8]) -> Result<Vec<u8>, CallError> {
             // It leaves after what it wrote: a pipe has no half that closes.
-            let mut pipe = std::fs::OpenOptions::new().read(true).write(true).open(&self.1)?;
-            pipe.write_all(bytes)?;
+            let pipe = PipeEnd::open(&self.1, Duration::from_secs(10))?;
+            assert_eq!(pipe.write(bytes, Duration::from_secs(10))?, bytes.len());
             drop(pipe);
             read_message(&mut std::io::empty())
         }
@@ -310,13 +361,26 @@ mod pipe {
     }
 
     #[test]
+    fn arc_1_3_a_caller_that_leaves_before_it_is_received_does_not_stop_the_next() {
+        let name = name("left");
+        let own = own_sid().expect("an account");
+        let mut receiver = PipeReceiver::listen(&name, &own).expect("listening");
+        drop(PipeEnd::open(&name, Duration::from_secs(10)).expect("open"));
+        assert!(receiver.serve_next(&mut |_| Vec::new()).is_err());
+        let caller = PipeCaller::new(name, own);
+        let answer = std::thread::spawn(move || caller.call(b"abc"));
+        assert_eq!(receiver.serve_next(&mut |message| message.to_vec()), Ok(()));
+        assert_eq!(answer.join().expect("ended"), Ok(b"abc".to_vec()));
+    }
+
+    #[test]
     fn arc_1_4_the_pipe_is_the_first_instance_or_none() {
         let name = name("first");
         let own = own_sid().expect("an account");
         let first = PipeReceiver::listen(&name, &own).expect("listening");
         assert!(PipeReceiver::listen(&name, &own).is_err());
         drop(first);
-        PipeReceiver::listen(&name, &own).expect("the name is free again");
+        drop(PipeReceiver::listen(&name, &own).expect("the name is free again"));
         assert_eq!(PipeCaller::new(name, own).call(b"abc"), Err(CallError::Absent));
     }
 }

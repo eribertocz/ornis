@@ -7,7 +7,8 @@ use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_SUCCESS, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, LocalFree,
+    CloseHandle, ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_SUCCESS, HANDLE, HLOCAL,
+    INVALID_HANDLE_VALUE, LocalFree,
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
@@ -120,19 +121,24 @@ impl PipeInstance {
     }
 
     /// Wait for the next caller, for ever. The connection ends when the guard drops; the name
-    /// stays taken.
+    /// stays taken. A caller that already left is a connection too: what it wrote is still there,
+    /// and nobody else can connect until the guard ends it.
     pub fn accept(&self) -> io::Result<Accepted<'_>> {
         let handle = self.handle.as_raw_handle();
         let mut event = Event::new()?;
+        let accepted = Accepted { instance: self };
         // SAFETY: the pipe is open for overlapped use, and `event` lives until `wait_for` has seen
         // the end of the operation.
         let connected = unsafe { ConnectNamedPipe(handle, event.operation()) };
-        let already =
-            connected == 0 && io::Error::last_os_error().raw_os_error() == Some(ERROR_PIPE_CONNECTED.cast_signed());
-        if !already {
-            wait_for(handle, connected, &mut event, None)?;
+        if connected == 0 {
+            let error = io::Error::last_os_error().raw_os_error();
+            let already = [ERROR_PIPE_CONNECTED, ERROR_NO_DATA].map(|code| Some(code.cast_signed()));
+            if already.contains(&error) {
+                return Ok(accepted);
+            }
         }
-        Ok(Accepted { instance: self })
+        wait_for(handle, connected, &mut event, None)?;
+        Ok(accepted)
     }
 }
 

@@ -85,6 +85,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUSTFLAGS: -D warnings
           SPECIFICATION_ONLY: ${{ needs.changes.outputs.specification_only }}
+      # The tests that need an administrator: other accounts and real services (PRC-2, ARC-1.3).
+      - name: Check with the rights of an administrator
+        if: needs.changes.outputs.code == 'true'
+        run: just system
+        env:
+          RUSTFLAGS: -D warnings
 
   # The report of the delivery check on the fixture of case 3 of `spec/delivery/check.md`, on
   # Linux: each other platform compares its own report with this one, byte for byte (DLV-14.6).
