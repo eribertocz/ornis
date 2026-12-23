@@ -206,6 +206,11 @@ beyond its release sheet and its published configuration reference.
   start reading only, until an administrator signs in the module that it may go on. Then `backup.signature_path` is the path of that page under
   `public_url`. Meanwhile `/readyz` answers 200, every question has the answer of DLV-10.2, and a change is refused with a
   reason that a person understands. DLV-8.3 holds: no health address says it.
+  1. Two things may differ from DLV-10.2 meanwhile, for security: the module MAY ask each person again for a permission to act for them, because the copy
+     can hold one that was withdrawn later; and, when its outside copy (`outside_place`) is configured and cannot be read, it MAY stay closed to everybody but
+     administrators, because it does not know who was removed since. Its documentation says which it does, and the module says it to the person.
+  2. Neither closes the page of `backup.signature_path` nor changes `/readyz`: `ornis` would take it for a failed restore. There an administrator can always go on
+     without the outside copy, after reading that persons removed since the backup may have access again; the module records it.
 - **DLV-10.10.** **The note of a state put back.** In a folder of `outside_place`, `ornis` writes one file for each undo of an upgrade and each
   restore, `ornis-<event>-<YYYYMMDDTHHMMSSZ>.json`, valid against `contracts/schemas/state-note-1.schema.json`:
 
@@ -297,7 +302,8 @@ These cases are run by `ornis` on every required platform when it admits a relea
 | 15j | `end_sessions` for a person with an open session, and the next request of that session | Refused | DLV-7.9 |
 | 15k | Arguments, logs and output of every order searched for the subject, the issuer and the secret of the link | None found, but the link on standard output | DLV-7.9, DLV-7.10 |
 | 15l | `first_administrator_link` with an administrator already registered | Another listed code; no link | DLV-7.9 |
-| 15m | A restore of a module with `backup.signature_path`: a question, a change, then the signature | `/readyz` 200 throughout; answered; refused; accepted after it | DLV-10.9 |
+| 15m | A restore of a module with `backup.signature_path`: a question that needs no permission asked again, a change, then the signature | `/readyz` 200 throughout; answered; refused; accepted after it | DLV-10.9 |
+| 15o | The same with the outside folder unreadable, in a module that closes: a person, an administrator, `/readyz`, then "go on without it" | Refused with the reason; the page opens; 200; everybody enters, and the record says it | DLV-10.9 |
 | 15n | A gap with a note of DLV-10.10, true, altered, or for another module | The gap is shown and the signature asked for each time | DLV-10.10 |
 | 16 | Every place set to a local directory, no object store reachable | The module's example runs complete | DLV-9.4 |
 
