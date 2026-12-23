@@ -15,5 +15,5 @@ mod record;
 pub use digest::EntryDigest;
 pub use entry::{Action, Actor, Entry, NewEntry, Outcome, ProgramActor, Target, TargetMember};
 pub use examination::Examination;
-pub use later::{EntryAction, EntryTarget};
+pub use later::{EntryAction, EntryTarget, LaterKey};
 pub use record::{HEAD_FILE, RECORD_FILE, Record, RecordError};

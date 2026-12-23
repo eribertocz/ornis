@@ -5,8 +5,41 @@ use crate::entry::{Action, Target};
 use serde::de::Error;
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fmt;
+
+/// The longest key.
+const LONGEST_KEY: usize = 64;
+
+/// A name of a later version: 1 to 64 characters among `a` to `z`, `0` to `9`, `.` and `_`, so that
+/// it can be shown and logged as it is (ADM-6.8).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub struct LaterKey(String);
+
+impl LaterKey {
+    /// The key.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for LaterKey {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        let allowed = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'_');
+        let is_key = (1..=LONGEST_KEY).contains(&name.len()) && name.bytes().all(allowed);
+        is_key.then_some(Self(name)).ok_or("not a key")
+    }
+}
+
+impl Borrow<str> for LaterKey {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
 
 /// What was done, as an entry says it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,7 +48,7 @@ pub enum EntryAction {
     /// An action of this version.
     Known(Action),
     /// The key of an action of a later version, which is what a person sees of it.
-    Later(String),
+    Later(LaterKey),
 }
 
 impl EntryAction {
@@ -46,8 +79,8 @@ impl From<Action> for EntryAction {
 pub struct EntryTarget {
     /// The members that this version knows.
     pub known: Target,
-    /// Those of a later version, by their names.
-    pub later: BTreeMap<String, String>,
+    /// Those of a later version, by their keys.
+    pub later: BTreeMap<LaterKey, String>,
 }
 
 impl From<Target> for EntryTarget {
@@ -77,12 +110,15 @@ impl Serialize for EntryTarget {
 }
 
 impl<'de> Deserialize<'de> for EntryTarget {
-    /// Any object of texts, where a member that this version knows has a value that it may have.
+    /// Any object of texts, where a member that this version knows has a value that it may have, and
+    /// the name of any other is a key.
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let mut target = Self::from(Target::new());
         for (name, value) in BTreeMap::<String, String>::deserialize(deserializer)? {
             if let Some(later) = target.known.take(&name, value).map_err(D::Error::custom)? {
-                target.later.insert(name, later);
+                target
+                    .later
+                    .insert(LaterKey::try_from(name).map_err(D::Error::custom)?, later);
             }
         }
         Ok(target)

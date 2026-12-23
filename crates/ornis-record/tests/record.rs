@@ -350,6 +350,52 @@ fn adm_6_8_case_7g_an_entry_of_a_later_version_is_kept_and_shown() {
 }
 
 #[test]
+fn adm_6_8_case_7h_a_name_that_is_no_key_is_an_alteration() {
+    let whole = lines(&disk_with(3));
+    let third = of_a_later_version(whole[2].trim_end());
+    // The names as JSON writes them, each in its canonical form.
+    let long = "a".repeat(65);
+    let names = [
+        "",
+        "Plan.signed",
+        "plan signed",
+        "plan-signed",
+        "plan\\n",
+        "\\u001b[2j",
+        "pl\u{e1}n",
+        &long,
+    ];
+    for name in names {
+        let action = third.replace("plan.signed", name);
+        // The names that sort before `item` take the place of `area`, the others that of `plan`.
+        let member = |old: &str| third.replace(&format!("\"{old}\":"), &format!("\"{name}\":"));
+        for altered in [action, member("area"), member("plan")] {
+            assert_ne!(altered, third);
+            let disk = disk_with(2);
+            disk.append(&file(RECORD_FILE), format!("{altered}\n").as_bytes(), Sync::Durable)
+                .expect("written");
+            assert_eq!(examine(&disk), (3, Some(3)), "{altered}");
+            let (record, _) = Record::open(Arc::new(disk)).expect("opened");
+            assert_eq!(
+                record.read(3, 1),
+                Ok(vec![]),
+                "nothing of it reaches a screen: {altered}"
+            );
+        }
+    }
+    // The longest key, and every character of one.
+    for name in ["a".repeat(64), "a".to_owned(), "plan_2.z09".to_owned()] {
+        let disk = disk_with(2);
+        let line = third
+            .replace("plan.signed", &name)
+            .replace("\"plan\":", &format!("\"plan{}\":", &name[..name.len().min(60)]));
+        disk.append(&file(RECORD_FILE), format!("{line}\n").as_bytes(), Sync::Durable)
+            .expect("written");
+        assert_eq!(examine(&disk), (3, None), "{line}");
+    }
+}
+
+#[test]
 fn adm_6_1_an_outcome_is_one_of_the_three() {
     for (outcome, altered) in [("done", None), ("finished", None), ("undone", None), ("other", Some(1))] {
         let disk = disk_with(1);
