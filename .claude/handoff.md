@@ -30,10 +30,10 @@ context (#149; the changes of its second round were not reviewed again), with it
   start and rescue; #162 installers and joint test.
 - **An attack on the rules of #155 to #159** by a session without context found 25 gaps, closed in #181; drawing the
   screens found more, closed in #184. The rule IDs, "Read" and "Files" of #155 to #161 are up to date.
-- **Sketches (EXP-7.3):** https://claude.ai/artifact/NQNCAJ588Pv8M5VoKkjv3r. The maintainer asked for a
-  second, premium version with the tokens of Ceyx; not approved yet.
-- **Before #161:** prove on real devices the points "To verify" of INS-6.6 and NET-2.4, and choose the library that
-  reads the QR code of the recovery sheet (BKP-5.1).
+- **Sketches (EXP-7.3):** https://claude.ai/artifact/NQNCAJ588Pv8M5VoKkjv3r. The second version,
+  with the tokens of Ceyx, waits for the approval of the maintainer. Once approved: its sentences go to `texts.md`, and the tokens it lacks are asked of Ceyx.
+- **Before #161:** prove on real devices the points "To verify" of INS-6.6 and NET-2.4, and read a printed
+  sheet with real cameras (decision 63).
 - **#158 starts with evidence** on ACS-6.4, M20 and M4 against Pocket ID; the specification author
   answers it there.
 - **Facts on Pocket ID 3.3.0** proved or read on 2026-12-22: in the body of #158.
@@ -61,7 +61,11 @@ Read 2026-12-22 from the published releases. Dates and margins: the board #28.
 
 - #28, the board, re-rendered at every daily round.
 - The "Delivery check" issues that passed can be closed once the maintainer agrees.
-- C6 1.1: OPEN-15, OPEN-16 and OPEN-17 (`scope_claim`, asked on accipiter#348). Write it before #158.
+- C6 1.1 (#192): once merged, send `spec/requests/c6-1.1.md` and create the implementation issue of the check that knows it, before #158.
+- **After the merges of 2026-12-23:** add PRC-2.6 to #155, `ORN_BKP_SEALS_UNREACHABLE` to #159 and NET-4.7 to #160; remove "Before it starts" from #158.
+- **0.4.0** is written: upgrades (#196), server door (#198) and C2 (#200), after a review that found 25 gaps. Its issues, by area and in this order: finding a
+  row; the upgrade in the office door; engine and images; the server door in use; C2 and the release. Then ask the neighbors: a
+  shared example from Mergus to a dashboard with its figures; containers with a read-only root; an image for the tools.
 - OPEN-16, who writes `mergus.catalog_url`: Accipiter waits for the answer; settle it before #162.
 
 ## Requests to modules
@@ -75,7 +79,7 @@ refuses that address outside its development mode today; Accipiter was not confi
 55 Menura's release workflow, `ornis` 0.1.1; 56 the fault of P1 is fixed and proved in CI before the
 maintainer repeats the test, `ornis` 0.2.1; 57 the next version is specified and its issues prepared
 ahead, medium or large and explicit; 58 the own domain is offered, never required; 59 no date for
-0.3.0 yet, and #154 starts now; 60 `jiff`; 61 `rustix`; 62 `lettre` and `jsonwebtoken`.
+0.3.0 yet, and #154 starts now; 60 `jiff`; 61 `rustix`; 62 `lettre` and `jsonwebtoken`; 63 `qr`.
 
 ## Decisions pending
 

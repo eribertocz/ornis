@@ -56,7 +56,8 @@ Standard: the age file format (age-encryption.org/v1).
   in an address.
 - **BKP-2.3.** `manifest.json` is signed with the backup signing key, a secret of the installation.
   The printable sheet holds the SHA-256 fingerprint of its public key beside the recovery key, and one QR
-  code with both, which the page draws itself. The sheet says to scan it only from Ornis.
+  code with both, which the page draws itself: the text `ORNIS1:<recovery key>:<fingerprint>`, with the fingerprint in 64 upper-case
+  hexadecimal digits, all in the characters of the alphanumeric mode, so that the code is as large as it can be. The sheet says to scan it only from Ornis.
 - **BKP-2.4.** Accepted risk [Maintainer, decision 5]: losing the recovery key makes the backups
   useless once the computer is lost. The console states it when the key is shown.
 - **BKP-2.5.** "Rotate the recovery key" shows a new key and, after the next good backup, deletes
@@ -102,7 +103,9 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-5.1.** "Restore a backup" is offered at the first start of a new computer and in the
   console. It asks for the backup file, the recovery key, and the fingerprint of BKP-2.3, typed or
   scanned from the printable sheet. Spaces, line breaks and capitals are ignored when typed. The camera is
-  read in the page, and no image leaves it. A signature that does not match the fingerprint is refused
+  read in the page, and no image leaves it: the permission is asked only when "Scan" is pressed, the camera stops at the first good reading, and a code
+  with any other text is ignored. Typing and pasting are always beside it; without a camera, or without its permission, the page
+  says so and goes to them. A photo is never asked for as a file, because it would leave the key on a disk. A signature that does not match the fingerprint is refused
   with `ORN_BKP_SIGNATURE_INVALID`; a wrong key with `ORN_BKP_KEY_WRONG`.
 - **BKP-5.2.** A restore needs the confirmation of ACS-3.5. At the first start of a computer and
   in the rescue (ADM-5.3), where nobody can sign in, the one-time link, the recovery key and the
@@ -177,6 +180,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 |---|---|---|---|
 | 1 | Backup with every module of method `commands` running | No pause | BKP-1.4 |
 | 2 | `age -d -i <recovery> backup.age \| tar -t` on each platform | Lists the manifest and parts | BKP-2.1 |
+| 2b | The printed sheet read with a phone and with a computer: straight, turned, in poor light; a code of another product; the camera refused | Key and fingerprint filled in; ignored; the page says so and typing works | BKP-2.3, BKP-5.1 |
 | 3 | A backup built with the public recipient by someone else | `ORN_BKP_SIGNATURE_INVALID` | BKP-2.3, BKP-5.1 |
 | 4 | One module's `verify_backup` fails | Failed backup; severe notice | BKP-1.6 |
 | 5 | Weekly test | No port, file or process of the running installation changes | BKP-3.1 |
