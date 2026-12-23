@@ -174,6 +174,16 @@ ACS-5 applies instead.
   change of address, only a passkey registered at the new address counts as active (ACS-3.1), and
   the administrator who confirmed that change keeps the role with its own link; the others wait for
   a confirmation.
+- **ACS-6.6.** **As easy as possible.** With the bundled provider:
+  1. To invite takes the administrator three actions in one screen: write the name, choose the role, which is Reader unless changed, and
+     press one button. The link and its QR code appear at once.
+  2. The invited person, on a device that trusts the certificate, opens the link and presses at most three buttons besides
+     the finger, the face or the PIN. It writes nothing: no user name, address, password or code. `ornis` makes the user name from the name.
+  3. It ends inside Ornis, signed in, never on a page of the provider: the page of the link stays open beside that of the provider, sees through
+     `ornis` that the passkey exists, closes the other page and goes on [To verify on a real phone and computer, before its implementation]. When
+     the passkey was not made, it says so and offers "Try again" (IDP-8.5).
+  4. From then on, to sign in is one button and the finger, the face or the PIN.
+  5. No screen, mail or guide for persons names the provider, a client, a scope, a group or a token.
 
 ## Fields and codes
 
@@ -210,6 +220,9 @@ ACS-5 applies instead.
 | 16 | Removed person re-invited | New subject; old records untouched | ACS-1.3, ACS-6.3 |
 | 17 | Each action of ACS-3.5, two administrators, mail configured | Notice and mail to both | ACS-3.7 |
 | 17b | The QR code of an invitation read with a phone, and read again after its use | The person registers its passkey; `ORN_IDP_LINK_USED` | ACS-6.2 |
+| 17c | A person who is not technical invites another, on a computer and a phone, without help | The actions of ACS-6.6 are counted, none more; both end inside Ornis | ACS-6.6 |
+| 17d | The provider's page closed, or "skip" pressed, before the passkey is made | "Try again" works in the same browser | ACS-6.6, IDP-8.5 |
+| 17e | Two persons with the same name; a name in another alphabet | Two user names, both accepted | ACS-6.6 |
 | 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
 | 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
 | 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |

@@ -208,7 +208,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   content; it sends the fragment in the body of a request. Where a passkey is to be registered in the
   bundled provider, `ornis` then asks it for a login code of at most 5 minutes and sends the browser to the
   provider's own page. That second address is the one exception to IDP-8.1, and `ornis` never logs
-  it. A person who does not finish receives a new link from an administrator.
+  it. The use of a link starts a session bound to that browser: until the passkey exists or the link expires, it asks for another
+  code with "Try again", and voids the one before. After that, or in another browser, the person receives a new link from an administrator.
 - **IDP-8.6.** **Used only by a person.** Opening the page of a link uses nothing: it shows what the link is for and one button, and only the
   button sends the fragment. A program that opens links to look at them, as those of mail and chat do, does not spend it.
 - **IDP-8.4.** A link never appears in a log, a notice or the record.
@@ -246,7 +247,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 8 | Old provider after the switch | Every sign-in refused | IDP-6.1 |
 | 9 | A module without the alias mechanism | Change not offered | IDP-6.3 |
 | 10 | Link opened twice; second at the same instant | One redemption | IDP-8.2 |
-| 10b | A link opened, and the registration left for 6 minutes | The code of the provider is refused; a new link works | IDP-8.5 |
+| 10b | A link opened, and the registration left for 6 minutes | The code of the provider is refused; "Try again" works in that browser, and in no other | IDP-8.5 |
 | 10c | The page of a link opened ten times by a program that runs its scripts, then by the person | The person's use works | IDP-8.6 |
 | 11 | Link in the query string | Refused | IDP-8.1 |
 | 12 | Eleven redemptions in a minute | The eleventh refused | IDP-8.3 |
