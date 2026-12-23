@@ -60,3 +60,4 @@ carry it are named; the rules win over this summary.
 | 57 | The next version is specified and its issues prepared ahead, medium or large and explicit; its implementation waits for the report and the neighbors | Maintainer | RDM-3.4, RDM-2.7, FLU-4.3 |
 | 58 | After the practical test, the own domain is offered and never required for several devices; the local authority stays a normal path, set up by whoever installs | Maintainer | NET-1.2, NET-1.3, RDM-3.3 |
 | 59 | 0.3.0 loses its target date of 2026-12-30; a new one is set from the measured times of its first two issues; #154 starts now, before the neighbors publish | Maintainer | RDM-1, RDM-2.7, RDM-4.13 |
+| 60 | The library `jiff` approved, for the time zones; UTC when the zone of the computer cannot be read (0004) | Maintainer | TEC-1, PRC-4.3 |
