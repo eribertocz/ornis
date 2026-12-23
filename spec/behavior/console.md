@@ -86,6 +86,14 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-6.2.** Each entry holds the SHA-256 of the previous one; the head is stamped with the seals
   (BKP-4.3).
 - **ADM-6.3.** Administrators and auditors read it; nobody edits it.
+- **ADM-6.4.** **The last entry.** `record-head.json`, `{"version":1,"entries":<n>,"head":"<sha256>"}`, is
+  replaced after each entry, with the SHA-256 of that entry. At start, one entry more than it says is
+  a power cut between both writes, and is accepted; any other difference is an altered record. This
+  finds an accident or a careless change: against a person who can write both files, the proof is the
+  stamp of ADM-6.2.
+- **ADM-6.5.** **An altered record** never stops `ornis`: it goes on writing after the last entry,
+  repairs and deletes nothing, and shows the severe notice `notice.record-altered`, solved only when an
+  administrator marks it as reviewed, which is an entry of the record.
 
 ## ADM-7 Lock
 
@@ -118,9 +126,9 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | `entry` | integer | 1, 2, 3, … without gaps |
 | `instant` | RFC 3339, UTC, milliseconds | When it was written |
 | `actor` | `{issuer, subject}`, `"ornis"` or `"rescue"` | Who |
-| `action` | text key | One of the actions of ADM-6.1, stable between versions |
-| `target` | object | What it changed: identifiers only, with the old and the new role or choice |
-| `task` | text | The identifier of ARC-4.1 |
+| `action` | text key | `role.changed`, `person.joined`, `upgrade`, `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
+| `target` | object | What it changed: identifiers only, each a string, among `issuer`, `subject`, `role`, `old`, `new`, `item` (a service, key, backup or choice), `row` and `outcome` (`done`, `finished` or `undone`); any other member is refused when it is written |
+| `task` | text | The identifier of ARC-4.1: 128 random bits as 32 lower-case hexadecimal digits, also the field `task` of a log line |
 | `previous` | 64 lower-case hexadecimal digits | SHA-256 of the exact bytes of the previous entry, without its line end |
 
 
@@ -141,6 +149,8 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 5 | Rescue with the bundled provider | New administrator; no passkey added to anyone | ADM-5.3 |
 | 6 | Rescue used | Recorded, stamped, notice to all | ADM-5.4 |
 | 7 | One record entry altered | Chain check fails | ADM-6.2 |
+| 7b | The last entry altered or removed; a power cut between the entry and its head | Altered; accepted | ADM-6.4 |
+| 7c | Start with an altered record | `ornis` runs; severe notice; nothing repaired; gone only once reviewed | ADM-6.5 |
 | 8 | Upgrade while a backup runs | `ORN_ADM_BUSY` | ADM-7.1 |
 | 9 | Uninstall | Items as the table; authority gone from the system store | ADM-8.1 |
 | 10 | A change asked from the page of another service of the same domain, and with another `Host` | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 |
