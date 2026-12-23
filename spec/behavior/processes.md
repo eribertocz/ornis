@@ -33,6 +33,17 @@ DLV-8).
 - **PRC-1.5.** **Commands in the server door.** Each `commands.*` of a module, except `commands.start` and `commands.probe`, runs in a new
   container of the same image digest, user, limits, secrets and mounts as its service, plus the folder of `{destination}` or `{source}`, and
   without a network. It is removed when it ends. A running container cannot receive another folder, and a stopped one cannot run a command.
+- **PRC-1.6.** **Orders to a running module** (DLV-7.9). They run under the account of the module; in the server door, inside the running
+  container of the service, as operation 7 of INS-4.7, with no other user, variable or privilege.
+  1. The file goes to the folder `orders` of the service, outside its state and every backup, which only the account of the module can read and only `ornis` can
+     write; the container has the folder mounted read-only from its start, as INS-4.11 does. `ornis` deletes the file when the command ends, and at its own next start after a power cut.
+  2. The command has 2 minutes [Default] and then is ended. Only the exit code 0 within that time is "done"; anything else is
+     `ORN_PRC_ORDER_FAILED`. An order with `{file}` is repeated every hour, and when an administrator asks, until it is done; `ornis` makes its file again from its record.
+  3. `ornis` reads at most 4 KiB of the standard output, keeps no output of an order in any log, and refuses one that is not what DLV-7.9 says.
+  4. The record says the order, the module, the persons and the result. The result is the word of the module: what a module that lies cannot give back
+     is the sign-in, which the provider holds.
+
+  How each engine runs it is proved in the first commit of its implementation. [To verify]
 
 ## PRC-2 Who starts what
 
@@ -307,6 +318,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 |---|---|---|
 | `ORN_PRC_ALREADY_RUNNING` | PRC-7.6 | Another `ornis` uses the state folder |
 | `ORN_PRC_SERVICE_DOWN` | PRC-2.6 | A service does not start or does not answer |
+| `ORN_PRC_ORDER_FAILED` | PRC-1.6 | A module did not do an order, or did not answer in time |
 | `ORN_PRC_STATE_UNUSABLE` | PRC-7.6 | The state folder is missing or cannot be read or written |
 | `ORN_PRC_STATE_UNKNOWN` | PRC-7.6 | A file of the state folder is damaged or of an unknown version |
 | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 | The folder chosen cannot be used for backups or seals |
@@ -381,3 +393,5 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 27 | Server door: power cut while a service is held | The engine does not start its container | PRC-7.3 |
 | 28 | Server door: a held service, then `start` and `compose up` by hand; a restart of the computer with nobody signed in | Never starts; every service up, in order | PRC-7.3, PRC-2.2 |
 | 29 | Server door: a backup while the module serves, its check, and a migration with the module held | All pass; no container left | PRC-1.5 |
+| 30 | An order in every door; one that never ends; one that prints 1 MB; a power cut during it | Done; `ORN_PRC_ORDER_FAILED` after 2 minutes and repeated; the same; no file left after the next start | PRC-1.6 |
+| 31 | During an order, another user of the computer lists programs and folders; then the logs and a backup are searched | No person found | PRC-1.6 |

@@ -79,6 +79,22 @@ beyond its release sheet and its published configuration reference.
      `http://localhost:<port>` as its public address and as the issuer, outside any development mode, with
      names of cookies that contain its port. On any other listen address it refuses both. Without it, the trial door does not include the module.
 
+- **DLV-6.9.** **Optional bindings of C6 1.2.** As in DLV-6.8, without one the installation does what is stated here, and says so.
+  1. `outside_place`: the key of a folder outside the computer where the module keeps the copy of its seals. `ornis` writes an absolute
+     path, as DLV-6.7 item 6 does, to a folder that only this module writes (BKP-4.5). The module only adds files, and names none that begins with
+     `ornis-` (DLV-10.10). Without it, the console says that the module has no outside copy.
+  2. `network_proxy`: the key of the proxy, an `https` address without user or password (CFG-3.2). The module uses it for every connection
+     that leaves the installation, and never for another module, the bundled provider or a loopback address. Without it, the module does not go out where a proxy is the only way.
+  3. `chosen_addresses`: `true` when the module connects to addresses outside that an administrator chooses, for example an AI model.
+     The console offers the list of NET-5.8 only for such a module.
+  4. `issuer_keys.machine_client_id` and `.machine_client_secret`, both or none: the client with which the module works without a person
+     (IDP-7.9). Without them it has no such client.
+  5. `issuer_keys.change_client_id` and `.change_client_secret`, both or none: the client with which the module acts for a person to
+     change something, apart from `client_id`, with which it reads.
+  6. `issuer_keys.machine_clients` and `.agent_clients`: in the module that is called, the keys of the lists of client identifiers that it
+     takes as work without a person and as agents that act for one. `ornis` writes in the first the clients of item 4, and in the second those of item 5 with their
+     `client_id`, of every installed module whose `accepts` names this one. Without the lists, those clients are not made.
+
 ## DLV-7 Start, stop and logs
 
 - **DLV-7.1.** A service starts with `commands.start` and runs in the foreground until it is
@@ -102,6 +118,25 @@ beyond its release sheet and its published configuration reference.
   without reading any configuration.
 - **DLV-7.8.** No program needs administrator rights. A service listens on an address and port
   written in its configuration.
+- **DLV-7.9.** **Orders to a running service.** From C6 1.2, a service MAY declare these commands. Each reaches the running service by a
+  way that only the account of the module can use, never by a port, and fails when it does not run.
+
+| Command | What it does | Standard output |
+|---|---|---|
+| `end_sessions` | Ends every session of the persons in `{file}`, and what they left working by itself | Nothing |
+| `remove_persons` | The same, and removes what the module keeps only for them | Nothing |
+| `apply_aliases`, `undo_aliases` | Joins each old identity to the new one; takes that back. Both or none | Nothing |
+| `count_private_loss` | Counts the persons who would lose private content if the identity provider changed today | One whole number |
+| `first_administrator_link` | Makes the link with which the first administrator registers in the module: one use, 10 minutes at most, and a fresh sign-in with the role of administrator in the module | The link |
+
+  1. It exits 0 only when everything it was asked is done and kept. Otherwise it exits with a listed code, and what it did stays.
+  2. Repeating an order does no harm: a person unknown, removed or already joined counts as done.
+  3. The module records each order, with the persons, and names no person in its log or its output.
+  4. `first_administrator_link` gives nothing once an administrator has registered. The link begins with the `public_url` of the module and carries its secret
+     in the fragment.
+- **DLV-7.10.** **The persons of an order** are in `{file}`, valid against `contracts/schemas/persons-1.schema.json`, and never in an
+  argument, which other users of the computer can read. A person is always `issuer` and `subject`, compared byte for byte, never a name or a mail.
+  The module refuses a file whose `order` is not that of the command, reads it once and does not copy it.
 
 ## DLV-8 Health addresses (services)
 
@@ -167,6 +202,31 @@ beyond its release sheet and its published configuration reference.
 - **DLV-10.8.** **When the backup command works.** From C6 1.1, a sheet with `backup.method` `commands` MAY have `backup.while`:
   `running`, only while the service runs; `stopped`, only while it is stopped; `both`. Without it, `ornis` takes `stopped`. The command
   uses only the configuration and the places of the module, never a connection to its service: in a container it has no network (PRC-1.5).
+- **DLV-10.9.** **Reading only after a restore.** From C6 1.2, a service whose state was put back by a restore or by the undo of an upgrade MAY
+  start reading only, until an administrator signs in the module that it may go on. Then `backup.signature_path` is the path of that page under
+  `public_url`. Meanwhile `/readyz` answers 200, every question has the answer of DLV-10.2, and a change is refused with a
+  reason that a person understands. DLV-8.3 holds: no health address says it.
+  1. Two things may differ from DLV-10.2 meanwhile, for security: the module MAY ask each person again for a permission to act for them, because the copy
+     can hold one that was withdrawn later; and, when its outside copy (`outside_place`) is configured and cannot be read, it MAY stay closed to everybody but
+     administrators, because it does not know who was removed since. Its documentation says which it does, and the module says it to the person.
+  2. Neither closes the page of `backup.signature_path` nor changes `/readyz`: `ornis` would take it for a failed restore. There an administrator can always go on
+     without the outside copy, after reading that persons removed since the backup may have access again; the module records it.
+- **DLV-10.10.** **The note of a state put back.** In a folder of `outside_place`, `ornis` writes one file for each undo of an upgrade and each
+  restore, `ornis-<event>-<YYYYMMDDTHHMMSSZ>.json`, valid against `contracts/schemas/state-note-1.schema.json`:
+
+| Field | Meaning |
+|---|---|
+| `format` | `1.0` |
+| `event` | `upgrade_undone` or `restore` |
+| `module` | The module of the folder |
+| `state_of` | The instant of the state that was put back: the pause of the upgrade, or the backup |
+| `written_at` | When `ornis` wrote it; the instant of the name |
+| `replaced_version`, `version` | The version of the module before and after; the first is `null` when there was none |
+| `decided_by` | `administrator` or `ornis`, never a person |
+| `record` | The SHA-256 of the entry of the record of `ornis` (ADM-6.2), which says who |
+
+  The note explains and proves nothing, because whoever can write there can write one. A module shows it beside the gap that it found, and never lets it stand
+  for the signature of DLV-10.9 or make a gap less severe.
 
 ## DLV-11 Upgrade
 
@@ -235,6 +295,16 @@ These cases are run by `ornis` on every required platform when it admits a relea
 | 15c | A place of Mergus read through `peer_places` | Read; a write by the reader is refused by the system | DLV-6.8 |
 | 15d | `http://localhost` with `loopback_http`, on loopback and on another address | Starts; `commands.check_configuration` refuses it | DLV-6.8 |
 | 15e | `commands.backup` with `backup.while` `running`, `stopped` and `both`, each in the states it names and without a network | A backup that `commands.verify_backup` accepts | DLV-10.8 |
+| 15f | `outside_place` set, and the module run for one seal | One more file in the folder; none changed | DLV-6.9 |
+| 15g | `network_proxy` set to a proxy of the test, with another module and an address outside called | Only the second passes by the proxy | DLV-6.9 |
+| 15h | A caller in `machine_clients`, one in `agent_clients` and one in neither, with good tokens | Each taken as its list says; the third as neither | DLV-6.9 |
+| 15i | Each order of DLV-7.9 twice; with an unknown person; with the service stopped; with the file of another order | 0 both times; 0; another listed code; another listed code and nothing changed | DLV-7.9, DLV-7.10 |
+| 15j | `end_sessions` for a person with an open session, and the next request of that session | Refused | DLV-7.9 |
+| 15k | Arguments, logs and output of every order searched for the subject, the issuer and the secret of the link | None found, but the link on standard output | DLV-7.9, DLV-7.10 |
+| 15l | `first_administrator_link` with an administrator already registered | Another listed code; no link | DLV-7.9 |
+| 15m | A restore of a module with `backup.signature_path`: a question that needs no permission asked again, a change, then the signature | `/readyz` 200 throughout; answered; refused; accepted after it | DLV-10.9 |
+| 15o | The same with the outside folder unreadable, in a module that closes: a person, an administrator, `/readyz`, then "go on without it" | Refused with the reason; the page opens; 200; everybody enters, and the record says it | DLV-10.9 |
+| 15n | A gap with a note of DLV-10.10, true, altered, or for another module | The gap is shown and the signature asked for each time | DLV-10.10 |
 | 16 | Every place set to a local directory, no object store reachable | The module's example runs complete | DLV-9.4 |
 
 ## Open verification

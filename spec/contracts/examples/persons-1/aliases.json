@@ -1,0 +1,16 @@
+{
+  "format": "1.0",
+  "order": "apply_aliases",
+  "aliases": [
+    {
+      "old": {
+        "issuer": "https://identity.example.com:1411",
+        "subject": "invented-person-2"
+      },
+      "new": {
+        "issuer": "https://login.example.org",
+        "subject": "invented-account-2"
+      }
+    }
+  ]
+}

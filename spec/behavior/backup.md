@@ -98,6 +98,11 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-4.3.** The head of the record of `ornis` (ADM-6.2) is stamped with the seals.
 - **BKP-4.4.** If skipped, a lasting notice stays until it is turned on or marked "Not wanted";
   that choice is recorded.
+- **BKP-4.5.** **Every module that seals.** When the person chose a folder in BKP-4.2, each module with `outside_place` (DLV-6.9) receives a folder of its
+  own in it, `<folder>/<module>`, that no other module can read or write; in the server door it is the only outside folder of its container. With time stamps alone, or
+  nothing, the console names under "Backups" the modules that have no outside copy. A folder that does not answer stops no service.
+- **BKP-4.6.** `ornis` writes there the note of DLV-10.10 after an undo of step 6 of an upgrade (UPG-1.21) and after a restore, before the module starts,
+  or as soon as the folder answers. It creates a new file, never replaces one and follows no link, because the module can write in that folder.
 
 ## BKP-5 Restore and moving
 
@@ -147,6 +152,13 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-5.8.** **An internal address does not enter the server door.** A backup whose `address.kind` is `internal` is refused there with
   `ORN_BKP_ADDRESS_UNSUPPORTED` before any change (INS-4.5). The text says to give that office an own domain first, where it is (NET-1.4, from 0.5.0), and
   then to make a new backup.
+- **BKP-5.9.** **The modules after a restore.** After BKP-5.6 and before a service opens to persons, `ornis` starts it for itself only (PRC-7.8) and gives
+  it `end_sessions` for every person removed, deactivated or lowered after X, or taken off the list that is confirmed there; then `remove_persons` for the
+  removed ones (PRC-1.6). A service in which `end_sessions` is not done stays held, and the others open. A failed `remove_persons` holds nothing,
+  because that person can no longer enter: it stays as a notice. For a module without the orders, the outcome says that its sessions end within the bound of ACS-4.
+- **BKP-5.10.** **What an administrator must sign.** After a restore or an undo, for each module with `backup.signature_path` the console says that it only reads until an administrator
+  signs there, with the link made by `ornis` from its address and that path. The notice comes from the release sheet and not from what the module says of itself, and
+  an administrator closes it. The check of a restore compares what is read, never a change.
 
 ## Fields and codes
 
@@ -213,3 +225,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 20 | Restore at the first start of a new computer | Steps in the order of BKP-5.7; one authority, one recovery key, those of the backup | BKP-5.7 |
 | 21 | A backup of 0.3.0 given to 0.4.0 | `ORN_BKP_ROW_UNKNOWN` with that way; nothing changed | BKP-5.3 |
 | 22 | In the server door, a backup with an internal address, and one with an own domain | `ORN_BKP_ADDRESS_UNSUPPORTED`, nothing changed; restored | BKP-5.8 |
+| 23 | Two modules with `outside_place`, one without it; one of them reads and writes in the folder of the other | Two folders; the third named in the console; refused | BKP-4.5 |
+| 24 | An undo with a link of the name of the note planted by the module; the folder without answer | The target untouched; written when it answers | BKP-4.6 |
+| 25 | A person with an open session removed after X, then a restore; the same with a module that fails `end_sessions` | Never enters again; that service held, the others open | BKP-5.9 |
+| 26 | A restored module that answers that it is ready and writable, with `signature_path` in its sheet | The notice is shown | BKP-5.10 |
