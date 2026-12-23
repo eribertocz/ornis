@@ -20,7 +20,7 @@ workflows; this file names what is approved and for what.
 | TLS | rustls with aws-lc-rs; rustls-platform-verifier for public roots | Apache-2.0/MIT/ISC; aws-lc also OpenSSL |
 | Formats | serde, serde_json, toml, semver, plist | MIT/Apache-2.0 |
 | Logs | tracing | MIT |
-| System calls on Linux and macOS | rustix, named only by `ornis-durable` and, from #155, by the programs that touch files with more rights than `ornis` [Maintainer, decision 61] | Apache-2.0/MIT |
+| System calls on Linux and macOS | rustix, named only by `ornis-durable`, by `ornis-clock` (only the clock that counts the sleep of the computer) and, from #155, by the programs that touch files with more rights than `ornis` [Maintainer, decision 61] | Apache-2.0/MIT |
 | Time zones | jiff, named only by the crate of the clock [Maintainer, decision 60] | MIT |
 | Local authority | rcgen, x509-cert | MIT/Apache-2.0 |
 | ACME | instant-acme (with ACME Renewal Information) | Apache-2.0 |
