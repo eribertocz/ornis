@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "installed.json, version 1 (PRC-5.8)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "row",
+    "previous",
+    "door",
+    "provider",
+    "complete",
+    "trust"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "row": {
+      "type": "string"
+    },
+    "previous": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "door": {
+      "enum": [
+        "trial",
+        "system",
+        "containers"
+      ]
+    },
+    "provider": {
+      "type": "boolean"
+    },
+    "complete": {
+      "type": "boolean"
+    },
+    "trust": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "root",
+            "timestamp"
+          ],
+          "properties": {
+            "root": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timestamp": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      ]
+    }
+  }
+}

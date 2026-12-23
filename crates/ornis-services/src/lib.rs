@@ -19,6 +19,8 @@ mod linux_files;
 #[cfg(target_os = "linux")]
 mod linux_ground;
 mod manager;
+#[cfg(windows)]
+mod readable;
 mod rows;
 mod simulated;
 mod simulated_ground;
@@ -33,11 +35,13 @@ mod windows_services;
 
 pub use disk_rows::DiskRows;
 pub use error::SystemError;
-pub use foreign::{FOREIGN_LIMIT, read_foreign};
+pub use foreign::{FOREIGN_LIMIT, open_foreign, read_foreign};
 pub use ground::Ground;
 #[cfg(target_os = "linux")]
 pub use linux_ground::LinuxGround;
 pub use manager::{Phase, ServiceManager, Status};
+#[cfg(windows)]
+pub use readable::ReadableDisk;
 pub use rows::{Part, Rows};
 pub use simulated::{Power, SimulatedServices, SystemFault};
 pub use simulated_ground::SimulatedGround;

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "journal.json, version 1 (PRC-5.8)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task",
+    "operation",
+    "from",
+    "path",
+    "row",
+    "step",
+    "committed"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "operation": {
+      "enum": [
+        "install",
+        "uninstall"
+      ]
+    },
+    "from": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "path": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "row": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "step": {
+      "enum": [
+        "verify",
+        "programs",
+        "services",
+        "remove"
+      ]
+    },
+    "committed": {
+      "type": "boolean"
+    }
+  }
+}

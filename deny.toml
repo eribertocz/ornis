@@ -69,6 +69,7 @@ allow = [
     "ornis-sigstore",
     "ornis-task",
     "ornis-test-fixtures",
+    "ornis-updater",
     "ornis-windows",
     # serde (TEC-1, formats).
     "serde",

@@ -1,0 +1,130 @@
+//! The updater: what it holds, and which operation does what (PRC-5.2).
+
+use crate::kept::{Installed, Kept};
+use crate::message::{Action, Address, Answer, Operation, Outcome, Request, parse};
+use crate::network::{Network, NetworkError};
+use crate::refusal::Refusal;
+use ornis_catalog::{LogKey, log_message};
+use ornis_clock::{Clock, instant};
+use ornis_durable::{Level, Log, LogLine};
+use ornis_findings::Version;
+use ornis_module::{Installation, Layout, Role, Service, System};
+use ornis_random::{Randomness, TaskIdentifier};
+use ornis_services::{Ground, Rows, ServiceManager};
+use std::sync::Arc;
+
+/// The updater of one computer, with every door that it uses.
+pub struct Updater {
+    /// The folders.
+    pub layout: Layout,
+    /// What it keeps.
+    pub kept: Kept,
+    /// The service manager.
+    pub manager: Arc<dyn ServiceManager>,
+    /// The folders and the secret files.
+    pub ground: Arc<dyn Ground>,
+    /// The programs.
+    pub rows: Arc<dyn Rows>,
+    /// The firewall and the root.
+    pub network: Arc<dyn Network>,
+    /// The source of the generated secrets.
+    pub randomness: Arc<dyn Randomness + Send + Sync>,
+    /// The clock of the lines.
+    pub clock: Arc<dyn Clock + Send + Sync>,
+    /// The log.
+    pub log: Arc<dyn Log>,
+    /// The bytes of memory of the computer (PRC-6.1).
+    pub computer_bytes: u64,
+}
+
+impl From<NetworkError> for Refusal {
+    fn from(error: NetworkError) -> Self {
+        match error {
+            NetworkError::NotInThisVersion => Self::NotInThisVersion,
+            NetworkError::Refused => Self::Unknown,
+            NetworkError::System(error) => Self::System(error),
+        }
+    }
+}
+
+impl Updater {
+    /// Answer one message of `ornis`. What is not exactly a request of the list does nothing.
+    pub fn answer(&self, message: &[u8]) -> Vec<u8> {
+        let Some(Request { task, operation, .. }) = parse(message) else {
+            self.say(None, "none", &Err(Refusal::Invalid));
+            return Refusal::Invalid.answer().written();
+        };
+        let done = self.operate(task, &operation);
+        self.say(Some(task), operation.name(), &done);
+        let answer = match done {
+            Ok(()) => Answer::new(Outcome::Done, None, None),
+            Err(refusal) => refusal.answer(),
+        };
+        answer.written()
+    }
+
+    /// Write the line of an operation: its name and how it ended, never what the message held.
+    pub fn say(&self, task: Option<TaskIdentifier>, operation: &str, done: &Result<(), Refusal>) {
+        let (level, outcome) = match done {
+            Ok(()) => (Level::Info, "done".to_owned()),
+            Err(refusal) => (Level::Warn, refusal.to_string()),
+        };
+        let values = [("operation", operation.to_owned()), ("outcome", outcome)];
+        self.log.write(&LogLine {
+            timestamp: instant::written(self.clock.now()),
+            level,
+            message: log_message(LogKey::OPERATION, &values),
+            task: task.map(|task| task.to_string()),
+        });
+    }
+
+    fn operate(&self, task: TaskIdentifier, operation: &Operation) -> Result<(), Refusal> {
+        // Until its own operation is settled, the programs may be half replaced (PRC-5.5).
+        if self.kept.journal()?.is_some() {
+            return Err(Refusal::Unsettled);
+        }
+        let installed = self.kept.installed()?.ok_or(Refusal::NotInstalled)?;
+        match operation {
+            Operation::ApplyRow { .. }
+            | Operation::ReturnRow {}
+            | Operation::RestoreRow {}
+            | Operation::Provider { .. } => Err(Refusal::NotInThisVersion),
+            Operation::PrepareAddress(address) => self.prepare(address),
+            Operation::Uninstall {} => self.uninstall(&task.to_string()),
+            Operation::Service { service, action } => self.act(&installed, service, *action),
+            Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
+            Operation::AllowFolder { folder, usage } => self.allow_folder(folder, *usage),
+            Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
+        }
+    }
+
+    /// Operation 4.
+    fn prepare(&self, address: &Address) -> Result<(), Refusal> {
+        Ok(self.network.prepare(address)?)
+    }
+
+    /// The installation of the installed row, from the sheets that were verified with it.
+    pub(crate) fn installation(&self, installed: &Installed) -> Result<Installation, Refusal> {
+        let row = Version::parse(&installed.row).ok_or(Refusal::NotInstalled)?;
+        let sheets = self.rows.sheets(&row)?;
+        Ok(Installation::new(self.layout.clone(), sheets, self.computer_bytes))
+    }
+
+    /// Operation 6: only a service that the updater itself wrote, and never its own (PRC-2.5).
+    fn act(&self, installed: &Installed, name: &str, action: Action) -> Result<(), Refusal> {
+        if self.layout.system() != System::Linux {
+            // There `ornis` has the right over each of its services.
+            return Err(Refusal::NotOnThisSystem);
+        }
+        let services = self.installation(installed)?.services();
+        let known = |service: &&Service| service.name.as_str() == name && service.role != Role::Updater;
+        let service = services.iter().find(known).ok_or(Refusal::Unknown)?;
+        if matches!(action, Action::Stop | Action::Restart) {
+            self.manager.stop(&service.name)?;
+        }
+        if matches!(action, Action::Start | Action::Restart) {
+            self.manager.start(&service.name)?;
+        }
+        Ok(())
+    }
+}

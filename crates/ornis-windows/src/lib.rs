@@ -26,7 +26,7 @@ pub use system::disk::{delete_at_next_start, disk_room, rename_durably};
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]
-pub use system::folders::{Allowed, allow, data_folder, owner_of, programs_folder};
+pub use system::folders::{Allowed, allow, data_folder, let_services_read, owner_of, programs_folder, windows_folder};
 #[cfg(windows)]
 pub use system::host::run_service_host;
 #[cfg(windows)]
@@ -35,6 +35,8 @@ pub use system::hosted::{NEVER_STARTED, Running, run_service};
 pub use system::job::Job;
 #[cfg(windows)]
 pub use system::language::user_interface_language;
+#[cfg(windows)]
+pub use system::memory::computer_memory;
 #[cfg(windows)]
 pub use system::permissions::{Access, Grant, protect};
 #[cfg(windows)]

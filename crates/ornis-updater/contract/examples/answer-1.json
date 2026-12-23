@@ -1,0 +1,14 @@
+[
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "folder-refused",
+    "code": "ORN_PRC_FOLDER_REFUSED"
+  }
+]

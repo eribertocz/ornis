@@ -28,7 +28,7 @@ fn options() -> OpenOptions {
 }
 
 /// Open the regular file `path` of another account; anything else is refused without waiting.
-pub(crate) fn open_foreign(path: &Path) -> std::io::Result<File> {
+pub fn open_foreign(path: &Path) -> std::io::Result<File> {
     let file = options().read(true).open(path)?;
     let metadata = file.metadata()?;
     if metadata.is_file() && !metadata.is_symlink() {

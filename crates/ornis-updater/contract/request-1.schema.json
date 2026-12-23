@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A local call to ornis-updater, version 1 (ARC-1.3, PRC-5.2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task",
+    "operation"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "operation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "row"
+          ],
+          "properties": {
+            "kind": {
+              "const": "apply-row"
+            },
+            "row": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "return-row"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "restore-row"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "installation",
+            "root",
+            "ranges",
+            "ports"
+          ],
+          "properties": {
+            "kind": {
+              "const": "prepare-address"
+            },
+            "installation": {
+              "type": "string"
+            },
+            "root": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ranges": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "ports": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65535
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "uninstall"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "service",
+            "action"
+          ],
+          "properties": {
+            "kind": {
+              "const": "service"
+            },
+            "service": {
+              "type": "string"
+            },
+            "action": {
+              "enum": [
+                "start",
+                "stop",
+                "restart"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "module",
+            "secret"
+          ],
+          "properties": {
+            "kind": {
+              "const": "write-secret"
+            },
+            "module": {
+              "type": "string"
+            },
+            "secret": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "key"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "generated"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "issuer",
+                    "value"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "client"
+                    },
+                    "issuer": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 65536
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "certificate",
+                    "key"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "certificate"
+                    },
+                    "certificate": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 65536
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 65536
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "folder",
+            "usage"
+          ],
+          "properties": {
+            "kind": {
+              "const": "allow-folder"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "usage": {
+              "enum": [
+                "backups",
+                "seals"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "on"
+          ],
+          "properties": {
+            "kind": {
+              "const": "provider"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "services"
+          ],
+          "properties": {
+            "kind": {
+              "const": "open-for-ornis"
+            },
+            "services": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

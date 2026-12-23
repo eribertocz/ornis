@@ -1,7 +1,7 @@
 //! The folders of the installation: where the system wants them, who owns one and who may do what
 //! in it (PRC-5.4, PRC-5.9).
 
-use super::accounts::{sid_of_account, text_of_sid};
+use super::accounts::{own_sid, sid_of_account, text_of_sid};
 use super::descriptor::Descriptor;
 use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -13,7 +13,9 @@ use windows_sys::Win32::Security::{
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
 };
 use windows_sys::Win32::System::Com::CoTaskMemFree;
-use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, FOLDERID_ProgramFiles, SHGetKnownFolderPath};
+use windows_sys::Win32::UI::Shell::{
+    FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_Windows, SHGetKnownFolderPath,
+};
 use windows_sys::core::GUID;
 
 /// Read, list and run.
@@ -62,6 +64,11 @@ pub fn programs_folder() -> io::Result<PathBuf> {
 /// The folder that the system states for the data that every account shares.
 pub fn data_folder() -> io::Result<PathBuf> {
     known_folder(&FOLDERID_ProgramData)
+}
+
+/// The folder of Windows itself.
+pub fn windows_folder() -> io::Result<PathBuf> {
+    known_folder(&FOLDERID_Windows)
 }
 
 /// `path` as a zero-terminated text.
@@ -120,32 +127,47 @@ fn entries(accounts: &[(&str, Allowed)], is_folder: bool) -> io::Result<String> 
     Ok(entries)
 }
 
+/// Let every service of the computer read the file `path`, besides the system, its administrators and
+/// this account, which owns it (PRC-5.9, 6).
+pub fn let_services_read(path: &Path) -> io::Result<()> {
+    let own = own_sid()?;
+    let list = format!("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;{WRITE_INSIDE};;;{own})(A;;{READ};;;S-1-5-80-0)");
+    set_list(path, &Descriptor::parse(&list)?, false)
+}
+
 /// Make `path` of the administrators of the system, and let only the system, them and `accounts`,
 /// each named as Windows names it, do what is said: nothing is inherited from the folder above. What a
 /// folder already holds takes the same.
 pub fn allow(path: &Path, accounts: &[(&str, Allowed)]) -> io::Result<()> {
     let entries = entries(accounts, path.is_dir())?;
-    let descriptor = Descriptor::parse(&format!("O:BAD:P{entries}"))?;
-    let (mut list, mut owner): (*mut ACL, PSID) = (std::ptr::null_mut(), std::ptr::null_mut());
+    set_list(path, &Descriptor::parse(&format!("O:BAD:P{entries}"))?, true)
+}
+
+/// Give `path` the list of `descriptor`, and nothing of the folder above, and with `owner` its owner.
+fn set_list(path: &Path, descriptor: &Descriptor, owner: bool) -> io::Result<()> {
+    let (mut list, mut new_owner): (*mut ACL, PSID) = (std::ptr::null_mut(), std::ptr::null_mut());
     let (mut present, mut default) = (0, 0);
-    // SAFETY: the descriptor is valid and lives until the end of this function; both results point
-    // inside it.
+    // SAFETY: the descriptor is valid and lives as long as this function; both results point inside it.
     let read = unsafe {
         GetSecurityDescriptorDacl(descriptor.get(), &mut present, &mut list, &mut default) != 0
-            && GetSecurityDescriptorOwner(descriptor.get(), &mut owner, &mut default) != 0
+            && GetSecurityDescriptorOwner(descriptor.get(), &mut new_owner, &mut default) != 0
     };
     if !read || present == 0 || list.is_null() {
         // Without a list everybody could do everything.
         return Err(io::ErrorKind::InvalidData.into());
     }
+    let mut what = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+    if owner {
+        what |= OWNER_SECURITY_INFORMATION;
+    }
     let path = wide_path(path);
-    // SAFETY: `path` is zero-terminated; `list` and `owner` live as long as `descriptor`.
+    // SAFETY: `path` is zero-terminated; `list` and `new_owner` live as long as `descriptor`.
     succeeded(unsafe {
         SetNamedSecurityInfoW(
             path.as_ptr(),
             SE_FILE_OBJECT,
-            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-            owner,
+            what,
+            new_owner,
             std::ptr::null_mut(),
             list,
             std::ptr::null(),

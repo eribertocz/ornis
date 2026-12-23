@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 ornis-archive = { path = "../ornis-archive" }
+ornis-durable = { path = "../ornis-durable" }
 ornis-findings = { path = "../ornis-findings" }
 ornis-module = { path = "../ornis-module" }
 ornis-release-sheet = { path = "../ornis-release-sheet" }

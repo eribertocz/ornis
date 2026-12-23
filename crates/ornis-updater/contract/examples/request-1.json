@@ -1,0 +1,128 @@
+[
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "apply-row",
+      "row": "0.4.0"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "return-row"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "restore-row"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "prepare-address",
+      "installation": "office",
+      "root": null,
+      "ranges": [
+        "192.168.1.0/24"
+      ],
+      "ports": [
+        443
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "uninstall"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "service",
+      "service": "ornis-ceyx",
+      "action": "restart"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
+      "module": "ceyx",
+      "secret": {
+        "kind": "generated",
+        "key": "keys.sessions"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
+      "module": "ceyx",
+      "secret": {
+        "kind": "client",
+        "issuer": "bundled",
+        "value": "an example, not a secret"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
+      "module": "ceyx",
+      "secret": {
+        "kind": "certificate",
+        "certificate": "an example",
+        "key": "an example, not a key"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "allow-folder",
+      "folder": "/mnt/disk",
+      "usage": "backups"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "provider",
+      "on": true
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "open-for-ornis",
+      "services": [
+        "ceyx"
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "open-for-ornis",
+      "services": []
+    }
+  }
+]

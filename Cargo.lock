@@ -1538,6 +1538,7 @@ name = "ornis-services"
 version = "0.2.2"
 dependencies = [
  "ornis-archive",
+ "ornis-durable",
  "ornis-findings",
  "ornis-module",
  "ornis-release-sheet",
@@ -1579,6 +1580,29 @@ dependencies = [
  "serde_json",
  "tar",
  "zip",
+]
+
+[[package]]
+name = "ornis-updater"
+version = "0.2.2"
+dependencies = [
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-compatibility",
+ "ornis-delivery-check",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-local-call",
+ "ornis-module",
+ "ornis-random",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-services",
+ "ornis-sigstore",
+ "ornis-test-fixtures",
+ "ornis-windows",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

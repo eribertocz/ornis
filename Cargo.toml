@@ -32,6 +32,7 @@ members = [
     "crates/ornis-sigstore",
     "crates/ornis-task",
     "crates/ornis-test-fixtures",
+    "crates/ornis-updater",
     "crates/ornis-windows",
 ]
 exclude = ["fuzz"]

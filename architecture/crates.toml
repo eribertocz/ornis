@@ -90,6 +90,7 @@ depends_on = ["ornis-clock", "ornis-windows"]
 layer = "doors"
 depends_on = [
     "ornis-archive",
+    "ornis-durable",
     "ornis-findings",
     "ornis-module",
     "ornis-release-sheet",
@@ -133,6 +134,27 @@ depends_on = [
     "ornis-module",
     "ornis-release-sheet",
     "ornis-services",
+    "ornis-windows",
+]
+
+# The small privileged service with a closed list of operations (PRC-5.2).
+[crates.ornis-updater]
+layer = "programs"
+depends_on = [
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-compatibility",
+    "ornis-delivery-check",
+    "ornis-durable",
+    "ornis-findings",
+    "ornis-local-call",
+    "ornis-module",
+    "ornis-random",
+    "ornis-release-files",
+    "ornis-release-sheet",
+    "ornis-services",
+    "ornis-sigstore",
+    "ornis-test-fixtures",
     "ornis-windows",
 ]
 

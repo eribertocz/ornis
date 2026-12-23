@@ -1,0 +1,78 @@
+//! A check of the parts of JSON Schema that the contracts between the programs of `ornis` use: the
+//! library of schemas is only for the delivery check (TEC-2).
+
+use serde_json::Value;
+
+/// Whether `value` is valid against `schema`. A keyword that this check does not know is a failed test.
+pub fn is_valid(schema: &Value, value: &Value) -> bool {
+    let members = schema.as_object().expect("a schema is an object");
+    members.iter().all(|(keyword, rule)| match keyword.as_str() {
+        "$schema" | "title" | "description" => true,
+        "const" => value == rule,
+        "enum" => rule.as_array().expect("a list").contains(value),
+        "type" => match rule {
+            Value::Array(types) => types.iter().any(|of| is_of(of, value)),
+            of => is_of(of, value),
+        },
+        "oneOf" => {
+            let schemas = rule.as_array().expect("a list");
+            schemas.iter().filter(|schema| is_valid(schema, value)).count() == 1
+        }
+        "items" => value
+            .as_array()
+            .is_none_or(|items| items.iter().all(|item| is_valid(rule, item))),
+        "required" => value.as_object().is_none_or(|object| {
+            let names = rule.as_array().expect("a list").iter();
+            names
+                .map(|name| name.as_str().expect("a name"))
+                .all(|name| object.contains_key(name))
+        }),
+        "properties" => value.as_object().is_none_or(|object| {
+            let known = rule.as_object().expect("an object");
+            object
+                .iter()
+                .all(|(name, member)| known.get(name).is_none_or(|schema| is_valid(schema, member)))
+        }),
+        "additionalProperties" => {
+            assert_eq!(rule, &Value::Bool(false), "only closed objects");
+            let known = &members["properties"];
+            value
+                .as_object()
+                .is_none_or(|object| object.keys().all(|name| known.get(name).is_some()))
+        }
+        "minLength" => value
+            .as_str()
+            .is_none_or(|text| text.len() as u64 >= rule.as_u64().expect("a number")),
+        "maxLength" => value
+            .as_str()
+            .is_none_or(|text| text.len() as u64 <= rule.as_u64().expect("a number")),
+        "minimum" => value
+            .as_i64()
+            .is_none_or(|number| number >= rule.as_i64().expect("a number")),
+        "maximum" => value
+            .as_i64()
+            .is_none_or(|number| number <= rule.as_i64().expect("a number")),
+        "pattern" => value
+            .as_str()
+            .is_none_or(|text| matches_pattern(rule.as_str().expect("a text"), text)),
+        other => unreachable!("the keyword {other} is not known here"),
+    })
+}
+
+fn is_of(kind: &Value, value: &Value) -> bool {
+    match kind.as_str().expect("a type") {
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "string" => value.is_string(),
+        "integer" => value.is_i64() || value.is_u64(),
+        "boolean" => value.is_boolean(),
+        "null" => value.is_null(),
+        other => unreachable!("the type {other} is not known here"),
+    }
+}
+
+/// The one form of pattern in use: `^[0-9a-f]{32}$`, an identifier of a task.
+fn matches_pattern(pattern: &str, text: &str) -> bool {
+    assert_eq!(pattern, "^[0-9a-f]{32}$");
+    text.len() == 32 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
