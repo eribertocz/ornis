@@ -1,0 +1,136 @@
+//! The folders of an installation and who may do what in each (PRC-5.4, PRC-5.9).
+
+use crate::name::{Owner, ServiceName};
+use crate::services::{Installation, commands};
+use ornis_findings::Module;
+use ornis_release_sheet::ReleaseSheet;
+use std::path::PathBuf;
+
+/// What a folder is for, which decides its owner and its permissions on each system.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    /// Of the system: everybody reads it and only the system writes it.
+    Shared,
+    /// Of the system alone: nobody else opens it.
+    Private,
+    /// The state of `ornis`, which only `ornis` opens.
+    OwnState,
+    /// The staging folder, where only `ornis` writes.
+    Staging,
+    /// The folder of the places of a module: of the system, and the module goes through it. With
+    /// `true`, another module goes through it too, to a place that it reads.
+    Places(bool),
+    /// A place that only its module opens, or that the accounts of a group also read.
+    Place(Option<String>),
+    /// The secrets of an owner, which reads them and never writes them.
+    Secrets,
+    /// The configuration of a module, which `ornis` writes and only that module reads.
+    Configuration,
+    /// The logs of an owner, which only it writes and only `ornis` reads.
+    Logs,
+    /// The folder of the backups that a command reads or writes.
+    Exchange,
+}
+
+/// One folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Folder {
+    /// Its path.
+    pub path: PathBuf,
+    /// Whose it is.
+    pub owner: Owner,
+    /// What it is for.
+    pub purpose: Purpose,
+    /// The services of its owner, whose accounts are apart on Windows.
+    pub accounts: Vec<ServiceName>,
+    /// The services of other modules that read it.
+    pub readers: Vec<ServiceName>,
+}
+
+/// The services of `module`: its own and those of its commands.
+fn accounts(module: Module, sheet: &ReleaseSheet) -> Vec<ServiceName> {
+    let owner = Owner::Module(module);
+    let own = std::iter::once(owner.service());
+    own.chain(commands(sheet).into_iter().map(|(name, _)| owner.command(name)))
+        .collect()
+}
+
+/// Every folder of `installation`, each after the one that holds it.
+pub fn folders_of(installation: &Installation) -> Vec<Folder> {
+    let layout = installation.layout();
+    let of_ornis = |path: PathBuf, purpose| Folder {
+        path,
+        owner: Owner::Ornis,
+        purpose,
+        accounts: vec![ServiceName::ornis()],
+        readers: Vec::new(),
+    };
+    let shared = [
+        layout.programs().to_owned(),
+        layout.configurations().to_owned(),
+        layout.data().to_owned(),
+        layout.states(),
+        layout.all_secrets(),
+        layout.exchanges(),
+        layout.all_logs().to_owned(),
+    ];
+    let mut folders: Vec<Folder> = shared.into_iter().map(|path| of_ornis(path, Purpose::Shared)).collect();
+    folders.extend([
+        of_ornis(layout.updater(), Purpose::Private),
+        of_ornis(layout.staging(), Purpose::Staging),
+        of_ornis(layout.state(Owner::Ornis), Purpose::OwnState),
+        of_ornis(layout.configuration(Owner::Ornis), Purpose::Configuration),
+        of_ornis(layout.secrets(Owner::Ornis), Purpose::Secrets),
+        of_ornis(layout.logs(Owner::Ornis), Purpose::Logs),
+    ]);
+    for (module, sheet) in installation.modules() {
+        folders.extend(of_module(installation, *module, sheet));
+    }
+    folders
+}
+
+/// The folders of one module.
+fn of_module(installation: &Installation, module: Module, sheet: &ReleaseSheet) -> Vec<Folder> {
+    let (layout, owner) = (installation.layout(), Owner::Module(module));
+    let accounts = accounts(module, sheet);
+    let folder = |path: PathBuf, purpose, readers| Folder {
+        path,
+        owner,
+        purpose,
+        accounts: accounts.clone(),
+        readers,
+    };
+    let readers = |place: &str| -> Vec<ServiceName> {
+        let modules = installation.modules().iter();
+        let reads = modules.filter(|(_, reader)| {
+            let read = installation.read_places(reader);
+            read.iter().any(|(peer, name)| *peer == module && name == place)
+        });
+        reads
+            .flat_map(|(reader, sheet)| self::accounts(*reader, sheet))
+            .collect()
+    };
+    let all_readers: Vec<ServiceName> = sheet
+        .state()
+        .iter()
+        .flat_map(|place| readers(place.name.as_str()))
+        .collect();
+    let mut folders = vec![
+        folder(layout.configuration(owner), Purpose::Configuration, Vec::new()),
+        folder(layout.secrets(owner), Purpose::Secrets, Vec::new()),
+        folder(layout.exchange(owner), Purpose::Exchange, Vec::new()),
+        folder(layout.logs(owner), Purpose::Logs, Vec::new()),
+        folder(
+            layout.state(owner),
+            Purpose::Places(!all_readers.is_empty()),
+            all_readers,
+        ),
+    ];
+    for place in sheet.state().iter().filter(|place| place.configuration_key.is_some()) {
+        let name = place.name.as_str();
+        let group = installation.reader_group(module, name);
+        let path = layout.state(owner).join(name);
+        folders.push(folder(path, Purpose::Place(group), readers(name)));
+    }
+    folders
+}

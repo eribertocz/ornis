@@ -98,10 +98,10 @@ fn usable_layers(layer: &str) -> &'static [&'static str] {
     let known: Option<&'static [&'static str]> = match layer {
         "system" => Some(&[]),
         "foundation" => Some(&["system"]),
-        "rules" => Some(&["foundation"]),
+        "rules" => Some(&["foundation", "delivery"]),
         "doors" => Some(&["foundation", "rules", "system"]),
         "tasks" => Some(&["foundation", "rules", "doors"]),
-        "programs" => Some(&["foundation", "rules", "doors", "tasks", "system"]),
+        "programs" => Some(&["foundation", "rules", "doors", "tasks", "system", "delivery"]),
         "delivery" => Some(&["foundation", "delivery"]),
         _ => None,
     };

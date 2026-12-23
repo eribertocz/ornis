@@ -16,6 +16,7 @@ members = [
     "crates/ornis-image",
     "crates/ornis-local-call",
     "crates/ornis-macos",
+    "crates/ornis-module",
     "crates/ornis-names",
     "crates/ornis-notices",
     "crates/ornis-outbound",

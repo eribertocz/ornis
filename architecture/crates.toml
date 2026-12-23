@@ -7,7 +7,8 @@
 # `layer` is the layer of ARC-2.1: `foundation`, `rules`, `doors`, `tasks` or `programs`. A crate
 # depends only on layers above its own in that table. Two more names hold what the table does not:
 # `system`, the crates of TEC-3, which only wrap calls of the system and which `rules` and `tasks`
-# never use; and `delivery`, the crates of `ornis-delivery`, older than the layers (0.1.0).
+# never use; and `delivery`, the crates of `ornis-delivery`, older than the layers (0.1.0). From
+# 0.3.0 `rules` and `programs` use them too: a sheet and a signature are read in one place only.
 
 [crates.ornis-findings]
 layer = "foundation"
@@ -52,6 +53,11 @@ depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable"]
 [crates.ornis-configuration]
 layer = "rules"
 depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-findings"]
+
+# What an installation has of each module, from its release sheet alone (ARC-2.4, PRC-5.9).
+[crates.ornis-module]
+layer = "rules"
+depends_on = ["ornis-durable", "ornis-findings", "ornis-release-sheet"]
 
 # The one door of the outbound connections (CFG-3): no other crate opens one, resolves a name or
 # depends on a library of the network.

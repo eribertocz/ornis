@@ -53,6 +53,7 @@ allow = [
     "ornis-image",
     "ornis-local-call",
     "ornis-macos",
+    "ornis-module",
     "ornis-names",
     "ornis-notices",
     "ornis-outbound",

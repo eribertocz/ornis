@@ -1389,6 +1389,18 @@ name = "ornis-macos"
 version = "0.2.2"
 
 [[package]]
+name = "ornis-module"
+version = "0.2.2"
+dependencies = [
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-release-sheet",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "ornis-names"
 version = "0.2.2"
 dependencies = [

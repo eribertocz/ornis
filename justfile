@@ -55,7 +55,12 @@ test:
 # They install and remove services, so they run only on a computer that can be thrown away, such as
 # a machine of CI, and are not part of `just check`.
 system:
-    @just _report system env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo --preserve-env" cargo test -p ornis-local-call --locked -- --ignored --test-threads=1
+    #!/usr/bin/env bash
+    set -u
+    if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then
+        export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo --preserve-env"
+    fi
+    just _report system cargo test -p ornis-local-call --locked -- --ignored --test-threads=1
 
 # The tests of the driver of the practical test, `tests/practical-test/` (PRT-5.1), with Node.
 driver:
