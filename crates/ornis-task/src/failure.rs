@@ -30,9 +30,9 @@ impl From<DiskError> for Failure {
 }
 
 impl Failure {
-    /// Whether a disk without room is the cause, so that the same may work later.
-    pub(crate) const fn is_no_room(&self) -> bool {
-        matches!(self, Self::NoRoom { .. } | Self::Disk(DiskError::Full))
+    /// Whether a disk is the cause, so that the same may work later.
+    pub(crate) const fn is_of_disk(&self) -> bool {
+        matches!(self, Self::NoRoom { .. } | Self::Disk(_))
     }
 
     /// The key of the error in the catalog, when it has one.
@@ -66,8 +66,8 @@ pub enum TaskError {
     /// Two steps of the assistant have this identifier (PRC-7.10). Nothing was written.
     Repeated(&'static str),
     /// The task could not be undone completely (`task.unsettled`). Its journal and its hold stay.
-    /// When only room is missing, the engine goes on once there is some (PRC-8.5); otherwise the
-    /// next start tries again.
+    /// When the disk is the cause, the engine goes on once it works (PRC-8.5); otherwise the next
+    /// start tries again.
     Unsettled {
         /// The identifier of the assistant of the task.
         assistant: String,

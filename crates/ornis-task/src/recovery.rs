@@ -19,6 +19,17 @@ pub struct Settled {
     pub finished: bool,
 }
 
+impl Task {
+    /// This task, settled now.
+    pub(crate) fn settled(self, finished: bool) -> Settled {
+        Settled {
+            assistant: self.journal.assistant,
+            task: self.journal.task,
+            finished,
+        }
+    }
+}
+
 impl Engine {
     /// Finish or undo the task that a crash or a power cut interrupted, as its journal allows,
     /// and record it. `None` when no task was interrupted. It is called at every start, before
@@ -27,6 +38,7 @@ impl Engine {
         let _lock = self.lock()?;
         let Some(journal) = self.left_journal()? else {
             self.remove(HOLD_FILE)?;
+            self.waiting.clear();
             return Ok(None);
         };
         if let Some(settled) = self.resume(assistants, &journal)? {
@@ -44,11 +56,7 @@ impl Engine {
             Progress::Applying { step } => self.continue_from(assistants, &mut task, &step, true)?,
             Progress::Undoing { step } => self.continue_from(assistants, &mut task, &step, false)?,
         };
-        Ok(Some(Settled {
-            assistant: task.journal.assistant,
-            task: task.journal.task,
-            finished,
-        }))
+        Ok(Some(task.settled(finished)))
     }
 
     /// The assistant of `journal`, only when this version has exactly the steps of the journal, in

@@ -3,7 +3,7 @@
 //!
 //! A task that fails is undone by the engine (EXP-3.3). One that a crash or a power cut
 //! interrupted is finished or undone by [`Engine::recover`] at the next start (PRC-7.2). One that
-//! only lacks room ends by [`Engine::go_on_waiting`], or before the next task (PRC-8.5).
+//! the disk stopped ends by [`Engine::go_on_waiting`], or before the next task (PRC-8.5).
 //!
 //! The files are contracts (ARC-2.5): their schemas and examples are in `contract/`.
 #![forbid(unsafe_code)]

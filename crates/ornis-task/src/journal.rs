@@ -98,6 +98,11 @@ impl Task {
     /// The task of the `journal` that a start found, which that start interrupted.
     pub fn found(mut journal: Journal) -> Self {
         journal.interrupted = true;
+        Self::on_disk(journal)
+    }
+
+    /// The task of the `journal` that is on the disk.
+    pub fn on_disk(journal: Journal) -> Self {
         let possible = vec![journal.progress.clone()];
         Self {
             possible,

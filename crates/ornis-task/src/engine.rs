@@ -33,14 +33,14 @@ pub struct Engine {
     pub log: Arc<dyn Log>,
     /// The record of `ornis`.
     pub record: Arc<Mutex<Record>>,
-    /// The task that waits for room, none in a new engine.
+    /// The task that waits to go on, none in a new engine.
     pub waiting: Waiting,
 }
 
 impl Engine {
     /// Run `assistant` for `actor`: check every precondition, then do and verify each step. When
     /// it returns an error other than [`TaskError::Unsettled`], the installation is as before. A
-    /// task that waits for room ends first (PRC-8.5): `assistants` builds it again.
+    /// task that waits ends first (PRC-8.5): `assistants` builds it again.
     pub fn run(
         &self,
         assistants: &dyn Assistants,
@@ -52,6 +52,7 @@ impl Engine {
         }
         let _lock = self.lock()?;
         self.settle_the_last(assistants)?;
+        self.nothing_waits()?;
         let mut task = self.begin(assistant, actor)?;
         let unmet = self.unmet(assistant, task.journal.task);
         if !unmet.is_empty() {
@@ -101,34 +102,6 @@ impl Engine {
             std::thread::sleep(NAME_PAUSE);
         }
         Err(TaskError::Disk(DiskError::Refused))
-    }
-
-    /// End a task that waits for room, that is done or undone but not yet recorded, or that began
-    /// none of its steps, as a start does. Any other journal waits for the next start, and no task
-    /// runs before it.
-    fn settle_the_last(&self, assistants: &dyn Assistants) -> Result<(), TaskError> {
-        let Some(journal) = self.left_journal()? else {
-            return Ok(self.remove(HOLD_FILE)?);
-        };
-        if self.resume(assistants, &journal)?.is_some() {
-            return self.nothing_waits();
-        }
-        match journal.progress {
-            Progress::Settling { .. } => self.settle(&journal).map_err(not_begun),
-            Progress::Checking => {
-                self.end(&mut Task::found(journal), Outcome::Undone)?;
-                self.nothing_waits()
-            }
-            Progress::Applying { .. } | Progress::Undoing { .. } => Err(TaskError::Unsettled {
-                assistant: journal.assistant,
-            }),
-        }
-    }
-
-    /// Refuse a new task while another still waits for room.
-    fn nothing_waits(&self) -> Result<(), TaskError> {
-        let ended = self.waiting.is_empty();
-        ended.then_some(()).ok_or(not_begun(DiskError::Full))
     }
 
     /// Every precondition that is not met: the room first, then that of each step.
@@ -198,14 +171,14 @@ impl Engine {
     }
 
     /// Undo the steps that are left to undo, then settle the task. One that must stop keeps its
-    /// services held; when it is for lack of room, the task waits for it (PRC-8.5).
+    /// services held; when the disk is the cause, or it already waited, the task waits (PRC-8.5).
     pub(crate) fn undo_left(&self, assistant: &Assistant, task: &mut Task) -> Result<(), TaskError> {
         while let Some(step) = task.to_undo.checked_sub(1).and_then(|last| assistant.steps.get(last)) {
             if let Err(failure) = self.undo_step(assistant, task, step.as_ref()) {
                 if !assistant.services().is_empty() {
                     let _held = self.with_reserve(|| self.hold(assistant, task));
                 }
-                if failure.is_no_room() {
+                if failure.is_of_disk() || !self.waiting.is_empty() {
                     self.waiting.put(task);
                 }
                 return Err(task.unsettled());
@@ -221,16 +194,21 @@ impl Engine {
         if self.write_journal_of_undo(task, Progress::Settling { outcome }).is_ok() {
             return self.settle_or_leave(task);
         }
-        // No file says that every step is undone, and none says that the task is done: it can
-        // still end by its entry and by removing its journal. Without them the services work
-        // again anyway, and the journal keeps the entry for later (PRC-8.5).
+        // The file still names a step, which a start would undo again over what the services wrote
+        // since. So the hold stays until the file is gone, and it goes only after its entry.
         let ended = self
             .record(&task.journal, outcome)
-            .and_then(|()| self.remove(JOURNAL_FILE));
-        if ended.is_err() {
-            self.waiting.put(task);
-        }
-        self.remove(HOLD_FILE).map_err(|_| task.unsettled())
+            .and_then(|()| self.remove(JOURNAL_FILE))
+            .and_then(|()| self.remove(HOLD_FILE));
+        ended.map_err(|_| self.leave(task))?;
+        self.waiting.clear();
+        Ok(())
+    }
+
+    /// Leave the task to be gone on with later (PRC-8.5): the error of one that is not settled.
+    fn leave(&self, task: &Task) -> TaskError {
+        self.waiting.put(task);
+        task.unsettled()
     }
 
     fn undo_step(&self, assistant: &Assistant, task: &mut Task, step: &dyn Step) -> Result<(), Failure> {
@@ -256,7 +234,7 @@ impl Engine {
     /// what the task did stands. Services that could not be given back stay held, and the task is
     /// not settled.
     pub(crate) fn settle_or_leave(&self, task: &Task) -> Result<(), TaskError> {
-        self.remove(HOLD_FILE).map_err(|_| task.unsettled())?;
+        self.remove(HOLD_FILE).map_err(|_| self.leave(task))?;
         if self.settle(&task.journal).is_err() {
             self.waiting.put(task);
         }
@@ -271,6 +249,7 @@ impl Engine {
         self.remove(HOLD_FILE)?;
         self.record(journal, outcome)?;
         self.remove(JOURNAL_FILE)?;
+        self.waiting.clear();
         let level = if outcome == Outcome::Undone {
             Level::Warn
         } else {
@@ -281,13 +260,15 @@ impl Engine {
         Ok(())
     }
 
-    /// Settle a task that has nothing left to do or to undo; whether it is finished. Without room
-    /// for its entry, the task waits for it (PRC-8.5).
+    /// Settle a task that has nothing left to do or to undo; whether it is finished. When the
+    /// disk fails, the task waits (PRC-8.5); without room for its entry, that is no error.
     pub(crate) fn end(&self, task: &mut Task, outcome: Outcome) -> Result<bool, TaskError> {
         task.journal.progress = Progress::Settling { outcome };
-        match self.settle(&task.journal) {
-            Err(DiskError::Full) => self.waiting.put(task),
-            settled => settled?,
+        if let Err(error) = self.settle(&task.journal) {
+            self.waiting.put(task);
+            if error != DiskError::Full {
+                return Err(error.into());
+            }
         }
         Ok(outcome != Outcome::Undone)
     }
