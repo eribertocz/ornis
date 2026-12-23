@@ -25,8 +25,8 @@ fn mismatch(image_file: &ReleaseFileName) -> Finding {
 /// absent or has another SHA-256 than the program of the archive of its platform, or that runs
 /// as root or as a user other than `files[].user`. `archive_program` is the SHA-256 of the main
 /// program in the archive; `None`, when the archive lacks it, leaves the program uncompared.
-/// So is an image that is not what its digests say, or with an entry that a link leads to the
-/// program (DLV-3.8). An image refused for a limit or an unsafe entry is that finding instead (DLV-14.11, DLV-3.5).
+/// So is an image that is not what its digests say, or that can be read in more than
+/// one way (DLV-3.8, DLV-3.9). An image refused for a limit or an unsafe entry is that finding instead (DLV-14.11, DLV-3.5).
 pub fn image_findings<R: Read + Seek>(
     image_file: &ReleaseFileName,
     image: &mut R,
@@ -41,9 +41,7 @@ pub fn image_findings<R: Read + Seek>(
                 .map(|finding| vec![finding])
                 .ok_or(ImageError::Archive(error));
         }
-        Err(ImageError::DigestMismatch | ImageError::DivertedEntry | ImageError::EndlessLink) => {
-            return Ok(vec![mismatch(image_file)]);
-        }
+        Err(error) if error.is_mismatch() => return Ok(vec![mismatch(image_file)]),
         Err(error) => return Err(error),
     };
     let user = contents.user.as_deref();

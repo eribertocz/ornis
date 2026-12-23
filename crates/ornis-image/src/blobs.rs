@@ -2,15 +2,21 @@
 //! verified against the descriptor that names it (DLV-3.8).
 
 use crate::error::ImageError;
+use crate::path::components;
 use oci_spec::image::Descriptor;
-use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, read_tar};
+use ornis_archive::{ArchiveError, Entry, EntryKind, Limit, Limits, visit_tar};
 use ornis_release_files::Sha256;
-use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::io::{self, BufReader, Read, Seek, SeekFrom, Take};
+use std::io::{BufReader, Read, Seek, SeekFrom, Take};
 
 /// The directory of the blobs of the SHA-256 algorithm.
 const BLOBS: &str = "blobs/sha256";
+
+/// The name of the index of an image layout.
+const INDEX: &str = "index.json";
+/// The largest index, manifest or configuration: 4 MiB, the largest that the engines read. It
+/// keeps the memory of the check within DLV-14.11.
+const LARGEST_DOCUMENT: u64 = 4 * 1024 * 1024;
 
 /// Where the content of a file is in the archive.
 #[derive(Clone, Copy, Debug)]
@@ -25,19 +31,20 @@ pub(crate) struct Layout<'a, R> {
     files: BTreeMap<String, Span>,
 }
 
-/// A reader that tells how many bytes it gave.
-struct Position<'a, R> {
-    inner: R,
-    read: &'a Cell<u64>,
+/// Whether a path of the archive is one that a check may ask for.
+fn is_known(path: &str) -> bool {
+    path == INDEX || path.strip_prefix(BLOBS).is_some_and(|name| name.len() == 65)
 }
 
-impl<R: Read> Read for Position<'_, R> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let read = self.inner.read(buffer)?;
-        let bytes = u64::try_from(read).unwrap_or(u64::MAX);
-        self.read.set(self.read.get().saturating_add(bytes));
-        Ok(read)
+/// The content of a document, within the largest one.
+fn document(content: Take<impl Read>) -> Result<Vec<u8>, ImageError> {
+    if content.limit() > LARGEST_DOCUMENT {
+        return Err(ArchiveError::Limit(Limit::Document).into());
     }
+    let mut bytes = Vec::new();
+    let mut content = content;
+    content.read_to_end(&mut bytes).map_err(ArchiveError::from)?;
+    Ok(bytes)
 }
 
 /// The path in the archive of the blob that a descriptor names.
@@ -46,28 +53,45 @@ fn blob_path(descriptor: &Descriptor) -> String {
 }
 
 impl<'a, R: Read + Seek> Layout<'a, R> {
-    /// Finds every regular file of the archive; of a repeated name, the first.
+    /// Finds the index and the blobs of the archive. A path given twice is refused, unless both
+    /// are folders (DLV-3.8).
     pub(crate) fn open(image: &'a mut R) -> Result<Self, ImageError> {
         image.seek(SeekFrom::Start(0)).map_err(ArchiveError::from)?;
-        let read = Cell::new(0);
+        let mut folders = BTreeMap::<Vec<u8>, bool>::new();
         let mut files = BTreeMap::new();
+        let mut repeated = false;
         let mut visit = |entry: &Entry, _: &mut dyn Read| {
-            if matches!(entry.kind(), EntryKind::File) {
-                let (start, size) = (read.get(), entry.size());
-                files.entry(entry.normalized_path()).or_insert(Span { start, size });
+            let path = components(entry.path_bytes()).collect::<Vec<_>>().join(&b'/');
+            if matches!(entry.kind(), EntryKind::File)
+                && let Some(name) = std::str::from_utf8(&path).ok().filter(|name| is_known(name))
+            {
+                let (start, size) = (entry.start(), entry.size());
+                files.insert(name.to_owned(), Span { start, size });
             }
+            let folder = matches!(entry.kind(), EntryKind::Directory);
+            repeated |= folders.insert(path, folder).is_some_and(|before| !(before && folder));
             Ok(())
         };
-        let archive = Position {
-            inner: &mut *image,
-            read: &read,
-        };
-        read_tar(archive, Limits::DLV_14_11, &mut visit)?;
+        visit_tar(&mut *image, Limits::DLV_14_11, &mut visit)?;
+        if repeated {
+            return Err(ImageError::RepeatedFile);
+        }
         Ok(Self { image, files })
     }
 
+    /// The index of the image.
+    pub(crate) fn index(&mut self) -> Result<Vec<u8>, ImageError> {
+        document(self.file(INDEX)?.ok_or(ImageError::Invalid)?)
+    }
+
+    /// A manifest or a configuration, verified before it is read.
+    pub(crate) fn document(&mut self, descriptor: &Descriptor) -> Result<Vec<u8>, ImageError> {
+        self.verify(descriptor)?;
+        document(self.file(&blob_path(descriptor))?.ok_or(ImageError::BlobNotFound)?)
+    }
+
     /// The content of a file, or `None` when the archive has none at this path.
-    pub(crate) fn file(&mut self, path: &str) -> Result<Option<Take<&mut R>>, ImageError> {
+    fn file(&mut self, path: &str) -> Result<Option<Take<&mut R>>, ImageError> {
         let Some(span) = self.files.get(path) else {
             return Ok(None);
         };

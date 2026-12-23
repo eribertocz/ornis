@@ -6,6 +6,7 @@ use crate::archive::{Entry, EntryKind};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImageLayer {
     pub(crate) entries: Vec<Entry>,
+    pub(crate) tar: Option<Vec<u8>>,
 }
 
 /// A part of an image that a digest covers.
@@ -21,12 +22,35 @@ pub enum ImagePart {
     LayerSize,
     /// The entry of the last layer in `diff_ids`.
     DiffId,
+    /// `diff_ids`, with one entry less.
+    MissingDiffId,
+    /// `diff_ids`, with one entry more.
+    ExtraDiffId,
+}
+
+/// A document of an image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageDocument {
+    /// `index.json`.
+    Index,
+    /// The manifest.
+    Manifest,
+    /// The configuration.
+    Configuration,
 }
 
 impl ImageLayer {
     /// A layer without entries.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The layer that is this tar archive, byte for byte.
+    pub fn from_tar(tar: &[u8]) -> Self {
+        Self {
+            entries: Vec::new(),
+            tar: Some(tar.to_vec()),
+        }
     }
 
     fn with(mut self, path: &str, kind: EntryKind) -> Self {

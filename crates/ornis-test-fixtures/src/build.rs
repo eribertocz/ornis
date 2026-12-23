@@ -101,6 +101,8 @@ fn image_content<'a>(release: &'a Release, platform: Platform, main: &'a str, ve
     let mut user = USER.to_owned();
     let mut layers = Vec::new();
     let mut corrupt = Vec::new();
+    let mut rewrites = Vec::new();
+    let mut files = Vec::new();
     let changes = release.image_changes.iter().filter(|(of, _)| *of == platform);
     for (_, change) in changes {
         match change {
@@ -108,6 +110,8 @@ fn image_content<'a>(release: &'a Release, platform: Platform, main: &'a str, ve
             ImageChange::User(changed) => user.clone_from(changed),
             ImageChange::Layer(layer) => layers.push(layer),
             ImageChange::Corrupt(part) => corrupt.push(*part),
+            ImageChange::Rewrite(document, text, by) => rewrites.push((*document, text.as_str(), by.as_str())),
+            ImageChange::File(path, content) => files.push((path.as_str(), content.as_slice())),
         }
     }
     ImageContent {
@@ -116,6 +120,8 @@ fn image_content<'a>(release: &'a Release, platform: Platform, main: &'a str, ve
         user,
         layers,
         corrupt,
+        rewrites,
+        files,
     }
 }
 

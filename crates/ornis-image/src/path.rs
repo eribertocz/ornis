@@ -47,16 +47,11 @@ pub(crate) fn components(path: &[u8]) -> impl Iterator<Item = &[u8]> {
 /// The path of a name in a folder.
 pub(crate) fn join(folder: &[u8], name: &[u8]) -> Vec<u8> {
     let mut path = folder.to_vec();
-    go_down(&mut path, name);
-    path
-}
-
-/// Goes from a folder to a name in it.
-pub(crate) fn go_down(path: &mut Vec<u8>, name: &[u8]) {
     if !path.is_empty() {
         path.push(b'/');
     }
     path.extend_from_slice(name);
+    path
 }
 
 /// The path written with only its components, and split into its folder and its name; `None` for

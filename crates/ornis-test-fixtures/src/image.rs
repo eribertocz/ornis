@@ -3,7 +3,7 @@
 use crate::archive::{self, Entry};
 use crate::checksums::sha256_hex;
 use crate::error::FixtureError;
-use crate::layer::{ImageLayer, ImagePart};
+use crate::layer::{ImageDocument, ImageLayer, ImagePart};
 use crate::platform::Platform;
 use serde_json::{Value, json};
 
@@ -25,6 +25,8 @@ pub(crate) struct ImageContent<'a> {
     pub(crate) user: String,
     pub(crate) layers: Vec<&'a ImageLayer>,
     pub(crate) corrupt: Vec<ImagePart>,
+    pub(crate) rewrites: Vec<(ImageDocument, &'a str, &'a str)>,
+    pub(crate) files: Vec<(&'a str, &'a [u8])>,
 }
 
 /// An image: the bytes of its layout archive and the digest of its manifest.
@@ -54,7 +56,10 @@ fn layer_tars(held: &ImageContent<'_>) -> Result<Vec<Vec<u8>>, FixtureError> {
     );
     let mut tars = vec![archive::tar(&[program])?];
     for layer in &held.layers {
-        tars.push(archive::tar(&layer.entries)?);
+        tars.push(match &layer.tar {
+            Some(tar) => tar.clone(),
+            None => archive::tar(&layer.entries)?,
+        });
     }
     Ok(tars)
 }
@@ -62,6 +67,14 @@ fn layer_tars(held: &ImageContent<'_>) -> Result<Vec<Vec<u8>>, FixtureError> {
 impl ImageContent<'_> {
     fn is_corrupt(&self, part: ImagePart) -> bool {
         self.corrupt.contains(&part)
+    }
+
+    /// The text of a document, with what the test asked for in the place of its first match.
+    fn rewritten(&self, document: ImageDocument, bytes: Vec<u8>) -> Vec<u8> {
+        let changes = self.rewrites.iter().filter(|(of, ..)| *of == document);
+        changes.fold(bytes, |bytes, (_, text, by)| {
+            String::from_utf8_lossy(&bytes).replacen(text, by, 1).into_bytes()
+        })
     }
 
     /// The content of a blob, with its last byte changed when the test asked.
@@ -84,12 +97,19 @@ fn configuration(platform: Platform, held: &ImageContent<'_>, tars: &[Vec<u8>]) 
     if let Some(last) = diff_ids.last_mut().filter(|_| held.is_corrupt(ImagePart::DiffId)) {
         *last = digest(b"another layer");
     }
-    json_bytes(&json!({
+    if held.is_corrupt(ImagePart::MissingDiffId) {
+        diff_ids.pop();
+    }
+    if held.is_corrupt(ImagePart::ExtraDiffId) {
+        diff_ids.push(digest(b"another layer"));
+    }
+    let configuration = json_bytes(&json!({
         "architecture": platform.oci_architecture(),
         "os": "linux",
         "config": { "User": held.user, "Entrypoint": [format!("{PROGRAM_DIRECTORY}/{}", held.program)] },
-        "rootfs": { "type": "layers", "diff_ids": diff_ids },
-    }))
+                "rootfs": { "type": "layers", "diff_ids": diff_ids },
+    }))?;
+    Ok(held.rewritten(ImageDocument::Configuration, configuration))
 }
 
 /// The manifest of the image.
@@ -98,12 +118,13 @@ fn manifest(held: &ImageContent<'_>, config: &[u8], layers: &[Vec<u8>]) -> Resul
     if let Some(last) = descriptors.last_mut().filter(|_| held.is_corrupt(ImagePart::LayerSize)) {
         last["size"] = json!(1);
     }
-    json_bytes(&json!({
+    let manifest = json_bytes(&json!({
         "schemaVersion": 2,
         "mediaType": MANIFEST_TYPE,
         "config": descriptor(CONFIG_TYPE, config),
-        "layers": descriptors,
-    }))
+                "layers": descriptors,
+    }))?;
+    Ok(held.rewritten(ImageDocument::Manifest, manifest))
 }
 
 /// The blobs of the image, each at the path of its digest, in the order of their paths.
@@ -147,9 +168,11 @@ pub(crate) fn build(platform: Platform, version: &str, held: &ImageContent<'_>) 
     }))?;
     let mut entries = vec![
         Entry::file("oci-layout", br#"{"imageLayoutVersion":"1.0.0"}"#.to_vec(), false),
-        Entry::file("index.json", index, false),
+        Entry::file("index.json", held.rewritten(ImageDocument::Index, index), false),
     ];
     entries.extend(blobs(held, &config, &manifest, &layers));
+    let files = held.files.iter();
+    entries.extend(files.map(|(path, content)| Entry::file(*path, *content, false)));
     Ok(Image {
         bytes: archive::tar(&entries)?,
         manifest_digest: digest(&manifest),

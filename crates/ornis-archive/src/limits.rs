@@ -17,6 +17,8 @@ pub enum Limit {
     ExtendedHeader,
     /// The number of layers of an image.
     Layers,
+    /// The size of the index, a manifest or a configuration of an image.
+    Document,
     /// The ratio of uncompressed to compressed bytes.
     CompressionRatio,
 }

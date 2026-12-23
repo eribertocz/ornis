@@ -2,16 +2,14 @@
 
 use crate::blobs::Layout;
 use crate::error::ImageError;
-use crate::landing::Image;
-use crate::layers::{Layer, layer};
+use crate::image::Image;
+use crate::keys;
+use crate::layers::apply_layer;
 use crate::path::ProgramPath;
 use oci_spec::image::{Descriptor, ImageConfiguration, ImageIndex, ImageManifest};
+use ornis_archive::{ArchiveError, Limit, Limits, Tally};
 use ornis_release_files::Sha256;
-use std::collections::BTreeMap;
-use std::io::{BufReader, Read, Seek};
-
-/// The name of the index of an image layout.
-const INDEX: &str = "index.json";
+use std::io::{Read, Seek};
 
 /// What an image holds, as far as DLV-2.5 needs: the user its configuration runs as and the
 /// program at the path asked for, after every layer is applied in order.
@@ -31,58 +29,47 @@ pub fn read_image<R: Read + Seek>(
     program_path: &str,
 ) -> Result<ImageContents, ImageError> {
     let mut layout = Layout::open(image)?;
-    let index = layout.file(INDEX)?.ok_or(ImageError::Invalid)?;
-    let index = ImageIndex::from_reader(BufReader::new(index))?;
+    let index = layout.index()?;
+    keys::check(&index, keys::INDEX)?;
+    let index = ImageIndex::from_reader(index.as_slice())?;
     let descriptor = index
         .manifests()
         .iter()
         .find(|descriptor| descriptor.digest().to_string() == manifest_digest)
         .ok_or(ImageError::ManifestNotFound)?;
-    let manifest = ImageManifest::from_reader(layout.verified(descriptor)?)?;
-    let configuration = ImageConfiguration::from_reader(layout.verified(manifest.config())?)?;
+    let manifest = layout.document(descriptor)?;
+    keys::check(&manifest, keys::MANIFEST)?;
+    let manifest = ImageManifest::from_reader(manifest.as_slice())?;
+    let configuration = layout.document(manifest.config())?;
+    keys::check(&configuration, keys::CONFIGURATION)?;
+    let configuration = ImageConfiguration::from_reader(configuration.as_slice())?;
     let user = configuration.config().as_ref().and_then(|config| config.user().clone());
     let diff_ids = configuration.rootfs().diff_ids();
     let program = program_in_layers(&mut layout, manifest.layers(), diff_ids, program_path)?;
     Ok(ImageContents { user, program })
 }
 
-/// What makes two descriptors of layers the same, so that a repeated layer is read once.
-fn identity(descriptor: &Descriptor) -> String {
-    let (digest, size) = (descriptor.digest(), descriptor.size());
-    format!("{digest} {size} {}", descriptor.media_type())
-}
-
 /// The program at the path in the tree that the layers give together, in the order of the
-/// manifest (DLV-3.7), each layer the one of its entry of `diff_ids` (DLV-3.8).
+/// manifest (DLV-3.7), each layer the one of its entry of `diff_ids` (DLV-3.8). All the layers
+/// together, a repeated one counted each time, keep the limits of one archive (DLV-14.11).
 fn program_in_layers<R: Read + Seek>(
     layout: &mut Layout<'_, R>,
     layers: &[Descriptor],
     diff_ids: &[String],
     program_path: &str,
 ) -> Result<Option<Sha256>, ImageError> {
+    let limits = Limits::DLV_14_11;
+    if layers.len() > limits.layers() {
+        return Err(ArchiveError::Limit(Limit::Layers).into());
+    }
     if layers.len() != diff_ids.len() {
         return Err(ImageError::DigestMismatch);
     }
     let path = ProgramPath::new(program_path);
-    let mut uses = BTreeMap::<String, usize>::new();
-    for descriptor in layers {
-        *uses.entry(identity(descriptor)).or_default() += 1;
-    }
-    let mut repeated = BTreeMap::<String, Layer>::new();
     let mut image = Image::new(&path);
+    let mut tally = Tally::new(limits);
     for (descriptor, diff_id) in layers.iter().zip(diff_ids) {
-        let identity = identity(descriptor);
-        let read = match repeated.remove(&identity) {
-            Some(read) => read,
-            None => layer(layout, descriptor, &path)?,
-        };
-        if !read.is(diff_id) {
-            return Err(ImageError::DigestMismatch);
-        }
-        image.apply(&read.entries)?;
-        if uses.get(&identity).is_some_and(|uses| *uses > 1) {
-            repeated.insert(identity, read);
-        }
+        apply_layer(layout, (descriptor, diff_id), &mut tally, &mut image)?;
     }
     Ok(image.program())
 }
