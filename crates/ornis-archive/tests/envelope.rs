@@ -56,11 +56,13 @@ fn assert_name_accepted(name: &str) {
 
 #[test]
 fn dlv_3_11_case_7p_point_1_the_characters_of_a_name() {
-    assert_name_accepted("azAZ09 ._-+@(),=~x");
-    for character in (0x01..=0xff_u8).filter(|byte| !byte.is_ascii_alphanumeric() && !b" ._-+@(),=~/".contains(byte)) {
+    assert_name_accepted("azAZ09 ._-+@(),=x");
+    for character in (0x01..=0xff_u8).filter(|byte| !byte.is_ascii_alphanumeric() && !b" ._-+@(),=/".contains(byte)) {
         assert_name_refused(&[b'a', character, b'b']);
         assert_name_refused(&[b"folder/", &[b'a', character][..], b"/b"].concat());
     }
+    // Windows writes a short name of `accipiter.exe` like this.
+    assert_name_refused(b"ACCIPI~1.EXE");
     for name in ["\u{e9}", "a\u{202e}b", "\u{ff0f}", "e\u{301}"] {
         assert_name_refused(name.as_bytes());
     }
