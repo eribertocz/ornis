@@ -74,6 +74,9 @@ DLV-8).
   is one, with the count of the days (NTC-1.5).
 - **PRC-4.5.** **A new quiet hour** counts from the next time that it arrives. The change itself neither runs work nor counts any as
   missed.
+- **PRC-4.6.** **A new time zone** is as a new quiet hour (PRC-4.5): the hour counts from the next time that it arrives in the new
+  zone. What was already missed in the old zone before the change is still told, once. When the zone changed while `ornis` was
+  off, what it missed is counted in the old zone up to the instant of the start. The zone is kept in `schedule.json` with the quiet hour.
 - **PRC-4.3.** Times shown to a person name their time zone. It is that of the computer, read again
   at each use; when it cannot be read, `ornis` uses UTC, for the quiet hour too, and the times
   shown say UTC. A time is written `2026-12-23 02:30 (America/Bogota)` in both languages, with the
@@ -246,6 +249,8 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 7b | `ornis` started 14 and 16 minutes after the quiet hour | Runs; missed | PRC-4.1, PRC-4.2 |
 | 7c | Clock set back one hour after the work of the day; clock corrected from one year ahead | Not repeated; runs at the next quiet hour | PRC-4.1 |
 | 7h | The quiet hour changed at 22:00, from 23:00 to 02:30; the zone changed from Tokyo to Bogota after the run | No notice, no run by day; not again on that date | PRC-4.1, PRC-4.5 |
+| 7i | On all the time: the backup ran in Bogota on 10 January at 02:30; at 15:00 the zone changes to Tokyo, 05:00 of 11 January | No notice and no run then; the next one is on 12 January at 02:30 in Tokyo | PRC-4.6 |
+| 7j | Off for two quiet hours of Bogota, and started in Tokyo | One notice with count 2 | PRC-4.2, PRC-4.6 |
 | 7d | Off for three days | Work that pauses nobody runs once; one notice with count 3 for a backup that pauses | PRC-4.2 |
 | 7e | Started without its folders, with an invalid configuration, and stopped by the system | Exit 2, 1 and 0 | PRC-7.5 |
 | 7f | A second `run` on the same folder during a task of the first; the first killed, and a new `run` | `ORN_PRC_ALREADY_RUNNING`, task untouched; the new one starts | PRC-7.6 |
