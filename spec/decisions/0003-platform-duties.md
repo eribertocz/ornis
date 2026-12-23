@@ -66,3 +66,4 @@ carry it are named; the rules win over this summary.
 | 63 | The browser library `qr`, that draws and reads the code of the recovery sheet, approved (0006) | Maintainer | TEC-1, BKP-2.3, BKP-5.1 |
 | 64 | The server door works with an own domain or a company certificate, and not with an internal `.local` address: many devices never ask a name server for such a name. An office with an internal address changes to an own domain before it moves to a server. Approved by the merge of this change | Maintainer | INS-4.5, BKP-5.8 |
 | 65 | The specification author decides which issues that use no neighbor start before the neighbors publish; #210 of 0.3.0 does | Maintainer | RDM-2.7 |
+| 66 | The sketches of 0.3.0 approved as the minimum that the real screens must meet, with a plainer identity question that replaces the text of decision 13 | Maintainer | EXP-7.3, EXP-7.5, INS-6.4, ACS-6.2 |

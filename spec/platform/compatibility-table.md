@@ -133,7 +133,7 @@ The bundled provider is verified against its own upstream identity, recorded wit
   `upgrades_from` and `downgrade`: an installed version cannot hold the texts of a later one. `security_only` is `true` only when nothing but patch
   versions change and at least one of them lists an advisory (DLV-13.3). The writer refuses such a row without one of the five.
 - **CMP-7.4.** The schema is for the writer. A reader ignores a field that it does not know, so that an old
-  installation reads a later table. A change that an old reader cannot follow raises `table`; the release then attaches the previous form too, while
+  installation reads a later table. A change that an old reader cannot follow, such as a new module or a new platform, raises `table`; the release then attaches the previous form too, while
   a path of UPG-1.16 needs it.
 
 ## Fields

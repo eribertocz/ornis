@@ -201,7 +201,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   the system clock or its length by a monotonic clock is reached, whichever comes first, so a
   restart or a sleep never lengthens it. When the system clock goes back more than 5 minutes
   (PRC-4.4), every open link is void. A used link
-  answers `ORN_IDP_LINK_USED`; an expired one `ORN_IDP_LINK_EXPIRED`.
+  answers `ORN_IDP_LINK_USED`; an expired one, or one that a newer link voided, `ORN_IDP_LINK_EXPIRED`.
 - **IDP-8.3.** Redemption attempts are limited to 10 per minute per source [Default]. Every
   redemption is recorded (ADM-6), never with the link.
 - **IDP-8.5.** **The page of a link** is `/link` on the console's name, open without a session and with no other

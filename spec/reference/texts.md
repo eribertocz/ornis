@@ -3,7 +3,7 @@
 ## Purpose
 
 The exact texts that more than one part of `ornis` shows, in both languages (ENG-1.9, EXP-4.3). A
-text that is not here or in a behavior file is a `spec-defect`, never written in code. Words between
+text that is not here, in a behavior file or in an approved sketch (EXP-7.5) is a `spec-defect`, never written in code. Words between
 braces are filled by the program; the quotes are not part of the text. Every key is stable.
 
 ## Depends on

@@ -68,7 +68,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
   where `ornis` serves the root certificate, and next to it the SHA-256 fingerprint of the root as
   upper-case hexadecimal pairs separated by colons (`AB:CD:…`, 95 characters), the form Windows,
   Android and Firefox show. The guide tells the person to compare the fingerprint shown on the
-  device with the one on the console screen, gives the real steps of each system, and says that a
+  device with the one on the console screen or in the invitation (ACS-6.2), never shows it on a page that the device opens before it trusts the root, because that page would
+  vouch for itself, gives the real steps of each system, and says that a
   certificate warning of the browser means "stop". The product never asks anyone to accept one; the question
   of the system when a person installs the root is another thing, and the guide shows it. Where the
   dialog of a system shows only a digest other than SHA-256, the console also shows that one, for that system

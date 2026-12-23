@@ -81,10 +81,15 @@ other behavior file.
   compatibility table. A missing token is requested from Ceyx, never invented.
 - **EXP-7.3.** Before a screen is implemented, the specification author MUST present its sketch
   (light and dark, phone and desktop) at a link that opens on a phone. The maintainer approves
-  it; the approved image is committed as the reference, and an image test compares the real
-  screen with it.
+  it, and it is committed in `spec/behavior/sketches/catalog/` as EXP-7.5 states. When the screen works, it is shown beside its sketch to
+  the maintainer; the image approved then is committed as the reference of the image test (TST-4.2).
 - **EXP-7.4.** Changing an approved screen requires showing the old and the new side by side to
   the maintainer.
+- **EXP-7.5.** **A sketch is the minimum.** The sketches approved for 0.3.0 are `spec/behavior/sketches/catalog/0.3.0.html`, one page that opens in a browser with
+  no network (decision 66). A real screen asks the person for no more questions, actions or typing than its sketch, and shows
+  every state and way out that the sketch has. It may be better: a difference that a person sees follows EXP-7.4. Its sentences in both languages
+  are those of the sketch, except where a rule or [`../reference/texts.md`](../reference/texts.md) gives the text. Where a sketch and a rule differ, the rule
+  wins, and the difference is a `spec-defect`. What the page marks as only in the sketch, its data, and the screen named as set aside are not part of the product.
 
 ## Test cases
 
@@ -98,3 +103,4 @@ other behavior file.
 | 6 | Network capture of a full installation with every offer declined | Only connections of kind `always` | EXP-6.1 |
 | 7 | Scan of the console sources for literals | None | EXP-7.1 |
 | 8 | Image test of each approved screen | Equal to the reference of its engine (TST-4.2) | EXP-7.3 |
+| 9 | Each task that a sketch shows, walked in the sketch and in the real console | The real one has no more questions, actions or typed fields | EXP-7.5 |

@@ -134,11 +134,23 @@ other files of this directory. What a module publishes for one version under the
   entry keeps the limits of DLV-3.5. The program is a regular file, and no part of `files[].program_path` is a link, in the tree
   that all the layers give together: a layer that puts a link, a file or a whiteout in the place of a folder of that path hides
   what the layers below hold there. Otherwise `ORN_DLV_IMAGE_MISMATCH`.
-- **DLV-3.8.** **What the check reads is what runs.** A container engine puts an entry whose folder is a link where that link leads,
-  read from the root of the image. An image with an entry that lands so on the program or on a folder of its path is
-  `ORN_DLV_IMAGE_MISMATCH`; one that lands elsewhere is accepted. A link that leads to itself, or a chain of more than 40, on the
-  way of an entry is `ORN_DLV_IMAGE_MISMATCH` too. Every manifest, configuration and layer that the check reads has the size and the SHA-256
-  of its descriptor, and each layer, decompressed, that of its `diff_ids` entry; otherwise `ORN_DLV_IMAGE_MISMATCH`.
+- **DLV-3.8.** **What the check reads is what runs.** Two programs can read one file in two ways, so the check refuses whatever has more than one
+  reading; it never imitates an engine. Each of these is `ORN_DLV_IMAGE_MISMATCH` in an image:
+  1. **Through a link.** An entry whose path passes through a symbolic link of its own layer or of a layer below, wherever the link leads and wherever the
+     entry would land. Once an entry of the path of the link itself has replaced it, or a whiteout has removed it, it no longer counts.
+     A hard link is an entry too: its target is a regular file of the same layer, already read, and no link is on the way to it.
+  2. **Digests.** A manifest, configuration or layer without the size and the SHA-256 of its descriptor, or a layer that, decompressed, has not that of its `diff_ids`
+     entry; as many `diff_ids` as layers.
+  3. **JSON.** In the index, the manifest or the configuration, a key given twice in one object, or one that differs only in letter case from a key that
+     the format defines there. The keys that the author of the image chooses (annotations, labels, volumes, ports) are only not given twice.
+  4. **The layout.** A file given twice in the archive of the image.
+- **DLV-3.9.** **One reading of a tar.** A tar, of an archive or of a layer, has only entries that every reader understands alike. It is refused, with
+  `ORN_DLV_ARCHIVE_UNSAFE` in an archive and `ORN_DLV_IMAGE_MISMATCH` in a layer, when it holds:
+  1. a header, extended ones included, whose magic and version are not those of POSIX (`ustar`, a zero byte, `00`) or of GNU (`ustar`, two spaces, a zero byte);
+  2. a path, a link target or a size given twice for one entry by extended headers or long names, an empty one, or one with a zero byte inside;
+  3. a sparse file in any form, the `GNU.sparse` records included, or a global extended header with a path, a link target or a size;
+  4. a size other than zero in a link, a folder or a device; or a name that ends in `/` in an entry that is not a folder;
+  5. a byte other than zero after its first empty block.
 
 ## DLV-4 Verification of every release file
 
@@ -194,9 +206,14 @@ other files of this directory. What a module publishes for one version under the
 | 7c | A layer with an entry `../x`, and with one `/x` | `ORN_DLV_ARCHIVE_UNSAFE` | DLV-3.7 |
 | 7d | The right program in one layer, and in the next one a link, a file or a whiteout in the place of `usr` or of `usr/local` | `ORN_DLV_IMAGE_MISMATCH` | DLV-3.7 |
 | 7e | A layer with a link `alias` to `usr`, and in the next one a file `alias/local/bin/accipiter`; the same with a link in `/opt` that leads there in two steps | `ORN_DLV_IMAGE_MISMATCH` | DLV-3.8 |
-| 7f | A layer with a link `lib` to `usr/lib`, and in the next one a file `lib/x` | Accepted; no finding | DLV-3.8 |
-| 7g | A file under a link that leads to itself | `ORN_DLV_IMAGE_MISMATCH`; the check ends | DLV-3.8 |
-| 7h | One byte changed in a manifest, in a configuration, in a layer, and in one entry of `diff_ids` | `ORN_DLV_IMAGE_MISMATCH` each time | DLV-3.8 |
+| 7f | A layer with a link `lib` to `usr/lib`, and in the next one a file `lib/x`; the same with a folder `lib` before `lib/x` | `ORN_DLV_IMAGE_MISMATCH`; the second, accepted | DLV-3.8 |
+| 7g | A file under a link that leads to itself; a file `a/local/bin/accipiter` with `x` a link to `/opt/deep` and `a` one to `x/../usr` | `ORN_DLV_IMAGE_MISMATCH`; the check ends | DLV-3.8 |
+| 7h | One byte changed in a manifest, in a configuration, in a layer, and in one entry of `diff_ids`; one entry of `diff_ids` too many, and one too few | `ORN_DLV_IMAGE_MISMATCH` each time | DLV-3.8 |
+| 7i | A manifest with `layers` and `Layers`; a configuration with `rootfs` twice; one with `config` and `Config`; one with two labels that differ in letter case | `ORN_DLV_IMAGE_MISMATCH`; the last, accepted | DLV-3.8 |
+| 7j | An image whose archive holds `index.json` twice | `ORN_DLV_IMAGE_MISMATCH` | DLV-3.8 |
+| 7k | A hard link to a file of a layer below, to a symbolic link, and through a link | `ORN_DLV_IMAGE_MISMATCH` each time | DLV-3.8 |
+| 7l | One tar for each thing that DLV-3.9 names, each one with a program that the check and another reader would see at different paths, as a layer and as an archive | `ORN_DLV_IMAGE_MISMATCH` and `ORN_DLV_ARCHIVE_UNSAFE` | DLV-3.9 |
+| 7m | Layers written by the usual tools, in both formats: long names, a global header with a comment, extended attributes, `./` before each name, padding of zeros | Accepted; no finding | DLV-3.9 |
 | 8 | A checksums file with upper-case digits or unsorted lines | `ORN_DLV_CHECKSUMS_FORMAT` | DLV-4.1 |
 | 9 | One archive whose SHA-256 differs from its line | `ORN_DLV_CHECKSUM_MISMATCH` naming the file | DLV-4.1 |
 | 10 | An archive without `.sigstore.json` | `ORN_DLV_SIGNATURE_MISSING` | DLV-4.2 |
