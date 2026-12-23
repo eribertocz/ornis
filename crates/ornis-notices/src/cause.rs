@@ -28,6 +28,16 @@ impl Place {
     }
 }
 
+/// How near the end of a certificate is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CertificateLevel {
+    /// It is in its last third: `notice.certificate-last-third`.
+    LastThird,
+    /// It ends in less than 7 days: `notice.certificate-ending`.
+    Ending,
+}
+
 /// Why there is a notice. The values are names, folders and ports, never a secret or a business
 /// value (NTC-1.6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,10 +51,12 @@ pub enum Cause {
     RescueUsed,
     /// No administrator can sign in.
     NoAdministrator,
-    /// The certificate of `name` ends in less than 7 days.
-    CertificateEnding {
+    /// The certificate of `name` should be renewed: one cause, whose level changes (NTC-1.8).
+    Certificate {
         /// The name of the certificate.
         name: String,
+        /// How near its end is.
+        level: CertificateLevel,
     },
     /// The installed row was withdrawn.
     RowWithdrawn,
@@ -76,11 +88,6 @@ pub enum Cause {
     SecondAdministrator,
     /// The seals have no outside copy.
     OutsideCopy,
-    /// The certificate of `name` is in its last third.
-    CertificateLastThird {
-        /// The name of the certificate.
-        name: String,
-    },
     /// The backup folder has little room.
     BackupRoomLow,
     /// No other device arrived yet.
@@ -109,7 +116,9 @@ pub enum Cause {
     },
     /// The roles of a person differ from the record (ACS-1.10).
     RolesDiffer {
-        /// The name of the person.
+        /// The person.
+        person: Person,
+        /// Its name, only to be shown: two persons may have the same.
         name: String,
     },
     /// Another program answers a local call of `ornis` (ARC-1.4).
@@ -132,7 +141,10 @@ impl Cause {
             Self::RestoreTestFailed => (Key::NOTICE_RESTORE_TEST_FAILED, Severe, "backups"),
             Self::RescueUsed => (Key::NOTICE_RESCUE_USED, Severe, "people"),
             Self::NoAdministrator => (Key::NOTICE_NO_ADMINISTRATOR, Severe, "people"),
-            Self::CertificateEnding { .. } => (Key::NOTICE_CERTIFICATE_ENDING, Severe, "address"),
+            Self::Certificate { level, .. } => match level {
+                CertificateLevel::Ending => (Key::NOTICE_CERTIFICATE_ENDING, Severe, "address"),
+                CertificateLevel::LastThird => (Key::NOTICE_CERTIFICATE_LAST_THIRD, Attention, "address"),
+            },
             Self::RowWithdrawn => (Key::NOTICE_ROW_WITHDRAWN, Severe, "versions"),
             Self::NameTaken { .. } => (Key::NOTICE_NAME_TAKEN, Severe, "address"),
             Self::PortTaken { .. } => (Key::NOTICE_PORT_TAKEN, Severe, "address"),
@@ -144,7 +156,6 @@ impl Cause {
             Self::SecondPasskey { .. } => (Key::NOTICE_SECOND_PASSKEY, Attention, "account"),
             Self::SecondAdministrator => (Key::NOTICE_SECOND_ADMINISTRATOR, Attention, "people"),
             Self::OutsideCopy => (Key::NOTICE_OUTSIDE_COPY, Attention, "seals"),
-            Self::CertificateLastThird { .. } => (Key::NOTICE_CERTIFICATE_LAST_THIRD, Attention, "address"),
             Self::BackupRoomLow => (Key::NOTICE_BACKUP_ROOM_LOW, Attention, "backups"),
             Self::NoDevice => (Key::NOTICE_NO_DEVICE, Attention, "devices"),
             Self::NoVersionCheck => (Key::NOTICE_NO_VERSION_CHECK, Attention, "versions"),
@@ -182,11 +193,14 @@ impl Cause {
         }
     }
 
-    /// Whether `other` is the same cause (NTC-1.5): the same kind and the same name, folder, port,
-    /// service or person. The level of a disk, the next backup and the entry may differ.
+    /// Whether `other` is the same cause (NTC-1.8): the same kind, about the same certificate, name,
+    /// folder, port, service or person. The level, the next backup, the entry and the name shown
+    /// of a person may differ.
     pub fn is_same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::DiskRoom { folder: one, .. }, Self::DiskRoom { folder: two, .. }) => one == two,
+            (Self::Certificate { name: one, .. }, Self::Certificate { name: two, .. }) => one == two,
+            (Self::RolesDiffer { person: one, .. }, Self::RolesDiffer { person: two, .. }) => one == two,
             (Self::BackupMissed { .. }, Self::BackupMissed { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
             _ => self == other,
@@ -197,10 +211,9 @@ impl Cause {
     pub fn message(&self, zone: &Zone) -> Message {
         let message = Message::new(self.key());
         match self {
-            Self::CertificateEnding { name }
-            | Self::NameTaken { name }
-            | Self::CertificateLastThird { name }
-            | Self::RolesDiffer { name } => message.with("name", name),
+            Self::Certificate { name, .. } | Self::NameTaken { name } | Self::RolesDiffer { name, .. } => {
+                message.with("name", name)
+            }
             Self::PortTaken { port } => message.with("port", port.to_string()),
             Self::DiskRoom { folder, .. } | Self::BackupFolderAbsent { folder } => message.with("folder", folder),
             Self::MemoryNearLimit { service } => message.with("service", service),

@@ -7,7 +7,9 @@
 use ornis_catalog::{Catalogs, Key, Language};
 use ornis_clock::{Clock, FixedClock, Zone, instant};
 use ornis_durable::{Disk, FileName, Room, SimulatedDisk};
-use ornis_notices::{Board, CannotClose, Cause, DiskLevel, Mail, MailError, MemoryMail, NOTICES_FILE};
+use ornis_notices::{
+    Board, CannotClose, Cause, CertificateLevel, DiskLevel, Mail, MailError, MemoryMail, NOTICES_FILE,
+};
 use ornis_notices::{Person, Role, Severity, Viewer, disk_level};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -42,6 +44,19 @@ fn disk(level: DiskLevel) -> Cause {
     }
 }
 
+fn certificate(level: CertificateLevel) -> Cause {
+    let name = "ornis.local".into();
+    Cause::Certificate { name, level }
+}
+
+/// The roles of the person `subject` differ; every person has the same name.
+fn roles_differ(subject: &str) -> Cause {
+    Cause::RolesDiffer {
+        person: person(subject),
+        name: "Ana".into(),
+    }
+}
+
 /// One cause of each row of the table of NTC-2.3.
 fn every_cause() -> Vec<Cause> {
     let name = || "ornis.local".to_owned();
@@ -50,7 +65,7 @@ fn every_cause() -> Vec<Cause> {
         Cause::RestoreTestFailed,
         Cause::RescueUsed,
         Cause::NoAdministrator,
-        Cause::CertificateEnding { name: name() },
+        certificate(CertificateLevel::Ending),
         Cause::RowWithdrawn,
         Cause::NameTaken { name: name() },
         Cause::PortTaken { port: 443 },
@@ -61,7 +76,7 @@ fn every_cause() -> Vec<Cause> {
         },
         Cause::SecondAdministrator,
         Cause::OutsideCopy,
-        Cause::CertificateLastThird { name: name() },
+        certificate(CertificateLevel::LastThird),
         Cause::BackupRoomLow,
         disk(DiskLevel::Low),
         Cause::NoDevice,
@@ -71,7 +86,7 @@ fn every_cause() -> Vec<Cause> {
         Cause::ReviewAdministrators,
         Cause::BackupMissed { next: now() },
         Cause::RecordAltered { entry: 7 },
-        Cause::RolesDiffer { name: name() },
+        roles_differ("person-2"),
         Cause::LocalCallTaken,
         Cause::BackupFolderAbsent {
             folder: "/backups".into(),
@@ -148,6 +163,58 @@ fn ntc_1_5_case_1_and_ntc_1_4_case_2_one_cause_is_one_notice_until_it_is_solved(
     let seen = board.seen_by(&administrator());
     assert_eq!((seen.len(), seen[0].count, seen[0].since), (1, 3, now()));
     board.solved(&Cause::BackupFailed);
+    assert!(board.seen_by(&administrator()).is_empty());
+}
+
+#[test]
+fn ntc_1_8_case_1b_two_things_are_two_notices_and_one_solved_leaves_the_other() {
+    let service = |service: &str| Cause::MemoryNearLimit {
+        service: service.into(),
+    };
+    let folder = |folder: &str| Cause::BackupFolderAbsent { folder: folder.into() };
+    let certificate = |name: &str| Cause::Certificate {
+        name: name.into(),
+        level: CertificateLevel::LastThird,
+    };
+    for (one, other) in [
+        (Cause::PortTaken { port: 443 }, Cause::PortTaken { port: 80 }),
+        (service("ceyx"), service("mergus")),
+        (roles_differ("person-2"), roles_differ("person-3")),
+        (folder("/one"), folder("/two")),
+        (certificate("one.example"), certificate("two.example")),
+    ] {
+        let mut board = Board::default();
+        for cause in [&one, &other, &one] {
+            board.found(cause.clone(), now());
+        }
+        assert_eq!(board.seen_by(&administrator()).len(), 2, "{one:?}");
+        board.solved(&one);
+        let left = board.seen_by(&administrator());
+        assert_eq!((left.len(), &left[0].cause), (1, &other));
+    }
+    // A person whose name changed is the same person.
+    let mut board = Board::default();
+    board.found(roles_differ("person-2"), now());
+    let renamed = Cause::RolesDiffer {
+        person: person("person-2"),
+        name: "Eva".into(),
+    };
+    board.found(renamed.clone(), now());
+    let seen = board.seen_by(&administrator());
+    assert_eq!((seen.len(), &seen[0].cause), (1, &renamed));
+}
+
+#[test]
+fn ntc_1_8_case_1c_a_certificate_near_its_end_is_one_notice_now_severe() {
+    let mut board = Board::default();
+    board.found(certificate(CertificateLevel::LastThird), now());
+    board
+        .close(&certificate(CertificateLevel::LastThird), &administrator())
+        .expect("closed");
+    board.found(certificate(CertificateLevel::Ending), now());
+    let seen = board.seen_by(&administrator());
+    assert_eq!((seen.len(), seen[0].cause.severity()), (1, Severity::Severe));
+    board.solved(&certificate(CertificateLevel::LastThird));
     assert!(board.seen_by(&administrator()).is_empty());
 }
 
@@ -262,8 +329,9 @@ fn ntc_1_7_the_severe_notices_are_shown_to_anyone_when_nobody_can_sign_in() {
     }
     assert!(board.without_sign_in(true).is_empty());
     let shown = board.without_sign_in(false);
-    // Fourteen rows are severe; both levels of a disk are one notice, now of attention.
-    assert_eq!(shown.len(), 13);
+    // Fourteen rows are severe; both levels of a disk, and of a certificate, are one notice, now
+    // of attention.
+    assert_eq!(shown.len(), 12);
     assert!(shown.iter().all(|notice| notice.cause.severity() == Severity::Severe));
 }
 

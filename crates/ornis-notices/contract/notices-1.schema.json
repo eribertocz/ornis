@@ -31,7 +31,7 @@
               "name": { "type": "string" },
               "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
               "folder": { "type": "string" },
-              "level": { "enum": ["low", "almost-full"] },
+              "level": { "enum": ["low", "almost-full", "last-third", "ending"] },
               "person": { "$ref": "#/$defs/person" },
               "service": { "type": "string" },
               "next": { "$ref": "#/$defs/instant" },
