@@ -52,6 +52,9 @@ DLV-8).
   service, in the server door by asking the engine helper (INS-4.7). On Linux `ornis` has no polkit right:
   the right to manage units also starts a transient unit as root. On Windows each service gives
   `ornis` only the rights to query, start and stop; the updater and the helpers give only query.
+- **PRC-2.6.** A service whose probe has not ended with 0 within 2 minutes of its start [Default], or that its manager
+  no longer restarts, is `ORN_PRC_SERVICE_DOWN`, with the name of the service and since when. The console shows it with the
+  last cause that the service reported and the way out; the other services keep working.
 
 ## PRC-3 Pause
 
@@ -68,11 +71,17 @@ DLV-8).
   the administrator chose (default 02:30 local time). On a day when that hour does not exist, it
   runs at the first minute after the change; when it happens twice, at the first. Work starts up to 15
   minutes [Default] after its hour; later, it is missed. It runs at most once per local date; a last
-  run more than one day in the future (the clock was wrong) is ignored.
+  run more than one day in the future (the clock was wrong) is ignored. The local date of a run is the one it had in its own zone when
+  it ran, kept with it: a later change of zone does not give that date again.
 - **PRC-4.2.** Work missed while the computer was off runs at the next start only if it does not
   pause anyone; a backup that pauses runs at the next quiet hour, and a notice says it was
   missed. "Off" includes asleep and `ornis` stopped. Work missed on several days runs once; the notice
   is one, with the count of the days (NTC-1.5).
+- **PRC-4.5.** **A new quiet hour** counts from the next time that it arrives. The change itself neither runs work nor counts any as
+  missed.
+- **PRC-4.6.** **A new time zone** is as a new quiet hour (PRC-4.5): the hour counts from the next time that it arrives in the new
+  zone. What was already missed in the old zone before the change is still told, once. When the zone changed while `ornis` was
+  off, what it missed is counted in the old zone up to the instant of the start. The zone is kept in `schedule.json` with the quiet hour.
 - **PRC-4.3.** Times shown to a person name their time zone. It is that of the computer, read again
   at each use; when it cannot be read, `ornis` uses UTC, for the quiet hour too, and the times
   shown say UTC. A time is written `2026-12-23 02:30 (America/Bogota)` in both languages, with the
@@ -177,8 +186,13 @@ DLV-8).
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
 - **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
   `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `schedule.json`,
-  `notices.json`, `lock` and `run.lock`, both always empty. Each JSON file is one object with `version`, `1`. The hold
+  `notices.json`, `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). Each JSON file is one object with `version`, `1`. The hold
   is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
+  The journal names a step by its identifier, never by its position: a step that this version does not know keeps the hold (PRC-7.2). On Linux and
+  macOS the files have the mode `0600` and the folder `0700`, whatever the mask of the process.
+- **PRC-7.7.** **What is on the disk.** A write of the journal or of the hold is on the disk, content and name, before the next step
+  begins, on every system. When it fails, `ornis` does not suppose which of the two contents is there: it reads the file again, and if it cannot, both are
+  possible and nothing that would make either of them false is done.
 - **PRC-7.5.** **Command line.** `ornis run --configuration <folder> --state <folder>`, both
   mandatory, and `ornis --version`. Exit codes: 0, stopped cleanly; 1, the configuration or the start
   failed; 2, wrong arguments, with only the two command lines on standard error. An error of `run` is one log line on standard output, and also its
@@ -194,7 +208,7 @@ DLV-8).
   (ADM-6). A task that can be neither finished nor undone keeps its hold, and `ornis` goes on
   running, so that the console shows `task.unsettled`; it is also an error line of the log.
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
-  `ornis` writes a durable hold. The unit of systemd and `ornis-service-host` check it, so a held
+  `ornis` writes a durable hold; also before it undoes such a step. The unit of systemd and `ornis-service-host` check it, so a held
   service does not start, neither by itself after a power cut nor by hand. In the server door
   the hold removes the container and keeps its state, so that no command of the engine can start it; the engine helper creates it again when the hold ends.
   On macOS the office door brings its own check with the door (INS-1.7). The hold is removed only
@@ -211,12 +225,16 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
   a backup or an archive to make room.
 - **PRC-8.3.** Every task that writes checks the room it needs before its first step. When the disk
   fills up in the middle, the task is undone (EXP-3.3) and the services start again.
+- **PRC-8.4.** **Reserve.** So that a full disk never stops an undo, the state folder has the file `reserve`, of 1 MiB written in full [Default], made before
+  the first task. When the journal, the hold or the record finds no room, `ornis` empties it, ends the task and its entry with that room, and makes it
+  again when there is room. Without a whole reserve no task begins (PRC-8.3).
 
 ## Fields and codes
 
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_PRC_ALREADY_RUNNING` | PRC-7.6 | Another `ornis` uses the state folder |
+| `ORN_PRC_SERVICE_DOWN` | PRC-2.6 | A service does not start or does not answer |
 | `ORN_PRC_STATE_UNUSABLE` | PRC-7.6 | The state folder is missing or cannot be read or written |
 | `ORN_PRC_STATE_UNKNOWN` | PRC-7.6 | A file of the state folder is damaged or of an unknown version |
 | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 | The folder chosen cannot be used for backups or seals |
@@ -228,16 +246,20 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 1 | Kill `ornis` during a query from Ceyx, office door | Query completes; `ornis` restarted | PRC-1.3 |
 | 2 | Windows: stop a service from the Service Control Manager | Clean stop within `stop_seconds`, exit 0 | PRC-2.1 |
 | 3 | Boot | Services start in the order of PRC-2.4 | PRC-2.4 |
+| 3b | Ceyx cannot read one of its files and never starts | `ORN_PRC_SERVICE_DOWN` naming Ceyx; Accipiter keeps answering | PRC-2.6 |
 | 4 | `ornis` account tries to start a service of another program | Refused | PRC-2.5 |
 | 5 | Pause from the icon without signing in | Refused | PRC-3.1 |
 | 6 | Quiet hour 02:30 on the spring change day | Runs once, after the change | PRC-4.1 |
 | 7 | Computer off at the quiet hour | Backup at the next quiet hour; notice | PRC-4.2 |
 | 7b | `ornis` started 14 and 16 minutes after the quiet hour | Runs; missed | PRC-4.1, PRC-4.2 |
 | 7c | Clock set back one hour after the work of the day; clock corrected from one year ahead | Not repeated; runs at the next quiet hour | PRC-4.1 |
+| 7h | The quiet hour changed at 22:00, from 23:00 to 02:30; the zone changed from Tokyo to Bogota after the run | No notice, no run by day; not again on that date | PRC-4.1, PRC-4.5 |
+| 7i | On all the time: the backup ran in Bogota on 10 January at 02:30; at 15:00 the zone changes to Tokyo, 05:00 of 11 January | No notice and no run then; the next one is on 12 January at 02:30 in Tokyo | PRC-4.6 |
+| 7j | Off for two quiet hours of Bogota, and started in Tokyo | One notice with count 2 | PRC-4.2, PRC-4.6 |
 | 7d | Off for three days | Work that pauses nobody runs once; one notice with count 3 for a backup that pauses | PRC-4.2 |
 | 7e | Started without its folders, with an invalid configuration, and stopped by the system | Exit 2, 1 and 0 | PRC-7.5 |
 | 7f | A second `run` on the same folder during a task of the first; the first killed, and a new `run` | `ORN_PRC_ALREADY_RUNNING`, task untouched; the new one starts | PRC-7.6 |
-| 7g | State folder missing, without permission; `schedule.json` cut short, and of version 2 | `ORN_PRC_STATE_UNUSABLE` twice; `ORN_PRC_STATE_UNKNOWN` twice; every file unchanged | PRC-7.6 |
+| 7g | State folder missing, without permission; `schedule.json` and `hold.json` cut short, and of version 2 | `ORN_PRC_STATE_UNUSABLE` twice; `ORN_PRC_STATE_UNKNOWN` four times; every file unchanged | PRC-7.6 |
 | 8 | Updater given an older row, or one with a wrong signature | Refused; nothing changed | PRC-5.2 |
 | 9 | Every service account, and that of `ornis`, reads every secret file | Only its own | PRC-5.4 |
 | 10 | Power cut during an upgrade | At start, finished or undone; outcome shown | PRC-7.2 |
@@ -248,6 +270,10 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 15 | A service that plants in its state a link to a secret of another | Backup fails naming it; the secret is in no backup | PRC-5.6 |
 | 16 | A command of a module, during a backup | Runs under the account of the module | PRC-1.1 |
 | 17 | Power cut while a service's state is being restored | The service does not start until the task is finished or undone | PRC-7.3 |
+| 17b | The state folder refuses every write from any point of a task on, with another error than a full disk; then it works | At the next start the task is wholly done or wholly undone, and the record says which | PRC-7.7 |
+| 17c | A journal left by a version whose assistant had other steps before | The step named is undone, or the hold stays | PRC-7.4 |
+| 17d | A power cut between the journal and the hold of a step | The service is held while that step is undone | PRC-7.3 |
+| 18b | The state disk filled at each write of a task, at every point | Undone, with its entry in the record; the next task runs with no restart | PRC-8.4 |
 | 18 | Disk filled during a backup and during a restore | Task undone; services working; severe notice | PRC-8.2, PRC-8.3 |
 | 19 | A service that writes 1 GB of log | At most 200 MB kept | PRC-8.1 |
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |

@@ -87,6 +87,9 @@ knowledge of a module that the sheet could hold.
 | `configuration.bindings.public_url` | key or `null` | Yes | The address persons and modules use to reach the service | DLV-6.7 |
 | `configuration.bindings.issuers` | key or `null` | Yes | The array of DLV-12.2 | DLV-6.6 |
 | `configuration.bindings.issuer_keys` | object or `null` | Yes | `client_id`, `client_secret`, `groups_claim`, `scope_ceiling`: keys inside each issuer entry, each a key or `null` | DLV-6.7 |
+| `configuration.bindings.issuer_keys.scope_claim` | key or `null` | No; from C6 1.1 | The key with the name of the claim that carries the scopes | DLV-6.8 |
+| `configuration.bindings.peer_places[]` | list of `{module, place, key}` | No; from C6 1.1 | Places of another module that this one reads | DLV-6.8 |
+| `configuration.bindings.loopback_http` | boolean | No; from C6 1.1 | Whether it accepts `http://localhost` while it listens on loopback | DLV-6.8 |
 | `configuration.bindings.role_mapping` | `{key, roles[]}` or `null` | Yes | Where the mapping group → role is written, and the roles the module publishes | DLV-6.7 |
 | `configuration.bindings.generated_secrets[]` | list of `{key, bytes}` | Yes; may be empty | Secrets generated once at installation, 16 to 64 bytes | DLV-6.7 |
 | `configuration.bindings.peers` | object, module name → key | Yes; may be empty | Where the address of each other module is written | DLV-6.7 |
@@ -138,4 +141,7 @@ knowledge of a module that the sheet could hold.
 | 12 | A generated secret of 8 bytes | `ORN_DLV_SHEET_INVALID` | DLV-6.7 |
 | 13 | `stop_seconds` = 301 | `ORN_DLV_SHEET_INVALID` | DLV-7.3 |
 | 14 | Two places with `configuration_key` = `null`, or one with `places` = `["directory", "object_store"]` | `ORN_DLV_SHEET_INVALID` | DLV-9.6 |
+| 14b | A sheet of C6 `1.1` without the fields of DLV-6.8, and with the three | Valid | DLV-5.2 |
+| 14c | A sheet of C6 `1.0` with `peer_places` | `ORN_DLV_SHEET_INVALID` | DLV-5.2 |
+| 14d | `peer_places` that names the module of the sheet | `ORN_DLV_SHEET_INVALID` | DLV-6.8 |
 | 15 | One `durable` place with `configuration_key` = `null` and `places` = `["directory"]` | Accepted; no finding | DLV-9.6 |
