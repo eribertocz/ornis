@@ -70,7 +70,7 @@ admission and its code is recorded.
 - **CMP-4.1.** Before a row becomes a release of `ornis`, on every required platform: a fresh
   installation of the whole set; the first start (both identity paths: a company provider and the
   bundled provider); the cross-module conformance suite C2, once it is specified; a backup and a
-  restore of the whole installation, compared; and the upgrade from the latest current row.
+  restore of the whole installation, compared; and the upgrade from the latest current row and from each other row of `upgrades_from`.
 - **CMP-4.2.** A row whose test fails on any required platform is not published.
 - **CMP-4.3.** The tests of CMP-3 and CMP-4 use only invented data and the published examples of
   the modules.
@@ -119,6 +119,12 @@ The bundled provider is verified against its own upstream identity, recorded wit
   row, newest first, with one final newline. It holds no other text, so it needs no catalog.
 - **CMP-7.2.** The table lists every row ever published, newest first, with its status at the
   time of that release.
+- **CMP-7.3.** From `ornis` 0.4.0, each new row also has `summary`, `pause_minutes`, `security_only`,
+  `upgrades_from` and `downgrade`: an installed version cannot hold the texts of a later one. `security_only` is `true` only when nothing but patch
+  versions change and at least one of them lists an advisory (DLV-13.3).
+- **CMP-7.4.** The schema is for the writer. A reader ignores a field that it does not know, so that an old
+  installation reads a later table. A change that an old reader cannot follow raises `table`; the release then attaches the previous form too, while
+  a path of UPG-1.16 needs it.
 
 ## Fields
 
@@ -138,6 +144,11 @@ with `table` set to `1` and the list `rows`. An example is in
 | `rows[].not_included` | list of module names | CMP-1.3 |
 | `rows[].bundled_provider` | `{name, version, signer}` or `null` | The bundled provider of the row, `null` before IDP-5 passes |
 | `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
+| `rows[].summary` | `{es, en}`, plain text, at most 600 characters each | What the row brings, for UPG-1.2 |
+| `rows[].pause_minutes` | integer | The pause measured by CMP-4, rounded up |
+| `rows[].security_only` | boolean | UPG-3.1 |
+| `rows[].upgrades_from` | list of versions | The rows from which CMP-4 proved the upgrade |
+| `rows[].downgrade` | `{ornis, bundled_provider}`, each `supported` or `restore_only` | UPG-1.15 |
 | `rows[].withdrawn_for` | list of advisory identifiers | Only when `withdrawn` |
 | `rows[].move_to` | version or `null` | Only when `withdrawn`: the row to move to |
 
