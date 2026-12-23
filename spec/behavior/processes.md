@@ -196,7 +196,7 @@ DLV-8).
   a repeated one is refused before the first write. When this version does not have exactly the same steps in the same order, it neither
   finishes nor undoes the task, which keeps its hold (PRC-7.2).
 - **PRC-7.11.** **A state folder of `ornis`.** `ornis` takes as its own only a folder that is empty or already has `run.lock` or `record.jsonl`; any other is
-  `ORN_PRC_STATE_UNUSABLE`, and neither its mode nor its content changes. At start it gives the modes of PRC-7.4 to the files of that rule which already exist.
+  `ORN_PRC_STATE_UNUSABLE`, and neither its mode nor its content changes. It opens no file of it through a link. At start it gives the modes of PRC-7.4 to the files of that rule which already exist.
 - **PRC-7.7.** **What is on the disk.** A write of the journal or of the hold is on the disk, content and name, before the next step
   begins, on every system. When it fails, `ornis` does not suppose which of the two contents is there: it reads the file again, and if it cannot, both are
   possible and nothing that would make either of them false is done.
@@ -235,10 +235,11 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 - **PRC-8.4.** **Reserve.** So that a full disk never stops an undo, the state folder has the file `reserve`, of 1 MiB written in full [Default], made before
   the first task. When the journal, the hold or the record finds no room, `ornis` empties it, ends the task and its entry with that room, and makes it
   again when there is room. Without a whole reserve no task begins (PRC-8.3).
-- **PRC-8.5.** **When the room of the reserve is lost too.** The reserve holds bytes that do not compress. The hold is removed only when the disk says that
-  the task ended: once every step is undone, the journal that says so, or the entry of the record, is written before. Without room for either, or
-  when an undo must stop, the hold is there or stays, because a start would undo the steps again, over what the services wrote since. `ornis` tries
-  again every minute by itself, with no restart, and before any other task; meanwhile the console shows that there is no room.
+- **PRC-8.5.** **When the room of the reserve is lost too.** The reserve holds bytes that do not compress. The hold is removed only when no start would undo
+  the steps again, over what the services wrote since: the journal on the disk says that every step is undone, or it is no longer there. The
+  entry of the record alone is not enough. Until then the hold is there or stays. `ornis` tries again every minute by itself, with no
+  restart and before any other task, after a lack of room and after any other failure of the disk, until neither the journal nor the hold is
+  left; meanwhile the console shows what is missing.
 
 ## Fields and codes
 
@@ -290,6 +291,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 18b | The state disk filled at each write of a task, at every point | Undone, with its entry in the record; the next task runs with no restart | PRC-8.4 |
 | 18c | Another program takes the room of the reserve as soon as it is emptied, at every point | Every step undone and services working, or the hold stays until there is room; then it ends with no restart, with its entry in the record | PRC-8.5 |
 | 18d | As 18c, and the computer starts again at every point after the last step is undone, once a service has written if it could start | What the service wrote is kept; no step is undone twice after a service worked | PRC-8.5 |
+| 18e | As 18c, and then there is room, but one other failure of the disk at each point of going on | It ends by itself at a later try, with no journal and no hold | PRC-8.5 |
 | 18 | Disk filled during a backup and during a restore | Task undone; services working; severe notice | PRC-8.2, PRC-8.3 |
 | 19 | A service that writes 1 GB of log | At most 200 MB kept | PRC-8.1 |
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
