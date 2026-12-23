@@ -1,4 +1,5 @@
-//! The door: the list first, then the network, through the proxy when there is one.
+//! The door: the list first, then the address, then the network, through the proxy when there is
+//! one.
 
 use crate::list::{Endpoint, List, Request};
 use crate::network::{Network, Stream, SystemNetwork};
@@ -8,6 +9,7 @@ use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use std::fmt;
 use std::io::ErrorKind;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,6 +23,8 @@ const LONGEST_OPENING: Duration = Duration::from_secs(30);
 pub enum OutboundError {
     /// The list of CFG-3 does not allow it: nothing left the computer.
     NotAllowed,
+    /// The host has an address that the caller refuses (CFG-3.5): no connection was opened.
+    AddressRefused,
     /// The other end, or the proxy, could not be reached or refused.
     Failed(ErrorKind),
 }
@@ -29,6 +33,7 @@ impl fmt::Display for OutboundError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotAllowed => formatter.write_str("the list of outbound connections does not allow it"),
+            Self::AddressRefused => formatter.write_str("the host has an address that is refused"),
             Self::Failed(kind) => write!(formatter, "the connection failed: {kind}"),
         }
     }
@@ -44,6 +49,10 @@ impl From<std::io::Error> for OutboundError {
 
 /// A connection being opened by the door.
 pub type Opening<'a> = Pin<Box<dyn Future<Output = Result<Box<dyn Stream>, OutboundError>> + Send + 'a>>;
+
+/// A condition for every address of a host, such as that of the provider (IDP-2.1). An IPv4 address
+/// written as an IPv6 one is given as what it is.
+pub type AddressCondition<'a> = &'a (dyn Fn(IpAddr) -> bool + Sync);
 
 /// The door of the outbound connections. It sends nothing of its own but the request to the
 /// proxy (CFG-3.3).
@@ -73,27 +82,96 @@ impl Outbound {
 
     /// Open the connection that `request` asks, if the list allows it now.
     pub fn open<'a>(&'a self, request: &'a Request) -> Opening<'a> {
+        self.open_with(request, None)
+    }
+
+    /// The same, only if every address of the host meets `condition` (CFG-3.5). The connection
+    /// goes to an address that was checked: the name is not resolved again.
+    pub fn open_if<'a>(&'a self, request: &'a Request, condition: AddressCondition<'a>) -> Opening<'a> {
+        self.open_with(request, Some(condition))
+    }
+
+    fn open_with<'a>(&'a self, request: &'a Request, condition: Option<AddressCondition<'a>>) -> Opening<'a> {
         Box::pin(async move {
             if !self.list.allows(request) {
                 return Err(OutboundError::NotAllowed);
             }
-            let opening = tokio::time::timeout(LONGEST_OPENING, self.reach(&request.endpoint));
-            let opened = opening.await;
-            Ok(opened.map_err(|_| OutboundError::Failed(ErrorKind::TimedOut))??)
+            let opening = tokio::time::timeout(LONGEST_OPENING, self.reach(&request.endpoint, condition));
+            opening.await.map_err(|_| OutboundError::Failed(ErrorKind::TimedOut))?
         })
     }
 
-    async fn reach(&self, endpoint: &Endpoint) -> std::io::Result<Box<dyn Stream>> {
+    /// Through the proxy when there is one, whatever the port; directly to a loopback address
+    /// (CFG-3.6), because a proxy would reach its own.
+    async fn reach(
+        &self,
+        endpoint: &Endpoint,
+        condition: Option<AddressCondition<'_>>,
+    ) -> Result<Box<dyn Stream>, OutboundError> {
         let Some(proxy) = &self.proxy else {
-            return self.network.connect(endpoint).await;
+            let addresses = self.addresses(endpoint, condition).await?;
+            return Ok(self.connect(&addresses).await?);
         };
+        // Only the proxy resolves the other names: this computer may be unable to.
+        if condition.is_some() || may_be_loopback(&endpoint.host) {
+            let addresses = self.addresses(endpoint, condition).await?;
+            if addresses
+                .iter()
+                .all(|address| address.ip().to_canonical().is_loopback())
+            {
+                return Ok(self.connect(&addresses).await?);
+            }
+        }
+        self.through(proxy, endpoint).await
+    }
+
+    /// Every address of `endpoint`, its name resolved once, if all of them meet `condition`.
+    async fn addresses(
+        &self,
+        endpoint: &Endpoint,
+        condition: Option<AddressCondition<'_>>,
+    ) -> Result<Vec<SocketAddr>, OutboundError> {
+        let addresses = match &endpoint.host {
+            Host::Name(name) => self.network.resolve(name, endpoint.port).await?,
+            Host::Address(address) => vec![SocketAddr::new(*address, endpoint.port)],
+        };
+        let refused = |address: &SocketAddr| condition.is_some_and(|meets| !meets(address.ip().to_canonical()));
+        if addresses.iter().any(refused) {
+            return Err(OutboundError::AddressRefused);
+        }
+        Ok(addresses)
+    }
+
+    /// A connection to the first of `addresses` that answers.
+    async fn connect(&self, addresses: &[SocketAddr]) -> std::io::Result<Box<dyn Stream>> {
+        let mut last = ErrorKind::NotFound.into();
+        for address in addresses {
+            match self.network.connect(*address).await {
+                Ok(stream) => return Ok(stream),
+                Err(error) => last = error,
+            }
+        }
+        Err(last)
+    }
+
+    async fn through(&self, proxy: &Endpoint, endpoint: &Endpoint) -> Result<Box<dyn Stream>, OutboundError> {
         let name = match &proxy.host {
-            Host::Name(name) => ServerName::try_from(name.clone()).map_err(|_| ErrorKind::InvalidInput)?,
+            Host::Name(name) => {
+                ServerName::try_from(name.clone()).map_err(|_| OutboundError::Failed(ErrorKind::InvalidInput))?
+            }
             Host::Address(address) => ServerName::from(*address),
         };
-        let stream = self.network.connect(proxy).await?;
+        let stream = self.connect(&self.addresses(proxy, None).await?).await?;
         let mut stream = self.tls.connect(name, stream).await?;
         connect_through(&mut stream, endpoint).await?;
         Ok(Box::new(stream))
+    }
+}
+
+/// Whether `host` is an address of this computer alone, or a name that is kept for one.
+fn may_be_loopback(host: &Host) -> bool {
+    match host {
+        Host::Address(address) => address.to_canonical().is_loopback(),
+        Host::Name(name) => name == "localhost" || name.ends_with(".localhost"),
     }
 }

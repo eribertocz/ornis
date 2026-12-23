@@ -13,7 +13,7 @@ ornis-configuration = { path = "../ornis-configuration" }
 ornis-random = { path = "../ornis-random" }
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+tokio = { workspace = true, features = ["io-util", "net"] }
 tokio-rustls.workspace = true
 
 [dev-dependencies]

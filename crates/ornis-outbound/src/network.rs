@@ -1,11 +1,10 @@
 //! The network behind the door: that of the system, private to this crate, and one for tests.
 
-use crate::list::Endpoint;
-use ornis_configuration::Host;
 use rustls::ClientConfig;
 use rustls_platform_verifier::BuilderVerifierExt;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{Error, ErrorKind};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -20,23 +19,36 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
 /// A connection being opened.
 pub type Connecting<'a> = Pin<Box<dyn Future<Output = std::io::Result<Box<dyn Stream>>> + Send + 'a>>;
 
-/// Opens connections, whoever they go to: [`Outbound`](crate::Outbound) alone uses it, after the
+/// A name being resolved.
+pub type Resolving<'a> = Pin<Box<dyn Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'a>>;
+
+/// Resolves names and opens connections, whoever they go to: [`Outbound`](crate::Outbound) alone uses it, after the
 /// list allowed one.
 pub trait Network: Send + Sync {
-    /// Open a connection to `endpoint`.
-    fn connect<'a>(&'a self, endpoint: &'a Endpoint) -> Connecting<'a>;
+    /// Every address of the host `name`, at least one, each with `port`.
+    fn resolve<'a>(&'a self, name: &'a str, port: u16) -> Resolving<'a>;
+
+    /// Open a connection to `address`.
+    fn connect(&self, address: SocketAddr) -> Connecting<'_>;
 }
 
 /// The network of the computer. It is not public: outside this crate nothing opens a connection.
 pub(crate) struct SystemNetwork;
 
 impl Network for SystemNetwork {
-    fn connect<'a>(&'a self, endpoint: &'a Endpoint) -> Connecting<'a> {
+    fn resolve<'a>(&'a self, name: &'a str, port: u16) -> Resolving<'a> {
         Box::pin(async move {
-            let stream = match &endpoint.host {
-                Host::Name(name) => TcpStream::connect((name.as_str(), endpoint.port)).await?,
-                Host::Address(address) => TcpStream::connect((*address, endpoint.port)).await?,
-            };
+            let addresses: Vec<SocketAddr> = tokio::net::lookup_host((name, port)).await?.collect();
+            if addresses.is_empty() {
+                return Err(Error::from(ErrorKind::NotFound));
+            }
+            Ok(addresses)
+        })
+    }
+
+    fn connect(&self, address: SocketAddr) -> Connecting<'_> {
+        Box::pin(async move {
+            let stream = TcpStream::connect(address).await?;
             stream.set_nodelay(true)?;
             Ok(Box::new(stream) as Box<dyn Stream>)
         })
@@ -62,8 +74,13 @@ pub enum NetworkFault {
 #[derive(Default)]
 struct Simulated {
     faults: VecDeque<Option<NetworkFault>>,
-    opened: Vec<(Endpoint, DuplexStream)>,
+    names: BTreeMap<String, VecDeque<Vec<IpAddr>>>,
+    resolved: Vec<String>,
+    opened: Vec<(SocketAddr, DuplexStream)>,
 }
+
+/// The address of every name of a simulated network that a test gave none.
+pub const SIMULATED_ADDRESS: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 
 /// A network in memory, for tests: it keeps the other end of each connection. Its copies are the
 /// same network.
@@ -79,14 +96,43 @@ impl SimulatedNetwork {
         state.faults.extend(faults);
     }
 
-    /// The connections opened since the last call, each with its other end.
-    pub fn opened(&self) -> Vec<(Endpoint, DuplexStream)> {
+    /// Give `name` these addresses, one answer after the other; the last one stays.
+    pub fn answers(&self, name: &str, answers: impl IntoIterator<Item = Vec<IpAddr>>) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.names.insert(name.to_owned(), answers.into_iter().collect());
+    }
+
+    /// The names resolved since the last call, in order.
+    pub fn resolved(&self) -> Vec<String> {
+        std::mem::take(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner).resolved)
+    }
+
+    /// The connections opened since the last call, each with its address and its other end.
+    pub fn opened(&self) -> Vec<(SocketAddr, DuplexStream)> {
         std::mem::take(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner).opened)
     }
 }
 
 impl Network for SimulatedNetwork {
-    fn connect<'a>(&'a self, endpoint: &'a Endpoint) -> Connecting<'a> {
+    fn resolve<'a>(&'a self, name: &'a str, port: u16) -> Resolving<'a> {
+        Box::pin(async move {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.resolved.push(name.to_owned());
+            let addresses = match state.names.get_mut(name) {
+                Some(answers) if answers.len() > 1 => answers.pop_front(),
+                Some(answers) => answers.front().cloned(),
+                None => Some(vec![SIMULATED_ADDRESS]),
+            };
+            let addresses = addresses.filter(|addresses| !addresses.is_empty());
+            let addresses = addresses.ok_or(Error::from(ErrorKind::NotFound))?;
+            Ok(addresses
+                .into_iter()
+                .map(|address| SocketAddr::new(address, port))
+                .collect())
+        })
+    }
+
+    fn connect(&self, address: SocketAddr) -> Connecting<'_> {
         Box::pin(async move {
             let fault = {
                 let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -99,7 +145,7 @@ impl Network for SimulatedNetwork {
             }
             let (near, far) = tokio::io::duplex(1 << 16);
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            state.opened.push((endpoint.clone(), far));
+            state.opened.push((address, far));
             Ok(Box::new(near) as Box<dyn Stream>)
         })
     }

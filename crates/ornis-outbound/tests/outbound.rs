@@ -6,11 +6,12 @@
 
 use ornis_configuration::{Configuration, Host};
 use ornis_outbound::{Destination, Endpoint, Kind, List, NetworkFault, OtherHosts, Outbound, OutboundError};
-use ornis_outbound::{Request, SimulatedNetwork, proxy_accepts, system_tls};
+use ornis_outbound::{Request, SIMULATED_ADDRESS, SimulatedNetwork, proxy_accepts, system_tls};
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use std::io::ErrorKind;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -60,6 +61,7 @@ fn other_hosts() -> OtherHosts {
     }
 }
 
+const PROXY: &str = "network.proxy = 'https://proxy.example.com:3128'\n";
 const MAIL_AND_ISSUER: &str = "mail.server = 'mail.example.com:587'\nidentity.issuer = 'https://id.example.com/one'\n";
 
 /// Run `test` to its end.
@@ -108,6 +110,11 @@ fn cfg_3_1_and_cfg_3_4_only_the_hosts_of_each_row_are_reached() {
                 ("invented.example.com", 443),
                 ("github.com.example.com", 443),
                 ("github.com", 80),
+                // Another port of a host of the list is another program.
+                ("mail.example.com", 25),
+                ("id.example.com", 8443),
+                ("127.0.0.1", 1412),
+                ("acme.example.com", 80),
             ];
             for (host, port) in hosts.iter().copied().chain(others) {
                 let expected = own.contains(&(host, port))
@@ -217,7 +224,7 @@ async fn answer(mut stream: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + 
 }
 
 /// The other end of the only connection of a simulated network, once it is open.
-async fn far_end(network: &SimulatedNetwork) -> (Endpoint, DuplexStream) {
+async fn far_end(network: &SimulatedNetwork) -> (SocketAddr, DuplexStream) {
     loop {
         if let Some(opened) = network.opened().pop() {
             return opened;
@@ -288,22 +295,27 @@ fn proxy_tls() -> (TlsAcceptor, Arc<ClientConfig>) {
 }
 
 /// What a proxy that answers `head` receives, and what the door gives.
-async fn through_a_proxy(head: &str, trusted: bool) -> (Option<String>, Result<String, OutboundError>) {
+async fn through_a_proxy(
+    head: &str,
+    trusted: bool,
+    allowed: &Request,
+) -> (Option<String>, Result<String, OutboundError>) {
     let (acceptor, client) = proxy_tls();
     let network = SimulatedNetwork::default();
-    let configuration = configuration("network.proxy = 'https://proxy.example.com:3128'");
-    let list = List::new(&configuration, OtherHosts::default());
+    let configuration = configuration(&format!("{PROXY}{MAIL_AND_ISSUER}"));
+    let list = List::new(&configuration, other_hosts());
     let tls = if trusted { client } else { tls() };
     let door = Outbound::over(&configuration, list, tls, Box::new(network.clone()));
     let near = async {
-        let mut stream = door.open(&request(Destination::Table, "github.com", 443)).await?;
+        let mut stream = door.open(allowed).await?;
         let mut rest = String::new();
         stream.read_to_string(&mut rest).await.expect("read");
         Ok(rest)
     };
     let far = async {
         let (reached, stream) = far_end(&network).await;
-        assert_eq!(reached.to_string(), "proxy.example.com:3128");
+        assert_eq!(reached, SocketAddr::new(SIMULATED_ADDRESS, 3128));
+        assert_eq!(network.resolved(), ["proxy.example.com"]);
         let mut stream = acceptor.accept(stream).await.ok()?;
         let mut asked = Vec::new();
         while !asked.ends_with(b"\r\n\r\n") {
@@ -318,40 +330,122 @@ async fn through_a_proxy(head: &str, trusted: bool) -> (Option<String>, Result<S
 }
 
 #[test]
-fn cfg_3_2_and_cfg_3_3_every_connection_goes_through_the_proxy_and_names_only_the_host() {
+fn cfg_3_2_cfg_3_3_and_cfg_3_6_every_connection_goes_through_the_proxy_and_names_only_the_host() {
     block_on(async {
-        let (asked, given) = through_a_proxy(
-            "HTTP/1.1 200 Connection established\r\nVia: x\r\n\r\nfrom the host",
-            true,
-        )
-        .await;
-        let expected = "CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\n";
-        assert_eq!(
-            (asked.as_deref(), given),
-            (Some(expected), Ok("from the host".to_owned()))
-        );
+        let head = "HTTP/1.1 200 Connection established\r\nVia: x\r\n\r\nfrom the host";
+        for (destination, host, port) in [
+            (Destination::Table, "github.com", 443),
+            (Destination::MailServer, "mail.example.com", 587),
+            (Destination::DnsProvider, "dns.example.com", 53),
+        ] {
+            let (asked, given) = through_a_proxy(head, true, &request(destination, host, port)).await;
+            let expected = format!("CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n\r\n");
+            assert_eq!((asked, given), (Some(expected), Ok("from the host".to_owned())));
+        }
     });
 }
 
 #[test]
 fn cfg_3_2_a_proxy_that_refuses_or_is_not_trusted_gives_no_connection() {
     block_on(async {
+        let table = request(Destination::Table, "github.com", 443);
         for head in [
             "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n",
             "garbage\r\n\r\n",
             "HTTP/1.1 200",
         ] {
-            let (_, given) = through_a_proxy(head, true).await;
+            let (_, given) = through_a_proxy(head, true, &table).await;
             assert!(matches!(given, Err(OutboundError::Failed(_))), "{head}");
         }
         let endless = "HTTP/1.1 200 OK\r\nX: ".to_owned() + &"x".repeat(9_000);
         assert_eq!(
-            through_a_proxy(&endless, true).await.1,
+            through_a_proxy(&endless, true, &table).await.1,
             Err(OutboundError::Failed(ErrorKind::InvalidData))
         );
-        let (asked, given) = through_a_proxy("HTTP/1.1 200 OK\r\n\r\n", false).await;
+        let (asked, given) = through_a_proxy("HTTP/1.1 200 OK\r\n\r\n", false, &table).await;
         assert_eq!(asked, None);
         assert!(matches!(given, Err(OutboundError::Failed(_))));
+    });
+}
+
+fn address(text: &str) -> IpAddr {
+    text.parse().expect("an address")
+}
+
+/// The condition of IDP-2.1, in short.
+fn is_outside(address: IpAddr) -> bool {
+    !address.is_loopback()
+}
+
+#[test]
+fn cfg_3_5_the_connection_goes_to_the_address_that_was_checked() {
+    block_on(async {
+        let (door, network) = simulated(MAIL_AND_ISSUER, OtherHosts::default());
+        let provider = request(Destination::IdentityProvider, "id.example.com", 443);
+        let (outside, inside) = (address("198.51.100.7"), address("127.0.0.1"));
+        // The second answer would be another: the name is resolved once.
+        network.answers("id.example.com", [vec![outside], vec![inside]]);
+        assert!(door.open_if(&provider, &is_outside).await.is_ok());
+        assert_eq!(network.resolved(), ["id.example.com"]);
+        assert_eq!(network.opened()[0].0, SocketAddr::new(outside, 443));
+
+        let mapped = address("::ffff:127.0.0.1");
+        for answer in [vec![inside], vec![outside, inside], vec![mapped]] {
+            network.answers("id.example.com", [answer]);
+            let refused = door.open_if(&provider, &is_outside).await;
+            assert_eq!(refused.err(), Some(OutboundError::AddressRefused));
+            assert!(network.opened().is_empty());
+        }
+        // Without a condition, every address is tried in its order.
+        network.answers("id.example.com", [vec![inside, outside]]);
+        network.faults([Some(NetworkFault::Refuse)]);
+        assert!(door.open(&provider).await.is_ok());
+        assert_eq!(network.opened()[0].0.ip(), outside);
+        network.answers("id.example.com", [vec![]]);
+        let unknown = Some(OutboundError::Failed(ErrorKind::NotFound));
+        assert_eq!(door.open(&provider).await.err(), unknown);
+    });
+}
+
+#[test]
+fn cfg_3_5_with_a_proxy_the_name_is_checked_as_this_computer_resolves_it() {
+    block_on(async {
+        let text = format!("{PROXY}{MAIL_AND_ISSUER}");
+        let (door, network) = simulated(&text, OtherHosts::default());
+        let provider = request(Destination::IdentityProvider, "id.example.com", 443);
+        network.answers("id.example.com", [vec![address("127.0.0.1")]]);
+        let refused = door.open_if(&provider, &is_outside).await;
+        assert_eq!(refused.err(), Some(OutboundError::AddressRefused));
+        assert!(network.opened().is_empty());
+        network.answers("id.example.com", [vec![address("198.51.100.7")]]);
+        network.resolved();
+        // The proxy is reached; here nobody answers as one.
+        let near = door.open_if(&provider, &is_outside);
+        let far = async { drop(far_end(&network).await.1) };
+        assert!(both(near, far).await.0.is_err());
+        assert_eq!(network.resolved(), ["id.example.com", "proxy.example.com"]);
+    });
+}
+
+#[test]
+fn cfg_3_6_a_loopback_address_is_reached_without_the_proxy() {
+    block_on(async {
+        let hosts = ["127.0.0.1", "127.0.0.2", "[::1]", "[::ffff:127.0.0.1]", "localhost"];
+        let other = OtherHosts {
+            identity_provider: hosts.map(|host| endpoint(host, 1411)).into(),
+            ..OtherHosts::default()
+        };
+        let (door, network) = simulated(PROXY, other);
+        network.answers("localhost", [vec![address("::1")]]);
+        for host in hosts {
+            let provider = request(Destination::IdentityProvider, host, 1411);
+            assert!(door.open(&provider).await.is_ok(), "{host}");
+            let reached = network.opened()[0].0;
+            assert!(
+                reached.ip().to_canonical().is_loopback() && reached.port() == 1411,
+                "{host}"
+            );
+        }
     });
 }
 

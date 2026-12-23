@@ -53,7 +53,8 @@ depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable"]
 layer = "rules"
 depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-findings"]
 
-# The one door of the outbound connections (CFG-3): no other crate opens one.
+# The one door of the outbound connections (CFG-3): no other crate opens one, resolves a name or
+# depends on a library of the network.
 [crates.ornis-outbound]
 layer = "doors"
 depends_on = ["ornis-configuration", "ornis-random"]
