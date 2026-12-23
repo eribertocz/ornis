@@ -73,3 +73,25 @@ pub fn assert_release_mismatch(release: &Release, what: &str) {
     let expected = Finding::new(Code::ImageMismatch, Rule::DLV_2_5, name);
     assert_eq!(findings_of(release), [expected], "{what}");
 }
+
+/// A block of a tar archive, a header of this type and path changed by `change`.
+pub fn block(kind: u8, path: &str, size: u64, change: impl FnOnce(&mut [u8; 512])) -> Vec<u8> {
+    let mut block = [0_u8; 512];
+    block[..path.len()].copy_from_slice(path.as_bytes());
+    block[100..108].copy_from_slice(b"0000755\0");
+    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+    block[148..156].fill(b' ');
+    block[156] = kind;
+    block[257..265].copy_from_slice(b"ustar\x0000");
+    change(&mut block);
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    block.to_vec()
+}
+
+/// A content with its padding.
+pub fn padded(content: &[u8]) -> Vec<u8> {
+    let mut content = content.to_vec();
+    content.resize(content.len().next_multiple_of(512), 0);
+    content
+}
