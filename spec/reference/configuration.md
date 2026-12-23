@@ -60,6 +60,14 @@ These keys are added by the issue that uses them, and are unknown (CFG-1.1) unti
 | `address.dns_key_algorithm` | `hmac-sha256` \| `hmac-sha512` | `hmac-sha256` | NET-3.2 |
 | `seals.folder` | path | — | BKP-4.2 |
 | `seals.timestamp_services` | list of two addresses | — | BKP-4.2 |
+| `mail.security` | `tls` \| `starttls` | `tls` | ACS-6.2 |
+| `mail.sender` | mail address | — | ACS-6.2 |
+| `mail.user` | text | — | ACS-6.2 |
+| `identity.console_client` | text | — | IDP-7.2 |
+
+With `starttls`, a server that does not offer it receives nothing. The certificate of the server is always
+verified, and no key turns that off. The password of `mail.user` is a secret of `ornis` (SEC-2), written by the updater
+(PRC-5.7) and never named in this file. Without `mail.user`, `ornis` signs in to no mail server.
 
 The key of the DNS permission is held by the issuing helper (PRC-5.3), never named in this file.
 
