@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
 /// How severe a notice is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Severity {
     /// An action is recommended (NTC-2.2).
     Attention,

@@ -57,7 +57,10 @@
           "count": { "type": "integer", "minimum": 1 },
           "since": { "$ref": "#/$defs/instant" },
           "closed": { "type": "boolean" },
-          "mailed": { "type": "boolean" }
+          "mailed": {
+            "description": "How severe it was, at most, when it was sent by mail (NTC-1.9).",
+            "enum": [null, "attention", "severe"]
+          }
         }
       }
     }

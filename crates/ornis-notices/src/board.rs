@@ -24,10 +24,18 @@ pub struct Notice {
     /// When its cause first happened.
     #[serde(with = "ornis_clock::instant")]
     pub since: SystemTime,
-    /// Whether a person closed it; its cause goes on (NTC-1.4).
+    /// Whether a person closed it; its cause goes on (NTC-1.4). While it is severe it is shown all
+    /// the same, and it is closed again when it goes back to attention (NTC-1.9).
     closed: bool,
-    /// Whether it was sent by mail (NTC-1.2).
-    mailed: bool,
+    /// How severe it was, at most, when it was sent by mail; `None` when it was not (NTC-1.9).
+    mailed: Option<Severity>,
+}
+
+impl Notice {
+    /// Whether it is shown to those who may see it.
+    fn is_open(&self) -> bool {
+        !self.closed || self.cause.severity() == Severity::Severe
+    }
 }
 
 /// A severe notice cannot be closed without solving it (NTC-1.4), and one that is not on the
@@ -88,8 +96,7 @@ impl Board {
         notice.count = notice.count.max(1);
     }
 
-    /// The notice of `cause`, new or as it was, with what the cause says now. One that becomes
-    /// severe opens again: a severe notice cannot stay closed.
+    /// The notice of `cause`, new or as it was, with what the cause says now.
     fn observed(&mut self, cause: Cause, addressee: Addressee, now: SystemTime) -> &mut Notice {
         let same = |notice: &Notice| notice.addressee == addressee && notice.cause.is_same(&cause);
         let position = self.notices.iter().position(same).unwrap_or(self.notices.len());
@@ -100,11 +107,10 @@ impl Board {
                 count: 0,
                 since: now,
                 closed: false,
-                mailed: false,
+                mailed: None,
             });
         }
         let notice = &mut self.notices[position];
-        notice.closed &= cause.severity() != Severity::Severe;
         notice.cause = cause;
         notice
     }
@@ -128,7 +134,7 @@ impl Board {
 
     /// The notices that `viewer` sees (NTC-1.2), the severe ones first, then the oldest.
     pub fn seen_by(&self, viewer: &Viewer) -> Vec<&Notice> {
-        let open = |notice: &&Notice| !notice.closed && viewer.is(&notice.addressee);
+        let open = |notice: &&Notice| notice.is_open() && viewer.is(&notice.addressee);
         let mut seen: Vec<&Notice> = self.notices.iter().filter(open).collect();
         seen.sort_by_key(|notice| (std::cmp::Reverse(notice.cause.severity()), notice.since));
         seen
@@ -142,18 +148,18 @@ impl Board {
         notices.filter(|_| !somebody_can_sign_in).collect()
     }
 
-    /// Send by mail, once, each open notice of a person who can no longer sign in (NTC-1.2). One
-    /// that fails is tried at the next call. It is called only where a mail server is configured.
+    /// Send by mail, once, each open notice of a person who can no longer sign in (NTC-1.2), and
+    /// once more when it becomes severe (NTC-1.9). One that fails is tried at the next call. It is
+    /// called only where a mail server is configured.
     pub fn send(&mut self, mail: &dyn Mail, can_sign_in: impl Fn(&Person) -> bool, text: impl Fn(&Notice) -> String) {
-        for notice in self
-            .notices
-            .iter_mut()
-            .filter(|notice| !notice.mailed && !notice.closed)
-        {
+        for notice in self.notices.iter_mut().filter(|notice| notice.is_open()) {
+            let severity = Some(notice.cause.severity());
             if let Addressee::Person(person) = &notice.addressee
+                && notice.mailed < severity
                 && !can_sign_in(person)
+                && mail.send(person, &text(notice)).is_ok()
             {
-                notice.mailed = mail.send(person, &text(notice)).is_ok();
+                notice.mailed = severity;
             }
         }
     }

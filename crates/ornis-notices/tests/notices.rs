@@ -366,6 +366,58 @@ fn ntc_1_2_case_5_a_person_who_can_no_longer_sign_in_is_told_by_mail_once() {
 }
 
 #[test]
+fn ntc_1_9_case_1d_a_closed_notice_that_was_severe_is_closed_again() {
+    let mut board = Board::default();
+    let shown = |board: &Board| -> Vec<Key> {
+        let seen = board.seen_by(&administrator());
+        seen.iter().map(|notice| notice.cause.key()).collect()
+    };
+    board.found(disk(DiskLevel::Low), now());
+    board.close(&disk(DiskLevel::Low), &administrator()).expect("closed");
+    for _ in 0..2 {
+        board.found(disk(DiskLevel::AlmostFull), now());
+        assert_eq!(shown(&board), [Key::NOTICE_DISK_ALMOST_FULL]);
+        let refused = board.close(&disk(DiskLevel::AlmostFull), &administrator());
+        assert_eq!(refused, Err(CannotClose));
+        board.found(disk(DiskLevel::Low), now());
+        assert_eq!(shown(&board), []);
+    }
+    board.solved(&disk(DiskLevel::Low));
+    board.found(disk(DiskLevel::Low), now());
+    assert_eq!(shown(&board), [Key::NOTICE_DISK_LOW]);
+    // One that nobody closed is shown when it goes down.
+    board.found(disk(DiskLevel::AlmostFull), now());
+    board.found(disk(DiskLevel::Low), now());
+    assert_eq!(shown(&board), [Key::NOTICE_DISK_LOW]);
+}
+
+#[test]
+fn ntc_1_9_case_1e_a_notice_is_mailed_once_more_when_it_becomes_severe() {
+    use DiskLevel::{AlmostFull, Low};
+    let keys = |mail: &MemoryMail| -> Vec<String> { mail.sent().into_iter().map(|(_, text)| text).collect() };
+    let (low, full) = ("notice.disk-low", "notice.disk-almost-full");
+    for (levels, close, expected) in [
+        (&[Low, AlmostFull, Low, AlmostFull][..], false, vec![low, full]),
+        (&[AlmostFull, Low, AlmostFull], false, vec![full]),
+        // Closed as attention, it is mailed when it becomes severe.
+        (&[Low, Low, AlmostFull, Low], true, vec![low, full]),
+    ] {
+        let mut board = Board::default();
+        let mail = MemoryMail::default();
+        for level in levels {
+            board.happened_for(person("removed"), disk(*level), now());
+            for _ in 0..2 {
+                board.send(&mail, |_| false, |notice| notice.cause.key().identifier().to_owned());
+            }
+            if close && *level == Low {
+                board.close(&disk(Low), &viewer("removed", &[])).expect("closed");
+            }
+        }
+        assert_eq!(keys(&mail), expected, "{levels:?}");
+    }
+}
+
+#[test]
 fn arc_2_5_case_7_the_notices_of_every_version_are_read_and_written_the_same() {
     let example = include_bytes!("../contract/examples/notices-1.json");
     let disk = SimulatedDisk::new();
