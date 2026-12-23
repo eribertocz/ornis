@@ -178,6 +178,63 @@ fn prc_7_4_the_state_folder_is_closed_to_every_other_account() {
 }
 
 #[test]
+fn prc_7_11_case_7l_a_folder_of_others_is_not_taken() {
+    block_on(async {
+        for (test, content) in [("others-file", "notes.txt"), ("others-folder", "documents/notes.txt")] {
+            let folders = folders(test, Some(""));
+            let path = folders.state.join(content);
+            std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+            std::fs::write(&path, b"of others").expect("written");
+            #[cfg(unix)]
+            let mode = || {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::metadata(&folders.state).expect("there").permissions().mode() & 0o7777
+            };
+            #[cfg(unix)]
+            {
+                let shared = std::os::unix::fs::PermissionsExt::from_mode(0o1777);
+                std::fs::set_permissions(&folders.state, shared).expect("changed");
+            }
+            let (code, shown) = Program::new().run(&folders, "en", async {}).await;
+            assert_eq!(code, FAILED);
+            assert!(shown.ends_with(" [ORN_PRC_STATE_UNUSABLE]\n"), "{shown}");
+            #[cfg(unix)]
+            assert_eq!(mode(), 0o1777);
+            assert_eq!(std::fs::read_dir(&folders.state).expect("readable").count(), 1);
+            assert_eq!(std::fs::read(&path).expect("readable"), b"of others");
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn prc_7_11_case_7l_the_files_that_already_existed_become_private() {
+    block_on(async {
+        use std::os::unix::fs::PermissionsExt;
+        // A record alone says that the folder is of `ornis`.
+        for marked in [true, false] {
+            let folders = folders("older-files", Some(""));
+            write_state(&folders, "record.jsonl", RECORD);
+            write_state(&folders, "record-head.json", HEAD);
+            write_state(&folders, "reserve", b"");
+            if !marked {
+                std::fs::remove_file(folders.state.join("run.lock")).expect("removed");
+            }
+            let open = |path: &std::path::Path, mode| {
+                std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("changed");
+            };
+            let files = ["record.jsonl", "record-head.json", "reserve"].map(|name| folders.state.join(name));
+            files.iter().for_each(|file| open(file, 0o644));
+            open(&folders.state, 0o777);
+            assert_eq!(Program::new().run(&folders, "en", async {}).await.0, STOPPED);
+            let mode = |path: &std::path::Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o7777;
+            assert_eq!(files.map(|file| mode(&file)), [0o600; 3]);
+            assert_eq!(mode(&folders.state), 0o700);
+        }
+    });
+}
+
+#[test]
 fn prc_8_5_a_task_without_room_for_its_entry_ends_while_the_program_runs() {
     block_on_paused(async {
         let folders = folders("room", Some(""));
@@ -224,7 +281,9 @@ fn prc_7_6_case_7g_a_state_folder_without_permission_ends_the_start() {
             std::fs::set_permissions(&folders.state, permissions).expect("changed");
         };
         allow(0o500);
-        let refused = std::fs::write(folders.state.join("probe"), b"").is_err();
+        let probe = folders.state.join("probe");
+        let refused = std::fs::write(&probe, b"").is_err();
+        let _absent = std::fs::remove_file(probe);
         let (code, shown) = Program::new().run(&folders, "en", async {}).await;
         allow(0o700);
         // The administrator of the system may write everywhere; any other account may not.

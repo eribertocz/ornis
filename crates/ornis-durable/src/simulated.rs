@@ -260,7 +260,11 @@ impl Disk for SimulatedDisk {
         })
     }
 
-    fn keep_private(&self) -> Result<(), DiskError> {
+    fn is_empty(&self) -> Result<bool, DiskError> {
+        Ok(self.files()?.is_empty())
+    }
+
+    fn keep_private(&self, _files: &[FileName]) -> Result<(), DiskError> {
         Ok(())
     }
 

@@ -11,7 +11,7 @@ use ornis::run::{Parts, run};
 use ornis::watch::WatchedFolder;
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedClock, FixedZone, ManualClock, Zone};
-use ornis_durable::{Disk, FileName, MemoryLog, Room, SimulatedRoom, SystemDisk};
+use ornis_durable::{Disk, FileName, MemoryLog, Room, SimulatedRoom, Sync, SystemDisk};
 use ornis_notices::{Board, Cause, Person, Role, Viewer};
 use ornis_random::CountingRandomness;
 use std::io::Write;
@@ -111,7 +111,11 @@ pub fn notices(folders: &Folders) -> Vec<Cause> {
     seen.iter().map(|notice| notice.cause.clone()).collect()
 }
 
+/// Write a file of a state folder that `ornis` already used.
 pub fn write_state(folders: &Folders, name: &str, content: &[u8]) {
     let file = FileName::new(name).expect("a file name");
-    SystemDisk::new(&folders.state).write(&file, content).expect("written");
+    let disk = SystemDisk::new(&folders.state);
+    disk.append(&FileName::new("run.lock").expect("a file name"), b"", Sync::Later)
+        .expect("written");
+    disk.write(&file, content).expect("written");
 }

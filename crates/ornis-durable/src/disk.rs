@@ -123,9 +123,13 @@ pub trait Disk: Send + std::marker::Sync {
     /// is not a [`FileName`] is left out.
     fn files(&self) -> Result<Vec<(FileName, u64)>, DiskError>;
 
-    /// Close the folder to every other account (PRC-7.4): on Linux and macOS, no right of its group
-    /// or of the others stays. On Windows the permissions are those the installer gives.
-    fn keep_private(&self) -> Result<(), DiskError>;
+    /// Whether the folder holds nothing: no file, folder or link, whatever its name.
+    fn is_empty(&self) -> Result<bool, DiskError>;
+
+    /// Close the folder, then those of `files` that exist, to every other account (PRC-7.4): on
+    /// Linux and macOS, no right of its group or of the others stays, and the files have the mode
+    /// `0600`. On Windows the permissions are those the installer gives.
+    fn keep_private(&self, files: &[FileName]) -> Result<(), DiskError>;
 
     /// The exclusive use of the lock file `name`, or `None` while another holder has it.
     fn lock(&self, name: &FileName) -> Result<Option<Lock>, DiskError>;

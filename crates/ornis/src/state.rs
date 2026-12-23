@@ -2,21 +2,38 @@
 
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::Clock;
-use ornis_durable::{Disk, DocumentError, FileName, Lock};
+use ornis_durable::{Disk, DiskError, DocumentError, FileName, Lock};
 use ornis_findings::Code;
 use ornis_notices::{Board, Cause, NOTICES_FILE};
-use ornis_record::Record;
+use ornis_record::{HEAD_FILE, RECORD_FILE, Record};
 use ornis_schedule::{Memory, SCHEDULE_FILE};
+use ornis_task::{HOLD_FILE, JOURNAL_FILE, LOCK_FILE, RESERVE_FILE};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 /// The file whose lock `ornis run` holds while it lives, always empty (PRC-7.6).
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
+/// Every file of the state folder (PRC-7.4).
+const FILES: [&str; 9] = [
+    HEAD_FILE,
+    HOLD_FILE,
+    JOURNAL_FILE,
+    LOCK_FILE,
+    NOTICES_FILE,
+    RECORD_FILE,
+    RESERVE_FILE,
+    RUN_LOCK_FILE,
+    SCHEDULE_FILE,
+];
+
+/// The files that say that a folder is one of `ornis` (PRC-7.11).
+const OWN: [&str; 2] = [RUN_LOCK_FILE, RECORD_FILE];
+
 /// Why the state folder cannot be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StateError {
-    /// It is missing, full, or closed to the account of `ornis`.
+    /// It is missing, full, closed to the account of `ornis`, or not a folder of `ornis`.
     Unusable,
     /// This file of it is damaged or of a version that this program does not know.
     Unknown(&'static str),
@@ -45,6 +62,14 @@ fn of_document(file: &'static str) -> impl Fn(DocumentError) -> StateError {
     }
 }
 
+/// Whether `ornis` may take the folder `disk` as its own: an empty one, or one that it already used
+/// (PRC-7.11).
+fn is_own(disk: &dyn Disk) -> Result<bool, DiskError> {
+    let files = disk.files()?;
+    let used = files.iter().any(|(name, _)| OWN.contains(&name.as_str()));
+    Ok(used || disk.is_empty()?)
+}
+
 /// The state of the installation, read at the start.
 pub struct State {
     /// The folder.
@@ -60,14 +85,18 @@ pub struct State {
 }
 
 impl State {
-    /// Take the folder `disk` for this program alone, close it to every other account (PRC-7.4),
-    /// then read it. An altered record goes on, with its severe notice kept before
+    /// Take the folder `disk` for this program alone, if it is one of `ornis`, close it and its files
+    /// to every other account (PRC-7.4), then read it. An altered record goes on, with its severe notice kept before
     /// anything else is written (ADM-6.5).
     pub fn open(disk: Arc<dyn Disk>, clock: &dyn Clock) -> Result<Self, StateError> {
+        if !is_own(disk.as_ref()).map_err(|_| StateError::Unusable)? {
+            return Err(StateError::Unusable);
+        }
         let file = FileName::new(RUN_LOCK_FILE).ok_or(StateError::Unusable)?;
         let alone = disk.lock(&file).map_err(|_| StateError::Unusable)?;
         let alone = alone.ok_or(StateError::AlreadyRunning)?;
-        disk.keep_private().map_err(|_| StateError::Unusable)?;
+        let files: Vec<FileName> = FILES.into_iter().filter_map(FileName::new).collect();
+        disk.keep_private(&files).map_err(|_| StateError::Unusable)?;
         let mut board = Board::read(disk.as_ref()).map_err(of_document(NOTICES_FILE))?;
         let memory = Memory::read(disk.as_ref()).map_err(of_document(SCHEDULE_FILE))?;
         let (record, examination) = Record::open(disk.clone()).map_err(|_| StateError::Unusable)?;

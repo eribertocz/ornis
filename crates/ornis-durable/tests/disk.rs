@@ -7,6 +7,7 @@
 
 use ornis_durable::{Disk, DiskError, Fault, FileName, SimulatedDisk, Sync, SystemDisk, replace};
 use ornis_durable::{Room, RoomSource, SimulatedRoom, SystemRoom};
+use std::io::Read;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -24,7 +25,7 @@ fn new_folder(test: &str) -> PathBuf {
 /// What every folder of a disk keeps.
 fn conformance(disk: &dyn Disk) {
     let (first, second) = (name("first.json"), name("second.json"));
-    assert_eq!(disk.read(&first), Ok(None));
+    assert_eq!((disk.read(&first), disk.is_empty()), (Ok(None), Ok(true)));
     disk.write(&first, b"one two").expect("written");
     disk.write(&first, b"three").expect("written again");
     disk.append(&first, b" four", Sync::Durable).expect("added");
@@ -40,9 +41,22 @@ fn conformance(disk: &dyn Disk) {
     assert!(disk.rename(&first, &second).is_err());
     assert!(disk.truncate(&first, 0).is_err());
 
-    disk.remove(&second).expect("removed");
+    // Neither a replacement nor a deletion waits for those who read the file, and they read what
+    // was there.
+    let mut readers = [&second, &second].map(|name| disk.reader(name).expect("no failure").expect("a file"));
+    replace(disk, &second, b"newer").expect("replaced while it is open");
+    assert_eq!(disk.read(&second), Ok(Some(b"newer".to_vec())));
+    readers[1] = disk.reader(&second).expect("no failure").expect("a file");
+    disk.remove(&second).expect("removed while it is open");
     disk.remove(&second).expect("an absent file is no error");
-    disk.keep_private().expect("closed to the others");
+    for (reader, expected) in readers.iter_mut().zip(["three", "newer"]) {
+        let mut text = String::new();
+        reader.read_to_string(&mut text).expect("readable");
+        assert_eq!(text, expected);
+    }
+    drop(readers);
+    assert_eq!(disk.is_empty(), Ok(true));
+    disk.keep_private(&[second]).expect("closed to the others");
     let lock = name("lock");
     let held = disk.lock(&lock).expect("no failure").expect("the lock");
     assert!(disk.lock(&lock).expect("no failure").is_none());
@@ -103,7 +117,8 @@ fn writes_its_files_when_it_is_the_process_with_another_mask() {
     disk.append(&name("older"), b"x", Sync::Durable).expect("added");
     replace(&disk, &name("replaced"), b"x").expect("replaced");
     drop(disk.lock(&name("lock")).expect("no failure"));
-    disk.keep_private().expect("private");
+    let files = ["read", "linked", "absent"].map(name);
+    disk.keep_private(&files).expect("private");
 }
 
 #[cfg(unix)]
@@ -116,8 +131,11 @@ fn prc_7_4_the_files_are_private_whatever_the_mask() {
     };
     for mask in ["000", "022", "777"] {
         let folder = new_folder(&format!("private-{mask}"));
-        std::fs::write(folder.join("older"), b"x").expect("written");
-        set(&folder.join("older"), 0o644);
+        for file in ["older", "read", "other"] {
+            std::fs::write(folder.join(file), b"x").expect("written");
+            set(&folder.join(file), 0o644);
+        }
+        std::os::unix::fs::symlink("other", folder.join("linked")).expect("a link");
         set(&folder, 0o755);
         let script =
             format!("umask {mask}; exec \"$0\" --exact writes_its_files_when_it_is_the_process_with_another_mask");
@@ -129,16 +147,33 @@ fn prc_7_4_the_files_are_private_whatever_the_mask() {
             .status();
         assert!(status.expect("it runs").success(), "{mask}");
         assert_eq!(mode(&folder), 0o700, "{mask}");
-        for file in ["written", "added", "older", "replaced", "lock"] {
+        for file in ["written", "added", "older", "replaced", "lock", "read"] {
             assert_eq!(mode(&folder.join(file)), 0o600, "{mask} {file}");
         }
+        assert_eq!(mode(&folder.join("other")), 0o644, "not through a link");
     }
     // A right that the account itself lacks is not given back.
     let folder = new_folder("private-closed");
     set(&folder, 0o555);
-    SystemDisk::new(&folder).keep_private().expect("private");
+    SystemDisk::new(&folder).keep_private(&[]).expect("private");
     assert_eq!(mode(&folder), 0o500);
     set(&folder, 0o700);
+}
+
+#[test]
+fn prc_7_11_a_folder_with_anything_in_it_is_not_empty() {
+    let folder = new_folder("empty");
+    let disk = SystemDisk::new(&folder);
+    assert_eq!(disk.is_empty(), Ok(true));
+    std::fs::create_dir(folder.join("a folder")).expect("a folder");
+    assert_eq!((disk.is_empty(), disk.files()), (Ok(false), Ok(vec![])));
+    std::fs::remove_dir(folder.join("a folder")).expect("removed");
+    std::fs::write(folder.join(".hidden"), b"").expect("written");
+    assert_eq!((disk.is_empty(), disk.files()), (Ok(false), Ok(vec![])));
+    assert_eq!(
+        SystemDisk::new(folder.join("absent")).is_empty(),
+        Err(DiskError::Missing)
+    );
 }
 
 /// What every source of the room of a disk keeps.

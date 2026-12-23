@@ -169,17 +169,35 @@ impl Disk for SystemDisk {
         Ok(files)
     }
 
-    fn keep_private(&self) -> Result<(), DiskError> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&self.folder)?.permissions().mode() & 0o777;
-            if mode & 0o077 != 0 {
-                // Rights that its own account lacks are not given: someone took them.
-                let private = std::fs::Permissions::from_mode(mode & 0o700);
-                std::fs::set_permissions(&self.folder, private)?;
+    fn is_empty(&self) -> Result<bool, DiskError> {
+        match std::fs::read_dir(&self.folder)?.next() {
+            None => Ok(true),
+            Some(entry) => Ok(entry.map(|_| false)?),
+        }
+    }
+
+    #[cfg(unix)]
+    fn keep_private(&self, files: &[FileName]) -> Result<(), DiskError> {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&self.folder)?.permissions().mode() & 0o777;
+        if mode & 0o077 != 0 {
+            // Rights that its own account lacks are not given: someone took them.
+            let private = std::fs::Permissions::from_mode(mode & 0o700);
+            std::fs::set_permissions(&self.folder, private)?;
+        }
+        for path in files.iter().map(|name| self.path(name)) {
+            // Never through a link: it could lead to a file that is not of this folder.
+            let metadata = found(std::fs::symlink_metadata(&path))?;
+            let file = metadata.filter(std::fs::Metadata::is_file);
+            if file.is_some_and(|file| file.permissions().mode() & 0o777 != FILE_MODE) {
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(FILE_MODE))?;
             }
         }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    fn keep_private(&self, _files: &[FileName]) -> Result<(), DiskError> {
         Ok(())
     }
 
