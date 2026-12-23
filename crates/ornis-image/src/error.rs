@@ -11,6 +11,8 @@ pub enum ImageError {
     Invalid,
     /// The index of the image does not hold the manifest of the digest the sheet gives.
     ManifestNotFound,
+    /// The index holds another manifest that may be an image (DLV-3.8).
+    AnotherImage,
     /// A blob that the manifest names is not in the layout.
     BlobNotFound,
     /// A manifest, a configuration or a layer is not what its descriptor says, or a layer is not
@@ -27,7 +29,8 @@ pub enum ImageError {
     Layout,
     /// A document of the image has a byte order mark, or something after its end (DLV-3.8).
     Document,
-    /// A whiteout has not the form of one, or hides what its own layer holds (DLV-3.8).
+    /// A whiteout has not the form of one, hides what its own layer holds, or is an opaque one after
+    /// an entry of its layer under its folder (DLV-3.8).
     Whiteout,
     /// A layer is not of the one form that every reader understands alike (DLV-3.9).
     Ambiguous,
@@ -53,6 +56,7 @@ impl ImageError {
     pub fn is_mismatch(&self) -> bool {
         match self {
             Self::ManifestNotFound
+            | Self::AnotherImage
             | Self::BlobNotFound
             | Self::DigestMismatch
             | Self::ThroughLink

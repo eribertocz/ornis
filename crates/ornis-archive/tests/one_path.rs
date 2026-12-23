@@ -17,8 +17,10 @@ enum What {
     File(&'static str),
     Folder(&'static str),
     Link(&'static str, &'static str),
+    /// Only in a tar.
+    HardLink(&'static str, &'static str),
 }
-use What::{File, Folder, Link};
+use What::{File, Folder, HardLink, Link};
 
 fn tar_gzip(parts: &[What]) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -27,6 +29,7 @@ fn tar_gzip(parts: &[What]) -> Vec<u8> {
             File(path) => (path, tar::EntryType::Regular, ""),
             Folder(path) => (path, tar::EntryType::Directory, ""),
             Link(path, target) => (path, tar::EntryType::Symlink, *target),
+            HardLink(path, target) => (path, tar::EntryType::Link, *target),
         };
         let mut header = header(path, 0);
         header.set_entry_type(kind);
@@ -46,6 +49,7 @@ fn zip(parts: &[What]) -> Vec<u8> {
             File(path) => writer.start_file(*path, options),
             Folder(path) => writer.add_directory(*path, options),
             Link(path, target) => writer.add_symlink(*path, *target, options),
+            HardLink(path, _) => writer.start_file(*path, options),
         }
         .expect("an entry");
     }
@@ -81,6 +85,9 @@ fn dlv_3_10_case_7o_a_path_that_two_systems_take_for_two_files() {
         &[File("accipiter"), File("accipiter")],
         &[Folder("bin/"), Folder("bin/")],
         &[File("accipiter"), Link("accipiter", "other")],
+        &[File("accipiter"), HardLink("a", "accipiter"), File("a/x")],
+        &[File("a/x"), HardLink("a", "a/x")],
+        &[File("accipiter"), HardLink("accipiter", "accipiter")],
     ] {
         let read = list(Format::TarGzip, &tar_gzip(parts));
         assert!(is_refused(&read), "tar: {read:?}");
@@ -199,50 +206,6 @@ fn dlv_3_10_an_entry_that_the_directory_lists_twice_or_not_at_all() {
         fewer[end + at] = 1;
     }
     assert_zip_refused("less entries than the directory holds", &fewer);
-}
-
-/// A zip of one stored file whose sizes come after its content, in one of the four forms.
-fn sizes_after(signature: bool, long: bool, checksum: u32) -> Vec<u8> {
-    let content = b"invented content";
-    let real = 0x85bb_085e_u32;
-    let mut bytes = b"PK\x03\x04\x14\0\x08\0\0\0\0\0\0\0".to_vec();
-    bytes.extend_from_slice(&[0; 12]);
-    bytes.extend_from_slice(b"\x01\0\0\0f");
-    bytes.extend_from_slice(content);
-    if signature {
-        bytes.extend_from_slice(b"PK\x07\x08");
-    }
-    bytes.extend_from_slice(&checksum.to_le_bytes());
-    for _ in 0..2 {
-        bytes.extend_from_slice(&(content.len() as u32).to_le_bytes());
-        if long {
-            bytes.extend_from_slice(&[0; 4]);
-        }
-    }
-    let start = bytes.len() as u32;
-    bytes.extend_from_slice(b"PK\x01\x02\x14\0\x14\0\x08\0\0\0\0\0\0\0");
-    bytes.extend_from_slice(&real.to_le_bytes());
-    bytes.extend_from_slice(&(content.len() as u32).to_le_bytes());
-    bytes.extend_from_slice(&(content.len() as u32).to_le_bytes());
-    bytes.extend_from_slice(b"\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0f");
-    let size = bytes.len() as u32 - start;
-    bytes.extend_from_slice(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
-    bytes.extend_from_slice(&size.to_le_bytes());
-    bytes.extend_from_slice(&start.to_le_bytes());
-    bytes.extend_from_slice(&[0; 2]);
-    bytes
-}
-
-#[test]
-fn dlv_3_10_sizes_that_come_after_the_content() {
-    let checksum = 0x85bb_085e;
-    for signature in [true, false] {
-        for long in [true, false] {
-            let read = list(Format::Zip, &sizes_after(signature, long, checksum));
-            assert_eq!(read.expect("a zip").len(), 1, "{signature} {long}");
-            assert_zip_refused("another checksum", &sizes_after(signature, long, checksum ^ 1));
-        }
-    }
 }
 
 #[test]

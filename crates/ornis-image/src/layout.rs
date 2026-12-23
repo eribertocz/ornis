@@ -32,11 +32,7 @@ pub fn read_image<R: Read + Seek>(
     let index = layout.index()?;
     keys::check(&index, keys::INDEX)?;
     let index = ImageIndex::from_reader(index.as_slice())?;
-    let descriptor = index
-        .manifests()
-        .iter()
-        .find(|descriptor| descriptor.digest().to_string() == manifest_digest)
-        .ok_or(ImageError::ManifestNotFound)?;
+    let descriptor = only_image(&index, manifest_digest)?;
     let manifest = layout.document(descriptor)?;
     keys::check(&manifest, keys::MANIFEST)?;
     let manifest = ImageManifest::from_reader(manifest.as_slice())?;
@@ -47,6 +43,29 @@ pub fn read_image<R: Read + Seek>(
     let diff_ids = configuration.rootfs().diff_ids();
     let program = program_in_layers(&mut layout, manifest.layers(), diff_ids, program_path)?;
     Ok(ImageContents { user, program })
+}
+
+/// What the platform of a manifest that is not an image says, such as that of an attestation.
+const NO_PLATFORM: &str = "unknown";
+
+/// The manifest of this digest, the only image of the index: any other one says that it has no
+/// platform (DLV-3.8).
+fn only_image<'a>(index: &'a ImageIndex, manifest_digest: &str) -> Result<&'a Descriptor, ImageError> {
+    let manifests = index.manifests();
+    let position = manifests
+        .iter()
+        .position(|descriptor| descriptor.digest().to_string() == manifest_digest)
+        .ok_or(ImageError::ManifestNotFound)?;
+    let is_another_image = |descriptor: &Descriptor| {
+        !descriptor.platform().as_ref().is_some_and(|platform| {
+            platform.os().to_string() == NO_PLATFORM && platform.architecture().to_string() == NO_PLATFORM
+        })
+    };
+    let mut others = manifests.iter().enumerate().filter(|(index, _)| *index != position);
+    if others.any(|(_, descriptor)| is_another_image(descriptor)) {
+        return Err(ImageError::AnotherImage);
+    }
+    manifests.get(position).ok_or(ImageError::ManifestNotFound)
 }
 
 /// The program at the path in the tree that the layers give together, in the order of the

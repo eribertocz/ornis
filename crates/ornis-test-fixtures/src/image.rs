@@ -26,7 +26,8 @@ pub(crate) struct ImageContent<'a> {
     pub(crate) layers: Vec<&'a ImageLayer>,
     pub(crate) corrupt: Vec<ImagePart>,
     pub(crate) rewrites: Vec<(ImageDocument, &'a str, &'a str)>,
-    pub(crate) files: Vec<(&'a str, &'a [u8])>,
+    /// More entries at the end of the archive.
+    pub(crate) entries: Vec<Entry>,
 }
 
 /// An image: the bytes of its layout archive and the digest of its manifest.
@@ -174,8 +175,7 @@ pub(crate) fn build(platform: Platform, version: &str, held: &ImageContent<'_>) 
     let index = held.rewritten(ImageDocument::Index, index);
     entries.push(Entry::file("index.json", index, false));
     entries.extend(blobs(held, &config, &manifest, &layers));
-    let files = held.files.iter();
-    entries.extend(files.map(|(path, content)| Entry::file(*path, *content, false)));
+    entries.extend(held.entries.iter().cloned());
     Ok(Image {
         bytes: archive::tar(&entries)?,
         manifest_digest: digest(&manifest),

@@ -17,14 +17,14 @@ fn key(entry: &Entry) -> String {
         if !key.is_empty() {
             key.push(SEPARATOR);
         }
-        let upper = component.chars().flat_map(char::to_uppercase);
-        key.extend(upper.flat_map(char::to_lowercase));
+        key.extend(component.chars().map(|character| character.to_ascii_lowercase()));
     }
     key
 }
 
-/// Refuses the entries of an archive when a path is given twice, also in another letter case,
-/// when one passes through a link of the archive, or when one has `\`.
+/// Refuses the entries of an archive when a path is given twice, also in another letter case, or
+/// when one passes through a link of the archive. No path has a character that a name may not
+/// have, `\` among them (DLV-3.11).
 pub(crate) fn check(entries: &[Entry]) -> Result<(), ArchiveError> {
     let mut keys: Vec<(String, bool)> = entries
         .iter()
@@ -40,7 +40,7 @@ pub(crate) fn check(entries: &[Entry]) -> Result<(), ArchiveError> {
             .is_some_and(|rest| rest.is_empty() || (*is_link && rest.starts_with(SEPARATOR))),
         _ => false,
     });
-    if clash || entries.iter().any(|entry| entry.path().contains(['\\', SEPARATOR])) {
+    if clash {
         return Err(ArchiveError::Ambiguous);
     }
     Ok(())

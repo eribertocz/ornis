@@ -34,7 +34,7 @@ pub(crate) enum ImageChange {
     Layer(ImageLayer),
     Corrupt(ImagePart),
     Rewrite(ImageDocument, String, String),
-    File(String, Vec<u8>),
+    Entry(Entry),
 }
 
 /// A change of the release sheet.

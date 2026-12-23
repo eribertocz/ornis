@@ -1,5 +1,5 @@
-//! What this crate accepts, a reader that is not of Rust lists alike (DLV-3.9): the module
-//! `tarfile` of Python, over the seeds of the fuzz targets that read a tar. The crate reads the
+//! What this crate accepts, a reader that is not of Rust lists alike (DLV-3.9, DLV-3.10): the
+//! modules `tarfile` and `zipfile` of Python, over the seeds of the fuzz targets. The crate reads the
 //! same bytes in the same way on every system, so one with Python is enough.
 #![cfg(target_os = "linux")]
 #![allow(
@@ -7,7 +7,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, Tally, read_layer};
+use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, Tally, read_layer, read_zip};
 use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -27,6 +27,16 @@ for path in sys.argv[1:]:
             target = text(entry.linkname) if kind in "sh" else ""
             content = archive.extractfile(entry).read().hex() if kind == "f" else ""
             print(kind, "p" + text(entry.name.rstrip("/")), "t" + target, "c" + content)
+"#;
+
+/// The same for a zip: each entry with its name and its content, which of a link is its target.
+const ZIP_LISTING: &str = r#"
+import sys, zipfile
+for path in sys.argv[1:]:
+    print("=")
+    with zipfile.ZipFile(path) as archive:
+        for entry in archive.infolist():
+            print("p" + entry.filename.encode("ascii").hex(), "c" + archive.read(entry).hex())
 "#;
 
 fn hexadecimal(bytes: &[u8]) -> String {
@@ -63,6 +73,24 @@ fn lines(bytes: &[u8]) -> Option<Vec<String>> {
     read.is_ok().then_some(lines)
 }
 
+/// The lines of a zip as this crate reads it, or `None` when it refuses it.
+fn zip_lines(bytes: &[u8]) -> Option<Vec<String>> {
+    let mut lines = vec!["=".to_owned()];
+    let mut visit = |entry: &Entry, content: &mut dyn Read| -> Result<(), ArchiveError> {
+        let mut bytes = Vec::new();
+        content.read_to_end(&mut bytes)?;
+        let content = entry.target_bytes().unwrap_or(&bytes);
+        lines.push(format!(
+            "p{} c{}",
+            hexadecimal(entry.path_bytes()),
+            hexadecimal(content)
+        ));
+        Ok(())
+    };
+    let read = read_zip(std::io::Cursor::new(bytes), Limits::DLV_14_11, &mut visit);
+    read.is_ok().then_some(lines)
+}
+
 /// The seeds of a fuzz target, in the order of their names.
 fn seeds(target: &str) -> Vec<(PathBuf, Vec<u8>)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -91,21 +119,39 @@ fn layers(seed: &[u8]) -> [Vec<u8>; 2] {
 fn dlv_3_9_python_lists_alike_every_seed_that_is_accepted() {
     let mut archives: Vec<Vec<u8>> = seeds("archive_tar").into_iter().map(|(_, bytes)| bytes).collect();
     archives.extend(seeds("image_layers").iter().flat_map(|(_, seed)| layers(seed)));
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("other-reader");
+    assert_python_lists(LISTING, "tar", &archives, lines, 40);
+}
+
+#[test]
+fn dlv_3_10_python_lists_alike_every_zip_that_is_accepted() {
+    let archives: Vec<Vec<u8>> = seeds("archive_zip").into_iter().map(|(_, bytes)| bytes).collect();
+    assert_python_lists(ZIP_LISTING, "zip", &archives, zip_lines, 12);
+}
+
+/// Compares what Python lists of the archives that this crate accepts, more than `least`, with the
+/// lines of this crate.
+fn assert_python_lists(
+    listing: &str,
+    kind: &str,
+    archives: &[Vec<u8>],
+    lines: fn(&[u8]) -> Option<Vec<String>>,
+    least: usize,
+) {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("other-reader-{kind}"));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("a folder");
     let (mut files, mut expected) = (Vec::new(), Vec::new());
     for (index, bytes) in archives.iter().enumerate() {
         if let Some(lines) = lines(bytes) {
-            let file = folder.join(format!("{index}.tar"));
+            let file = folder.join(format!("{index}.{kind}"));
             std::fs::write(&file, bytes).expect("written");
             files.push(file);
             expected.extend(lines);
         }
     }
-    assert!(files.len() > 40, "{} archives", files.len());
+    assert!(files.len() > least, "{} archives", files.len());
     let output = Command::new("python3")
-        .args(["-I", "-c", LISTING])
+        .args(["-I", "-c", listing])
         .args(&files)
         .output()
         .expect("Python runs");

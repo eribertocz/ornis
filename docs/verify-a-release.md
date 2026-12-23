@@ -52,6 +52,13 @@ reads nothing from the network.
    It knows the versions `1.0` and `1.1` of C6; a release sheet that declares another version is
    the finding `ORN_DLV_CONTRACT_UNKNOWN`, and nothing else is checked.
 
+The check accepts an archive only in the form that the usual tools write and read alike, and reads
+every file in it to its end: an archive with two files of one name, a name that a system cannot
+write, bytes that nothing lists or a wrong checksum is the finding `ORN_DLV_ARCHIVE_UNSAFE`
+(DLV-3.9 to DLV-3.11). An image holds one image only (DLV-3.8). The check does not look for a file made
+on purpose to be also valid in a format that it does not read: the signature of the module answers
+for that (DLV-3.12).
+
 The program you run verifies the files, so start from a copy of `ornis-delivery` you already
 trust when you can: the `ornis-delivery` of an earlier release checks a newer release in the
 same way. `program/ornis-delivery --version` prints the version of the program you run.

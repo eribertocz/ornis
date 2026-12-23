@@ -42,6 +42,12 @@ pub(crate) struct Header {
     pub(crate) size: u64,
 }
 
+/// Whether this type, the old one of a regular file, comes with the name of a folder, for which
+/// some readers take it even when an extended header gives another name.
+fn is_file_and_folder(kind: u8, name: &[u8]) -> bool {
+    kind == 0 && name.ends_with(b"/")
+}
+
 /// A part of the header, empty when out of it.
 fn field(block: &[u8; BLOCK], start: usize, length: usize) -> &[u8] {
     block.get(start..start.saturating_add(length)).unwrap_or_default()
@@ -89,19 +95,40 @@ fn number(field: &[u8]) -> Option<u64> {
     })
 }
 
-/// Whether the checksum of a header is the sum of its bytes, as unsigned or as signed ones, with
-/// spaces in the place of the checksum itself.
-fn checksums(block: &[u8; BLOCK]) -> (bool, bool) {
+/// The sum of the bytes of a header, as unsigned and as signed ones, with spaces in the place of
+/// the checksum itself.
+fn sums(block: &[u8; BLOCK]) -> [i64; 2] {
     let bytes = || {
         block
             .iter()
             .enumerate()
             .map(|(index, byte)| if (148..156).contains(&index) { b' ' } else { *byte })
     };
-    let unsigned: i64 = bytes().map(i64::from).sum();
-    let signed: i64 = bytes().map(|byte| i64::from(byte.cast_signed())).sum();
+    let unsigned = bytes().map(i64::from).sum();
+    let signed = bytes().map(|byte| i64::from(byte.cast_signed())).sum();
+    [unsigned, signed]
+}
+
+/// Whether the checksum of a header is the sum of its bytes, as unsigned or as signed ones.
+fn checksums(block: &[u8; BLOCK]) -> (bool, bool) {
     let written = octal(field(block, 148, 8)).and_then(|sum| i64::try_from(sum).ok());
+    let [unsigned, signed] = sums(block);
     (written == Some(unsigned), written == Some(signed))
+}
+
+/// Whether some reader takes these bytes for the header of a tar, of any form: those that read a
+/// checksum with least care skip the blanks before its digits, and stop at the first other byte.
+pub(crate) fn has_any_checksum(block: &[u8; BLOCK]) -> bool {
+    let checksum = field(block, 148, 8);
+    let digits = checksum
+        .trim_ascii_start()
+        .iter()
+        .take_while(|byte| matches!(byte, b'0'..=b'7'));
+    let written = digits.fold(0, |value: i64, digit| {
+        value.saturating_mul(8).saturating_add(i64::from(digit & 7))
+    });
+    let binary = number(checksum).and_then(|sum| i64::try_from(sum).ok());
+    sums(block).iter().any(|sum| *sum == written || Some(*sum) == binary)
 }
 
 /// Whether every number of the header but its size and its checksum can be read: the mode and the
@@ -157,13 +184,17 @@ impl Header {
             return None;
         }
         let name = text(field(block, 0, 100))?;
+        let byte = *block.get(156)?;
+        if is_file_and_folder(byte, name) {
+            return None;
+        }
         let path = if folder.is_empty() {
             name.to_vec()
         } else {
             [folder, name].join(&b'/')
         };
         Some(Self {
-            kind: kind(*block.get(156)?)?,
+            kind: kind(byte)?,
             path,
             target: text(field(block, 157, 100))?.to_vec(),
             size: number(field(block, 124, 12))?,

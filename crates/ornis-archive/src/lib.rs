@@ -4,7 +4,7 @@
 //! against the limits of DLV-14.11 and the safety rules of DLV-3.5 before any of its content is
 //! read, then handed with its content to a visitor that the caller gives. A refused entry is
 //! never handed over, and reading stops at it. A tar is accepted in one form only (DLV-3.9), and an
-//! archive of a module with one file for each path (DLV-3.10). The layers of an image are read the same way, but their links may
+//! archive of a module with one file for each path (DLV-3.10) and in one envelope (DLV-3.11). The layers of an image are read the same way, but their links may
 //! point anywhere, for none is followed nor created (DLV-3.7). Nothing is written anywhere: the
 //! reader only holds what the visitor keeps.
 #![forbid(unsafe_code)]
@@ -13,12 +13,17 @@ mod counting;
 mod entry;
 mod error;
 mod extended;
+mod gzip;
 mod headers;
+mod inflate;
 mod layout;
 mod limits;
+mod names;
 mod one_path;
 mod path;
 mod tar_reader;
+mod zip_directory;
+mod zip_fields;
 mod zip_form;
 mod zip_reader;
 

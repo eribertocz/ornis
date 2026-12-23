@@ -1,5 +1,6 @@
 //! The ways to break the sheet, the checksums file and the set of files of a fixture release.
 
+use crate::archive::{Entry, EntryKind};
 use crate::layer::{ImageDocument, ImageLayer, ImagePart};
 use crate::platform::Platform;
 use crate::release::{ChecksumsChange, ImageChange, Release, SheetChange};
@@ -134,8 +135,18 @@ impl Release {
 
     /// The image of a platform with one more file at the end of its archive.
     pub fn with_image_file(mut self, platform: Platform, path: &str, content: &[u8]) -> Self {
-        let change = ImageChange::File(path.to_owned(), content.to_vec());
-        self.image_changes.push((platform, change));
+        let entry = Entry::file(path, content, false);
+        self.image_changes.push((platform, ImageChange::Entry(entry)));
+        self
+    }
+
+    /// The image of a platform with one more folder at the end of its archive.
+    pub fn with_image_folder(mut self, platform: Platform, path: &str) -> Self {
+        let entry = Entry {
+            path: path.to_owned(),
+            kind: EntryKind::Directory,
+        };
+        self.image_changes.push((platform, ImageChange::Entry(entry)));
         self
     }
 
