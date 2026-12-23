@@ -26,3 +26,5 @@ is closed when the module publishes it in a release; the specification author re
 | OPEN-16 | Accipiter, Mergus | C6 1.1, `peer_places`: Accipiter names the key that takes the place where Mergus publishes, and Mergus lists that place in `state[]` (DLV-6.8, accipiter#348) | DLV-6.6 |
 | OPEN-17 | Accipiter | C6 1.1, `issuer_keys.scope_claim`: the key with the name of the claim that carries the scopes (DLV-6.8) | ACS-1.8 |
 | OPEN-18 | Every module with the method `commands` | C6 1.1, `backup.while`: whether its backup command works while the service runs, so that a backup does not pause it (DLV-10.8) | BKP-1.4 |
+| OPEN-19 | Ceyx, Nucifraga | Sending `resource` (RFC 8707) with the address of Accipiter in the authorization request; for Ceyx, in 0.4.0 | IDP-7.5 |
+| OPEN-20 | Nucifraga | Its eleven requests of 2026-12-23, answered in [`../requests/nucifraga.md`](../requests/nucifraga.md) | None yet |

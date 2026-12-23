@@ -189,6 +189,11 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-7.4.** With the bundled provider, only the groups of `ornis` may use its clients. Each client requires PKCE, has the device
   code flow off, which is on unless it is said, and shows no consent page, because the three belong to the installation. The address of a
   resource is written without a final `/` everywhere, because the provider removes it.
+- **IDP-7.5.** **One module for each token.** Pocket ID gives an access token for one resource, and only when the authorization request names it with `resource`
+  (RFC 8707); without it, a request with scopes of a module fails with `invalid_scope`. So each module that asks for a token for another one sends `resource`
+  with the address of that one (OPEN-19), and no token is good for two modules. [Verified in `spec/reports/acting-for-a-person.md`]
+- **IDP-7.6.** **No introspection with the bundled provider.** It answers a client only about the tokens of that client, so a good token of another one reads as
+  not active. `ornis` never configures it in a module; the short life of a token is the bound (ACS-4.1).
 - **IDP-7.3.** Machine callers (for example Ceyx to Accipiter) use what each module publishes;
   `ornis` only configures it.
 
@@ -242,6 +247,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 5f | An administrator of Ornis opens the administration of the provider, by its screens, its calls and its door for assistants | Refused each time | IDP-4.9 |
 | 5g | The page of the first administrator, from another computer, at each step of the first start, of a restore and of a rescue; the person `ornis-setup` removed by hand | Never available; created again | IDP-4.10 |
 | 5h | A client of the installation used with the device code flow, and without PKCE | Refused | IDP-7.4 |
+| 5i | A sign-in of Ceyx with the bundled provider, with `resource` and without it | A token whose audience has Accipiter and no other module; `invalid_scope` | IDP-7.5 |
+| 5j | The configuration that `ornis` writes in each module | No introspection with the bundled provider | IDP-7.6 |
 | 6 | New provider token with `email_verified` false | Not joined | IDP-6.1 |
 | 7 | Join of a Reader | Pending until confirmed; no role meanwhile | IDP-6.1 |
 | 8 | Old provider after the switch | Every sign-in refused | IDP-6.1 |

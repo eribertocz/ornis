@@ -185,7 +185,9 @@ beyond its release sheet and its published configuration reference.
 ## DLV-12 Identity
 
 - **DLV-12.1.** A module that serves persons uses identity only through OpenID Connect: no
-  account, password or credential of a person is stored by the module (PRI-4).
+  account, password or credential of a person is stored by the module (PRI-4). The public key of a passkey with which a person approves an
+  action inside a module, and never enters, is not such a credential. This rule is about the module as `ornis` installs it: a mode without a provider, which
+  a module offers for its use alone, is never written by `ornis`.
 - **DLV-12.2.** **One declaration format in every service.** Issuers are declared in the array of
   tables `identity.issuers` of the configuration file. Each entry has at least `id`, a short name
   unique in the file, and `issuer`, the exact issuer identifier, an `https` URL, except in DLV-6.8 item 3. A module MAY add

@@ -20,6 +20,7 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
 | 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers). Target 2027-01-04 [Maintainer, decision 49] | A C6 release of every module installed |
 | 0.5.0 | Growth to several computers, moving, change of identity provider; starts only after the pilot report (RDM-3.5). Target 2027-01-28, after Accipiter 0.12.0 [Maintainer, decision 49] | Accipiter 0.12.0 (move from a local directory to object storage); the alias requests to Accipiter and Ceyx |
 | 0.6.0 | Day-to-day administration as a piece hosted inside Ceyx, with lasting notices. Target 2027-03-05, after Ceyx 0.17.0 [Maintainer, decision 49] | Ceyx 0.16.0 (host); the Ceyx requests for lasting notices and "People and roles" |
+| Not numbered | Nucifraga in the installation: its clients, roles, adding it to an installation that exists, and what [`requests/nucifraga.md`](requests/nucifraga.md) accepts. The maintainer gives it a number and a date once Nucifraga has published a release that needs it; C6 1.2 is specified before | Nucifraga 0.3.0 |
 | 1.0.0 | The required platforms of INS-1.7, guides in Spanish and English, tests with non-technical people, the security-fix commitment active. Target 2027-03-10 [Maintainer, decision 49] | Every neighbor at the version of its row of the compatibility table |
 | After 1.0.0 | Starter content by type of business | Content of `modelo-semantico` |
 
