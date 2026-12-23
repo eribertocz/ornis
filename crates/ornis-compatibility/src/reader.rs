@@ -1,5 +1,6 @@
 //! Reading the table: JSON of the form of `compatibility-table-1.schema.json`, then the rules the
-//! schema cannot express (CMP-1.2, CMP-1.3, CMP-7.2).
+//! schema cannot express (CMP-1.2, CMP-1.3, CMP-7.2). Every object keeps the names of the fields
+//! this reader does not know, which are ignored or refused (CMP-7.4).
 
 use crate::error::TableError;
 use crate::precedence;
@@ -8,22 +9,35 @@ use crate::table::Table;
 use ornis_findings::{Module, Version};
 use ornis_release_files::Platform;
 use serde::Deserialize;
-use serde::de::{MapAccess, Visitor};
+use serde::de::{IgnoredAny, MapAccess, Visitor};
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// The value of `table` this reader knows.
 const TABLE_VERSION: u64 = 1;
 
+/// What to do with a field that this reader does not know (CMP-7.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UnknownFields {
+    /// Ignore it: an installation reads a later table.
+    Ignored,
+    /// Refuse it: the writer never loses a field.
+    Refused,
+}
+
+/// The fields of an object that this reader does not know, by name.
+type Unknown = BTreeMap<String, IgnoredAny>;
+
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct RawTable {
     table: u64,
     rows: Vec<RawRow>,
+    #[serde(flatten)]
+    unknown: Unknown,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct RawRow {
     ornis: String,
     status: String,
@@ -38,14 +52,17 @@ struct RawRow {
     withdrawn_for: Option<Vec<String>>,
     #[serde(default, deserialize_with = "present")]
     move_to: Option<Option<String>>,
+    #[serde(flatten)]
+    unknown: Unknown,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct RawProvider {
     name: String,
     version: String,
     signer: String,
+    #[serde(flatten)]
+    unknown: Unknown,
 }
 
 /// A member that may be absent (`None`), `null` (`Some(None)`) or a value.
@@ -79,11 +96,33 @@ fn module_of(text: &str) -> Option<Module> {
     Module::ALL.into_iter().find(|module| module.as_str() == text)
 }
 
+impl RawRow {
+    fn has_unknown_field(&self) -> bool {
+        let provider = self.bundled_provider.as_ref().and_then(Option::as_ref);
+        !self.unknown.is_empty() || provider.is_some_and(|provider| !provider.unknown.is_empty())
+    }
+}
+
+/// `UnknownField` for the first object with a field this reader does not know: the table, then
+/// each row.
+fn refuse_unknown_fields(table: &RawTable) -> Result<(), TableError> {
+    if !table.unknown.is_empty() {
+        return Err(TableError::UnknownField { row: None });
+    }
+    match table.rows.iter().position(RawRow::has_unknown_field) {
+        Some(row) => Err(TableError::UnknownField { row: Some(row) }),
+        None => Ok(()),
+    }
+}
+
 /// Reads the table from its bytes.
-pub(crate) fn read(bytes: &[u8]) -> Result<Table, TableError> {
+pub(crate) fn read(bytes: &[u8], unknown_fields: UnknownFields) -> Result<Table, TableError> {
     let raw: RawTable = serde_json::from_slice(bytes).map_err(|_| TableError::Invalid { row: None })?;
     if raw.table != TABLE_VERSION {
         return Err(TableError::Invalid { row: None });
+    }
+    if unknown_fields == UnknownFields::Refused {
+        refuse_unknown_fields(&raw)?;
     }
     let rows = raw
         .rows

@@ -10,7 +10,7 @@ mod support;
 
 use ornis_delivery_check::{Conclusion, LITERAL_SHEET_NAME, ReleaseDirectory, check_directory, group_lines};
 use ornis_findings::{Code, Report};
-use ornis_test_fixtures::{Platform, Release};
+use ornis_test_fixtures::{ImageLayer, Platform, Release};
 use serde_json::json;
 use std::path::Path;
 use support::{TestVerifier, accipiter_signer, directory, written};
@@ -373,4 +373,36 @@ fn dlv_14_14_the_size_of_a_file_is_not_checked() {
     let release = meeting().with_sheet_value(&format!("/files/{index}/size"), json!(1));
     let report = check("size", release);
     assert_eq!(parts(&report), [], "{}", names.sheet_name());
+}
+
+#[test]
+fn dlv_3_7_cases_7b_7c_and_7d_through_the_whole_check() {
+    let image = "accipiter-0.9.0-linux-x86-64.oci.tar";
+    let checked = |name: &str, layer: ImageLayer| check(name, meeting().with_image_layer(Platform::LinuxX64, layer));
+    let absolute = ImageLayer::new().with_link("etc/localtime", "/usr/share/zoneinfo/UTC");
+    let report = checked("layer-link", absolute.with_link("x", "../../../etc/x"));
+    assert_eq!(parts(&report), []);
+    let report = checked("layer-path", ImageLayer::new().with_file("../x", b"x"));
+    assert_eq!(parts(&report), [finding(Code::ArchiveUnsafe, "DLV-3.5", image)]);
+    let report = checked("layer-hides", ImageLayer::new().with_link("usr/local", "/opt"));
+    assert_eq!(parts(&report), [finding(Code::ImageMismatch, "DLV-2.5", image)]);
+}
+
+#[test]
+fn dlv_14_3_a_release_of_c6_1_1_is_checked_for_1_1() {
+    let sheet = "accipiter-0.9.0-release.json";
+    let declared = || meeting().with_sheet_value("/delivery_contract", json!("1.1"));
+    let place = |module: &str| json!([{"module": module, "place": "published", "key": "mergus.catalog_url"}]);
+    let places = "/configuration/bindings/peer_places";
+    let report = check("contract-1-1", declared().with_sheet_value(places, place("mergus")));
+    assert_eq!(parts(&report), []);
+    assert_eq!(
+        report.delivery_contract().map(|contract| contract.as_str()),
+        Some("1.1")
+    );
+    let report = check("own-place", declared().with_sheet_value(places, place("accipiter")));
+    assert_eq!(parts(&report), [finding(Code::SheetInvalid, "DLV-6.8", sheet)]);
+    assert_eq!(group_lines(report.findings())[3], "failed DLV-5");
+    let report = check("later-field", meeting().with_sheet_value(places, place("mergus")));
+    assert_eq!(parts(&report), [finding(Code::SheetInvalid, "DLV-5.2", sheet)]);
 }

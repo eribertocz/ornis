@@ -265,6 +265,20 @@ pub enum BackupMethod {
     StoppedCopy,
 }
 
+/// `backup.while` (DLV-10.8, from C6 1.1): the state of the service in which `commands.backup`
+/// works.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupWhile {
+    /// Only while the service runs.
+    Running,
+    /// Only while it is stopped; also when the sheet does not say.
+    #[default]
+    Stopped,
+    /// In both.
+    Both,
+}
+
 /// `upgrade.migration` (DLV-11.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]

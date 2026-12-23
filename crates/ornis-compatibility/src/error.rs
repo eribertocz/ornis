@@ -9,6 +9,12 @@ pub enum TableError {
         /// The index of the row, in the order of the table.
         row: Option<usize>,
     },
+    /// The table to publish has a field that this program does not know, so it would not write it
+    /// (CMP-7.4); `row` is the index of the row that has it, `None` for the table itself.
+    UnknownField {
+        /// The index of the row, in the order of the table.
+        row: Option<usize>,
+    },
     /// Two rows give the same version of `ornis`: the version identifies the row (CMP-1.2).
     DuplicateRow {
         /// The index of the second row.

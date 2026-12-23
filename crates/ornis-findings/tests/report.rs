@@ -305,3 +305,15 @@ fn dlv_14_6_the_report_holds_no_carriage_return_and_no_path_of_the_machine() {
     assert!(!json.contains('\r'));
     assert!(!json.contains(env!("CARGO_MANIFEST_DIR")));
 }
+
+#[test]
+fn dlv_14_5_the_schema_of_the_report_has_every_version_of_c6_this_check_knows() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/contracts/schemas/delivery-report-1.schema.json");
+    let text = std::fs::read_to_string(path).expect("the schema of the report is readable");
+    let schema: serde_json::Value = serde_json::from_str(&text).expect("the schema is JSON");
+    let versions = &schema["properties"]["delivery_contract"]["oneOf"][0]["enum"];
+    let known: Vec<&str> = DeliveryContract::ALL.iter().map(|contract| contract.as_str()).collect();
+    assert_eq!(versions, &serde_json::json!(known));
+    let report = Report::new(None, None, Some(DeliveryContract::V1_1), Vec::new());
+    assert!(report.to_json().contains("\"delivery_contract\": \"1.1\""));
+}

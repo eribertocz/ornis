@@ -1,5 +1,6 @@
 //! The ways to break the sheet, the checksums file and the set of files of a fixture release.
 
+use crate::layer::{ImageDocument, ImageLayer, ImagePart};
 use crate::platform::Platform;
 use crate::release::{ChecksumsChange, ImageChange, Release, SheetChange};
 use serde_json::Value;
@@ -107,6 +108,41 @@ impl Release {
     /// sheet still gives `65532:65532`; an empty user is the default of the image, root.
     pub fn with_image_user(mut self, platform: Platform, user: &str) -> Self {
         self.image_changes.push((platform, ImageChange::User(user.to_owned())));
+        self
+    }
+
+    /// The image of a platform with one byte changed in one part, after what covers that part is
+    /// written; the sheet and the checksums list the image as it is.
+    pub fn with_image_part_changed(mut self, platform: Platform, part: ImagePart) -> Self {
+        self.image_changes.push((platform, ImageChange::Corrupt(part)));
+        self
+    }
+
+    /// The image of a platform with a text of one of its documents replaced by another, before
+    /// the digest of the document is written.
+    pub fn with_image_document_text(
+        mut self,
+        platform: Platform,
+        document: ImageDocument,
+        text: &str,
+        by: &str,
+    ) -> Self {
+        let change = ImageChange::Rewrite(document, text.to_owned(), by.to_owned());
+        self.image_changes.push((platform, change));
+        self
+    }
+
+    /// The image of a platform with one more file at the end of its archive.
+    pub fn with_image_file(mut self, platform: Platform, path: &str, content: &[u8]) -> Self {
+        let change = ImageChange::File(path.to_owned(), content.to_vec());
+        self.image_changes.push((platform, change));
+        self
+    }
+
+    /// The image of a platform with one more layer above those it has: the first layer holds
+    /// the main program.
+    pub fn with_image_layer(mut self, platform: Platform, layer: ImageLayer) -> Self {
+        self.image_changes.push((platform, ImageChange::Layer(layer)));
         self
     }
 }

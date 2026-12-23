@@ -5,7 +5,8 @@ use ornis_release_files::Sha256;
 use std::io::Read;
 
 /// The SHA-256 of the regular file at the root of a gzip-compressed tar archive with this name,
-/// such as `accipiter`, or `None` when the archive has none.
+/// such as `accipiter`, or `None` when the archive has none. The archive has one file for each path
+/// (DLV-3.10).
 pub fn archive_program_digest(archive: impl Read, program_file: &str) -> Result<Option<Sha256>, ArchiveError> {
     let mut found = None;
     let mut visit = |entry: &Entry, content: &mut dyn Read| {

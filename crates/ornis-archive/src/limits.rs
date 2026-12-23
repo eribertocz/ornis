@@ -1,5 +1,7 @@
 //! The limits of an archive (DLV-14.11).
 
+use crate::headers::HeaderKind;
+
 /// One limit of DLV-14.11.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Limit {
@@ -9,6 +11,14 @@ pub enum Limit {
     Entries,
     /// The length of the path of an entry, in bytes.
     PathLength,
+    /// The length of the target of a link, in bytes.
+    LinkLength,
+    /// The length of an extended header of a tar archive, in bytes.
+    ExtendedHeader,
+    /// The number of layers of an image.
+    Layers,
+    /// The size of the index, a manifest or a configuration of an image.
+    Document,
     /// The ratio of uncompressed to compressed bytes.
     CompressionRatio,
 }
@@ -19,16 +29,23 @@ pub struct Limits {
     total_size: u64,
     entries: u64,
     path_bytes: u64,
+    link_bytes: u64,
+    extended_bytes: u64,
+    layers: usize,
     compression_ratio: u64,
 }
 
 impl Limits {
-    /// The limits of DLV-14.11: 4 GiB uncompressed, 100 000 entries, a path of 1 024 bytes and a
-    /// compression ratio of 200 to 1.
+    /// The limits of DLV-14.11: 4 GiB uncompressed, 100 000 entries, a path of 1 024 bytes, a link
+    /// target of 4 096 bytes, an extended header of 1 MiB, 127 layers and a compression ratio of
+    /// 200 to 1.
     pub const DLV_14_11: Self = Self {
         total_size: 4 * 1024 * 1024 * 1024,
         entries: 100_000,
         path_bytes: 1024,
+        link_bytes: 4096,
+        extended_bytes: 1024 * 1024,
+        layers: 127,
         compression_ratio: 200,
     };
 
@@ -47,22 +64,39 @@ impl Limits {
         self.path_bytes
     }
 
+    /// The longest target of a link, in bytes.
+    pub const fn link_bytes(self) -> u64 {
+        self.link_bytes
+    }
+
+    /// The longest extended header of a tar archive, in bytes.
+    pub const fn extended_bytes(self) -> u64 {
+        self.extended_bytes
+    }
+
+    /// The largest number of layers of an image.
+    pub const fn layers(self) -> usize {
+        self.layers
+    }
+
     /// The largest ratio of uncompressed to compressed bytes.
     pub const fn compression_ratio(self) -> u64 {
         self.compression_ratio
     }
 }
 
-/// What the reader has accepted so far, checked against the limits before each entry.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Tally {
+/// What the reader has accepted so far of an archive, or of all the layers of an image, checked
+/// against the limits before each entry.
+#[derive(Clone, Debug)]
+pub struct Tally {
     limits: Limits,
     entries: u64,
     total_size: u64,
 }
 
 impl Tally {
-    pub(crate) const fn new(limits: Limits) -> Self {
+    /// Nothing accepted yet, within these limits.
+    pub const fn new(limits: Limits) -> Self {
         Self {
             limits,
             entries: 0,
@@ -79,11 +113,30 @@ impl Tally {
         if u64::try_from(path.len()).unwrap_or(u64::MAX) > self.limits.path_bytes {
             return Err(Limit::PathLength);
         }
+        self.admit_size(size)
+    }
+
+    /// Counts bytes that are not the content of an entry, or refuses them.
+    pub(crate) fn admit_size(&mut self, size: u64) -> Result<(), Limit> {
         self.total_size = self.total_size.saturating_add(size);
         if self.total_size > self.limits.total_size {
             return Err(Limit::TotalSize);
         }
         Ok(())
+    }
+
+    /// Counts an extended header of this kind and size, or refuses it by its declared length.
+    pub(crate) fn admit_extended(&mut self, kind: HeaderKind, size: u64) -> Result<(), Limit> {
+        // The text of a GNU extended header ends with a zero byte.
+        let (longest, limit) = match kind {
+            HeaderKind::LongPath => (self.limits.path_bytes.saturating_add(1), Limit::PathLength),
+            HeaderKind::LongTarget => (self.limits.link_bytes.saturating_add(1), Limit::LinkLength),
+            _ => (self.limits.extended_bytes, Limit::ExtendedHeader),
+        };
+        if size > longest {
+            return Err(limit);
+        }
+        self.admit_size(size)
     }
 
     /// Refuses an archive that declares more entries than the limit, before any is read.
@@ -104,7 +157,8 @@ impl Tally {
         }
     }
 
-    pub(crate) const fn limits(&self) -> Limits {
+    /// The limits it counts within.
+    pub const fn limits(&self) -> Limits {
         self.limits
     }
 }

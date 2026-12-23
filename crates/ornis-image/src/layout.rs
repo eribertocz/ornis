@@ -1,17 +1,15 @@
-//! The OCI image layout archive: its index, the manifest the sheet names, its configuration and
-//! its layers, each read in one pass over the archive.
+//! An image: its index, the manifest the sheet names, its configuration and its layers.
 
+use crate::blobs::Layout;
 use crate::error::ImageError;
-use crate::layers::{LayerOutcome, read_layer};
+use crate::image::Image;
+use crate::keys;
+use crate::layers::Layers;
+use crate::path::ProgramPath;
 use oci_spec::image::{Descriptor, ImageConfiguration, ImageIndex, ImageManifest};
-use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, read_tar};
-use std::collections::BTreeMap;
-use std::io::{Read, Seek, SeekFrom};
-
-/// The name of the index of an image layout.
-const INDEX: &str = "index.json";
-/// The directory of the blobs of the SHA-256 algorithm.
-const BLOBS: &str = "blobs/sha256";
+use ornis_archive::{ArchiveError, Limit, Limits};
+use ornis_release_files::Sha256;
+use std::io::{Read, Seek};
 
 /// What an image holds, as far as DLV-2.5 needs: the user its configuration runs as and the
 /// program at the path asked for, after every layer is applied in order.
@@ -20,33 +18,7 @@ pub struct ImageContents {
     /// `config.User` of the image configuration, `None` when it gives none.
     pub user: Option<String>,
     /// The SHA-256 of the regular file at the program path, `None` when the image has none.
-    pub program: Option<ornis_release_files::Sha256>,
-}
-
-/// Reads one entry of the layout, by its path, with a reader of its content.
-fn read_entry<R: Read + Seek, T>(
-    image: &mut R,
-    wanted: &str,
-    mut read: impl FnMut(&mut dyn Read) -> Result<T, ImageError>,
-) -> Result<Option<T>, ImageError> {
-    image.seek(SeekFrom::Start(0)).map_err(ArchiveError::from)?;
-    let mut found = None;
-    let mut failure = None;
-    let mut visit = |entry: &Entry, content: &mut dyn Read| {
-        if found.is_none() && matches!(entry.kind(), EntryKind::File) && entry.normalized_path() == wanted {
-            match read(content) {
-                Ok(value) => found = Some(value),
-                Err(error) => failure = Some(error),
-            }
-        }
-        Ok(())
-    };
-    read_tar(&mut *image, Limits::DLV_14_11, &mut visit)?;
-    failure.map_or(Ok(found), Err)
-}
-
-fn blob_path(descriptor: &Descriptor) -> String {
-    format!("{BLOBS}/{}", descriptor.digest().digest())
+    pub program: Option<Sha256>,
 }
 
 /// Reads the image layout archive: the manifest whose digest is `manifest_digest`, such as
@@ -56,51 +28,55 @@ pub fn read_image<R: Read + Seek>(
     manifest_digest: &str,
     program_path: &str,
 ) -> Result<ImageContents, ImageError> {
-    let index =
-        read_entry(image, INDEX, |content| Ok(ImageIndex::from_reader(content)?))?.ok_or(ImageError::Invalid)?;
+    let mut layout = Layout::open(image)?;
+    let index = layout.index()?;
+    keys::check(&index, keys::INDEX)?;
+    let index = ImageIndex::from_reader(index.as_slice())?;
     let descriptor = index
         .manifests()
         .iter()
         .find(|descriptor| descriptor.digest().to_string() == manifest_digest)
         .ok_or(ImageError::ManifestNotFound)?;
-    let manifest = read_entry(image, &blob_path(descriptor), |content| {
-        Ok(ImageManifest::from_reader(content)?)
-    })?
-    .ok_or(ImageError::BlobNotFound)?;
-    let configuration = read_entry(image, &blob_path(manifest.config()), |content| {
-        Ok(ImageConfiguration::from_reader(content)?)
-    })?
-    .ok_or(ImageError::BlobNotFound)?;
+    let manifest = layout.document(descriptor)?;
+    keys::check(&manifest, keys::MANIFEST)?;
+    let manifest = ImageManifest::from_reader(manifest.as_slice())?;
+    let configuration = layout.document(manifest.config())?;
+    keys::check(&configuration, keys::CONFIGURATION)?;
+    let configuration = ImageConfiguration::from_reader(configuration.as_slice())?;
     let user = configuration.config().as_ref().and_then(|config| config.user().clone());
-    let program = program_in_layers(image, manifest.layers(), program_path)?;
+    let diff_ids = configuration.rootfs().diff_ids();
+    let program = program_in_layers(&mut layout, manifest.layers(), diff_ids, program_path)?;
     Ok(ImageContents { user, program })
 }
 
-/// The program at the path once every layer is applied in the order of the manifest.
+/// The program at the path in the tree that the layers give together, in the order of the
+/// manifest (DLV-3.7), each layer the one of its entry of `diff_ids` (DLV-3.8). All the layers
+/// together, a repeated one counted each time, keep the limits of one archive, compressed and
+/// decompressed (DLV-14.11).
 fn program_in_layers<R: Read + Seek>(
-    image: &mut R,
+    layout: &mut Layout<'_, R>,
     layers: &[Descriptor],
+    diff_ids: &[String],
     program_path: &str,
-) -> Result<Option<ornis_release_files::Sha256>, ImageError> {
-    let mut outcomes = BTreeMap::new();
-    for layer in layers {
-        let path = blob_path(layer);
-        if outcomes.contains_key(&path) {
-            continue;
-        }
-        let outcome = read_entry(image, &path, |content| {
-            read_layer(layer.media_type(), content, program_path)
-        })?
-        .ok_or(ImageError::BlobNotFound)?;
-        outcomes.insert(path, outcome);
+) -> Result<Option<Sha256>, ImageError> {
+    let limits = Limits::DLV_14_11;
+    if layers.len() > limits.layers() {
+        return Err(ArchiveError::Limit(Limit::Layers).into());
     }
-    let mut program = None;
-    for layer in layers {
-        match outcomes.get(&blob_path(layer)) {
-            Some(LayerOutcome::Program(digest)) => program = Some(*digest),
-            Some(LayerOutcome::Removed | LayerOutcome::NotRegular) => program = None,
-            Some(LayerOutcome::Absent) | None => {}
-        }
+    if layers.len() != diff_ids.len() {
+        return Err(ImageError::DigestMismatch);
     }
-    Ok(program)
+    let compressed = layers
+        .iter()
+        .fold(0_u64, |total, layer| total.saturating_add(layout.blob_size(layer)));
+    if compressed > limits.total_size() {
+        return Err(ArchiveError::Limit(Limit::TotalSize).into());
+    }
+    let path = ProgramPath::new(program_path);
+    let mut image = Image::new(&path);
+    let mut read = Layers::new(layout, limits);
+    for (descriptor, diff_id) in layers.iter().zip(diff_ids) {
+        read.apply(descriptor, diff_id, &mut image)?;
+    }
+    Ok(image.program())
 }

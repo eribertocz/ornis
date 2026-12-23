@@ -14,6 +14,7 @@ ornis-archive = { path = "../ornis-archive" }
 ornis-findings = { path = "../ornis-findings" }
 ornis-release-files = { path = "../ornis-release-files" }
 ornis-release-sheet = { path = "../ornis-release-sheet" }
+serde_json.workspace = true
 
 [dev-dependencies]
 ornis-test-fixtures = { path = "../ornis-test-fixtures" }

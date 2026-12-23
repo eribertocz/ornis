@@ -94,19 +94,35 @@ fn entry(name: String, role: &'static str, platform: Platform, content: &[u8]) -
     }
 }
 
-/// The main program and the user of the image of a platform: those of the archive and the sheet,
-/// then changed as the test asked.
-fn image_parts(release: &Release, platform: Platform, main: &str, version: &str) -> (Vec<u8>, String) {
+/// The content of the image of a platform: the main program of the archive and the user of the
+/// sheet, then changed as the test asked.
+fn image_content<'a>(release: &'a Release, platform: Platform, main: &'a str, version: &str) -> ImageContent<'a> {
     let mut content = program_content(release, main, version, platform);
     let mut user = USER.to_owned();
+    let mut layers = Vec::new();
+    let mut corrupt = Vec::new();
+    let mut rewrites = Vec::new();
+    let mut files = Vec::new();
     let changes = release.image_changes.iter().filter(|(of, _)| *of == platform);
     for (_, change) in changes {
         match change {
             ImageChange::Program(program) => content.clone_from(program),
             ImageChange::User(changed) => user.clone_from(changed),
+            ImageChange::Layer(layer) => layers.push(layer),
+            ImageChange::Corrupt(part) => corrupt.push(*part),
+            ImageChange::Rewrite(document, text, by) => rewrites.push((*document, text.as_str(), by.as_str())),
+            ImageChange::File(path, content) => files.push((path.as_str(), content.as_slice())),
         }
     }
-    (content, user)
+    ImageContent {
+        program: main,
+        content,
+        user,
+        layers,
+        corrupt,
+        rewrites,
+        files,
+    }
 }
 
 /// Adds the archive and the bill of materials of every platform, and every image.
@@ -136,12 +152,7 @@ fn add_platform_files(
     }
     let main = programs.first().cloned().unwrap_or_default();
     for platform in release.images.iter().copied() {
-        let (content, user) = image_parts(release, platform, &main, &version);
-        let held = ImageContent {
-            program: &main,
-            content: &content,
-            user: &user,
-        };
+        let held = image_content(release, platform, &main, &version);
         let built = image::build(platform, &version, &held)?;
         let mut image_entry = entry(files.image_name(platform), "image", platform, &built.bytes);
         image_entry.image = Some(ImageEntry {

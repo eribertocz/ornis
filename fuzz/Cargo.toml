@@ -25,6 +25,7 @@ ornis-random = { path = "../crates/ornis-random" }
 ornis-record = { path = "../crates/ornis-record" }
 ornis-release-files = { path = "../crates/ornis-release-files" }
 ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
+tar = { version = "0.4", default-features = false }
 
 [workspace]
 members = ["."]
@@ -109,6 +110,13 @@ bench = false
 [[bin]]
 name = "proxy_answer"
 path = "fuzz_targets/proxy_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_layers"
+path = "fuzz_targets/image_layers.rs"
 test = false
 doc = false
 bench = false

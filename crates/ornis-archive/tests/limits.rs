@@ -8,7 +8,9 @@
 
 mod support;
 
-use ornis_archive::{ArchiveError, Entry, Limit, Limits, read_tar, read_tar_gzip, read_zip};
+use ornis_archive::{
+    ArchiveError, Entry, EntryKind, Limit, Limits, Tally, read_layer, read_tar, read_tar_gzip, read_zip,
+};
 use ornis_findings::{Code, ReleaseFileName, Rule};
 use std::io::{Cursor, Read};
 use support::{Counting, Format, list, list_tar};
@@ -26,6 +28,9 @@ fn dlv_14_11_the_limits_of_c6() {
     assert_eq!(limits.total_size(), 4 * 1024 * 1024 * 1024);
     assert_eq!(limits.entries(), 100_000);
     assert_eq!(limits.path_bytes(), 1024);
+    assert_eq!(limits.link_bytes(), 4096);
+    assert_eq!(limits.extended_bytes(), 1024 * 1024);
+    assert_eq!(limits.layers(), 127);
     assert_eq!(limits.compression_ratio(), 200);
 }
 
@@ -144,4 +149,170 @@ fn dlv_14_11_an_archive_that_is_not_one_is_unreadable_without_a_finding() {
         assert!(matches!(error, ArchiveError::Unreadable(_)), "{error:?}");
         assert!(error.finding(&archive).is_none());
     }
+}
+
+/// A tar header of an extended header of this type, which declares this size.
+fn extended_header(kind: u8, size: u64) -> tar::Header {
+    let mut header = support::header("././@LongLink", size);
+    header.set_entry_type(tar::EntryType::new(kind));
+    header.set_cksum();
+    header
+}
+
+/// What the reader reads at once.
+const AT_ONCE: u64 = 64 * 1024;
+
+fn assert_stopped(start: &[u8], expected: Limit) {
+    let (limit, read) = stopped(start);
+    assert_eq!(limit, expected);
+    assert!(read <= AT_ONCE, "read {read}");
+}
+
+/// The limit that stops an archive that starts with these bytes and goes on without end, and
+/// how many bytes are read of it.
+fn stopped(start: &[u8]) -> (Limit, u64) {
+    let mut read = 0;
+    let endless = start.chain(std::io::repeat(b'a').take(3 * 1024 * 1024 * 1024));
+    let mut counted = Counted {
+        inner: endless,
+        read: &mut read,
+    };
+    let result = read_tar(&mut counted, Limits::DLV_14_11, &mut ornis_archive::list_only);
+    (limit(result), read)
+}
+
+struct Counted<'a, R> {
+    inner: R,
+    read: &'a mut u64,
+}
+
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.inner.read(buffer)?;
+        *self.read += read as u64;
+        Ok(read)
+    }
+}
+
+#[test]
+fn dlv_14_11_case_10b_a_long_name_or_target_is_refused_by_its_declared_length() {
+    const DECLARED: u64 = 3 * 1024 * 1024 * 1024;
+    for (kind, expected) in [
+        (b'L', Limit::PathLength),
+        (b'K', Limit::LinkLength),
+        (b'x', Limit::ExtendedHeader),
+    ] {
+        let first = extended_header(kind, DECLARED).as_bytes().to_vec();
+        assert_stopped(&first, expected);
+        // The same after an entry with content, and after another extended header.
+        let mut later = support::header("f", 700).as_bytes().to_vec();
+        later.extend_from_slice(&[b'c'; 1024]);
+        let other = if kind == b'K' { b'L' } else { b'K' };
+        if kind != b'x' {
+            later.extend_from_slice(extended_header(other, 5).as_bytes());
+            later.extend_from_slice(b"name\0");
+            later.resize(512 * 5, 0);
+        }
+        later.extend_from_slice(&first);
+        assert_stopped(&later, expected);
+    }
+}
+
+/// A tar archive of a symbolic link with a target of this length.
+fn tar_of_target(length: usize) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut header = support::header("link", 0);
+    header.set_entry_type(tar::EntryType::Symlink);
+    builder
+        .append_link(&mut header, "link", "t".repeat(length))
+        .expect("a link");
+    builder.into_inner().expect("a tar archive")
+}
+
+#[test]
+fn dlv_14_11_a_target_of_4_097_bytes_passes_the_limit_and_4_096_does_not() {
+    let entries = list_tar(&tar_of_target(4096)).expect("a target of 4 096 bytes");
+    assert!(matches!(entries[0].kind(), EntryKind::SymbolicLink(target) if target.len() == 4096));
+    let bytes = tar_of_target(4097);
+    assert_eq!(limit(list_tar(&bytes)), Limit::LinkLength);
+    let layer = read_layer(
+        bytes.as_slice(),
+        &mut Tally::new(Limits::DLV_14_11),
+        &mut ornis_archive::list_only,
+    );
+    assert!(matches!(layer, Err(ArchiveError::Limit(Limit::LinkLength))));
+}
+
+#[test]
+fn dlv_14_11_the_target_of_a_zip_link_has_the_same_limit() {
+    for (length, accepted) in [(4096, true), (4097, false)] {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        writer.add_symlink("link", "t".repeat(length), options).expect("a link");
+        let bytes = writer.finish().expect("a zip archive").into_inner();
+        match list(Format::Zip, &bytes) {
+            Ok(entries) => assert!(accepted && entries.len() == 1),
+            refused => assert_eq!((accepted, limit(refused)), (false, Limit::LinkLength)),
+        }
+    }
+}
+
+/// A tar of one extended header of the POSIX form with one record of this name, long enough for
+/// the header to have this size, then an empty file.
+fn tar_of_record(size: usize, name: &str) -> Vec<u8> {
+    let digits = size.to_string().len();
+    let value = size - digits - name.len() - 3;
+    let mut bytes = extended_header(b'x', size as u64).as_bytes().to_vec();
+    bytes.extend_from_slice(format!("{size} {name}={}\n", "v".repeat(value)).as_bytes());
+    bytes.resize(bytes.len().next_multiple_of(512), 0);
+    bytes.extend_from_slice(&support::tar_of_header("f"));
+    bytes
+}
+
+#[test]
+fn dlv_14_11_case_10c_an_extended_header_of_1_mib_and_one_byte() {
+    let longest = 1024 * 1024;
+    let entries = list_tar(&tar_of_record(longest, "uname")).expect("an extended header of 1 MiB");
+    assert_eq!(entries[0].path(), "f");
+    assert_eq!(
+        limit(list_tar(&tar_of_record(longest + 1, "uname"))),
+        Limit::ExtendedHeader
+    );
+    assert_eq!(limit(list_tar(&tar_of_record(2000, "path"))), Limit::PathLength);
+    assert_eq!(limit(list_tar(&tar_of_record(5000, "linkpath"))), Limit::LinkLength);
+}
+
+#[test]
+fn dlv_14_11_case_10c_what_follows_the_end_counts_as_the_size() {
+    let zeros = std::io::repeat(0).take(5 * 1024 * 1024 * 1024);
+    let result = read_tar(zeros, Limits::DLV_14_11, &mut ornis_archive::list_only);
+    assert_eq!(limit(result), Limit::TotalSize);
+}
+
+#[test]
+fn dlv_14_11_the_content_of_the_extended_headers_counts_as_the_size() {
+    let extended = 1024 * 1024;
+    let mut bytes = tar_of_record(extended, "uname");
+    bytes.truncate(512 + extended);
+    let total = Limits::DLV_14_11.total_size();
+    bytes.extend_from_slice(support::header("big", total - extended as u64 + 1).as_bytes());
+    assert_eq!(limit(list_tar(&bytes)), Limit::TotalSize);
+}
+
+#[test]
+fn dlv_14_11_case_10c_a_layer_of_2_gib_three_times() {
+    // With the zeros of its end, 2 GiB.
+    let size = 2 * 1024 * 1024 * 1024 - 1024;
+    let header = support::header("big", size);
+    let mut tally = Tally::new(Limits::DLV_14_11);
+    let mut layer = || {
+        let bytes = header
+            .as_bytes()
+            .chain(std::io::repeat(1).take(size))
+            .chain(std::io::repeat(0).take(1024));
+        read_layer(bytes, &mut tally, &mut ornis_archive::list_only)
+    };
+    assert!(layer().is_ok());
+    assert!(layer().is_ok());
+    assert!(matches!(layer(), Err(ArchiveError::Limit(Limit::TotalSize))));
 }

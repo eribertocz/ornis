@@ -5,11 +5,11 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_compatibility::{CompatibilityCode, ModuleName, Status, Table, TableError, row_findings};
+use ornis_compatibility::{CompatibilityCode, ModuleName, SourceTable, Status, Table, TableError, row_findings};
 use ornis_findings::{Module, Version};
 use serde_json::{Value, json};
 
-const EXAMPLE: &str = include_str!("../../../spec/contracts/examples/compatibility-table-1/table.json");
+const EXAMPLE: &str = include_str!("data/table.json");
 const TABLE: &str = include_str!("../../../compatibility/table.json");
 
 fn example() -> Value {
@@ -138,14 +138,76 @@ fn cmp_7_2_withdrawn_members_only_on_a_withdrawn_row() {
     assert_eq!(read(&withdrawn), Err(TableError::Invalid { row: Some(1) }));
 }
 
+/// The table with a field that the reader does not know at every level: the table, a row and the
+/// bundled provider of a row; and the row that has it.
+fn with_unknown_fields() -> [(Value, Option<usize>); 3] {
+    let later = json!({"es": ["x"], "table": 7});
+    let mut in_the_table = example();
+    in_the_table["generated_by"] = later.clone();
+    let mut in_a_row = example();
+    in_a_row["rows"][1]["homepage"] = later.clone();
+    let mut in_the_provider = example();
+    in_the_provider["rows"][0]["bundled_provider"]["homepage"] = later;
+    [(in_the_table, None), (in_a_row, Some(1)), (in_the_provider, Some(0))]
+}
+
 #[test]
-fn cmp_7_2_a_field_the_schema_does_not_define_is_refused() {
-    let mut table = example();
-    table["rows"][0]["homepage"] = json!("https://example.com");
-    assert_eq!(read(&table), Err(TableError::Invalid { row: None }));
-    let mut other = example();
-    other["table"] = json!(2);
-    assert_eq!(read(&other), Err(TableError::Invalid { row: None }));
+fn cmp_7_4_case_12_the_reader_ignores_a_field_that_it_does_not_know() {
+    let known = read(&example()).expect("a valid table");
+    for (table, _) in with_unknown_fields() {
+        assert_eq!(read(&table).as_ref(), Ok(&known));
+    }
+}
+
+#[test]
+fn cmp_7_4_case_12_the_writer_refuses_a_field_that_it_does_not_know() {
+    let source = |table: &Value| SourceTable::read(table.to_string().as_bytes());
+    let known = source(&example()).expect("a table to publish");
+    assert_eq!(Ok(known.table()), read(&example()).as_ref());
+    for (table, row) in with_unknown_fields() {
+        assert_eq!(source(&table), Err(TableError::UnknownField { row }));
+    }
+}
+
+#[test]
+fn cmp_7_4_the_reader_refuses_a_wrong_type_and_another_value_of_table() {
+    for other in [json!(2), json!(0), json!("1"), json!(1.5), json!(null)] {
+        let mut table = example();
+        table["table"] = other;
+        assert_eq!(read(&table), Err(TableError::Invalid { row: None }));
+    }
+    for (field, wrong) in [
+        ("ornis", json!(4)),
+        ("modules", json!([])),
+        ("platforms", json!("linux-x86-64")),
+        ("bundled_provider", json!("pocket-id")),
+    ] {
+        let mut table = example();
+        table["rows"][0][field] = wrong;
+        assert_eq!(read(&table), Err(TableError::Invalid { row: None }), "{field}");
+    }
+}
+
+#[test]
+fn cmp_7_4_a_known_field_given_twice_is_refused() {
+    for (once, twice) in [
+        ("\"table\": 1,", "\"table\": 1, \"table\": 1,"),
+        ("\"ornis\": \"0.4.0\",", "\"ornis\": \"0.4.0\", \"ornis\": \"0.4.0\","),
+    ] {
+        let text = EXAMPLE.replacen(once, twice, 1);
+        assert_ne!(text, EXAMPLE);
+        assert_eq!(Table::read(text.as_bytes()), Err(TableError::Invalid { row: None }));
+    }
+}
+
+#[test]
+fn cmp_7_4_both_published_examples_are_read() {
+    for example in [
+        include_str!("../../../spec/contracts/examples/compatibility-table-1/table.json"),
+        include_str!("../../../spec/contracts/examples/compatibility-table-1/table-from-0-4-0.json"),
+    ] {
+        assert!(Table::read(example.as_bytes()).is_ok());
+    }
 }
 
 #[test]

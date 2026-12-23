@@ -4,8 +4,8 @@
 
 use crate::directory::ReleaseDirectory;
 use crate::incomplete;
-use ornis_findings::{Code, Finding, ReleaseFileName, Rule};
-use ornis_image::{ImageError, image_findings, missing_image_findings};
+use ornis_findings::{Finding, ReleaseFileName};
+use ornis_image::{image_findings, missing_image_findings};
 use ornis_release_files::{FileKind, NamedFile, Sha256};
 use ornis_release_sheet::{FileRole, ReleaseSheet};
 
@@ -45,13 +45,5 @@ fn one_image(
         Ok(file) => file,
         Err(_) => return vec![incomplete(file_name)],
     };
-    match image_findings(&file_name, &mut file, details, archive_program) {
-        Ok(findings) => findings,
-        Err(ImageError::ManifestNotFound | ImageError::BlobNotFound) => {
-            vec![Finding::new(Code::ImageMismatch, Rule::DLV_2_5, file_name)]
-        }
-        Err(ImageError::Archive(_) | ImageError::Invalid | ImageError::UnsupportedLayer) => {
-            vec![incomplete(file_name)]
-        }
-    }
+    image_findings(&file_name, &mut file, details, archive_program).unwrap_or_else(|_| vec![incomplete(file_name)])
 }

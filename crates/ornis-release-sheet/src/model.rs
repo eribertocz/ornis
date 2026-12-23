@@ -3,8 +3,8 @@
 use crate::configuration::Configuration;
 use crate::de;
 use crate::parts::{
-    Accept, BackupMethod, Commands, ExitCode, FileEntry, Identity, Program, ProgramRole, Provided, Resources, Source,
-    StatePlace, Upgrade,
+    Accept, BackupMethod, BackupWhile, Commands, ExitCode, FileEntry, Identity, Program, ProgramRole, Provided,
+    Resources, Source, StatePlace, Upgrade,
 };
 use crate::text::{AdvisoryId, Url};
 use ornis_findings::{Deliverer, DeliveryContract, Version};
@@ -25,6 +25,8 @@ pub enum DeliveryKind {
 #[derive(Deserialize)]
 struct RawBackup {
     method: BackupMethod,
+    #[serde(default, rename = "while")]
+    works_while: BackupWhile,
 }
 
 /// The sheet as the schema describes it, before it becomes a [`ReleaseSheet`].
@@ -79,6 +81,7 @@ struct Sheet {
     exit_codes: Vec<ExitCode>,
     state: Vec<StatePlace>,
     backup: BackupMethod,
+    backup_while: BackupWhile,
     upgrade: Upgrade,
     accepts: Vec<Accept>,
     provides: Vec<Provided>,
@@ -104,6 +107,7 @@ impl ReleaseSheet {
             exit_codes: raw.exit_codes,
             state: raw.state,
             backup: raw.backup.method,
+            backup_while: raw.backup.works_while,
             upgrade: raw.upgrade,
             accepts: raw.accepts,
             provides: raw.provides,
@@ -191,6 +195,12 @@ impl ReleaseSheet {
     /// `backup.method` (DLV-10.1).
     pub fn backup(&self) -> BackupMethod {
         self.raw.backup
+    }
+
+    /// `backup.while`: the state of the service in which `commands.backup` works; `None` when the
+    /// method is not `commands` (DLV-10.8).
+    pub fn backup_while(&self) -> Option<BackupWhile> {
+        (self.raw.backup == BackupMethod::Commands).then_some(self.raw.backup_while)
     }
 
     /// `upgrade` (DLV-11).

@@ -3,7 +3,7 @@
 //! both generated from the same data, byte-identical on every platform.
 
 use crate::row::{Row, Status};
-use crate::table::Table;
+use crate::table::{SourceTable, Table};
 use ornis_findings::Version;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -159,7 +159,8 @@ pub fn table_page(table: &Table, ornis: &Version) -> String {
 }
 
 /// The two files of the table for the release `ornis` of `ornis` (CMP-7.1).
-pub fn publish(table: &Table, ornis: &Version) -> Result<Publication, serde_json::Error> {
+pub fn publish(source: &SourceTable, ornis: &Version) -> Result<Publication, serde_json::Error> {
+    let table = source.table();
     Ok(Publication {
         json_name: format!("ornis-{}-compatibility.json", ornis.as_str()),
         json: table_json(table)?,

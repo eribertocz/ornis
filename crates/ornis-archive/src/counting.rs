@@ -16,7 +16,7 @@ impl Meter {
             .set(self.0.get().saturating_add(u64::try_from(bytes).unwrap_or(u64::MAX)));
     }
 
-    fn get(&self) -> u64 {
+    pub(crate) fn get(&self) -> u64 {
         self.0.get()
     }
 }

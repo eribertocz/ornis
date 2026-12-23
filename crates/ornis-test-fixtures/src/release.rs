@@ -3,6 +3,7 @@
 use crate::archive::Entry;
 use crate::error::FixtureError;
 use crate::files::ReleaseFiles;
+use crate::layer::{ImageDocument, ImageLayer, ImagePart};
 use crate::platform::Platform;
 use crate::sheet::Example;
 use crate::signature::{SignatureChange, Signer};
@@ -25,11 +26,15 @@ pub(crate) enum BillChange {
     ComponentWithoutLicense,
 }
 
-/// A change of one image: the program it holds or the user it runs as.
+/// A change of one image: the program it holds, the user it runs as or one more layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ImageChange {
     Program(Vec<u8>),
     User(String),
+    Layer(ImageLayer),
+    Corrupt(ImagePart),
+    Rewrite(ImageDocument, String, String),
+    File(String, Vec<u8>),
 }
 
 /// A change of the release sheet.

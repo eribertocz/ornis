@@ -5,13 +5,13 @@
 //! `ornis-<version>-compatibility.md` into `<directory>`.
 #![forbid(unsafe_code)]
 
-use ornis_compatibility::{Table, publish};
+use ornis_compatibility::{SourceTable, publish};
 use ornis_findings::Version;
 use std::path::{Path, PathBuf};
 
 /// Why the files could not be written, printed by the runtime of `main` for the workflow log:
 /// the arguments are not `<table> <version> <directory>`, a file could not be read or written,
-/// or the table is not valid (CMP-1.2, CMP-1.3, CMP-7.2).
+/// or the table is not valid (CMP-1.2, CMP-1.3, CMP-7.2) or has an unknown field (CMP-7.4).
 type Failure = Box<dyn std::fmt::Debug>;
 
 /// The failure of arguments that are not `<table> <version> <directory>`.
@@ -42,7 +42,7 @@ fn arguments() -> Result<(PathBuf, Version, PathBuf), Failure> {
 /// Reads the table and writes its two files into the directory.
 fn write_publication(table: &Path, version: &Version, directory: &Path) -> Result<(), Failure> {
     let bytes = std::fs::read(table).map_err(failure)?;
-    let table = Table::read(&bytes).map_err(failure)?;
+    let table = SourceTable::read(&bytes).map_err(failure)?;
     let publication = publish(&table, version).map_err(failure)?;
     std::fs::write(directory.join(&publication.json_name), publication.json).map_err(failure)?;
     std::fs::write(directory.join(&publication.page_name), publication.page).map_err(failure)

@@ -1,0 +1,730 @@
+== service
+ok DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 0
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": []
+}
+== tool
+ok DLV-2
+ok DLV-3
+failed DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "menura",
+  "version": "1.7.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-linux-x86-64.cdx.json.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-linux-x86-64.tar.gz.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-macos-arm64.cdx.json.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-macos-arm64.tar.gz.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-macos-x86-64.cdx.json.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-macos-x86-64.tar.gz.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-release.json.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-sha256sums.txt.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-windows-x86-64.cdx.json.sigstore.json"
+    },
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "menura-1.7.0-windows-x86-64.zip.sigstore.json"
+    }
+  ]
+}
+== ornis
+ok DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 0
+{
+  "module": "ornis",
+  "version": "0.1.0",
+  "delivery_contract": "1.0",
+  "findings": []
+}
+== arm64
+ok DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 0
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": []
+}
+== no-image
+failed DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_MISSING_IMAGE",
+      "rule": "DLV-2.5",
+      "file": "accipiter-0.9.0-linux-x86-64.oci.tar"
+    }
+  ]
+}
+== no-windows
+failed DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_MISSING_PLATFORM",
+      "rule": "DLV-2.1",
+      "file": "accipiter-0.9.0-windows-x86-64.zip"
+    }
+  ]
+}
+== image-program
+failed DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_IMAGE_MISMATCH",
+      "rule": "DLV-2.5",
+      "file": "accipiter-0.9.0-linux-x86-64.oci.tar"
+    }
+  ]
+}
+== image-root
+failed DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_IMAGE_MISMATCH",
+      "rule": "DLV-2.5",
+      "file": "accipiter-0.9.0-linux-x86-64.oci.tar"
+    }
+  ]
+}
+== archive-dot-dot
+ok DLV-2
+failed DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_ARCHIVE_UNSAFE",
+      "rule": "DLV-3.5",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    }
+  ]
+}
+== archive-link
+ok DLV-2
+failed DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_ARCHIVE_UNSAFE",
+      "rule": "DLV-3.5",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    }
+  ]
+}
+== archive-no-license
+ok DLV-2
+failed DLV-3
+ok DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_ARCHIVE_LAYOUT",
+      "rule": "DLV-3.5",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    }
+  ]
+}
+== archive-no-program
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_PROGRAM_MISSING",
+      "rule": "DLV-5.5",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    }
+  ]
+}
+== checksum
+ok DLV-2
+ok DLV-3
+failed DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_CHECKSUM_MISMATCH",
+      "rule": "DLV-4.1",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    }
+  ]
+}
+== sheet-sha256
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_CHECKSUM_MISMATCH",
+      "rule": "DLV-5.4",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    }
+  ]
+}
+== unlisted
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_FILE_UNLISTED",
+      "rule": "DLV-5.4",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    }
+  ]
+}
+== missing
+failed DLV-2
+ok DLV-3
+failed DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_MISSING_PLATFORM",
+      "rule": "DLV-2.1",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    },
+    {
+      "code": "ORN_DLV_FILE_MISSING",
+      "rule": "DLV-5.4",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz"
+    },
+    {
+      "code": "ORN_DLV_CHECKSUMS_FORMAT",
+      "rule": "DLV-4.1",
+      "file": "accipiter-0.9.0-sha256sums.txt"
+    }
+  ]
+}
+== unsigned
+ok DLV-2
+ok DLV-3
+failed DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SIGNATURE_MISSING",
+      "rule": "DLV-4.2",
+      "file": "accipiter-0.9.0-linux-x86-64.tar.gz.sigstore.json"
+    }
+  ]
+}
+== bill
+ok DLV-2
+ok DLV-3
+failed DLV-4
+ok DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_BOM_INVALID",
+      "rule": "DLV-4.5",
+      "file": "accipiter-0.9.0-linux-x86-64.cdx.json"
+    }
+  ]
+}
+== unknown-field
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.2",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/homepage"
+    }
+  ]
+}
+== unknown-binding
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.2",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/configuration/bindings/extra"
+    }
+  ]
+}
+== unknown-issuer-key
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.2",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/configuration/bindings/issuer_keys/extra"
+    }
+  ]
+}
+== unknown-backup-field
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.2",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/backup/extra"
+    }
+  ]
+}
+== version
+failed DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.8.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_MISSING_IMAGE",
+      "rule": "DLV-2.5",
+      "file": "accipiter-0.8.0-linux-x86-64.oci.tar"
+    },
+    {
+      "code": "ORN_DLV_VERSION_MISMATCH",
+      "rule": "DLV-5.3",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/version"
+    }
+  ]
+}
+== two-mains
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.5",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/programs"
+    }
+  ]
+}
+== placeholder
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.6",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/commands/start/1"
+    }
+  ]
+}
+== range
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.7",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/accepts/0/versions"
+    }
+  ]
+}
+== no-start
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.1",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/commands"
+    }
+  ]
+}
+== no-backup-command
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.1",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/commands"
+    }
+  ]
+}
+== stop-seconds
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.1",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/stop_seconds"
+    }
+  ]
+}
+== backup-method
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.1",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/backup/method"
+    }
+  ]
+}
+== two-directories
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": "1.0",
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-9.6",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/state/0/configuration_key"
+    },
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-9.6",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/state/1/configuration_key"
+    }
+  ]
+}
+== unknown-contract
+ok DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+failed DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": null,
+  "findings": [
+    {
+      "code": "ORN_DLV_CONTRACT_UNKNOWN",
+      "rule": "DLV-14.3",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/delivery_contract"
+    }
+  ]
+}
+== contract-not-a-version
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": null,
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.1",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/delivery_contract"
+    }
+  ]
+}
+== contract-absent
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": null,
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.1",
+      "file": "accipiter-0.9.0-release.json",
+      "location": ""
+    }
+  ]
+}
+== not-json
+ok DLV-2
+ok DLV-3
+ok DLV-4
+failed DLV-5
+ok DLV-14
+exit 1
+{
+  "module": null,
+  "version": null,
+  "delivery_contract": null,
+  "findings": [
+    {
+      "code": "ORN_DLV_SHEET_INVALID",
+      "rule": "DLV-5.1",
+      "file": "accipiter-0.9.0-release.json",
+      "location": ""
+    }
+  ]
+}

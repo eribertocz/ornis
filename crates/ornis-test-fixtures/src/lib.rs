@@ -20,6 +20,7 @@ mod elf;
 mod error;
 mod files;
 mod image;
+mod layer;
 mod platform;
 mod pointer;
 mod release;
@@ -28,6 +29,7 @@ mod signature;
 
 pub use error::FixtureError;
 pub use files::ReleaseFiles;
+pub use layer::{ImageDocument, ImageLayer, ImagePart};
 pub use platform::Platform;
 pub use release::Release;
 pub use signature::Signer;
