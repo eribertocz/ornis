@@ -6,6 +6,7 @@
 )]
 
 pub mod schema;
+pub mod staging;
 
 use ornis_clock::FixedClock;
 use ornis_compatibility::{Project, identity};

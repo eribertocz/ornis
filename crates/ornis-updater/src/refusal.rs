@@ -103,7 +103,12 @@ impl Refusal {
 
 impl fmt::Display for Refusal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.told().1)
+        // For whoever looks for the cause in the log: names of folders and of tools, never a secret.
+        match self {
+            Self::System(error) => write!(formatter, "{}, {error}", self.told().1),
+            Self::Kept(error) => write!(formatter, "{}, {error}", self.told().1),
+            _ => formatter.write_str(self.told().1),
+        }
     }
 }
 

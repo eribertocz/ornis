@@ -13,72 +13,11 @@ use ornis_module::Layout;
 use ornis_release_files::Platform;
 use ornis_services::{DiskRows, Rows};
 use ornis_test_fixtures::{Release, ReleaseFiles};
-use ornis_updater::{Refusal, RowSource, StagedRow, VerifiedRow};
+use ornis_updater::{Refusal, RowSource};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
-use support::{ROW, TestVerifier, files, releases, signer, table, version};
-
-const TABLE: &str = "ornis-0.3.0-compatibility.json";
-
-/// A folder with the staged files, and the one of the copies.
-struct Staged(PathBuf);
-
-impl Staged {
-    fn new(test: &str, files: &[ReleaseFiles], table: &[u8]) -> Self {
-        let staged = Self(std::env::temp_dir().join(format!("ornis-staged-{}-{test}", std::process::id())));
-        let _earlier = std::fs::remove_dir_all(&staged.0);
-        for release in files {
-            let folder = staged.given().join(release.module());
-            std::fs::create_dir_all(&folder).expect("a folder");
-            release.write_to(&folder).expect("written");
-        }
-        staged.sign_table(table, Project::Ornis);
-        staged
-    }
-
-    /// Write the table and its invented signature by `project`.
-    fn sign_table(&self, table: &[u8], project: Project) {
-        // The fixtures sign the files that they attach: the bundle has the form of any other.
-        let signed = Release::ornis()
-            .with_version(ROW)
-            .signed_by(signer(project))
-            .build()
-            .expect("built");
-        let sheet = signed.sheet_name();
-        let bundle = signed.get(&format!("{sheet}.sigstore.json")).expect("a bundle");
-        let mut bundle: Value = serde_json::from_slice(bundle).expect("JSON");
-        let digest = ornis_release_files::Sha256::of(table).to_hex();
-        bundle["invented_test_bundle"]["subject"] = json!({ "name": TABLE, "sha256": digest });
-        let folder = self.given().join("ornis");
-        std::fs::write(folder.join(TABLE), table).expect("written");
-        std::fs::write(folder.join(format!("{TABLE}.sigstore.json")), bundle.to_string()).expect("written");
-    }
-
-    fn given(&self) -> PathBuf {
-        self.0.join("given")
-    }
-
-    fn verified(&self, platform: Platform) -> Result<VerifiedRow, Refusal> {
-        self.source(platform).verified()
-    }
-
-    fn source(&self, platform: Platform) -> StagedRow<'static> {
-        StagedRow {
-            given: self.given(),
-            copies: self.0.join("copies"),
-            version: version(ROW),
-            platform,
-            verifier: &TestVerifier,
-            trust: PathBuf::new(),
-        }
-    }
-}
-
-impl Drop for Staged {
-    fn drop(&mut self) {
-        let _removed = std::fs::remove_dir_all(&self.0);
-    }
-}
+use std::path::Path;
+use support::staging::{Staged, TABLE};
+use support::{ROW, files, releases, signer, table, version};
 
 fn platform(name: &str) -> Platform {
     Platform::parse(name).expect("a platform")

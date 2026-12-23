@@ -194,7 +194,10 @@ fn prc_5_5_case_3e_nothing_is_answered_until_it_is_settled_and_then_the_services
     assert!(settling.try_to_start(&FixedSource::new(), true));
     assert_eq!(phase(&world), ornis_services::Phase::Running);
     let outcomes: Vec<String> = world.log.lines().iter().map(|line| line.message.clone()).collect();
-    assert!(outcomes.contains(&"operation settle: kept".to_owned()), "{outcomes:?}");
+    assert!(
+        outcomes.iter().any(|line| line.starts_with("operation settle: kept, ")),
+        "{outcomes:?}"
+    );
 }
 
 #[test]

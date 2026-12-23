@@ -163,12 +163,8 @@ impl Installation {
             role: Role::Updater,
             owner: Owner::Ornis,
             hosted,
-            writes: vec![
-                self.layout.programs_parent(),
-                self.layout.configurations().to_owned(),
-                self.layout.data().to_owned(),
-                self.layout.all_logs().to_owned(),
-            ],
+            // It makes and removes the folders themselves, which a unit that names them would pin.
+            writes: Vec::new(),
             groups: Vec::new(),
             is_read: false,
         }

@@ -37,11 +37,11 @@ SystemCallFilter=~@privileged @resources
 
 /// What the updater has: the rights to make accounts and folders and to give them their owner, and no
 /// connection but those inside the computer (ARC-1.2). It writes where a person chooses to keep the
-/// backups, so only the folders of the system are closed to it.
+/// backups, so only the programs of the system are closed to it: the units and the accounts are in
+/// `/etc`, which `full` closes even when it is named as one to write.
 const PRIVILEGED: &str = "\
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID
-ProtectSystem=full
-ReadWritePaths=/etc
+ProtectSystem=yes
 ProtectProc=invisible
 RestrictAddressFamilies=AF_UNIX
 IPAddressDeny=any
