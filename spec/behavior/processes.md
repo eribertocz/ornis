@@ -47,6 +47,9 @@ DLV-8).
   service, in the server door through the engine (INS-4.3). On Linux `ornis` has no polkit right:
   the right to manage units also starts a transient unit as root. On Windows each service gives
   `ornis` only the rights to query, start and stop; the updater and the helpers give only query.
+- **PRC-2.6.** A service whose probe has not ended with 0 within 2 minutes of its start [Default], or that its manager
+  no longer restarts, is `ORN_PRC_SERVICE_DOWN`, with the name of the service and since when. The console shows it with the
+  last cause that the service reported and the way out; the other services keep working.
 
 ## PRC-3 Pause
 
@@ -223,6 +226,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_PRC_ALREADY_RUNNING` | PRC-7.6 | Another `ornis` uses the state folder |
+| `ORN_PRC_SERVICE_DOWN` | PRC-2.6 | A service does not start or does not answer |
 | `ORN_PRC_STATE_UNUSABLE` | PRC-7.6 | The state folder is missing or cannot be read or written |
 | `ORN_PRC_STATE_UNKNOWN` | PRC-7.6 | A file of the state folder is damaged or of an unknown version |
 | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 | The folder chosen cannot be used for backups or seals |
@@ -234,6 +238,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 1 | Kill `ornis` during a query from Ceyx, office door | Query completes; `ornis` restarted | PRC-1.3 |
 | 2 | Windows: stop a service from the Service Control Manager | Clean stop within `stop_seconds`, exit 0 | PRC-2.1 |
 | 3 | Boot | Services start in the order of PRC-2.4 | PRC-2.4 |
+| 3b | Ceyx cannot read one of its files and never starts | `ORN_PRC_SERVICE_DOWN` naming Ceyx; Accipiter keeps answering | PRC-2.6 |
 | 4 | `ornis` account tries to start a service of another program | Refused | PRC-2.5 |
 | 5 | Pause from the icon without signing in | Refused | PRC-3.1 |
 | 6 | Quiet hour 02:30 on the spring change day | Runs once, after the change | PRC-4.1 |
