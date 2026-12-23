@@ -14,10 +14,12 @@ Rewritten whole when a version closes (FLU-14.3), kept current during it (FLU-14
 
 ## Next version
 
-**First, the end of 0.2.x:** the maintainer runs the device test with 0.2.1 (the afternoon of
-2026-12-22), guided one step per message; the specification author fills the results sheet of the
-guide, https://claude.ai/artifact/CEEKt77DUBwGo4rvjUgxSw. Then the report of RDM-3.4. Only a red
-reopens a decision.
+**0.2.x is closed.** The device test ended on 2026-12-22 and the maintainer removed the test roots. The
+report is `spec/reports/practical-test.md`: no red.
+
+**First action:** start the implementation session of #154 (`create_session`, FLU-4.5), and note when
+it starts and when it merges, to measure it (RDM-4.13). It uses no neighbor (decision 59). #155 and
+later wait for Mergus 0.9.0, Accipiter 0.6.0 and Ceyx 0.4.0 (RDM-2.7).
 
 **0.3.0**, the office door on Windows and Linux. Specified, reviewed twice by a session without
 context (#149; the changes of its second round were not reviewed again), with its architecture
@@ -25,14 +27,16 @@ context (#149; the changes of its second round were not reviewed again), with it
 
 - **Issues, in order, one at a time:** #154 foundation; #155 services and privileges; #156 network
   and certificates; #157 own domain; #158 identity and people; #159 backups; #160 console; #161 first
-  start and rescue; #162 installers and joint test. None starts before the report (decision 57).
+  start and rescue; #162 installers and joint test.
 - **Before #160 and #161:** the sketches of EXP-7.3, made by the specification author and approved
   by the maintainer.
-- **#158 starts with evidence** on ACS-6.4 and M20 against Pocket ID; the specification author
+- **#158 starts with evidence** on ACS-6.4, M20 and M4 against Pocket ID; the specification author
   answers it there.
-- **Dates.** Target 2026-12-30 (RDM-1). Nine medium and large issues one at a time do not fit
-  safely: see Decisions pending.
-- **Left out:** the trial door (INS-2.2, OPEN-15), upgrades and containers (0.4.0).
+- **Dates.** None for 0.3.0 until #154 and #155 are merged; then propose one, with the pilot and the
+  later versions (RDM-4.13).
+- **From the report, to specify:** #158, the claim that carries the Accipiter scopes of each person
+  (M4) and the guide text on where a passkey is stored; #161, a warning about a wrong clock and about
+  the cost of changing the name; #155, a service says that it is stopping.
 
 ## Neighbors
 
@@ -50,8 +54,7 @@ Read 2026-12-22 from the published releases. Dates and margins: the board #28.
 
 - #28, the board, re-rendered at every daily round.
 - The "Delivery check" issues that passed can be closed once the maintainer agrees.
-- After the device test: the maintainer stops the program and removes the test roots from the
-  devices and any firewall permission Windows created.
+- OPEN-16, who writes `mergus.catalog_url`: Accipiter waits for the answer; settle it before #162.
 
 ## Requests to modules
 
@@ -63,12 +66,12 @@ refuses that address outside its development mode today; Accipiter was not confi
 
 55 Menura's release workflow, `ornis` 0.1.1; 56 the fault of P1 is fixed and proved in CI before the
 maintainer repeats the test, `ornis` 0.2.1; 57 the next version is specified and its issues prepared
-ahead, medium or large and explicit.
+ahead, medium or large and explicit; 58 the own domain is offered, never required; 59 no date for
+0.3.0 yet, and #154 starts now.
 
 ## Decisions pending
 
-- The date of 0.3.0, or what of it ships on 2026-12-30 (RDM-4.3, RDM-4.11). To be brought with the
-  report of RDM-3.4 and a recommendation.
+- None now. Next: the sketches of EXP-7.3 and the date of 0.3.0.
 
 ## To verify
 
