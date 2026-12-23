@@ -156,16 +156,16 @@ ACS-5 applies instead.
   removes people, through the one adapter of the bundled provider (IDP-4.4). The provider's own
   administration screens are not shown to persons.
 - **ACS-6.2.** An invitation is a one-time link (IDP-8), valid for 7 days [Default]. The console
-  shows it to copy, and sends it by mail only if a mail server is configured. The name of the person is
+  shows it to copy and as a QR code, for a person who is present to open it on the phone or tablet where it will work, and sends it by mail only if a mail server is
+  configured. The code is drawn on the screen only, never kept, and hidden when the link is used, expires or the page closes. The name of the person is
   required, its mail address optional. With the local authority, what is copied or sent has first the
   address of the guide that prepares a device, its fingerprint (NET-2.4) and then the link: a device that does not
   trust the certificate cannot open the link without a warning.
 - **ACS-6.3.** Removing a person keeps every record that names it: audit, receipts and history are
   never rewritten.
 - **ACS-6.4.** **A lost device.** "People and roles" removes one passkey of a person, ends its
-  sessions and revokes its refresh tokens, without removing the person. ACS-3.1 holds. Where the
-  provider offers no operation on one passkey, the console removes all of them and gives a new
-  registration link [To verify: the operations of the bundled provider].
+  sessions and revokes its refresh tokens, without removing the person. ACS-3.1 holds. The bundled
+  provider offers the operation on one passkey [Verified: `DELETE /api/admin/users/{id}/webauthn-credentials/{credential}` in the code of 3.3.0, 2026-12-23].
 - **ACS-6.5.** **A new registration link** for a person who already exists (a lost device, or
   NET-1.4) is confirmed (ACS-3.5), valid for 24 hours [Default], and recorded with who asked for it
   and when it was used. The person whose account it is and every administrator are told. An
@@ -209,6 +209,7 @@ ACS-5 applies instead.
 | 15 | Token without a groups claim | No role | ACS-2.3 |
 | 16 | Removed person re-invited | New subject; old records untouched | ACS-1.3, ACS-6.3 |
 | 17 | Each action of ACS-3.5, two administrators, mail configured | Notice and mail to both | ACS-3.7 |
+| 17b | The QR code of an invitation read with a phone, and read again after its use | The person registers its passkey; `ORN_IDP_LINK_USED` | ACS-6.2 |
 | 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
 | 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
 | 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |

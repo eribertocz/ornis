@@ -202,7 +202,7 @@ start up to the first sign-in of the first administrator. One program serves the
   9. when other devices use the installation, the proof of INS-5.5;
   10. a summary with the address to sign in.
 - **INS-6.2.** **First-start link.** Phase 1 creates a one-time link (IDP-8) valid for 60 minutes
-  [Default]. The first opening uses it and starts a session bound to that browser, which every
+  [Default]. Its first use (IDP-8.6) starts a session bound to that browser, which every
   step of the first start requires and which ends with INS-6.5; without it, the console answers only
   a page that says how to get the link. When it expires, `ornis first-start-link`, run by an
   administrator of the computer, creates a new one and voids the old one and its
