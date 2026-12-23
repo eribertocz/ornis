@@ -2,7 +2,7 @@
 
 use crate::Clock;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 /// A source of elapsed time that no change of the system clock moves.
 pub trait Monotonic {
@@ -10,20 +10,21 @@ pub trait Monotonic {
     fn elapsed(&self) -> Duration;
 }
 
-/// The monotonic clock of the system. On Linux it is the time since the computer started, which
-/// also counts the time the computer slept; elsewhere it is that of the standard library.
+/// The monotonic clock of the system, which counts the time the computer slept too:
+/// `CLOCK_BOOTTIME` on Linux, `CLOCK_MONOTONIC` on macOS and that of the standard library on
+/// Windows. Its fixed moment never changes: on Linux and macOS no reading can fail.
 #[derive(Clone, Copy, Debug)]
 pub struct SystemMonotonic {
-    origin: Instant,
-    counts_from_boot: bool,
+    #[cfg(not(unix))]
+    origin: std::time::Instant,
 }
 
 impl SystemMonotonic {
     /// The monotonic clock of this system.
     pub fn new() -> Self {
         Self {
-            origin: Instant::now(),
-            counts_from_boot: since_boot().is_some(),
+            #[cfg(not(unix))]
+            origin: std::time::Instant::now(),
         }
     }
 }
@@ -34,27 +35,26 @@ impl Default for SystemMonotonic {
     }
 }
 
+/// The clock of the system that counts the sleep of the computer.
+#[cfg(target_os = "linux")]
+const COUNTS_THE_SLEEP: rustix::time::ClockId = rustix::time::ClockId::Boottime;
+/// The clock of the system that counts the sleep of the computer.
+#[cfg(all(unix, not(target_os = "linux")))]
+const COUNTS_THE_SLEEP: rustix::time::ClockId = rustix::time::ClockId::Monotonic;
+
 impl Monotonic for SystemMonotonic {
+    #[cfg(unix)]
     fn elapsed(&self) -> Duration {
-        let boot = if self.counts_from_boot { since_boot() } else { None };
-        boot.unwrap_or_else(|| self.origin.elapsed())
+        let time = rustix::time::clock_gettime(COUNTS_THE_SLEEP);
+        // Neither part is ever negative on a clock that starts with the computer.
+        let seconds = u64::try_from(time.tv_sec).unwrap_or(0);
+        Duration::from_secs(seconds) + Duration::from_nanos(u64::try_from(time.tv_nsec).unwrap_or(0))
     }
-}
 
-/// The time since the computer started, its sleep included, where the system gives it.
-fn since_boot() -> Option<Duration> {
-    if !cfg!(target_os = "linux") {
-        return None;
+    #[cfg(not(unix))]
+    fn elapsed(&self) -> Duration {
+        self.origin.elapsed()
     }
-    uptime(&std::fs::read_to_string("/proc/uptime").ok()?)
-}
-
-/// The first number of `/proc/uptime`: seconds with two decimals.
-fn uptime(text: &str) -> Option<Duration> {
-    let (seconds, hundredths) = text.split_whitespace().next()?.split_once('.')?;
-    let hundredths = (hundredths.len() == 2).then(|| hundredths.parse::<u64>().ok())??;
-    let seconds = seconds.parse::<u64>().ok()?;
-    Some(Duration::from_secs(seconds) + Duration::from_millis(hundredths * 10))
 }
 
 /// The use of something for a limited time, measured with the monotonic clock (PRC-4.4).
@@ -114,19 +114,5 @@ impl Clock for ManualClock {
 impl Monotonic for ManualClock {
     fn elapsed(&self) -> Duration {
         self.times.lock().unwrap_or_else(PoisonError::into_inner).1
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::uptime;
-    use std::time::Duration;
-
-    #[test]
-    fn prc_4_4_the_time_since_boot_is_read_and_anything_else_refused() {
-        assert_eq!(uptime("350.07 1200.50\n"), Some(Duration::from_millis(350_070)));
-        for text in ["", "350", "350.1 2", "x.07 1", "-3.00 1"] {
-            assert_eq!(uptime(text), None, "{text}");
-        }
     }
 }

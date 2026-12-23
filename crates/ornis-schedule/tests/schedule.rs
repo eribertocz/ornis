@@ -30,6 +30,7 @@ fn at(text: &str) -> SystemTime {
 /// A program that asks every minute, as `ornis` does, and what it did.
 struct Computer {
     zone: Zone,
+    hour: &'static str,
     memory: Memory,
     runs: Vec<SystemTime>,
     missed: Vec<u32>,
@@ -39,27 +40,35 @@ impl Computer {
     fn new(zone: &str) -> Self {
         Self {
             zone: Zone::named(zone).expect("a zone"),
+            hour: "02:30",
             memory: Memory::default(),
             runs: Vec::new(),
             missed: Vec::new(),
         }
     }
 
+    fn quiet<'zone>(&self, zone: &'zone Zone) -> QuietTime<'zone> {
+        let hour = HourOfDay::parse(self.hour).expect("an hour");
+        QuietTime { hour, zone }
+    }
+
     fn decide(&mut self, work: &Work, now: SystemTime) -> Decision {
-        let hour = HourOfDay::parse("02:30").expect("an hour");
-        let quiet = QuietTime { hour, zone: &self.zone };
-        decide(work, &self.memory.of(work.identifier, now), now, quiet)
+        let zone = self.zone.clone();
+        let quiet = self.quiet(&zone);
+        decide(work, &self.memory.of(work, now, quiet), now, quiet)
     }
 
     fn ask(&mut self, work: &Work, now: SystemTime) {
+        let zone = self.zone.clone();
+        let quiet = self.quiet(&zone);
         let (Decision::Run { missed_days } | Decision::Wait { missed_days, .. }) = self.decide(work, now);
         if matches!(self.decide(work, now), Decision::Run { .. }) {
             self.runs.push(now);
-            self.memory.ran(work.identifier, now);
+            self.memory.ran(work, now, quiet);
         }
         if missed_days > 0 {
             self.missed.push(missed_days);
-            self.memory.told(work.identifier, now);
+            self.memory.told(work, now, quiet);
         }
     }
 
@@ -158,16 +167,49 @@ fn prc_4_1_case_7c_a_clock_that_moves_neither_repeats_the_work_nor_stops_it() {
     computer.on(&BACKUP, at("2027-01-10T12:00"), at("2027-01-12T12:00"));
     assert_eq!(computer.runs, [at("2027-01-11T02:30"), at("2027-01-12T02:30")]);
     assert_eq!(computer.missed, [0; 0]);
+}
 
-    // The computer travels west after the work of the day: the same local date comes again.
-    let mut computer = Computer::new("Asia/Tokyo");
-    computer.on(&RENEWAL, at("2027-01-09T17:00"), at("2027-01-09T18:00"));
-    computer.zone = Zone::named("America/Bogota").expect("a zone");
-    computer.on(&RENEWAL, at("2027-01-09T18:00"), at("2027-01-11T08:00"));
-    assert_eq!(
-        computer.runs,
-        [at("2027-01-09T17:30"), at("2027-01-10T07:30"), at("2027-01-11T07:30")]
-    );
+#[test]
+fn prc_4_1_case_7h_a_change_of_zone_does_not_give_the_date_of_a_run_again() {
+    // The work of 10 January runs in Tokyo; in Bogota it is still the 9th.
+    for work in [BACKUP, RENEWAL] {
+        let mut computer = Computer::new("Asia/Tokyo");
+        computer.on(&work, at("2027-01-09T17:00"), at("2027-01-09T18:00"));
+        computer.zone = Zone::named("America/Bogota").expect("a zone");
+        computer.on(&work, at("2027-01-09T18:00"), at("2027-01-11T08:00"));
+        assert_eq!(computer.runs, [at("2027-01-09T17:30"), at("2027-01-11T07:30")]);
+        assert_eq!(computer.missed, [0; 0]);
+    }
+}
+
+#[test]
+fn prc_4_5_case_7h_a_new_quiet_hour_counts_from_the_next_time_it_arrives() {
+    for work in [BACKUP, RENEWAL] {
+        let mut computer = Computer::new("UTC");
+        computer.hour = "23:00";
+        computer.on(&work, at("2027-01-10T12:00"), at("2027-01-11T22:00"));
+        computer.hour = "02:30";
+        computer.on(&work, at("2027-01-11T22:00"), at("2027-01-12T12:00"));
+        assert_eq!(computer.runs, [at("2027-01-10T23:00"), at("2027-01-12T02:30")]);
+        // To an hour that comes later on the day of a run: one run on each date.
+        computer.hour = "23:00";
+        computer.on(&work, at("2027-01-12T12:00"), at("2027-01-14T00:00"));
+        assert_eq!(computer.runs[2..], [at("2027-01-13T23:00")]);
+        assert_eq!(computer.missed, [0; 0]);
+    }
+}
+
+#[test]
+fn prc_4_5_what_was_missed_before_a_new_quiet_hour_is_still_told() {
+    let start = at("2027-01-13T09:00");
+    for (work, runs, missed) in [(BACKUP, vec![], vec![2]), (RENEWAL, vec![start], vec![])] {
+        let mut computer = Computer::new("UTC");
+        computer.hour = "23:00";
+        computer.on(&work, at("2027-01-11T12:00"), at("2027-01-11T13:00"));
+        computer.hour = "10:00";
+        computer.on(&work, start, start + MINUTE * 30);
+        assert_eq!((computer.runs, computer.missed), (runs, missed), "{}", work.identifier);
+    }
 }
 
 #[test]

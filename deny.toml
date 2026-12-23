@@ -292,7 +292,8 @@ allow = [
     # practical test (PRT-2.7).
     "windows-service",
     "widestring",
-    # rustix (TEC-1, system calls on Linux and macOS), in `ornis-durable`; also brought by `zbus`.
+    # rustix (TEC-1, system calls on Linux and macOS), in `ornis-durable`, and in `ornis-clock` for
+    # the clock that counts the sleep; also brought by `zbus`.
     "rustix",
     "linux-raw-sys",
     "errno",

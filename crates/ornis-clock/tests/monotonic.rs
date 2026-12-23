@@ -31,6 +31,24 @@ fn arc_2_2_every_monotonic_clock_passes_the_same_suite() {
     conformance(&manual, &|| manual.advance(Duration::from_millis(1)));
 }
 
+/// `CLOCK_BOOTTIME` is the clock of `/proc/uptime`; two readers have the same fixed moment.
+#[cfg(target_os = "linux")]
+#[test]
+fn prc_4_4_the_monotonic_clock_counts_from_the_start_of_the_computer() {
+    let uptime = || {
+        let text = std::fs::read_to_string("/proc/uptime").expect("readable");
+        let seconds = text.split_whitespace().next().expect("a number").parse();
+        Duration::from_secs_f64(seconds.expect("a number"))
+    };
+    let first = SystemMonotonic::new();
+    std::thread::sleep(Duration::from_millis(30));
+    let second = SystemMonotonic::new();
+    let before = uptime();
+    for clock in [first, second] {
+        assert!(clock.elapsed() >= before && clock.elapsed() < before + Duration::from_secs(20));
+    }
+}
+
 #[test]
 fn prc_4_4_a_lifetime_ignores_the_system_clock() {
     let clock = ManualClock::at(FixedClock::at_unix_seconds(1_800_000_000).now());

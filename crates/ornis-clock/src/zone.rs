@@ -3,11 +3,13 @@
 
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, civil};
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::SystemTime;
 
-/// A day of the calendar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// A day of the calendar, which a document writes `2026-12-23`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Date(civil::Date);
 
 impl Date {
@@ -40,8 +42,23 @@ impl fmt::Display for Date {
     }
 }
 
-/// An hour of the day, to the minute.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+impl TryFrom<String> for Date {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Self::parse(&text).ok_or("not a day")
+    }
+}
+
+impl From<Date> for String {
+    fn from(date: Date) -> Self {
+        date.to_string()
+    }
+}
+
+/// An hour of the day, to the minute, which a document writes `HH:MM`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct HourOfDay {
     hour: i8,
     minute: i8,
@@ -73,6 +90,20 @@ impl HourOfDay {
 impl fmt::Display for HourOfDay {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{:02}:{:02}", self.hour, self.minute)
+    }
+}
+
+impl TryFrom<String> for HourOfDay {
+    type Error = &'static str;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Self::parse(&text).ok_or("not an hour of the day")
+    }
+}
+
+impl From<HourOfDay> for String {
+    fn from(hour: HourOfDay) -> Self {
+        hour.to_string()
     }
 }
 
