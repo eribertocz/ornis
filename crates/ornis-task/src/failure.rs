@@ -1,0 +1,92 @@
+//! Why a task did not do what was asked.
+
+use ornis_catalog::{ErrorKey, ErrorMessage};
+use ornis_durable::DiskError;
+use std::fmt;
+use std::time::SystemTime;
+
+/// Why a precondition is not met, or a step failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// An error of the catalog: what happened and the step that fixes it (EXP-1.3, EXP-4.1).
+    Error(ErrorMessage),
+    /// A disk has not the room that the task needs (PRC-8.3); shown as `task.no-room`.
+    NoRoom {
+        /// The code of the task, such as `ORN_BKP_SPACE`.
+        code: Option<&'static str>,
+        /// The bytes that the task needs.
+        needed: u64,
+        /// The bytes that are free.
+        free: u64,
+    },
+    /// The disk failed or filled up.
+    Disk(DiskError),
+}
+
+impl From<DiskError> for Failure {
+    fn from(error: DiskError) -> Self {
+        Self::Disk(error)
+    }
+}
+
+impl Failure {
+    /// The key of the error in the catalog, when it has one.
+    pub const fn key(&self) -> Option<ErrorKey> {
+        match self {
+            Self::Error(error) => Some(error.key()),
+            Self::NoRoom { .. } | Self::Disk(DiskError::Full) => Some(ErrorKey::TASK_NO_ROOM),
+            Self::Disk(_) => None,
+        }
+    }
+}
+
+/// The task that holds the lock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Running {
+    /// The identifier of its assistant, such as `backup`.
+    pub assistant: String,
+    /// When it should end.
+    pub expected_end: SystemTime,
+}
+
+/// Why a task did not end as asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TaskError {
+    /// Another task holds the lock (ADM-7.1, `ORN_ADM_BUSY`). Nothing changed.
+    Busy(Running),
+    /// Preconditions are not met (EXP-1.3): every one of them. Nothing changed.
+    Refused(Vec<Failure>),
+    /// A step failed and the task was undone (EXP-3.3): the installation is as before.
+    Undone(Failure),
+    /// The task could not be undone completely (`task.unsettled`). Its journal and its hold stay,
+    /// and the next start tries again. The assistant is absent when the journal cannot be read.
+    Unsettled {
+        /// The identifier of the assistant of the task.
+        assistant: Option<String>,
+    },
+    /// The state folder failed before anything changed.
+    Disk(DiskError),
+    /// The source of randomness gave no identifier. Nothing changed.
+    Randomness,
+}
+
+impl From<DiskError> for TaskError {
+    fn from(error: DiskError) -> Self {
+        Self::Disk(error)
+    }
+}
+
+impl fmt::Display for TaskError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Busy(_) => "another task holds the lock",
+            Self::Refused(_) => "a precondition is not met",
+            Self::Undone(_) => "a step failed and the task was undone",
+            Self::Unsettled { .. } => "the task could not be undone completely",
+            Self::Disk(_) => "the state folder failed",
+            Self::Randomness => "no identifier could be drawn",
+        })
+    }
+}
+
+impl std::error::Error for TaskError {}

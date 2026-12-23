@@ -13,6 +13,7 @@ mod log;
 mod room;
 mod simulated;
 mod system;
+mod version;
 
 pub use disk::{Disk, DiskError, FileName, Lock, Sync};
 pub use document::{DocumentError, read_document, replace, replace_document};
@@ -21,3 +22,4 @@ pub use log::{Level, Log, LogLine, MemoryLog, StreamLog};
 pub use room::{Room, RoomSource, SimulatedRoom, SystemRoom};
 pub use simulated::{Fault, SimulatedDisk};
 pub use system::SystemDisk;
+pub use version::Version;

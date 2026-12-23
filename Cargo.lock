@@ -1439,6 +1439,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-task"
+version = "0.2.1"
+dependencies = [
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-durable",
+ "ornis-random",
+ "ornis-record",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-test-fixtures"
 version = "0.2.1"
 dependencies = [

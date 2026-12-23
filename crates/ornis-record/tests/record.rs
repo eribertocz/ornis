@@ -215,6 +215,23 @@ fn adm_6_1_a_power_cut_at_any_byte_leaves_the_entry_whole_or_absent() {
 }
 
 #[test]
+fn adm_6_4_two_power_cuts_in_a_row_before_the_head_are_no_alteration() {
+    for entries in 0..3 {
+        let disk = disk_with(entries);
+        for _ in 0..2 {
+            let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+            // The head that is behind is replaced first, then the entry is written.
+            let behind = usize::from(record.head().0 > entries as u64) * 2;
+            disk.fault_at(behind + 1, Fault::CutAfter(0));
+            record.append(&clock(), backup("x")).expect("the entry is written");
+            disk.start_again();
+            assert_eq!(examine(&disk).1, None, "{entries}");
+        }
+        assert_eq!(examine(&disk).0, entries as u64 + 2);
+    }
+}
+
+#[test]
 fn arc_4_4_a_failed_write_leaves_the_record_as_before() {
     for bytes in [0, 10, 200] {
         let disk = disk_with(1);

@@ -76,7 +76,7 @@ impl Record {
             head: reading.head,
             length: reading.length,
             unfinished: false,
-            head_behind: stored.is_some_and(|stored| stored.entries < reading.examination.entries),
+            head_behind: stored.unwrap_or(Head::EMPTY).entries != reading.examination.entries,
             last_task: reading.last_task,
         };
         record.end_line(&reading)?;

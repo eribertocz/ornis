@@ -1,6 +1,7 @@
 //! The head of the record, `record-head.json` (ADM-6.4).
 
 use crate::digest::EntryDigest;
+use ornis_durable::Version;
 use serde::{Deserialize, Serialize};
 
 /// The number and the digest of the last entry.
@@ -8,34 +9,11 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub(crate) struct Head {
     /// The version of the document, 1.
-    version: Version,
+    version: Version<1>,
     /// The entries of the record.
     pub entries: u64,
     /// The digest of the last one.
     pub head: EntryDigest,
-}
-
-/// The only version of the document so far.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "u32", into = "u32")]
-struct Version;
-
-impl TryFrom<u32> for Version {
-    type Error = &'static str;
-
-    fn try_from(version: u32) -> Result<Self, Self::Error> {
-        if version == 1 {
-            Ok(Self)
-        } else {
-            Err("not a known version")
-        }
-    }
-}
-
-impl From<Version> for u32 {
-    fn from(_: Version) -> Self {
-        1
-    }
 }
 
 impl Head {

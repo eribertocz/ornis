@@ -21,6 +21,7 @@ members = [
     "crates/ornis-release-files",
     "crates/ornis-release-sheet",
     "crates/ornis-sigstore",
+    "crates/ornis-task",
     "crates/ornis-test-fixtures",
     "crates/ornis-windows",
 ]

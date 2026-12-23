@@ -38,6 +38,12 @@ depends_on = []
 layer = "rules"
 depends_on = ["ornis-clock", "ornis-durable", "ornis-random"]
 
+# The one engine of the assistants: the only crate that writes the journal, the hold and the
+# lock (ARC-2.3).
+[crates.ornis-task]
+layer = "tasks"
+depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-random", "ornis-record"]
+
 # The doors of TEC-3, each the only crate allowed `unsafe` for its system.
 [crates.ornis-windows]
 layer = "system"

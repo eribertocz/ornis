@@ -58,6 +58,7 @@ allow = [
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-sigstore",
+    "ornis-task",
     "ornis-test-fixtures",
     "ornis-windows",
     # serde (TEC-1, formats).

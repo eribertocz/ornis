@@ -1,0 +1,24 @@
+//! The one engine of every assistant (ARC-2.3): it runs the steps of a task, and it alone writes
+//! the journal (PRC-7.1), the hold (PRC-7.3) and the lock (ADM-7.1).
+//!
+//! A task that fails is undone by the engine (EXP-3.3). One that a crash or a power cut
+//! interrupted is finished or undone by [`Engine::recover`] at the next start (PRC-7.2).
+//!
+//! The files are contracts (ARC-2.5): their schemas and examples are in `contract/`.
+#![forbid(unsafe_code)]
+
+mod assistant;
+mod engine;
+mod failure;
+mod hold;
+mod journal;
+mod recovery;
+mod step;
+
+pub use assistant::{Assistant, Assistants, RoomNeeded};
+pub use engine::Engine;
+pub use failure::{Failure, Running, TaskError};
+pub use hold::{HOLD_FILE, ServiceName};
+pub use journal::{JOURNAL_FILE, LOCK_FILE, Parameters};
+pub use recovery::Settled;
+pub use step::{Context, Step};
