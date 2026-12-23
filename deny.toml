@@ -54,6 +54,7 @@ allow = [
     "ornis-practical-test",
     "ornis-program-inspection",
     "ornis-random",
+    "ornis-record",
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-sigstore",

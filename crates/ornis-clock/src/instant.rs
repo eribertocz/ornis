@@ -14,6 +14,17 @@ pub fn written(instant: SystemTime) -> String {
 
 /// The instant `text` writes, only in the exact form of [`written`].
 pub fn read(text: &str) -> Option<SystemTime> {
-    let instant = system_time(text.parse().ok()?);
-    (written(instant) == text).then_some(instant)
+    const FORM: &[u8; 24] = b"0000-00-00T00:00:00.000Z";
+    let fits = |(byte, form): (u8, &u8)| {
+        if *form == b'0' {
+            byte.is_ascii_digit()
+        } else {
+            byte == *form
+        }
+    };
+    // The second 60 is that of a leap second, which no clock of a computer gives.
+    if text.len() != FORM.len() || !text.bytes().zip(FORM).all(fits) || text.as_bytes()[17] > b'5' {
+        return None;
+    }
+    Some(system_time(text.parse().ok()?))
 }

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of record.jsonl, version 1 (ADM-6)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action", "actor", "entry", "instant", "previous", "target", "task"],
+  "properties": {
+    "action": {
+      "enum": [
+        "role.changed", "person.joined", "upgrade", "backup", "restore", "rescue", "exposure.changed",
+        "key.rotated", "choice.not_wanted", "task.settled", "record.reviewed"
+      ]
+    },
+    "actor": {
+      "oneOf": [
+        { "enum": ["ornis", "rescue"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issuer", "subject"],
+          "properties": { "issuer": { "type": "string" }, "subject": { "type": "string" } }
+        }
+      ]
+    },
+    "entry": { "type": "integer", "minimum": 1 },
+    "instant": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" },
+    "previous": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "issuer": { "type": "string" },
+        "item": { "type": "string" },
+        "new": { "type": "string" },
+        "old": { "type": "string" },
+        "outcome": { "enum": ["done", "finished", "undone"] },
+        "role": { "type": "string" },
+        "row": { "type": "string" },
+        "subject": { "type": "string" }
+      }
+    },
+    "task": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+  }
+}

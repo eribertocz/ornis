@@ -7,8 +7,10 @@ rust-version.workspace = true
 repository.workspace = true
 license.workspace = true
 publish.workspace = true
+build = "build.rs"
 
 [dependencies]
+toml.workspace = true
 
 [dev-dependencies]
 

@@ -1253,6 +1253,9 @@ dependencies = [
 [[package]]
 name = "ornis-catalog"
 version = "0.2.1"
+dependencies = [
+ "toml",
+]
 
 [[package]]
 name = "ornis-clock"
@@ -1388,6 +1391,18 @@ name = "ornis-random"
 version = "0.2.1"
 dependencies = [
  "aws-lc-rs",
+]
+
+[[package]]
+name = "ornis-record"
+version = "0.2.1"
+dependencies = [
+ "aws-lc-rs",
+ "ornis-clock",
+ "ornis-durable",
+ "ornis-random",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

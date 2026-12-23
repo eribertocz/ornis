@@ -33,6 +33,11 @@ depends_on = []
 layer = "foundation"
 depends_on = []
 
+# The record of ADM-6: its chain and its check.
+[crates.ornis-record]
+layer = "rules"
+depends_on = ["ornis-clock", "ornis-durable", "ornis-random"]
+
 # The doors of TEC-3, each the only crate allowed `unsafe` for its system.
 [crates.ornis-windows]
 layer = "system"

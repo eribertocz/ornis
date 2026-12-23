@@ -17,6 +17,7 @@ members = [
     "crates/ornis-practical-test",
     "crates/ornis-program-inspection",
     "crates/ornis-random",
+    "crates/ornis-record",
     "crates/ornis-release-files",
     "crates/ornis-release-sheet",
     "crates/ornis-sigstore",
@@ -40,6 +41,17 @@ codegen-units = 1
 debug = false
 incremental = false
 strip = "symbols"
+
+# The check of the record is measured in the tests (ADM-6.2): what it runs is optimized as in a
+# release, so that the time measured is that of the program and not that of a debug build.
+[profile.dev.package]
+aws-lc-rs = { opt-level = 3 }
+jiff = { opt-level = 3 }
+jiff-core = { opt-level = 3 }
+ornis-clock = { opt-level = 3 }
+ornis-record = { opt-level = 3 }
+serde_core = { opt-level = 3 }
+serde_json = { opt-level = 3 }
 
 [workspace.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }

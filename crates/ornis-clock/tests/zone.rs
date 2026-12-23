@@ -142,6 +142,8 @@ fn adm_6_2_an_instant_is_written_in_utc_with_milliseconds() {
         "2026-12-23T07:30:00Z",
         "2026-12-23T07:30:00.120+00:00",
         "2026-12-23 07:30:00.120Z",
+        "2026-12-23T07:30:60.120Z",
+        "2026-02-30T07:30:00.120Z",
         "x",
     ] {
         assert_eq!(instant::read(text), None, "{text}");

@@ -1,0 +1,299 @@
+//! The record of `ornis` (ADM-6): its form, its chain, its last entry and its faults.
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+use ornis_clock::{Clock, FixedClock};
+use ornis_durable::{Disk, DiskError, Fault, FileName, SimulatedDisk, Sync};
+use ornis_random::{CountingRandomness, TaskIdentifier};
+use ornis_record::{Action, Actor, HEAD_FILE, NewEntry, Outcome, RECORD_FILE, Record, Target, TargetMember};
+use std::sync::Arc;
+
+fn file(name: &str) -> FileName {
+    FileName::new(name).expect("a file name")
+}
+
+fn task() -> TaskIdentifier {
+    TaskIdentifier::draw(&CountingRandomness::starting_at(0)).expect("an identifier")
+}
+
+fn clock() -> FixedClock {
+    FixedClock::at_unix_seconds(1_800_000_000)
+}
+
+fn backup(item: &str) -> NewEntry {
+    NewEntry {
+        actor: Actor::ORNIS,
+        action: Action::Backup,
+        target: Target::new()
+            .with(TargetMember::Outcome, Outcome::Done.as_str())
+            .with(TargetMember::Item, item),
+        task: task(),
+    }
+}
+
+fn review() -> NewEntry {
+    NewEntry {
+        actor: Actor::Person {
+            issuer: "https://identity.example".into(),
+            subject: "person-1".into(),
+        },
+        action: Action::RecordReviewed,
+        target: Target::new(),
+        task: task(),
+    }
+}
+
+/// A disk whose record has `count` entries.
+fn disk_with(count: usize) -> SimulatedDisk {
+    let disk = SimulatedDisk::new();
+    let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("a record");
+    for number in 0..count {
+        record
+            .append(&clock(), backup(&format!("copy-{number}")))
+            .expect("written");
+    }
+    disk
+}
+
+fn lines(disk: &SimulatedDisk) -> Vec<String> {
+    let bytes = disk.read(&file(RECORD_FILE)).expect("readable").unwrap_or_default();
+    let text = String::from_utf8(bytes).expect("text");
+    text.split_inclusive('\n').map(str::to_owned).collect()
+}
+
+fn write_lines(disk: &SimulatedDisk, lines: &[String]) {
+    disk.write(&file(RECORD_FILE), lines.concat().as_bytes())
+        .expect("written");
+}
+
+/// The number of entries and the first one that fails.
+fn examine(disk: &SimulatedDisk) -> (u64, Option<u64>) {
+    let (_, examination) = Record::open(Arc::new(disk.clone())).expect("opened");
+    (examination.entries, examination.altered)
+}
+
+#[test]
+fn adm_6_1_an_entry_is_one_canonical_line_with_the_fields_of_the_table() {
+    let disk = disk_with(1);
+    let zeros = "0".repeat(64);
+    assert_eq!(
+        lines(&disk),
+        [format!(
+            "{{\"action\":\"backup\",\"actor\":\"ornis\",\"entry\":1,\"instant\":\"2027-01-15T08:00:00.000Z\",\
+             \"previous\":\"{zeros}\",\"target\":{{\"item\":\"copy-0\",\"outcome\":\"done\"}},\
+             \"task\":\"000102030405060708090a0b0c0d0e0f\"}}\n"
+        )]
+    );
+    let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+    record.append(&clock(), review()).expect("written");
+    let second = &lines(&disk)[1];
+    assert!(second.contains("\"actor\":{\"issuer\":\"https://identity.example\",\"subject\":\"person-1\"}"));
+    let read = record.read(2, 10).expect("read");
+    assert_eq!((read.len(), read[0].entry, read[0].instant), (1, 2, clock().now()));
+}
+
+#[test]
+fn adm_6_2_each_entry_holds_the_digest_of_the_previous_one() {
+    let lines = lines(&disk_with(3));
+    for pair in lines.windows(2) {
+        let bytes = pair[0].trim_end().as_bytes();
+        let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes);
+        let digits: String = digest.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
+        assert!(pair[1].contains(&format!("\"previous\":\"{digits}\"")));
+    }
+}
+
+#[test]
+fn adm_6_2_case_7_any_change_removal_or_other_order_is_found() {
+    let whole = lines(&disk_with(6));
+    let altered = |change: &dyn Fn(&mut Vec<String>)| {
+        let disk = disk_with(6);
+        let mut lines = whole.clone();
+        change(&mut lines);
+        write_lines(&disk, &lines);
+        examine(&disk).1
+    };
+    assert_eq!(altered(&|_| {}), None);
+    for index in 0..6 {
+        let number = Some(index as u64 + 1);
+        let next = Some(index as u64 + 2);
+        let changed = altered(&|lines| lines[index] = lines[index].replace("copy", "none"));
+        assert_eq!(changed, if index == 5 { number } else { next }, "changed {number:?}");
+        assert_eq!(
+            altered(&|lines| drop(lines.remove(index))),
+            number,
+            "removed {number:?}"
+        );
+        let spaced = altered(&|lines| lines[index] = lines[index].replace("\"entry\":", "\"entry\": "));
+        assert_eq!(spaced, number, "not canonical {number:?}");
+        let twice = altered(&|lines| lines.insert(index, lines[index].clone()));
+        assert_eq!(twice, next, "twice {number:?}");
+    }
+    for index in 0..5 {
+        assert_eq!(altered(&|lines| lines.swap(index, index + 1)), Some(index as u64 + 1));
+    }
+    assert_eq!(altered(&|lines| lines.clear()), Some(1));
+    assert_eq!(altered(&|lines| lines.push("{}\n".into())), Some(7));
+}
+
+#[test]
+fn adm_6_4_case_7b_the_last_entry_altered_or_removed_is_found_and_a_power_cut_accepted() {
+    let disk = disk_with(3);
+    let head = disk.read(&file(HEAD_FILE)).expect("readable").expect("a head");
+    let text = String::from_utf8(head.clone()).expect("text");
+    assert!(text.starts_with("{\"version\":1,\"entries\":3,\"head\":\""), "{text}");
+
+    let mut shorter = lines(&disk);
+    shorter.pop();
+    write_lines(&disk, &shorter);
+    assert_eq!(examine(&disk), (2, Some(3)));
+
+    // One entry more than the head says is a power cut between both writes; two are not.
+    let disk = disk_with(4);
+    disk.write(&file(HEAD_FILE), &head).expect("written");
+    assert_eq!(examine(&disk), (4, None));
+    let disk = disk_with(5);
+    disk.write(&file(HEAD_FILE), &head).expect("written");
+    assert_eq!(examine(&disk), (5, Some(4)));
+
+    // Without its head, or with one that is not a document, two entries are not explained by a cut.
+    for (entries, altered) in [(0, None), (1, None), (2, Some(1))] {
+        let disk = disk_with(entries);
+        disk.remove(&file(HEAD_FILE)).expect("removed");
+        assert_eq!(examine(&disk).1, altered, "{entries}");
+        disk.write(&file(HEAD_FILE), b"{\"version\":2}").expect("written");
+        assert_eq!(examine(&disk).1, Some(entries as u64 + 1), "{entries}");
+    }
+}
+
+#[test]
+fn adm_6_5_case_7c_an_altered_record_goes_on_and_is_repaired_by_nobody() {
+    let disk = disk_with(4);
+    let mut changed = lines(&disk);
+    changed[1] = "not an entry\n".into();
+    write_lines(&disk, &changed);
+    let (mut record, examination) = Record::open(Arc::new(disk.clone())).expect("opened");
+    assert_eq!((examination.entries, examination.altered), (4, Some(2)));
+    record.append(&clock(), backup("later")).expect("written");
+    assert_eq!(lines(&disk)[..4], changed[..]);
+    assert_eq!(examine(&disk), (5, Some(2)));
+
+    record.append(&clock(), review()).expect("written");
+    record.append(&clock(), backup("after the review")).expect("written");
+    assert_eq!(examine(&disk), (7, None));
+    let mut again = lines(&disk);
+    again.remove(6);
+    write_lines(&disk, &again);
+    assert_eq!(examine(&disk), (6, Some(7)));
+}
+
+#[test]
+fn adm_6_1_a_power_cut_at_any_byte_leaves_the_entry_whole_or_absent() {
+    let length = lines(&disk_with(2))[1].len();
+    let head_length = 160;
+    let mut kept = [0, 0];
+    for (call, size) in [(0, length), (1, head_length), (2, 1)] {
+        for bytes in 0..=size {
+            let disk = disk_with(1);
+            let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+            disk.fault_at(call, Fault::CutAfter(bytes));
+            let written = record.append(&clock(), backup("copy-1"));
+            drop(record);
+            disk.start_again();
+            let (entries, altered) = examine(&disk);
+            assert_eq!(altered, None, "call {call}, byte {bytes}");
+            assert!(entries == 2 || written.is_err(), "call {call}, byte {bytes}");
+            kept[entries as usize - 1] += 1;
+            let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+            record.append(&clock(), backup("later")).expect("written");
+            assert_eq!(examine(&disk), (entries + 1, None));
+        }
+    }
+    assert!(kept.iter().all(|times| *times > 0), "{kept:?}");
+}
+
+#[test]
+fn arc_4_4_a_failed_write_leaves_the_record_as_before() {
+    for bytes in [0, 10, 200] {
+        let disk = disk_with(1);
+        let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+        disk.fault_at(0, Fault::FillAfter(bytes));
+        assert_eq!(
+            record.append(&clock(), backup("x")).map_err(|error| error.0),
+            Err(DiskError::Full)
+        );
+        assert_eq!(lines(&disk).len(), 1);
+        disk.make_room();
+        record.append(&clock(), backup("x")).expect("written");
+        assert_eq!(examine(&disk), (2, None));
+    }
+    // The head alone fails: the entry stays, and the head follows before the next one.
+    let disk = disk_with(1);
+    let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+    disk.fault_at(1, Fault::Fail);
+    record.append(&clock(), backup("x")).expect("the entry is written");
+    assert_eq!(examine(&disk), (2, None));
+    record.append(&clock(), backup("y")).expect("written");
+    assert_eq!(examine(&disk), (3, None));
+}
+
+#[test]
+fn adm_6_2_the_line_end_removed_from_the_last_entry_changes_nothing_that_was_told() {
+    let disk = disk_with(2);
+    let text = lines(&disk).concat();
+    disk.write(&file(RECORD_FILE), text.trim_end().as_bytes())
+        .expect("written");
+    assert_eq!(examine(&disk), (2, None));
+    assert_eq!(lines(&disk).concat(), text);
+    // Bytes at the end that the head knows as an entry are kept, and fail.
+    disk.write(&file(RECORD_FILE), &text.as_bytes()[..text.len() - 5])
+        .expect("written");
+    assert_eq!(examine(&disk), (2, Some(2)));
+    assert_eq!(lines(&disk).len(), 2);
+}
+
+#[test]
+fn adm_6_3_the_record_is_read_in_parts() {
+    let disk = disk_with(5);
+    let (record, _) = Record::open(Arc::new(disk)).expect("opened");
+    let numbers = |first, count| -> Vec<u64> {
+        let entries = record.read(first, count).expect("read");
+        entries.iter().map(|entry| entry.entry).collect()
+    };
+    assert_eq!(numbers(2, 2), [2, 3]);
+    assert_eq!(numbers(5, 9), [5]);
+    assert_eq!(numbers(1, 0), [0; 0]);
+    assert!(record.ends_with(Action::Backup, task()));
+    assert!(!record.ends_with(Action::TaskSettled, task()));
+}
+
+#[test]
+fn adm_6_2_100_000_entries_are_checked_in_less_than_2_seconds() {
+    let one = disk_with(3);
+    // The entries are written in one call: what is measured is the check.
+    let source = SimulatedDisk::new();
+    let (mut record, _) = Record::open(Arc::new(source.clone())).expect("a record");
+    let all = SimulatedDisk::new();
+    let mut length = 0;
+    let mut batch = Vec::new();
+    for number in 0..100_000 {
+        record
+            .append(&clock(), backup(&format!("copy-{number}")))
+            .expect("written");
+        if number % 1_000 == 999 {
+            let bytes = source.read(&file(RECORD_FILE)).expect("readable").expect("a record");
+            batch.extend_from_slice(&bytes[length..]);
+            length = bytes.len();
+        }
+    }
+    all.append(&file(RECORD_FILE), &batch, Sync::Durable).expect("written");
+    let head = source.read(&file(HEAD_FILE)).expect("readable").expect("a head");
+    all.write(&file(HEAD_FILE), &head).expect("written");
+    assert_eq!(examine(&one), (3, None));
+    let start = std::time::Instant::now();
+    assert_eq!(examine(&all), (100_000, None));
+    let time = start.elapsed();
+    assert!(time.as_millis() < 2_000, "{time:?}");
+}

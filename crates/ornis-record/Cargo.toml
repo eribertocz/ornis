@@ -1,0 +1,22 @@
+[package]
+name = "ornis-record"
+description = "The record of ornis: an append-only chain of what it changed, its head and its check (ADM-6)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-random = { path = "../ornis-random" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true
