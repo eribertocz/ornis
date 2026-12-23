@@ -16,7 +16,8 @@ braces are filled by the program; the quotes are not part of the text. Every key
 
 ## Errors and outcomes
 
-An error has the keys `<key>.happened` and `<key>.next`; its code is shown beside the text. Several
+An error has the keys `<key>.happened` and `<key>.next`; its code is shown beside the text. `{service}` is the name that a person knows, such as Ceyx.
+`{meaning}` is what the release sheet of the module says of that exit code, in its own words and in quotation marks, because it is in English. Several
 invalid keys give one text for each, in the order of CFG-1.1.
 
 | Key | Code | English | Spanish |
@@ -35,6 +36,17 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.state.unknown.next` | | "Install the version of ornis that wrote it, or restore a backup, and start again." | "Instale la versión de ornis que lo escribió, o restaure una copia de seguridad, e inicie de nuevo." |
 | `error.already-running.happened` | `ORN_PRC_ALREADY_RUNNING` | "Another ornis is already using the state folder {folder}." | "Otro ornis ya está usando la carpeta de estado {folder}." |
 | `error.already-running.next` | | "Use the one that is running, or stop it before starting this one." | "Use el que está en marcha, o deténgalo antes de iniciar este." |
+| `error.service-down.happened` | `ORN_PRC_SERVICE_DOWN` | "{service} has not answered since {time}. {cause}" | "{service} no responde desde {time}. {cause}" |
+| `error.service-down.next` | | "Start it again. If it still does not answer, create the diagnostic report and send it to whoever helps you." | "Inícielo de nuevo. Si sigue sin responder, cree el informe de diagnóstico y envíelo a quien le ayuda." |
+| `error.service-down.cause.ended` | | "It ended with the code {code}: \"{meaning}\"." | "Terminó con el código {code}: «{meaning}»." |
+| `error.service-down.cause.silent` | | "It is running, but does not answer." | "Está en marcha, pero no responde." |
+| `error.service-down.cause.unknown` | | "The cause is not known." | "No se conoce la causa." |
+| `error.install.unverified.happened` | `ORN_INS_UNVERIFIED` | "The file {file} is damaged or is not from Ornis. Nothing was installed." | "El archivo {file} está dañado o no es de Ornis. No se instaló nada." |
+| `error.install.unverified.next` | | "Download the installer again from the page of Ornis, and start it." | "Descargue de nuevo el instalador de la página de Ornis e inícielo." |
+| `error.install.folder-taken.happened` | `ORN_INS_FOLDER_TAKEN` | "The folder {folder} was already there and Ornis did not make it. Nothing was installed." | "La carpeta {folder} ya existía y no la creó Ornis. No se instaló nada." |
+| `error.install.folder-taken.next` | | "Look at what it holds, move it to another place, and start the installer again." | "Revise lo que contiene, muévala a otro lugar e inicie el instalador de nuevo." |
+| `error.folder-refused.happened` | `ORN_PRC_FOLDER_REFUSED` | "The folder {folder} cannot be used for backups." | "No se puede usar la carpeta {folder} para las copias de seguridad." |
+| `error.folder-refused.next` | | "Choose a normal folder of a disk: not a link, the start of the system disk, nor a folder of the system or of Ornis." | "Elija una carpeta normal de un disco: no un enlace, ni el inicio del disco del sistema, ni una carpeta del sistema o de Ornis." |
 | `error.busy.happened` | `ORN_ADM_BUSY` | "Another task is running: {task}. Expected end: {time}." | "Hay otra tarea en curso: {task}. Fin previsto: {time}." |
 | `error.busy.next` | | "Wait until it ends, and try again." | "Espere a que termine e inténtelo de nuevo." |
 | `error.passkey-not-created.happened` | | "The passkey was not created." | "La llave de acceso no se creó." |
@@ -144,3 +156,6 @@ person, so that a diagnostic report reads the same everywhere.
 | `log.stopped` | ornis stopped |
 | `log.step` | step {step} of the task: {phase} |
 | `log.task-ended` | the task ended: {outcome} |
+| `log.operation` | operation {operation}: {outcome} |
+| `log.service-held` | the service {service} is held and did not start |
+| `log.lines-lost` | {count} lines of the service {service} were lost |
