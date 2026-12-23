@@ -230,7 +230,12 @@ fn dlv_3_9_case_7l_point_2_the_checksum_of_signed_bytes() {
     assert_refused("the first header", std::slice::from_ref(&signed));
     assert_refused("a later header", &[file(), signed]);
     let unsigned = with_checksum(header, i64::from);
-    assert_paths("unsigned bytes", &[unsigned], &["\u{fffd}"]);
+    let [plain, compressed, layer] = readings(&archive(&[unsigned]));
+    for reading in [plain, layer] {
+        assert_eq!(reading.expect("unsigned bytes")[0].path(), "\u{fffd}");
+    }
+    // Its name is not one of an archive (DLV-3.11).
+    assert!(matches!(compressed, Err(ArchiveError::Ambiguous)));
 }
 
 #[test]
@@ -286,6 +291,25 @@ fn dlv_3_9_case_7l_point_3_the_sizes_and_the_names() {
         assert_refused("a name", &[block(Posix, kind, "usr/local/", 0, same)]);
         let record = extended(&[("path", b"usr/local/")]);
         assert_refused("a long name", &[record, block(Posix, kind, "x", 0, same)]);
+    }
+}
+
+#[test]
+fn dlv_3_9_case_7l_point_3_the_name_of_a_folder_that_another_one_hides() {
+    let hidden = || block(Posix, 0, "usr/local/", 7, same);
+    for name in [extended(&[("path", b"x")]), long(b'L', b"x")] {
+        assert_refused("a file or a folder", &[name, hidden(), padded(b"program")]);
+    }
+    // A tool cuts a long name in the header, there where the name of a folder may end. With the
+    // type `0` every reader takes the long name.
+    let name = [&[b'f'; 99][..], b"/tool"].concat();
+    let path = std::str::from_utf8(&name).expect("a text");
+    for (form, long_name) in [(Gnu, long(b'L', &name)), (Posix, extended(&[("path", &name)]))] {
+        for kind in *b"012" {
+            let content = if kind == b'0' { &b"program"[..] } else { b"" };
+            let cut = block(form, kind, &path[..100], content.len() as u64, same);
+            assert_paths("a cut name", &[long_name.clone(), cut, padded(content)], &[path]);
+        }
     }
 }
 
@@ -348,6 +372,7 @@ fn dlv_3_9_case_7l_point_4_the_form_of_a_record() {
         b"9 path=x ",
         b"+9 path=x\n",
         b"010 path=x\n",
+        b"011 path=x\n",
         b" 10 path=x\n",
         b"10\tpath=x\n",
         b"5 =x\n",

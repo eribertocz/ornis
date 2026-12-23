@@ -17,6 +17,8 @@ pub enum Limit {
     ExtendedHeader,
     /// The number of layers of an image.
     Layers,
+    /// The number of gzip members of all the layers of an image.
+    GzipMembers,
     /// The size of the index, a manifest or a configuration of an image.
     Document,
     /// The ratio of uncompressed to compressed bytes.
@@ -32,13 +34,14 @@ pub struct Limits {
     link_bytes: u64,
     extended_bytes: u64,
     layers: usize,
+    gzip_members: u64,
     compression_ratio: u64,
 }
 
 impl Limits {
     /// The limits of DLV-14.11: 4 GiB uncompressed, 100 000 entries, a path of 1 024 bytes, a link
-    /// target of 4 096 bytes, an extended header of 1 MiB, 127 layers and a compression ratio of
-    /// 200 to 1.
+    /// target of 4 096 bytes, an extended header of 1 MiB, 127 layers, 100 000 gzip members and a
+    /// compression ratio of 200 to 1.
     pub const DLV_14_11: Self = Self {
         total_size: 4 * 1024 * 1024 * 1024,
         entries: 100_000,
@@ -46,6 +49,7 @@ impl Limits {
         link_bytes: 4096,
         extended_bytes: 1024 * 1024,
         layers: 127,
+        gzip_members: 100_000,
         compression_ratio: 200,
     };
 
@@ -79,6 +83,11 @@ impl Limits {
         self.layers
     }
 
+    /// The largest number of gzip members of all the layers of an image.
+    pub const fn gzip_members(self) -> u64 {
+        self.gzip_members
+    }
+
     /// The largest ratio of uncompressed to compressed bytes.
     pub const fn compression_ratio(self) -> u64 {
         self.compression_ratio
@@ -92,6 +101,7 @@ pub struct Tally {
     limits: Limits,
     entries: u64,
     total_size: u64,
+    gzip_members: u64,
 }
 
 impl Tally {
@@ -101,6 +111,7 @@ impl Tally {
             limits,
             entries: 0,
             total_size: 0,
+            gzip_members: 0,
         }
     }
 
@@ -137,6 +148,16 @@ impl Tally {
             return Err(limit);
         }
         self.admit_size(size)
+    }
+
+    /// How many gzip members the layers that follow may still have.
+    pub(crate) fn gzip_members_left(&self) -> u64 {
+        self.limits.gzip_members.saturating_sub(self.gzip_members)
+    }
+
+    /// Counts the gzip members of a layer that was read within those left.
+    pub(crate) fn add_gzip_members(&mut self, count: u64) {
+        self.gzip_members = self.gzip_members.saturating_add(count);
     }
 
     /// Refuses an archive that declares more entries than the limit, before any is read.

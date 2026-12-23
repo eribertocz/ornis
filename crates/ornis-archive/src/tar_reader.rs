@@ -6,11 +6,12 @@ use crate::counting::{Counted, Meter, RatioGuard, Tripwire};
 use crate::entry::{Entry, EntryKind};
 use crate::error::ArchiveError;
 use crate::extended::Extended;
+use crate::gzip::{Members, one_member};
 use crate::headers::{BLOCK, Header, HeaderKind};
 use crate::limits::{Limits, Tally};
+use crate::names;
 use crate::one_path;
 use crate::path::{self, Links};
-use flate2::bufread::MultiGzDecoder;
 use std::io::{self, BufReader, Read};
 
 /// The size of the buffer the compressed stream is read through.
@@ -26,18 +27,25 @@ pub fn read_tar(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<V
 }
 
 /// Reads a gzip-compressed tar archive (DLV-3.2) as [`read_tar`] does, with one file for each path
-/// (DLV-3.10). The decompressed stream is refused as soon as it passes the compression ratio to the compressed bytes read so far.
+/// (DLV-3.10) and the envelope of an archive (DLV-3.11). The decompressed stream is refused as soon
+/// as it passes the compression ratio to the compressed bytes read so far.
 pub fn read_tar_gzip(reader: impl Read, limits: Limits, visit: Visit<'_>) -> Result<Vec<Entry>, ArchiveError> {
     let mut listing = Vec::new();
     let tripwire = Tripwire::default();
-    let stream = decompressed(reader, limits, &tripwire);
+    let compressed = Meter::default();
+    let member = one_member(Counted::new(reader, compressed.clone()), tripwire.clone())?;
+    let stream = RatioGuard::new(member, compressed, limits.compression_ratio(), tripwire.clone());
+    let mut named = |entry: &Entry, content: &mut dyn Read| {
+        names::check(entry)?;
+        visit(entry, content)
+    };
     let read = read_stream(
         stream,
         &mut Tally::new(limits),
         Links::Inside,
-        &mut listed(&mut listing, visit),
+        &mut listed(&mut listing, &mut named),
     );
-    settle(read, &tripwire)?;
+    tripwire.settle(read)?;
     one_path::check(&listing)?;
     Ok(listing)
 }
@@ -58,11 +66,16 @@ pub fn read_layer(reader: impl Read, tally: &mut Tally, visit: Visit<'_>) -> Res
     read_stream(BufReader::with_capacity(BUFFER, reader), tally, Links::Any, visit)
 }
 
-/// Reads a gzip-compressed layer of an image as [`read_layer`] does, within the compression ratio.
+/// Reads a gzip-compressed layer of an image as [`read_layer`] does, within the compression ratio
+/// and the gzip members that the layers before it leave (DLV-14.11).
 pub fn read_layer_gzip(reader: impl Read, tally: &mut Tally, visit: Visit<'_>) -> Result<(), ArchiveError> {
     let tripwire = Tripwire::default();
-    let stream = decompressed(reader, tally.limits(), &tripwire);
-    settle(read_stream(stream, tally, Links::Any, visit), &tripwire)
+    let members = Meter::default();
+    let left = tally.gzip_members_left();
+    let stream = decompressed(reader, tally.limits(), members.clone(), left, &tripwire);
+    let read = tripwire.settle(read_stream(stream, tally, Links::Any, visit));
+    tally.add_gzip_members(members.get());
+    read
 }
 
 /// Gives the whole decompressed stream of a gzip-compressed layer to `read`, within the
@@ -73,13 +86,8 @@ pub fn read_layer_stream<T>(
     read: impl FnOnce(&mut dyn Read) -> io::Result<T>,
 ) -> Result<T, ArchiveError> {
     let tripwire = Tripwire::default();
-    let mut stream = decompressed(reader, limits, &tripwire);
-    settle(read(&mut stream).map_err(ArchiveError::from), &tripwire)
-}
-
-/// The limit that stopped the stream, when one did, in the place of the error it caused.
-fn settle<T>(read: Result<T, ArchiveError>, tripwire: &Tripwire) -> Result<T, ArchiveError> {
-    read.map_err(|error| tripwire.tripped().map_or(error, ArchiveError::Limit))
+    let mut stream = decompressed(reader, limits, Meter::default(), limits.gzip_members(), &tripwire);
+    tripwire.settle(read(&mut stream).map_err(ArchiveError::from))
 }
 
 /// The visitor that also adds each entry it accepts to the listing.
@@ -94,12 +102,13 @@ fn listed<'a>(
     }
 }
 
-/// The decompressed stream, within the compression ratio.
-fn decompressed(reader: impl Read, limits: Limits, tripwire: &Tripwire) -> impl Read {
+/// The decompressed stream of a layer, within the compression ratio and with at most `allowed` gzip
+/// members, counted in `members`.
+fn decompressed(reader: impl Read, limits: Limits, members: Meter, allowed: u64, tripwire: &Tripwire) -> impl Read {
     let compressed = Meter::default();
     let source = BufReader::with_capacity(BUFFER, Counted::new(reader, compressed.clone()));
     RatioGuard::new(
-        MultiGzDecoder::new(source),
+        Members::new(source, members, allowed, tripwire.clone()),
         compressed,
         limits.compression_ratio(),
         tripwire.clone(),
