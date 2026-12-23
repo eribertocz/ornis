@@ -9,8 +9,8 @@ is closed when the module publishes it in a release; the specification author re
 | ID | To | What | Rules that wait |
 |---|---|---|---|
 | OPEN-1 | Ceyx | A role for auditors, or how an Auditor is shown | ACS-1.7 |
-| OPEN-2 | Ceyx, Nucifraga | Ending another person's open sessions at once | ACS-4.4 |
-| OPEN-3 | Accipiter, Ceyx, Nucifraga | Receiving the list of aliases old → new and undoing one | IDP-6.3 |
+| OPEN-2 | Ceyx, Nucifraga | Ending another person's open sessions at once: C6 1.2, `commands.end_sessions` and `commands.remove_persons` (DLV-7.9) | ACS-4.4, BKP-5.9 |
+| OPEN-3 | Accipiter, Ceyx, Nucifraga | Receiving the list of aliases old → new and undoing one: C6 1.2, `commands.apply_aliases` and `commands.undo_aliases` (DLV-7.9) | IDP-6.3, IDP-6.6 |
 | OPEN-4 | Ceyx | Lasting notices, a general mechanism for every module | NTC |
 | OPEN-5 | Ceyx | The entry "Installation" and "People and roles" for administrators | ADM-1.2 |
 | OPEN-6 | Accipiter, Ceyx, Nucifraga | Trusting extra authorities from a file (`tls_trust_bundle`) | NET-2, DLV-6.6 |
@@ -27,4 +27,5 @@ is closed when the module publishes it in a release; the specification author re
 | OPEN-17 | Accipiter | C6 1.1, `issuer_keys.scope_claim`: the key with the name of the claim that carries the scopes (DLV-6.8) | ACS-1.8 |
 | OPEN-18 | Every module with the method `commands` | C6 1.1, `backup.while`: whether its backup command works while the service runs, so that a backup does not pause it (DLV-10.8) | BKP-1.4 |
 | OPEN-19 | Ceyx, Nucifraga | Sending `resource` (RFC 8707) with the address of Accipiter in the authorization request; for Ceyx, in 0.4.0 | IDP-7.5 |
-| OPEN-20 | Nucifraga | Its eleven requests of 2026-12-23, answered in [`../requests/nucifraga.md`](../requests/nucifraga.md) | None yet |
+| OPEN-20 | Nucifraga | Its eleven requests of 2026-12-23, answered in [`../requests/nucifraga.md`](../requests/nucifraga.md) | The rules of its column "Where" |
+| OPEN-21 | Accipiter, Ceyx, Nucifraga | The other fields of C6 1.2 that each one uses, as in [`../requests/c6-1.2.md`](../requests/c6-1.2.md) | DLV-6.9, DLV-10.9, DLV-10.10, BKP-4.5, IDP-7.9, IDP-8.7, NET-5.8 |
