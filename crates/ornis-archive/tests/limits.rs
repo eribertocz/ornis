@@ -8,7 +8,7 @@
 
 mod support;
 
-use ornis_archive::{ArchiveError, Entry, Limit, Limits, read_tar, read_tar_gzip, read_zip};
+use ornis_archive::{ArchiveError, Entry, EntryKind, Limit, Limits, read_layer, read_tar, read_tar_gzip, read_zip};
 use ornis_findings::{Code, ReleaseFileName, Rule};
 use std::io::{Cursor, Read};
 use support::{Counting, Format, list, list_tar};
@@ -26,6 +26,7 @@ fn dlv_14_11_the_limits_of_c6() {
     assert_eq!(limits.total_size(), 4 * 1024 * 1024 * 1024);
     assert_eq!(limits.entries(), 100_000);
     assert_eq!(limits.path_bytes(), 1024);
+    assert_eq!(limits.link_bytes(), 4096);
     assert_eq!(limits.compression_ratio(), 200);
 }
 
@@ -143,5 +144,95 @@ fn dlv_14_11_an_archive_that_is_not_one_is_unreadable_without_a_finding() {
         let error = list(format, b"not an archive").expect_err("refused");
         assert!(matches!(error, ArchiveError::Unreadable(_)), "{error:?}");
         assert!(error.finding(&archive).is_none());
+    }
+}
+
+/// A tar header of an extended header of this type, which declares this size.
+fn extended_header(kind: u8, size: u64) -> tar::Header {
+    let mut header = support::header("././@LongLink", size);
+    header.set_entry_type(tar::EntryType::new(kind));
+    header.set_cksum();
+    header
+}
+
+/// The limit that stops an archive that starts with these bytes and goes on without end, and
+/// how many bytes are read of it.
+fn stopped(start: &[u8]) -> (Limit, u64) {
+    let mut read = 0;
+    let endless = start.chain(std::io::repeat(b'a').take(3 * 1024 * 1024 * 1024));
+    let mut counted = Counted {
+        inner: endless,
+        read: &mut read,
+    };
+    let result = read_tar(&mut counted, Limits::DLV_14_11, &mut ornis_archive::list_only);
+    (limit(result), read)
+}
+
+struct Counted<'a, R> {
+    inner: R,
+    read: &'a mut u64,
+}
+
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.inner.read(buffer)?;
+        *self.read += read as u64;
+        Ok(read)
+    }
+}
+
+#[test]
+fn dlv_14_11_case_10b_a_long_name_or_target_is_refused_by_its_declared_length() {
+    const DECLARED: u64 = 3 * 1024 * 1024 * 1024;
+    for (kind, expected) in [
+        (b'L', Limit::PathLength),
+        (b'K', Limit::LinkLength),
+        (b'x', Limit::LinkLength),
+    ] {
+        let first = extended_header(kind, DECLARED).as_bytes().to_vec();
+        assert_eq!(stopped(&first), (expected, 512), "nothing after the header is read");
+        // The same after an entry with content, and after another extended header.
+        let mut later = support::header("f", 700).as_bytes().to_vec();
+        later.extend_from_slice(&[b'c'; 1024]);
+        let other = if kind == b'K' { b'L' } else { b'K' };
+        later.extend_from_slice(extended_header(other, 5).as_bytes());
+        later.extend_from_slice(&[b'n'; 512]);
+        later.extend_from_slice(&first);
+        assert_eq!(stopped(&later), (expected, 512 * 6));
+    }
+}
+
+/// A tar archive of a symbolic link with a target of this length.
+fn tar_of_target(length: usize) -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    let mut header = support::header("link", 0);
+    header.set_entry_type(tar::EntryType::Symlink);
+    builder
+        .append_link(&mut header, "link", "t".repeat(length))
+        .expect("a link");
+    builder.into_inner().expect("a tar archive")
+}
+
+#[test]
+fn dlv_14_11_a_target_of_4_097_bytes_passes_the_limit_and_4_096_does_not() {
+    let entries = list_tar(&tar_of_target(4096)).expect("a target of 4 096 bytes");
+    assert!(matches!(entries[0].kind(), EntryKind::SymbolicLink(target) if target.len() == 4096));
+    let bytes = tar_of_target(4097);
+    assert_eq!(limit(list_tar(&bytes)), Limit::LinkLength);
+    let layer = read_layer(bytes.as_slice(), Limits::DLV_14_11, &mut ornis_archive::list_only);
+    assert!(matches!(layer, Err(ArchiveError::Limit(Limit::LinkLength))));
+}
+
+#[test]
+fn dlv_14_11_the_target_of_a_zip_link_has_the_same_limit() {
+    for (length, accepted) in [(4096, true), (4097, false)] {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        writer.add_symlink("link", "t".repeat(length), options).expect("a link");
+        let bytes = writer.finish().expect("a zip archive").into_inner();
+        match list(Format::Zip, &bytes) {
+            Ok(entries) => assert!(accepted && entries.len() == 1),
+            refused => assert_eq!((accepted, limit(refused)), (false, Limit::LinkLength)),
+        }
     }
 }

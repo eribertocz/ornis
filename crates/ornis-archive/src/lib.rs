@@ -11,6 +11,7 @@
 mod counting;
 mod entry;
 mod error;
+mod headers;
 mod layout;
 mod limits;
 mod path;
@@ -21,7 +22,7 @@ pub use entry::{Entry, EntryKind};
 pub use error::ArchiveError;
 pub use layout::{LICENSE_PATH, NOTICES_PATH, has_enclosing_directory, has_root_file, layout_findings};
 pub use limits::{Limit, Limits};
-pub use tar_reader::{read_layer, read_layer_gzip, read_tar, read_tar_gzip};
+pub use tar_reader::{read_layer, read_layer_gzip, read_layer_stream, read_tar, read_tar_gzip};
 pub use zip_reader::read_zip;
 
 /// What the reader hands to the visitor for each entry it accepts: the entry and its content.

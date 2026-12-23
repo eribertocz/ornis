@@ -9,6 +9,9 @@ pub enum Limit {
     Entries,
     /// The length of the path of an entry, in bytes.
     PathLength,
+    /// The length of the target of a link, in bytes, or of the extended headers of an entry of a
+    /// tar archive, which hold its long path and its long target.
+    LinkLength,
     /// The ratio of uncompressed to compressed bytes.
     CompressionRatio,
 }
@@ -19,16 +22,18 @@ pub struct Limits {
     total_size: u64,
     entries: u64,
     path_bytes: u64,
+    link_bytes: u64,
     compression_ratio: u64,
 }
 
 impl Limits {
-    /// The limits of DLV-14.11: 4 GiB uncompressed, 100 000 entries, a path of 1 024 bytes and a
-    /// compression ratio of 200 to 1.
+    /// The limits of DLV-14.11: 4 GiB uncompressed, 100 000 entries, a path of 1 024 bytes, a link
+    /// target of 4 096 bytes and a compression ratio of 200 to 1.
     pub const DLV_14_11: Self = Self {
         total_size: 4 * 1024 * 1024 * 1024,
         entries: 100_000,
         path_bytes: 1024,
+        link_bytes: 4096,
         compression_ratio: 200,
     };
 
@@ -45,6 +50,11 @@ impl Limits {
     /// The longest path of an entry, in bytes.
     pub const fn path_bytes(self) -> u64 {
         self.path_bytes
+    }
+
+    /// The longest target of a link, in bytes.
+    pub const fn link_bytes(self) -> u64 {
+        self.link_bytes
     }
 
     /// The largest ratio of uncompressed to compressed bytes.
@@ -84,6 +94,15 @@ impl Tally {
             return Err(Limit::TotalSize);
         }
         Ok(())
+    }
+
+    /// Refuses a link whose target passes the limit.
+    pub(crate) fn admit_link(&self, target: &[u8]) -> Result<(), Limit> {
+        if u64::try_from(target.len()).unwrap_or(u64::MAX) > self.limits.link_bytes {
+            Err(Limit::LinkLength)
+        } else {
+            Ok(())
+        }
     }
 
     /// Refuses an archive that declares more entries than the limit, before any is read.

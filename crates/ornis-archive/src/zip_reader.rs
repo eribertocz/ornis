@@ -52,7 +52,7 @@ fn unreadable(error: zip::result::ZipError) -> ArchiveError {
     ArchiveError::Unreadable(io::Error::other(error))
 }
 
-/// What a zip entry is; the target of a link is its content, read within the path limit.
+/// What a zip entry is; the target of a link is its content, read within the limit of a link.
 fn kind<R: Read>(file: &mut zip::read::ZipFile<'_, R>, limits: Limits) -> Result<EntryKind, ArchiveError> {
     if file.is_dir() {
         return Ok(EntryKind::Directory);
@@ -63,10 +63,10 @@ fn kind<R: Read>(file: &mut zip::read::ZipFile<'_, R>, limits: Limits) -> Result
     let mut target = Vec::new();
     let size = file.size();
     Declared::new(&mut *file, size)
-        .take(limits.path_bytes().saturating_add(1))
+        .take(limits.link_bytes().saturating_add(1))
         .read_to_end(&mut target)?;
-    if u64::try_from(target.len()).unwrap_or(u64::MAX) > limits.path_bytes() {
-        return Err(crate::limits::Limit::PathLength.into());
+    if u64::try_from(target.len()).unwrap_or(u64::MAX) > limits.link_bytes() {
+        return Err(crate::limits::Limit::LinkLength.into());
     }
     Ok(EntryKind::SymbolicLink(String::from_utf8_lossy(&target).into_owned()))
 }

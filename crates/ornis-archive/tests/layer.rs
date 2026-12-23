@@ -8,7 +8,9 @@
 
 mod support;
 
-use ornis_archive::{ArchiveError, Entry, EntryKind, Limit, Limits, read_layer, read_layer_gzip, read_tar};
+use ornis_archive::{
+    ArchiveError, Entry, EntryKind, Limit, Limits, read_layer, read_layer_gzip, read_layer_stream, read_tar,
+};
 use std::io::Read;
 
 /// The entries of a plain and of a compressed layer, or why each was refused.
@@ -96,4 +98,37 @@ fn dlv_14_11_a_layer_keeps_every_limit_of_an_archive() {
     let [plain, compressed] = both(&support::tar_of(&[("zeros", &zeros)]));
     assert!(plain.is_ok());
     assert!(matches!(compressed, Err(ArchiveError::Limit(Limit::CompressionRatio))));
+}
+
+#[test]
+fn dlv_3_8_the_stream_of_a_layer_is_given_whole_and_within_the_ratio() {
+    let mut bytes = support::tar_of(&[("a", b"a")]);
+    bytes.extend_from_slice(b"what follows the end of the archive");
+    let whole = |stream: &mut dyn Read| {
+        let mut content = Vec::new();
+        stream.read_to_end(&mut content).map(|_| content)
+    };
+    let gzip = support::gzip(&bytes);
+    let read = read_layer_stream(gzip.as_slice(), Limits::DLV_14_11, whole);
+    assert_eq!(read.expect("a readable stream"), bytes);
+    let zeros = support::gzip(&vec![0_u8; 8 * 1024 * 1024]);
+    let refused = read_layer_stream(zeros.as_slice(), Limits::DLV_14_11, whole);
+    assert!(matches!(refused, Err(ArchiveError::Limit(Limit::CompressionRatio))));
+}
+
+#[test]
+fn dlv_3_8_a_path_and_a_target_that_are_not_utf_8_keep_their_bytes() {
+    let mut header = support::header("x", 0);
+    header.set_entry_type(tar::EntryType::Symlink);
+    header.as_old_mut().name[0] = 0xff;
+    header.as_old_mut().linkname[0] = 0xfe;
+    header.set_cksum();
+    let mut bytes = header.as_bytes().to_vec();
+    bytes.extend_from_slice(&[0_u8; 1024]);
+    for entries in both(&bytes) {
+        let entries = entries.expect("a readable layer");
+        assert_eq!(entries[0].path(), "\u{fffd}");
+        assert_eq!(entries[0].path_bytes(), [0xff]);
+        assert_eq!(entries[0].target_bytes(), Some(&[0xfe][..]));
+    }
 }
