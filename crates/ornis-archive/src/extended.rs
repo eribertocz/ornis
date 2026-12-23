@@ -62,13 +62,10 @@ fn within(value: &[u8], longest: u64, limit: Limit) -> Result<(), ArchiveError> 
     }
 }
 
-/// The text of a GNU extended header, which ends with a zero byte.
+/// The text of a GNU extended header, without the one zero byte that ends it. Of more than one,
+/// some readers keep the others as part of the text.
 fn without_end(text: &[u8]) -> &[u8] {
-    let end = text
-        .iter()
-        .rposition(|byte| *byte != 0)
-        .map_or(0, |last| last.saturating_add(1));
-    text.get(..end).unwrap_or_default()
+    text.strip_suffix(b"\0").unwrap_or(text)
 }
 
 impl Extended {

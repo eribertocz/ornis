@@ -168,7 +168,7 @@ fn dlv_3_9_case_7l_a_value_that_is_empty_or_has_a_zero_byte() {
         }
     }
     for kind in *b"LK" {
-        for text in [&b"\0"[..], b"usr\0x\0", b""] {
+        for text in [&b"\0"[..], b"usr\0x\0", b"", b"usr\0\0", b"usr\0\0\0"] {
             let long = block(false, kind, "long", text.len() as u64, |_| {});
             assert_refused("a long text", &[long, padded(text), file()]);
         }
@@ -255,6 +255,24 @@ fn dlv_3_9_case_7l_what_follows_the_end() {
     }
     let long = extended(b'x', &[("path", PROGRAM.as_bytes())]);
     assert_refused("a header without its entry", &[file(), long]);
+}
+
+#[test]
+fn dlv_3_9_a_size_that_is_not_a_number_for_every_reader() {
+    for size in [
+        b"            ",
+        b"\0\0\0\0\0\0\0\0\0\0\0\0",
+        b"0000000001 2",
+        b"00000000019\0",
+        b"0000\x000000007",
+        b"-0000000001\0",
+    ] {
+        let change = |block: &mut [u8; 512]| block[124..136].copy_from_slice(size);
+        assert_refused("a size", &[block(true, b'0', PROGRAM, 0, change)]);
+    }
+    let binary = |block: &mut [u8; 512]| block[124..136].copy_from_slice(b"\x80\0\0\0\0\0\0\0\0\0\0\x07");
+    let parts = [block(false, b'0', "x", 0, binary), padded(b"program")];
+    assert_paths("a binary size", &parts, &["x"]);
 }
 
 #[test]

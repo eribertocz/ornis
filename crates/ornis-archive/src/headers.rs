@@ -54,7 +54,7 @@ fn text(field: &[u8]) -> &[u8] {
     field.split(|byte| *byte == 0).next().unwrap_or_default()
 }
 
-/// The number of a field: octal digits after spaces, with only spaces and zero bytes after
+/// The number of a field: at least one octal digit, after spaces, with only spaces and zero bytes after
 /// them; or, with the first bit set, a binary one. `None` when it is neither.
 fn number(field: &[u8]) -> Option<u64> {
     if field.first() == Some(&0x80) {
@@ -68,7 +68,7 @@ fn number(field: &[u8]) -> Option<u64> {
         .position(|byte| !byte.is_ascii_digit())
         .unwrap_or(digits.len());
     let (digits, rest) = digits.split_at(end);
-    if rest.iter().any(|byte| !matches!(byte, b' ' | 0)) {
+    if digits.is_empty() || rest.iter().any(|byte| !matches!(byte, b' ' | 0)) {
         return None;
     }
     digits.iter().try_fold(0_u64, |value, digit| {
