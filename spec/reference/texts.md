@@ -68,6 +68,8 @@ each its address.
 | `notice.review-administrators` | attention | `people` | Review who is an administrator. | Revise quién es administrador. |
 | `notice.backup-missed` | attention | `backups` | A backup was missed because the computer was off or asleep. The next one: {time}. | No se hizo una copia de seguridad porque la computadora estaba apagada o suspendida. La próxima: {time}. |
 | `notice.record-altered` | severe | `record` | The record of ornis was changed outside ornis. The first entry that fails is {entry}. | El registro de ornis se modificó fuera de ornis. La primera entrada que falla es la {entry}. |
+| `notice.local-call-taken` | severe | `services` | Another program is answering in place of a part of ornis. Nothing was sent to it. | Otro programa responde en lugar de una parte de ornis. No se le envió nada. |
+| `notice.backup-folder-absent` | severe | `backups` | The backup folder {folder} cannot be reached. Connect the disk or choose another folder. | No se puede acceder a la carpeta de copias de seguridad {folder}. Conecte el disco o elija otra carpeta. |
 
 ## Log messages
 

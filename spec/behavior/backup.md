@@ -15,7 +15,11 @@ Standard: the age file format (age-encryption.org/v1).
 ## BKP-1 What and when
 
 - **BKP-1.1.** One backup per day, at the quiet hour (PRC-4.1). Kept: the last 7 daily and 4 weekly
-  [Default]; the administrator can change both.
+  [Default]; the administrator can change both. Only good backups (BKP-1.6) count, one made with
+  "Back up now" like any other. Daily: the last good one of each of the latest 7 days that have one.
+  Weekly: the last good one of each of the latest 4 ISO weeks that have one, before those days. Days
+  and weeks are those of PRC-4.3. Old backups are deleted only after a new good one, failed ones then
+  too; `ornis` deletes only files whose name and `installation` are its own.
 - **BKP-1.2.** "Back up now" makes one at once.
 - **BKP-1.3.** A backup holds, for one instant: the durable places of every module, by its method
   (DLV-10.1), copied as opaque files that `ornis` never parses; the state of the bundled provider;
@@ -32,12 +36,17 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-1.6.** A backup counts as good only when `commands.verify_backup` of every module, and the
   checksums of every other part, pass. An incomplete one is marked failed (`ORN_BKP_INCOMPLETE`)
   and gives a severe notice.
+- **BKP-1.7.** When the folder cannot be reached, for example a disk taken out, the backup fails with
+  `ORN_BKP_FOLDER_ABSENT` and `notice.backup-folder-absent`. `ornis` never writes elsewhere in its place.
 
 ## BKP-2 Format, encryption and signature
 
-- **BKP-2.1.** A backup is one file `ornis-backup-<instant>.age`: an uncompressed tar holding one
-  folder per part and `manifest.json`, which lists every file with its SHA-256, the row of the
-  compatibility table and the instant. It opens with the standard age tool.
+- **BKP-2.1.** A backup is one file `ornis-backup-<instant>.age`, with the instant in UTC as
+  `YYYYMMDDTHHMMSSZ`: an uncompressed tar with, in this order, one folder per part, `manifest.json`,
+  which lists every file with its SHA-256, the row of the compatibility table and the instant, and
+  `manifest.sig`. The backup helper builds and encrypts it. It opens with the standard age tool.
+  A restore reads the file twice: the first pass writes nothing and checks the signature and every
+  checksum; the second writes, checking each file again before it takes its place.
 - **BKP-2.2.** It is encrypted to two X25519 recipients: the **installation key**, whose identity is
   a secret on the computer (SEC-2), used for the tests and automatic returns; and the **recovery
   key**, whose identity is shown once at installation and stored nowhere, used when the computer
@@ -52,6 +61,11 @@ Standard: the age file format (age-encryption.org/v1).
   every backup made for the old one, after a confirmation (ACS-3.5) that says so. Without the old key, which is the usual reason to rotate,
   NET-2.9 applies.
 
+- **BKP-2.7.** **Names that travel.** A backup fails, naming the file (`ORN_BKP_INCOMPLETE`), when a
+  path cannot exist on every platform: a component that is `..`, that holds a backslash, a colon, any
+  of `<>"|?*` or a control character, that ends in a dot or a space, that is a reserved device name of
+  Windows, or that differs from another only in case. A file with more than one hard link is refused
+  as a link is (PRC-5.6). A restore applies the same checks.
 - **BKP-2.6.** Rotating the backup signing key or the installation key (SEC-5.1) shows a new
   printable sheet, confirmed as in BKP-2.2, and takes effect with the next good backup. The backups
   made before stay valid: they open with the recovery key and are checked with the fingerprint of
@@ -92,7 +106,9 @@ Standard: the age file format (age-encryption.org/v1).
   fingerprint of BKP-5.1 take its place. Before it, `ornis` checks the room for the archive and for
   the restored state (`ORN_BKP_SPACE`), writes "restore
   requested" with the instant restored to the outside copy of the seals and to its record, and keeps
-  the current state as a read-only archive, never deleted by `ornis` itself; an administrator may
+  the current state as an archive: a backup in the format of BKP-2, complete and verified before the
+  first change, named `ornis-archive-<instant>.age`, in the backup folder. BKP-1.1 never counts nor
+  deletes it; an administrator may
   delete it, confirmed (ACS-3.5) and recorded. After it, the record of the
   restored installation receives "restored to instant X", and the record entries made after X are
   copied back from the archive. A gap between the outside seals and the restored audit is shown as
@@ -137,7 +153,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | `parts[].version` | version | The version of what the part holds |
 | `parts[].method` | `commands`, `stopped_copy`, `none` | DLV-10.1; `none` for the parts of `ornis` |
 | `parts[].files[]` | list, by path in byte order | Every file of the folder |
-| `parts[].files[].path` | relative path with `/` | Never absolute, never `..` |
+| `parts[].files[].path` | relative path with `/` | As BKP-2.7. One that ends in `/` is an empty folder, with `bytes` 0 and the checksum of nothing |
 | `parts[].files[].bytes` | integer | Its size |
 | `parts[].files[].sha256` | 64 lower-case hexadecimal digits | Its checksum |
 
@@ -146,6 +162,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 |---|---|---|
 | `ORN_BKP_INCOMPLETE` | BKP-1.6 | A part failed its check |
 | `ORN_BKP_SPACE` | BKP-1.5, BKP-3.1, BKP-5.2 | Not enough room |
+| `ORN_BKP_FOLDER_ABSENT` | BKP-1.7 | The backup folder cannot be reached |
 | `ORN_BKP_KEY_WRONG` | BKP-5.1 | The key does not open the backup |
 | `ORN_BKP_SIGNATURE_INVALID` | BKP-5.1 | The manifest is not signed by the fingerprint given |
 | `ORN_BKP_ROW_UNKNOWN` | BKP-5.3 | The backup names a row this `ornis` does not know |
@@ -161,6 +178,9 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 4 | One module's `verify_backup` fails | Failed backup; severe notice | BKP-1.6 |
 | 5 | Weekly test | No port, file or process of the running installation changes | BKP-3.1 |
 | 6 | Folder with room for one backup | `ORN_BKP_SPACE` before writing | BKP-1.5 |
+| 6b | Seven nights that fail after a week of good backups | The seven good ones stay | BKP-1.1 |
+| 6c | The disk of the folder taken out, then connected | `ORN_BKP_FOLDER_ABSENT`; the notice goes after the next good backup | BKP-1.7 |
+| 6d | On Linux, a module writes `..\..\x`, `a:b`, `CON`, and `A` beside `a` | Each fails naming the file | BKP-2.7 |
 | 7 | Restore without a fresh sign-in | `ORN_ACS_CONFIRMATION_REQUIRED` | BKP-5.2 |
 | 8 | Restore to yesterday | Outside seals show the recorded restore; archive kept; later record entries present | BKP-5.2 |
 | 9 | Move to a new computer, same address | Every passkey works; same audit chain | BKP-5.4 |

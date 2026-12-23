@@ -67,9 +67,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
   device with the one on the console screen, gives the real steps of each system, and says that a
   certificate warning means "stop". The product never asks anyone to accept a warning.
 - **NET-2.5.** On the installation computer, once the first start knows the name (INS-6.1), the
-  updater (PRC-5.2) trusts the root in the system store and, on
-  Linux, in the NSS databases of browsers where present; on macOS, INS-3.7 applies. The table of
-  methods per system and browser is verified in version 0.2.0 [To verify].
+  updater (PRC-5.2) trusts the root in the system store and, on Linux, also in the machine-wide
+  policy files of the browsers, in folders that only root writes; on macOS, INS-3.7 applies. It never
+  writes in the home of a person. For a browser that reads neither, the console shows the step of
+  NET-2.4. Which browser reads which, per system and package, is proved in the first commit of its
+  implementation [To verify].
 - **NET-2.6.** If a device does not resolve the name, the console offers an assistant that adds
   the names, pointing only to the installation's own address, to the router or to that device.
 - **NET-2.7.** Leaf certificates last 30 days [Default], start 5 minutes in the past, and are
@@ -92,7 +94,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 ## NET-3 Public authority
 
 - **NET-3.1.** With an own domain, `ornis` obtains certificates directly from a free public
-  authority through ACME. No service of the maintainer takes part.
+  authority through ACME: that of `address.acme_directory`, whose terms the administrator accepts in
+  the assistant. No service of the maintainer takes part.
 - **NET-3.2.** For an installation inside the internal network, the challenge is DNS-01. The guide
   recommends delegating `_acme-challenge.<name>` by CNAME to a zone used only for that, so the key
   `ornis` holds can change nothing else, and publishing CAA records. RFC 2136 is supported first;
@@ -103,6 +106,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-3.4.** Renewal follows the window of ACME Renewal Information when the authority offers
   it, otherwise two thirds of the life. A failed renewal gives a lasting notice when one third of
   the life remains, and a severe one when 7 days remain.
+- **NET-3.6.** **Company certificate.** It is given as one PEM file with the leaf and its
+  intermediates, and one PEM file with its PKCS #8 key, not encrypted. `ornis` refuses it with
+  `ORN_NET_CERTIFICATE_INVALID`, naming the first cause in this order: unreadable, key of another
+  certificate, a name of NET-4.1 missing, not valid today, chain incomplete. The key goes to the
+  updater (PRC-5.7). `ornis` cannot renew it: the notices are those of NET-3.4, and both ask for a new file.
 - **NET-3.5.** The guide warns to turn on the automatic renewal of the domain itself.
 
 ## NET-4 Names and ports
@@ -122,14 +130,15 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | Service | Office and server doors | Trial door (`localhost`) |
 |---|---|---|
 | Ceyx | 443 | 47400 |
-| Bundled provider | 443 | 47401 |
-| Accipiter | 443 | 47402 |
-| Nucifraga | 443 | 47403 |
-| Console | 443 | 47404 |
+| Bundled provider | 8443 | 47401 |
+| Accipiter | 9443 | 47402 |
+| Nucifraga | 10443 | 47403 |
+| Console | 7443 | 47404 |
 
-  In the office and server doors each name has its own address on the computer where the system
-  allows it;
-  otherwise the ports are 443, 8443, 9443, 10443 and 7443 in the order of the table.
+  In the office door every name gives the one address of NET-2.8, always with these ports: `ornis`
+  never adds an address to the computer. The port is part of the address of each service, its issuer
+  and its redirect addresses included. In the server door, NET-5.4 also allows one address per name,
+  all on 443.
 - **NET-4.3.** Each service listens itself, with its own certificate, through the bindings its
   release sheet declares (DLV-6.6). `ornis` does not forward any request of a service (PRI-2).
 - **NET-4.4.** During a pause (ADM-3), while Ceyx is stopped, `ornis` serves on Ceyx's name only a
@@ -170,7 +179,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | `ORN_NET_NAME_TAKEN` | NET-2.2 | Another device answers a name of the installation |
 | `ORN_NET_RENEWAL_FAILED` | NET-2.7, NET-3.4 | A certificate could not be renewed |
 | `ORN_NET_RANGE_PUBLIC` | NET-5.1 | An added range is not a private one |
-| `ORN_NET_ACME_FAILED` | NET-3.1 | The public authority refused or did not answer |
+| `ORN_NET_ACME_UNREACHABLE` | NET-3.1 | The public authority did not answer |
+| `ORN_NET_ACME_REFUSED` | NET-3.1 | The public authority refused the names or the account |
+| `ORN_NET_ACME_LIMIT` | NET-3.1 | The public authority asks to wait; the text says until when |
+| `ORN_NET_DNS_NOT_UPDATED` | NET-3.2 | The challenge record was refused or does not appear |
+| `ORN_NET_CERTIFICATE_INVALID` | NET-3.1, NET-3.6 | The certificate given or received does not serve |
 
 ## Test cases
 
@@ -188,6 +201,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 4 | Leaf at two thirds of its life | Renewed | NET-2.7 |
 | 5 | 45-day public certificate | Renewed in its ARI window | NET-3.4 |
 | 6 | Own domain, internal network | DNS-01 only; nothing listens on the internet | NET-3.2 |
+| 6b | A company certificate with each cause of NET-3.6, and with two at once | Refused; the first cause named | NET-3.6 |
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
 | 9 | Exposed; console requested from a public address | Refused | NET-5.2 |

@@ -49,7 +49,21 @@ connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
 | `connections.version_check` | boolean | `true` | CFG-3 #1 |
 | `mail.server` | address | — | ACS-6.2 |
 
-The answers file of INS-3.2 has the same keys.
+These keys are added by the issue that uses them, and are unknown (CFG-1.1) until then:
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `address.acme_directory` | HTTPS address | `https://acme-v02.api.letsencrypt.org/directory` | NET-3.1 |
+| `address.dns_server` | `host` or `host:port` | port 53 | NET-3.2 |
+| `address.dns_zone` | DNS name | — | NET-3.2 |
+| `address.dns_key_name` | DNS name | — | NET-3.2 |
+| `address.dns_key_algorithm` | `hmac-sha256` \| `hmac-sha512` | `hmac-sha256` | NET-3.2 |
+| `seals.folder` | path | — | BKP-4.2 |
+| `seals.timestamp_services` | list of two addresses | — | BKP-4.2 |
+
+The key of the DNS permission is held by the issuing helper (PRC-5.3), never named in this file.
+
+The answers file of INS-3.4 has the same keys.
 
 ## CFG-3 Outbound connections
 

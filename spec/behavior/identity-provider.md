@@ -59,7 +59,10 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-4.1.** The bundled provider is Pocket ID, with Rauthy as the reserve, both on condition
   of the practical test of IDP-5 [Maintainer, decision 16]. It is one more issuer under the same
   rules as any company provider (PRI-3).
-- **IDP-4.2.** It MUST NOT be installed when the path is `company` or `bridge`.
+- **IDP-4.2.** It MUST NOT be active when the path is `company` or `bridge`. Its files come with the row
+  in phase 1 (INS-3.2) and nothing else: no secret, no state, no start, no name and no firewall rule,
+  until the path `bundled` is chosen and the updater turns it on (PRC-5.2). Otherwise it stays off,
+  and the console says so.
 - **IDP-4.3.** It is packaged by `ornis` from the provider's own signed release, verified as
   DLV-4 verifies a module, and never rebuilt. It runs as its own service with its own
   unprivileged account (PRC-1). Its state is part of every backup (BKP-1.3).
@@ -125,7 +128,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-6.3.** The identity of a person in each module is (issuer, subject). `ornis` hands the
   confirmed list old → new to each module through the mechanism that module publishes (OPEN-3).
   Without that mechanism in every installed module, the change of provider MUST NOT be offered.
-- **IDP-6.4.** The issuer of the bundled provider is `https://id.<address>`. A change of address
+- **IDP-6.4.** The issuer of the bundled provider is the address of its name with its port (NET-4.1, NET-4.2). A change of address
   (NET-1.4) is therefore a change of provider and follows this section.
 - **IDP-6.5.** The change is an assistant under EXP-3.3.
 
@@ -137,7 +140,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 |---|---|---|
 | Ceyx | as Ceyx publishes | Authorization code with PKCE; refresh with offline access (M10) |
 | Nucifraga | as Nucifraga publishes | Authorization code with PKCE |
-| Console of `ornis` | `https://<console name>/signed-in` (NET-4.1) | Authorization code with PKCE; `max_age=0` for ACS-3.5 |
+| Console of `ornis` | `https://<console name>:<port>/signed-in` (NET-4.1, NET-4.2) | Authorization code with PKCE; `max_age=0` for ACS-3.5 |
 
 - **IDP-7.2.** With the bundled provider, `ornis` registers them itself. With a company provider,
   the assistant shows a checklist with every value to create and verifies each client by a test
@@ -178,7 +181,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 2 | Discovery whose `issuer` has another host | `ORN_IDP_ISSUER_MISMATCH` | IDP-2.2 |
 | 3 | `http://` or `https://127.0.0.1` | `ORN_IDP_ADDRESS_REFUSED` | IDP-2.1 |
 | 4 | Address with no discovery | Three choices; installation not blocked | IDP-2.3 |
-| 5 | Path `company` | Bundled provider not installed | IDP-4.2 |
+| 5 | Path `company` | Bundled provider off: no process, secret, state, name or rule | IDP-4.2 |
 | 6 | New provider token with `email_verified` false | Not joined | IDP-6.1 |
 | 7 | Join of a Reader | Pending until confirmed; no role meanwhile | IDP-6.1 |
 | 8 | Old provider after the switch | Every sign-in refused | IDP-6.1 |
