@@ -2,17 +2,15 @@
 //! computers and to every account but two, each end able to ask the system who the other is.
 
 use super::accounts::{own_sid, sid_of_token, text_of_sid, wide};
+use super::descriptor::Descriptor;
 use super::overlapped::{Event, wait_for};
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_SUCCESS, HANDLE, HLOCAL,
-    INVALID_HANDLE_VALUE, LocalFree,
+    CloseHandle, ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, ERROR_SUCCESS, HANDLE, INVALID_HANDLE_VALUE,
 };
-use windows_sys::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
-};
+use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
 use windows_sys::Win32::Security::{
     OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, RevertToSelf, SECURITY_ATTRIBUTES, TOKEN_QUERY,
 };
@@ -47,39 +45,12 @@ pub struct PipeEnd {
     handle: OwnedHandle,
 }
 
-/// A security descriptor made from its text, freed when it drops.
-struct Descriptor(PSECURITY_DESCRIPTOR);
-
-impl Descriptor {
-    /// Owned by `owner`, which has every right; `caller` may only call. Nobody else, and nothing
-    /// inherited.
-    fn new(owner: &str, caller: &str) -> io::Result<Self> {
-        let text = wide(&format!(
-            "O:{owner}D:P(A;;GA;;;{owner})(A;;GA;;;SY)(A;;{CALLER_RIGHTS:#x};;;{caller})"
-        ));
-        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
-        // SAFETY: `text` is zero-terminated; `descriptor` receives an allocation freed on drop.
-        let made = unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                text.as_ptr(),
-                SDDL_REVISION_1,
-                &mut descriptor,
-                std::ptr::null_mut(),
-            )
-        };
-        if made == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(Self(descriptor))
-        }
-    }
-}
-
-impl Drop for Descriptor {
-    fn drop(&mut self) {
-        // SAFETY: the descriptor was allocated by the system for this value, and is freed once.
-        unsafe { LocalFree(self.0 as HLOCAL) };
-    }
+/// What the pipe allows: `owner` has every right; `caller` may only call. Nobody else, and nothing
+/// inherited.
+fn descriptor(owner: &str, caller: &str) -> io::Result<Descriptor> {
+    Descriptor::parse(&format!(
+        "O:{owner}D:P(A;;GA;;;{owner})(A;;GA;;;SY)(A;;{CALLER_RIGHTS:#x};;;{caller})"
+    ))
 }
 
 /// The handle that a call of the system returned, or its error.
@@ -96,10 +67,10 @@ impl PipeInstance {
     /// Make the pipe `name`, which the account of the security identifier `caller` may call. It
     /// fails when the name is taken: this is the first instance, or none (ARC-1.4).
     pub fn create(name: &str, caller: &str) -> io::Result<Self> {
-        let descriptor = Descriptor::new(&own_sid()?, caller)?;
+        let descriptor = descriptor(&own_sid()?, caller)?;
         let security = SECURITY_ATTRIBUTES {
             nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: descriptor.0,
+            lpSecurityDescriptor: descriptor.get(),
             bInheritHandle: 0,
         };
         let name = wide(name);
@@ -252,7 +223,7 @@ impl PipeEnd {
         if status != ERROR_SUCCESS {
             return Err(io::Error::from_raw_os_error(status.cast_signed()));
         }
-        let descriptor = Descriptor(descriptor);
+        let descriptor = Descriptor::of_the_system(descriptor);
         // SAFETY: `owner` points inside `descriptor`, which lives until the end of this function.
         let sid = unsafe { text_of_sid(owner) };
         drop(descriptor);
