@@ -134,6 +134,11 @@ other files of this directory. What a module publishes for one version under the
   entry keeps the limits of DLV-3.5. The program is a regular file, and no part of `files[].program_path` is a link, in the tree
   that all the layers give together: a layer that puts a link, a file or a whiteout in the place of a folder of that path hides
   what the layers below hold there. Otherwise `ORN_DLV_IMAGE_MISMATCH`.
+- **DLV-3.8.** **What the check reads is what runs.** A container engine puts an entry whose folder is a link where that link leads,
+  read from the root of the image. An image with an entry that lands so on the program or on a folder of its path is
+  `ORN_DLV_IMAGE_MISMATCH`; one that lands elsewhere is accepted. A link that leads to itself, or a chain of more than 40, on the
+  way of an entry is `ORN_DLV_IMAGE_MISMATCH` too. Every manifest, configuration and layer that the check reads has the size and the SHA-256
+  of its descriptor, and each layer, decompressed, that of its `diff_ids` entry; otherwise `ORN_DLV_IMAGE_MISMATCH`.
 
 ## DLV-4 Verification of every release file
 
@@ -188,6 +193,10 @@ other files of this directory. What a module publishes for one version under the
 | 7b | A layer with a link to `/usr/share/zoneinfo/UTC`, and one with a link `../../../etc/x` at the root | Accepted; no finding | DLV-3.7 |
 | 7c | A layer with an entry `../x`, and with one `/x` | `ORN_DLV_ARCHIVE_UNSAFE` | DLV-3.7 |
 | 7d | The right program in one layer, and in the next one a link, a file or a whiteout in the place of `usr` or of `usr/local` | `ORN_DLV_IMAGE_MISMATCH` | DLV-3.7 |
+| 7e | A layer with a link `alias` to `usr`, and in the next one a file `alias/local/bin/accipiter`; the same with a link in `/opt` that leads there in two steps | `ORN_DLV_IMAGE_MISMATCH` | DLV-3.8 |
+| 7f | A layer with a link `lib` to `usr/lib`, and in the next one a file `lib/x` | Accepted; no finding | DLV-3.8 |
+| 7g | A file under a link that leads to itself | `ORN_DLV_IMAGE_MISMATCH`; the check ends | DLV-3.8 |
+| 7h | One byte changed in a manifest, in a configuration, in a layer, and in one entry of `diff_ids` | `ORN_DLV_IMAGE_MISMATCH` each time | DLV-3.8 |
 | 8 | A checksums file with upper-case digits or unsorted lines | `ORN_DLV_CHECKSUMS_FORMAT` | DLV-4.1 |
 | 9 | One archive whose SHA-256 differs from its line | `ORN_DLV_CHECKSUM_MISMATCH` naming the file | DLV-4.1 |
 | 10 | An archive without `.sigstore.json` | `ORN_DLV_SIGNATURE_MISSING` | DLV-4.2 |
