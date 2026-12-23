@@ -149,6 +149,62 @@
               "$ref": "#/$defs/version"
             }
           ]
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "es",
+            "en"
+          ],
+          "properties": {
+            "es": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            },
+            "en": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            }
+          }
+        },
+        "pause_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "security_only": {
+          "type": "boolean"
+        },
+        "upgrades_from": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/version"
+          }
+        },
+        "downgrade": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ornis",
+            "bundled_provider"
+          ],
+          "properties": {
+            "ornis": {
+              "enum": [
+                "supported",
+                "restore_only"
+              ]
+            },
+            "bundled_provider": {
+              "enum": [
+                "supported",
+                "restore_only"
+              ]
+            }
+          }
         }
       },
       "if": {

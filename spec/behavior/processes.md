@@ -30,6 +30,9 @@ DLV-8).
 - **PRC-1.3.** In the office and server doors, if `ornis` stops, every service keeps working and
   the service manager starts `ornis` again. In the trial door, services stop with `ornis`.
 - **PRC-1.4.** Persons who view or author dashboards install nothing: they use a browser.
+- **PRC-1.5.** **Commands in the server door.** Each `commands.*` of a module, except `commands.start` and `commands.probe`, runs in a new
+  container of the same image digest, user, limits, secrets and mounts as its service, plus the folder of `{destination}` or `{source}`, and
+  without a network. It is removed when it ends. A running container cannot receive another folder, and a stopped one cannot run a command.
 
 ## PRC-2 Who starts what
 
@@ -38,13 +41,15 @@ DLV-8).
   Manager through `ornis-service-host`, one instance per service, which runs the module in its own
   process group and job object and turns the stop request into the event of DLV-7.2.
 - **PRC-2.2.** **Server door:** the container engine, as the Compose file states, with
-  `commands.probe` as health check.
+  `commands.probe` as health check. The containers have no start policy at boot: one unit of the system, which checks the hold (PRC-7.3),
+  asks the engine helper (INS-4.7) to start them in the order of PRC-2.4 once the engine answers. While the engine runs, it starts a
+  failed container again.
 - **PRC-2.3.** **Trial door:** `ornis` starts them as child processes and stops them when it ends.
 - **PRC-2.4.** Start order: bundled provider, Accipiter, Ceyx, Nucifraga, each after the previous
   `commands.probe` ends with 0; stop order is the opposite.
 - **PRC-2.5.** `ornis` may start, stop and restart only the services of its installation: on Linux
   and macOS by asking the updater (PRC-5.2, operation 6), on Windows by the permissions of each
-  service, in the server door through the engine (INS-4.3). On Linux `ornis` has no polkit right:
+  service, in the server door by asking the engine helper (INS-4.7). On Linux `ornis` has no polkit right:
   the right to manage units also starts a transient unit as root. On Windows each service gives
   `ornis` only the rights to query, start and stop; the updater and the helpers give only query.
 - **PRC-2.6.** A service whose probe has not ended with 0 within 2 minutes of its start [Default], or that its manager
@@ -74,6 +79,9 @@ DLV-8).
   is one, with the count of the days (NTC-1.5).
 - **PRC-4.5.** **A new quiet hour** counts from the next time that it arrives. The change itself neither runs work nor counts any as
   missed.
+- **PRC-4.6.** **A new time zone** is as a new quiet hour (PRC-4.5): the hour counts from the next time that it arrives in the new
+  zone. What was already missed in the old zone before the change is still told, once. When the zone changed while `ornis` was
+  off, what it missed is counted in the old zone up to the instant of the start. The zone is kept in `schedule.json` with the quiet hour.
 - **PRC-4.3.** Times shown to a person name their time zone. It is that of the computer, read again
   at each use; when it cannot be read, `ornis` uses UTC, for the quiet hour too, and the times
   shown say UTC. A time is written `2026-12-23 02:30 (America/Bogota)` in both languages, with the
@@ -202,7 +210,7 @@ DLV-8).
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
   `ornis` writes a durable hold; also before it undoes such a step. The unit of systemd and `ornis-service-host` check it, so a held
   service does not start, neither by itself after a power cut nor by hand. In the server door
-  `ornis` first turns off the restart policy of the container and starts it itself when the hold ends.
+  the hold removes the container and keeps its state, so that no command of the engine can start it; the engine helper creates it again when the hold ends.
   On macOS the office door brings its own check with the door (INS-1.7). The hold is removed only
   when the task is finished or undone.
 
@@ -246,6 +254,8 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 7b | `ornis` started 14 and 16 minutes after the quiet hour | Runs; missed | PRC-4.1, PRC-4.2 |
 | 7c | Clock set back one hour after the work of the day; clock corrected from one year ahead | Not repeated; runs at the next quiet hour | PRC-4.1 |
 | 7h | The quiet hour changed at 22:00, from 23:00 to 02:30; the zone changed from Tokyo to Bogota after the run | No notice, no run by day; not again on that date | PRC-4.1, PRC-4.5 |
+| 7i | On all the time: the backup ran in Bogota on 10 January at 02:30; at 15:00 the zone changes to Tokyo, 05:00 of 11 January | No notice and no run then; the next one is on 12 January at 02:30 in Tokyo | PRC-4.6 |
+| 7j | Off for two quiet hours of Bogota, and started in Tokyo | One notice with count 2 | PRC-4.2, PRC-4.6 |
 | 7d | Off for three days | Work that pauses nobody runs once; one notice with count 3 for a backup that pauses | PRC-4.2 |
 | 7e | Started without its folders, with an invalid configuration, and stopped by the system | Exit 2, 1 and 0 | PRC-7.5 |
 | 7f | A second `run` on the same folder during a task of the first; the first killed, and a new `run` | `ORN_PRC_ALREADY_RUNNING`, task untouched; the new one starts | PRC-7.6 |
@@ -279,3 +289,5 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 25 | `ornis` asks the backup helper for the intermediate key | Only ciphertext leaves | PRC-5.6 |
 | 26 | Power cut between installing a new `ornis` and its first probe | At boot the updater finishes or returns to the old one | PRC-5.5, UPG-1.7 |
 | 27 | Server door: power cut while a service is held | The engine does not start its container | PRC-7.3 |
+| 28 | Server door: a held service, then `start` and `compose up` by hand; a restart of the computer with nobody signed in | Never starts; every service up, in order | PRC-7.3, PRC-2.2 |
+| 29 | Server door: a backup while the module serves, its check, and a migration with the module held | All pass; no container left | PRC-1.5 |

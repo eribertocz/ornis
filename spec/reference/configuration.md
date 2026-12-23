@@ -81,8 +81,8 @@ The answers file of INS-3.4 has the same keys.
 
 | # | To | Kind | Sends |
 |---|---|---|---|
-| 1 | The latest release of `ornis` on GitHub: the table and its signature | `chosen` (on by default, off with `connections.version_check`) | Only the request, with a fixed user agent (UPG-2.1) |
-| 2 | Release files of a row on GitHub (`api.github.com`, `github.com` and its download redirects `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, DLV-14.2) and the module registries | `action` (an upgrade, or `ornis-delivery check --release`) or `chosen` (UPG-3) | Only the requests, with the user agent `ornis-delivery/<version>` (DLV-14.15) |
+| 1 | The list of releases of `ornis` on GitHub, and the table of the latest one with its signature (UPG-2.4), from the hosts of row 2 | `chosen` (on by default, off with `connections.version_check`) | Only the request, with a fixed user agent (UPG-2.1) |
+| 2 | Release files of a row on GitHub (`api.github.com`, `github.com` and its download redirects `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, DLV-14.2) | `action` (an upgrade, or `ornis-delivery check --release`) or `chosen` (UPG-3) | Only the requests, with the user agent `ornis-delivery/<version>` (DLV-14.15) |
 | 3 | The ACME authority | `chosen` (own domain) | What ACME requires (NET-3) |
 | 4 | The customer's DNS provider | `chosen` (own domain) | The challenge records (NET-3.2) |
 | 5 | The identity provider | `always` | Discovery, keys, administration (IDP) |
@@ -90,11 +90,13 @@ The answers file of INS-3.4 has the same keys.
 | 7 | The customer's mail server | `chosen` | Invitations and notices (NTC-1.2) |
 
 - **CFG-3.4.** The program refuses any host outside the rows. Those of rows 3, 4 and 6 are given at
-  start from the configuration; without them, the row is closed. A module registry is closed until
-  its host is written in row 2.
+  start from the configuration; without them, the row is closed.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
 - **CFG-3.6.** CFG-3.2 holds for every port, and has one exception: a connection to a loopback address of this computer is
   direct. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4).
+- **CFG-3.7.** **What loopback is.** A host is loopback only by how it is written: an address of `127.0.0.0/8`, `::1`, or the name
+  `localhost` or one that ends in `.localhost`, which `ornis` takes as `127.0.0.1` and `::1` without asking any DNS server (RFC 6761). With a proxy,
+  any other name goes to the proxy, whatever it resolves to, and is resolved here only when a condition asks for it (CFG-3.5).
 - **CFG-3.5.** **One resolution.** Who asks for a connection may give a condition for the address (IDP-2.1). Without a proxy, the door resolves the name once,
   checks the condition and connects to that same address, with the name for TLS. With a proxy, it checks the name as this computer resolves it. No other crate resolves a name.
 - **CFG-3.3.** No connection sends usage data, telemetry or any business value.

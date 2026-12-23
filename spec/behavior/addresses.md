@@ -151,6 +151,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-4.4.** During a pause (ADM-3), while Ceyx is stopped, `ornis` serves on Ceyx's name only a
   static maintenance page: no script, no cookie, no service worker, with a link to the console's
   name.
+- **NET-4.7.** `ornis` cannot read the key of Ceyx (PRC-5.7), so the page of NET-4.4 is served by a small program of `ornis`,
+  `ornis-pause-page`, under the account of Ceyx and with its certificate. The updater, or the engine helper in the server door, starts it when Ceyx has freed its
+  port and ends it before Ceyx starts. It answers every path with that page and status 503, and reads nothing else.
 - **NET-4.5.** HTTP is never served, not even to redirect, except the ACME challenge of NET-3.3,
   the trial door on `localhost`, and, with the local authority, two files on port 80 of Ceyx's
   name: the root certificate at `/root`, and at `/guide` the page that says how to install it, without a
@@ -179,6 +182,15 @@ constraints (RFC 5280), mDNS (RFC 6762).
   the administrator chose: one per name, all on 443, or one for all with the ports of NET-4.2; never on `0.0.0.0` or `[::]`, because the ports a container engine publishes
   may pass outside the host firewall. They MUST be internal unless NET-5.2 was confirmed, and
   even then the console stays on an internal one.
+- **NET-5.5.** **Services that reach each other in the server door.** Each container reaches every other service by the same name, port and
+  certificate as a person does, without the name server of the host: the engine helper writes the names in each container. Before the first start ends,
+  `ornis` proves from inside each container the discovery document of the issuer and the `/readyz` of each peer, or stops with
+  `ORN_INS_NAME_UNRESOLVED`. How each engine does it is proved in the first commit of its implementation. [To verify]
+- **NET-5.6.** **Refusal by address in the server door.** The engine publishes its ports before the ordinary rules of the host firewall. With a rootful
+  engine, the updater writes the rule of NET-5.1 where it is evaluated before those of the engine, and restores it after each start of the
+  engine; with a rootless one, in the host firewall.
+- **NET-5.7.** The first start proves that a service sees the real address of another device. When the engine hides it, `ornis`
+  states the setting that corrects it, and NET-5.2 is not offered until it is corrected.
 
 ## Fields and codes
 
@@ -217,7 +229,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 11 | A question for a name from another computer, Windows and Linux | Answered through the firewall | NET-5.1, NET-2.1 |
 | 12 | Search the computer and an opened backup for the root key after the first start | Only the copy sealed to the recovery key | NET-2.9 |
 | 13 | Added ranges `0.0.0.0/0`, `::/0` and `8.8.8.0/24` | `ORN_NET_RANGE_PUBLIC` | NET-5.1 |
-| 14 | Server door with Docker and with rootless Podman, request from a public address | Refused; no port listens on every address | NET-5.4 |
+| 14 | Server door with Docker and with rootless Podman, request from a public address, also forwarded by the router | Refused; no port listens on every address; the log shows the real address | NET-5.4, NET-5.6, NET-5.7 |
+| 14b | Docker and Podman, rootful and rootless, one address per name and one for all, the name server of the host off: sign-in and a query | Both work | NET-5.5 |
+| 14c | A pause in every door | The page, with a valid certificate and status 503 | NET-4.7 |
 | 15 | The certificate file changed on its way | The fingerprint on the device differs from the console's; the guide says stop | NET-2.4, NET-4.5 |
 | 16 | Uninstall | No firewall rule of `ornis` left | NET-5.1, ADM-8.1 |
 | 17 | Rotate the recovery key without the old one; and with a public certificate | New root, stated first; and no root nor old key asked for | NET-2.9 |
