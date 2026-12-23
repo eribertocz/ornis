@@ -143,14 +143,26 @@ other files of this directory. What a module publishes for one version under the
      entry; as many `diff_ids` as layers.
   3. **JSON.** In the index, the manifest or the configuration, a key given twice in one object, or one that differs only in letter case from a key that
      the format defines there. The keys that the author of the image chooses (annotations, labels, volumes, ports) are only not given twice.
-  4. **The layout.** A file given twice in the archive of the image.
-- **DLV-3.9.** **One reading of a tar.** A tar, of an archive or of a layer, has only entries that every reader understands alike. It is refused, with
-  `ORN_DLV_ARCHIVE_UNSAFE` in an archive and `ORN_DLV_IMAGE_MISMATCH` in a layer, when it holds:
-  1. a header, extended ones included, whose magic and version are not those of POSIX (`ustar`, a zero byte, `00`) or of GNU (`ustar`, two spaces, a zero byte);
-  2. a path, a link target or a size given twice for one entry by extended headers or long names, an empty one, or one with a zero byte inside;
-  3. a sparse file in any form, the `GNU.sparse` records included, or a global extended header with a path, a link target or a size;
-  4. a size other than zero in a link, a folder or a device; or a name that ends in `/` in an entry that is not a folder;
-  5. a byte other than zero after its first empty block.
+  4. **The layout.** The archive of the image without `oci-layout`, with a file given twice, or with `manifest.json` or `repositories`, which
+     some engines read in place of `index.json`. A JSON document with anything but blanks after its end, or with a byte order mark.
+  5. **Whiteouts.** An entry whose name starts with `.wh.` is `.wh..wh..opq` or hides one name, which is not empty, `.`, `..` nor another that starts with
+     `.wh.`; it is an empty regular file; and its own layer holds nothing at the path that it hides nor under it.
+- **DLV-3.9.** **One form of a tar.** A tar, of an archive or of a layer, is accepted only when everything in it has the form of this list, which every reader
+  understands alike. Anything else, known or not, is refused with `ORN_DLV_ARCHIVE_UNSAFE` in an archive and `ORN_DLV_IMAGE_MISMATCH` in a layer.
+  1. **Header.** Magic and version of POSIX (`ustar`, a zero byte, `00`), with its last 12 bytes zero; or of GNU (`ustar`, two spaces, a zero byte), with every byte after the
+     device numbers zero.
+  2. **Numbers.** Octal digits, with only spaces before them and only spaces and zero bytes after; a field of zero bytes is zero. Only the size, the owner, the group and the time may be in
+     base 256, positive. The checksum is the sum of unsigned bytes.
+  3. **Types.** Regular file (`0`, or a zero byte), hard link, symbolic link, device, folder, pipe; before one of them, either one extended header `x`, or at
+     most one long name `L` and one long target `K`. There is no global header. Only a regular file or an extended header has a size, and only a folder has a name that ends in `/`.
+  4. **Records of `x`.** `path`, `linkpath`, `size`, `uid`, `gid`, `uname`, `gname`, `mtime`, `atime`, `ctime`, `SCHILY.dev`, `SCHILY.ino`,
+     `SCHILY.nlink`, `SCHILY.fflags`, `LIBARCHIVE.creationtime` and `SCHILY.xattr.security.capability`, each at most once. A record is its length in decimal digits without a zero before them, one space,
+     the name, `=`, the value and a line end.
+  5. **Names.** A path or a target is not empty and has no zero byte, but for the one that ends a long name.
+  6. **End.** After the first empty block there are only zeros, at least one block more.
+- **DLV-3.10.** **One file for each path of an archive.** In an archive, `.tar.gz` or `.zip`, no path is given twice, also when the two differ only in letter case, no path
+  passes through a link of the archive, and no path has `\`. In a `.zip`, the local header of each entry has the name, the method and, unless its flag says that they come after the content, the sizes of
+  the central directory, and no bytes are outside what the directory lists. Otherwise `ORN_DLV_ARCHIVE_UNSAFE`.
 
 ## DLV-4 Verification of every release file
 
@@ -210,10 +222,12 @@ other files of this directory. What a module publishes for one version under the
 | 7g | A file under a link that leads to itself; a file `a/local/bin/accipiter` with `x` a link to `/opt/deep` and `a` one to `x/../usr` | `ORN_DLV_IMAGE_MISMATCH`; the check ends | DLV-3.8 |
 | 7h | One byte changed in a manifest, in a configuration, in a layer, and in one entry of `diff_ids`; one entry of `diff_ids` too many, and one too few | `ORN_DLV_IMAGE_MISMATCH` each time | DLV-3.8 |
 | 7i | A manifest with `layers` and `Layers`; a configuration with `rootfs` twice; one with `config` and `Config`; one with two labels that differ in letter case | `ORN_DLV_IMAGE_MISMATCH`; the last, accepted | DLV-3.8 |
-| 7j | An image whose archive holds `index.json` twice | `ORN_DLV_IMAGE_MISMATCH` | DLV-3.8 |
+| 7j | An image whose archive holds `index.json` twice; one without `oci-layout`; one with `manifest.json` | `ORN_DLV_IMAGE_MISMATCH` each time | DLV-3.8 |
 | 7k | A hard link to a file of a layer below, to a symbolic link, and through a link | `ORN_DLV_IMAGE_MISMATCH` each time | DLV-3.8 |
-| 7l | One tar for each thing that DLV-3.9 names, each one with a program that the check and another reader would see at different paths, as a layer and as an archive | `ORN_DLV_IMAGE_MISMATCH` and `ORN_DLV_ARCHIVE_UNSAFE` | DLV-3.9 |
-| 7m | Layers written by the usual tools, in both formats: long names, a global header with a comment, extended attributes, `./` before each name, padding of zeros | Accepted; no finding | DLV-3.9 |
+| 7l | For each point of DLV-3.9, a tar that departs from it in one thing, as a layer and as an archive; among them a global header, a GNU header with times, a tab before a number, a type `7` and a record `SCHILY.xattr.trusted.overlay.redirect` | `ORN_DLV_IMAGE_MISMATCH` and `ORN_DLV_ARCHIVE_UNSAFE` | DLV-3.9 |
+| 7m | Tars written by GNU tar, bsdtar, Go and Python, in the POSIX and GNU forms: long names, `./` before each name, `security.capability`, padding of zeros | Accepted; no finding | DLV-3.9 |
+| 7n | Whiteouts named `.wh.`, `.wh..` and `.wh..wh.x`; one of 1 byte; one that hides a file and one that hides a folder of its own layer; `.wh..wh..opq` in a folder with files of its layer | `ORN_DLV_IMAGE_MISMATCH`; the last, accepted | DLV-3.8 |
+| 7o | An archive with `accipiter` twice, with `accipiter` and `Accipiter`, with `.\accipiter`, with a link `a` to `.` and a file `a/accipiter`; a `.zip` whose local header has another name | `ORN_DLV_ARCHIVE_UNSAFE` each time | DLV-3.10 |
 | 8 | A checksums file with upper-case digits or unsorted lines | `ORN_DLV_CHECKSUMS_FORMAT` | DLV-4.1 |
 | 9 | One archive whose SHA-256 differs from its line | `ORN_DLV_CHECKSUM_MISMATCH` naming the file | DLV-4.1 |
 | 10 | An archive without `.sigstore.json` | `ORN_DLV_SIGNATURE_MISSING` | DLV-4.2 |
