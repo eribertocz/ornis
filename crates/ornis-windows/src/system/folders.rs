@@ -143,6 +143,30 @@ pub fn allow(path: &Path, accounts: &[(&str, Allowed)]) -> io::Result<()> {
     set_list(path, &Descriptor::parse(&format!("O:BAD:P{entries}"))?, true)
 }
 
+/// Make `path` of the administrators of the system. What an administrator makes is of that person, or of
+/// the administrators, as the computer is configured.
+pub fn give_to_the_system(path: &Path) -> io::Result<()> {
+    let descriptor = Descriptor::parse("O:BA")?;
+    let (mut owner, mut default): (PSID, _) = (std::ptr::null_mut(), 0);
+    // SAFETY: the descriptor is valid and lives as long as this function; `owner` points inside it.
+    if unsafe { GetSecurityDescriptorOwner(descriptor.get(), &mut owner, &mut default) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let path = wide_path(path);
+    // SAFETY: `path` is zero-terminated; `owner` lives as long as `descriptor`; nothing else is given.
+    succeeded(unsafe {
+        SetNamedSecurityInfoW(
+            path.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            owner,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    })
+}
+
 /// Give `path` the list of `descriptor`, and nothing of the folder above, and with `owner` its owner.
 fn set_list(path: &Path, descriptor: &Descriptor, owner: bool) -> io::Result<()> {
     let (mut list, mut new_owner): (*mut ACL, PSID) = (std::ptr::null_mut(), std::ptr::null_mut());

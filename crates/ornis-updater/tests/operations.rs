@@ -255,9 +255,12 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_a_plain_one_of_a_disk() {
             &json!({ "kind": "allow-folder", "folder": folder, "usage": "backups" }),
         )
     };
-    assert_eq!(allow("/mnt/disk"), done());
-    assert_eq!(world.manager.allowed()["backups"], Path::new("/mnt/disk/ornis-backups"));
-    assert_eq!(world.ground.inside(), [PathBuf::from("/mnt/disk/ornis-backups")]);
+    // A whole path of Windows names its disk.
+    let disk = if cfg!(windows) { "C:" } else { "" };
+    let made = PathBuf::from(format!("{disk}/mnt/disk/ornis-backups"));
+    assert_eq!(allow(&format!("{disk}/mnt/disk")), done());
+    assert_eq!(world.manager.allowed()["backups"], made);
+    assert_eq!(world.ground.inside(), [made]);
     let own = world.layout();
     let own = [own.data().to_owned(), own.secrets(ACCIPITER), own.programs_parent()];
     let own = own.map(|path| path.display().to_string());
@@ -279,8 +282,9 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_a_plain_one_of_a_disk() {
         assert_eq!(allow(wrong), refused("folder-refused"), "{wrong}");
     }
     // One that is a link, or is reached through one, which only opening it tells.
-    world.ground.take("/mnt/link");
-    let answer = world.ask(&json!({ "kind": "allow-folder", "folder": "/mnt/link/x", "usage": "seals" }));
+    world.ground.take(format!("{disk}/mnt/link"));
+    let linked = format!("{disk}/mnt/link/x");
+    let answer = world.ask(&json!({ "kind": "allow-folder", "folder": linked, "usage": "seals" }));
     assert_eq!(answer["code"], "ORN_PRC_FOLDER_REFUSED");
     assert_eq!(world.manager.allowed().len(), 1);
 }

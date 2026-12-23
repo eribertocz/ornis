@@ -4,7 +4,7 @@ use crate::error::SystemError;
 use crate::ground::Ground;
 use crate::windows_services::account;
 use ornis_module::{Folder, Purpose, ServiceName};
-use ornis_windows::{Allowed, allow, delete_at_next_start, owner_of, rename_durably};
+use ornis_windows::{Allowed, allow, delete_at_next_start, give_to_the_system, owner_of, rename_durably};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
@@ -37,6 +37,16 @@ fn is_of_the_system(path: &Path) -> Result<bool, SystemError> {
         Ok(true) => Ok(SYSTEM.contains(&owner_of(path)?.as_str())),
         Ok(false) => Ok(false),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Make the folder `path` of the system, unless there is one already, which keeps its owner.
+fn make_of_the_system(path: &Path) -> Result<(), SystemError> {
+    match std::fs::create_dir(path) {
+        // It is of the administrator who installs, when the computer is configured so.
+        Ok(()) => Ok(give_to_the_system(path)?),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
         Err(error) => Err(error.into()),
     }
 }
@@ -90,12 +100,7 @@ fn make(folder: &Folder) -> Result<(), SystemError> {
             return Err(SystemError::Taken(parent.to_owned()));
         }
     }
-    let made = std::fs::create_dir(path);
-    if let Err(error) = &made
-        && error.kind() != ErrorKind::AlreadyExists
-    {
-        return Err(SystemError::Failed(error.kind()));
-    }
+    make_of_the_system(path)?;
     if !is_of_the_system(path)? {
         return Err(SystemError::Taken(path.clone()));
     }
@@ -171,10 +176,7 @@ impl Ground for WindowsGround {
             return Err(refused());
         }
         let path = chosen.join(name);
-        match std::fs::create_dir(&path) {
-            Err(error) if error.kind() != ErrorKind::AlreadyExists => return Err(error.into()),
-            _ => {}
-        }
+        make_of_the_system(&path)?;
         if !is_folder(&path)? || !SYSTEM.contains(&owner_of(&path)?.as_str()) {
             return Err(refused());
         }

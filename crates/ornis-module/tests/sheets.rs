@@ -67,6 +67,15 @@ fn installation() -> Installation {
     Installation::new(Layout::linux(Path::new("/")), sheets, 8 << 30)
 }
 
+/// `text` with the paths as Linux writes them: the tests of Windows join them with its own separator.
+fn as_on_linux(text: &str) -> String {
+    if cfg!(windows) {
+        text.replace(r"\\", "/").replace('\\', "/")
+    } else {
+        text.to_owned()
+    }
+}
+
 fn values() -> Values {
     Values {
         listen_address: "127.0.0.1".into(),
@@ -90,7 +99,7 @@ fn values() -> Values {
 fn arc_2_4_case_6_and_dlv_6_6_the_configuration_has_only_the_keys_of_the_sheet() {
     let text = configuration_of(&installation(), Module::Nucifraga, &values());
     let text = text.expect("written").expect("a configuration");
-    let written: toml::Table = toml::from_str(&text).expect("TOML");
+    let written: toml::Table = toml::from_str(&as_on_linux(&text)).expect("TOML");
     let expected = toml::toml! {
         c = "/var/lib/ornis/secrets/nucifraga/c"
         map = { office = "seer" }
@@ -210,10 +219,11 @@ fn arc_2_4_the_service_is_what_the_sheet_says() {
         Path::new("/opt/ornis/programs/current/nucifraga/nucifraga-main")
     );
     let configuration = "/etc/ornis/nucifraga/nucifraga.toml";
-    assert_eq!(hosted.arguments, ["%n $HOME \"go\"", configuration]);
+    let as_on_linux_all = |words: &[String]| -> Vec<String> { words.iter().map(|word| as_on_linux(word)).collect() };
+    assert_eq!(as_on_linux_all(&hosted.arguments), ["%n $HOME \"go\"", configuration]);
     assert_eq!(
-        hosted.probe.as_deref(),
-        Some(&["alive".into(), configuration.into()][..])
+        hosted.probe.as_deref().map(as_on_linux_all),
+        Some(vec!["alive".into(), configuration.into()])
     );
     assert_eq!(
         (hosted.stop_seconds, hosted.held_as.as_deref()),
@@ -221,7 +231,11 @@ fn arc_2_4_the_service_is_what_the_sheet_says() {
     );
     assert_eq!(hosted.exit_codes[&2], "Start-up failed");
     // The folder of the configuration is a place, because the sheet says so (DLV-9.6).
-    let writes: Vec<_> = service.writes.iter().map(|path| path.display().to_string()).collect();
+    let writes: Vec<_> = service
+        .writes
+        .iter()
+        .map(|path| as_on_linux(&path.display().to_string()))
+        .collect();
     assert_eq!(
         writes,
         [

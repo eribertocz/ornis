@@ -20,6 +20,8 @@ fn units() -> Vec<(Service, String)> {
     services
         .map(|service| {
             let text = unit(&service, Path::new(HOST), installation.layout());
+            // The tests of Windows join the paths with its own separator.
+            let text = if cfg!(windows) { text.replace('\\', "/") } else { text };
             (service, text)
         })
         .collect()
