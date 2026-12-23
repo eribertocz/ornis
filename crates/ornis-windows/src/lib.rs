@@ -22,7 +22,7 @@ pub use system::configured::{
 #[cfg(windows)]
 pub use system::console::{SEPARATE_GROUP, have_console, send_break};
 #[cfg(windows)]
-pub use system::disk::{disk_room, rename_durably};
+pub use system::disk::{delete_at_next_start, disk_room, rename_durably};
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]

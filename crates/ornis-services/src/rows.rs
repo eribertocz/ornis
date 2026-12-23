@@ -1,0 +1,40 @@
+//! The interface of the programs of the rows (PRC-5.1): the versioned folders and the stable path.
+
+use crate::error::SystemError;
+use ornis_findings::Version;
+use ornis_module::{Installation, Owner};
+use ornis_release_sheet::ReleaseSheet;
+use std::path::PathBuf;
+
+/// The files of one owner of a row, already verified, in a folder that only the system writes.
+#[derive(Clone, Debug)]
+pub struct Part {
+    /// Whose programs they are.
+    pub owner: Owner,
+    /// Its archive for this platform.
+    pub archive: PathBuf,
+    /// Its release sheet.
+    pub sheet: ReleaseSheet,
+    /// The bytes of the sheet, kept beside the programs.
+    pub sheet_bytes: Vec<u8>,
+}
+
+/// The programs in the computer. Only the system writes them.
+pub trait Rows: Send + Sync {
+    /// Put the programs of `parts` in the folder of `row`, whole and on the disk when it returns. What
+    /// an earlier try left there is deleted first.
+    fn unpack(&self, row: &Version, parts: &[Part]) -> Result<(), SystemError>;
+
+    /// Write beside the programs of `row` what the service host reads of each service.
+    fn describe(&self, row: &Version, installation: &Installation) -> Result<(), SystemError>;
+
+    /// Let the stable path lead to `row`, in one step.
+    fn switch(&self, row: &Version) -> Result<(), SystemError>;
+
+    /// The sheets of the modules of `row`, as they were installed.
+    fn sheets(&self, row: &Version) -> Result<Vec<ReleaseSheet>, SystemError>;
+
+    /// Delete the programs of every row and the stable path. A program that runs and that the system
+    /// does not let go is deleted at the next start of the computer.
+    fn remove_all(&self) -> Result<(), SystemError>;
+}

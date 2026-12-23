@@ -383,10 +383,7 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_never_reached_through_a_link() 
     std::fs::create_dir(&odd).expect("made");
     assert_eq!(make(&odd), Ok(()));
     let inside = odd.join("ornis-backups");
-    world
-        .manager
-        .allow_folders(std::slice::from_ref(&inside))
-        .expect("allowed");
+    world.manager.allow_folder("backups", &inside).expect("allowed");
     let program = world.installation.layout().program(Owner::Ornis, "ornis");
     let script = "#!/bin/sh\nfor folder in /srv/ornis-chosen-*/real/a*/ornis-backups /etc; do touch \"$folder/x\"; done\nexec sleep 1000\n";
     std::fs::write(program, script).expect("written");

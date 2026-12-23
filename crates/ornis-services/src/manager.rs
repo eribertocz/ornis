@@ -2,7 +2,7 @@
 
 use crate::error::SystemError;
 use ornis_module::{Service, ServiceName};
-use std::path::PathBuf;
+use std::path::Path;
 
 /// What a service is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,7 +44,7 @@ pub trait ServiceManager: Send + Sync {
     /// What a service is doing.
     fn status(&self, name: &ServiceName) -> Result<Status, SystemError>;
 
-    /// Let `ornis` write in `folders`, besides its own, from its next start on (PRC-5.2, operation
-    /// 8). They replace those of before.
-    fn allow_folders(&self, folders: &[PathBuf]) -> Result<(), SystemError>;
+    /// Let `ornis` write in `folder`, besides its own, from its next start on (PRC-5.2, operation 8).
+    /// It takes the place of the one that had the same `usage`, a plain word.
+    fn allow_folder(&self, usage: &str, folder: &Path) -> Result<(), SystemError>;
 }

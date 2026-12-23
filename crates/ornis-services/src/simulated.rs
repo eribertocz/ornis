@@ -5,7 +5,7 @@ use crate::manager::{Phase, ServiceManager, Status};
 use ornis_module::{Role, Service, ServiceName};
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// What happens at the chosen call.
@@ -58,8 +58,8 @@ impl Power {
         supply.fault = None;
     }
 
-    /// Do one call that changes something.
-    pub(crate) fn change<T>(&self, change: impl FnOnce() -> Result<T, SystemError>) -> Result<T, SystemError> {
+    /// Do one call that changes something, for a door of the same computer.
+    pub fn change<T>(&self, change: impl FnOnce() -> Result<T, SystemError>) -> Result<T, SystemError> {
         const FAILED: SystemError = SystemError::Failed(ErrorKind::Other);
         let fault = {
             let mut supply = self.supply();
@@ -91,7 +91,7 @@ struct Installed {
 pub struct SimulatedServices {
     power: Power,
     services: Arc<Mutex<BTreeMap<ServiceName, Installed>>>,
-    folders: Arc<Mutex<Vec<PathBuf>>>,
+    folders: Arc<Mutex<BTreeMap<String, PathBuf>>>,
 }
 
 const STOPPED: Status = Status {
@@ -118,8 +118,8 @@ impl SimulatedServices {
         services.values().map(|installed| installed.service.clone()).collect()
     }
 
-    /// The folders where `ornis` may write besides its own.
-    pub fn allowed(&self) -> Vec<PathBuf> {
+    /// The folders where `ornis` may write besides its own, by their usage.
+    pub fn allowed(&self) -> BTreeMap<String, PathBuf> {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
@@ -191,9 +191,10 @@ impl ServiceManager for SimulatedServices {
             .ok_or(SystemError::Unknown)
     }
 
-    fn allow_folders(&self, folders: &[PathBuf]) -> Result<(), SystemError> {
+    fn allow_folder(&self, usage: &str, folder: &Path) -> Result<(), SystemError> {
         self.power.change(|| {
-            *self.folders.lock().unwrap_or_else(PoisonError::into_inner) = folders.to_vec();
+            let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
+            folders.insert(usage.to_owned(), folder.to_owned());
             Ok(())
         })
     }

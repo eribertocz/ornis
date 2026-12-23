@@ -1537,9 +1537,11 @@ dependencies = [
 name = "ornis-services"
 version = "0.2.2"
 dependencies = [
+ "ornis-archive",
  "ornis-findings",
  "ornis-module",
  "ornis-release-sheet",
+ "ornis-test-fixtures",
  "ornis-windows",
  "rustix",
  "serde_json",

@@ -8,7 +8,7 @@ use ornis_windows::{
     Ended, NEVER_STARTED, Rights, ServiceSetup, delete_service, set_up_service, start_service, stop_and_wait,
     view_service,
 };
-use std::path::PathBuf;
+use std::path::Path;
 use std::time::Duration;
 
 /// The longest wait for the end of a service: the longest clean stop, 300 seconds (DLV-7.3), and
@@ -104,7 +104,7 @@ impl ServiceManager for WindowsServices {
         Ok(Status { phase, exit })
     }
 
-    fn allow_folders(&self, _folders: &[PathBuf]) -> Result<(), SystemError> {
+    fn allow_folder(&self, _usage: &str, _folder: &Path) -> Result<(), SystemError> {
         // A service of Windows writes wherever its account may: the folder itself gives the right.
         Ok(())
     }

@@ -9,8 +9,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ornis-archive = { path = "../ornis-archive" }
 ornis-findings = { path = "../ornis-findings" }
 ornis-module = { path = "../ornis-module" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+serde_json.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
@@ -19,8 +22,7 @@ rustix.workspace = true
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
-ornis-release-sheet = { path = "../ornis-release-sheet" }
-serde_json.workspace = true
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
 
 [lints]
 workspace = true

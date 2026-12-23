@@ -39,7 +39,7 @@ fn names(services: &[Service]) -> (BTreeSet<String>, BTreeSet<String>) {
 }
 
 /// The identifiers of the user and the group `name`, which is an account of a service.
-pub(crate) fn account(name: &str) -> Result<(u32, u32), SystemError> {
+pub fn account(name: &str) -> Result<(u32, u32), SystemError> {
     let users = std::fs::read_to_string("/etc/passwd")?;
     let found = users.lines().find_map(|line| {
         let mut fields = line.split(':');
@@ -142,8 +142,10 @@ impl ServiceManager for Systemd {
             systemctl(&["disable", &name])?;
             remove_file(&Path::new(UNITS).join(&name))?;
         }
-        remove_file(&additions().join("folders.conf"))?;
-        let _absent_or_of_a_person = std::fs::remove_dir(additions());
+        match std::fs::remove_dir_all(additions()) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
         systemctl(&["daemon-reload"])?;
         Self::remove_accounts(services)
     }
@@ -163,25 +165,23 @@ impl ServiceManager for Systemd {
         status_of(&systemctl(&["show", properties, &file(name)])?)
     }
 
-    fn allow_folders(&self, folders: &[PathBuf]) -> Result<(), SystemError> {
-        let texts = folders.iter().map(|folder| folder.to_str().map(str::to_owned));
-        let texts: Option<Vec<String>> = texts.collect();
-        let texts = texts.ok_or(SystemError::Failed(std::io::ErrorKind::InvalidInput))?;
+    fn allow_folder(&self, usage: &str, folder: &Path) -> Result<(), SystemError> {
+        let text = folder
+            .to_str()
+            .ok_or(std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
         std::fs::create_dir_all(additions())?;
-        let file = additions().join("folders.conf");
-        replace_file(&file, allowed_folders(&texts).as_bytes(), 0o644)?;
+        let file = additions().join(format!("{usage}.conf"));
+        replace_file(&file, allowed_folder(text).as_bytes(), 0o644)?;
         systemctl(&["daemon-reload"]).map(drop)
     }
 }
 
-/// What lets `ornis` write in the folders that a person chose, beside its unit. Each is seen even
-/// where its home is hidden. In a pair of paths, `:` stands between both.
-fn allowed_folders(folders: &[String]) -> String {
-    let lines = folders.iter().map(|folder| {
-        let word = quoted(folder);
-        format!("BindPaths={}\nReadWritePaths={word}\n", word.replace(':', "\\:"))
-    });
-    format!("[Service]\n{}", lines.collect::<String>())
+/// What lets `ornis` write in the folder that a person chose, beside its unit. It is seen even where
+/// its home is hidden. In a pair of paths, `:` stands between both.
+fn allowed_folder(folder: &str) -> String {
+    let word = quoted(folder);
+    let pair = word.replace(':', "\\:");
+    format!("[Service]\nBindPaths={pair}\nReadWritePaths={word}\n")
 }
 
 /// `path` as one word of a unit, after the sign that lets it be absent: the quotes, the backslashes
@@ -254,12 +254,12 @@ mod tests {
 
     #[test]
     fn prc_5_2_the_name_of_a_folder_means_nothing_to_the_unit() {
-        let folder = "/mnt/a b/%h:\"$x\\\nUser=root".to_owned();
+        let folder = "/mnt/a b/%h:\"$x\\\nUser=root";
         let expected = r#"[Service]
 BindPaths="-/mnt/a b/%%h\:\"$x\\\nUser=root"
 ReadWritePaths="-/mnt/a b/%%h:\"$x\\\nUser=root"
 "#;
-        assert_eq!(allowed_folders(&[folder]), expected);
+        assert_eq!(allowed_folder(folder), expected);
     }
 
     #[test]

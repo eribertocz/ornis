@@ -4,7 +4,8 @@ use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows_sys::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, MOVE_FILE_FLAGS, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    GetDiskFreeSpaceExW, MOVE_FILE_FLAGS, MOVEFILE_DELAY_UNTIL_REBOOT, MOVEFILE_REPLACE_EXISTING,
+    MOVEFILE_WRITE_THROUGH, MoveFileExW,
 };
 
 /// Replace the file that has the name, and return only once the new name is on the disk.
@@ -46,6 +47,23 @@ pub fn rename_durably(from: &Path, to: &Path) -> io::Result<()> {
     // file, which writes the journal of the file system up to the rename, does.
     std::fs::rename(from, to)?;
     std::fs::OpenOptions::new().write(true).open(to)?.sync_all()
+}
+
+/// Delete `folder` and everything in it at the next start of the computer, for what a program that runs
+/// does not let go now. A link in it is deleted, and not followed.
+pub fn delete_at_next_start(folder: &Path) -> io::Result<()> {
+    if std::fs::symlink_metadata(folder)?.is_dir() {
+        // The system deletes in the order in which it is asked, and only empty folders.
+        for entry in std::fs::read_dir(folder)? {
+            delete_at_next_start(&entry?.path())?;
+        }
+    }
+    let path = text_of(folder);
+    // SAFETY: `path` is zero-terminated and lives until the call returns; no new name means deletion.
+    if unsafe { MoveFileExW(path.as_ptr(), std::ptr::null(), MOVEFILE_DELAY_UNTIL_REBOOT) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

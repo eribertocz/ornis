@@ -4,11 +4,13 @@
 //! - [`ServiceManager`]: systemd or the Service Control Manager, with the accounts of the services
 //!   (PRC-2.1, PRC-2.5, PRC-5.4);
 //! - [`Ground`]: the folders of an installation with their permissions, and its secret files
-//!   (PRC-5.7, PRC-5.9).
+//!   (PRC-5.7, PRC-5.9);
+//! - [`Rows`]: the programs of each row and the stable path (PRC-5.1).
 //!
 //! [`read_foreign`] reads a file of an account with fewer rights, which could be anything.
 #![forbid(unsafe_code)]
 
+mod disk_rows;
 mod error;
 mod foreign;
 mod ground;
@@ -17,8 +19,10 @@ mod linux_files;
 #[cfg(target_os = "linux")]
 mod linux_ground;
 mod manager;
+mod rows;
 mod simulated;
 mod simulated_ground;
+mod simulated_rows;
 #[cfg(target_os = "linux")]
 mod systemd;
 mod unit;
@@ -27,16 +31,19 @@ mod windows_ground;
 #[cfg(windows)]
 mod windows_services;
 
+pub use disk_rows::DiskRows;
 pub use error::SystemError;
 pub use foreign::{FOREIGN_LIMIT, read_foreign};
 pub use ground::Ground;
 #[cfg(target_os = "linux")]
 pub use linux_ground::LinuxGround;
 pub use manager::{Phase, ServiceManager, Status};
+pub use rows::{Part, Rows};
 pub use simulated::{Power, SimulatedServices, SystemFault};
 pub use simulated_ground::SimulatedGround;
+pub use simulated_rows::SimulatedRows;
 #[cfg(target_os = "linux")]
-pub use systemd::Systemd;
+pub use systemd::{Systemd, account};
 pub use unit::unit;
 #[cfg(windows)]
 pub use windows_ground::WindowsGround;
