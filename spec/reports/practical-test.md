@@ -45,11 +45,9 @@ is no tested plan B for the provider.
 ## Findings
 
 1. **Roles in Accipiter (M4).** Without another measure, a reader could ask for the scopes of an
-   administrator, up to the ceiling of the issuer (ACS-1.4). Proposed: `ornis` writes, for each
-   person, a
-   claim with the scopes of its roles, and Accipiter reads it through `scope_claim` (its
-   IDN-6.2). To be proved first in #158; if it fails, no installation gives Accipiter's
-   administrator scopes to this issuer.
+   administrator, up to the ceiling of the issuer (ACS-1.4). Proved on
+   2026-12-23 with Pocket ID 3.3.0 and the validator of Accipiter: a claim on the group reaches the
+   access token, follows the group at the next renewal, and the person cannot change it (ACS-1.8).
 2. **Where a passkey is stored.** Edge offers first the cloud of its maker, with a new PIN. The
    registration guide must say which option to choose.
 3. **The clock.** The server was about 80 seconds ahead of the phone. Certificates allow 5 minutes

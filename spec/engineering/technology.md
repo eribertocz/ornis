@@ -33,7 +33,7 @@ workflows; this file names what is approved and for what.
 | Bills of materials | cyclonedx-bom, spdx; cargo-cyclonedx to produce them | Apache-2.0/MIT |
 | Backups | age (the library) | MIT/Apache-2.0 |
 | Windows | windows-service, windows-sys (behind TEC-3) | MIT/Apache-2.0 |
-| Linux | zbus (Avahi and polkit over D-Bus) | MIT |
+| Linux | zbus (Avahi over D-Bus) | MIT |
 | Tray | tray-icon | MIT/Apache-2.0 |
 | Console tests | Playwright (official container for image tests), axe-core, Vitest | Apache-2.0; axe-core MPL-2.0 (test only) |
 | Fuzzing | cargo-fuzz with libfuzzer-sys | MIT/Apache-2.0 |

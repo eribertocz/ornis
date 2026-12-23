@@ -35,6 +35,12 @@ between them, and what every part owes to security, reliability, speed and obser
   JSON Schema kept beside the code of the receiver, because it is internal to `ornis`: both sides
   always come from the same row. An unknown version, operation or field is refused.
   Content that is large travels as a stream after its message, with its length declared.
+- **ARC-1.4.** **The caller checks too.** Before it sends anything, the caller checks through the
+  system that the other end runs as the account of the program it means to call; otherwise it sends
+  nothing and shows the severe notice `notice.local-call-taken`. On Windows the pipe is created as the first
+  instance or the program does not start, it refuses remote clients, and the caller allows only
+  identification, never impersonation. On Linux and macOS the socket is in a folder where only the
+  account of the receiver writes.
 
 ## ARC-2 Layers
 
@@ -106,5 +112,6 @@ between them, and what every part owes to security, reliability, speed and obser
 | 7 | State written by every published version | Read by the newest | ARC-2.5 |
 | 8 | An operation of the HTTP interface without a permission | CI fails | ARC-3.2 |
 | 9 | Browser closed during a backup, console opened again | The task goes on and is shown | ARC-3.3 |
+| 9b | Another account creates the pipe or the socket first | Nothing sent; severe notice | ARC-1.4 |
 | 10 | A task that fails inside a helper | One identifier in the error, the log lines of both programs and the record | ARC-4.1 |
 | 11 | A helper asked to open a network connection | Impossible by its unit or service rules; the capture shows none but the DNS server of the issuing helper | ARC-1.2 |
