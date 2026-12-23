@@ -1,0 +1,21 @@
+[package]
+name = "ornis-notices"
+description = "The lasting notices of ornis: their causes, severity, addressee and count (NTC, PRC-8.2)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

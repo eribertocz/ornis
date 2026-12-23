@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { dataFolder } from "./candidate.mjs";
 import { localAddress } from "./names.mjs";
-import { INSTALLATION, programEnvironment } from "./program.mjs";
+import { INSTALLATION, WINDOWS, output, programEnvironment } from "./program.mjs";
 
 const HELD_PORT = 443;
 const NOTICE = "The network of this computer is not private, so no other device reaches this test. Mark it as private in the network settings of Windows.";
@@ -21,13 +21,24 @@ export function portTakenProblem(ran, port, left) {
   return [`with port ${port} in use, start exits ${ran.status}${left ? ", leaves its data" : ""} and prints: ${ran.stdout.trim()}`];
 }
 
+/**
+ * The sockets of 80, 443 and 8443 of this computer with their programs, for the person who reads
+ * the job. On Linux also those that do not listen: one that is only bound holds the port too.
+ */
+export function portHolders() {
+  const found = WINDOWS
+    ? output("netstat", ["-ano", "-p", "tcp"]).split(/\r?\n/).filter((line) => /:(80|443|8443)\s.*LISTENING/.test(line)).join("\n")
+    : output("ss", ["-tanp", "( sport = :80 or sport = :443 or sport = :8443 )"]);
+  return `sockets of 80, 443 and 8443:\n${found}`;
+}
+
 /** `start` while this process listens on a port, on every address and on the loopback one alone. */
 export async function heldPortProblems(program, candidate) {
   const problems = [];
   for (const address of ["0.0.0.0", "127.0.0.1"]) {
     const holder = createServer();
     await new Promise((resolve, reject) => {
-      holder.once("error", reject);
+      holder.once("error", (error) => reject(new Error(`${error}\n${portHolders()}`)));
       holder.listen(HELD_PORT, address, resolve);
     });
     const ran = spawnSync(program, ["start", INSTALLATION, candidate], { env: programEnvironment(), encoding: "utf8", timeout: 60000 });

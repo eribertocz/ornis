@@ -20,8 +20,13 @@ fn read(relative: &str) -> String {
     std::fs::read_to_string(root().join(relative)).expect("a file of the workspace is readable")
 }
 
-/// The workspace crates and the workspace crates each one depends on, of any kind.
-fn actual_graph() -> Graph {
+/// The crates of the workspace, as `cargo metadata` describes them.
+fn packages() -> Vec<Value> {
+    packages_of(&root())
+}
+
+/// The crates of the workspace or of the crate in `folder`.
+fn packages_of(folder: &Path) -> Vec<Value> {
     let output = Command::new(env!("CARGO"))
         .args([
             "metadata",
@@ -31,12 +36,17 @@ fn actual_graph() -> Graph {
             "--offline",
             "--manifest-path",
         ])
-        .arg(root().join("Cargo.toml"))
+        .arg(folder.join("Cargo.toml"))
         .output()
         .expect("cargo metadata runs");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let metadata: Value = serde_json::from_slice(&output.stdout).expect("cargo metadata is JSON");
-    let packages = metadata["packages"].as_array().expect("packages is a list");
+    metadata["packages"].as_array().expect("packages is a list").clone()
+}
+
+/// The workspace crates and the workspace crates each one depends on, of any kind.
+fn actual_graph() -> Graph {
+    let packages = packages();
     let names: BTreeSet<String> = packages
         .iter()
         .map(|package| package["name"].as_str().expect("a name").to_owned())
@@ -70,6 +80,50 @@ fn allowed_graph(text: &str) -> Graph {
             (name.clone(), allowed)
         })
         .collect()
+}
+
+/// The layer of each crate of `architecture/crates.toml` (ARC-2.1).
+fn layers(text: &str) -> BTreeMap<String, String> {
+    let document: toml::Table = toml::from_str(text).expect("crates.toml is TOML");
+    let crates = document["crates"].as_table().expect("a [crates] table");
+    crates
+        .iter()
+        .map(|(name, entry)| (name.clone(), entry["layer"].as_str().expect("a layer").to_owned()))
+        .collect()
+}
+
+/// The layers a layer may use: those above it in the table of ARC-2.1, and the wrappers of the
+/// system where that layer may touch the system.
+fn usable_layers(layer: &str) -> &'static [&'static str] {
+    let known: Option<&'static [&'static str]> = match layer {
+        "system" => Some(&[]),
+        "foundation" => Some(&["system"]),
+        "rules" => Some(&["foundation"]),
+        "doors" => Some(&["foundation", "rules", "system"]),
+        "tasks" => Some(&["foundation", "rules", "doors"]),
+        "programs" => Some(&["foundation", "rules", "doors", "tasks", "system"]),
+        "delivery" => Some(&["foundation", "delivery"]),
+        _ => None,
+    };
+    known.expect("a layer of ARC-2.1")
+}
+
+/// Edges inside one layer that are older than the layers.
+const OLDER_EDGES: [(&str, &str); 1] = [("ornis-authority", "ornis-names")];
+
+/// Every edge of `graph` that goes to a layer not above that of its crate.
+fn layer_problems(graph: &Graph, layers: &BTreeMap<String, String>) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (name, dependencies) in graph {
+        let usable = usable_layers(&layers[name]);
+        for dependency in dependencies {
+            let older = OLDER_EDGES.contains(&(name.as_str(), dependency.as_str()));
+            if !older && !usable.contains(&layers[dependency].as_str()) {
+                problems.push(format!("layer not above: {name} -> {dependency}"));
+            }
+        }
+    }
+    problems
 }
 
 /// Every problem of the actual graph against the allowed one, and every cycle of the allowed one.
@@ -122,6 +176,41 @@ fn eng_1_4_the_workspace_graph_is_the_allowed_one() {
 }
 
 #[test]
+fn arc_2_1_every_crate_uses_only_the_layers_above_its_own() {
+    let text = read("architecture/crates.toml");
+    assert_eq!(
+        layer_problems(&allowed_graph(&text), &layers(&text)),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn arc_2_1_case_3_a_rules_crate_that_depends_on_a_door_fails() {
+    let named = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(name, layer)| (name.to_string(), layer.to_string()))
+            .collect()
+    };
+    let layers = named(&[
+        ("a-rule", "rules"),
+        ("a-door", "doors"),
+        ("a-task", "tasks"),
+        ("base", "foundation"),
+    ]);
+    let actual = graph(&[
+        ("a-rule", &["a-door", "base"]),
+        ("a-door", &["a-rule"]),
+        ("a-task", &["a-door"]),
+        ("base", &["a-task"]),
+    ]);
+    assert_eq!(
+        layer_problems(&actual, &layers),
+        vec!["layer not above: a-rule -> a-door", "layer not above: base -> a-task"]
+    );
+}
+
+#[test]
 fn eng_1_4_an_edge_not_allowed_fails() {
     let allowed = graph(&[("a", &[]), ("b", &["a"])]);
     let actual = graph(&[("a", &["b"]), ("b", &["a"])]);
@@ -149,6 +238,220 @@ fn eng_1_4_a_cycle_in_the_architecture_fails() {
         graph_problems(&actual, &allowed),
         vec!["dependency cycle through a", "dependency cycle through b"]
     );
+}
+
+/// The names of what opens a connection, or resolves a name to open one. The name alone is refused,
+/// not the call: an import, a list of imports, an alias or another name for it says it too.
+const OUTBOUND_NAMES: [&str; 14] = [
+    "HttpsConnector",
+    "SystemNetwork",
+    "TcpSocket",
+    "TcpStream",
+    "ToSocketAddrs",
+    "UdpSocket",
+    "UnixDatagram",
+    "hyper",
+    "hyper_rustls",
+    "hyper_util",
+    "lookup_host",
+    "mio",
+    "socket2",
+    "to_socket_addrs",
+];
+
+/// The libraries that open connections, which only [`OUTBOUND_CRATES`] may depend on. The feature
+/// `net` of `tokio` is one more.
+const NETWORK_LIBRARIES: [&str; 14] = [
+    "async-net",
+    "curl",
+    "h2",
+    "h3",
+    "hyper",
+    "hyper-rustls",
+    "hyper-util",
+    "mio",
+    "quinn",
+    "reqwest",
+    "socket2",
+    "tokio-rustls",
+    "tokio-tungstenite",
+    "ureq",
+];
+
+/// The crates that may: the door itself; the program `ornis-delivery`, which is not `ornis` and
+/// has its own rule (DLV-14.15); and the practical test, which leaves with #158. The names of the
+/// local network are not a connection: `ornis-names` uses no call of the list.
+const OUTBOUND_CRATES: [&str; 3] = ["ornis-delivery", "ornis-outbound", "ornis-practical-test"];
+
+/// The Rust files of the program of `package`, with their contents: every one of its folder but
+/// those of its tests, `build.rs` included, and any other that its manifest names.
+fn code_of(package: &Value) -> Vec<(PathBuf, String)> {
+    let manifest = Path::new(package["manifest_path"].as_str().expect("a path"));
+    let folder = manifest.parent().expect("a folder");
+    let tests = ["tests", "benches", "examples"].map(|name| folder.join(name));
+    let mut code = sources(folder);
+    code.retain(|(path, _)| !tests.iter().any(|tests| path.starts_with(tests)));
+    for target in package["targets"].as_array().expect("targets is a list") {
+        let path = PathBuf::from(target["src_path"].as_str().expect("a path"));
+        if !path.starts_with(folder) {
+            let text = std::fs::read_to_string(&path).expect("a source file is text");
+            code.push((path, text));
+        }
+    }
+    code
+}
+
+/// The Rust files under `folder`, with their contents.
+fn sources(folder: &Path) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).expect("a folder of the workspace is readable") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(sources(&path));
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            let text = std::fs::read_to_string(&path).expect("a source file is text");
+            found.push((path, text));
+        }
+    }
+    found
+}
+
+/// Every name of `OUTBOUND_NAMES` in the code of `text`, its comments left out.
+fn outbound_names(text: &str) -> Vec<&'static str> {
+    let code = text.lines().filter(|line| !line.trim_start().starts_with("//"));
+    let words: BTreeSet<&str> = code
+        .flat_map(|line| line.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_'))
+        .collect();
+    OUTBOUND_NAMES.into_iter().filter(|name| words.contains(name)).collect()
+}
+
+/// Every library of the network that `package` depends on, its tests left out.
+fn network_libraries(package: &Value) -> Vec<String> {
+    let dependencies = package["dependencies"].as_array().expect("dependencies is a list");
+    let opens = |dependency: &&Value| {
+        let name = dependency["name"].as_str().expect("a name");
+        let features = dependency["features"].as_array().expect("features is a list");
+        let with_net = ["net", "full"].iter().any(|net| features.contains(&(*net).into()));
+        dependency["kind"] != "dev" && (NETWORK_LIBRARIES.contains(&name) || name == "tokio" && with_net)
+    };
+    let found = dependencies.iter().filter(opens);
+    found
+        .map(|dependency| dependency["name"].as_str().expect("a name").to_owned())
+        .collect()
+}
+
+#[test]
+fn cfg_3_1_and_exp_6_1_only_the_door_opens_outbound_connections() {
+    for package in packages() {
+        let name = package["name"].as_str().expect("a name");
+        if OUTBOUND_CRATES.contains(&name) {
+            continue;
+        }
+        assert_eq!(network_libraries(&package), Vec::<String>::new(), "{name}");
+        for (path, text) in code_of(&package) {
+            assert_eq!(outbound_names(&text), Vec::<&str>::new(), "{}", path.display());
+        }
+    }
+    let door = sources(&root().join("crates/ornis-outbound/src"));
+    assert!(door.iter().any(|(_, text)| !outbound_names(text).is_empty()));
+}
+
+#[test]
+fn cfg_3_1_a_connection_opened_anywhere_else_is_found() {
+    for (text, found) in [
+        ("// TcpStream::connect\nlet a = 1;", vec![]),
+        ("let hyperbola = my_socket2;", vec![]),
+        ("std::net::TcpStream::connect(\"host:1\");", vec!["TcpStream"]),
+        ("use hyper_util::{client::legacy::Client, rt};", vec!["hyper_util"]),
+        ("use tokio::net::TcpStream as Socket;", vec!["TcpStream"]),
+        ("use tokio::{\n    net::{self, UdpSocket},\n};", vec!["UdpSocket"]),
+        ("type Socket = std::net::TcpStream;", vec!["TcpStream"]),
+        ("let socket = socket2::Socket::new();", vec!["socket2"]),
+    ] {
+        assert_eq!(outbound_names(text), found, "{text}");
+    }
+}
+
+#[test]
+fn cfg_3_1_a_library_of_the_network_in_another_manifest_is_found() {
+    let dependency = |name: &str, kind: Option<&str>, features: &[&str]| {
+        let package = serde_json::json!({ "dependencies": [{ "name": name, "kind": kind, "features": features }] });
+        network_libraries(&package)
+    };
+    assert_eq!(dependency("socket2", None, &[]), ["socket2"]);
+    assert_eq!(dependency("hyper-util", Some("build"), &[]), ["hyper-util"]);
+    assert_eq!(dependency("tokio", None, &["rt", "net"]), ["tokio"]);
+    assert_eq!(dependency("tokio", None, &["rt", "signal"]), Vec::<String>::new());
+    assert_eq!(dependency("tokio", Some("dev"), &["net"]), Vec::<String>::new());
+}
+
+/// The libraries that only their doors name (TEC-1), so that another can take their place.
+const DOORS: [(&str, &[&str]); 4] = [
+    ("jiff", &["ornis-clock"]),
+    ("mdns-sd", &["ornis-names"]),
+    ("rustix", &["ornis-clock", "ornis-durable"]),
+    ("zbus", &["ornis-names"]),
+];
+
+/// The libraries of [`DOORS`] that `package` depends on without being their door, whatever name it
+/// gives them and in any kind of dependency.
+fn libraries_of_a_door(package: &Value) -> Vec<&'static str> {
+    let name = package["name"].as_str().expect("a name");
+    let dependencies = package["dependencies"].as_array().expect("dependencies is a list");
+    let depends = |library: &str| dependencies.iter().any(|dependency| dependency["name"] == library);
+    let others = DOORS.into_iter().filter(|(_, doors)| !doors.contains(&name));
+    others
+        .map(|(library, _)| library)
+        .filter(|library| depends(library))
+        .collect()
+}
+
+#[test]
+fn arc_2_2_a_library_with_a_door_is_named_by_no_other_crate() {
+    for package in packages() {
+        assert_eq!(libraries_of_a_door(&package), Vec::<&str>::new(), "{}", package["name"]);
+    }
+}
+
+#[test]
+fn arc_2_2_and_cfg_3_1_another_name_another_table_and_a_build_script_hide_nothing() {
+    for (test, dependencies, libraries, network) in [
+        (
+            "renamed",
+            "[dependencies]\nzones = { package = 'jiff', version = '0' }",
+            vec!["jiff"],
+            vec![],
+        ),
+        ("table", "[dependencies.jiff]\nversion = '0'", vec!["jiff"], vec![]),
+        (
+            "system",
+            "[target.'cfg(unix)'.dependencies]\nsystem = { package = 'rustix', version = '1' }",
+            vec!["rustix"],
+            vec![],
+        ),
+        (
+            "build",
+            "[build-dependencies.net]\npackage = 'socket2'\nversion = '0'",
+            vec![],
+            vec!["socket2"],
+        ),
+    ] {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("hidden-{test}"));
+        std::fs::create_dir_all(folder.join("src")).expect("a folder");
+        std::fs::create_dir_all(folder.join("tests")).expect("a folder");
+        let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).expect("written");
+        let manifest = format!("[package]\nname = 'hidden'\nversion = '0.0.0'\n{dependencies}\n[workspace]\n");
+        write("Cargo.toml", &manifest);
+        write("src/lib.rs", "");
+        write("tests/a.rs", "use std::net::TcpStream;");
+        write("build.rs", "fn main() { std::net::TcpStream::connect(\"host:1\"); }");
+        let packages = packages_of(&folder);
+        assert_eq!(libraries_of_a_door(&packages[0]), libraries, "{test}");
+        assert_eq!(network_libraries(&packages[0]), network, "{test}");
+        let code = code_of(&packages[0]);
+        let found: Vec<&str> = code.iter().flat_map(|(_, text)| outbound_names(text)).collect();
+        assert_eq!((code.len(), found), (2, vec!["TcpStream"]), "{test}");
+    }
 }
 
 #[test]

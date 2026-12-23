@@ -1,0 +1,18 @@
+[package]
+name = "ornis-catalog"
+description = "The texts a person reads, in every language of the catalog, by key (ENG-1.9, EXP-4)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+toml.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

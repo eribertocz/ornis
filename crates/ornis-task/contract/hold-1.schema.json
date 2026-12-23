@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hold.json, version 1 (PRC-7.3, PRC-7.4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "task", "services"],
+  "properties": {
+    "version": { "const": 1 },
+    "task": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "services": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9-]+$" } }
+  }
+}

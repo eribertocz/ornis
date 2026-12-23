@@ -1,0 +1,189 @@
+//! An invented assistant whose steps create files, and an engine to run it.
+#![allow(
+    clippy::expect_used,
+    dead_code,
+    reason = "test support, not used whole by every test program; ENG-1.2 forbids `expect` outside tests"
+)]
+
+use ornis_catalog::{ErrorKey, ErrorMessage};
+use ornis_clock::{Clock, FixedClock};
+use ornis_durable::{Disk, FileName, MemoryLog, Sync};
+use ornis_random::SystemRandomness;
+use ornis_record::{Action, Entry, Outcome, Record, Target, TargetMember};
+use ornis_task::{Assistant, Assistants, Context, Engine, Failure, Parameters, ServiceName, Step, Waiting};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+pub const STEPS: [&str; 3] = ["one", "two", "three"];
+
+pub fn file(name: &str) -> FileName {
+    FileName::new(name).expect("a file name")
+}
+
+pub fn clock() -> FixedClock {
+    FixedClock::at_unix_seconds(1_800_000_000)
+}
+
+pub fn error() -> Failure {
+    Failure::Error(ErrorMessage::new(ErrorKey::CONFIGURATION_UNREADABLE, None))
+}
+
+/// What a test makes a step do besides its work.
+pub type Extra = Arc<dyn Fn(&str, &str, &Context<'_>) -> Result<(), Failure> + Send + std::marker::Sync>;
+
+/// A step that creates the file of its name; undone, the file is absent.
+struct CreateFile {
+    name: &'static str,
+    disk: Arc<dyn Disk>,
+    extra: Extra,
+}
+
+impl Step for CreateFile {
+    fn identifier(&self) -> &'static str {
+        self.name
+    }
+
+    fn services(&self) -> Vec<ServiceName> {
+        let service = (self.name != "one").then(|| ServiceName::new(&format!("service-{}", self.name)));
+        service.flatten().into_iter().collect()
+    }
+
+    fn check(&self, context: &Context<'_>) -> Vec<Failure> {
+        (self.extra)(self.name, "check", context).err().into_iter().collect()
+    }
+
+    fn apply(&self, context: &Context<'_>) -> Result<(), Failure> {
+        self.disk.write(&file(self.name), b"half")?;
+        (self.extra)(self.name, "apply", context)?;
+        Ok(self.disk.write(&file(self.name), b"whole")?)
+    }
+
+    fn verify(&self, context: &Context<'_>) -> Result<(), Failure> {
+        (self.extra)(self.name, "verify", context)?;
+        let whole = self.disk.read(&file(self.name))? == Some(b"whole".to_vec());
+        whole.then_some(()).ok_or_else(error)
+    }
+
+    fn undo(&self, context: &Context<'_>) -> Result<(), Failure> {
+        (self.extra)(self.name, "undo", context)?;
+        Ok(self.disk.remove(&file(self.name))?)
+    }
+}
+
+/// One installation with its engine.
+pub struct World {
+    pub disk: Arc<dyn Disk>,
+    /// Where the steps work: the state folder, unless a test gives another.
+    pub work: Arc<dyn Disk>,
+    pub log: MemoryLog,
+    pub engine: Engine,
+    pub finish_from: usize,
+    pub extra: Extra,
+}
+
+impl World {
+    /// The program started on the folder `disk`.
+    pub fn start(disk: Arc<dyn Disk>, finish_from: usize) -> Self {
+        let (record, examination) = Record::open(disk.clone()).expect("the record opens");
+        assert_eq!(examination.altered, None);
+        let log = MemoryLog::default();
+        let engine = Engine {
+            disk: disk.clone(),
+            clock: Arc::new(clock()),
+            randomness: Arc::new(SystemRandomness),
+            log: Arc::new(log.clone()),
+            record: Arc::new(Mutex::new(record)),
+            waiting: Waiting::default(),
+        };
+        Self {
+            work: disk.clone(),
+            disk,
+            log,
+            engine,
+            finish_from,
+            extra: Arc::new(|_, _, _| Ok(())),
+        }
+    }
+
+    /// The same world with steps that also do `extra`.
+    pub fn with(
+        mut self,
+        extra: impl Fn(&str, &str, &Context<'_>) -> Result<(), Failure> + Send + std::marker::Sync + 'static,
+    ) -> Self {
+        self.extra = Arc::new(extra);
+        self
+    }
+
+    /// The same world with steps that work on `work`.
+    pub fn working_on(mut self, work: Arc<dyn Disk>) -> Self {
+        self.work = work;
+        self
+    }
+
+    pub fn assistant(&self) -> Assistant {
+        let step = |name| {
+            Box::new(CreateFile {
+                name,
+                disk: self.work.clone(),
+                extra: self.extra.clone(),
+            }) as Box<dyn Step>
+        };
+        Assistant {
+            identifier: "invented",
+            parameters: Parameters::from([("copy".into(), "copy-1".into())]),
+            action: Action::Backup,
+            target: Target::new().with(TargetMember::Item, "copy-1"),
+            steps: STEPS.map(step).into(),
+            room: Vec::new(),
+            expected: Duration::from_secs(600),
+            finish_from: self.finish_from,
+        }
+    }
+
+    /// Whether every step is done, or none; anything else fails the test.
+    pub fn is_done(&self) -> bool {
+        let done = STEPS.map(|name| self.work.read(&file(name)).expect("readable"));
+        if done.iter().all(|content| content.as_deref() == Some(b"whole")) {
+            return true;
+        }
+        assert!(done.iter().all(Option::is_none), "a mix: {done:?}");
+        false
+    }
+
+    pub fn exists(&self, name: &str) -> bool {
+        self.disk.read(&file(name)).expect("readable").is_some()
+    }
+
+    /// The entries of the record: the action and the outcome of each.
+    pub fn recorded(&self) -> Vec<(Action, String)> {
+        let outcome = |entry: &Entry| entry.target.known.outcome().map_or("", Outcome::as_str).to_owned();
+        let entries = self.entries();
+        entries
+            .iter()
+            .map(|entry| (entry.action.known().expect("known"), outcome(entry)))
+            .collect()
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        let record = self.engine.record.lock().expect("no panic");
+        record.read(1, 100).expect("readable")
+    }
+}
+
+impl Assistants for World {
+    fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
+        let assistant = self.assistant();
+        (identifier == "invented" && *parameters == assistant.parameters).then_some(assistant)
+    }
+}
+
+/// The time of the clock of every world.
+pub fn now() -> std::time::SystemTime {
+    clock().now()
+}
+
+/// Write a file of the state folder by hand.
+pub fn write(disk: &dyn Disk, name: &str, content: &str) {
+    disk.append(&file(name), content.as_bytes(), Sync::Durable)
+        .expect("written");
+}

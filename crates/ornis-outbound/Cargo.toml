@@ -1,0 +1,25 @@
+[package]
+name = "ornis-outbound"
+description = "The one door of the outbound connections of ornis: the list of CFG-3 and nothing else (ENG-1.14)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-clock = { path = "../ornis-clock" }
+ornis-configuration = { path = "../ornis-configuration" }
+ornis-random = { path = "../ornis-random" }
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+tokio = { workspace = true, features = ["io-util", "net"] }
+tokio-rustls.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

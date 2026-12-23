@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of record.jsonl, version 1 (ADM-6)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action", "actor", "entry", "instant", "previous", "target", "task"],
+  "properties": {
+    "action": {
+      "description": "Those that this version writes. A reader keeps any other key, 1 to 64 characters among a to z, 0 to 9, . and _, of a later version (ADM-6.8).",
+      "enum": [
+        "role.changed", "person.joined", "upgrade", "backup", "restore", "rescue", "exposure.changed",
+        "key.rotated", "choice.not_wanted", "task.settled", "record.reviewed"
+      ]
+    },
+    "actor": {
+      "oneOf": [
+        { "enum": ["ornis", "rescue"] },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issuer", "subject"],
+          "properties": { "issuer": { "type": "string" }, "subject": { "type": "string" } }
+        }
+      ]
+    },
+    "entry": { "type": "integer", "minimum": 1 },
+    "instant": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" },
+    "previous": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "target": {
+      "description": "The members that this version writes. A reader keeps any other, a text whose name is a key as those of the action, of a later version (ADM-6.8).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "before": { "description": "Only in a review (ADM-6.6).", "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "issuer": { "type": "string" },
+        "item": { "type": "string" },
+        "new": { "type": "string" },
+        "old": { "type": "string" },
+        "outcome": { "enum": ["done", "finished", "undone"] },
+        "role": { "type": "string" },
+        "row": { "type": "string" },
+        "subject": { "type": "string" }
+      }
+    },
+    "task": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "schedule.json, version 1 (PRC-4, PRC-7.4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "work"],
+  "$defs": {
+    "instant": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "work": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settled", "quiet_hour", "zone"],
+        "properties": {
+          "settled": { "$ref": "#/$defs/instant" },
+          "quiet_hour": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" },
+          "zone": {
+            "description": "The zone of the quiet hour: its IANA name, or its offset, UTC-05:00, when it has none (PRC-4.6).",
+            "type": "string"
+          },
+          "missed": {
+            "description": "The days missed by an earlier quiet hour or zone, still to tell (PRC-4.5, PRC-4.6).",
+            "type": "integer",
+            "minimum": 1
+          },
+          "last_run": {
+            "description": "The date is that of the zone of then (PRC-4.1).",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instant", "date"],
+            "properties": {
+              "instant": { "$ref": "#/$defs/instant" },
+              "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+            }
+          }
+        }
+      }
+    },
+    "trusted": { "$ref": "#/$defs/instant" }
+  }
+}

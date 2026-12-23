@@ -1,0 +1,20 @@
+//! The configuration of `ornis` (CFG): the keys of `ornis.toml` and of the answers file, which
+//! share one schema, with their forms and their defaults.
+//!
+//! A problem names its key and never the value, which may be a secret written by mistake
+//! (CFG-1.2).
+#![forbid(unsafe_code)]
+
+mod address;
+mod keys;
+mod problem;
+mod ranges;
+mod schema;
+mod values;
+
+pub use address::{Host, HttpsAddress, MailServer, SecretReference};
+pub use problem::{ConfigurationError, Problem};
+pub use ranges::NetworkRange;
+pub use schema::{Address, Backup, Identity, Installation, Network, RoleGroups};
+pub use schema::{CONFIGURATION_FILE, Configuration, KEYS};
+pub use values::{AddressKind, Devices, IdentityPath, InstallationName, OutsideCopy};
