@@ -28,16 +28,24 @@ pub fn disk_room(folder: &Path) -> io::Result<(u64, u64)> {
     Ok((free, total))
 }
 
-/// Give the file `from` the name `to`, on the same disk, in the place of the file that had it. The
-/// new name is on the disk when it returns.
+/// Give the file `from` the name `to`, on the same disk, in the place of the file that had it, also
+/// while that one is open to be read. The new name is on the disk when it returns.
 pub fn rename_durably(from: &Path, to: &Path) -> io::Result<()> {
-    let (from, to) = (text_of(from), text_of(to));
+    let (old, new) = (text_of(from), text_of(to));
     // SAFETY: both texts are zero-terminated and live until the call returns.
-    let renamed = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), DURABLE_RENAME) };
-    if renamed == 0 {
-        return Err(io::Error::last_os_error());
+    let renamed = unsafe { MoveFileExW(old.as_ptr(), new.as_ptr(), DURABLE_RENAME) };
+    if renamed != 0 {
+        return Ok(());
     }
-    Ok(())
+    let error = io::Error::last_os_error();
+    if error.kind() != io::ErrorKind::PermissionDenied {
+        return Err(error);
+    }
+    // `MoveFileExW` may refuse a file that is open. The standard library then renames as POSIX
+    // does, which takes the name from an open file, but does not wait for the disk: a flush of the
+    // file, which writes the journal of the file system up to the rename, does.
+    std::fs::rename(from, to)?;
+    std::fs::OpenOptions::new().write(true).open(to)?.sync_all()
 }
 
 #[cfg(test)]
@@ -59,6 +67,15 @@ mod tests {
         rename_durably(&new, &old).expect("renamed");
         assert_eq!(std::fs::read(&old).expect("readable"), b"new");
         assert!(rename_durably(&new, &old).is_err());
+
+        // While others have the file open to be read, as `ornis` opens it.
+        let readers = [(); 2].map(|()| std::fs::File::open(&old).expect("readable"));
+        std::fs::write(&new, b"newer").expect("written");
+        rename_durably(&new, &old).expect("renamed while it is open");
+        assert_eq!(std::fs::read(&old).expect("readable"), b"newer");
+        for reader in readers {
+            assert_eq!(io::read_to_string(reader).expect("readable"), "new");
+        }
         std::fs::remove_dir_all(&folder).expect("removed");
     }
 }
