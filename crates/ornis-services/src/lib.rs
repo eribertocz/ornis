@@ -1,0 +1,36 @@
+//! The doors of the office door (ARC-2.2), each an interface with the implementation of each system
+//! and one in memory for the tests:
+//!
+//! - [`ServiceManager`]: systemd or the Service Control Manager, with the accounts of the services
+//!   (PRC-2.1, PRC-2.5, PRC-5.4);
+//! - [`Ground`]: the folders of an installation with their permissions, and its secret files
+//!   (PRC-5.7, PRC-5.9).
+//!
+//! [`read_foreign`] reads a file of an account with fewer rights, which could be anything.
+#![forbid(unsafe_code)]
+
+mod error;
+mod foreign;
+mod ground;
+#[cfg(target_os = "linux")]
+mod linux_files;
+#[cfg(target_os = "linux")]
+mod linux_ground;
+mod manager;
+mod simulated;
+mod simulated_ground;
+#[cfg(target_os = "linux")]
+mod systemd;
+mod unit;
+
+pub use error::SystemError;
+pub use foreign::{FOREIGN_LIMIT, read_foreign};
+pub use ground::Ground;
+#[cfg(target_os = "linux")]
+pub use linux_ground::LinuxGround;
+pub use manager::{Phase, ServiceManager, Status};
+pub use simulated::{Power, SimulatedServices, SystemFault};
+pub use simulated_ground::SimulatedGround;
+#[cfg(target_os = "linux")]
+pub use systemd::Systemd;
+pub use unit::unit;

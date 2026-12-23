@@ -64,6 +64,7 @@ allow = [
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-schedule",
+    "ornis-services",
     "ornis-sigstore",
     "ornis-task",
     "ornis-test-fixtures",

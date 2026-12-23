@@ -1,0 +1,26 @@
+[package]
+name = "ornis-services"
+description = "The doors of the office door: the service manager with its accounts, the folders and secret files with their permissions, and the programs of a row (PRC-2, PRC-5)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-findings = { path = "../ornis-findings" }
+ornis-module = { path = "../ornis-module" }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
+[dev-dependencies]
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1517,6 +1517,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-services"
+version = "0.2.2"
+dependencies = [
+ "ornis-findings",
+ "ornis-module",
+ "ornis-release-sheet",
+ "ornis-windows",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-sigstore"
 version = "0.2.2"
 dependencies = [

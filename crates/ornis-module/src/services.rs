@@ -162,7 +162,12 @@ impl Installation {
             role: Role::Updater,
             owner: Owner::Ornis,
             hosted,
-            writes: Vec::new(),
+            writes: vec![
+                self.layout.programs_parent(),
+                self.layout.configurations().to_owned(),
+                self.layout.data().to_owned(),
+                self.layout.all_logs().to_owned(),
+            ],
             groups: Vec::new(),
             is_read: false,
         }

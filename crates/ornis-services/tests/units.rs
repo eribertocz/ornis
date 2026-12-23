@@ -1,0 +1,150 @@
+//! The units of systemd (PRC-2.1, PRC-5.4, PRC-6.1, PRC-7.3).
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+mod support;
+
+use ornis_module::Service;
+use ornis_services::unit;
+use std::path::Path;
+use support::{OWNER, installation};
+
+const HOST: &str = "/opt/ornis/programs/current/ornis/ornis-service-host";
+
+/// Every service and its unit.
+fn units() -> Vec<(Service, String)> {
+    let installation = installation(Path::new("/"));
+    let services = installation.services().into_iter();
+    services
+        .map(|service| {
+            let text = unit(&service, Path::new(HOST), installation.layout());
+            (service, text)
+        })
+        .collect()
+}
+
+/// The unit of the service `name`.
+fn unit_of(name: &str) -> String {
+    let mut units = units().into_iter();
+    units
+        .find(|(service, _)| service.name.as_str() == name)
+        .expect("a service")
+        .1
+}
+
+fn values<'unit>(unit: &'unit str, key: &str) -> Vec<&'unit str> {
+    let lines = unit.lines().filter_map(|line| line.split_once('='));
+    lines.filter(|(name, _)| *name == key).map(|(_, value)| value).collect()
+}
+
+#[test]
+fn prc_5_4_and_arc_2_4_no_unit_has_a_text_of_a_sheet_and_every_one_is_closed() {
+    for (service, unit) in units() {
+        assert!(
+            !unit.contains("$HOME") && !unit.contains('"') && !unit.contains('%'),
+            "{unit}"
+        );
+        for (key, value) in [("NoNewPrivileges", "yes"), ("PrivateTmp", "yes")] {
+            assert_eq!(values(&unit, key), [value], "{}", service.name);
+        }
+        if service.name.as_str() != "ornis-updater" {
+            assert_eq!(values(&unit, "ProtectSystem"), ["strict"]);
+            assert_eq!(values(&unit, "CapabilityBoundingSet"), [""]);
+            assert_eq!(values(&unit, "User"), [service.owner.service().as_str()]);
+        }
+        let run = format!("{HOST} run /opt/ornis/programs/current/services/{}.json", service.name);
+        let runs_the_host = values(&unit, "ExecStart") == [run];
+        assert_eq!(runs_the_host, service.name.as_str() != "ornis-updater");
+    }
+}
+
+#[test]
+fn prc_2_1_and_prc_7_3_the_unit_of_a_service() {
+    let unit = unit_of(OWNER.service().as_str());
+    let file = "/opt/ornis/programs/current/services/ornis-nucifraga.json";
+    assert_eq!(values(&unit, "ExecCondition"), [format!("+{HOST} may-start {file}")]);
+    assert_eq!(values(&unit, "ExecStartPost"), [format!("{HOST} ready {file}")]);
+    assert_eq!(
+        values(&unit, "After"),
+        ["ornis-updater.service ornis-accipiter.service"]
+    );
+    assert_eq!(values(&unit, "Restart"), ["on-failure"]);
+    assert_eq!(values(&unit, "WantedBy"), ["multi-user.target"]);
+    assert_eq!(values(&unit, "SupplementaryGroups"), ["ornis-accipiter-0"]);
+    let writes = values(&unit, "ReadWritePaths");
+    assert!(
+        writes.contains(&"-/var/lib/ornis/state/nucifraga/durable"),
+        "{writes:?}"
+    );
+    assert!(
+        writes
+            .iter()
+            .all(|path| path.ends_with("nucifraga") || path.contains("/nucifraga/"))
+    );
+}
+
+#[test]
+fn prc_6_1_and_ins_7_2_the_unit_has_the_memory_limit_of_the_service() {
+    // Two services with the same need share 75 % of 8 GiB.
+    let unit = unit_of(OWNER.service().as_str());
+    assert_eq!(values(&unit, "MemoryMax"), [(3_u64 << 30).to_string()]);
+    assert_eq!(values(&unit_of("ornis"), "MemoryMax"), Vec::<&str>::new());
+}
+
+#[test]
+fn prc_1_1_and_prc_1_5_a_command_runs_on_demand_as_its_module_and_without_a_network() {
+    let unit = unit_of("ornis-nucifraga-verify-backup");
+    assert_eq!(values(&unit, "Type"), ["oneshot"]);
+    assert_eq!(values(&unit, "User"), ["ornis-nucifraga"]);
+    assert_eq!(values(&unit, "PrivateNetwork"), ["yes"]);
+    for absent in ["WantedBy", "Restart", "ExecCondition", "After"] {
+        assert_eq!(values(&unit, absent), Vec::<&str>::new(), "{absent}");
+    }
+}
+
+#[test]
+fn prc_5_5_the_updater_settles_before_ornis_starts_and_opens_no_connection() {
+    let updater = unit_of("ornis-updater");
+    let program = "/opt/ornis/programs/current/ornis/ornis-updater";
+    assert_eq!(values(&updater, "ExecStartPre"), [format!("{program} settle")]);
+    assert_eq!(values(&updater, "RestrictAddressFamilies"), ["AF_UNIX"]);
+    let ornis = unit_of("ornis");
+    assert_eq!(values(&ornis, "After"), ["ornis-updater.service"]);
+    // Its console shows a failure of the updater, so it starts all the same.
+    assert_eq!(values(&ornis, "Requires"), Vec::<&str>::new());
+}
+
+/// The exposure that `systemd-analyze` gives to `unit`, in tenths, or `None` without that program.
+#[cfg(target_os = "linux")]
+fn exposure(folder: &Path, name: &str, unit: &str) -> Option<bool> {
+    let file = folder.join(format!("{name}.service"));
+    std::fs::write(&file, unit).expect("written");
+    // 4.0 is the end of what it calls "OK".
+    let arguments = ["security", "--offline=true", "--no-pager", "--threshold=40"];
+    let output = std::process::Command::new("/usr/bin/systemd-analyze")
+        .args(arguments)
+        .arg(&file)
+        .output();
+    let output = output.ok()?;
+    Some(output.status.success())
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn prc_5_4_no_unit_has_an_exposure_above_ok() {
+    let folder = std::env::temp_dir().join(format!("ornis-units-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let units = units();
+    let found: Vec<_> = units
+        .iter()
+        .map(|(service, unit)| (service.name.as_str(), exposure(&folder, service.name.as_str(), unit)))
+        .collect();
+    std::fs::remove_dir_all(&folder).expect("removed");
+    let expected: Vec<_> = units
+        .iter()
+        .map(|(service, _)| (service.name.as_str(), Some(true)))
+        .collect();
+    assert_eq!(found, expected);
+}

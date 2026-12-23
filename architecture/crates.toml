@@ -85,6 +85,11 @@ depends_on = []
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-windows"]
 
+# The service manager with its accounts, the folders and the secret files (PRC-2, PRC-5).
+[crates.ornis-services]
+layer = "doors"
+depends_on = ["ornis-findings", "ornis-module", "ornis-release-sheet", "ornis-windows"]
+
 [crates.ornis-names]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]

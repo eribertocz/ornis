@@ -61,6 +61,11 @@ impl Layout {
         &self.programs
     }
 
+    /// The folder that holds that of the rows.
+    pub fn programs_parent(&self) -> PathBuf {
+        self.programs.parent().unwrap_or(&self.programs).to_owned()
+    }
+
     /// The folder of the programs of `row`.
     pub fn row(&self, row: &Version) -> PathBuf {
         self.programs.join(row.as_str())

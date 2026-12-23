@@ -66,6 +66,7 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         readers: Vec::new(),
     };
     let shared = [
+        layout.programs_parent(),
         layout.programs().to_owned(),
         layout.configurations().to_owned(),
         layout.data().to_owned(),

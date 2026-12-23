@@ -1,0 +1,200 @@
+//! The doors in memory, for tests, which fail or lose their power at a chosen call (ARC-4.4).
+
+use crate::error::SystemError;
+use crate::manager::{Phase, ServiceManager, Status};
+use ornis_module::{Role, Service, ServiceName};
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// What happens at the chosen call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SystemFault {
+    /// This call alone fails, and changes nothing.
+    Fail,
+    /// The power is cut before this call does anything.
+    CutBefore,
+    /// The power is cut once this call has done what it does.
+    CutAfter,
+}
+
+#[derive(Debug, Default)]
+struct Supply {
+    calls: usize,
+    fault: Option<(usize, SystemFault)>,
+    off: bool,
+}
+
+/// The power of a simulated computer, which all its doors share. Its copies are the same.
+#[derive(Clone, Debug, Default)]
+pub struct Power(Arc<Mutex<Supply>>);
+
+impl Power {
+    fn supply(&self) -> MutexGuard<'_, Supply> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Make `fault` happen at the call number `call` from now, the next one being 0.
+    pub fn fault_at(&self, call: usize, fault: SystemFault) {
+        let mut supply = self.supply();
+        supply.fault = Some((supply.calls + call, fault));
+    }
+
+    /// The calls that changed something, or tried to, so far.
+    pub fn calls(&self) -> usize {
+        self.supply().calls
+    }
+
+    /// Whether the power was cut.
+    pub fn is_off(&self) -> bool {
+        self.supply().off
+    }
+
+    /// Start the computer again.
+    pub fn start_again(&self) {
+        let mut supply = self.supply();
+        supply.off = false;
+        supply.fault = None;
+    }
+
+    /// Do one call that changes something.
+    pub(crate) fn change<T>(&self, change: impl FnOnce() -> Result<T, SystemError>) -> Result<T, SystemError> {
+        const FAILED: SystemError = SystemError::Failed(ErrorKind::Other);
+        let fault = {
+            let mut supply = self.supply();
+            if supply.off {
+                return Err(FAILED);
+            }
+            let call = supply.calls;
+            supply.calls += 1;
+            let fault = supply.fault.filter(|(at, _)| *at == call).map(|(_, fault)| fault);
+            supply.off = matches!(fault, Some(SystemFault::CutBefore | SystemFault::CutAfter));
+            fault
+        };
+        match fault {
+            None => change(),
+            Some(SystemFault::Fail | SystemFault::CutBefore) => Err(FAILED),
+            Some(SystemFault::CutAfter) => change().and(Err(FAILED)),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Installed {
+    service: Service,
+    status: Status,
+}
+
+/// A service manager in memory. Its copies are the same.
+#[derive(Clone, Debug, Default)]
+pub struct SimulatedServices {
+    power: Power,
+    services: Arc<Mutex<BTreeMap<ServiceName, Installed>>>,
+    folders: Arc<Mutex<Vec<PathBuf>>>,
+}
+
+const STOPPED: Status = Status {
+    phase: Phase::Stopped,
+    exit: None,
+};
+
+impl SimulatedServices {
+    /// A manager without services, in the computer of `power`.
+    pub fn new(power: Power) -> Self {
+        Self {
+            power,
+            ..Self::default()
+        }
+    }
+
+    fn services(&self) -> MutexGuard<'_, BTreeMap<ServiceName, Installed>> {
+        self.services.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The services that it has.
+    pub fn installed(&self) -> Vec<Service> {
+        let services = self.services();
+        services.values().map(|installed| installed.service.clone()).collect()
+    }
+
+    /// The folders where `ornis` may write besides its own.
+    pub fn allowed(&self) -> Vec<PathBuf> {
+        self.folders.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Let the service `name` be in this state.
+    pub fn becomes(&self, name: &ServiceName, status: Status) {
+        if let Some(installed) = self.services().get_mut(name) {
+            installed.status = status;
+        }
+    }
+
+    /// Start the computer again: nothing runs but what starts with it.
+    pub fn start_again(&self) {
+        for installed in self.services().values_mut() {
+            installed.status = STOPPED;
+            if installed.service.role != Role::Command {
+                installed.status.phase = Phase::Ready;
+            }
+        }
+    }
+
+    fn set(&self, name: &ServiceName, phase: Phase) -> Result<(), SystemError> {
+        self.power.change(|| {
+            let mut services = self.services();
+            let installed = services.get_mut(name).ok_or(SystemError::Unknown)?;
+            installed.status = Status { phase, exit: None };
+            Ok(())
+        })
+    }
+}
+
+impl ServiceManager for SimulatedServices {
+    fn install(&self, services: &[Service]) -> Result<(), SystemError> {
+        for service in services {
+            self.power.change(|| {
+                let installed = Installed {
+                    service: service.clone(),
+                    status: STOPPED,
+                };
+                self.services().insert(service.name.clone(), installed);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    fn remove(&self, services: &[Service]) -> Result<(), SystemError> {
+        for service in services {
+            self.power.change(|| {
+                self.services().remove(&service.name);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    fn start(&self, name: &ServiceName) -> Result<(), SystemError> {
+        self.set(name, Phase::Ready)
+    }
+
+    fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
+        self.set(name, Phase::Stopped)
+    }
+
+    fn status(&self, name: &ServiceName) -> Result<Status, SystemError> {
+        let services = self.services();
+        services
+            .get(name)
+            .map(|installed| installed.status)
+            .ok_or(SystemError::Unknown)
+    }
+
+    fn allow_folders(&self, folders: &[PathBuf]) -> Result<(), SystemError> {
+        self.power.change(|| {
+            *self.folders.lock().unwrap_or_else(PoisonError::into_inner) = folders.to_vec();
+            Ok(())
+        })
+    }
+}

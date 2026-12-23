@@ -99,7 +99,7 @@ fn usable_layers(layer: &str) -> &'static [&'static str] {
         "system" => Some(&[]),
         "foundation" => Some(&["system"]),
         "rules" => Some(&["foundation", "delivery"]),
-        "doors" => Some(&["foundation", "rules", "system"]),
+        "doors" => Some(&["foundation", "rules", "system", "delivery"]),
         "tasks" => Some(&["foundation", "rules", "doors"]),
         "programs" => Some(&["foundation", "rules", "doors", "tasks", "system", "delivery"]),
         "delivery" => Some(&["foundation", "delivery"]),
@@ -389,7 +389,10 @@ fn cfg_3_1_a_library_of_the_network_in_another_manifest_is_found() {
 const DOORS: [(&str, &[&str]); 4] = [
     ("jiff", &["ornis-clock"]),
     ("mdns-sd", &["ornis-names"]),
-    ("rustix", &["ornis-clock", "ornis-durable", "ornis-local-call"]),
+    (
+        "rustix",
+        &["ornis-clock", "ornis-durable", "ornis-local-call", "ornis-services"],
+    ),
     ("zbus", &["ornis-names"]),
 ];
 

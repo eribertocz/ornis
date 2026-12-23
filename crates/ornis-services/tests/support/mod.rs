@@ -1,0 +1,31 @@
+//! An installation of invented modules.
+
+use ornis_findings::Module;
+use ornis_module::{Installation, Layout, Owner};
+use ornis_release_sheet::{ReleaseSheet, SheetReader};
+use serde_json::{Value, json};
+use std::path::Path;
+
+/// The module of the tests.
+pub const OWNER: Owner = Owner::Module(Module::Nucifraga);
+
+const SERVICE: &str = include_str!("../../../../spec/contracts/examples/release-sheet-1/service-1-1.json");
+
+fn sheet(module: &str, change: impl FnOnce(&mut Value)) -> ReleaseSheet {
+    let mut sheet: Value = serde_json::from_str(&SERVICE.replace("accipiter", module)).expect("JSON");
+    change(&mut sheet);
+    let bytes = serde_json::to_vec(&sheet).expect("JSON");
+    let reader = SheetReader::new().expect("a schema");
+    reader.read(&bytes).expect("a valid sheet")
+}
+
+/// Two invented services under `root`: Nucifraga reads the place `durable` of Accipiter.
+pub fn installation(root: &Path) -> Installation {
+    let accipiter = sheet("accipiter", |_| {});
+    let nucifraga = sheet("nucifraga", |sheet| {
+        sheet["commands"]["start"] = json!(["serve", "%n $HOME \"go\"", "{configuration}"]);
+        let read = json!([{ "module": "accipiter", "place": "durable", "key": "other" }]);
+        sheet["configuration"]["bindings"]["peer_places"] = read;
+    });
+    Installation::new(Layout::linux(root), vec![accipiter, nucifraga], 8 << 30)
+}
