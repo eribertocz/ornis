@@ -25,6 +25,20 @@ fn exists(folders: &Folders, name: &str) -> bool {
     folders.state.join(name).exists()
 }
 
+/// Run `test` to its end.
+fn block_on<T>(test: impl Future<Output = T>) -> T {
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().build();
+    runtime.expect("a runtime").block_on(test)
+}
+
+/// Run `test` to its end, with a clock that jumps to the next wait.
+fn block_on_paused<T>(test: impl Future<Output = T>) -> T {
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().start_paused(true).build();
+    runtime.expect("a runtime").block_on(test)
+}
+
 #[test]
 fn prc_7_5_the_arguments_are_the_two_folders_or_the_version() {
     let read = |line: &str| parse(line.split_whitespace().map(OsString::from));
@@ -55,236 +69,254 @@ fn prc_7_5_the_arguments_are_the_two_folders_or_the_version() {
     );
 }
 
-#[tokio::test]
-async fn prc_7_5_and_cfg_1_1_an_invalid_configuration_is_told_and_exits_1() {
-    let folders = folders("invalid", Some("[schedule]\nquiet_hour = '25:00'\n[mail]\nport = 25\n"));
-    let program = Program::new();
-    let (code, shown) = program.run(&folders, "es", async {}).await;
-    assert_eq!(code, FAILED);
-    let file = folders.configuration.join("ornis.toml").display().to_string();
-    let error = |key, name: &str| {
-        ErrorMessage::new(key, Some("ORN_CFG_INVALID"))
-            .with("file", file.clone())
-            .with("key", name)
-    };
-    let errors = [
-        error(ErrorKey::CONFIGURATION_UNKNOWN_KEY, "mail.port"),
-        error(ErrorKey::CONFIGURATION_INVALID_VALUE, "schedule.quiet_hour"),
-    ];
-    let catalogs = Catalogs::read().expect("the catalogs");
-    let spanish = catalogs
-        .of(Language::of_code("es").expect("Spanish"))
-        .expect("a catalog");
-    let expected = errors.map(|error| spanish.render_error(&error).line() + "\n").concat();
-    assert_eq!(shown, expected);
-    let lines = program.log.lines();
-    assert!(
-        lines
-            .iter()
-            .all(|line| line.level == Level::Error && line.task.is_none())
-    );
-    assert_eq!(lines.len(), 2);
-    assert!(lines[0].message.starts_with("The file ") && lines[0].message.ends_with("[ORN_CFG_INVALID]"));
-    let written = std::fs::read_dir(&folders.state).expect("the state folder").count();
-    assert_eq!(written, 0, "nothing is written before the configuration is valid");
-}
-
-#[tokio::test]
-async fn prc_7_5_it_starts_and_stops_cleanly() {
-    let folders = folders("clean", Some(""));
-    let program = Program::new();
-    for _ in 0..2 {
-        let (code, shown) = program.run(&folders, "en", async {}).await;
-        assert_eq!((code, shown.as_str()), (STOPPED, ""));
-    }
-    assert_eq!(
-        program.messages(),
-        ["ornis started", "ornis stopped", "ornis started", "ornis stopped"]
-    );
-    assert_eq!(notices(&folders), []);
-}
-
-#[tokio::test]
-async fn prc_7_6_case_7g_a_state_folder_that_cannot_be_used_ends_the_start_unchanged() {
-    let unusable = async |folders: &Folders| {
-        let (code, shown) = Program::new().run(folders, "en", async {}).await;
+#[test]
+fn prc_7_5_and_cfg_1_1_an_invalid_configuration_is_told_and_exits_1() {
+    block_on(async {
+        let folders = folders("invalid", Some("[schedule]\nquiet_hour = '25:00'\n[mail]\nport = 25\n"));
+        let program = Program::new();
+        let (code, shown) = program.run(&folders, "es", async {}).await;
         assert_eq!(code, FAILED);
+        let file = folders.configuration.join("ornis.toml").display().to_string();
+        let error = |key, name: &str| {
+            ErrorMessage::new(key, Some("ORN_CFG_INVALID"))
+                .with("file", file.clone())
+                .with("key", name)
+        };
+        let errors = [
+            error(ErrorKey::CONFIGURATION_UNKNOWN_KEY, "mail.port"),
+            error(ErrorKey::CONFIGURATION_INVALID_VALUE, "schedule.quiet_hour"),
+        ];
+        let catalogs = Catalogs::read().expect("the catalogs");
+        let spanish = catalogs
+            .of(Language::of_code("es").expect("Spanish"))
+            .expect("a catalog");
+        let expected = errors.map(|error| spanish.render_error(&error).line() + "\n").concat();
+        assert_eq!(shown, expected);
+        let lines = program.log.lines();
         assert!(
-            shown.starts_with("The state folder ") && shown.ends_with(" [ORN_PRC_STATE_UNUSABLE]\n"),
-            "{shown}"
+            lines
+                .iter()
+                .all(|line| line.level == Level::Error && line.task.is_none())
         );
-    };
-    let mut missing = folders("missing", Some(""));
-    missing.state = missing.state.join("absent");
-    unusable(&missing).await;
-    assert!(!missing.state.exists());
-    // A file that the account cannot open for writing, on every system and for every account.
-    let closed = folders("closed", Some(""));
-    std::fs::create_dir(closed.state.join("run.lock")).expect("a folder in its place");
-    unusable(&closed).await;
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].message.starts_with("The file ") && lines[0].message.ends_with("[ORN_CFG_INVALID]"));
+        let written = std::fs::read_dir(&folders.state).expect("the state folder").count();
+        assert_eq!(written, 0, "nothing is written before the configuration is valid");
+    });
+}
 
-    for name in ["notices.json", "schedule.json", "task.json"] {
-        for content in [&b"{\"version\":2}\n"[..], b"{\"version\":1,\"wor", b""] {
-            let folders = folders("unknown", Some(""));
-            write_state(&folders, name, content);
-            let (code, shown) = Program::new().run(&folders, "en", async {}).await;
+#[test]
+fn prc_7_5_it_starts_and_stops_cleanly() {
+    block_on(async {
+        let folders = folders("clean", Some(""));
+        let program = Program::new();
+        for _ in 0..2 {
+            let (code, shown) = program.run(&folders, "en", async {}).await;
+            assert_eq!((code, shown.as_str()), (STOPPED, ""));
+        }
+        assert_eq!(
+            program.messages(),
+            ["ornis started", "ornis stopped", "ornis started", "ornis stopped"]
+        );
+        assert_eq!(notices(&folders), []);
+    });
+}
+
+#[test]
+fn prc_7_6_case_7g_a_state_folder_that_cannot_be_used_ends_the_start_unchanged() {
+    block_on(async {
+        let unusable = async |folders: &Folders| {
+            let (code, shown) = Program::new().run(folders, "en", async {}).await;
             assert_eq!(code, FAILED);
             assert!(
-                shown.starts_with(&format!("The file {name} of the state folder is damaged")),
+                shown.starts_with("The state folder ") && shown.ends_with(" [ORN_PRC_STATE_UNUSABLE]\n"),
                 "{shown}"
             );
-            assert!(shown.ends_with(" [ORN_PRC_STATE_UNKNOWN]\n"), "{shown}");
-            assert_eq!(std::fs::read(folders.state.join(name)).expect("still there"), content);
+        };
+        let mut missing = folders("missing", Some(""));
+        missing.state = missing.state.join("absent");
+        unusable(&missing).await;
+        assert!(!missing.state.exists());
+        // A file that the account cannot open for writing, on every system and for every account.
+        let closed = folders("closed", Some(""));
+        std::fs::create_dir(closed.state.join("run.lock")).expect("a folder in its place");
+        unusable(&closed).await;
+
+        for name in ["notices.json", "schedule.json", "task.json"] {
+            for content in [&b"{\"version\":2}\n"[..], b"{\"version\":1,\"wor", b""] {
+                let folders = folders("unknown", Some(""));
+                write_state(&folders, name, content);
+                let (code, shown) = Program::new().run(&folders, "en", async {}).await;
+                assert_eq!(code, FAILED);
+                assert!(
+                    shown.starts_with(&format!("The file {name} of the state folder is damaged")),
+                    "{shown}"
+                );
+                assert!(shown.ends_with(" [ORN_PRC_STATE_UNKNOWN]\n"), "{shown}");
+                assert_eq!(std::fs::read(folders.state.join(name)).expect("still there"), content);
+            }
         }
-    }
+    });
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn prc_7_6_case_7g_a_state_folder_without_permission_ends_the_start() {
-    use std::os::unix::fs::PermissionsExt;
-    let folders = folders("permission", Some(""));
-    let allow = |mode| {
-        let permissions = std::fs::Permissions::from_mode(mode);
-        std::fs::set_permissions(&folders.state, permissions).expect("changed");
-    };
-    allow(0o500);
-    let refused = std::fs::write(folders.state.join("probe"), b"").is_err();
-    let (code, shown) = Program::new().run(&folders, "en", async {}).await;
-    allow(0o700);
-    // The administrator of the system may write everywhere; any other account may not.
-    assert_eq!(
-        code == FAILED && shown.contains("[ORN_PRC_STATE_UNUSABLE]"),
-        refused,
-        "{shown}"
-    );
-}
-
-#[tokio::test]
-async fn prc_7_6_case_7f_a_second_run_changes_nothing_of_the_task_of_the_first() {
-    let folders = folders("second", Some(""));
-    let disk = SystemDisk::new(&folders.state);
-    let name = FileName::new("run.lock").expect("a name");
-    let first = disk.lock(&name).expect("no failure").expect("the lock");
-    write_state(&folders, "task.json", JOURNAL);
-    write_state(&folders, "hold.json", HOLD);
-    let before = disk.files().expect("files");
-    let (code, shown) = Program::new().run(&folders, "en", async {}).await;
-    assert_eq!(code, FAILED);
-    assert!(
-        shown.starts_with("Another ornis is already using the state folder "),
-        "{shown}"
-    );
-    assert!(shown.ends_with(" [ORN_PRC_ALREADY_RUNNING]\n"), "{shown}");
-    assert_eq!(disk.files().expect("files"), before);
-    assert_eq!(
-        std::fs::read(folders.state.join("task.json")).expect("the journal"),
-        JOURNAL
-    );
-    drop(first);
-    assert_eq!(Program::new().run(&folders, "en", async {}).await.0, STOPPED);
-}
-
-#[tokio::test]
-async fn adm_6_5_case_7c_an_altered_record_starts_with_its_notice_until_it_is_reviewed() {
-    let folders = folders("altered", Some(""));
-    let altered = String::from_utf8(RECORD.to_vec())
-        .expect("text")
-        .replace("person-2", "person-3");
-    write_state(&folders, "record.jsonl", altered.as_bytes());
-    write_state(&folders, "record-head.json", HEAD);
-    let program = Program::new();
-    // The last entry of the example is a review: the change before it is told only without it.
-    let (code, _) = program.run(&folders, "en", async {}).await;
-    assert_eq!((code, notices(&folders)), (STOPPED, vec![]));
-    let unreviewed: String = altered.split_inclusive('\n').take(3).collect();
-    write_state(&folders, "record.jsonl", unreviewed.as_bytes());
-    for _ in 0..2 {
-        let (code, _) = program.run(&folders, "en", async {}).await;
+#[test]
+fn prc_7_6_case_7g_a_state_folder_without_permission_ends_the_start() {
+    block_on(async {
+        use std::os::unix::fs::PermissionsExt;
+        let folders = folders("permission", Some(""));
+        let allow = |mode| {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(&folders.state, permissions).expect("changed");
+        };
+        allow(0o500);
+        let refused = std::fs::write(folders.state.join("probe"), b"").is_err();
+        let (code, shown) = Program::new().run(&folders, "en", async {}).await;
+        allow(0o700);
+        // The administrator of the system may write everywhere; any other account may not.
         assert_eq!(
-            (code, notices(&folders)),
-            (STOPPED, vec![Cause::RecordAltered { entry: 3 }])
+            code == FAILED && shown.contains("[ORN_PRC_STATE_UNUSABLE]"),
+            refused,
+            "{shown}"
         );
-    }
-    let kept = std::fs::read(folders.state.join("record.jsonl")).expect("the record");
-    assert_eq!(kept, unreviewed.as_bytes());
-    // Whole again, the notice stays: only the review of an administrator solves it.
-    write_state(&folders, "record.jsonl", RECORD);
-    program.run(&folders, "en", async {}).await;
-    assert_eq!(notices(&folders).len(), 1);
+    });
 }
 
-#[tokio::test]
-async fn prc_7_2_a_task_that_cannot_be_settled_is_told_and_keeps_its_hold() {
-    let folders = folders("unsettled", Some(""));
-    write_state(&folders, "task.json", JOURNAL);
-    write_state(&folders, "hold.json", HOLD);
-    let program = Program::new();
-    let (code, shown) = program.run(&folders, "en", async {}).await;
-    assert_eq!(code, STOPPED);
-    assert!(
-        shown.starts_with("The task invented could not be undone completely."),
-        "{shown}"
-    );
-    assert!(exists(&folders, "hold.json") && exists(&folders, "task.json"));
-
-    // One that had not begun its first step needs no assistant, and is undone.
-    let checking = String::from_utf8(JOURNAL.to_vec()).expect("text");
-    let checking = checking.replace("{\"phase\":\"applying\",\"step\":1}", "{\"phase\":\"checking\"}");
-    write_state(&folders, "task.json", checking.as_bytes());
-    let (code, shown) = program.run(&folders, "en", async {}).await;
-    assert_eq!((code, shown.as_str()), (STOPPED, ""));
-    assert!(!exists(&folders, "hold.json") && !exists(&folders, "task.json"));
-    let record = std::fs::read_to_string(folders.state.join("record.jsonl")).expect("the record");
-    assert!(record.contains("\"action\":\"task.settled\"") && record.contains("\"outcome\":\"undone\""));
+#[test]
+fn prc_7_6_case_7f_a_second_run_changes_nothing_of_the_task_of_the_first() {
+    block_on(async {
+        let folders = folders("second", Some(""));
+        let disk = SystemDisk::new(&folders.state);
+        let name = FileName::new("run.lock").expect("a name");
+        let first = disk.lock(&name).expect("no failure").expect("the lock");
+        write_state(&folders, "task.json", JOURNAL);
+        write_state(&folders, "hold.json", HOLD);
+        let before = disk.files().expect("files");
+        let (code, shown) = Program::new().run(&folders, "en", async {}).await;
+        assert_eq!(code, FAILED);
+        assert!(
+            shown.starts_with("Another ornis is already using the state folder "),
+            "{shown}"
+        );
+        assert!(shown.ends_with(" [ORN_PRC_ALREADY_RUNNING]\n"), "{shown}");
+        assert_eq!(disk.files().expect("files"), before);
+        assert_eq!(
+            std::fs::read(folders.state.join("task.json")).expect("the journal"),
+            JOURNAL
+        );
+        drop(first);
+        assert_eq!(Program::new().run(&folders, "en", async {}).await.0, STOPPED);
+    });
 }
 
-#[tokio::test]
-async fn adm_7_1_a_task_that_runs_in_another_process_is_named_with_its_end() {
-    let folders = folders("busy", Some(""));
-    let disk = SystemDisk::new(&folders.state);
-    let _held = disk
-        .lock(&FileName::new("lock").expect("a name"))
-        .expect("no failure")
-        .expect("the lock");
-    write_state(&folders, "task.json", JOURNAL);
-    let (code, shown) = Program::new().run(&folders, "en", async {}).await;
-    assert_eq!(code, FAILED);
-    let expected = "Another task is running: invented. Expected end: 2027-01-15 03:10 (America/Bogota). \
-                    Wait until it ends, and try again. [ORN_ADM_BUSY]\n";
-    assert_eq!(shown, expected);
-}
-
-#[tokio::test(start_paused = true)]
-async fn prc_8_2_and_prc_4_4_the_disk_and_the_clock_are_watched_every_minute() {
-    let folders = folders("watched", Some(""));
-    write_state(
-        &folders,
-        "schedule.json",
-        b"{\"version\":1,\"work\":{},\"trusted\":\"2027-01-15T07:59:00.000Z\"}\n",
-    );
-    let program = Program::new();
-    let disk = |level| Cause::DiskRoom {
-        folder: "/state".into(),
-        level,
-    };
-    let minute = || tokio::time::sleep(Duration::from_secs(61));
-    let stop = async {
-        minute().await;
-        assert_eq!(notices(&folders), []);
-        let room = |free| Ok(Room { free, ..PLENTY });
-        for (free, level) in [(19_000_000_000, DiskLevel::Low), (1_999_999_999, DiskLevel::AlmostFull)] {
-            program.room.set(room(free));
-            minute().await;
-            assert_eq!(notices(&folders), [disk(level)]);
+#[test]
+fn adm_6_5_case_7c_an_altered_record_starts_with_its_notice_until_it_is_reviewed() {
+    block_on(async {
+        let folders = folders("altered", Some(""));
+        let altered = String::from_utf8(RECORD.to_vec())
+            .expect("text")
+            .replace("person-2", "person-3");
+        write_state(&folders, "record.jsonl", altered.as_bytes());
+        write_state(&folders, "record-head.json", HEAD);
+        let program = Program::new();
+        // The last entry of the example is a review: the change before it is told only without it.
+        let (code, _) = program.run(&folders, "en", async {}).await;
+        assert_eq!((code, notices(&folders)), (STOPPED, vec![]));
+        let unreviewed: String = altered.split_inclusive('\n').take(3).collect();
+        write_state(&folders, "record.jsonl", unreviewed.as_bytes());
+        for _ in 0..2 {
+            let (code, _) = program.run(&folders, "en", async {}).await;
+            assert_eq!(
+                (code, notices(&folders)),
+                (STOPPED, vec![Cause::RecordAltered { entry: 3 }])
+            );
         }
-        program.room.set(Ok(PLENTY));
-        program.clock.move_system_clock(std::time::SystemTime::UNIX_EPOCH);
-        minute().await;
-        assert_eq!(notices(&folders), [Cause::ClockMoved]);
-    };
-    let (code, _) = program.run(&folders, "en", stop).await;
-    assert_eq!(code, STOPPED);
+        let kept = std::fs::read(folders.state.join("record.jsonl")).expect("the record");
+        assert_eq!(kept, unreviewed.as_bytes());
+        // Whole again, the notice stays: only the review of an administrator solves it.
+        write_state(&folders, "record.jsonl", RECORD);
+        program.run(&folders, "en", async {}).await;
+        assert_eq!(notices(&folders).len(), 1);
+    });
+}
+
+#[test]
+fn prc_7_2_a_task_that_cannot_be_settled_is_told_and_keeps_its_hold() {
+    block_on(async {
+        let folders = folders("unsettled", Some(""));
+        write_state(&folders, "task.json", JOURNAL);
+        write_state(&folders, "hold.json", HOLD);
+        let program = Program::new();
+        let (code, shown) = program.run(&folders, "en", async {}).await;
+        assert_eq!(code, STOPPED);
+        assert!(
+            shown.starts_with("The task invented could not be undone completely."),
+            "{shown}"
+        );
+        assert!(exists(&folders, "hold.json") && exists(&folders, "task.json"));
+
+        // One that had not begun its first step needs no assistant, and is undone.
+        let checking = String::from_utf8(JOURNAL.to_vec()).expect("text");
+        let checking = checking.replace("{\"phase\":\"applying\",\"step\":1}", "{\"phase\":\"checking\"}");
+        write_state(&folders, "task.json", checking.as_bytes());
+        let (code, shown) = program.run(&folders, "en", async {}).await;
+        assert_eq!((code, shown.as_str()), (STOPPED, ""));
+        assert!(!exists(&folders, "hold.json") && !exists(&folders, "task.json"));
+        let record = std::fs::read_to_string(folders.state.join("record.jsonl")).expect("the record");
+        assert!(record.contains("\"action\":\"task.settled\"") && record.contains("\"outcome\":\"undone\""));
+    });
+}
+
+#[test]
+fn adm_7_1_a_task_that_runs_in_another_process_is_named_with_its_end() {
+    block_on(async {
+        let folders = folders("busy", Some(""));
+        let disk = SystemDisk::new(&folders.state);
+        let _held = disk
+            .lock(&FileName::new("lock").expect("a name"))
+            .expect("no failure")
+            .expect("the lock");
+        write_state(&folders, "task.json", JOURNAL);
+        let (code, shown) = Program::new().run(&folders, "en", async {}).await;
+        assert_eq!(code, FAILED);
+        let expected = "Another task is running: invented. Expected end: 2027-01-15 03:10 (America/Bogota). \
+                    Wait until it ends, and try again. [ORN_ADM_BUSY]\n";
+        assert_eq!(shown, expected);
+    });
+}
+
+#[test]
+fn prc_8_2_and_prc_4_4_the_disk_and_the_clock_are_watched_every_minute() {
+    block_on_paused(async {
+        let folders = folders("watched", Some(""));
+        write_state(
+            &folders,
+            "schedule.json",
+            b"{\"version\":1,\"work\":{},\"trusted\":\"2027-01-15T07:59:00.000Z\"}\n",
+        );
+        let program = Program::new();
+        let disk = |level| Cause::DiskRoom {
+            folder: "/state".into(),
+            level,
+        };
+        let minute = || tokio::time::sleep(Duration::from_secs(61));
+        let stop = async {
+            minute().await;
+            assert_eq!(notices(&folders), []);
+            let room = |free| Ok(Room { free, ..PLENTY });
+            for (free, level) in [(19_000_000_000, DiskLevel::Low), (1_999_999_999, DiskLevel::AlmostFull)] {
+                program.room.set(room(free));
+                minute().await;
+                assert_eq!(notices(&folders), [disk(level)]);
+            }
+            program.room.set(Ok(PLENTY));
+            program.clock.move_system_clock(std::time::SystemTime::UNIX_EPOCH);
+            minute().await;
+            assert_eq!(notices(&folders), [Cause::ClockMoved]);
+        };
+        let (code, _) = program.run(&folders, "en", stop).await;
+        assert_eq!(code, STOPPED);
+    });
 }
 
 #[test]
