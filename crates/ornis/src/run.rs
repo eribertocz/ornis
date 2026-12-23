@@ -49,7 +49,7 @@ impl Assistants for NoAssistants {
 
 /// Start, go on until `stop` ends, and give the exit code.
 pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop: impl Future<Output = ()>) -> u8 {
-    let configuration = match Configuration::of_folder(&SystemDisk::new(&folders.configuration)) {
+    let configuration = match Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration)) {
         Ok(configuration) => configuration,
         Err(error) => {
             let file = folders.configuration.join(CONFIGURATION_FILE);
@@ -108,7 +108,7 @@ fn settle(engine: &Engine, folders: &Folders, parts: &Parts, output: &mut Output
     }
 }
 
-/// Look every minute until `stop` ends, and go on with the task that waits for room (PRC-8.5).
+/// Look every minute until `stop` ends, and go on with the task that waits (PRC-8.5).
 async fn go_on(state: &mut State, engine: &Engine, parts: &Parts, stop: impl Future<Output = ()>) {
     let mut watch = Watch::new(parts.watched.clone(), state);
     let mut stop = std::pin::pin!(stop);

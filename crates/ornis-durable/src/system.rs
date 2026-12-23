@@ -2,17 +2,20 @@
 
 use crate::disk::{Disk, DiskError, FileName, Lock, Sync};
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{Error, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// The mode of every file (PRC-7.4): only its account reads and writes it.
 #[cfg(unix)]
 const FILE_MODE: u32 = 0o600;
 
-/// A folder of the computer, through the standard library.
+/// A folder of the computer, through the standard library. It opens no file through a link, which
+/// could lead out of the folder (PRC-7.11).
 #[derive(Clone, Debug)]
 pub struct SystemDisk {
     folder: PathBuf,
+    /// Whether a file may be read through a link.
+    reads_links: bool,
     /// Bring a file, or on Unix a folder, to the disk: [`File::sync_all`], which a test observes.
     flush: fn(&File) -> std::io::Result<()>,
 }
@@ -22,7 +25,17 @@ impl SystemDisk {
     pub fn new(folder: impl Into<PathBuf>) -> Self {
         Self {
             folder: folder.into(),
+            reads_links: false,
             flush: File::sync_all,
+        }
+    }
+
+    /// The folder `folder` of a person, such as that of the configuration, whose files may be links:
+    /// they are read, and never written, through them.
+    pub fn of_a_person(folder: impl Into<PathBuf>) -> Self {
+        Self {
+            reads_links: true,
+            ..Self::new(folder)
         }
     }
 
@@ -58,6 +71,48 @@ fn writing() -> OpenOptions {
 #[cfg(windows)]
 fn writing() -> OpenOptions {
     OpenOptions::new()
+}
+
+/// Make `options` open the link itself, which [`open`] then refuses, and never what it leads to.
+#[cfg(windows)]
+fn without_links(options: &mut OpenOptions) -> &mut OpenOptions {
+    /// `FILE_FLAG_OPEN_REPARSE_POINT` of the system.
+    const OPEN_THE_LINK: u32 = 0x0020_0000;
+    std::os::windows::fs::OpenOptionsExt::custom_flags(options, OPEN_THE_LINK)
+}
+
+/// Make the system refuse to open a link with `options`.
+#[cfg(unix)]
+fn without_links(options: &mut OpenOptions) -> &mut OpenOptions {
+    let flag = rustix::fs::OFlags::NOFOLLOW.bits().cast_signed();
+    std::os::unix::fs::OpenOptionsExt::custom_flags(options, flag)
+}
+
+/// Whether `error` is that of a link that was not followed.
+fn is_of_a_link(error: &Error) -> bool {
+    #[cfg(unix)]
+    return error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error());
+    #[cfg(windows)]
+    {
+        let _the_link_opens_and_is_seen_then = error;
+        false
+    }
+}
+
+/// Open the file `path`, which is refused when it is a link (PRC-7.11). What the file holds is as
+/// it was: `options` never empty it, because on Windows a link is seen only once it is open.
+fn open(options: &mut OpenOptions, path: &Path) -> std::io::Result<File> {
+    let file = without_links(options).open(path).map_err(|error| {
+        if is_of_a_link(&error) {
+            Error::from(ErrorKind::PermissionDenied)
+        } else {
+            error
+        }
+    })?;
+    if file.metadata()?.is_symlink() {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
+    Ok(file)
 }
 
 /// Give a file its mode, whatever the mask of the process took from a new one, or an older program
@@ -96,17 +151,22 @@ fn found<T>(result: std::io::Result<T>) -> Result<Option<T>, DiskError> {
 
 impl Disk for SystemDisk {
     fn reader(&self, name: &FileName) -> Result<Option<Box<dyn Read + Send>>, DiskError> {
-        let file = found(File::open(self.path(name)))?;
+        let path = self.path(name);
+        let file = if self.reads_links {
+            File::open(path)
+        } else {
+            open(OpenOptions::new().read(true), &path)
+        };
+        let file = found(file)?;
         Ok(file.map(|file| Box::new(file) as Box<dyn Read + Send>))
     }
 
     fn write(&self, name: &FileName, bytes: &[u8]) -> Result<(), DiskError> {
-        let mut file = writing()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(self.path(name))?;
+        let mut file = open(writing().write(true).create(true).truncate(false), &self.path(name))?;
         keep_file_private(&file)?;
+        if file.metadata()?.len() > 0 {
+            file.set_len(0)?;
+        }
         file.write_all(bytes)?;
         (self.flush)(&file)?;
         self.sync_names()
@@ -114,11 +174,11 @@ impl Disk for SystemDisk {
 
     fn append(&self, name: &FileName, bytes: &[u8], sync: Sync) -> Result<(), DiskError> {
         let path = self.path(name);
-        let existing = found(writing().append(true).open(&path))?;
+        let existing = found(open(writing().append(true), &path))?;
         let created = existing.is_none();
         let mut file = match existing {
             Some(file) => file,
-            None => writing().append(true).create(true).open(&path)?,
+            None => open(writing().append(true).create(true), &path)?,
         };
         keep_file_private(&file)?;
         file.write_all(bytes)?;
@@ -132,7 +192,7 @@ impl Disk for SystemDisk {
     }
 
     fn truncate(&self, name: &FileName, length: u64) -> Result<(), DiskError> {
-        let file = OpenOptions::new().write(true).open(self.path(name))?;
+        let file = open(OpenOptions::new().write(true), &self.path(name))?;
         if length < file.metadata()?.len() {
             file.set_len(length)?;
             (self.flush)(&file)?;
@@ -205,7 +265,7 @@ impl Disk for SystemDisk {
         // Windows locks only a file opened to read or to write, not one opened only to append.
         let mut options = writing();
         let options = options.read(true).write(true).create(true).truncate(false);
-        let file = options.open(self.path(name))?;
+        let file = open(options, &self.path(name))?;
         keep_file_private(&file)?;
         match file.try_lock() {
             Ok(()) => Ok(Some(Lock::holding(file))),
@@ -309,13 +369,10 @@ mod tests {
     fn prc_7_7_a_flush_is_that_of_the_system() {
         // The system refuses to flush `/dev/null`, and takes everything else that is done to it:
         // only a call that asks the system for a flush fails.
-        let disk = observed_disk("system");
-        let disk = SystemDisk::new(disk.folder());
-        std::os::unix::fs::symlink("/dev/null", disk.path(&name("null"))).expect("a link");
+        let disk = SystemDisk::new("/dev");
         let refused = Err(DiskError::from(ErrorKind::InvalidInput));
         assert_eq!(disk.write(&name("null"), b"x"), refused);
         assert_eq!(disk.append(&name("null"), b"x", Sync::Durable), refused);
         assert_eq!(disk.append(&name("null"), b"x", Sync::Later), Ok(()));
-        std::fs::remove_dir_all(disk.folder()).expect("removed");
     }
 }

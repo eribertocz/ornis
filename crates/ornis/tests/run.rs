@@ -234,6 +234,33 @@ fn prc_7_11_case_7l_the_files_that_already_existed_become_private() {
     });
 }
 
+#[cfg(unix)]
+#[test]
+fn prc_7_11_a_state_folder_whose_files_are_links_is_not_used() {
+    block_on(async {
+        use std::os::unix::fs::PermissionsExt;
+        for linked in ["run.lock", "record.jsonl", "notices.json"] {
+            let folders = folders("linked-files", Some(""));
+            write_state(&folders, "record.jsonl", RECORD);
+            let outside = folders.state.with_file_name("outside");
+            std::fs::write(&outside, b"").expect("written");
+            std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o644)).expect("changed");
+            let path = folders.state.join(linked);
+            let _absent = std::fs::remove_file(&path);
+            std::os::unix::fs::symlink(&outside, &path).expect("a link");
+            let (code, shown) = Program::new().run(&folders, "en", async {}).await;
+            assert_eq!(code, FAILED, "{linked}");
+            assert!(shown.ends_with(" [ORN_PRC_STATE_UNUSABLE]\n"), "{shown}");
+            let metadata = std::fs::metadata(&outside).expect("there");
+            assert_eq!(
+                (metadata.permissions().mode() & 0o777, metadata.len()),
+                (0o644, 0),
+                "{linked}"
+            );
+        }
+    });
+}
+
 #[test]
 fn prc_8_5_a_task_without_room_for_its_entry_ends_while_the_program_runs() {
     block_on_paused(async {

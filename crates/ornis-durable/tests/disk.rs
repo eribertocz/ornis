@@ -176,6 +176,55 @@ fn prc_7_11_a_folder_with_anything_in_it_is_not_empty() {
     );
 }
 
+/// Make `link` a link to `target`; whether this account may (on Windows, not every one).
+fn link(target: &std::path::Path, link: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link).is_ok();
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link).is_ok();
+}
+
+#[test]
+fn prc_7_11_no_file_is_opened_through_a_link() {
+    let folder = new_folder("links");
+    let outside = new_folder("links-outside");
+    let disk = SystemDisk::new(&folder);
+    let (present, absent) = (outside.join("present"), outside.join("absent"));
+    std::fs::write(&present, b"of others").expect("written");
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&present, std::fs::Permissions::from_mode(0o644)).expect("changed");
+        || std::fs::metadata(&present).expect("there").permissions().mode() & 0o777
+    };
+    let linked = name("linked");
+    for target in [&present, &absent] {
+        if !link(target, &folder.join("linked")) {
+            return;
+        }
+        let refused = Err(DiskError::Refused);
+        assert_eq!(disk.lock(&linked).map(|_| ()), refused);
+        assert_eq!(disk.write(&linked, b"x"), refused);
+        assert_eq!(disk.append(&linked, b"x", Sync::Durable), refused);
+        assert_eq!(disk.append(&linked, b"x", Sync::Later), refused);
+        assert_eq!(disk.truncate(&linked, 0), refused);
+        assert_eq!(disk.reader(&linked).map(|_| ()), refused);
+        assert_eq!(std::fs::read(&present).expect("readable"), b"of others");
+        assert!(!absent.exists());
+        // The files of a person may be links, only to be read.
+        let of_a_person = SystemDisk::of_a_person(&folder);
+        let content = std::fs::read(target).ok();
+        assert_eq!(of_a_person.read(&linked), Ok(content));
+        assert_eq!(of_a_person.write(&linked, b"x"), refused);
+        #[cfg(unix)]
+        assert_eq!(mode(), 0o644);
+        // The link itself is of the folder: it can be replaced and deleted.
+        replace(&disk, &linked, b"ours").expect("replaced");
+        assert_eq!(disk.read(&linked), Ok(Some(b"ours".to_vec())));
+        disk.remove(&linked).expect("removed");
+    }
+}
+
 /// What every source of the room of a disk keeps.
 fn room_conformance(source: &dyn RoomSource) {
     let room = source.room().expect("the room is read");
