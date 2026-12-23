@@ -103,6 +103,9 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   altered line states is never used to count.
 - **ADM-6.7.** **An unfinished last line** is what a power cut leaves, and is removed at start; but when it is a complete entry
   without its line end, it stays if it continues the chain, and otherwise the record is altered (ADM-6.5).
+- **ADM-6.8.** **An entry of a later version.** An `action`, or a member of `target`, that this version does not know is no alteration when the entry
+  has the form of the table and continues the chain. It is kept as it is, and the action is shown by its key. When it writes, `ornis` uses only
+  those that it knows.
 
 ## ADM-7 Lock
 
@@ -163,6 +166,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 7d | An altered record, reviewed; then another earlier entry changed, and two swapped | Severe notice again, each time | ADM-6.6 |
 | 7e | An altered line that states a huge number, then a review; a review that does not continue the chain | Cleared; not cleared | ADM-6.6 |
 | 7f | A last line without its end: half an entry, a whole one that continues, a whole one that does not | Removed; kept; altered | ADM-6.7 |
+| 7g | An entry with an unknown action and an unknown member of `target`, with its chain right; the same with its chain wrong; the first without its line end | Not altered, and shown; altered; kept | ADM-6.8 |
 | 8 | Upgrade while a backup runs | `ORN_ADM_BUSY` | ADM-7.1 |
 | 9 | Uninstall | Items as the table; authority gone from the system store | ADM-8.1 |
 | 10 | A change asked from the page of another service of the same domain, and with another `Host` | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 |

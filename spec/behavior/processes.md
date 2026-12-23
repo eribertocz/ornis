@@ -79,6 +79,8 @@ DLV-8).
   is one, with the count of the days (NTC-1.5).
 - **PRC-4.5.** **A new quiet hour** counts from the next time that it arrives. The change itself neither runs work nor counts any as
   missed.
+- **PRC-4.7.** **A change near the hour.** Work of the old hour, or of the old zone, counts as missed only when its 15 minutes (PRC-4.1) had ended before `ornis`
+  first saw the change. Otherwise it is work of the new hour.
 - **PRC-4.6.** **A new time zone** is as a new quiet hour (PRC-4.5): the hour counts from the next time that it arrives in the new
   zone. What was already missed in the old zone before the change is still told, once. When the zone changed while `ornis` was
   off, what it missed is counted in the old zone up to the instant of the start. The zone is kept in `schedule.json` with the quiet hour.
@@ -190,6 +192,11 @@ DLV-8).
   is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
   The journal names a step by its identifier, never by its position: a step that this version does not know keeps the hold (PRC-7.2). On Linux and
   macOS the files have the mode `0600` and the folder `0700`, whatever the mask of the process.
+- **PRC-7.10.** **The steps of a task.** The journal holds the identifiers of all its steps, in order, and no two of a task are equal: an assistant with
+  a repeated one is refused before the first write. When this version does not have exactly the same steps in the same order, it neither
+  finishes nor undoes the task, which keeps its hold (PRC-7.2).
+- **PRC-7.11.** **A state folder of `ornis`.** `ornis` takes as its own only a folder that is empty or already has `run.lock` or `record.jsonl`; any other is
+  `ORN_PRC_STATE_UNUSABLE`, and neither its mode nor its content changes. At start it gives the modes of PRC-7.4 to the files of that rule which already exist.
 - **PRC-7.7.** **What is on the disk.** A write of the journal or of the hold is on the disk, content and name, before the next step
   begins, on every system. When it fails, `ornis` does not suppose which of the two contents is there: it reads the file again, and if it cannot, both are
   possible and nothing that would make either of them false is done.
@@ -228,6 +235,9 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 - **PRC-8.4.** **Reserve.** So that a full disk never stops an undo, the state folder has the file `reserve`, of 1 MiB written in full [Default], made before
   the first task. When the journal, the hold or the record finds no room, `ornis` empties it, ends the task and its entry with that room, and makes it
   again when there is room. Without a whole reserve no task begins (PRC-8.3).
+- **PRC-8.5.** **When the room of the reserve is lost too.** The reserve holds bytes that do not compress. Once every step is undone, the hold is removed even if the
+  entry of the record cannot be written; the journal keeps it for later. When an undo must stop because the journal cannot be written, the hold
+  is there or stays. In both cases, `ornis` goes on by itself as soon as there is room, with no restart, and before any other task.
 
 ## Fields and codes
 
@@ -256,6 +266,8 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 7h | The quiet hour changed at 22:00, from 23:00 to 02:30; the zone changed from Tokyo to Bogota after the run | No notice, no run by day; not again on that date | PRC-4.1, PRC-4.5 |
 | 7i | On all the time: the backup ran in Bogota on 10 January at 02:30; at 15:00 the zone changes to Tokyo, 05:00 of 11 January | No notice and no run then; the next one is on 12 January at 02:30 in Tokyo | PRC-4.6 |
 | 7j | Off for two quiet hours of Bogota, and started in Tokyo | One notice with count 2 | PRC-4.2, PRC-4.6 |
+| 7k | The hour changed from 02:30 to 03:00 at 02:30, before the work began; `ornis` stopped at 02:29 and started at 02:40 with 05:00 as its hour | Nothing missed; one run, at 03:00; one, at 05:00 | PRC-4.7 |
+| 7l | A state folder with files of others and mode `1777`; one of `ornis` with a record of mode `0644` | `ORN_PRC_STATE_UNUSABLE`, folder unchanged; starts, and the record is `0600` | PRC-7.11 |
 | 7d | Off for three days | Work that pauses nobody runs once; one notice with count 3 for a backup that pauses | PRC-4.2 |
 | 7e | Started without its folders, with an invalid configuration, and stopped by the system | Exit 2, 1 and 0 | PRC-7.5 |
 | 7f | A second `run` on the same folder during a task of the first; the first killed, and a new `run` | `ORN_PRC_ALREADY_RUNNING`, task untouched; the new one starts | PRC-7.6 |
@@ -271,9 +283,11 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 16 | A command of a module, during a backup | Runs under the account of the module | PRC-1.1 |
 | 17 | Power cut while a service's state is being restored | The service does not start until the task is finished or undone | PRC-7.3 |
 | 17b | The state folder refuses every write from any point of a task on, with another error than a full disk; then it works | At the next start the task is wholly done or wholly undone, and the record says which | PRC-7.7 |
-| 17c | A journal left by a version whose assistant had other steps before | The step named is undone, or the hold stays | PRC-7.4 |
+| 17c | A journal left by a version whose assistant had other steps before | Nothing done nor undone; the hold stays; `task.unsettled` | PRC-7.10 |
+| 17i | An assistant with two steps of the same identifier | Refused; no file written | PRC-7.10 |
 | 17d | A power cut between the journal and the hold of a step | The service is held while that step is undone | PRC-7.3 |
 | 18b | The state disk filled at each write of a task, at every point | Undone, with its entry in the record; the next task runs with no restart | PRC-8.4 |
+| 18c | Another program takes the room of the reserve as soon as it is emptied, at every point | Every step undone and services working, or the hold stays until there is room; then it ends with no restart, with its entry in the record | PRC-8.5 |
 | 18 | Disk filled during a backup and during a restore | Task undone; services working; severe notice | PRC-8.2, PRC-8.3 |
 | 19 | A service that writes 1 GB of log | At most 200 MB kept | PRC-8.1 |
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
