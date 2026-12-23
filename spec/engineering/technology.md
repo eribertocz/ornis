@@ -24,6 +24,7 @@ workflows; this file names what is approved and for what.
 | Time zones | jiff, named only by the crate of the clock [Maintainer, decision 60] | MIT |
 | Mail | lettre, from 0.11.26, without its default features, named only by the crate that sends mail [Maintainer, decision 62] | MIT |
 | Tokens | jsonwebtoken with `aws_lc_rs`, named only by the crate that validates tokens [Maintainer, decision 62] | MIT |
+| Code of the recovery sheet | `qr`, exact version from 0.7.2, in the browser, named only by the interface that draws and reads it [Maintainer, decision 63] | MIT or Apache-2.0 |
 | Local authority | rcgen, x509-cert | MIT/Apache-2.0 |
 | ACME | instant-acme (with ACME Renewal Information) | Apache-2.0 |
 | DNS updates | hickory-proto (RFC 2136 with TSIG) | MIT/Apache-2.0 |
