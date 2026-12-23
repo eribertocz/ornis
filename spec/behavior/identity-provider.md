@@ -33,10 +33,14 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 
 - **IDP-2.1.** The administrator writes the address of the provider. It MUST be `https`, and its
   host MUST NOT resolve to a loopback or link-local address. `ornis` reads only
-  `/.well-known/openid-configuration` and the keys it names, with a timeout of 10 seconds; it
-  sends no credential to test it.
+  `/.well-known/openid-configuration` and the keys it names, with a timeout of 10 seconds and at most
+  1 MiB each; it follows no redirect and sends no credential to test it. It connects to the same address that it
+  checked. Unspecified, multicast and IPv4-mapped forms of a refused address are refused too. With
+  `network.proxy`, the check is made on the name as this computer resolves it. A redirect, a larger
+  body, a timeout or an invalid document is `ORN_IDP_NOT_OIDC`.
 - **IDP-2.2.** **Modern:** the document is valid OpenID Connect Discovery, and its `issuer` is
-  byte-equal to the address entered without a trailing slash. `ornis` connects it. Every token is
+  byte-equal to the address entered, one final `/` apart. The value kept and given to every module is
+  the `issuer` of the document, exactly. `ornis` connects it. Every token is
   then checked by each module against that `issuer` and its own client as audience.
 - **IDP-2.3.** **Not modern:** no valid document. `ornis` states in plain words that the provider
   does not offer OpenID Connect at that address, never blocks the installation, and offers three
@@ -67,7 +71,10 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   DLV-4 verifies a module, and never rebuilt. It runs as its own service with its own
   unprivileged account (PRC-1). Its state is part of every backup (BKP-1.3).
 - **IDP-4.4.** `ornis` talks to it only through one adapter with one implementation, which uses
-  its published administration interface with the narrowest permission it offers. PRI-4 holds
+  its published administration interface with the narrowest permission it offers. Clients, claims
+  that reach a token, brand and settings are written only in a **preparation**, at the first start, a rotation and a
+  restore: the provider answers only on loopback, with an administration key made for that run and
+  deleted when it ends. Every other call uses a key limited to people, groups, login codes and the audit log. PRI-4 holds
   for every module: no module depends on the bundled provider.
 - **IDP-4.5.** It offers no password sign-in: passkeys only.
 - **IDP-4.6.** Its fixes follow UPG-4.
@@ -145,6 +152,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-7.2.** With the bundled provider, `ornis` registers them itself. With a company provider,
   the assistant shows a checklist with every value to create and verifies each client by a test
   sign-in before going on.
+- **IDP-7.4.** With the bundled provider, only the groups of `ornis` may use its clients. The address of a
+  resource is written without a final `/` everywhere, because the provider removes it.
 - **IDP-7.3.** Machine callers (for example Ceyx to Accipiter) use what each module publishes;
   `ornis` only configures it.
 
@@ -160,15 +169,20 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   answers `ORN_IDP_LINK_USED`; an expired one `ORN_IDP_LINK_EXPIRED`.
 - **IDP-8.3.** Redemption attempts are limited to 10 per minute per source [Default]. Every
   redemption is recorded (ADM-6), never with the link.
+- **IDP-8.5.** **The page of a link** is `/link` on the console's name, open without a session and with no other
+  content; it sends the fragment in the body of a request. Where a passkey is to be registered in the
+  bundled provider, `ornis` then asks it for a login code of at most 5 minutes and sends the browser to the
+  provider's own page. That second address is the one exception to IDP-8.1, and `ornis` never logs
+  it. A person who does not finish receives a new link from an administrator.
 - **IDP-8.4.** A link never appears in a log, a notice or the record.
 
 ## Fields and codes
 
 | Code | Rule | Meaning |
 |---|---|---|
-| `ORN_IDP_NOT_OIDC` | IDP-2.3 | No valid discovery document at the address |
+| `ORN_IDP_NOT_OIDC` | IDP-2.1, IDP-2.3 | No valid discovery document at the address |
 | `ORN_IDP_ISSUER_MISMATCH` | IDP-2.2 | The document's issuer differs from the address |
-| `ORN_IDP_ADDRESS_REFUSED` | IDP-2.1 | Not `https`, or a loopback or link-local host |
+| `ORN_IDP_ADDRESS_REFUSED` | IDP-2.1 | Not `https`, or a refused address, also from a later DNS answer |
 | `ORN_IDP_CLIENT_FAILED` | IDP-7.2 | A test sign-in of a client failed |
 | `ORN_IDP_LINK_USED` | IDP-8.2 | The link was already used |
 | `ORN_IDP_LINK_EXPIRED` | IDP-8.2 | The link expired |
@@ -181,12 +195,14 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 2 | Discovery whose `issuer` has another host | `ORN_IDP_ISSUER_MISMATCH` | IDP-2.2 |
 | 3 | `http://` or `https://127.0.0.1` | `ORN_IDP_ADDRESS_REFUSED` | IDP-2.1 |
 | 4 | Address with no discovery | Three choices; installation not blocked | IDP-2.3 |
+| 4b | An issuer that ends in `/`; a redirect; a body of 100 MB; a second DNS answer that is loopback | Connected with the exact issuer; `ORN_IDP_NOT_OIDC` twice; `ORN_IDP_ADDRESS_REFUSED` | IDP-2.1, IDP-2.2 |
 | 5 | Path `company` | Bundled provider off: no process, secret, state, name or rule | IDP-4.2 |
 | 6 | New provider token with `email_verified` false | Not joined | IDP-6.1 |
 | 7 | Join of a Reader | Pending until confirmed; no role meanwhile | IDP-6.1 |
 | 8 | Old provider after the switch | Every sign-in refused | IDP-6.1 |
 | 9 | A module without the alias mechanism | Change not offered | IDP-6.3 |
 | 10 | Link opened twice; second at the same instant | One redemption | IDP-8.2 |
+| 10b | A link opened, and the registration left for 6 minutes | The code of the provider is refused; a new link works | IDP-8.5 |
 | 11 | Link in the query string | Refused | IDP-8.1 |
 | 12 | Eleven redemptions in a minute | The eleventh refused | IDP-8.3 |
 | 13 | Company path, client of Ceyx missing | `ORN_IDP_CLIENT_FAILED`; checklist shown | IDP-7.2 |
