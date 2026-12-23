@@ -1,6 +1,6 @@
 # Requests of Nucifraga
 
-What Nucifraga asked on 2026-12-23 (issues #232 to #242) and what `ornis` answers. The rules that each one
+What Nucifraga asked on 2026-12-23 (issues #232 to #242, and #258) and what `ornis` answers. The rules that each one
 became are in the last column; where there is none, nothing here is a rule yet. "C6 1.2" adds only optional fields (DLV-1.3). "Inclusion" is the version of `ornis`
 that first installs Nucifraga (RDM-1).
 
@@ -17,3 +17,23 @@ that first installs Nucifraga (RDM-1).
 | #240 | Add Nucifraga to an installation that exists | Accepted, for any module, as a task of its own and not as part of an upgrade: it makes the client, secrets, name, certificate and network rule, and proves them before the module opens. The other modules stop only for the change of their own configuration, and keep their secrets. If a step fails, everything is as before, the clients of the provider included. With the company's provider, the checklist of IDP-7.2 is shown again, only with the new clients | Inclusion; it needs no field |
 | #241 | The first administrator without a terminal | Accepted: `ornis` asks for the link and shows it only on the console, to an administrator who has just signed in again; it is in no log, file or argument. The link begins with the address of the module and carries its secret in the fragment | DLV-7.9, IDP-8.7 |
 | #242 | A way out to the AI model | Accepted: exact names and ports that an administrator declares, none by default, and the proxy by a binding. How the server door closes the rest by name is tried before it is a rule; until then, that door offers none | DLV-6.9, NET-5.8; before Nucifraga 0.7 |
+
+## The ten requests of #258
+
+The whole answer is in that issue, and Nucifraga agreed with it on the same day. "C6 1.3" adds only optional fields and is written after 1.2.
+
+| Request | Answer | Where |
+|---|---|---|
+| 5.22 Connect it with Ceyx on installing | Accepted, for any module and any host: the door for programs with its address, the manifest with the SHA-256 of each file, taken from the signed release and never from the running module, and the groups of each permission. The administrator sees it first; on removing the module only what was put for it goes | C6 1.3; 0.6.0 |
+| 5.27 Change while the person is away | Accepted: `nucifraga-mandate`, off at first, open only to a group without a role from which `ornis` takes the person out on the last day, 90 days at most [Default], and only with the scopes that each module marks for it; and `nucifraga-prepare` for drafts. Tried with the real provider before it is a rule | C6 1.3; Inclusion |
+| 5.2 A list of functions | Accepted, from the schema that Nucifraga proposes in the issue | C6 1.3; checked from 0.5.0 |
+| 5.7 Read the installation by program | Accepted: a door apart that takes only tokens, off at first; the persons have a scope of their own; an auditor reads only the record | 0.6.0 |
+| 5.12 Administer it by program | Accepted: `ornis` keeps its own list of accepted keys, and the gravest acts are confirmed on a page of `ornis` | 1.1.0 |
+| 5.13 Signals in the console | Accepted: plain text with its author, never where one signs in, confirms, restores or rescues | 1.1.0 |
+| 5.23 What has just happened | Accepted: CloudEvents, each module by its own door, kept 7 days [Default] | C6 1.3; events of `ornis` in 0.6.0; tests of the whole in 1.1.0 |
+| 5.24 Only reading, all the platform | Accepted: backups go on, a fresh sign-in takes it off, and the rescue too | C6 1.3; 0.6.0 |
+| 5.25 A twin to rehearse | Accepted: with its own keys and clients and nothing to the outside; masking belongs to the modules (PRI-2) | 1.1.0 an upgrade with nobody inside; 1.2.0 with persons |
+| 5.26 The story of an act | Accepted: `traceparent` joins and does not prove; each part is read with the permission of whoever looks | C6 1.3; 1.1.0 |
+
+Asked to others for 5.27: Accipiter, to take only the scopes that are in both claims (its issue #348); Ceyx, that the scope to prepare changes
+nothing that others see (its issue #614).
