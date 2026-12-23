@@ -70,13 +70,18 @@ admission and its code is recorded.
 
 ## CMP-4 Testing a platform set
 
-- **CMP-4.1.** Before a row becomes a release of `ornis`, on every required platform: a fresh
+- **CMP-4.1.** Before a row becomes a release of `ornis`, on every platform and door of INS-1.7 that it offers: a fresh
   installation of the whole set; the first start (both identity paths: a company provider and the
   bundled provider); the cross-module conformance suite C2 (XMC, from 0.4.0); a backup and a
   restore of the whole installation, compared; and the upgrade from the latest current row and from each other row of `upgrades_from`.
-- **CMP-4.2.** A row whose test fails on any required platform is not published.
+- **CMP-4.2.** A row whose test fails on any of them is not published.
 - **CMP-4.3.** The tests of CMP-3 and CMP-4 use only invented data and the published examples of
   the modules.
+- **CMP-4.4.** **Two runs.** The files of `ornis` are signed only by the workflow of the tag, and the table inside them holds results of the tests. So the tests of
+  CMP-4.1 run twice:
+  1. the **candidate run**, on a commit of `main`, with files signed by a test identity that only a test build of the programs accepts, and that are never
+     published. A pull request writes its results in the table, with that commit as `tested_commit`;
+  2. the **run of the release**, on the tag, with the signed files (CIN-2.3). It fails when a case fails or a pause is longer than `pause_minutes`.
 
 ## CMP-5 Status of a row
 
@@ -90,7 +95,8 @@ admission and its code is recorded.
   materials, has a published advisory of high or critical severity and a later row fixes it.
 - **CMP-5.2.** `ornis` compares the bills of materials of every `current` and `superseded` row
   with the published advisories of their components and of the modules (DLV-13) at least once a
-  day, and opens an issue in this repository for each new match.
+  day, and opens an issue in this repository for each new match, titled `Advisory: <identifier> in <module> <version>`, where the module may be the bundled
+  provider. A match is known when an issue of that exact title exists, open or closed.
 - **CMP-5.3.** Only the `current` row receives fixes, within the days of UPG-4.1.
 
 ## CMP-6 Identities of the modules
@@ -119,12 +125,13 @@ The bundled provider is verified against its own upstream identity, recorded wit
   and as a readable page `ornis-<version>-compatibility.md`, both generated from the same data.
   The page is the heading `# ornis-<version>-compatibility`, a blank line, and one Markdown table
   whose column headings are the field names of a row in the order of the schema, one line per
-  row, newest first, with one final newline. It holds no other text, so it needs no catalog.
+  row, newest first, with one final newline. It holds no other text, so it needs no catalog. The cell of `summary` is `es: <text> en: <text>`, that of
+  `security_only` is `true` or `false`, that of `downgrade` is `ornis <value>, bundled_provider <value>`, and one of a field that a row does not have is empty.
 - **CMP-7.2.** The table lists every row ever published, newest first, with its status at the
   time of that release.
 - **CMP-7.3.** From `ornis` 0.4.0, each new row also has `summary`, `pause_minutes`, `security_only`,
   `upgrades_from` and `downgrade`: an installed version cannot hold the texts of a later one. `security_only` is `true` only when nothing but patch
-  versions change and at least one of them lists an advisory (DLV-13.3).
+  versions change and at least one of them lists an advisory (DLV-13.3). The writer refuses such a row without one of the five.
 - **CMP-7.4.** The schema is for the writer. A reader ignores a field that it does not know, so that an old
   installation reads a later table. A change that an old reader cannot follow raises `table`; the release then attaches the previous form too, while
   a path of UPG-1.16 needs it.
@@ -133,8 +140,9 @@ The bundled provider is verified against its own upstream identity, recorded wit
 
 The table is one JSON object, valid against
 [`../contracts/schemas/compatibility-table-1.schema.json`](../contracts/schemas/compatibility-table-1.schema.json),
-with `table` set to `1` and the list `rows`. An example is in
-[`../contracts/examples/compatibility-table-1/`](../contracts/examples/compatibility-table-1/).
+with `table` set to `1` and the list `rows`. The examples are in
+[`../contracts/examples/compatibility-table-1/`](../contracts/examples/compatibility-table-1/): `table-from-0-4-0.json` has the fields of
+CMP-7.3; `table.json` was written before them and shows only the form.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -142,13 +150,13 @@ with `table` set to `1` and the list `rows`. An example is in
 | `rows[].ornis` | version | The `ornis` release of the row |
 | `rows[].status` | `current`, `superseded`, `withdrawn` | CMP-5 |
 | `rows[].delivery_contract` | `MAJOR.MINOR` | The C6 version of admission |
-| `rows[].platforms` | list of platform identifiers | The required platforms tested |
+| `rows[].platforms` | list of platform identifiers | The platforms where CMP-4 passed with every door that INS-1.7 gives them |
 | `rows[].modules` | object, module name → version | The releases of the row |
 | `rows[].not_included` | list of module names | CMP-1.3 |
 | `rows[].bundled_provider` | `{name, version, signer}` or `null` | The bundled provider of the row, `null` before IDP-5 passes |
 | `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
 | `rows[].summary` | `{es, en}`, plain text, at most 600 characters each | What the row brings, for UPG-1.2 |
-| `rows[].pause_minutes` | integer | The pause measured by CMP-4, rounded up |
+| `rows[].pause_minutes` | integer | Twice the longest pause of the candidate run (CMP-4.4), rounded up, so that a slower computer does not pass it [Default] |
 | `rows[].security_only` | boolean | UPG-3.1 |
 | `rows[].upgrades_from` | list of versions | The rows from which CMP-4 proved the upgrade |
 | `rows[].downgrade` | `{ornis, bundled_provider}`, each `supported` or `restore_only` | UPG-1.15 |
@@ -180,3 +188,8 @@ with `table` set to `1` and the list `rows`. An example is in
 | 6 | A release that fails the runtime case 4 on `windows-x86-64` only | Not admitted; the code names the case and the platform | CMP-3 |
 | 7 | A high-severity advisory on a component of a `superseded` row, fixed in a later row | The row becomes `withdrawn` with `move_to` | CMP-5.1 |
 | 8 | The same table data | Byte-identical `.json` and `.md` | CMP-7.1 |
+| 9 | A row of 0.3.0 with every platform of INS-1.7 passed and none of macOS; one with a platform failed | Published, without macOS in `platforms`; not published | CMP-4.1, CMP-4.2 |
+| 10 | A release whose programs accept the test identity; the run of the release with a pause longer than `pause_minutes` | Never published; nothing attached | CMP-4.4 |
+| 11 | The same advisory found on two days, its issue closed between both | One issue | CMP-5.2 |
+| 12 | A table with a field, in the table and in a row, that the reader does not know | Read; the writer refuses it | CMP-7.4 |
+| 13 | A row of 0.4.0 without `pause_minutes` | Refused by the writer | CMP-7.3 |

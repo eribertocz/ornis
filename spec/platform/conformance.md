@@ -15,7 +15,7 @@ that fails it is not published (CMP-4.2).
 ## XMC-1 How it runs
 
 - **XMC-1.1.** C2 runs on every candidate row, on every platform and door of INS-1.7 that the row lists,
-  with the published release files only, installed by the real installer.
+  with the published files of the modules and the files of `ornis` of CMP-4.4, installed by the real installer.
 - **XMC-1.2.** Its data are the published examples of the modules, at the versions of the row. `ornis` writes no manifest,
   no model and no dashboard. The expected figures are those that the examples state; without a stated figure, a case is
   `ORN_CMP_CONFORMANCE_INCOMPLETE`, never a figure copied from a first run.
@@ -25,8 +25,10 @@ that fails it is not published (CMP-4.2).
   command of the release sheet. It never reads the private state of a module.
 - **XMC-1.5.** A failed case is `ORN_CMP_CONFORMANCE_FAILED`, naming the case, the door and the platform. No case is retried
   (TST-1.3) and every case runs after a failure, so that one run shows them all.
-- **XMC-1.6.** The result of a run is one file per platform and door, with the case, its outcome, its duration and the digests of the row, attached to
-  the release (RDM-3). It holds no token, no secret and no key.
+- **XMC-1.6.** The result of a run is one file per platform and door, `ornis-<version>-conformance-<door>-<platform>.json`, attached to
+  the release (RDM-3). It holds no token, no secret and no key. It is valid against
+  [`conformance-1.schema.json`](../contracts/schemas/conformance-1.schema.json), with an [example](../contracts/examples/conformance-1/containers.json), and
+  has every case of C2, in the order of the table below. One that did not run is `failed`.
 - **XMC-1.7.** The cases of the server door run in containers directly on the Linux runner; those of the office door, in the machines of TST-5.1.
   GitHub does not support nested virtualization officially [Verified: GitHub documentation, 2026-12-23]: if it stops working, the row
   waits, and the check is never reduced.
@@ -44,6 +46,18 @@ that fails it is not published (CMP-4.2).
 
 ## Fields and codes
 
+| Field | Type | Meaning |
+|---|---|---|
+| `conformance` | integer, `1` | The version of this format |
+| `ornis`, `commit` | version; 40 hexadecimal digits | The row and the commit that ran |
+| `door`, `platform` | `system` or `containers`; platform identifier | Where it ran |
+| `engine` | `{name, version, rootless}` or `null` | The container engine, only with the door `containers` |
+| `files[]` | list of `{name, sha256}` | The packages of the row that were installed (INS-1.10) |
+| `cases[].case` | text | The number of the case |
+| `cases[].outcome` | `passed`, `failed`, `incomplete` | `incomplete` is `ORN_CMP_CONFORMANCE_INCOMPLETE` |
+| `cases[].code` | code or `null` | `null` only when it passed |
+| `cases[].milliseconds` | integer | How long it took |
+
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_CMP_CONFORMANCE_FAILED` | XMC-1.5 | A case of C2 failed |
@@ -51,7 +65,7 @@ that fails it is not published (CMP-4.2).
 
 ## Test cases
 
-These are the cases of C2. "Channel" is each way in the row to ask for a figure: Ceyx, the published
+Cases 1 to 13 are those of C2; the case 14 tests C2 itself. "Channel" is each way in the row to ask for a figure: Ceyx, the published
 interface of Accipiter and, when the row includes it, Nucifraga.
 
 | # | Case | Expected | Rule |
@@ -60,12 +74,13 @@ interface of Accipiter and, when the row includes it, Nucifraga.
 | 2 | Case 1 through every channel and on every platform and door | The same canonical result | XMC-2.1 |
 | 3 | The same question by two persons with different scopes, and by one without any | Each its own rows; a refusal, the same in every channel | XMC-2.2 |
 | 4 | A token of another issuer, for another audience, expired, and with an altered signature, at every service | Refused by each | XMC-2.2 |
-| 5 | A receipt altered on its way, one missing, and one of another question | The figure is not shown | XMC-2.3 |
+| 5 | A receipt altered on its way, one missing, and one of another question, by a test program between both services, in the path of a company certificate whose authority is that of the test | The figure is not shown | XMC-2.3 |
 | 6 | Accipiter stopped, then started | An error and never a figure; it works again with no action | XMC-2.3 |
 | 7 | A person deactivated, one lowered and one removed, with open sessions, on both identity paths | No access within the bound of ACS-4 | XMC-2.4 |
 | 8 | A leaf certificate renewed while questions are asked | No question fails | XMC-2.5 |
 | 9 | The upgrade of UPG-1.10, its undo at step 6, and a later return | Same answers, whole chain | XMC-2.5 |
 | 10 | A receipt signed before the upgrade, verified after it | It verifies | XMC-2.5 |
-| 11 | Backup in the office door and restore in the server door, and the reverse | Same answers, whole chain | XMC-2.5 |
+| 11 | Backup in the office door and restore in the server door, and the reverse, with a company certificate and the same address | Same answers, whole chain | XMC-2.5 |
 | 12 | The same path in Spanish and in English | Every screen and error in that language | XMC-2.1 |
-| 13 | A case changed on purpose so that Ceyx shows an altered figure | `ORN_CMP_CONFORMANCE_FAILED`; the row is not published | XMC-1.5 |
+| 13 | The expected figure of case 1 changed on purpose | `ORN_CMP_CONFORMANCE_FAILED`; the row is not published | XMC-1.5 |
+| 14 | The result of a run in which one case did not run | Valid against the schema, with every case, and that one `failed` | XMC-1.6 |

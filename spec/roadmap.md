@@ -64,7 +64,7 @@ A version is released only when every gate that applies to it passes on the tag 
 | Rule coverage | Every rule in the version's scope (`spec/coverage/<version>.md`) has a passing test that names it | 0.1.0 |
 | Delivery | `ornis-delivery check` passes on the files of `ornis` itself and on every neighbor release of the row | 0.1.0 |
 | Neighbors | Every neighbor version the row names is a published release (RDM-2.7) | 0.1.0 |
-| Three doors | The trial door once INS-2.2 is met, the installer of each system and the containers each install, start, back up, restore and uninstall on every required platform | 0.3.0; containers 0.4.0 |
+| Three doors | The trial door once INS-2.2 is met, the installer of each system and the containers each install, start, back up, restore and uninstall on every platform that INS-1.7 gives them | 0.3.0; containers 0.4.0 |
 | Conformance C2 | The cross-module suite passes on the row of the compatibility table | 0.4.0 |
 | Upgrade | Upgrade from the previous version and rollback both pass, with no loss | 0.4.0 |
 | Sizing | The measured sizing table is produced; the stated minimum machines pass | 0.3.0 |
