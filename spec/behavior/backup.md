@@ -122,8 +122,8 @@ Standard: the age file format (age-encryption.org/v1).
   a known restore, not as tampering, when it matches a recorded restore.
 - **BKP-5.3.** A backup is restored with the row that made it (DLV-10.5), even if withdrawn, with no
   service open to persons until the installation is upgraded to a row not withdrawn (UPG-1.8). A backup of a row before 0.4.0, which has no
-  upgrades, is not restored by a later one: `ORN_BKP_ROW_UNKNOWN` says how to go on, by installing that row on an empty computer, restoring there and
-  running the installer of 0.4.0 (INS-3.9).
+  upgrades, is not restored by a later one: `ORN_BKP_ROW_UNKNOWN` says how to go on: install that row on an empty computer, restore there, and then
+  upgrade it, to 0.4.0 with its installer (INS-3.9).
 - **BKP-5.4.** The assistant proposes the same address, so every passkey stays valid. A different
   address follows NET-1.4.
 - **BKP-5.5.** Restoring over a running installation can be undone from the archive of BKP-5.2.

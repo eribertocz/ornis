@@ -344,6 +344,6 @@ start up to the first sign-in of the first administrator. One program serves the
 | 37 | A row of 3 GB: every part, and one missing | Installed; the missing part named and nothing changed | INS-1.12 |
 | 38 | The installer with its package beside and no network; alone, with a network | Installed with no connection; the package downloaded | INS-1.13 |
 | 39 | An office with a company certificate moved to the server door, and back | Same address, passkeys and history | INS-1.11 |
-| 40 | The first start and an answers file of the server door that ask for an internal address | Not offered; `ORN_CFG_INVALID` naming `address.kind` | INS-4.5 |
+| 40 | The first start of the server door; its answers file with an internal address, and with both forms of `server.address`; one of the office door with a key `server.*` | No internal address offered; `ORN_CFG_INVALID` naming the key, three times | INS-4.5, CFG-1.4 |
 | 41 | A rootless engine that cannot publish 443, without the setting and with it | 11443 offered for Ceyx, and the installation works; 443 | INS-4.16 |
 | 42 | Three upgrades of the server door | Only the images of the installed row and of the previous one are left | INS-4.7 |
