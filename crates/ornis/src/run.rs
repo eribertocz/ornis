@@ -8,11 +8,11 @@ use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
 use ornis_clock::{Clock, Monotonic, ZoneSource};
 use ornis_configuration::{CONFIGURATION_FILE, Configuration};
-use ornis_durable::{Level, SystemDisk};
+use ornis_durable::{Disk, Level, SystemDisk};
 use ornis_findings::Code;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
-use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError};
+use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError, Waiting};
 use std::sync::Arc;
 
 /// The program stopped cleanly.
@@ -24,6 +24,8 @@ pub const WRONG_ARGUMENTS: u8 = 2;
 
 /// What the program takes from the system.
 pub struct Parts {
+    /// The state folder.
+    pub state: Arc<dyn Disk>,
     /// The clock.
     pub clock: Arc<dyn Clock + Send + Sync>,
     /// The monotonic clock.
@@ -58,32 +60,40 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
         }
     };
     output.language = configuration.language.unwrap_or_else(language::of_system);
-    let state = State::open(Arc::new(SystemDisk::new(&folders.state)), parts.clock.as_ref());
+    let state = State::open(parts.state.clone(), parts.clock.as_ref());
     let state = state.map_err(|error| error.message(&folders.state));
-    let state = state.and_then(|state| settle(&state, folders, parts, output).map(|()| state));
-    let mut state = match state {
-        Ok(state) => state,
+    let started = state.and_then(|state| {
+        let engine = engine(&state, parts, output);
+        settle(&engine, folders, parts, output).map(|()| (state, engine))
+    });
+    let (mut state, engine) = match started {
+        Ok(started) => started,
         Err(message) => {
             output.error(&message);
             return FAILED;
         }
     };
     output.log(Level::Info, LogKey::STARTED);
-    go_on(&mut state, parts, stop).await;
+    go_on(&mut state, &engine, parts, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     STOPPED
 }
 
-/// Finish or undo the task that the last run left, before any held service (PRC-7.2). One that
-/// cannot be settled is told, and the program goes on with its services held.
-fn settle(state: &State, folders: &Folders, parts: &Parts, output: &mut Output<'_>) -> Result<(), ErrorMessage> {
-    let engine = Engine {
+/// The engine of the tasks of `state`.
+fn engine(state: &State, parts: &Parts, output: &Output<'_>) -> Engine {
+    Engine {
         disk: state.disk.clone(),
         clock: parts.clock.clone(),
         randomness: parts.randomness.clone(),
         log: output.log.clone(),
         record: state.record.clone(),
-    };
+        waiting: Waiting::default(),
+    }
+}
+
+/// Finish or undo the task that the last run left, before any held service (PRC-7.2). One that
+/// cannot be settled is told, and the program goes on with its services held.
+fn settle(engine: &Engine, folders: &Folders, parts: &Parts, output: &mut Output<'_>) -> Result<(), ErrorMessage> {
     match engine.recover(&NoAssistants) {
         Ok(_) => Ok(()),
         Err(TaskError::Unsettled { assistant }) => {
@@ -98,12 +108,14 @@ fn settle(state: &State, folders: &Folders, parts: &Parts, output: &mut Output<'
     }
 }
 
-/// Look every minute until `stop` ends.
-async fn go_on(state: &mut State, parts: &Parts, stop: impl Future<Output = ()>) {
+/// Look every minute until `stop` ends, and go on with the task that waits for room (PRC-8.5).
+async fn go_on(state: &mut State, engine: &Engine, parts: &Parts, stop: impl Future<Output = ()>) {
     let mut watch = Watch::new(parts.watched.clone(), state);
     let mut stop = std::pin::pin!(stop);
     loop {
         watch.look(state, parts.clock.as_ref(), parts.monotonic.as_ref());
+        // One that still waits, or that another task delays, is tried again at the next look.
+        let _waits = engine.go_on_waiting(&NoAssistants);
         if tokio::time::timeout(ASK_AGAIN, stop.as_mut()).await.is_ok() {
             return;
         }

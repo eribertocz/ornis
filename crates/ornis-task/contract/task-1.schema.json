@@ -4,12 +4,18 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "version", "task", "assistant", "parameters", "actor", "action", "target", "expected_end", "interrupted", "progress"
+    "version", "task", "assistant", "steps", "parameters", "actor", "action", "target", "expected_end", "interrupted", "progress"
   ],
   "properties": {
     "version": { "const": 1 },
     "task": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
     "assistant": { "type": "string" },
+    "steps": {
+      "description": "The identifiers of all the steps, in order (PRC-7.10).",
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
     "parameters": { "type": "object", "additionalProperties": { "type": "string" } },
     "actor": { "description": "As in record-entry-1.schema.json of ornis-record." },
     "action": { "type": "string" },

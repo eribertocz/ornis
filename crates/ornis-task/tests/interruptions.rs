@@ -23,7 +23,10 @@ fn world(disk: &SimulatedDisk, finish_from: usize) -> World {
 fn calls_of_a_task() -> usize {
     let disk = SimulatedDisk::new();
     let world = world(&disk, STEPS.len());
-    world.engine.run(&world.assistant(), Actor::ORNIS).expect("done");
+    world
+        .engine
+        .run(&world, &world.assistant(), Actor::ORNIS)
+        .expect("done");
     disk.calls()
 }
 
@@ -62,7 +65,7 @@ fn arc_2_3_case_5_a_power_cut_at_every_write_is_finished_or_undone_at_the_next_s
                 let disk = SimulatedDisk::new();
                 let first = world(&disk, finish_from);
                 disk.fault_at(call, Fault::CutAfter(bytes));
-                let _cut = first.engine.run(&first.assistant(), Actor::ORNIS);
+                let _cut = first.engine.run(&first, &first.assistant(), Actor::ORNIS);
                 match check_settled(&disk, finish_from, &context) {
                     Some(settled) if settled.finished => finished += 1,
                     Some(_) => undone += 1,
@@ -83,7 +86,7 @@ fn prc_7_2_case_10_a_second_power_cut_during_the_recovery_is_settled_too() {
                 let disk = SimulatedDisk::new();
                 let first = world(&disk, finish_from);
                 disk.fault_at(call, Fault::CutAfter(1));
-                let _cut = first.engine.run(&first.assistant(), Actor::ORNIS);
+                let _cut = first.engine.run(&first, &first.assistant(), Actor::ORNIS);
                 disk.start_again();
                 let again = world(&disk, finish_from);
                 disk.fault_at(second, Fault::CutAfter(1));
@@ -107,7 +110,7 @@ fn prc_8_3_case_18_and_prc_8_4_case_18b_a_full_disk_undoes_the_task_and_the_next
                 let disk = SimulatedDisk::new();
                 let world = world(&disk, finish_from);
                 disk.fault_at(call, Fault::FillAfter(bytes));
-                let result = world.engine.run(&world.assistant(), Actor::ORNIS);
+                let result = world.engine.run(&world, &world.assistant(), Actor::ORNIS);
                 let full = || vec![Failure::Disk(DiskError::Full)];
                 let recorded = match &result {
                     Ok(_) => vec![(Action::Backup, "done".to_owned())],
@@ -128,7 +131,7 @@ fn prc_8_3_case_18_and_prc_8_4_case_18b_a_full_disk_undoes_the_task_and_the_next
                 disk.make_room();
                 world
                     .engine
-                    .run(&world.assistant(), Actor::ORNIS)
+                    .run(&world, &world.assistant(), Actor::ORNIS)
                     .expect("the next one runs with no restart");
                 assert!(reserve_is_whole(&disk), "{context}");
             }
@@ -142,22 +145,6 @@ fn reserve_is_whole(disk: &SimulatedDisk) -> bool {
     reserve.is_some_and(|bytes| bytes.len() == RESERVE_BYTES)
 }
 
-#[test]
-fn prc_8_4_without_a_whole_reserve_no_task_begins() {
-    let disk = SimulatedDisk::new();
-    let world = world(&disk, STEPS.len());
-    let refused = Err(TaskError::Refused(vec![Failure::Disk(DiskError::Full)]));
-    // What was written of it is given back: the disk is not kept full by half a reserve.
-    disk.fault_at(0, Fault::FillAfter(RESERVE_BYTES / 2));
-    assert_eq!(world.engine.run(&world.assistant(), Actor::ORNIS), refused);
-    assert_eq!(disk.read(&file(RESERVE_FILE)), Ok(Some(Vec::new())));
-    disk.make_room();
-    // One that a person or a crash cut short is made whole before the next task.
-    write(&disk, RESERVE_FILE, "short");
-    world.engine.run(&world.assistant(), Actor::ORNIS).expect("done");
-    assert!(reserve_is_whole(&disk));
-}
-
 /// Run the task on a state folder that meets `fault` at its call `call`, whose steps work on
 /// another disk and fail at the last one when `fails`; then start again. Whether the fault came.
 fn settled_after(call: usize, fault: Fault, finish_from: usize, fails: bool) -> bool {
@@ -169,7 +156,7 @@ fn settled_after(call: usize, fault: Fault, finish_from: usize, fails: bool) -> 
         if failing { Err(error()) } else { Ok(()) }
     });
     state.fault_at(call, fault);
-    let result = first.engine.run(&first.assistant(), Actor::ORNIS);
+    let result = first.engine.run(&first, &first.assistant(), Actor::ORNIS);
     let unsettled = matches!(result, Err(TaskError::Unsettled { .. }));
     assert!(unsettled || first.is_done() == result.is_ok(), "{context}: {result:?}");
     let came = state.calls() > call;
@@ -208,38 +195,69 @@ fn prc_7_7_case_17b_a_state_folder_that_refuses_every_write_never_leaves_a_mix()
     }
 }
 
-#[test]
-fn prc_7_4_case_17c_a_journal_of_a_version_with_other_steps() {
-    let journal = include_str!("../contract/examples/task-1.json");
-    // Before, `two` came after a step that this version does not have: `two` is undone.
-    let disk = SimulatedDisk::new();
-    let shorter = Shorter(world(&disk, STEPS.len()));
-    write(&disk, JOURNAL_FILE, journal);
-    write(&disk, "two", "half");
-    let settled = shorter.0.engine.recover(&shorter).expect("recovered").expect("a task");
-    assert!(!settled.finished && !shorter.0.exists("two"));
+/// The invented assistant with other steps, those of these positions.
+struct Other(World, &'static [usize]);
 
-    // A step that this version does not know: its services stay held.
-    let disk = SimulatedDisk::new();
-    let world = world(&disk, 0);
-    write(&disk, JOURNAL_FILE, &journal.replace("two", "gone"));
-    write(&disk, HOLD_FILE, include_str!("../contract/examples/hold-1.json"));
-    let unsettled = TaskError::Unsettled {
-        assistant: "invented".into(),
-    };
-    assert_eq!(world.engine.recover(&world), Err(unsettled));
-    assert!(world.exists(HOLD_FILE) && world.exists(JOURNAL_FILE));
-}
-
-/// The invented assistant without its first step.
-struct Shorter(World);
-
-impl Assistants for Shorter {
+impl Assistants for Other {
     fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
         let mut assistant = self.0.build(identifier, parameters)?;
-        assistant.steps.remove(0);
+        let mut steps: Vec<_> = assistant.steps.into_iter().map(Some).collect();
+        let kept = self.1.iter().filter_map(|position| steps[*position].take());
+        assistant.steps = kept.collect();
         Some(assistant)
     }
+}
+
+#[test]
+fn prc_7_10_case_17c_a_journal_of_a_version_with_other_steps() {
+    let journal = include_str!("../contract/examples/task-1.json");
+    let hold = include_str!("../contract/examples/hold-1.json");
+    let all = "[\"one\",\"two\",\"three\"]";
+    let one_more = "[\"extra\",\"one\",\"two\",\"three\"]";
+    let unsettled = Err(TaskError::Unsettled {
+        assistant: "invented".into(),
+    });
+    for (steps, positions) in [
+        // Without the first step, without a later one, in another order.
+        (all, &[1, 2][..]),
+        (all, &[0, 1]),
+        (all, &[1, 0, 2]),
+        // The version before had one step more, or two with the same name.
+        (one_more, &[0, 1, 2]),
+        ("[\"one\",\"two\",\"two\"]", &[0, 1, 2]),
+    ] {
+        for finish_from in [0, STEPS.len()] {
+            for phase in ["applying", "undoing"] {
+                let disk = SimulatedDisk::new();
+                let other = Other(world(&disk, finish_from), positions);
+                let journal = journal.replace(all, steps).replace("applying", phase);
+                write(&disk, JOURNAL_FILE, &journal);
+                write(&disk, HOLD_FILE, hold);
+                write(&disk, "one", "whole");
+                write(&disk, "two", "half");
+                let before = disk.files();
+                assert_eq!(other.0.engine.recover(&other), unsettled, "{steps} {positions:?}");
+                assert_eq!(
+                    disk.files().map(|files| files.len()),
+                    before.map(|files| files.len() + 1)
+                );
+                assert_eq!(disk.read(&file("two")), Ok(Some(b"half".to_vec())));
+                assert_eq!(disk.read(&file(JOURNAL_FILE)), Ok(Some(journal.into_bytes())));
+                assert!(other.0.exists(HOLD_FILE) && other.0.recorded().is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn prc_7_10_case_17i_an_assistant_with_a_repeated_step_is_refused_and_writes_nothing() {
+    let disk = SimulatedDisk::new();
+    let world = world(&disk, STEPS.len());
+    let mut assistant = world.assistant();
+    assistant.steps.push(world.assistant().steps.remove(0));
+    let refused = world.engine.run(&world, &assistant, Actor::ORNIS);
+    assert_eq!(refused, Err(TaskError::Repeated("one")));
+    assert_eq!((disk.calls(), disk.files()), (0, Ok(vec![])));
 }
 
 #[test]
@@ -270,7 +288,7 @@ fn arc_4_4_a_call_that_fails_once_or_waits_never_leaves_a_mix() {
             let disk = SimulatedDisk::new();
             let failing = world(&disk, finish_from);
             disk.fault_at(call, Fault::Fail);
-            let result = failing.engine.run(&failing.assistant(), Actor::ORNIS);
+            let result = failing.engine.run(&failing, &failing.assistant(), Actor::ORNIS);
             if !matches!(result, Err(TaskError::Unsettled { .. })) {
                 assert_eq!(failing.is_done(), result.is_ok(), "call {call}");
             }
@@ -284,7 +302,10 @@ fn arc_4_4_a_call_that_fails_once_or_waits_never_leaves_a_mix() {
             let disk = SimulatedDisk::new();
             let waiting = world(&disk, finish_from);
             disk.fault_at(call, Fault::Delay(Duration::from_millis(1)));
-            waiting.engine.run(&waiting.assistant(), Actor::ORNIS).expect("done");
+            waiting
+                .engine
+                .run(&waiting, &waiting.assistant(), Actor::ORNIS)
+                .expect("done");
             assert!(waiting.is_done());
         }
     }
@@ -315,7 +336,10 @@ fn prc_7_2_a_journal_that_no_assistant_knows_keeps_the_hold() {
         write(&disk, HOLD_FILE, hold);
         let before = disk.read(&file(HOLD_FILE));
         assert_eq!(world.engine.recover(&world), Err(expected.clone()));
-        assert_eq!(world.engine.run(&world.assistant(), Actor::ORNIS), Err(expected));
+        assert_eq!(
+            world.engine.run(&world, &world.assistant(), Actor::ORNIS),
+            Err(expected)
+        );
         assert_eq!(disk.read(&file(HOLD_FILE)), before);
         assert_eq!(world.exists(JOURNAL_FILE), !journal.is_empty());
     }

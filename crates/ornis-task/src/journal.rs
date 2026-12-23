@@ -1,6 +1,7 @@
 //! The journal (PRC-7.1): what the task is and how far it is, written before each step.
 
 use crate::assistant::Assistant;
+use crate::failure::TaskError;
 use ornis_durable::{DocumentError, Version};
 use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Actor, Outcome, Target};
@@ -16,8 +17,7 @@ pub const LOCK_FILE: &str = "lock";
 /// What an assistant needs to be built again: identifiers and choices, never a secret.
 pub type Parameters = BTreeMap<String, String>;
 
-/// How far a task is. A step is named by its identifier, never by its position: the assistant of
-/// another version may have other steps before it (PRC-7.4).
+/// How far a task is. A step is named by its identifier, never by its position (PRC-7.4).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "lowercase", deny_unknown_fields)]
 pub(crate) enum Progress {
@@ -51,6 +51,8 @@ pub(crate) struct Journal {
     pub task: TaskIdentifier,
     /// The identifier of its assistant.
     pub assistant: String,
+    /// The identifiers of all its steps, in order (PRC-7.10).
+    pub steps: Vec<String>,
     /// What the assistant is built from.
     pub parameters: Parameters,
     /// Who asked for it.
@@ -69,11 +71,14 @@ pub(crate) struct Journal {
 }
 
 /// A task that the engine does: its journal, and what is on the disk of it.
+#[derive(Clone)]
 pub(crate) struct Task {
     /// The journal as it is or should be written.
     pub journal: Journal,
     /// Whether the hold is on the disk, written by this run of the program.
     pub held: bool,
+    /// How many of its first steps are left to undo, once it is being undone.
+    pub to_undo: usize,
     /// How far the file may say that the task is, after a power cut now. More than one while the
     /// last writes failed (PRC-7.7).
     possible: Vec<Progress>,
@@ -85,6 +90,7 @@ impl Task {
         Self {
             journal,
             held: false,
+            to_undo: 0,
             possible: Vec::new(),
         }
     }
@@ -97,6 +103,11 @@ impl Task {
             possible,
             ..Self::new(journal)
         }
+    }
+
+    /// Whether `left`, a journal of the disk, is of this task, as this program left it.
+    pub fn left(&self, left: &Journal) -> bool {
+        left.task == self.journal.task && self.possible.contains(&left.progress)
     }
 
     /// The journal is on the disk.
@@ -116,6 +127,13 @@ impl Task {
         };
         if !old_is_there && !self.possible.contains(new) {
             self.possible.push(new.clone());
+        }
+    }
+
+    /// The error of a task that is not settled.
+    pub fn unsettled(&self) -> TaskError {
+        TaskError::Unsettled {
+            assistant: self.journal.assistant.clone(),
         }
     }
 

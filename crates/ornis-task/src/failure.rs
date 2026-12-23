@@ -30,6 +30,11 @@ impl From<DiskError> for Failure {
 }
 
 impl Failure {
+    /// Whether a disk without room is the cause, so that the same may work later.
+    pub(crate) const fn is_no_room(&self) -> bool {
+        matches!(self, Self::NoRoom { .. } | Self::Disk(DiskError::Full))
+    }
+
     /// The key of the error in the catalog, when it has one.
     pub const fn key(&self) -> Option<ErrorKey> {
         match self {
@@ -58,8 +63,11 @@ pub enum TaskError {
     Refused(Vec<Failure>),
     /// A step failed and the task was undone (EXP-3.3): the installation is as before.
     Undone(Failure),
-    /// The task could not be undone completely (`task.unsettled`). Its journal and its hold stay,
-    /// and the next start tries again.
+    /// Two steps of the assistant have this identifier (PRC-7.10). Nothing was written.
+    Repeated(&'static str),
+    /// The task could not be undone completely (`task.unsettled`). Its journal and its hold stay.
+    /// When only room is missing, the engine goes on once there is some (PRC-8.5); otherwise the
+    /// next start tries again.
     Unsettled {
         /// The identifier of the assistant of the task.
         assistant: String,
@@ -85,6 +93,7 @@ impl fmt::Display for TaskError {
             Self::Busy(_) => "another task holds the lock",
             Self::Refused(_) => "a precondition is not met",
             Self::Undone(_) => "a step failed and the task was undone",
+            Self::Repeated(_) => "two steps of the assistant have the same identifier",
             Self::Unsettled { .. } => "the task could not be undone completely",
             Self::Unknown(_) => "a file of the state folder is damaged or of an unknown version",
             Self::Disk(_) => "the state folder failed",

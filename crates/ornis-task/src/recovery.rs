@@ -1,10 +1,10 @@
 //! What an interrupted task left: finished or undone at the next start (PRC-7.2).
 
-use crate::assistant::Assistants;
+use crate::assistant::{Assistant, Assistants};
 use crate::engine::Engine;
 use crate::failure::TaskError;
 use crate::hold::HOLD_FILE;
-use crate::journal::{Progress, Task};
+use crate::journal::{Journal, Progress, Task};
 use ornis_random::TaskIdentifier;
 use ornis_record::Outcome;
 
@@ -29,6 +29,9 @@ impl Engine {
             self.remove(HOLD_FILE)?;
             return Ok(None);
         };
+        if let Some(settled) = self.resume(assistants, &journal)? {
+            return Ok(Some(settled));
+        }
         let progress = journal.progress.clone();
         let mut task = Task::found(journal);
         let finished = match progress {
@@ -48,6 +51,14 @@ impl Engine {
         }))
     }
 
+    /// The assistant of `journal`, only when this version has exactly the steps of the journal, in
+    /// their order: with any other, what it would finish or undo is not the task (PRC-7.10).
+    pub(crate) fn built(&self, assistants: &dyn Assistants, journal: &Journal) -> Option<Assistant> {
+        let built = assistants.build(&journal.assistant, &journal.parameters)?;
+        let same = built.repeated().is_none() && built.step_identifiers() == journal.steps;
+        same.then_some(built)
+    }
+
     /// Finish the task from `step` on when the journal and the assistant allow it, or undo it from
     /// `step` back; whether it is finished.
     fn continue_from(
@@ -57,12 +68,10 @@ impl Engine {
         step: &str,
         forward: bool,
     ) -> Result<bool, TaskError> {
-        let built = assistants.build(&task.journal.assistant, &task.journal.parameters);
+        let built = self.built(assistants, &task.journal);
         let known = built.and_then(|assistant| Some((assistant.position(step)?, assistant)));
         let Some((position, assistant)) = known else {
-            return Err(TaskError::Unsettled {
-                assistant: task.journal.assistant.clone(),
-            });
+            return Err(task.unsettled());
         };
         if forward && assistant.finishes(step) {
             return match self.go_on(&assistant, task, position) {

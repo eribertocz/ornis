@@ -53,6 +53,20 @@ impl Assistant {
         self.steps.iter().position(|step| step.identifier() == identifier)
     }
 
+    /// The identifiers of its steps, in order.
+    pub(crate) fn step_identifiers(&self) -> Vec<String> {
+        let identifiers = self.steps.iter().map(|step| step.identifier().to_owned());
+        identifiers.collect()
+    }
+
+    /// The first identifier that two of its steps have, which the journal could not tell apart
+    /// (PRC-7.10).
+    pub(crate) fn repeated(&self) -> Option<&'static str> {
+        let mut seen = BTreeSet::new();
+        let mut identifiers = self.steps.iter().map(|step| step.identifier());
+        identifiers.find(|identifier| !seen.insert(*identifier))
+    }
+
     /// Whether a task interrupted at the step `identifier` is finished instead of undone.
     pub(crate) fn finishes(&self, identifier: &str) -> bool {
         self.position(identifier)

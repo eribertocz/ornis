@@ -9,7 +9,7 @@ use ornis::stop::StopSignal;
 use ornis::watch::WatchedFolder;
 use ornis_catalog::Catalogs;
 use ornis_clock::{SystemClock, SystemMonotonic, SystemZone};
-use ornis_durable::{StreamLog, SystemRoom};
+use ornis_durable::{StreamLog, SystemDisk, SystemRoom};
 use ornis_random::SystemRandomness;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -39,6 +39,7 @@ fn run_here(folders: &Folders) -> u8 {
     };
     let clock = Arc::new(SystemClock);
     let parts = Parts {
+        state: Arc::new(SystemDisk::new(&folders.state)),
         clock: clock.clone(),
         monotonic: Arc::new(SystemMonotonic::new()),
         zone: Arc::new(SystemZone),

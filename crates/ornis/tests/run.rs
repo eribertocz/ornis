@@ -10,9 +10,10 @@ use ornis::arguments::{Command, Folders, parse};
 use ornis::language;
 use ornis::run::{FAILED, STOPPED};
 use ornis_catalog::{Catalogs, ErrorKey, ErrorMessage, Language};
-use ornis_durable::{Disk, FileName, Level, Room, SystemDisk};
+use ornis_durable::{Disk, Fault, FileName, Level, Room, SimulatedDisk, SystemDisk};
 use ornis_notices::{Cause, DiskLevel};
 use std::ffi::OsString;
+use std::sync::Arc;
 use std::time::Duration;
 use support::{PLENTY, Program, folders, notices, write_state};
 
@@ -173,6 +174,42 @@ fn prc_7_4_the_state_folder_is_closed_to_every_other_account() {
         let mode = |path: &std::path::Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
         assert_eq!(mode(&folders.state), 0o700);
         assert_eq!(mode(&folders.state.join("run.lock")), 0o600);
+    });
+}
+
+#[test]
+fn prc_8_5_a_task_without_room_for_its_entry_ends_while_the_program_runs() {
+    block_on_paused(async {
+        let folders = folders("room", Some(""));
+        let disk = SimulatedDisk::new();
+        let name = |text| FileName::new(text).expect("a file name");
+        let journal = String::from_utf8(JOURNAL.to_vec()).expect("text");
+        let undone = "{\"phase\":\"settling\",\"outcome\":\"undone\"}";
+        let journal = journal.replace("{\"phase\":\"applying\",\"step\":\"two\"}", undone);
+        for (file, content) in [("run.lock", ""), ("task.json", journal.as_str())] {
+            disk.write(&name(file), content.as_bytes()).expect("written");
+        }
+        disk.write(&name("hold.json"), HOLD).expect("written");
+        let exists = |file| disk.read(&name(file)).expect("readable").is_some();
+        disk.fault_at(0, Fault::TakeAfter(0));
+        let minute = || tokio::time::sleep(Duration::from_secs(61));
+        let stop = async {
+            minute().await;
+            assert!(!exists("hold.json"), "the services work");
+            assert!(exists("task.json"));
+            let record = disk.read(&name("record.jsonl")).expect("readable");
+            assert!(record.unwrap_or_default().is_empty());
+            disk.make_room();
+            minute().await;
+            assert!(!exists("task.json"));
+            let record = disk.read(&name("record.jsonl")).expect("readable").expect("a record");
+            let record = String::from_utf8(record).expect("text");
+            assert_eq!(record.lines().count(), 1);
+            assert!(record.contains("\"task.settled\"") && record.contains("\"outcome\":\"undone\""));
+        };
+        let program = Program::new();
+        let (code, shown) = program.run_on(Arc::new(disk.clone()), &folders, "en", stop).await;
+        assert_eq!((code, shown.as_str()), (STOPPED, ""));
     });
 }
 

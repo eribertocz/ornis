@@ -10,7 +10,7 @@ use ornis_clock::{Clock, FixedClock};
 use ornis_durable::{Disk, FileName, MemoryLog, Sync};
 use ornis_random::SystemRandomness;
 use ornis_record::{Action, Entry, Outcome, Record, Target, TargetMember};
-use ornis_task::{Assistant, Assistants, Context, Engine, Failure, Parameters, ServiceName, Step};
+use ornis_task::{Assistant, Assistants, Context, Engine, Failure, Parameters, ServiceName, Step, Waiting};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -93,6 +93,7 @@ impl World {
             randomness: Arc::new(SystemRandomness),
             log: Arc::new(log.clone()),
             record: Arc::new(Mutex::new(record)),
+            waiting: Waiting::default(),
         };
         Self {
             work: disk.clone(),

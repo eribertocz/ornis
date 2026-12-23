@@ -101,7 +101,10 @@ fn runs_the_task_when_it_is_the_process_to_kill() {
         stop_at: number(STOP_AT),
     };
     let world = World::start(Arc::new(disk), number(FINISH_FROM));
-    world.engine.run(&world.assistant(), Actor::ORNIS).expect("done");
+    world
+        .engine
+        .run(&world, &world.assistant(), Actor::ORNIS)
+        .expect("done");
 }
 
 /// Run the task in another process and kill it at its write `stop_at`; whether it got there.

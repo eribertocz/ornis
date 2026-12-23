@@ -57,7 +57,20 @@ impl Program {
 
     /// Run until `stop`: the exit code, and what a terminal shows in `language`.
     pub async fn run(&self, folders: &Folders, language: &str, stop: impl Future<Output = ()>) -> (u8, String) {
+        let state = Arc::new(SystemDisk::new(&folders.state));
+        self.run_on(state, folders, language, stop).await
+    }
+
+    /// The same with another state folder.
+    pub async fn run_on(
+        &self,
+        state: Arc<dyn Disk>,
+        folders: &Folders,
+        language: &str,
+        stop: impl Future<Output = ()>,
+    ) -> (u8, String) {
         let parts = Parts {
+            state,
             clock: Arc::new(self.clock.clone()),
             monotonic: Arc::new(self.clock.clone()),
             zone: Arc::new(FixedZone(Zone::named("America/Bogota").expect("a zone"))),

@@ -40,7 +40,10 @@ fn prc_7_4_the_journal_and_the_hold_have_the_fields_of_their_schemas() {
         }
         Ok(())
     });
-    world.engine.run(&world.assistant(), Actor::ORNIS).expect("done");
+    world
+        .engine
+        .run(&world, &world.assistant(), Actor::ORNIS)
+        .expect("done");
     let written = written.lock().expect("no panic");
     let names = [
         ("task-1.schema.json", "examples/task-1.json"),

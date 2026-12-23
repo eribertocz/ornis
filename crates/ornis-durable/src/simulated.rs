@@ -18,6 +18,9 @@ pub enum Fault {
     /// rename, a deletion or a cut of a file needs no room, and works. What they give back is
     /// room again, in whole blocks only: a small file gives nothing back.
     FillAfter(usize),
+    /// The same, and another program takes at once the room that is given back, until
+    /// [`SimulatedDisk::make_room`].
+    TakeAfter(usize),
     /// This call fails after so many bytes, and every later one that changes the disk fails and
     /// changes nothing, until [`SimulatedDisk::work_again`]. Reading works. The error is not that
     /// of a full disk.
@@ -52,6 +55,8 @@ struct State {
     fault: Option<(usize, Fault)>,
     /// The free blocks of a disk that filled up; `None` when there is room for everything.
     room: Option<usize>,
+    /// Whether another program takes the room that is given back.
+    taken: bool,
     refuses: bool,
     off: bool,
     starts: usize,
@@ -73,6 +78,7 @@ impl State {
         if let Some(content) = self.files.get_mut(name) {
             let gone = content.len().saturating_sub(length) / BLOCK;
             content.truncate(length);
+            let gone = if self.taken { 0 } else { gone };
             self.room = self.room.map(|blocks| blocks + gone);
         }
     }
@@ -104,7 +110,9 @@ impl SimulatedDisk {
 
     /// Make room again on a full disk.
     pub fn make_room(&self) {
-        self.state().room = None;
+        let mut state = self.state();
+        state.room = None;
+        state.taken = false;
     }
 
     /// Take the changes again, after [`Fault::RefuseAfter`].
@@ -143,11 +151,14 @@ impl SimulatedDisk {
             return Err(REFUSES);
         }
         let fault = state.fault.filter(|(at, _)| *at == call).map(|(_, fault)| fault);
+        if matches!(fault, Some(Fault::TakeAfter(_))) {
+            state.taken = true;
+        }
         match fault {
             Some(Fault::Fail) => return Err(REFUSES),
             Some(Fault::Delay(time)) => std::thread::sleep(time),
-            Some(Fault::FillAfter(_)) if !writes => state.room = Some(0),
-            Some(Fault::FillAfter(bytes)) => {
+            Some(Fault::FillAfter(_) | Fault::TakeAfter(_)) if !writes => state.room = Some(0),
+            Some(Fault::FillAfter(bytes) | Fault::TakeAfter(bytes)) => {
                 change(&mut state, bytes.min(size));
                 state.room = Some(0);
                 return Err(DiskError::Full);
