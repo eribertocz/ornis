@@ -22,6 +22,6 @@ is closed when the module publishes it in a release; the specification author re
 | OPEN-12 | Every module | Announced for C6 2.0: Windows programs signed through a free signing programme for open source [Maintainer, decision 40] | INS-3.6 |
 | OPEN-13 | Mergus | `commands.serve` for its scheduler | DLV-1.7 |
 | OPEN-14 | Accipiter | Recording every change of issuers and scope ceilings it reads | SEC-3 T27 |
-| OPEN-15 | Accipiter, Ceyx, Nucifraga | Accepting `http://localhost:<port>` for its own address and its issuer while it listens only on loopback, outside its development mode, with cookie names of its own: an optional rule that enters C6 1.1 before the request is sent (DLV-1.6) | INS-2.2, DLV-12.2 |
-| OPEN-16 | Accipiter, Mergus | Who writes `mergus.catalog_url`, the place where Mergus publishes: without it Accipiter starts but has no data (accipiter#348). Proposed: a binding of C6 1.1. Settled before #162 starts | DLV-6.6 |
-| OPEN-17 | Accipiter | The name of the claim that carries the scopes (`scope_claim`) as a binding of its issuers, in C6 1.1 | ACS-1.8 |
+| OPEN-15 | Accipiter, Ceyx, Nucifraga | C6 1.1, `loopback_http`: accepting `http://localhost:<port>` for its own address and its issuer while it listens only on loopback, outside its development mode (DLV-6.8) | INS-2.2, DLV-12.2 |
+| OPEN-16 | Accipiter, Mergus | C6 1.1, `peer_places`: Accipiter names the key that takes the place where Mergus publishes, and Mergus lists that place in `state[]` (DLV-6.8, accipiter#348) | DLV-6.6 |
+| OPEN-17 | Accipiter | C6 1.1, `issuer_keys.scope_claim`: the key with the name of the claim that carries the scopes (DLV-6.8) | ACS-1.8 |

@@ -62,3 +62,5 @@ carry it are named; the rules win over this summary.
 | 59 | 0.3.0 loses its target date of 2026-12-30; a new one is set from the measured times of its first two issues; #154 starts now, before the neighbors publish | Maintainer | RDM-1, RDM-2.7, RDM-4.13 |
 | 60 | The library `jiff` approved, for the time zones; UTC when the zone of the computer cannot be read (0004) | Maintainer | TEC-1, PRC-4.3 |
 | 61 | The library `rustix` approved: free space of a disk, and files opened without following links; already in the program through `zbus` | Maintainer | TEC-1, PRC-8, PRC-5.6 |
+| 62 | The libraries `lettre`, for mail, and `jsonwebtoken`, for tokens, approved (0005) | Maintainer | TEC-1, ACS-6.2, ADM-1 |
+| 63 | The browser library `qr`, that draws and reads the code of the recovery sheet, approved (0006) | Maintainer | TEC-1, BKP-2.3, BKP-5.1 |

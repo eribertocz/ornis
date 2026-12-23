@@ -12,7 +12,7 @@ connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
 
 ## CFG-1 Files
 
-- **CFG-1.1.** `ornis` reads one TOML 1.0 file, `ornis.toml`, in its configuration folder. An
+- **CFG-1.1.** `ornis` reads one TOML 1.1 file, `ornis.toml`, in its configuration folder. An
   unknown key or an invalid value stops the start with `ORN_CFG_INVALID`, naming every such key in
   byte order. A missing file does too; an empty one is valid and means every default.
 - **CFG-1.2.** Secrets are never values in that file: it holds references to the secret places
@@ -60,6 +60,14 @@ These keys are added by the issue that uses them, and are unknown (CFG-1.1) unti
 | `address.dns_key_algorithm` | `hmac-sha256` \| `hmac-sha512` | `hmac-sha256` | NET-3.2 |
 | `seals.folder` | path | — | BKP-4.2 |
 | `seals.timestamp_services` | list of two addresses | — | BKP-4.2 |
+| `mail.security` | `tls` \| `starttls` | `tls` | ACS-6.2 |
+| `mail.sender` | mail address | — | ACS-6.2 |
+| `mail.user` | text | — | ACS-6.2 |
+| `identity.console_client` | text | — | IDP-7.2 |
+
+With `starttls`, a server that does not offer it receives nothing. The certificate of the server is always
+verified, and no key turns that off. The password of `mail.user` is a secret of `ornis` (SEC-2), written by the updater
+(PRC-5.7) and never named in this file. Without `mail.user`, `ornis` signs in to no mail server.
 
 The key of the DNS permission is held by the issuing helper (PRC-5.3), never named in this file.
 
@@ -85,6 +93,10 @@ The answers file of INS-3.4 has the same keys.
   start from the configuration; without them, the row is closed. A module registry is closed until
   its host is written in row 2.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
+- **CFG-3.6.** CFG-3.2 holds for every port, and has one exception: a connection to a loopback address of this computer is
+  direct. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4).
+- **CFG-3.5.** **One resolution.** Who asks for a connection may give a condition for the address (IDP-2.1). Without a proxy, the door resolves the name once,
+  checks the condition and connects to that same address, with the name for TLS. With a proxy, it checks the name as this computer resolves it. No other crate resolves a name.
 - **CFG-3.3.** No connection sends usage data, telemetry or any business value.
 
 ## Codes

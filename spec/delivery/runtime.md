@@ -66,6 +66,19 @@ beyond its release sheet and its published configuration reference.
      and never a secret reference. The key file of `tls_key` is readable only by the system user
      that runs the module, like the files of DLV-6.4.
 
+- **DLV-6.8.** **Optional bindings of C6 1.1.** A module MAY declare them; without one, the installation does
+  what is stated here, and says so.
+  1. `issuer_keys.scope_claim`: the key inside each issuer entry with the name of the claim that carries the
+     scopes of a person, one string of scope names separated by spaces, read in place of `scope`. `ornis` writes the name of its
+     claim (ACS-1.8). Without it, the scope ceiling of the bundled issuer is that of Reader.
+  2. `peer_places[]`: for each, `module`, the `place` of that module (a `state[].name` of its sheet) and the `key`
+     where this module takes its location, for example where Accipiter reads what Mergus publishes. `ornis` writes in it the same
+     location that it gives to the owner of the place, as DLV-6.7 item 6 does, and gives this module
+     the right to read it and never to write. Without it, the person configures it by hand.
+  3. `loopback_http`: `true` when the service, while its listen address is a loopback one, accepts
+     `http://localhost:<port>` as its public address and as the issuer, outside any development mode, with
+     names of cookies that contain its port. On any other listen address it refuses both. Without it, the trial door does not include the module.
+
 ## DLV-7 Start, stop and logs
 
 - **DLV-7.1.** A service starts with `commands.start` and runs in the foreground until it is
@@ -172,7 +185,7 @@ beyond its release sheet and its published configuration reference.
   account, password or credential of a person is stored by the module (PRI-4).
 - **DLV-12.2.** **One declaration format in every service.** Issuers are declared in the array of
   tables `identity.issuers` of the configuration file. Each entry has at least `id`, a short name
-  unique in the file, and `issuer`, the exact issuer identifier, an `https` URL. A module MAY add
+  unique in the file, and `issuer`, the exact issuer identifier, an `https` URL, except in DLV-6.8 item 3. A module MAY add
   keys of its own to an entry.
 - **DLV-12.3.** The module uses only OpenID Connect Discovery, the issuer's published keys and
   standard claims. The claim that carries roles or groups is a configuration key. No feature of a
@@ -213,6 +226,9 @@ These cases are run by `ornis` on every required platform when it admits a relea
 | 13 | Interrupt a migration, run it again | It completes; a third run changes nothing | DLV-11.2 |
 | 14 | The previous minor version's configuration on the new version | Valid, except the keys listed | DLV-11.4 |
 | 15 | Change the issuer from one provider to another in the configuration | Works with no other change | DLV-12.2, DLV-12.3 |
+| 15b | Accipiter with `scope_claim`, and a token whose `scope` holds more than the claim | Only the scopes of the claim | DLV-6.8 |
+| 15c | A place of Mergus read through `peer_places` | Read; a write by the reader is refused by the system | DLV-6.8 |
+| 15d | `http://localhost` with `loopback_http`, on loopback and on another address | Starts; `commands.check_configuration` refuses it | DLV-6.8 |
 | 16 | Every place set to a local directory, no object store reachable | The module's example runs complete | DLV-9.4 |
 
 ## Open verification
