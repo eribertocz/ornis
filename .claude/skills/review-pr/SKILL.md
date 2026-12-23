@@ -33,7 +33,9 @@ Only the specification author reviews, and never a pull request it wrote code in
 4. Verify CI: `gh api repos/{owner}/{repo}/commits/<head-sha>/check-runs`.
 5. Post one comment with
    `gh api repos/{owner}/{repo}/issues/<number>/comments -X POST -F body=@<file>`, listing
-   findings by severity: blocking, should fix, note. If there are none, say so.
+   findings by severity: blocking, should fix, note. Name the full commit reviewed and, when nothing blocks,
+   write the line `Blocking: none` (FLU-6.4).
 6. If CI is green and nothing is blocking, tell the maintainer in a short message, in plain
    Spanish, that the pull request is ready to merge, with your recommendation (FLU-6.2).
-7. Never approve and never merge.
+7. Never approve. Merge only with `python3 scripts/merge_reviewed.py <number>`, once it exists on `main`
+   (FLU-6.4); if it refuses, tell the maintainer which condition failed.

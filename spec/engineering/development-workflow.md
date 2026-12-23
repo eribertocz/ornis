@@ -35,7 +35,8 @@ and releases. It follows the practice of the module repositories, adapted to an 
 | Create issues in this repository | Yes | Yes | Only to report a defect |
 | Write in a module's repository | Decides on requests with the module's specification author | Only request issues and their comments (FLU-8.1) | **Never** |
 | Review a pull request | Decides, with the author's report | Reviews every implementation pull request | Answers the review |
-| Merge, tag, release, change settings | **Only the maintainer** | No (denied) | No (denied) |
+| Merge an implementation pull request | Yes | Only by FLU-6.4 | No (denied) |
+| Merge a specification pull request, tag, release, change settings | **Only the maintainer** | No (denied) | No (denied) |
 
 ## FLU-3 Repository rules
 
@@ -90,12 +91,13 @@ file the pull request may change.
   `.claude/settings.json` from the first command.
 - **FLU-5.6.** **A limit, stated plainly.** FLU-5.2 is a tool guard, not a sandbox. That is why
   `AGENTS.md` forbids working around a denied command by any means, why the specification author
-  reviews every pull request, and why only the maintainer merges.
+  reviews every pull request, and why the one merge left to it, FLU-6.4, goes through a program that checks its conditions.
 - **FLU-5.7.** Agents run with the maintainer's GitHub account, which can write to the module
   repositories. Writing there only issues and comments is a rule of `AGENTS.md` and of
   review (FLU-8.1), not a permission GitHub enforces.
 - **FLU-5.8.** If an agent is denied a command or a tool, it stops and reports it. Nobody reaches
-  the same result through another command, another tool or a program of their own.
+  the same result through another command, another tool or a program of their own. The program of
+  FLU-6.4, approved by the maintainer, is the one exception, and only for its own purpose.
 
 ## FLU-6 Review of a pull request
 
@@ -103,8 +105,24 @@ file the pull request may change.
   the issue has passing tests; only the issue's files change; standards; security (no factory
   secret, nothing shown that must stay hidden, nothing installed unverified); determinism;
   language; no invented behavior. It posts one comment with findings by severity: blocking,
-  should fix, note. It never approves and never merges.
+  should fix, note. It never approves, and merges only by FLU-6.4.
 - **FLU-6.2.** The maintainer reads the pull request and that comment, and merges if satisfied.
+- **FLU-6.4.** **Reviewed merge** [Maintainer, decision 63]. The specification author may merge an
+  implementation pull request with `scripts/merge_reviewed.py <number>`, and with nothing else. The program
+  asks GitHub itself, trusts no argument but the number, and merges, by squash and for the exact commit
+  that it checked, only when all of this holds:
+  1. the branch is `issue-<number>-<name>` of this repository, its base is `main`, and it is neither a draft nor in conflict;
+  2. every check of that commit ended well or was skipped by its own condition, the check `check` among
+     them, and none is missing nor pending;
+  3. the last review comment of FLU-6.1 names that exact commit and has the line `Blocking: none`;
+  4. no file of the specification scope, `deny.toml`, `browser-dependencies.toml`, `size-exceptions.toml`,
+     `.github/` nor the program itself changes;
+  5. the variable `REVIEWED_MERGE` of the repository, which only the maintainer changes, is `on`.
+
+  Otherwise it changes nothing, says which condition failed, and the maintainer decides. Each merge leaves
+  a comment with the commit and the review. The specification author never merges code that it
+  wrote, and tells the maintainer of each merge in one line.
+- **FLU-6.5.** Until that program is on `main`, only the maintainer merges.
 - **FLU-6.3.** A specification pull request that changes C6 or the compatibility table carries the
   label `cross-module`, and its requests to the modules are prepared in the same pull request.
 

@@ -40,7 +40,8 @@ logic: it never queries, transforms or compiles (PRI-2).
   what made the work faster, mistakes and how to avoid them, how to work with implementers and
   the maintainer, token economy, what is particular to this repository). The next author reads
   both, reviews and fixes gaps; it never redoes what is done.
-- Never merge, approve, tag, release or change repository settings. These commands are denied
+- Never merge, approve, tag, release or change repository settings, with one exception: the specification
+  author may merge a reviewed implementation pull request with `scripts/merge_reviewed.py` (FLU-6.4). These commands are denied
   by `.claude/settings.json`. If any command or tool is denied, stop: never reach the same
   result through another command, another tool (including MCP tools) or a program of your own
   (FLU-5.2, FLU-5.8).
@@ -154,4 +155,4 @@ The full rules are in `spec/engineering/standards.md`; CI enforces most of them.
    request (FLU-3.5).
 5. Respond to review with new commits, stating what changed and in which commit. Never rebase,
    amend or force-push a pushed branch (FLU-3.6).
-6. Stop. Only the maintainer merges, tags and releases.
+6. Stop. An implementer never merges; only the maintainer tags and releases.
