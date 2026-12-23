@@ -19,7 +19,11 @@ DLV-8).
   Every command of a module (`commands.*`) runs under the account of that module, never under that
   of `ornis` or of a helper: phase 1 registers each as a unit or service run on demand,
   `ornis-<module>-<command>`, that `ornis` may start (PRC-2.5), and in the server door they run through
-  the engine. In the trial door and in the installation of INS-3.5, everything runs as that user,
+  the engine. On Windows a command that runs while the module is stopped is run by the service of
+  that module, `ornis-service-host` receiving as start argument which command of the release sheet
+  to run in place of `commands.start`, so that the account is the same; one that runs while the
+  module serves has its own service, and the updater adds its account to the permissions of the
+  places and secrets of that module. In the trial door and in the installation of INS-3.5, everything runs as that user,
   and this rule and PRC-5.6 do not apply; INS-3.5 states that limit.
 - **PRC-1.2.** `ornis` is one more process, always on, with its console inside it, under its own
   unprivileged account. Target: less than 50 MB of private memory (PRF).
@@ -38,9 +42,11 @@ DLV-8).
 - **PRC-2.3.** **Trial door:** `ornis` starts them as child processes and stops them when it ends.
 - **PRC-2.4.** Start order: bundled provider, Accipiter, Ceyx, Nucifraga, each after the previous
   `commands.probe` ends with 0; stop order is the opposite.
-- **PRC-2.5.** `ornis` may start, stop and restart only the services of its installation: on
-  Linux by a polkit rule limited to `ornis-*.service`, on Windows by the service permissions, in the
-  server door through the engine (INS-4.3), on macOS through the updater (PRC-5).
+- **PRC-2.5.** `ornis` may start, stop and restart only the services of its installation: on Linux
+  and macOS by asking the updater (PRC-5.2, operation 6), on Windows by the permissions of each
+  service, in the server door through the engine (INS-4.3). On Linux `ornis` has no polkit right:
+  the right to manage units also starts a transient unit as root. On Windows each service gives
+  `ornis` only the rights to query, start and stop; the updater and the helpers give only query.
 
 ## PRC-3 Pause
 
@@ -87,19 +93,33 @@ DLV-8).
      signature. Where an installation is complete, the updater accepts only the signing keys it
      recorded itself when they were created. A fingerprint from outside is accepted only before the
      first installation is complete, or from `ornis rescue`, run by an administrator of the computer.
+     The updater itself records that an installation is complete, when the first start ends with its
+     first signing key recorded; only operation 5 undoes that. It accepts the rescue only on a
+     connection whose caller the system reports as root or as an elevated administrator.
   4. **Prepare the address**, at the first start and at every later change of address, range,
      exposure, port or root: trust or remove the root (NET-2.5) and write the firewall rules of
      NET-5.1. The updater checks by itself that the root has the critical name constraints of
      NET-2.3 for the names of this installation and nothing more, that each range meets NET-5.1, and
-     that each port is one of NET-4.2 or NET-4.5.
+     that each port is one of NET-4.2 or NET-4.5. `ornis` gives it only the label `<installation>`:
+     the updater checks it against NET-2.1 and builds the names of NET-4.1 itself, always under
+     `.local`. It trusts one root at a time and removes only a root that it trusted itself, found by
+     the fingerprint it recorded.
   5. **Uninstall** (ADM-8.1).
-  6. On macOS, start and stop the services of the installation (PRC-2.5).
+  6. On Linux and macOS, start, stop and restart a service (PRC-2.5): only the exact names that it
+     wrote itself when it installed the row, never its own nor that of a helper.
+  7. **Write one secret or one certificate** of a service (PRC-5.7).
+  8. **Allow a folder** for backups or seals: it creates `ornis-backups` or `ornis-seals` inside the
+     folder chosen, gives the account of `ornis` access to that new folder only, and adds only its path to the
+     unit. It refuses a link, a folder reached through one, the root of the system disk, and a folder
+     of the system, of programs, of state or of secrets, with `ORN_PRC_FOLDER_REFUSED`.
+  9. **Turn the bundled provider on or off** (IDP-4.2).
 
   A row also brings the updater and the helpers: the updater installs their new version beside the
   running one, and the new one takes over only after it answers its own probe (UPG-1.7).
 - **PRC-5.3.** **Issuing helper.** The intermediate key of the local authority and the key of the
   DNS permission are readable only by one helper account, which signs leaf certificates for the
-  names of NET-4.1 and updates the challenge records, and nothing else.
+  names of NET-4.1 and updates the challenge records, and nothing else. It records the label
+  `<installation>` when it creates the authority, and refuses another until the authority is made again.
 - **PRC-5.4.** Linux units set `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
   `PrivateTmp`, and write access only to the declared state; on Windows, each service runs as a
   virtual service account and secrets have explicit, non-inherited permissions; on macOS, each
@@ -111,14 +131,33 @@ DLV-8).
   replaced never leaves it without a program.
 - **PRC-5.6.** **Backup helper.** One privileged helper with a fixed interface reads or writes the
   declared places (DLV-9.1) and the secret files of one service of the installation, sets their
-  owner and permissions, and hands over or takes a stream. Secret files leave it only encrypted to
-  the recipients of BKP-2.2, and return only from a backup whose signature it verified; it holds the
-  identity of the installation key, so `ornis` never reads a secret of a service. It parses no other
-  content and runs no command. It never follows a link: a link, a device, a pipe or a socket inside a place, or an
+  owner and permissions, and builds or opens the backup of BKP-2.1. Secret files leave it only encrypted to
+  the recipients of BKP-2.2, and return only from a backup whose signature it verified; it alone holds the
+  identity of the installation key and the backup signing key, so `ornis` never reads a secret of a
+  service nor signs a backup. It builds the tar, computes every checksum, writes `manifest.json` with
+  the row that the updater recorded, signs it, and hands `ornis` only the encrypted stream: it signs
+  nothing that `ornis` wrote. On a restore it accepts the signing keys and the fingerprints that the
+  updater accepts (PRC-5.2, operation 3), read from the updater and never from `ornis`. It parses no
+  other content and runs no command. It never follows a link: a link, a device, a pipe or a socket inside a place, or an
   entry of a restored part that leaves the place, is refused, and the backup or the restore fails
   naming it (`ORN_BKP_INCOMPLETE`).
+- **PRC-5.7.** **Writing secrets.** `ornis` never writes in a secret place. The updater does, in the
+  place that the release sheet of the installed row declares, never in a path given by `ornis`:
+  1. a generated secret (DLV-6.7) is made by the updater and never leaves it;
+  2. a leaf key is made by the updater, which gives the issuing helper only a certificate signing
+     request, and writes the certificate it receives. For a public certificate, `ornis` carries that
+     request to the authority;
+  3. the client secret of a service, or the key of a company certificate (NET-3.6), is received from
+     `ornis`, which keeps no copy.
+
+  The file is written whole beside the old one, given its owner and permissions, and then takes its
+  place. The secrets of `ornis` itself are in its own secret folder, that only its account reads.
 
 ## PRC-6 Memory limits
+
+- **PRC-6.1.** The limit of a service is the greater of twice its `resources.memory_mib` and its share
+  of 75 % of the memory of the computer, shared in proportion to `resources.memory_mib` [Default].
+  Above 90 % of it for 5 minutes, `notice.memory-near-limit` appears.
 
 | Door and system | Mechanism |
 |---|---|
@@ -161,6 +200,12 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 - **PRC-8.3.** Every task that writes checks the room it needs before its first step. When the disk
   fills up in the middle, the task is undone (EXP-3.3) and the services start again.
 
+## Fields and codes
+
+| Code | Rule | Meaning |
+|---|---|---|
+| `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 | The folder chosen cannot be used for backups or seals |
+
 ## Test cases
 
 | # | Case | Expected | Rule |
@@ -191,6 +236,11 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
 | 21 | System clock moved 10 minutes | Severe notice | PRC-4.4 |
 | 22 | Pause, then resume with a new sign-in | The provider kept running; every service back | PRC-3.1 |
+| 22b | `ornis` asks for a transient unit, for `ornis-updater`, and for a unit of another product named `ornis-x` | Refused | PRC-2.5, PRC-5.2 |
+| 22c | `ornis` asks to trust the root of an installation called as a public site, and to remove a root it did not bring | Refused | PRC-5.2 |
+| 22d | `ornis` sends the backup helper a backup and a signing key of its own | Refused; nothing written | PRC-5.6 |
+| 22e | The folder chosen is a link, the system disk, and a folder of secrets | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 |
+| 22f | `ornis` asks to write a secret in a path that no sheet declares | Refused | PRC-5.7 |
 | 23 | `ornis` gives the updater a manifest signed with a key of its own, naming an old row | Refused | PRC-5.2 |
 | 24 | `ornis` gives the updater a root without name constraints, or a range that is not private | Refused; nothing trusted, no rule written | PRC-5.2 |
 | 25 | `ornis` asks the backup helper for the intermediate key | Only ciphertext leaves | PRC-5.6 |

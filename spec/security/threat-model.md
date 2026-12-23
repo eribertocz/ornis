@@ -94,6 +94,8 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
   sees no later row and no error. An old genuine installer is accepted until a check receives a later table (UPG-2.2).
 - **SEC-4.9.** With one administrator only, or without the outside copy of the seals, the record of
   what that administrator did is a local record that an administrator of the computer can remove.
+- **SEC-4.11.** Whoever controls `ornis`, or is an administrator of the bundled provider, can give any
+  person any role. ACS-1.10 finds it within a day; it does not prevent it.
 - **SEC-4.10.** In the trial door, every service and every other program served on `localhost`
   receives the cookies of the others, because browsers do not separate them by port. The trial is
   for one person and invented or copied data; its page says so.
