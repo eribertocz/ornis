@@ -225,6 +225,38 @@ fn own_there() -> OwnAddress {
     }
 }
 
+/// The networks and the firewall of this computer, for a failure.
+fn state() -> String {
+    shell(
+        "Get-NetConnectionProfile | Format-Table InterfaceAlias, NetworkCategory | Out-String
+         Get-NetFirewallProfile -PolicyStore ActiveStore | Format-Table Name, Enabled, DefaultInboundAction | Out-String
+         exit 0",
+    )
+}
+
+/// Nobody hears the names before `ornis` opens their port. Windows lets answers in for a few seconds after a program
+/// sent something to every device, as the responder just did, so that silence may take a moment. Port 5353 is shared
+/// (NET-5.9): a rule of another program may open it too, and then it has to be there.
+fn names_are_closed(second: &Second, host: &str) {
+    let started = Instant::now();
+    while !second.hears(host).is_empty() {
+        if started.elapsed() > Duration::from_secs(30) {
+            let others = shell(
+                "Get-NetFirewallPortFilter -PolicyStore ActiveStore |
+                   Where-Object { $_.Protocol -in 'UDP', 'Any' -and ($_.LocalPort -contains '5353' -or $_.LocalPort -contains 'Any') } |
+                   Get-NetFirewallRule |
+                   Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' } |
+                   Where-Object { ($_ | Get-NetFirewallApplicationFilter).Program -eq 'Any' } |
+                   ForEach-Object { \"$($_.Name) | $($_.DisplayName) | $($_.Profile)\" }
+                 exit 0",
+            );
+            assert!(!others.is_empty(), "heard, and no rule opens the port: {}", state());
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
 fn policy(ranges: &[&str], reach: Reach) -> Policy {
     let port = |transport, number, reach| Port {
         transport,
@@ -279,8 +311,8 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     let mut publisher = Publisher::new(&installation, Box::new(SystemResponders), question);
     publisher.follow(Some(own), false);
     assert_eq!(publisher.publication(), &Publication::Published(own.address));
-    assert_eq!(second.hears(&host), [], "Windows lets nobody ask yet");
-    assert!(!second.reaches(own.address));
+    assert!(!second.reaches(own.address), "{}", state());
+    names_are_closed(&second, &host);
 
     let mut rules = Rules {
         firewall: WindowsFirewall::default(),
@@ -288,12 +320,8 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     };
     let internal = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
     rules.put(&policy(&internal, Reach::Internal));
-    let profiles = shell(
-        "Get-NetConnectionProfile | Format-List | Out-String
-         Get-NetFirewallProfile -PolicyStore ActiveStore | Format-Table Name, Enabled, DefaultInboundAction | Out-String",
-    );
-    assert!(second.reaches(own.address), "{profiles}");
-    assert_eq!(second.hears(&host), [(own.address.into(), own.address)], "{profiles}");
+    assert!(second.reaches(own.address), "{}", state());
+    assert_eq!(second.hears(&host), [(own.address.into(), own.address)], "{}", state());
 
     // The port of one service is closed to every other computer, and opened again.
     rules.put(&policy(&internal, Reach::Nobody));
