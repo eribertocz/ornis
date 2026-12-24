@@ -153,10 +153,11 @@ prove("idp_7_4_a_page_of_another_name_reaches_nothing", {}, async (say) => {
       sent.method = "post";
       sent.action = address;
       document.body.append(sent);
-      sent.submit();
+      // After this call has answered, because the page leaves with the form.
+      setTimeout(() => sent.submit(), 0);
     }, [`${provider.origin}${path}`]);
     const status = (await landed).status();
-    await device.page.waitForLoadState("load");
+    await device.page.waitForURL(`${provider.origin}${path}`);
     return status;
   };
   const forms = [await form("/api/webauthn/logout"), await form("/api/one-time-access-token")];

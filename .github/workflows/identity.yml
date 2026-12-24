@@ -53,7 +53,17 @@ jobs:
           else
             npx playwright install chromium
           fi
+      - name: Download the pinned program and check its digest
+        run: node --input-type=module -e 'await (await import("./tests/identity/lib/program.mjs")).program()'
+      # Three files at once, because on Windows most of the time is the wait of each start. The load
+      # and the cuts measure the program, so they run alone.
       - name: Ask the provider
-        run: node --test --test-concurrency=1 --test-reporter=spec tests/identity/test/*.test.mjs
+        run: |
+          mapfile -t files < <(ls tests/identity/test/*.test.mjs | grep -vE '/(load|cuts)\.test\.mjs$')
+          node --test --test-concurrency=3 --test-reporter=spec "${files[@]}"
+      - name: Measure its load and cut it among writes
+        if: ${{ !cancelled() }}
+        run: node --test --test-concurrency=1 --test-reporter=spec tests/identity/test/load.test.mjs tests/identity/test/cuts.test.mjs
       - name: Ask it again with the clock put back
+        if: ${{ !cancelled() }}
         run: node --test --test-reporter=spec tests/identity/computer/clock.test.mjs

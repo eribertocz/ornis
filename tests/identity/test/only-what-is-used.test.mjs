@@ -156,6 +156,7 @@ prove("idp_7_4_a_client_of_the_installation_without_pkce_is_refused", {}, async 
 
 prove("idp_4_7_the_program_opens_a_second_port_of_its_own", {}, async (say) => {
   await empty.stop();
+  rmSync(empty.state, { recursive: true, force: true });
   const { ownPort } = empty;
   const taken = createSocket("udp4");
   await new Promise((resolve) => taken.bind(ownPort, "127.0.0.1", resolve));
