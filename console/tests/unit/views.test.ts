@@ -151,10 +151,30 @@ describe("the services", () => {
     expect(view.checked).toBe("Comprobado hace 12 segundos. Se repite cada 30 segundos.");
   });
 
+  test("exp_4_1 the title says what is lost, and the English words of a module go last", () => {
+    const services = down(2) as Mutable<Services>;
+    const [ceyx, , provider] = services.services;
+    if (ceyx === undefined || provider === undefined) throw new Error("no services");
+    provider.cause = { kind: "ended", parameters: { code: "3", meaning: "bad file" } };
+    const [ended] = servicesView(services, PRESENT, EVERY, EN).down;
+    expect(ended?.happened).toBe("The sign-in does not answer since 10:12 (America/La_Paz)");
+    expect([ended?.why, ended?.detail]).toEqual(["The other services work.", 'Detail for support: It ended with the code 3: "bad file".']);
+    provider.cause = { kind: "clock", parameters: {} };
+    const [clock] = servicesView(services, PRESENT, EVERY, EN).down;
+    expect(words(clock?.steps[0] ?? [])).toContain("Set the right date and time");
+    ceyx.state = "attention";
+    expect(servicesView(services, PRESENT, EVERY, EN).down[0]?.why).toBe("");
+    provider.service = "later";
+    provider.name = "Later";
+    expect(servicesView(services, PRESENT, EVERY, EN).down[0]?.happened).toBe("Later has not answered since 10:12 (America/La_Paz)");
+  });
+
   test("adm_2_8 both can be started again, and only Ceyx offers the restore", () => {
     const [ceyx] = servicesView(down(0), PRESENT, EVERY, EN).down;
     const [accipiter] = servicesView(down(1), PRESENT, EVERY, EN).down;
-    expect(ceyx?.happened).toBe("Ceyx has not answered since 10:12 (America/La_Paz)");
+    expect(ceyx?.happened).toBe("The dashboards do not answer since 10:12 (America/La_Paz)");
+    expect(accipiter?.happened).toBe("The data queries do not answer since 10:12 (America/La_Paz)");
+    expect(ceyx?.why).toBe("The other services work. It is running, but does not answer.");
     expect(labels(ceyx?.actions)).toEqual(["Start it again", "Restore a backup", "Create diagnostic report"]);
     expect(labels(accipiter?.actions)).toEqual(["Start it again", "Create diagnostic report"]);
   });

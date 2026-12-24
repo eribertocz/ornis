@@ -19,6 +19,8 @@ export interface ProblemView {
   readonly code: string;
   /** The identifier that finds the cause in the diagnostic report (ARC-4.1). */
   readonly identifier: string;
+  /** The technical cause, for whoever helps: it goes last, because it may be in another language. */
+  readonly detail?: string;
 }
 
 /** A title has no full stop. */

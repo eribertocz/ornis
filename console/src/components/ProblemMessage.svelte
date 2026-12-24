@@ -38,6 +38,7 @@
         {$texts.say("app.support-code")}: <Breakable text={problem.code} />
         {#if problem.identifier !== ""}<span class="identifier"><Breakable text={problem.identifier} /></span>{/if}
       </p>
+      {#if problem.detail}<p class="label muted">{problem.detail}</p>{/if}
     {/if}
   </div>
 </div>

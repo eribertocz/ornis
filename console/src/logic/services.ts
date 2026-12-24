@@ -52,21 +52,47 @@ function serviceView(service: ServiceState, texts: Texts): ServiceView {
 /** A service that does not answer: what happened, what to do, and the ways out. */
 export type DownView = ProblemView & { readonly key: string };
 
+/** What the person loses while a piece does not answer. */
+const LOST = {
+  ceyx: "console.services.boards-down",
+  accipiter: "console.services.data-down",
+  provider: "console.services.sign-in-down",
+} as const;
+
+/** The title says what is lost; for a piece that no text names, that it does not answer. */
+function downTitle(service: ServiceState, present: Present, texts: Texts): string {
+  if (service.since === null) return texts.say("console.services.one-down");
+  const time = hourWithZone(service.since, present, texts);
+  const lost = Object.entries(LOST).find(([one]) => one === service.service)?.[1];
+  if (lost !== undefined) return texts.say(lost, { time });
+  const [happened = ""] = texts.sentences("error.service-down.happened", { service: serviceName(service, texts), time, cause: "" });
+  return happened.replace(/\.$/, "");
+}
+
+/** Where the cause goes: the words of a module are in English and go last, for support. */
+function causeOf(service: ServiceState, texts: Texts): Pick<ProblemView, "steps"> & { readonly why: string; readonly detail: string } {
+  const { kind, parameters } = service.cause ?? { kind: "unknown", parameters: {} };
+  const cause = texts.say(`error.service-down.cause.${kind}`, parameters);
+  const next = [texts.runs("error.service-down.next")];
+  if (kind === "ended") return { why: "", steps: next, detail: texts.say("console.services.detail", { cause }) };
+  // That of the clock is already the step that solves it.
+  if (kind === "clock") return { why: "", steps: [texts.runs("error.service-down.cause.clock")], detail: "" };
+  return { why: cause, steps: next, detail: "" };
+}
+
 function downView(service: ServiceState, services: Services, present: Present, pages: Pages, texts: Texts): DownView {
-  const name = service.name === null ? serviceTitle(service, texts) : serviceName(service, texts);
-  const time = service.since === null ? "" : hourWithZone(service.since, present, texts);
-  const [happened = ""] = texts.sentences("error.service-down.happened", { service: name, time, cause: "" });
-  const cause = service.cause ?? { kind: "unknown", parameters: {} };
   // Only for the dashboards (ADM-2.8, ADM-5.2).
   const moment = service.service === "ceyx" && pages.has(PATHS.restore) ? services.last_backup : null;
   const restore = moment === null ? [] : [texts.runs("services.restore", { moment: fullMoment(moment, present.clock.zone, texts) })];
+  const othersWork = services.services.every((one) => one === service || one.state === "works");
+  const { why, steps, detail } = causeOf(service, texts);
   return {
     key: service.service,
     tone: "negative",
     icon: "circle-alert",
-    happened: happened.replace(/\.$/, ""),
-    why: texts.say(`error.service-down.cause.${cause.kind}`, cause.parameters),
-    steps: [texts.runs("error.service-down.next"), ...restore],
+    happened: downTitle(service, present, texts),
+    why: [othersWork ? texts.say("console.services.others-work") : "", why].filter((one) => one !== "").join(" "),
+    steps: [...steps, ...restore],
     actions: [
       command(texts.say("console.service.start-again"), { do: "start-service", service: service.service }, "primary"),
       ...(moment === null ? [] : [lead(texts.say("backups.restore-one"), PATHS.restore)]),
@@ -74,6 +100,7 @@ function downView(service: ServiceState, services: Services, present: Present, p
     ],
     code: "ORN_PRC_SERVICE_DOWN",
     identifier: "",
+    detail,
   };
 }
 

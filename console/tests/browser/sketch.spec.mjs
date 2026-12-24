@@ -12,7 +12,7 @@ const SKETCH = pathToFileURL(join(REPOSITORY, "spec/behavior/sketches/catalog/0.
 const DIFFERENT = {
   // The time of the zone is beside each hour (PRC-4.3), and the way to try again of `texts.md` follows.
   busy: null,
-  // `error.service-down` of `texts.md` wins over the sketch, with "Start it again" (ADM-2.8).
+  // The title and the detail are those of `console.services.*`, with "Start it again" (ADM-2.8).
   "services-down": null,
   // The console says how often it checks in every state of the page.
   "services-attention": [/^(Comprobado|Checked) /],

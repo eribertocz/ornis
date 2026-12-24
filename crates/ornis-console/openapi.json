@@ -1944,10 +1944,11 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "The text `error.service-down.cause.<kind>`.",
+            "description": "The text `error.service-down.cause.<kind>`. Only the words of `ended` are those of the module, in English.",
             "enum": [
               "ended",
               "silent",
+              "clock",
               "unknown"
             ]
           },
