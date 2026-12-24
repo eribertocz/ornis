@@ -158,6 +158,16 @@ prove("idp_4_7_a_clock_one_year_ahead_when_it_was_cut_and_then_corrected", { tim
   assert.equal((await installation.ornis("GET", `/api/admin/users/${id}`)).body.id, id);
   say("export, and import into a new, empty folder: it starts at once, and the person keeps its subject");
   await provider.stop();
+  if (!WINDOWS) {
+    move(YEAR);
+    await provider.start();
+    await provider.stop();
+    move(-YEAR);
+    await provider.start();
+    assert.equal(provider.refusedStarts, 0);
+    await provider.stop();
+    say("stopped with its own signal while the clock is one year ahead, and then corrected: it starts at once, so a stop clears the mark");
+  }
 
   provider.state = cut;
   move(YEAR - BACK);
@@ -167,9 +177,4 @@ prove("idp_4_7_a_clock_one_year_ahead_when_it_was_cut_and_then_corrected", { tim
   say(`the folder of the cut again: 10 minutes before that instant it refuses ${near}; 10 minutes after it, it starts: only the time of that clock clears the mark`);
   await provider.stop();
   move(-YEAR - BACK);
-  if (!WINDOWS) {
-    await provider.start();
-    assert.equal(provider.refusedStarts, 0);
-    say("stopped with its own signal while the clock is ahead, and then corrected: it starts at once, so a stop clears the mark");
-  }
 });

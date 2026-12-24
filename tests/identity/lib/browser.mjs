@@ -42,14 +42,17 @@ export class Device {
     await this.page.goto(target).catch(() => undefined);
   }
 
-  /** Press the first visible button named as one of `names`; its name, or `undefined`. */
+  /** Press the first visible button named as one of `names`; that button, or `undefined`. */
   async press(names) {
     for (const name of names) {
       const button = this.page.getByRole("button", { name, exact: true }).first();
-      if ((await button.isVisible().catch(() => false)) && (await button.isEnabled().catch(() => false))) {
-        await button.click({ timeout: 2000 }).catch(() => undefined);
-        this.presses.push(name);
-        return name;
+      // Without a limit of its own the second question waits half a minute for a button that has just gone.
+      if ((await button.isVisible().catch(() => false)) && (await button.isEnabled({ timeout: 500 }).catch(() => false))) {
+        const pressed = await button.click({ timeout: 2000 }).then(() => true, () => false);
+        if (pressed) {
+          this.presses.push(name);
+          return button;
+        }
       }
     }
     return undefined;
@@ -63,7 +66,13 @@ export class Device {
         return true;
       }
       const pressed = await this.press(names);
-      await pause(pressed ? 400 : 100);
+      // As a person does, wait for what the button does and not press it again while the page works.
+      // One that stays for 5 seconds, as after a refusal, is pressed again.
+      const patience = Date.now() + 5000;
+      while (pressed && Date.now() < Math.min(patience, end) && !(await arrived()) && (await pressed.isVisible().catch(() => false))) {
+        await pause(50);
+      }
+      await pause(100);
     }
     return false;
   }
