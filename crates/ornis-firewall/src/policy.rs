@@ -96,6 +96,7 @@ impl Ranges {
     }
 
     /// The ranges of one family, as texts, without those of the loopback: no firewall sees its packets.
+    #[cfg(any(target_os = "linux", windows))]
     pub(crate) fn of_family(&self, is_v4: bool) -> Vec<String> {
         let of_family = self
             .0
