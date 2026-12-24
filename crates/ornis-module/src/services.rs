@@ -48,6 +48,9 @@ pub struct Service {
     pub groups: Vec<String>,
     /// Whether other modules read one of its places (DLV-6.8).
     pub is_read: bool,
+    /// Whether it listens on a port that Linux keeps for the system, below 1024: Ceyx on 443 (NET-4.2), and
+    /// `ornis` on 80 (NET-4.5).
+    pub has_low_port: bool,
 }
 
 /// The modules of one row in one computer.
@@ -169,6 +172,7 @@ impl Installation {
             writes: Vec::new(),
             groups: Vec::new(),
             is_read: false,
+            has_low_port: false,
         }
     }
 
@@ -197,6 +201,7 @@ impl Installation {
                 .map(|owner| owner.service().to_string())
                 .collect(),
             is_read: false,
+            has_low_port: true,
         }
     }
 
@@ -213,6 +218,7 @@ impl Installation {
             hosted,
             groups: Vec::new(),
             is_read: false,
+            has_low_port: false,
         }
     }
 
@@ -220,6 +226,7 @@ impl Installation {
     fn module(&self, module: Module, sheet: &ReleaseSheet, start: &Arguments, memory: Option<u64>) -> Service {
         let owner = Owner::Module(module);
         let mut service = self.of_module(module, sheet, owner.service(), start);
+        service.has_low_port = module == Module::Ceyx;
         let hosted = &mut service.hosted;
         hosted.held_as = Some(owner.as_str().to_owned());
         hosted.probe = sheet.commands().probe.as_ref().map(|probe| self.line(owner, probe));
@@ -271,6 +278,7 @@ impl Installation {
                 .state()
                 .iter()
                 .any(|place| self.reader_group(module, place.name.as_str()).is_some()),
+            has_low_port: false,
         }
     }
 

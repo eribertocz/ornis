@@ -21,6 +21,10 @@ version = 2
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
 unmaintained = "all"
+# The one exception, which the maintainer accepted on 2026-12-24 (#289). `basic-toml` is a crate of the build of
+# `age`: it reads only a file of `age` while that is compiled, and is in no program of `ornis`. The advisory says
+# that nobody maintains it, not that it has a vulnerability. It is removed when `age` leaves it.
+ignore = ["RUSTSEC-2026-0374"]
 
 [licenses]
 version = 2

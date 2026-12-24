@@ -27,25 +27,27 @@ SystemCallErrorNumber=EPERM
 /// What a unit without the rights of the system has too.
 const UNPRIVILEGED: &str = "\
 ProtectSystem=strict
-CapabilityBoundingSet=
-AmbientCapabilities=
 ProtectProc=invisible
 ProcSubset=pid
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 ";
 
-/// What the updater has: the rights to make accounts and folders and to give them their owner, and no
-/// connection but those inside the computer (ARC-1.2). It writes where a person chooses to keep the
+/// The one capability of a service with a port that Linux keeps for the system.
+const LOW_PORT: &str = "CAP_NET_BIND_SERVICE";
+
+/// What the updater has: the rights to make accounts and folders, to give them their owner and to change the
+/// firewall, and no connection (ARC-1.2): it sees the network of the computer, whose rules it writes, but
+/// can make no socket of the internet. It writes where a person chooses to keep the
 /// backups, so only the programs of the system are closed to it: the units and the accounts are in
 /// `/etc`, which `full` closes even when it is named as one to write.
 const PRIVILEGED: &str = "\
-CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_NET_ADMIN
 ProtectSystem=yes
+ReadWritePaths=-/usr/local/share/ca-certificates
 ProtectProc=invisible
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 IPAddressDeny=any
-PrivateNetwork=yes
 MemoryDenyWriteExecute=yes
 SystemCallFilter=@system-service
 SystemCallFilter=~@resources
@@ -93,6 +95,10 @@ pub fn unit(service: &Service, host: &Path, layout: &Layout) -> String {
     let mut unit = format!("[Unit]\nDescription={name}\n");
     if !after.is_empty() && service.role != Role::Command {
         unit += &format!("Wants={}.service\nAfter={}\n", ServiceName::updater(), after.join(" "));
+    }
+    if service.role == Role::Updater {
+        // What these load at the start would take the place of its rules (NET-5.9).
+        unit += "After=nftables.service ufw.service firewalld.service\n";
     }
     if service.role != Role::Command {
         unit += "StartLimitIntervalSec=120\nStartLimitBurst=5\n";
@@ -172,5 +178,7 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
         Role::IssuingHelper => ISSUING,
         _ => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nProtectHome=yes\n",
     };
+    let capability = if service.has_low_port { LOW_PORT } else { "" };
+    text += &format!("CapabilityBoundingSet={capability}\nAmbientCapabilities={capability}\n");
     text + UNPRIVILEGED
 }

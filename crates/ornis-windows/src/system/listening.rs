@@ -34,10 +34,10 @@ fn table(family: u16) -> io::Result<Vec<u64>> {
         } else {
             table.as_mut_ptr().cast()
         };
+        let family = family.into();
         // SAFETY: `place` is null with 0 bytes, or a buffer of at least `bytes` bytes that lives until the
         // call returns.
-        let status =
-            unsafe { GetExtendedTcpTable(place, &mut bytes, 0, family.into(), TCP_TABLE_OWNER_PID_LISTENER, 0) };
+        let status = unsafe { GetExtendedTcpTable(place, &mut bytes, 0, family, TCP_TABLE_OWNER_PID_LISTENER, 0) };
         match status {
             NO_ERROR => return Ok(table),
             ERROR_INSUFFICIENT_BUFFER => table = vec![0; bytes as usize / 8 + 1],
@@ -172,10 +172,11 @@ pub fn service_of_process(process: u32) -> Option<String> {
         let of_process = services
             .iter()
             .filter(|service| service.ServiceStatusProcess.dwProcessId == process);
-        // SAFETY: the texts of the structures are in the same buffer, which lives until the end.
-        let titles: Vec<String> = of_process
-            .map(|service| unsafe { text_at(service.lpDisplayName) })
-            .collect();
+        let title_of = |service: &ENUM_SERVICE_STATUS_PROCESSW| {
+            // SAFETY: the texts of the structures are in the same buffer, which lives until the end.
+            unsafe { text_at(service.lpDisplayName) }
+        };
+        let titles: Vec<String> = of_process.map(title_of).collect();
         return (!titles.is_empty()).then(|| titles.join(", "));
     }
     None

@@ -27,7 +27,7 @@ impl LinuxPorts {
     }
 }
 
-/// The numbers of the sockets of `table`, the text of `/proc/net/tcp`, that listen on `port`.
+/// The numbers of the sockets of `table`, the text of `/proc/self/net/tcp`, that listen on `port`.
 fn listeners(table: &str, port: u16) -> Vec<u64> {
     let of_line = |line: &str| {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -117,9 +117,10 @@ fn names_of(port: u16, numbers: &[u64]) -> (Option<String>, Option<String>) {
 
 impl Ports for LinuxPorts {
     fn holder(&self, port: u16) -> Result<Option<Holder>, PortsError> {
-        let mut numbers = listeners(&std::fs::read_to_string("/proc/net/tcp")?, port);
+        // Under `self`, because the unit of `ornis` sees nothing else of `/proc`.
+        let mut numbers = listeners(&std::fs::read_to_string("/proc/self/net/tcp")?, port);
         // Without IPv6 there is no second table.
-        let second = std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
+        let second = std::fs::read_to_string("/proc/self/net/tcp6").unwrap_or_default();
         numbers.extend(listeners(&second, port));
         if numbers.is_empty() {
             return Ok(None);
