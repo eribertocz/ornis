@@ -76,7 +76,11 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   restore: the provider answers only on loopback, with an administration key made for that run and
   deleted when it ends. Every other call uses the client of IDP-4.8. Brand and settings are those of IDP-4.7. PRI-4 holds
   for every module: no module depends on the bundled provider.
-- **IDP-4.5.** It offers no password sign-in: passkeys only.
+- **IDP-4.5.** It offers no password sign-in: passkeys only. A login code of the provider opens a session by itself, so nobody receives a role by one:
+  **the person of an open link is in no group.** It enters its group only when `ornis` sees the passkey of that link (IDP-4.11), so what the code opened gives nothing in
+  any module (IDP-7.4). An invited person has no group until then. A person who exists (ACS-6.5) leaves its group when its link is used, not before, and has it back with the passkey,
+  or, when the link ends without one, only if it still has another known passkey. The record keeps its role meanwhile, and ACS-3.1 counts that one. When the time of the code ends
+  without a passkey, `ornis` ends the sessions of the person.
 - **IDP-4.6.** Its fixes follow UPG-4.
 - **IDP-4.7.** **Only what `ornis` uses is on.** The program is never changed (IDP-4.3); what is not used is turned off by its settings,
   which `ornis` gives to the service as environment variables at each start. With `UI_CONFIG_DISABLED` they are the whole configuration, and no
@@ -96,22 +100,36 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | `ANALYTICS_DISABLED`, `VERSION_CHECK_DISABLED` | `true` each | It tells its authors nothing and asks for no version |
 | `FIDO_MDS_URL`, `FIDO_CMDS_URL`, `ICON_LIBRARY_URL` | `disabled` each | It downloads nothing |
 | each `OUTBOUND_ALLOWED_HOSTS_…` of its release | `none`, but the list of IDP-7.8 for `…_BACKCHANNEL_LOGOUT` | It opens no connection to a private or loopback address, but the sign-out notices of the modules |
+| `CLUSTER_PORT` | a free UDP port of the loopback, chosen by `ornis` | It opens this second port always, and does not start when another program has it |
 | `ALLOW_INSECURE_CALLBACK_URLS`, `DISABLE_RATE_LIMITING`, `TRUST_PROXY` | `false` each | Its protections stay on |
 | `APP_NAME`, `APPEARANCE` and the paths of its images | those of `ornis` | The brand (IDP-3.2) |
 
   `STATIC_API_KEY`, `MAXMIND_LICENSE_KEY`, `AUDIT_LOG_STREAM_URL` and the exporters of measurements are never set, the first one apart, and only
   in a preparation. A release of the provider with a setting or an optional part that this table and its tests do not know is not
   admitted to a row until this rule says what to do with it.
+  Ended without its own stop, the provider refuses to start until 90 seconds after that instant by the system clock, which may be a year when the clock was wrong. So it is always stopped with
+  its own signal and its time to end, on Windows too. After a cut nobody waits: when the provider answers that one instance already runs, `ornis` asks the updater to
+  renew its folder (PRC-5.2, operation 11), once for each start. `import --forcefully-acquire-lock` and `HA_ENABLED` are never used, nor is its database changed by hand.
+  Meanwhile the console and the pages of the first start show `service.provider-starting`. If it has not started after 3 minutes [Default] it is `ORN_PRC_SERVICE_DOWN`; when the clock is behind the last
+  trusted time (PRC-4.4) or behind the last instant that `ornis` recorded while the provider ran, the cause shown is `error.service-down.cause.clock`.
 - **IDP-4.8.** **`ornis` is a client, not a person.** Outside a preparation `ornis` uses the provider as the client `ornis-administration`, with a
   secret, no redirect address and no person: it asks for an access token of its own, of 5 minutes, with only `users:read`, `users:write`,
-  `users:login-codes`, `groups:read`, `groups:write` and `audit-logs:read` on the interface of the provider. That client cannot read or change
-  a client, a setting or a permission, nor create an administrator of the provider. Its secret has no end date and is changed by "Rotate keys" (SEC-5).
+  `users:login-codes`, `groups:read` and `audit-logs:read` on the interface of the provider. That client cannot read or change
+  a client, a setting or a permission, nor create an administrator of the provider.
+  The groups of `ornis` and their claims are made in a preparation: with `groups:write` that client could also change which groups may use a client. The check of ACS-1.10
+  reads that list too. Its secret has no end date and is changed by "Rotate keys" (SEC-5).
 - **IDP-4.9.** **No person administers the provider.** No person has the administrator mark of the provider, an administrator of Ornis included: its
   administration screens and its door for assistants of artificial intelligence, which cannot be turned off, then refuse everyone. The check of
   ACS-1.10 includes the mark, and one that appears is the severe notice of that rule.
 - **IDP-4.10.** **Its first-administrator page never opens.** The provider gives its own administration to the first visitor while it has no person.
   So a preparation creates first the person `ornis-setup`, deactivated, with no group, passkey or address, and the provider answers outside loopback only
   after `GET /api/signup/setup` answers 404. `ornis` never shows, counts, changes or removes that person, and creates it again when it is missing.
+
+- **IDP-4.11.** **Every passkey is known.** The provider lets whoever holds an open session add a passkey, without asking for the one that exists. So `ornis` keeps the identifier
+  of each passkey that was made through one of its links or its page of the second passkey, and each of those admits exactly one. Every minute [Default], from the log of the provider, before each confirmation
+  (ACS-3.5) and in the check of ACS-1.10, it looks for others. One that it does not know is removed at once, whoever its person is, the sessions of that person end, its open link is void, and administrators and
+  that person receive `notice.passkey-removed`, solved when an administrator marks it as reviewed, which is an entry of the record. When two appear for one link, both are removed.
+  The passkeys that `ornis` knows are never touched, so nobody is left outside. A restore brings the list and the provider of the same instant.
 
 ## IDP-5 Practical test of the bundled provider
 
@@ -203,6 +221,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-7.8.** **Sign-out notice.** When a module publishes an address for the back-channel sign-out of OpenID Connect, its client has it, so the session of a person who
   signs out, is deactivated or loses its group ends in the module at once and not at the next renewal. `OUTBOUND_ALLOWED_HOSTS_BACKCHANNEL_LOGOUT` lists the exact
   names of those addresses and nothing else, and the provider trusts the authority of their certificates. A notice that does not arrive leaves the bound of ACS-4.1.
+  A notice may come without `sid`, and then it ends every session of its `sub`. The provider tries for about 10 seconds: a module that is stopped for longer learns it at its next renewal.
 - **IDP-7.9.** **A client without persons.** A module with `machine_client_id` (DLV-6.9) receives a client of its own, with the client credentials
   flow and no other: no redirect address, no group, no offline access. The module that is called names it in `machine_clients`, and gives it versions and capabilities,
   never data. It exists only when both modules declare their fields. With a company provider it is one more line of the checklist of IDP-7.2.
@@ -225,8 +244,10 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   content; it sends the fragment in the body of a request. Where a passkey is to be registered in the
   bundled provider, `ornis` then asks it for a login code of at most 5 minutes and sends the browser to the
   provider's own page. That second address is the one exception to IDP-8.1, and `ornis` never logs
-  it. The use of a link starts a session bound to that browser: until the passkey exists or the link expires, it asks for another
-  code with "Try again", and voids the one before. After that, or in another browser, the person receives a new link from an administrator.
+  it. The code has 6 characters; it is accepted because it lives 5 minutes, is used once, each address may try 5 times, and it gives no role (IDP-4.5). The use of a link starts a session bound to that browser: until the passkey exists or the link expires, it asks for another
+  code with "Try again", and voids the one before. The provider cannot void a code, so `ornis` voids it by using it itself and ending the
+  session that this opens: 30 seconds before its end, when the passkey exists, and when the person is deactivated or changes its role. A code that ended without being used works again when the clock is put back,
+  so none is left so. Until it is used or voided, `ornis` keeps it in its secret folder (PRC-5.7), and voids it at its next start, or when the clock goes back (IDP-8.2), if it could not before. After that, or in another browser, the person receives a new link from an administrator.
 - **IDP-8.6.** **Used only by a person.** Opening the page of a link uses nothing: it shows what the link is for and one button, and only the
   button sends the fragment. A program that opens links to look at them, as those of mail and chat do, does not spend it.
 - **IDP-8.7.** **The first administrator of a module.** When a module declares `first_administrator_link` (DLV-7.9), the console offers it to an administrator, confirmed (ACS-3.5),
@@ -261,6 +282,12 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 5e | The client `ornis-administration` asks for `clients:write`, reads the clients and the settings, and creates an administrator of the provider | Refused each time | IDP-4.8 |
 | 5f | An administrator of Ornis opens the administration of the provider, by its screens, its calls and its door for assistants | Refused each time | IDP-4.9 |
 | 5g | The page of the first administrator, from another computer, at each step of the first start, of a restore and of a rescue; the person `ornis-setup` removed by hand | Never available; created again | IDP-4.10 |
+| 5m | The client `ornis-administration` changes which groups may use a client, a claim or a group; a group outside those of `ornis` allowed by hand | Refused; severe notice of ACS-1.10 | IDP-4.8 |
+| 5n | A passkey made on the own page of the provider; two made during one link; the same one after a restore | Removed within a minute and noticed; both removed and the link void; the known ones still work | IDP-4.11 |
+| 5o | The code of an invitation used, and no passkey made; the same with a person who had a role and another passkey | No module opens; after 5 minutes no session is left; the role is back | IDP-4.5 |
+| 5q | The provider ended by force with the clock a year ahead, and the clock then corrected; the same with 10 minutes; `ornis` ended by force at each step of the new start | It starts in a new folder, with the same persons, subjects, passkeys and sessions; the folder of before is in use until then, and no copy is left | IDP-4.7 |
+| 5r | The new start fails too, with the clock behind | The cause is the clock, with what to do | IDP-4.7 |
+| 5p | The provider ended by force, and its `CLUSTER_PORT` taken | Started again alone, with the text meanwhile; another port chosen | IDP-4.7 |
 | 5h | A client of the installation used with the device code flow, and without PKCE | Refused | IDP-7.4 |
 | 5i | A sign-in of Ceyx with the bundled provider, with `resource` and without it | A token whose audience has Accipiter and no other module; `invalid_scope` | IDP-7.5 |
 | 5j | The configuration that `ornis` writes in each module | No introspection with the bundled provider | IDP-7.6 |
@@ -272,6 +299,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 9 | A module without the alias mechanism | Change not offered | IDP-6.3 |
 | 10 | Link opened twice; second at the same instant | One redemption | IDP-8.2 |
 | 10b | A link opened, and the registration left for 6 minutes | The code of the provider is refused; "Try again" works in that browser, and in no other | IDP-8.5 |
+| 10d | The first of two codes of one person used after the second was made; a code used after the passkey exists; and after the person is deactivated and activated | Refused each time | IDP-8.5 |
+| 10e | A code left unused until its end, `ornis` stopped by force before it voids it, and the clock put back 10 minutes | Voided at the next start; refused | IDP-8.5 |
 | 10c | The page of a link opened ten times by a program that runs its scripts, then by the person | The person's use works | IDP-8.6 |
 | 11 | Link in the query string | Refused | IDP-8.1 |
 | 12 | Eleven redemptions in a minute | The eleventh refused | IDP-8.3 |
