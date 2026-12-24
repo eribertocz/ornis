@@ -70,6 +70,10 @@ RuntimeDirectory=ornis-issuing-helper
 RuntimeDirectoryMode=0750
 ";
 
+/// What gives the sockets of the issuing helper its own group, after [`UNPRIVILEGED`] took the call away. Without the
+/// capability, that is all that the call can do.
+const OWN_SOCKETS: &str = "SystemCallFilter=@chown\n";
+
 /// How a unit that starts with the computer is started again after a failure (PRC-2.1).
 const AGAIN: &str = "\
 Restart=on-failure
@@ -181,10 +185,10 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
     };
     let capability = if service.has_low_port { LOW_PORT } else { "" };
     text += &format!("CapabilityBoundingSet={capability}\nAmbientCapabilities={capability}\n");
-    text += UNPRIVILEGED;
-    if service.role == Role::IssuingHelper {
-        // It gives its sockets its own group. Without the capability, that is all that the call can do.
-        text += "SystemCallFilter=@chown\n";
-    }
-    text
+    let sockets = if service.role == Role::IssuingHelper {
+        OWN_SOCKETS
+    } else {
+        ""
+    };
+    text + UNPRIVILEGED + sockets
 }

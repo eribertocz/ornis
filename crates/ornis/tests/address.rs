@@ -18,6 +18,7 @@ use ornis::updater_call::UpdaterError;
 use ornis_clock::ManualClock;
 use ornis_firewall::NetworkCategory;
 use ornis_local_call::CallError;
+use ornis_names::Service;
 use serde_json::{Value, json};
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -30,17 +31,39 @@ const ASKED_OF_UPDATER: &str = include_str!("../../ornis-updater/contract/reques
 fn net_1_2_the_address_that_the_configuration_says() {
     let own = address_of(FOR_ITSELF).expect("an address");
     assert_eq!((own.installation.as_str(), own.is_for_others), ("tejidos", false));
-    assert_eq!((own.listen(), own.ports(true)), (Ipv4Addr::LOCALHOST, Vec::new()));
     let others = address_of(FOR_OTHERS).expect("an address");
-    assert_eq!(others.listen(), Ipv4Addr::UNSPECIFIED);
-    assert_eq!(others.ports(false), [443, 8443, 9443, 10443, 7443, 80]);
-    assert_eq!(others.ports(true).last(), Some(&5353));
+    assert!(others.is_for_others);
     // With the domain or the certificates of a customer there is no local authority.
     for kind in ["domain", "company_certificate"] {
         let text = format!("{FOR_OTHERS}address.kind = \"{kind}\"\naddress.domain = \"example.com\"\n");
         assert_eq!(address_of(&text), None, "{kind}");
     }
     assert_eq!(address_of(""), None, "before the first start");
+}
+
+#[test]
+fn net_4_2_the_ports_that_other_devices_reach() {
+    let others = address_of(FOR_OTHERS).expect("an address");
+    let of = |service: Service| service.port();
+    let services = [
+        Service::Ceyx,
+        Service::BundledProvider,
+        Service::Accipiter,
+        Service::Nucifraga,
+        Service::Console,
+    ];
+    assert_eq!(services.map(of), [443, 8443, 9443, 10443, 7443]);
+    // Those five, port 80 for the root, and that of the names only with the own responder.
+    assert_eq!(others.ports(false), [443, 8443, 9443, 10443, 7443, 80]);
+    assert_eq!(others.ports(true).last(), Some(&5353));
+    assert!(address_of(FOR_ITSELF).expect("an address").ports(true).is_empty());
+}
+
+#[test]
+fn net_4_3_the_services_listen_on_this_computer_alone_unless_others_use_it() {
+    let listen = |text: &str| address_of(text).expect("an address").listen();
+    assert_eq!(listen(FOR_ITSELF), Ipv4Addr::LOCALHOST);
+    assert_eq!(listen(FOR_OTHERS), Ipv4Addr::UNSPECIFIED);
 }
 
 #[test]
