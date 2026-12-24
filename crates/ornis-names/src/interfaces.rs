@@ -42,15 +42,16 @@ pub struct OwnAddress {
     pub index: u32,
 }
 
-/// The first address of `interface` that other devices can use. One that the computer gave itself because
-/// nobody gave it any reaches no one.
+/// The address of `interface` that other devices can use, one of an internal network first. One that the computer
+/// gave itself because nobody gave it any reaches no one.
 fn usable(interface: &Interface) -> Option<Ipv4Addr> {
-    interface.addresses.iter().find_map(|address| match address {
-        IpAddr::V4(address) if !address.is_loopback() && !address.is_link_local() && !address.is_unspecified() => {
-            Some(*address)
-        }
-        _ => None,
-    })
+    let fourths = interface.addresses.iter().filter_map(|address| match address {
+        IpAddr::V4(address) => Some(*address),
+        IpAddr::V6(_) => None,
+    });
+    let reach = |address: &Ipv4Addr| !address.is_loopback() && !address.is_link_local() && !address.is_unspecified();
+    // The first of those that are least far.
+    fourths.filter(reach).min_by_key(|address| !address.is_private())
 }
 
 /// The address that the names give (NET-2.8): that of a device with a way out, or else of a device without

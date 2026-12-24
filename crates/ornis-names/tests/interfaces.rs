@@ -62,6 +62,18 @@ fn net_2_8_an_address_that_nobody_gave_is_none() {
     );
     assert_eq!(chosen(&[alone]), None);
     assert_eq!(chosen(&[]), None);
+    let both = interface(
+        "eth0",
+        2,
+        InterfaceKind::Physical,
+        &["198.51.100.2", "10.0.0.4"],
+        Some(1),
+    );
+    assert_eq!(
+        chosen(&[both]).as_deref(),
+        Some("10.0.0.4"),
+        "that of the internal network"
+    );
 }
 
 #[test]
