@@ -92,13 +92,11 @@ fn set(path: &Path, accounts: &[(String, Allowed)]) -> Result<(), SystemError> {
 /// below is looked at in its turn.
 fn make(folder: &Folder) -> Result<(), SystemError> {
     let path = &folder.path;
-    if let Some(parent) = path.parent() {
-        if !parent.exists() {
-            std::fs::create_dir_all(parent)?;
-        }
-        if folder.purpose != Purpose::Programs && folder.purpose != Purpose::Shared && !is_of_the_system(parent)? {
-            return Err(SystemError::Taken(parent.to_owned()));
-        }
+    if let Some(parent) = path.parent()
+        && !matches!(folder.purpose, Purpose::Programs | Purpose::Shared)
+        && !is_of_the_system(parent)?
+    {
+        return Err(SystemError::Taken(parent.to_owned()));
     }
     make_of_the_system(path)?;
     if !is_of_the_system(path)? {

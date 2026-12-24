@@ -73,9 +73,11 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         is_written: false,
     };
     let programs = [layout.programs_parent(), layout.programs().to_owned()];
+    // On Windows the folder of the data holds all the others: whoever makes them in this order never
+    // needs one that is not made yet.
     let shared = [
-        layout.configurations().to_owned(),
         layout.data().to_owned(),
+        layout.configurations().to_owned(),
         layout.states(),
         layout.all_secrets(),
         layout.exchanges(),

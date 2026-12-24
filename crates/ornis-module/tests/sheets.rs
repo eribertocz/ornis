@@ -268,10 +268,11 @@ fn prc_5_9_every_folder_comes_after_the_one_that_holds_it() {
     ] {
         let sheets = vec![invented()];
         let folders = folders_of(&Installation::new(layout.clone(), sheets, 1));
+        let every: BTreeSet<_> = folders.iter().map(|folder| &folder.path).collect();
         let mut seen = BTreeSet::new();
         for folder in &folders {
             let parent = folder.path.parent().expect("a parent").to_owned();
-            let is_first = matches!(folder.purpose, Purpose::Shared | Purpose::Programs);
+            let is_first = matches!(folder.purpose, Purpose::Shared | Purpose::Programs) && !every.contains(&parent);
             assert!(is_first || seen.contains(&parent), "{folder:?}");
             assert!(seen.insert(folder.path.clone()), "twice: {folder:?}");
         }
