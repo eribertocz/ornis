@@ -40,6 +40,7 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.service-down.next` | | "Start it again. If it still does not answer, create the diagnostic report and send it to whoever helps you." | "Inícielo de nuevo. Si sigue sin responder, cree el informe de diagnóstico y envíelo a quien le ayuda." |
 | `error.service-down.cause.ended` | | "It ended with the code {code}: \"{meaning}\"." | "Terminó con el código {code}: «{meaning}»." |
 | `error.service-down.cause.silent` | | "It is running, but does not answer." | "Está en marcha, pero no responde." |
+| `error.service-down.cause.clock` | | "The clock of this computer went back. Set the right date and time, and the service starts by itself." | "El reloj de esta computadora se atrasó. Ponga la fecha y la hora correctas y el servicio arrancará solo." |
 | `error.service-down.cause.unknown` | | "The cause is not known." | "No se conoce la causa." |
 | `service.provider-starting` | | "The sign-in is starting. After a power cut it can take two minutes." | "El inicio de sesión se está poniendo en marcha. Después de un corte de luz puede tardar dos minutos." |
 | `error.install.unverified.happened` | `ORN_INS_UNVERIFIED` | "The file {file} is damaged or is not from Ornis. Nothing was installed." | "El archivo {file} está dañado o no es de Ornis. No se instaló nada." |
@@ -167,7 +168,8 @@ notice, with the same cause (NTC-1.8).
 ## Console
 
 What only the console shows, where the sketch gives no sentence (EXP-7.5). Its catalog is that of the console (ENG-1.9). An action of the record that is not here nor
-in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the cause.
+in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the cause. On the page of the services, the title says what
+the person loses, in place of `error.service-down.happened`; the cause goes last, beside the code, when it is that of a module, because its words are in English.
 
 | Key | English | Spanish |
 |---|---|---|
@@ -187,6 +189,11 @@ in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the ca
 | `console.notice.not-wanted` | "I do not want it" | "No lo quiero" |
 | `console.notice.count` | "It happened {count} times." | "Ocurrió {count} veces." |
 | `console.service.start-again` | "Start it again" | "Iniciarlo de nuevo" |
+| `console.services.boards-down` | "The dashboards do not answer since {time}" | "Los tableros no responden desde las {time}" |
+| `console.services.data-down` | "The data queries do not answer since {time}" | "Las consultas de datos no responden desde las {time}" |
+| `console.services.sign-in-down` | "The sign-in does not answer since {time}" | "El inicio de sesión no responde desde las {time}" |
+| `console.services.others-work` | "The other services work." | "Los demás servicios funcionan." |
+| `console.services.detail` | "Detail for support: {cause}" | "Detalle para soporte: {cause}" |
 | `console.services.one-down` | "One service does not answer" | "Un servicio no responde" |
 | `console.services.some-down` | "{count} services do not answer" | "{count} servicios no responden" |
 | `console.services.one-attention` | "A service needs attention" | "Un servicio requiere atención" |
