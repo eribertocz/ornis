@@ -41,6 +41,7 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.service-down.cause.ended` | | "It ended with the code {code}: \"{meaning}\"." | "Terminó con el código {code}: «{meaning}»." |
 | `error.service-down.cause.silent` | | "It is running, but does not answer." | "Está en marcha, pero no responde." |
 | `error.service-down.cause.unknown` | | "The cause is not known." | "No se conoce la causa." |
+| `service.provider-starting` | | "The sign-in is starting. After a power cut it can take two minutes." | "El inicio de sesión se está poniendo en marcha. Después de un corte de luz puede tardar dos minutos." |
 | `error.install.unverified.happened` | `ORN_INS_UNVERIFIED` | "The file {file} is damaged or is not from Ornis. Nothing was installed." | "El archivo {file} está dañado o no es de Ornis. No se instaló nada." |
 | `error.install.unverified.next` | | "Download the installer again from the page of Ornis, and start it." | "Descargue de nuevo el instalador de la página de Ornis e inícielo." |
 | `error.install.folder-taken.happened` | `ORN_INS_FOLDER_TAKEN` | "The folder {folder} was already there and Ornis did not make it. Nothing was installed." | "La carpeta {folder} ya existía y no la creó Ornis. No se instaló nada." |
@@ -156,6 +157,7 @@ notice, with the same cause (NTC-1.8).
 | `notice.backup-missed` | attention | `backups` | "A backup was missed because the computer was off or asleep. The next one: {time}." | "No se hizo una copia de seguridad porque la computadora estaba apagada o suspendida. La próxima: {time}." |
 | `notice.record-altered` | severe | `record` | "The record of ornis was changed outside ornis. The first entry that fails is {entry}." | "El registro de ornis se modificó fuera de ornis. La primera entrada que falla es la {entry}." |
 | `notice.roles-differ` | severe | `people` | "The permissions of {name} were changed outside ornis." | "Los permisos de {name} se modificaron fuera de ornis." |
+| `notice.passkey-removed` | severe | `people` | "A passkey of {name} was removed because it was not made from Ornis. If {name} did not make it, somebody used an open session: check with {name} who uses its devices." | "Se quitó una llave de acceso de {name} porque no se creó desde Ornis. Si {name} no la creó, alguien usó una sesión abierta: averigüe con {name} quién usa sus dispositivos." |
 | `notice.local-call-taken` | severe | `services` | "Another program is answering in place of a part of ornis. Nothing was sent to it." | "Otro programa responde en lugar de una parte de ornis. No se le envió nada." |
 | `notice.backup-folder-absent` | severe | `backups` | "The backup folder {folder} cannot be reached. Connect the disk or choose another folder." | "No se puede acceder a la carpeta de copias de seguridad {folder}. Conecte el disco o elija otra carpeta." |
 | `notice.upgrade-failed` | severe | `versions` | "Update Ornis yourself when you can. Last night it could not, and the version from before is working." | "Actualice Ornis usted cuando pueda. Anoche no se pudo, y la versión anterior está funcionando." |
@@ -174,6 +176,7 @@ in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the ca
 | `console.missing-page.go` | "Go to Installation" | "Ir a Instalación" |
 | `console.order.not-arrived` | "The order did not reach Ornis. Nothing changed." | "La orden no llegó a Ornis. Nada cambió." |
 | `console.order.try-again` | "Try again" | "Volver a intentarlo" |
+| `console.confirmation.sign-again` | "To confirm, you will sign in again with your passkey. The dashboards that you have open will ask for it too." | "Para confirmar, volverá a entrar con su llave de acceso. Los tableros que tenga abiertos también se la pedirán." |
 | `console.error.unknown.happened` | "Ornis could not complete this action." | "Ornis no pudo completar esta acción." |
 | `console.error.unknown.next` | "Try again. If it happens again, create the diagnostic report and send it to whoever helps you." | "Inténtelo de nuevo. Si vuelve a pasar, cree el informe de diagnóstico y envíelo a quien le ayuda." |
 | `console.session.ended-hours` | "8 hours passed since you signed in and we closed it for security. Running tasks go on." | "Pasaron 8 horas desde que entró y la cerramos por seguridad. Las tareas en marcha continúan." |
@@ -217,6 +220,20 @@ in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the ca
 | `console.task.uninstall` | "uninstall" | "desinstalación" |
 | `console.task.other` | "task of Ornis" | "tarea de Ornis" |
 | `console.internet.open` | "Open" | "Abierto" |
+| `console.task.title.running` | "Task running: {task}" | "Tarea en curso: {task}" |
+| `console.task.title.finished` | "Task finished: {task}" | "Tarea terminada: {task}" |
+| `console.task.title.failed` | "The task failed: {task}" | "La tarea falló: {task}" |
+| `console.task.started-by-person` | "{name} started it at {moment}." | "La empezó {name} a las {moment}." |
+| `console.task.started-by-ornis` | "Ornis started it at {moment}." | "La empezó Ornis a las {moment}." |
+| `console.task.close-page` | "You can close this page: the task goes on by itself." | "Puede cerrar esta página: la tarea sigue sola." |
+| `console.task.goes-on` | "The task does not stop because of this." | "La tarea no se detiene por esto." |
+| `console.network.unnamed` | "your network" | "su red" |
+| `console.seals.off` | "Off" | "Desactivada" |
+| `console.seals.without` | "{state}. Without an outside copy: {modules}." | "{state}. Sin copia externa: {modules}." |
+| `console.notice.severe` | "Severe notice." | "Aviso grave." |
+| `console.record.review.title` | "Mark the record as reviewed?" | "¿Marcar el registro como revisado?" |
+| `console.backup.state.failed` | "Failed" | "Falló" |
+| `console.backup.failed.folder` | "The disk {folder} is not connected." | "El disco {folder} no está conectado." |
 
 ## Log messages
 
