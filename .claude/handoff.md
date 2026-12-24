@@ -30,7 +30,8 @@ context (#149; the changes of its second round were not reviewed again), with it
   start and rescue; #162 installers and joint test.
 - **An attack on the rules of #155 to #159** by a session without context found 25 gaps, closed in #181; drawing the
   screens found more, closed in #184. The rule IDs, "Read" and "Files" of #155 to #161 are up to date.
-- **Sketches (EXP-7.3):** https://claude.ai/artifact/NQNCAJ588Pv8M5VoKkjv3r. The second version,
+- **Sketches (EXP-7.3):** https://claude.ai/artifact/NQNCAJ588Pv8M5VoKkjv3r. The maintainer sees every sketch and every
+  real screen at this one link (`#real`), never as loose images. The second version,
   with the tokens of Ceyx, waits for the approval of the maintainer. Once approved: its sentences go to `texts.md`, and the tokens it lacks are asked of Ceyx.
 - **Before #161:** prove on real devices the points "To verify" of INS-6.6 and NET-2.4, and read a printed
   sheet with real cameras (decision 63).

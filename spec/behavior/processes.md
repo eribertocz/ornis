@@ -160,6 +160,11 @@ DLV-8).
      The answer of these last two says which it was, with its own next step.
   9. **Turn the bundled provider on or off** (IDP-4.2).
   10. **Open a held service for `ornis` only**, and end that (PRC-7.8).
+  11. **Renew the folder of the bundled provider** (IDP-4.7). The request has no field. The updater sees by itself that the service is stopped and that no process of its
+     account runs, or refuses. As the account of the provider, with its environment, and with the program of the installed row, it exports the data and imports them into a new empty
+     folder beside the old one, both closed to every other account, and then exchanges the two by name. It deletes the export and the old folder when the provider has answered its
+     probe from the new one; if it does not answer, or a step fails, the old folder goes back. Its journal finishes or undoes this after a cut (PRC-5.5), so there is always one
+     whole folder in use. Without room for the copy it changes nothing and says so.
 
   A row also brings the updater and the helpers: the updater installs their new version beside the
   running one, and the new one takes over only after it answers its own probe (UPG-1.7).
@@ -428,6 +433,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 22m | On Linux, a disk that the desktop mounted, and one that the configuration of the system mounts | `ORN_PRC_FOLDER_REFUSED` with `error.folder-refused.next.not-mounted-at-start`; made | PRC-5.2 |
 | 22h | The new folder replaced by a link or a junction at each step while it is made | Refused, or given as it was made; no other folder changes its rights | PRC-5.2 |
 | 22i | `ornis` asks again for a generated secret that exists | Refused; the file is the same | PRC-5.7 |
+| 22n | `ornis` asks to renew the folder of the provider while it runs; the same with it stopped and no room on the disk; the updater ended by force at each step | Refused; nothing changes and the reason is shown; one whole folder is in use each time and no export is left | PRC-5.2 |
 | 22f | `ornis` asks to write a secret in a path that no sheet declares | Refused | PRC-5.7 |
 | 23 | `ornis` gives the updater a manifest signed with a key of its own, naming an old row | Refused | PRC-5.2 |
 | 24 | `ornis` gives the updater a root without name constraints, or a range that is not private | Refused; nothing trusted, no rule written | PRC-5.2 |
