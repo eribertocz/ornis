@@ -119,6 +119,7 @@ export class Provider {
     const child = spawn(this.program, [], { cwd: this.folder, env: this.#environment(preparation), stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     running.add(child);
     this.child = child;
+    this.endedByTest = false;
     this.ended = new Promise((resolve) => child.on("exit", () => resolve(running.delete(child))));
     for (const stream of [child.stdout, child.stderr]) {
       stream.on("data", (chunk) => {
@@ -159,12 +160,14 @@ export class Provider {
 
   /** Stop the program as a service manager does; on Windows there is only its end. */
   async stop() {
+    this.endedByTest = true;
     this.child?.kill(WINDOWS ? "SIGKILL" : "SIGTERM");
     await this.ended;
   }
 
   /** End the program at once, as a power cut does. */
   async kill() {
+    this.endedByTest = true;
     this.child?.kill("SIGKILL");
     await this.ended;
   }
@@ -176,10 +179,10 @@ export class Provider {
     rmSync(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
   }
 
-  /** The answer `made`; when the program has ended, an error that says why it did. */
+  /** The answer `made`; when the program has ended and no test ended it, an error that says why it did. */
   async #alive(made) {
     const answer = await made;
-    if (answer.status === 0 && (await Promise.race([this.ended.then(() => true), pause(15000)]))) {
+    if (answer.status === 0 && !this.endedByTest && (await Promise.race([this.ended.then(() => true), pause(15000)]))) {
       const reason = /ERR Failed to run .*/.exec(this.log) ?? /ERR .*/.exec(this.log);
       throw new Error(`the provider ended by itself (${answer.text}): ${reason?.[0] ?? "nothing in its log"}`);
     }
