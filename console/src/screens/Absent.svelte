@@ -1,0 +1,14 @@
+<script lang="ts">
+  import ActionButton from "../components/ActionButton.svelte";
+  import Shell from "../components/Shell.svelte";
+  import { lead } from "../logic/command";
+  import { PATHS } from "../logic/pages";
+  import { around } from "../page/context";
+
+  /** An address that the console does not have, with its way back. */
+  const { texts } = around().console;
+</script>
+
+<Shell title={$texts.say("absent.title")} lead={$texts.say("absent.why")} narrow>
+  <div class="buttons"><ActionButton action={lead($texts.say("absent.home"), PATHS.home, "primary")} /></div>
+</Shell>

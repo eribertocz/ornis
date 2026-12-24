@@ -1,0 +1,186 @@
+/* The page and its text. Every value is a token of Ceyx, or a sum of tokens (ENG-1.12). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background-color: var(--color-surface-sunken);
+  scroll-padding-block: var(--space-24);
+}
+body {
+  margin: 0;
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text);
+  font-family: var(--font-family-interface);
+  font-size: var(--font-size-text-font-size);
+  font-weight: var(--font-size-text-font-weight);
+  line-height: var(--font-size-text-line-height);
+  font-variant-numeric: tabular-nums;
+  overflow-x: clip;
+}
+#console {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+pre,
+fieldset,
+legend {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1,
+.as-title {
+  font-size: var(--font-size-title-font-size);
+  font-weight: var(--font-size-title-font-weight);
+  line-height: var(--font-size-title-line-height);
+  text-wrap: balance;
+}
+h1.figure {
+  font-size: var(--font-size-figure-font-size);
+  font-weight: var(--font-size-figure-font-weight);
+  line-height: var(--font-size-figure-line-height);
+}
+h2:not(.as-title, .as-text),
+.title-2 {
+  font-size: var(--font-size-panel-title-font-size);
+  font-weight: var(--font-size-panel-title-font-weight);
+  line-height: var(--font-size-panel-title-line-height);
+}
+h2.as-text,
+h3,
+legend {
+  font-size: inherit;
+  font-weight: var(--font-size-panel-title-font-weight);
+  line-height: inherit;
+}
+/* Data may be one long word: it goes to the next line, and never wider than its box. */
+h1,
+h2,
+h3,
+p,
+dt,
+dd,
+li,
+span,
+legend,
+label,
+bdi {
+  overflow-wrap: anywhere;
+}
+h1,
+h2,
+.button .words,
+.title-2 {
+  overflow-wrap: break-word;
+}
+p {
+  text-wrap: pretty;
+}
+b,
+.strong {
+  font-weight: var(--font-size-panel-title-font-weight);
+}
+.muted {
+  color: var(--color-text-muted);
+}
+.small,
+legend.small {
+  font-size: var(--font-size-table-value-font-size);
+  line-height: var(--font-size-table-value-line-height);
+}
+.label {
+  font-size: var(--font-size-label-font-size);
+  font-weight: var(--font-size-label-font-weight);
+  line-height: var(--font-size-label-line-height);
+}
+.stack-4,
+.stack-8,
+.stack-16,
+.stack-24 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-16);
+}
+.stack-4 {
+  gap: var(--space-4);
+}
+.stack-8 {
+  gap: var(--space-8);
+}
+.stack-24 {
+  gap: var(--space-24);
+}
+.between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-16);
+}
+/* Said by a screen reader, and seen by nobody. */
+.hidden {
+  position: absolute;
+  inline-size: var(--stroke-1);
+  block-size: var(--stroke-1);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: var(--stroke-focus) solid var(--color-focus);
+  outline-offset: var(--stroke-focus-offset);
+}
+/* The title takes the focus only to be said: nobody types there. */
+:is(h1, h2):focus {
+  outline: none;
+}
+.icon {
+  flex: none;
+  inline-size: var(--icon-20);
+  block-size: var(--icon-20);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--stroke-1-5);
+}
+.icon * {
+  vector-effect: non-scaling-stroke;
+}
+.icon.large {
+  inline-size: var(--icon-24);
+  block-size: var(--icon-24);
+}
+.icon.small {
+  inline-size: var(--icon-16);
+  block-size: var(--icon-16);
+}
+.tick {
+  stroke-width: var(--stroke-2);
+}
+.spin {
+  animation: spin calc(var(--duration-move) * 3) linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

@@ -1,0 +1,58 @@
+/** The questions that the console asks before an action with an effect (EXP-3.2). */
+
+import { command, type Action, type Command } from "./command";
+import type { Texts } from "./texts";
+
+/** A question: its effect, and the button that goes on. */
+export interface Question {
+  readonly title: string;
+  readonly effects: readonly string[];
+  /** The small note that a fresh sign-in comes next; empty when none does. */
+  readonly note: string;
+  readonly go: Action;
+  /** The words of the button while the order is on its way. */
+  readonly waiting: string;
+  /** Whether "Cancel" receives the focus first: for what removes something. */
+  readonly careful: boolean;
+}
+
+/** The question of a command; null for one that acts at once. */
+export function questionOf(asked: Command, texts: Texts): Question | null {
+  const confirm = { note: texts.say("devices.dialog-confirm"), waiting: texts.say("devices.dialog-waiting") };
+  switch (asked.do) {
+    case "ask-back-up":
+      return {
+        title: texts.say("backups.pause-title"),
+        effects: [texts.say("backups.pause", { minutes: asked.minutes })],
+        note: "",
+        go: command(texts.say("backups.now"), { do: "back-up" }, "primary"),
+        waiting: texts.say("devices.preparing"),
+        careful: false,
+      };
+    case "ask-devices": {
+      const { network } = asked;
+      const effect = network === null ? texts.say("devices.dialog-unnamed") : texts.say("devices.dialog", { network });
+      const go = command(texts.say("devices.dialog-ok"), { do: "open-devices" }, "primary");
+      return { title: texts.say("devices.dialog-title"), effects: [effect], ...confirm, go, careful: false };
+    }
+    case "ask-review":
+      return {
+        title: texts.say("record.review-title"),
+        effects: [texts.say("record.review-effect")],
+        note: "",
+        go: command(texts.say("record.review"), { do: "review-record" }, "primary"),
+        waiting: texts.say("devices.preparing"),
+        careful: false,
+      };
+    case "ask-uninstall":
+      return {
+        title: texts.say("uninstall.title"),
+        effects: [texts.say("uninstall.effect"), texts.say("uninstall.kept")],
+        ...confirm,
+        go: command(texts.say("other.uninstall"), { do: "uninstall" }, "danger"),
+        careful: true,
+      };
+    default:
+      return null;
+  }
+}

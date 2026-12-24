@@ -1,0 +1,277 @@
+/* The layout of each kind of page. */
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-block-size: var(--frame-bar-collapsed);
+  padding: var(--space-4) var(--space-16);
+  border-block-end: var(--stroke-1) solid var(--color-border);
+  background-color: var(--color-surface);
+}
+.brand {
+  color: var(--color-text);
+  font-size: var(--font-size-panel-title-font-size);
+  font-weight: var(--font-size-title-font-weight);
+  line-height: var(--font-size-panel-title-line-height);
+  text-decoration: none;
+}
+a.brand {
+  display: grid;
+  align-items: center;
+  min-block-size: var(--row-comfortable);
+}
+.organization {
+  flex: 1;
+  min-inline-size: 0;
+  max-block-size: calc(2 * var(--font-size-table-value-font-size) * var(--font-size-table-value-line-height));
+  overflow: hidden;
+  color: var(--color-text-muted);
+}
+.account {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--row-comfortable);
+  block-size: var(--row-comfortable);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.account:hover {
+  background-color: var(--color-surface-sunken);
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-32);
+  block-size: var(--space-32);
+  border-radius: var(--radius-full);
+  background-color: var(--color-chip-filter-surface);
+  color: var(--color-chip-filter-text);
+  font-size: var(--font-size-label-font-size);
+  font-weight: var(--font-size-panel-title-font-weight);
+  line-height: 1;
+}
+.page,
+.wrap {
+  inline-size: 100%;
+  max-inline-size: calc(2 * var(--dialog-width) + 2 * var(--space-16));
+  margin-inline: auto;
+  padding-inline: var(--space-16);
+}
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-24);
+  padding-block: var(--space-8) var(--space-48);
+}
+.page > h1:first-child {
+  margin-block-start: var(--space-24);
+}
+.back {
+  margin-block-end: calc(-1 * var(--space-16));
+}
+.heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+}
+.heading > div {
+  min-inline-size: 0;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-32);
+}
+.nothing {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-16);
+  padding-block: var(--space-24);
+}
+.day {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* The first screen: the state is the strongest thing on it. */
+.home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-32);
+  padding-block-end: var(--space-48);
+}
+.band {
+  border-block-end: var(--stroke-1) solid var(--color-border);
+  background-color: var(--color-surface);
+}
+.band .wrap {
+  display: grid;
+  gap: var(--space-24);
+  padding-block: var(--space-24);
+}
+.state-of {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+.state-of > div {
+  flex: 1 1 calc(var(--space-48) * 4 + var(--space-16));
+  min-inline-size: 0;
+}
+.seal {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: calc(var(--space-48) + var(--space-24));
+  block-size: calc(var(--space-48) + var(--space-24));
+  border-radius: var(--radius-full);
+  background-color: var(--color-positive-surface);
+  color: var(--color-positive);
+}
+.seal.bad {
+  background-color: var(--color-negative-surface);
+  color: var(--color-negative);
+}
+.seal.attention {
+  background-color: var(--color-warning-surface);
+  color: var(--color-warning);
+}
+.seal .icon {
+  inline-size: var(--space-32);
+  block-size: var(--space-32);
+}
+.remedy {
+  display: grid;
+  gap: var(--space-12);
+}
+.messages {
+  display: grid;
+  gap: var(--space-16);
+}
+.messages:not(:has(> *)) {
+  display: none;
+}
+.tasks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-24);
+}
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.card {
+  display: grid;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border: var(--stroke-1) solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface);
+}
+
+/* A page without a bar. */
+.still {
+  display: grid;
+  grid-template-columns: minmax(0, var(--signin-card-width));
+  place-content: center;
+  min-block-size: 100dvh;
+  padding: var(--space-24) var(--space-16);
+}
+
+/* While it loads: the same page, with its words covered. Nothing moves when they arrive. */
+.waiting {
+  animation: appear var(--duration-touch) linear var(--delay-feedback) backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.waiting :is(h1, h2, p, dt, dd, .title-2, .small, .strong) {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+.waiting :is(h1, h2, p, dt, dd, .title-2, .small, .strong, .button, .tile, .seal, .symbol) {
+  border-color: transparent;
+  border-radius: var(--radius-mark);
+  background-color: var(--color-skeleton);
+  color: transparent;
+}
+.waiting :is(h1, h2, p, dt, dd, .title-2, .small, .strong) {
+  clip-path: inset(var(--space-2) 0 round var(--radius-mark));
+}
+.waiting .seal {
+  border-radius: var(--radius-full);
+}
+.waiting .icon {
+  opacity: 0;
+}
+.waiting .block {
+  min-block-size: calc(var(--space-48) * 2);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-skeleton);
+}
+.waiting .block.tall {
+  min-block-size: calc(var(--space-48) * 4);
+}
+
+@media (--from-medium) {
+  .page,
+  .wrap {
+    max-inline-size: calc(2 * var(--dialog-width) + 2 * var(--space-32));
+    padding-inline: var(--space-32);
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-16);
+  }
+  .card {
+    align-content: space-between;
+    gap: var(--space-16);
+    padding: var(--space-24);
+  }
+}
+@media (--from-computer) {
+  .top {
+    padding-inline: max(var(--space-32), calc(50% - var(--dialog-width)));
+  }
+  .page {
+    gap: var(--space-32);
+    padding-block-start: var(--space-16);
+  }
+  .back {
+    margin-block-end: calc(-1 * var(--space-24));
+  }
+  .narrow > * {
+    max-inline-size: calc(var(--dialog-width) + var(--space-48) * 2);
+  }
+  .split:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: var(--space-48);
+  }
+  .band .wrap {
+    gap: var(--space-32);
+    padding-block: var(--space-48) var(--space-32);
+  }
+  .tasks {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+    gap: var(--space-48);
+  }
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tasks > nav {
+    margin-block-start: calc(-1 * var(--space-4));
+  }
+}

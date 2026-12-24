@@ -1,0 +1,141 @@
+/* What changes with the theme, the settings of the device and the paper. */
+[data-theme$="dark"] {
+  color-scheme: dark;
+}
+[data-theme$="light"] {
+  color-scheme: light;
+}
+/* Dark: what is nearer is lighter. The page is the lowest layer, and what matters rises from it. */
+[data-theme="dark"] :is(.panel, .card, .arrival:not(.arrived)) {
+  border-color: transparent;
+  background-color: var(--color-surface-raised-1);
+}
+[data-theme="dark"] .card .row:hover {
+  background-color: var(--color-surface);
+}
+[data-theme^="high-contrast"] :is(.mark, .message, .avatar, .tile, .seal, .arrival) {
+  border: var(--stroke-1) solid currentColor;
+}
+[data-theme^="high-contrast"] .bar {
+  outline: var(--stroke-1) solid var(--color-border-control);
+}
+
+/* A section keeps its icon and its title in sight when it opens. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-share] {
+    display: inline-block;
+  }
+  .tile[data-share],
+  .symbol[data-share] {
+    display: grid;
+  }
+  [data-share="backups-icon"] {
+    view-transition-name: backups-icon;
+  }
+  [data-share="backups-title"] {
+    view-transition-name: backups-title;
+  }
+  [data-share="address-icon"] {
+    view-transition-name: address-icon;
+  }
+  [data-share="address-title"] {
+    view-transition-name: address-title;
+  }
+  [data-share="services-icon"] {
+    view-transition-name: services-icon;
+  }
+  [data-share="services-title"] {
+    view-transition-name: services-title;
+  }
+  [data-share="record-icon"] {
+    view-transition-name: record-icon;
+  }
+  [data-share="record-title"] {
+    view-transition-name: record-title;
+  }
+  [data-share="versions-icon"] {
+    view-transition-name: versions-icon;
+  }
+  [data-share="versions-title"] {
+    view-transition-name: versions-title;
+  }
+  [data-share="other-icon"] {
+    view-transition-name: other-icon;
+  }
+  [data-share="other-title"] {
+    view-transition-name: other-title;
+  }
+  ::view-transition-group(*) {
+    animation-duration: var(--duration-move);
+    animation-timing-function: var(--easing-move);
+  }
+  ::view-transition-old(root) {
+    animation-duration: var(--duration-touch);
+  }
+  ::view-transition-new(root) {
+    animation-duration: var(--duration-open);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin,
+  dialog,
+  .waiting {
+    animation: none;
+  }
+  .row .go,
+  .filled,
+  summary .icon {
+    transition: none;
+  }
+  .row:hover .go {
+    transform: none;
+  }
+}
+@media (forced-colors: active) {
+  .button.primary {
+    border: var(--stroke-2) solid ButtonText;
+  }
+  .option input:checked + span {
+    outline: var(--stroke-2) solid Highlight;
+  }
+  .bar {
+    outline: var(--stroke-1) solid CanvasText;
+  }
+  .filled {
+    background-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .mark,
+  .seal,
+  .tile,
+  .avatar,
+  .arrival,
+  .message {
+    border: var(--stroke-1) solid CanvasText;
+  }
+  .waiting :is(h1, h2, p, dt, dd, .button) {
+    border: var(--stroke-1) solid GrayText;
+  }
+}
+@media print {
+  .top .account,
+  .back,
+  .buttons,
+  .toast,
+  .row .go {
+    display: none;
+  }
+  .report {
+    max-block-size: none;
+    overflow: visible;
+  }
+  .page,
+  .wrap {
+    max-inline-size: none;
+    padding-inline: 0;
+  }
+  body,
+  html {
+    background: none;
+  }
+}

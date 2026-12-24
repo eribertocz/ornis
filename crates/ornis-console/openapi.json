@@ -1,0 +1,2932 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Console of Ornis",
+    "version": "1.0.0",
+    "license": {
+      "name": "Apache-2.0",
+      "identifier": "Apache-2.0"
+    },
+    "description": "The interface between the console in the browser and `ornis` (ARC-3.2). Every operation states its permission in `x-permission`: `roles`, any one of which is enough, or `anyone`; and `confirmation`, whether it needs a fresh sign-in (ACS-3.5). Every answer carries `Cache-Control: no-store`. A path that is not of this document and has no file answers the page of the console, which has its own addresses. An answer may gain a member only in a new version of the document."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/sign-in": {
+      "get": {
+        "operationId": "signIn",
+        "summary": "Opens the sign-in and returns to the first screen.",
+        "x-permission": {
+          "roles": [
+            "anyone"
+          ],
+          "confirmation": false
+        },
+        "responses": {
+          "303": {
+            "description": "To the identity provider (IDP-7)."
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        },
+        "security": []
+      }
+    },
+    "/confirmation": {
+      "get": {
+        "operationId": "confirm",
+        "summary": "Opens the fresh sign-in (ACS-3.5) of the order kept with this session. Its return carries out that order and goes to the page of its task, `/tasks/{task}`. Without such an order it goes to the first screen.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "responses": {
+          "303": {
+            "description": "To the identity provider (IDP-7)."
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/session": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "Who is signed in, and the token of the session.",
+        "x-permission": {
+          "roles": [
+            "administrator",
+            "author",
+            "reader",
+            "auditor"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "example": {
+                  "name": "Mariana Rojas",
+                  "organization": "Cooperativa Andina",
+                  "roles": [
+                    "administrator"
+                  ],
+                  "language": "es",
+                  "token": "EXAMPLE-ONLY-EXAMPLE-ONLY-EXAMPLE-ONLY-EXAM",
+                  "network": "Oficina",
+                  "dashboards": "https://cooperativa-andina.local"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "signOut",
+        "summary": "Ends the session.",
+        "x-permission": {
+          "roles": [
+            "administrator",
+            "author",
+            "reader",
+            "auditor"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/session/language": {
+      "put": {
+        "operationId": "setLanguage",
+        "summary": "Chooses the language of the person (EXP-4.4).",
+        "x-permission": {
+          "roles": [
+            "administrator",
+            "author",
+            "reader",
+            "auditor"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Language"
+              },
+              "example": {
+                "language": "en"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/installation": {
+      "get": {
+        "operationId": "getInstallation",
+        "summary": "The first screen (ADM-2.1).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Installation"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "checked": "2026-12-23T10:43:00-04:00",
+                  "services": [
+                    {
+                      "service": "ceyx",
+                      "name": "Ceyx",
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    },
+                    {
+                      "service": "accipiter",
+                      "name": "Accipiter",
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    },
+                    {
+                      "service": "provider",
+                      "name": null,
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    },
+                    {
+                      "service": "ornis",
+                      "name": "Ornis",
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    }
+                  ],
+                  "backups": {
+                    "last": "2026-12-23T02:30:00-04:00",
+                    "next": "2026-12-24T02:30:00-04:00",
+                    "folder": {
+                      "label": "Copias",
+                      "place": "E:"
+                    },
+                    "failure": null,
+                    "pause_minutes": null
+                  },
+                  "people": {
+                    "active": 5,
+                    "administrators": 2
+                  },
+                  "certificate": "current",
+                  "version": "0.3.0",
+                  "notices": [],
+                  "task": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/notices/{notice}/answer": {
+      "parameters": [
+        {
+          "name": "notice",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "$ref": "#/components/schemas/Identifier"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "answerNotice",
+        "summary": "Closes a notice of attention, or marks it \"Not wanted\". A severe one gives 404: it cannot be closed (NTC-1.4).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticeAnswer"
+              },
+              "example": {
+                "answer": "not_wanted"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "reopenNotice",
+        "summary": "Undoes the answer.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/services": {
+      "get": {
+        "operationId": "getServices",
+        "summary": "The state of each piece (ADM-2.3).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Services"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "checked": "2026-12-23T10:43:00-04:00",
+                  "services": [
+                    {
+                      "service": "ceyx",
+                      "name": "Ceyx",
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    },
+                    {
+                      "service": "accipiter",
+                      "name": "Accipiter",
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    },
+                    {
+                      "service": "provider",
+                      "name": null,
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    },
+                    {
+                      "service": "ornis",
+                      "name": "Ornis",
+                      "state": "works",
+                      "since": null,
+                      "cause": null
+                    }
+                  ],
+                  "last_backup": "2026-12-23T02:30:00-04:00"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/services/{service}/start": {
+      "parameters": [
+        {
+          "name": "service",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startService",
+        "summary": "Starts again a service that does not answer (PRC-2.6).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The task began (ARC-3.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "service_start",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "start",
+                      "state": "running",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 30,
+                  "pauses": false,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/backups": {
+      "get": {
+        "operationId": "getBackups",
+        "summary": "The backups (BKP-1, BKP-3, BKP-4).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backups"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "summary": {
+                    "last": "2026-12-23T02:30:00-04:00",
+                    "next": "2026-12-24T02:30:00-04:00",
+                    "folder": {
+                      "label": "Copias",
+                      "place": "E:"
+                    },
+                    "failure": null,
+                    "pause_minutes": null
+                  },
+                  "test": {
+                    "state": "passed",
+                    "at": "2026-12-20T02:41:00-04:00"
+                  },
+                  "kept": [
+                    {
+                      "at": "2026-12-23T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5900000000
+                    },
+                    {
+                      "at": "2026-12-22T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5900000000
+                    },
+                    {
+                      "at": "2026-12-21T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5800000000
+                    },
+                    {
+                      "at": "2026-12-20T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5800000000
+                    },
+                    {
+                      "at": "2026-12-19T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5800000000
+                    },
+                    {
+                      "at": "2026-12-18T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5700000000
+                    },
+                    {
+                      "at": "2026-12-17T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5700000000
+                    },
+                    {
+                      "at": "2026-12-13T02:30:00-04:00",
+                      "good": true,
+                      "bytes": 5600000000
+                    }
+                  ],
+                  "free_bytes": 806000000000,
+                  "keep": {
+                    "daily": 7,
+                    "weekly": 4
+                  },
+                  "seals": {
+                    "state": "on",
+                    "services": 2,
+                    "without": []
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startBackup",
+        "summary": "\"Back up now\" (BKP-1.2).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The task began (ARC-3.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "backup",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "room",
+                      "state": "running",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "identity",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "dashboards",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "seal",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "check",
+                      "state": "waiting",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 100,
+                  "pauses": false,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/address": {
+      "get": {
+        "operationId": "getAddress",
+        "summary": "The address, the certificate and the devices (NET-2.4).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Address"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "address": "https://cooperativa-andina.local",
+                  "devices": "others",
+                  "network": "Oficina",
+                  "certificate": {
+                    "state": "current",
+                    "until": "2027-01-13T09:15:00-04:00",
+                    "renews": "2027-01-03T09:15:00-04:00"
+                  },
+                  "root": {
+                    "until": "2046-12-14T09:15:00-04:00",
+                    "fingerprint": "4E:91:C7:0B:5D:A2:38:F6:1C:E4:77:29:B0:63:DE:15:8A:F2:46:9D:03:BC:58:E1:7F:34:A9:C0:6B:12:95:D8",
+                    "address": "http://cooperativa-andina.local/root",
+                    "code": [
+                      "11111110110101010111101111111",
+                      "10000010111111000100101000001",
+                      "10111010001000000011101011101",
+                      "10111010110110111100001011101",
+                      "10111010011010111001001011101",
+                      "10000010001111000111001000001",
+                      "11111110101010101010101111111",
+                      "00000000100000011101000000000",
+                      "10110111010001011110001001011",
+                      "01010100111011101011101110001",
+                      "11000011101011001100000000110",
+                      "01010001111000010011000101001",
+                      "00001011011100100110000001100",
+                      "10110101110110111001001000011",
+                      "01011111111001001111101001111",
+                      "01010101001000100010100010010",
+                      "11000011011100101011110010010",
+                      "00100100111110110100010100110",
+                      "10011011100001111000100101100",
+                      "00001001101011111100100010100",
+                      "01111011000101111111111111100",
+                      "00000000111000000110100011111",
+                      "11111110101110100011101011010",
+                      "10000010111111100010100010001",
+                      "10111010011010000100111110100",
+                      "10111010101110011100010110101",
+                      "10111010100101100100000100101",
+                      "10000010011101010001111101010",
+                      "11111110110111000011110010010"
+                    ]
+                  },
+                  "internet": "closed",
+                  "arrived": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/address/devices": {
+      "post": {
+        "operationId": "openToDevices",
+        "summary": "Opens an installation of only this computer to the other devices of its network (NET-1.6).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The task began (ARC-3.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "devices",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "network",
+                      "state": "done",
+                      "parameters": {
+                        "network": "Oficina"
+                      }
+                    },
+                    {
+                      "step": "firewall",
+                      "state": "running",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "names",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "sleep",
+                      "state": "waiting",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 10,
+                  "pauses": false,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/record": {
+      "get": {
+        "operationId": "getRecord",
+        "summary": "The record (ADM-6), 20 entries at a time.",
+        "x-permission": {
+          "roles": [
+            "administrator",
+            "auditor"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "Only the entries before this number.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPage"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "entries": [
+                    {
+                      "entry": 412,
+                      "at": "2026-12-23T02:32:00-04:00",
+                      "action": "backup",
+                      "actor": "ornis",
+                      "name": null,
+                      "target": {}
+                    },
+                    {
+                      "entry": 411,
+                      "at": "2026-12-22T16:05:00-04:00",
+                      "action": "role.changed",
+                      "actor": "person",
+                      "name": "Mariana Rojas",
+                      "target": {
+                        "name": "Lucía Fernández",
+                        "old": "reader",
+                        "new": "author"
+                      }
+                    },
+                    {
+                      "entry": 410,
+                      "at": "2026-12-22T11:48:00-04:00",
+                      "action": "person.joined",
+                      "actor": "person",
+                      "name": "Joaquín Vega",
+                      "target": {
+                        "name": "Joaquín Vega"
+                      }
+                    },
+                    {
+                      "entry": 409,
+                      "at": "2026-12-21T09:30:00-04:00",
+                      "action": "role.changed",
+                      "actor": "person",
+                      "name": "Mariana Rojas",
+                      "target": {
+                        "name": "Tomás Quispe",
+                        "old": "reader",
+                        "new": "administrator"
+                      }
+                    },
+                    {
+                      "entry": 408,
+                      "at": "2026-12-21T09:12:00-04:00",
+                      "action": "choice.not_wanted",
+                      "actor": "person",
+                      "name": "Tomás Quispe",
+                      "target": {
+                        "item": "second-passkey"
+                      }
+                    }
+                  ],
+                  "more": true,
+                  "altered": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/record/review": {
+      "post": {
+        "operationId": "reviewRecord",
+        "summary": "Marks an altered record as reviewed (ADM-6.5).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/versions": {
+      "get": {
+        "operationId": "getVersions",
+        "summary": "What is installed.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Versions"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "row": "0.3.0",
+                  "installed": "2026-12-14T09:20:00-04:00",
+                  "parts": [
+                    {
+                      "service": "ceyx",
+                      "name": "Ceyx",
+                      "version": "0.4.0"
+                    },
+                    {
+                      "service": "accipiter",
+                      "name": "Accipiter",
+                      "version": "0.6.0"
+                    },
+                    {
+                      "service": "mergus",
+                      "name": "Mergus",
+                      "version": "0.8.0"
+                    },
+                    {
+                      "service": "menura",
+                      "name": "Menura",
+                      "version": "1.6.2"
+                    },
+                    {
+                      "service": "provider",
+                      "name": null,
+                      "version": "3.3.0"
+                    }
+                  ],
+                  "download": "https://github.com/eribertocz/ornis/releases"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/diagnostic-report": {
+      "get": {
+        "operationId": "getDiagnosticReport",
+        "summary": "The diagnostic report, to review it before saving it (ADM-2.4).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticReport"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "report": "ornis 0.3.0 · ceyx 0.4.0 · accipiter 0.6.0\nservices: ceyx ok, accipiter ok, provider ok\n2026-12-23T06:30:00Z ornis step 1 of the task: started\n2026-12-23T06:32:08Z ornis the task ended: finished\n2026-12-23T13:02:41Z accipiter request from [removed] refused\n2026-12-23T13:05:17Z ceyx session of [removed] ended\n",
+                  "name": "ornis-report-2026-12-23.txt"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/uninstall": {
+      "post": {
+        "operationId": "uninstall",
+        "summary": "Uninstalls after a last backup (ADM-8).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The task began (ARC-3.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "uninstall",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "backup",
+                      "state": "running",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 180,
+                  "pauses": true,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/tasks/{task}": {
+      "get": {
+        "operationId": "getTask",
+        "summary": "A task, running or ended.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "description": "Which one.",
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "backup",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "room",
+                      "state": "done",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "identity",
+                      "state": "done",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "dashboards",
+                      "state": "running",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "seal",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "check",
+                      "state": "waiting",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 100,
+                  "pauses": false,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/tasks/{task}/events": {
+      "get": {
+        "operationId": "watchTask",
+        "summary": "The progress of a task, as server-sent events (ARC-3.3). Each `task` event holds the whole task; an `alive` event comes at least every 10 seconds. After the event of a task that ended, the server closes. A browser that lost the connection opens it again, and the first event is the present state.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "description": "Which one.",
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "Each `data` of a `task` event is a `Task`; that of `alive` is `{}`."
+                },
+                "example": "event: task\ndata: {\"task\":\"7c1f4a90b2d84e6f9a035d1c8e72b640\",\"kind\":\"backup\",\"clock\":{\"now\":\"2026-12-23T10:43:12-04:00\",\"zone\":\"America/La_Paz\"},\"state\":\"running\",\"interrupted\":false,\"started\":\"2026-12-23T10:42:00-04:00\",\"started_by\":{\"name\":\"Mariana Rojas\",\"you\":true},\"steps\":[{\"step\":\"room\",\"state\":\"done\",\"parameters\":{}},{\"step\":\"identity\",\"state\":\"done\",\"parameters\":{}},{\"step\":\"dashboards\",\"state\":\"running\",\"parameters\":{}},{\"step\":\"seal\",\"state\":\"waiting\",\"parameters\":{}},{\"step\":\"check\",\"state\":\"waiting\",\"parameters\":{}}],\"seconds_left\":100,\"pauses\":false,\"ended\":null,\"backup\":null,\"problem\":null}\n\nevent: alive\ndata: {}\n\n"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/orders/{order}": {
+      "get": {
+        "operationId": "getOrder",
+        "summary": "What became of an order of this session. An order is remembered for 1 hour.",
+        "x-permission": {
+          "roles": [
+            "administrator",
+            "author",
+            "reader",
+            "auditor"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          },
+          {
+            "name": "order",
+            "in": "path",
+            "required": true,
+            "description": "Which one.",
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderState"
+                },
+                "example": {
+                  "state": "accepted",
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-ornis",
+        "description": "The cookie of the session (ADM-1.4). The browser code cannot read it."
+      }
+    },
+    "parameters": {
+      "Session": {
+        "name": "Ornis-Session",
+        "in": "header",
+        "required": true,
+        "description": "The token of the session (ADM-1.4).",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Order": {
+        "name": "Ornis-Order",
+        "in": "header",
+        "required": true,
+        "description": "An identifier that the browser makes for this order. The same one again gives the answer of the first time and does nothing twice.",
+        "schema": {
+          "$ref": "#/components/schemas/Identifier"
+        }
+      },
+      "Background": {
+        "name": "Ornis-Background",
+        "in": "header",
+        "required": false,
+        "description": "`1` when the page asks by itself and not the person: the request does not count as use of the session (ADM-1.4).",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "1"
+          ]
+        }
+      }
+    },
+    "responses": {
+      "SignInRequired": {
+        "description": "There is no session. The browser says why and offers to sign in again.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 401,
+              "code": null,
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4",
+              "session": "unused"
+            }
+          }
+        }
+      },
+      "NotAllowed": {
+        "description": "No role of the person reaches this operation. For a change, also `ORN_ADM_ORIGIN_REFUSED` (ADM-1.4), with the code.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 403,
+              "code": null,
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4"
+            }
+          }
+        }
+      },
+      "ConfirmationRequired": {
+        "description": "No role of the person reaches this operation, or `ORN_ADM_ORIGIN_REFUSED`; or the action needs a fresh sign-in (ACS-3.5). In this last case `ornis` keeps this order with the session for 5 minutes, the browser goes to `/confirmation`, and `ornis` carries it out once, exactly as confirmed.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 403,
+              "code": "ORN_ACS_CONFIRMATION_REQUIRED",
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4"
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "Another task holds the lock (ADM-7.1). Nothing changed.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 409,
+              "code": "ORN_ADM_BUSY",
+              "text": "error.busy",
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4",
+              "task": {
+                "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                "kind": "backup",
+                "expected_end": "2026-12-23T10:44:00-04:00",
+                "zone": "America/La_Paz"
+              }
+            }
+          }
+        }
+      },
+      "Absent": {
+        "description": "What the address names does not exist, or no longer.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 404,
+              "code": null,
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4"
+            }
+          }
+        }
+      },
+      "Failed": {
+        "description": "`ornis` could not answer.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 500,
+              "code": null,
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Moment": {
+        "type": "string",
+        "description": "An instant, RFC 3339 with seconds, in the local time of the computer of the installation: the browser shows its digits as they come and converts nothing (PRC-4.3).",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$"
+      },
+      "Identifier": {
+        "type": "string",
+        "description": "128 random bits (ARC-4.1): of a task, a request or an order.",
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      "SecureAddress": {
+        "type": "string",
+        "description": "An address that the browser may open. Any other scheme is refused by the browser.",
+        "pattern": "^https://[^\\s<>\"'\\\\]+$"
+      },
+      "Clock": {
+        "type": "object",
+        "description": "The clock of the installation when it answered. Ages are counted from here, never from the clock of the device.",
+        "additionalProperties": false,
+        "required": [
+          "now",
+          "zone"
+        ],
+        "properties": {
+          "now": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Now."
+          },
+          "zone": {
+            "type": "string",
+            "description": "The zone shown beside a time: its IANA name, or `UTC-05:00` when it has none (PRC-4.3)."
+          }
+        }
+      },
+      "Parameters": {
+        "type": "object",
+        "description": "The words between braces of a text of the catalog. They are data: never markup, never a secret.",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "An error that a person reads (EXP-4.1). Its media type is `application/problem+json`.",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "code",
+          "text",
+          "parameters",
+          "identifier"
+        ],
+        "properties": {
+          "status": {
+            "type": "integer",
+            "description": "The HTTP status, as RFC 9457 names it.",
+            "minimum": 400
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A code of the registry (`spec/reference/codes.md`), or null when no code exists: an absent session, a role that does not reach.",
+            "pattern": "^ORN_[A-Z_]+$"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the catalog without `.happened` and `.next`. A key that the browser does not know gives its general text."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/Parameters"
+          },
+          "identifier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              }
+            ],
+            "description": "The identifier of the request, for the diagnostic report (ARC-4.1)."
+          },
+          "session": {
+            "type": "string",
+            "description": "Only with the status 401: why there is no session. `unused`, 30 minutes without use; `ended`, 8 hours in all; `absent`, none.",
+            "enum": [
+              "unused",
+              "ended",
+              "absent"
+            ]
+          },
+          "task": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusyTask"
+              }
+            ],
+            "description": "Only with `ORN_ADM_BUSY`: the task that holds the lock (ADM-7.1)."
+          }
+        }
+      },
+      "BusyTask": {
+        "type": "object",
+        "description": "The task that holds the lock.",
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "kind",
+          "expected_end",
+          "zone"
+        ],
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TaskKind"
+          },
+          "expected_end": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "zone": {
+            "type": "string",
+            "description": "As `Clock.zone`."
+          }
+        }
+      },
+      "Role": {
+        "type": "string",
+        "description": "A product role (ACS-1.1).",
+        "enum": [
+          "administrator",
+          "author",
+          "reader",
+          "auditor"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "description": "Who is signed in.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "organization",
+          "roles",
+          "language",
+          "token",
+          "network",
+          "dashboards"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the person."
+          },
+          "organization": {
+            "type": "string",
+            "description": "The name of the organization."
+          },
+          "roles": {
+            "type": "array",
+            "description": "The roles of the person. None is possible (ACS-2.1).",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          "language": {
+            "type": "string",
+            "description": "The language chosen, that `ornis` also passes to each module (EXP-4.4).",
+            "enum": [
+              "en",
+              "es"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "description": "The token of the session that every change carries in `Ornis-Session` (ADM-1.4). The browser keeps it in memory only, never in its storage or in an address.",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the network of the computer, when the system gives one: where to look when the connection is lost."
+          },
+          "dashboards": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SecureAddress"
+              }
+            ],
+            "description": "The address of Ceyx."
+          }
+        }
+      },
+      "Language": {
+        "type": "object",
+        "description": "The language to use.",
+        "additionalProperties": false,
+        "required": [
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "The language.",
+            "enum": [
+              "en",
+              "es"
+            ]
+          }
+        }
+      },
+      "ServiceState": {
+        "type": "object",
+        "description": "The state of a piece (ADM-2.3).",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "name",
+          "state",
+          "since",
+          "cause"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "description": "Its stable identifier: `ceyx`, `accipiter`, `provider`, `ornis`, or the name of a later module.",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name that a person knows. Null for the bundled provider."
+          },
+          "state": {
+            "type": "string",
+            "description": "Works, needs attention or does not answer.",
+            "enum": [
+              "works",
+              "attention",
+              "down"
+            ]
+          },
+          "since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when it is not `works`."
+          },
+          "cause": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServiceCause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `down`: the last cause that the service gave (PRC-2.6)."
+          }
+        }
+      },
+      "ServiceCause": {
+        "type": "object",
+        "description": "Why a service does not answer.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "parameters"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "The text `error.service-down.cause.<kind>`.",
+            "enum": [
+              "ended",
+              "silent",
+              "unknown"
+            ]
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/Parameters"
+          }
+        }
+      },
+      "Services": {
+        "type": "object",
+        "description": "Every piece of the installation.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "checked",
+          "services",
+          "last_backup"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "checked": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "When the last probe ended."
+          },
+          "services": {
+            "type": "array",
+            "description": "In the order in which they are shown.",
+            "items": {
+              "$ref": "#/components/schemas/ServiceState"
+            }
+          },
+          "last_backup": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last good backup, for the way out of a Ceyx that does not start (ADM-5.2)."
+          }
+        }
+      },
+      "Folder": {
+        "type": "object",
+        "description": "The backup folder, as a person knows it.",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "place"
+        ],
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the disk, when it has one."
+          },
+          "place": {
+            "type": "string",
+            "description": "Its letter or its path."
+          }
+        }
+      },
+      "BackupFailure": {
+        "type": "object",
+        "description": "The nights in a row without a good backup (NTC-1.5).",
+        "additionalProperties": false,
+        "required": [
+          "nights",
+          "cause"
+        ],
+        "properties": {
+          "nights": {
+            "type": "integer",
+            "description": "How many.",
+            "minimum": 1
+          },
+          "cause": {
+            "type": "string",
+            "description": "The last cause: `ORN_BKP_FOLDER_ABSENT`, `ORN_BKP_SPACE`, `ORN_BKP_INCOMPLETE` or another.",
+            "enum": [
+              "folder_absent",
+              "space",
+              "incomplete",
+              "other"
+            ]
+          }
+        }
+      },
+      "BackupSummary": {
+        "type": "object",
+        "description": "What the first screen says of the backups.",
+        "additionalProperties": false,
+        "required": [
+          "last",
+          "next",
+          "folder",
+          "failure",
+          "pause_minutes"
+        ],
+        "properties": {
+          "last": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last good one."
+          },
+          "next": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next one."
+          },
+          "folder": {
+            "$ref": "#/components/schemas/Folder"
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BackupFailure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null once a backup is good again."
+          },
+          "pause_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "How long the platform stops while a backup is made; null when it does not (BKP-1.4, EXP-2.3)."
+          }
+        }
+      },
+      "Notice": {
+        "type": "object",
+        "description": "A lasting notice for this person (NTC-1).",
+        "additionalProperties": false,
+        "required": [
+          "notice",
+          "text",
+          "parameters",
+          "severity",
+          "place",
+          "count",
+          "refusable"
+        ],
+        "properties": {
+          "notice": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "text": {
+            "type": "string",
+            "description": "Its key: `notice.<name>`.",
+            "pattern": "^notice\\.[a-z-]+$"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/Parameters"
+          },
+          "severity": {
+            "type": "string",
+            "description": "NTC-2.",
+            "enum": [
+              "severe",
+              "attention"
+            ]
+          },
+          "place": {
+            "type": "string",
+            "description": "Where its button leads: a place of `spec/reference/texts.md`.",
+            "pattern": "^[a-z]+$"
+          },
+          "count": {
+            "type": "integer",
+            "description": "The occurrences of its cause (NTC-1.5).",
+            "minimum": 1
+          },
+          "refusable": {
+            "type": "boolean",
+            "description": "Whether it may be marked \"Not wanted\" for good; the others of attention are only closed."
+          }
+        }
+      },
+      "NoticeAnswer": {
+        "type": "object",
+        "description": "What the person does with a notice of attention.",
+        "additionalProperties": false,
+        "required": [
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "`closed` until the cause returns (NTC-1.4); `not_wanted` for good, and recorded.",
+            "enum": [
+              "closed",
+              "not_wanted"
+            ]
+          }
+        }
+      },
+      "Installation": {
+        "type": "object",
+        "description": "The first screen.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "checked",
+          "services",
+          "backups",
+          "people",
+          "certificate",
+          "version",
+          "notices",
+          "task"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "checked": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "When the last probe ended (ADM-2.3)."
+          },
+          "services": {
+            "type": "array",
+            "description": "As in `Services`.",
+            "items": {
+              "$ref": "#/components/schemas/ServiceState"
+            }
+          },
+          "backups": {
+            "$ref": "#/components/schemas/BackupSummary"
+          },
+          "people": {
+            "type": "object",
+            "description": "The persons that can sign in.",
+            "additionalProperties": false,
+            "required": [
+              "active",
+              "administrators"
+            ],
+            "properties": {
+              "active": {
+                "type": "integer",
+                "description": "All.",
+                "minimum": 0
+              },
+              "administrators": {
+                "type": "integer",
+                "description": "Those with the role of administrator.",
+                "minimum": 0
+              }
+            }
+          },
+          "certificate": {
+            "type": "string",
+            "description": "The certificate of the address.",
+            "enum": [
+              "current",
+              "attention"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "description": "The version of the row."
+          },
+          "notices": {
+            "type": "array",
+            "description": "Severe first, then the oldest first. Those closed or not wanted are absent.",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            }
+          },
+          "task": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Task"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task that holds the lock, so that a page opened again shows it (ARC-3.3)."
+          }
+        }
+      },
+      "Backup": {
+        "type": "object",
+        "description": "A backup kept in the folder.",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "good",
+          "bytes"
+        ],
+        "properties": {
+          "at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Its instant."
+          },
+          "good": {
+            "type": "boolean",
+            "description": "Whether it passed its check (BKP-1.6)."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Its size.",
+            "minimum": 0
+          }
+        }
+      },
+      "Seals": {
+        "type": "object",
+        "description": "The outside copy of the seals (BKP-4).",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "services",
+          "without"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "On, off or refused for good (BKP-4.4).",
+            "enum": [
+              "on",
+              "off",
+              "not_wanted"
+            ]
+          },
+          "services": {
+            "type": "integer",
+            "description": "The public time-stamping services in use.",
+            "minimum": 0
+          },
+          "without": {
+            "type": "array",
+            "description": "The modules without an outside copy (BKP-4.5).",
+            "items": {
+              "type": "string",
+              "description": "The name of a module."
+            }
+          }
+        }
+      },
+      "Backups": {
+        "type": "object",
+        "description": "The backups.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "summary",
+          "test",
+          "kept",
+          "free_bytes",
+          "keep",
+          "seals"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/BackupSummary"
+          },
+          "test": {
+            "type": "object",
+            "description": "The weekly restore test (BKP-3.1).",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "at"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "description": "The last one.",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "never"
+                ]
+              },
+              "at": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Moment"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it ended."
+              }
+            }
+          },
+          "kept": {
+            "type": "array",
+            "description": "The newest first.",
+            "items": {
+              "$ref": "#/components/schemas/Backup"
+            }
+          },
+          "free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The room left in the folder; null when it cannot be reached."
+          },
+          "keep": {
+            "type": "object",
+            "description": "How many are kept (BKP-1.1).",
+            "additionalProperties": false,
+            "required": [
+              "daily",
+              "weekly"
+            ],
+            "properties": {
+              "daily": {
+                "type": "integer",
+                "description": "Daily.",
+                "minimum": 1
+              },
+              "weekly": {
+                "type": "integer",
+                "description": "Weekly.",
+                "minimum": 0
+              }
+            }
+          },
+          "seals": {
+            "$ref": "#/components/schemas/Seals"
+          }
+        }
+      },
+      "Address": {
+        "type": "object",
+        "description": "The address, its certificate and the way to add a device.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "address",
+          "devices",
+          "network",
+          "certificate",
+          "root",
+          "internet",
+          "arrived"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "address": {
+            "$ref": "#/components/schemas/SecureAddress"
+          },
+          "devices": {
+            "type": "string",
+            "description": "Who can open it.",
+            "enum": [
+              "others",
+              "only_this_computer"
+            ]
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the network of the computer, when the system gives one."
+          },
+          "certificate": {
+            "type": "object",
+            "description": "The certificate of the address.",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "until",
+              "renews"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "description": "Its state.",
+                "enum": [
+                  "current",
+                  "attention"
+                ]
+              },
+              "until": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Moment"
+                  }
+                ],
+                "description": "Its end."
+              },
+              "renews": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Moment"
+                  }
+                ],
+                "description": "When it renews by itself."
+              }
+            }
+          },
+          "root": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Root"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The certificate that each device installs. Null with a public or company certificate, and while only this computer uses the installation."
+          },
+          "internet": {
+            "type": "string",
+            "description": "Whether the internet can reach it.",
+            "enum": [
+              "closed",
+              "open"
+            ]
+          },
+          "arrived": {
+            "type": "boolean",
+            "description": "Whether another device has reached this installation (INS-5.5)."
+          }
+        }
+      },
+      "Root": {
+        "type": "object",
+        "description": "The root of the local authority (NET-2.4).",
+        "additionalProperties": false,
+        "required": [
+          "until",
+          "fingerprint",
+          "address",
+          "code"
+        ],
+        "properties": {
+          "until": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Its end."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "SHA-256, upper-case hexadecimal pairs separated by colons.",
+            "pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$"
+          },
+          "address": {
+            "type": "string",
+            "description": "Where `ornis` serves it: HTTP on port 80 of the name of Ceyx (NET-4.5). Shown and drawn, never opened by the console.",
+            "pattern": "^http://[a-z0-9.-]+/root$"
+          },
+          "code": {
+            "type": "array",
+            "description": "The QR code of `address`, without its margin, a square of 21 to 177 rows.",
+            "items": {
+              "type": "string",
+              "description": "One row of the QR code: `1` is dark.",
+              "pattern": "^[01]{21,177}$"
+            }
+          }
+        }
+      },
+      "RecordEntry": {
+        "type": "object",
+        "description": "One entry of the record, for a person. The identifiers of persons become their names.",
+        "additionalProperties": false,
+        "required": [
+          "entry",
+          "at",
+          "action",
+          "actor",
+          "name",
+          "target"
+        ],
+        "properties": {
+          "entry": {
+            "type": "integer",
+            "description": "Its number.",
+            "minimum": 1
+          },
+          "at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Its instant."
+          },
+          "action": {
+            "type": "string",
+            "description": "The action: a key (ADM-6.8). One that the browser does not know is shown as it is.",
+            "pattern": "^[a-z0-9._]{1,64}$"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Who.",
+            "enum": [
+              "person",
+              "ornis",
+              "rescue",
+              "installer"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the person that acted; null for another actor, or when it is no longer known."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Parameters"
+          }
+        }
+      },
+      "RecordPage": {
+        "type": "object",
+        "description": "A page of the record, the newest entry first.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "entries",
+          "more",
+          "altered"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordEntry"
+            }
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Whether there are older ones."
+          },
+          "altered": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "The first entry that fails, until an administrator reviews it (ADM-6.5); null when the record is complete."
+          }
+        }
+      },
+      "Versions": {
+        "type": "object",
+        "description": "What is installed.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "row",
+          "installed",
+          "parts",
+          "download"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "row": {
+            "type": "string",
+            "description": "The version of `ornis`, which names the row."
+          },
+          "installed": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "When it was installed."
+          },
+          "parts": {
+            "type": "array",
+            "description": "In the order in which they are shown.",
+            "items": {
+              "type": "object",
+              "description": "One piece.",
+              "additionalProperties": false,
+              "required": [
+                "service",
+                "name",
+                "version"
+              ],
+              "properties": {
+                "service": {
+                  "type": "string",
+                  "description": "As `ServiceState.service`."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "As `ServiceState.name`."
+                },
+                "version": {
+                  "type": "string",
+                  "description": "Its version."
+                }
+              }
+            }
+          },
+          "download": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SecureAddress"
+              }
+            ],
+            "description": "The download page of Ornis."
+          }
+        }
+      },
+      "DiagnosticReport": {
+        "type": "object",
+        "description": "The report of ADM-2.4, already without secrets, addresses or values. It is made for this answer and kept nowhere.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "report",
+          "name"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "report": {
+            "type": "string",
+            "description": "Its whole text, one line per line."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the file to save.",
+            "pattern": "^[a-z0-9.-]{1,80}\\.txt$"
+          }
+        }
+      },
+      "TaskKind": {
+        "type": "string",
+        "description": "What the task does: `backup`, `devices` (NET-1.6), `service_start`, `uninstall`, or a later one.",
+        "pattern": "^[a-z_]{1,64}$"
+      },
+      "TaskStep": {
+        "type": "object",
+        "description": "One step of a task.",
+        "additionalProperties": false,
+        "required": [
+          "step",
+          "state",
+          "parameters"
+        ],
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": "Its key, stable for its kind. For `backup`: `room`, `identity`, `dashboards`, `seal`, `check`. For `devices`: `network`, `firewall`, `names`, `sleep`.",
+            "pattern": "^[a-z_]{1,64}$"
+          },
+          "state": {
+            "type": "string",
+            "description": "`attention` is a recommendation, which never stops the task (INS-5.3).",
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "attention",
+              "failed"
+            ]
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/Parameters"
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "description": "A long task (ARC-3.3). It goes on with no browser open.",
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "kind",
+          "clock",
+          "state",
+          "interrupted",
+          "started",
+          "started_by",
+          "steps",
+          "seconds_left",
+          "pauses",
+          "ended",
+          "backup",
+          "problem"
+        ],
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TaskKind"
+          },
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "state": {
+            "type": "string",
+            "description": "`finished` and `undone` also after an interruption (PRC-7.2); `failed`, a step failed and `problem` says why; `unsettled`, it could be neither finished nor undone.",
+            "enum": [
+              "running",
+              "finished",
+              "undone",
+              "failed",
+              "unsettled"
+            ]
+          },
+          "interrupted": {
+            "type": "boolean",
+            "description": "Whether `ornis` stopped in the middle of it."
+          },
+          "started": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "When it began."
+          },
+          "started_by": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "A person.",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "you"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The name."
+                  },
+                  "you": {
+                    "type": "boolean",
+                    "description": "Whether it is the person of this session."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when `ornis` began it by itself."
+          },
+          "steps": {
+            "type": "array",
+            "description": "Every step, in order.",
+            "items": {
+              "$ref": "#/components/schemas/TaskStep"
+            }
+          },
+          "seconds_left": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "An estimate; null when there is none."
+          },
+          "pauses": {
+            "type": "boolean",
+            "description": "Whether the platform is stopped for the others meanwhile."
+          },
+          "ended": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended."
+          },
+          "backup": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "What a finished `backup` made.",
+                "additionalProperties": false,
+                "required": [
+                  "bytes",
+                  "folder"
+                ],
+                "properties": {
+                  "bytes": {
+                    "type": "integer",
+                    "description": "Its size.",
+                    "minimum": 0
+                  },
+                  "folder": {
+                    "$ref": "#/components/schemas/Folder"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for another kind, and until it ends."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Problem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `failed`."
+          }
+        }
+      },
+      "OrderState": {
+        "type": "object",
+        "description": "What became of an order whose answer did not arrive.",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "task"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "`unknown`: it never arrived, and nothing changed. `accepted`: it was carried out, or its task began. `refused`: it was answered with an error, and nothing changed.",
+            "enum": [
+              "unknown",
+              "accepted",
+              "refused"
+            ]
+          },
+          "task": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its task, when it began one."
+          }
+        }
+      }
+    }
+  }
+}

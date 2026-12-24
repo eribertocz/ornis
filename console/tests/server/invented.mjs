@@ -1,0 +1,221 @@
+// The invented server of the tests. It answers what the document of the interface says, its examples
+// first, and refuses a request that the document does not have. A test changes its answers, makes it
+// fail or be slow, and cuts the connection. It is never part of the product.
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { CONSOLE, read, readFromRepository } from "../../scripts/files.mjs";
+import { operationsOf } from "../../scripts/generate/interface.mjs";
+import { problems } from "./schema.mjs";
+
+const DOCUMENT = JSON.parse(readFromRepository("crates/ornis-console/openapi.json"));
+const HEADERS = JSON.parse(read("security-headers.json"));
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff" };
+const PROBLEM = "application/problem+json";
+
+const routes = operationsOf(DOCUMENT).map(([name, method, path, operation]) => ({
+  name,
+  method,
+  operation,
+  names: [...path.matchAll(/\{([a-z]+)\}/g)].map((found) => found[1]),
+  pattern: new RegExp(`^${path.replaceAll(/\{[a-z]+\}/g, "([^/]+)")}$`),
+}));
+
+const successOf = (operation) => Object.entries(operation.responses).find(([status]) => /^[23]/.test(status));
+
+/** A copy of the example of an operation, to answer with it or to change it. */
+export function example(name) {
+  const { operation } = routes.find((route) => route.name === name);
+  return structuredClone(successOf(operation)[1].content?.["application/json"]?.example);
+}
+
+/** A copy of the example of an error, such as `Busy`. */
+export function errorExample(name) {
+  return structuredClone(DOCUMENT.components.responses[name].content[PROBLEM].example);
+}
+
+/** A server that a test commands. */
+export class InventedServer {
+  received = [];
+  answers = new Map();
+  delays = new Map();
+  streams = new Set();
+  sockets = new Set();
+  orders = new Map();
+  /** The operations whose answer the connection loses: `before` the order arrives, or `after`. */
+  losing = new Map();
+  isCut = false;
+
+  async start() {
+    this.server = createServer((request, response) => void this.serve(request, response));
+    this.server.on("connection", (socket) => {
+      if (this.isCut) socket.destroy();
+      this.sockets.add(socket);
+      socket.on("close", () => this.sockets.delete(socket));
+    });
+    await new Promise((resolve) => this.server.listen(0, "127.0.0.1", resolve));
+    this.address = `http://localhost:${this.server.address().port}`;
+    return this;
+  }
+
+  async stop() {
+    this.cut();
+    await new Promise((resolve) => this.server.close(resolve));
+  }
+
+  /** Answers an operation with this body, or with what this function gives for the request. */
+  answer(name, body) {
+    this.answers.set(name, body);
+    return this;
+  }
+
+  /** Changes the example that an operation answers. */
+  change(name, edit) {
+    const body = this.answers.get(name) ?? example(name);
+    edit(body);
+    return this.answer(name, body);
+  }
+
+  /** Answers an operation with an error of the document. */
+  refuse(name, error, edit = () => undefined) {
+    const problem = errorExample(error);
+    edit(problem);
+    return this.answer(name, { problem });
+  }
+
+  /** Waits before the answer of an operation. */
+  slow(name, milliseconds) {
+    this.delays.set(name, milliseconds);
+    return this;
+  }
+
+  /** Loses the next answer of an operation: the order arrives (`after`), or never does (`before`). */
+  lose(name, when) {
+    this.losing.set(name, when);
+    return this;
+  }
+
+  /** Cuts every connection, and accepts no other until `restore`. */
+  cut() {
+    this.isCut = true;
+    for (const socket of this.sockets) socket.destroy();
+  }
+
+  restore() {
+    this.isCut = false;
+  }
+
+  /** Tells the pages that watch a task what it is now. */
+  tell(task) {
+    this.answer("getTask", task);
+    for (const stream of this.streams) this.event(stream, task);
+  }
+
+  /** The requests of an operation. */
+  requests(name) {
+    return this.received.filter((request) => request.name === name);
+  }
+
+  event(stream, task) {
+    this.verify("Task", task);
+    stream.write(`event: task\ndata: ${JSON.stringify(task)}\n\n`);
+  }
+
+  verify(schema, body) {
+    const found = problems(DOCUMENT, { $ref: `#/components/schemas/${schema}` }, body);
+    if (found.length > 0) throw new Error(`the invented ${schema} is not of the document: ${found.join("; ")}`);
+  }
+
+  async serve(request, response) {
+    const { pathname, searchParams } = new URL(request.url, "http://localhost");
+    for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
+    const route = routes.find((one) => one.method === request.method && one.pattern.test(pathname));
+    if (!route) {
+      await this.file(pathname, response);
+      return;
+    }
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString();
+    const values = route.pattern.exec(pathname).slice(1).map(decodeURIComponent);
+    const path = Object.fromEntries(route.names.map((name, index) => [name, values[index]]));
+    const heard = { name: route.name, path, query: Object.fromEntries(searchParams), headers: request.headers, body: text === "" ? undefined : JSON.parse(text) };
+    this.check(route, heard);
+    await this.reply(route, heard, response);
+  }
+
+  /** A request that the document does not allow is a defect of the console: the test must fail. */
+  check(route, heard) {
+    for (const reference of route.operation.parameters ?? []) {
+      const parameter = reference.$ref ? DOCUMENT.components.parameters[reference.$ref.split("/").at(-1)] : reference;
+      const value = parameter.in === "header" ? heard.headers[parameter.name.toLowerCase()] : heard[parameter.in]?.[parameter.name];
+      if (parameter.required && !value) throw new Error(`${route.name} came without ${parameter.name}`);
+    }
+    const body = route.operation.requestBody?.content["application/json"].schema;
+    const found = body ? problems(DOCUMENT, body, heard.body) : heard.body === undefined ? [] : ["a body that nobody asked"];
+    if (found.length > 0) throw new Error(`${route.name} came with ${found.join("; ")}`);
+  }
+
+  async reply(route, heard, response) {
+    const losing = this.losing.get(route.name);
+    this.losing.delete(route.name);
+    if (losing === "before") return void response.destroy();
+    this.received.push(heard);
+    const wait = this.delays.get(route.name);
+    if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+    if (route.name === "watchTask") return void this.stream(response);
+    const given = this.answers.get(route.name);
+    const body = typeof given === "function" ? given(heard) : (given ?? example(route.name));
+    this.remember(heard, body);
+    if (losing === "after") return void response.destroy();
+    this.send(route, body, response);
+  }
+
+  remember(heard, body) {
+    const order = heard.headers["ornis-order"];
+    if (order) this.orders.set(order, { state: body?.problem ? "refused" : "accepted", task: body?.task ?? null });
+  }
+
+  send(route, body, response) {
+    if (route.name === "getOrder" && !this.answers.has("getOrder")) {
+      const order = this.received.at(-1).path.order;
+      body = this.orders.get(order) ?? { state: "unknown", task: null };
+    }
+    response.setHeader("Cache-Control", "no-store");
+    if (body?.problem) {
+      this.verify("Problem", body.problem);
+      response.writeHead(body.problem.status, { "Content-Type": PROBLEM }).end(JSON.stringify(body.problem));
+      return;
+    }
+    const [status, success] = successOf(route.operation);
+    const schema = success.content?.["application/json"]?.schema.$ref.split("/").at(-1);
+    if (!schema) {
+      response.writeHead(status === "303" ? 200 : Number(status), status === "303" ? { "Content-Type": "text/plain" } : {}).end(status === "303" ? route.name : undefined);
+      return;
+    }
+    // `raw` is for the tests of an answer that is not of the document.
+    if (!body.raw) this.verify(schema, body);
+    response.writeHead(Number(status), { "Content-Type": "application/json" }).end(JSON.stringify(body.raw ?? body));
+  }
+
+  stream(response) {
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    this.streams.add(response);
+    response.on("close", () => this.streams.delete(response));
+    this.event(response, this.answers.get("getTask") ?? example("getTask"));
+  }
+
+  /** The files of the build; any other address is a page of the console. */
+  async file(pathname, response) {
+    if (pathname === "/favicon.ico") return void response.writeHead(204).end();
+    const extension = extname(pathname);
+    const known = pathname.startsWith("/assets/") && TYPES[extension];
+    const path = known ? normalize(pathname) : "/index.html";
+    try {
+      const content = await readFile(join(CONSOLE, "dist", path));
+      response.writeHead(200, { "Content-Type": known ? TYPES[extension] : TYPES[".html"] }).end(content);
+    } catch {
+      response.writeHead(404).end();
+    }
+  }
+}
