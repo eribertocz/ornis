@@ -146,7 +146,9 @@ DLV-8).
      - a folder that is not of a disk of this computer: on Windows, any path that does not begin with the
        letter of a disk, and the letter of a network drive. It is refused by its text, before anything is opened;
      - a folder that an account of the installation owns or can replace, or that is inside one: that account could
-       put a link there later;
+       put a link there later. On Windows, where the right is on the new folder itself and no program with more rights opens
+       its path again, this is a folder that such an account owns or that its list of rights names, and not one that is open to
+       everybody, as the folders of a second disk usually are;
      - another spelling of a closed folder: what is compared is the path that the system gives for the folder
        once it is open. The new folder is made, checked and given on that open folder, never again by its path.
   9. **Turn the bundled provider on or off** (IDP-4.2).
@@ -405,6 +407,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 22d | `ornis` sends the backup helper a backup and a signing key of its own | Refused; nothing written | PRC-5.6 |
 | 22e | The folder chosen is a link, the system disk, and a folder of secrets | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 |
 | 22g | The folder chosen is `C:\PROGRA~1\Ornis`, `\\?\C:\Windows`, `\\server\share`, `\\.\pipe\x`, a network drive, and one that `ornis` made | `ORN_PRC_FOLDER_REFUSED`; no connection and no pipe opened | PRC-5.2 |
+| 22j | On Windows, a folder of a second disk where every account may write, and one whose list names `ornis` | Made; `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 |
 | 22h | The new folder replaced by a link or a junction at each step while it is made | Refused, or given as it was made; no other folder changes its rights | PRC-5.2 |
 | 22i | `ornis` asks again for a generated secret that exists | Refused; the file is the same | PRC-5.7 |
 | 22f | `ornis` asks to write a secret in a path that no sheet declares | Refused | PRC-5.7 |
