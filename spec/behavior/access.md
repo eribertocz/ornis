@@ -57,8 +57,8 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
 - **ACS-1.9.** **One group per person.** In the bundled provider a person is in exactly one group of
   `ornis`, because two values of the claim give a list, which Accipiter refuses. Auditor with another role
   is a group of its own, `ornis-reader-auditor`, `ornis-author-auditor` or `ornis-administrator-auditor`, with
-  the scopes of both, mapped in Ceyx to the other role. A change of role replaces the group in one call, and keeps the groups
-  that are not of `ornis`.
+  the scopes of both, mapped in Ceyx to the other role. A change that only adds rights replaces the group in one call; any
+  other one follows ACS-4.1. Both keep the groups that are not of `ornis`.
 - **ACS-1.10.** **Checked.** After each change, at each start and once a day, `ornis` reads from the provider, for
   each person, its groups and the claims that its access token would carry. A difference with the
   record is a severe notice, `notice.roles-differ`, which names the person; `ornis` corrects it only when an
@@ -107,6 +107,9 @@ ACS-5 applies instead.
   asks the provider with `max_age=0` and accepts only a token whose `auth_time` is at most 300
   seconds old [Default] and, where the provider emits `amr`, a value of passkey or multi-factor
   sign-in. Otherwise it refuses with `ORN_ACS_CONFIRMATION_REQUIRED`.
+  With the bundled provider, whose `amr` says how the session began and which asks for no passkey in the minute after a sign-in, a confirmation is a whole new sign-in: `ornis` first ends the
+  session of the provider that the token of the console names in `sid`, if there is one, and accepts only `amr` `phr`. The session of the console and its order go on (ADM-1.8);
+  the modules that were opened with that session ask to sign in again, and the page says so before. A person with a passkey that `ornis` does not know confirms nothing until it is removed (IDP-4.11).
 - **ACS-3.6.** **Handing over** is two steps: name the new administrator, then lower or remove
   oneself. ACS-3.1 makes the opposite order impossible.
 - **ACS-3.7.** **Record and notice.** Every change of a role is recorded (ADM-6) with who, whom,
@@ -125,6 +128,10 @@ ACS-5 applies instead.
   (IDP-5.1 M8). Its access tokens live at most 300 seconds [Default]. Where the provider answers
   introspection, `ornis` declares it in Accipiter (IDN-9), so a deactivated person is refused at
   its next request. Ceyx applies the new role at the next renewal (ROL-1.7).
+  1. **To lower** is a task of four steps, in this order, finished by `ornis` after a cut: no group, end of its sessions, the new group, the check of ACS-1.10. In one call the modules receive no
+     notice (IDP-7.8), and nothing ends. A cut leaves the person without a role, never with too much.
+  2. **To end every session of a person whose group stays** (ACS-6.4): the passkey removed, the person deactivated and activated again, because only that gives the modules a notice for every person.
+  3. **Before each activation**, and after a cut, the end of its sessions is asked again: a refresh token of before may otherwise work.
 - **ACS-4.2.** **Company provider** [Maintainer, decision 39]. `ornis` changes nothing in the provider. The bound is the
   provider's access-token lifetime. At the first start `ornis` reads it from a sign-in of the
   first administrator (`exp` minus `iat`) and shows it in "People and roles": "Changes made in
@@ -180,8 +187,8 @@ ACS-5 applies instead.
 - **ACS-6.6.** **As easy as possible.** With the bundled provider:
   1. To invite takes the administrator three actions in one screen: write the name, choose the role, which is Reader unless changed, and
      press one button. The link and its QR code appear at once.
-  2. The invited person, on a device that trusts the certificate, opens the link and presses at most three buttons besides
-     the finger, the face or the PIN. It writes nothing: no user name, address, password or code. `ornis` makes the user name from the name.
+  2. The invited person, on a device that trusts the certificate, opens the link and presses at most four buttons besides
+     the finger, the face or the PIN: that of `ornis` (IDP-8.6), and three of the provider, which cannot be taken out. The guide shows the four. It writes nothing: no user name, address, password or code. `ornis` makes the user name from the name.
   3. It ends inside Ornis, signed in, never on a page of the provider: the page of the link stays open beside that of the provider, sees through
      `ornis` that the passkey exists, closes the other page and goes on [To verify on a real phone and computer, before its implementation]. When
      the passkey was not made, it says so and offers "Try again" (IDP-8.5).
@@ -206,6 +213,8 @@ ACS-5 applies instead.
 | 3 | An administrator without any passkey | Not counted as active | ACS-3.1 |
 | 4 | Name an administrator with `auth_time` 6 minutes old | `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 |
 | 5 | Restore requested without a fresh sign-in | `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 |
+| 5b | The real provider: an action of ACS-3.5 in the minute after a sign-in; by a person whose session began with an invitation; by one that chose not to stay signed in | The passkey is asked each time; accepted with `phr` | ACS-3.5 |
+| 5c | Another browser with only the session of an administrator makes a passkey and confirms with it | `ORN_ACS_CONFIRMATION_REQUIRED`; the passkey removed, the sessions ended, severe notice | ACS-3.5, IDP-4.11 |
 | 6 | Name an administrator | Recorded; notice to every administrator and the person | ACS-3.7 |
 | 7 | Six administrators | Lasting notice of ACS-3.3 | ACS-3.3 |
 | 8 | Company group `finance-admin`, not mapped | No right in any module | ACS-1.6 |
@@ -215,6 +224,8 @@ ACS-5 applies instead.
 | 9d | Each role, alone and with Auditor; then lowered and renewed | The exact scopes of the table; the lower ones at the first renewal | ACS-1.9 |
 | 9e | A second group added, a claim written on a person, and a claim changed, each outside `ornis` | Severe notice within a day; nothing changed without a confirmation | ACS-1.10 |
 | 10 | Lower an Author to Reader, bundled provider | Refresh token revoked; Author actions refused in Ceyx after renewal, at most 300 s | ACS-4.1 |
+| 10b | Administrator lowered to Reader: one that stays signed in, and one that does not; and with a cut after each step | A notice to Ceyx each time; never a right more than those of Reader; finished at the next start | ACS-4.1 |
+| 10c | A person deactivated with `ornis` ended by force, then activated | No refresh token of before works | ACS-4.1 |
 | 11 | Deactivate a person, provider with introspection | Next Accipiter request refused | ACS-4.1 |
 | 12 | Company provider with 60-minute tokens | Screen states 60 minutes | ACS-4.2 |
 | 13 | Invitation screen | Reader preselected; Administrator not offered | ACS-2.2 |
