@@ -22,23 +22,31 @@ let provider;
 let installation;
 
 function powershell(command) {
-  return execFileSync("powershell", ["-NoProfile", "-Command", command], { stdio: ["ignore", "pipe", "ignore"] }).toString();
+  return execFileSync("powershell", ["-NoProfile", "-Command", `$ErrorActionPreference = 'Stop'; ${command}`], { stdio: ["ignore", "pipe", "pipe"] }).toString();
+}
+
+/**
+ * The clock of the computer in milliseconds. On Windows the system is asked, because Node goes on
+ * with a time of its own for up to a minute after the clock was changed.
+ */
+function clock() {
+  return WINDOWS ? Number(powershell("[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()")) : Date.now();
 }
 
 /** Whether something else than this test moved the clock of the computer by more than 5 seconds. */
 function checkClock() {
-  const other = Math.abs(Date.now() - performance.now() - right - moved * 1000);
+  const other = Math.abs(clock() - performance.now() - right - moved * 1000);
   assert.ok(other < 5000, `something else moved the clock by ${Math.round(other / 1000)} s`);
 }
 
 /** Move the clock of the computer by `seconds` from where this test left it. */
 function move(seconds) {
   moved += seconds;
-  const wanted = () => right + performance.now() + moved * 1000;
+  const wanted = right + performance.now() + moved * 1000;
   if (WINDOWS) {
-    powershell(`Set-Date -Date (Get-Date).AddMilliseconds(${Math.round(wanted() - Date.now())})`);
+    powershell(`Set-Date -Date ([DateTimeOffset]::FromUnixTimeMilliseconds(${Math.round(wanted)}).LocalDateTime) | Out-Null`);
   } else {
-    execFileSync("sudo", ["-n", "date", "--utc", "--set", new Date(wanted()).toISOString()], { stdio: "ignore" });
+    execFileSync("sudo", ["-n", "date", "--utc", "--set", new Date(wanted).toISOString()], { stdio: "ignore" });
   }
   checkClock();
 }
