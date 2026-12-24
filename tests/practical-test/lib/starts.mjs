@@ -32,13 +32,18 @@ export function portHolders() {
   return `sockets of 80, 443 and 8443:\n${found}`;
 }
 
+/** The problem of a computer where another program held `port` before the job did, with `holders`. */
+export function heldBeforeProblem(port, error, holders) {
+  return `port ${port} was in use before the test started (${error}), so nothing of the program was tested. The job must give it a network where the port is free.\n${holders}`;
+}
+
 /** `start` while this process listens on a port, on every address and on the loopback one alone. */
 export async function heldPortProblems(program, candidate) {
   const problems = [];
   for (const address of ["0.0.0.0", "127.0.0.1"]) {
     const holder = createServer();
     await new Promise((resolve, reject) => {
-      holder.once("error", (error) => reject(new Error(`${error}\n${portHolders()}`)));
+      holder.once("error", (error) => reject(new Error(heldBeforeProblem(HELD_PORT, error, portHolders()))));
       holder.listen(HELD_PORT, address, resolve);
     });
     const ran = spawnSync(program, ["start", INSTALLATION, candidate], { env: programEnvironment(), encoding: "utf8", timeout: 60000 });

@@ -29,6 +29,9 @@ keys! {
     Key
     TASK_FINISHED = "task.finished";
     TASK_UNDONE = "task.undone";
+    SERVICE_DOWN_ENDED = "error.service-down.cause.ended";
+    SERVICE_DOWN_SILENT = "error.service-down.cause.silent";
+    SERVICE_DOWN_UNKNOWN = "error.service-down.cause.unknown";
     NOTICE_BACKUP_FAILED = "notice.backup-failed";
     NOTICE_RESTORE_TEST_FAILED = "notice.restore-test-failed";
     NOTICE_RESCUE_USED = "notice.rescue-used";
@@ -71,6 +74,10 @@ keys! {
     STATE_UNUSABLE = "error.state.unusable";
     STATE_UNKNOWN = "error.state.unknown";
     ALREADY_RUNNING = "error.already-running";
+    SERVICE_DOWN = "error.service-down";
+    INSTALL_UNVERIFIED = "error.install.unverified";
+    INSTALL_FOLDER_TAKEN = "error.install.folder-taken";
+    FOLDER_REFUSED = "error.folder-refused";
 }
 
 keys! {
@@ -80,4 +87,7 @@ keys! {
     STOPPED = "log.stopped";
     STEP = "log.step";
     TASK_ENDED = "log.task-ended";
+    OPERATION = "log.operation";
+    SERVICE_HELD = "log.service-held";
+    LINES_LOST = "log.lines-lost";
 }

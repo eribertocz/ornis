@@ -1,0 +1,103 @@
+//! The programs of the rows in memory, for tests.
+
+use crate::error::SystemError;
+use crate::rows::{Part, Rows};
+use crate::simulated::Power;
+use ornis_findings::Version;
+use ornis_module::{Installation, Owner};
+use ornis_release_sheet::ReleaseSheet;
+use std::collections::BTreeMap;
+use std::io::ErrorKind;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+#[derive(Clone, Debug, Default)]
+struct Row {
+    parts: Vec<(Owner, ReleaseSheet)>,
+    is_described: bool,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    rows: BTreeMap<String, Row>,
+    current: Option<String>,
+}
+
+/// The programs in memory. Its copies are the same.
+#[derive(Clone, Debug, Default)]
+pub struct SimulatedRows {
+    power: Power,
+    state: Arc<Mutex<State>>,
+}
+
+impl SimulatedRows {
+    /// No row, in the computer of `power`.
+    pub fn new(power: Power) -> Self {
+        Self {
+            power,
+            ..Self::default()
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The versions of the rows whose programs are there.
+    pub fn rows(&self) -> Vec<String> {
+        self.state().rows.keys().cloned().collect()
+    }
+
+    /// The row to which the stable path leads.
+    pub fn current(&self) -> Option<String> {
+        self.state().current.clone()
+    }
+}
+
+impl Rows for SimulatedRows {
+    fn unpack(&self, row: &Version, parts: &[Part]) -> Result<(), SystemError> {
+        self.power.change(|| {
+            let parts = parts.iter().map(|part| (part.owner, part.sheet.clone())).collect();
+            let unpacked = Row {
+                parts,
+                is_described: false,
+            };
+            self.state().rows.insert(row.as_str().to_owned(), unpacked);
+            Ok(())
+        })
+    }
+
+    fn describe(&self, row: &Version, _installation: &Installation) -> Result<(), SystemError> {
+        self.power.change(|| {
+            let mut state = self.state();
+            let row = state.rows.get_mut(row.as_str());
+            row.ok_or(SystemError::Failed(ErrorKind::NotFound))?.is_described = true;
+            Ok(())
+        })
+    }
+
+    fn switch(&self, row: &Version) -> Result<(), SystemError> {
+        self.power.change(|| {
+            let mut state = self.state();
+            if !state.rows.get(row.as_str()).is_some_and(|row| row.is_described) {
+                return Err(SystemError::Failed(ErrorKind::NotFound));
+            }
+            state.current = Some(row.as_str().to_owned());
+            Ok(())
+        })
+    }
+
+    fn sheets(&self, row: &Version) -> Result<Vec<ReleaseSheet>, SystemError> {
+        let state = self.state();
+        let row = state.rows.get(row.as_str());
+        let row = row.ok_or(SystemError::Failed(ErrorKind::NotFound))?;
+        let modules = row.parts.iter().filter(|(owner, _)| *owner != Owner::Ornis);
+        Ok(modules.map(|(_, sheet)| sheet.clone()).collect())
+    }
+
+    fn remove_all(&self) -> Result<(), SystemError> {
+        self.power.change(|| {
+            *self.state() = State::default();
+            Ok(())
+        })
+    }
+}

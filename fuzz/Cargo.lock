@@ -947,6 +947,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-delivery-check"
+version = "0.2.2"
+dependencies = [
+ "ornis-archive",
+ "ornis-bom",
+ "ornis-compatibility",
+ "ornis-findings",
+ "ornis-image",
+ "ornis-program-inspection",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-sigstore",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-durable"
 version = "0.2.2"
 dependencies = [
@@ -976,12 +992,16 @@ dependencies = [
  "ornis-durable",
  "ornis-findings",
  "ornis-image",
+ "ornis-local-call",
+ "ornis-module",
  "ornis-outbound",
  "ornis-program-inspection",
  "ornis-random",
  "ornis-record",
  "ornis-release-files",
  "ornis-release-sheet",
+ "ornis-updater",
+ "serde_json",
  "tar",
  "zip",
 ]
@@ -996,6 +1016,26 @@ dependencies = [
  "ornis-release-files",
  "ornis-release-sheet",
  "serde_json",
+]
+
+[[package]]
+name = "ornis-local-call"
+version = "0.2.2"
+dependencies = [
+ "ornis-clock",
+ "ornis-windows",
+ "rustix",
+]
+
+[[package]]
+name = "ornis-module"
+version = "0.2.2"
+dependencies = [
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-release-sheet",
+ "serde",
+ "toml",
 ]
 
 [[package]]
@@ -1053,6 +1093,52 @@ dependencies = [
  "jsonschema",
  "ornis-findings",
  "ornis-release-files",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ornis-services"
+version = "0.2.2"
+dependencies = [
+ "ornis-archive",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-module",
+ "ornis-release-sheet",
+ "ornis-windows",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
+name = "ornis-sigstore"
+version = "0.2.2"
+dependencies = [
+ "aws-lc-rs",
+ "ornis-findings",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "ornis-updater"
+version = "0.2.2"
+dependencies = [
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-compatibility",
+ "ornis-delivery-check",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-local-call",
+ "ornis-module",
+ "ornis-random",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-services",
+ "ornis-sigstore",
+ "ornis-windows",
  "serde",
  "serde_json",
 ]

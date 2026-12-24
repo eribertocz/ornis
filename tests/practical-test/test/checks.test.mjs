@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { expectedRules, rulesProblem } from "../lib/firewall.mjs";
 import { onlyAddressProblem, otherAdapterProblem } from "../lib/names.mjs";
 import { notStartedProblem } from "../lib/results.mjs";
-import { portTakenProblem, startTextsProblems } from "../lib/starts.mjs";
+import { heldBeforeProblem, portTakenProblem, startTextsProblems } from "../lib/starts.mjs";
 
 const HOST = "ornis-ci.local";
 const ADDRESS = "192.168.1.20";
@@ -46,6 +46,12 @@ test("prt_2_11 a start that finds a port in use says so alone, exits 1 and leave
   assert.equal(portTakenProblem({ status: 0, stdout: `${line}\n` }, 443, false).length, 1);
   assert.equal(portTakenProblem({ status: 1, stdout: `${line}\nGetting the provider.\n` }, 443, false).length, 1);
   assert.equal(portTakenProblem({ status: 1, stdout: `${line}\n` }, 443, true).length, 1);
+});
+
+test("prt_2_11 a port that the runner holds is said to be so, with its holder", () => {
+  const problem = heldBeforeProblem(443, new Error("listen EADDRINUSE"), "sockets of 80, 443 and 8443:\nLISTEN other");
+  assert.match(problem, /^port 443 was in use before the test started .*EADDRINUSE/);
+  assert.match(problem, /LISTEN other$/);
 });
 
 test("prt_2_12 and prt_3_3 a start prints a new link, and the notice only when the network is not private", async () => {

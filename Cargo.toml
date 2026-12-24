@@ -14,7 +14,9 @@ members = [
     "crates/ornis-durable",
     "crates/ornis-findings",
     "crates/ornis-image",
+    "crates/ornis-local-call",
     "crates/ornis-macos",
+    "crates/ornis-module",
     "crates/ornis-names",
     "crates/ornis-notices",
     "crates/ornis-outbound",
@@ -25,9 +27,12 @@ members = [
     "crates/ornis-release-files",
     "crates/ornis-release-sheet",
     "crates/ornis-schedule",
+    "crates/ornis-service-host",
+    "crates/ornis-services",
     "crates/ornis-sigstore",
     "crates/ornis-task",
     "crates/ornis-test-fixtures",
+    "crates/ornis-updater",
     "crates/ornis-windows",
 ]
 exclude = ["fuzz"]

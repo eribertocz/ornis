@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "task": "000102030405060708090a0b0c0d0e0f",
+  "operation": "install",
+  "from": null,
+  "path": [
+    "0.3.0"
+  ],
+  "row": "0.3.0",
+  "step": "services",
+  "committed": false
+}

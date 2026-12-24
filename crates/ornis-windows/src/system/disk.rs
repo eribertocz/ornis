@@ -2,9 +2,10 @@
 
 use std::io;
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use windows_sys::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, MOVE_FILE_FLAGS, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    GetDiskFreeSpaceExW, MOVE_FILE_FLAGS, MOVEFILE_DELAY_UNTIL_REBOOT, MOVEFILE_REPLACE_EXISTING,
+    MOVEFILE_WRITE_THROUGH, MoveFileExW,
 };
 
 /// Replace the file that has the name, and return only once the new name is on the disk.
@@ -46,6 +47,72 @@ pub fn rename_durably(from: &Path, to: &Path) -> io::Result<()> {
     // file, which writes the journal of the file system up to the rename, does.
     std::fs::rename(from, to)?;
     std::fs::OpenOptions::new().write(true).open(to)?.sync_all()
+}
+
+/// Delete `folder` with everything in it. A file that a program that runs does not let go is moved to a new
+/// folder beside `folder` and deleted at the next start of the computer, under that name: what is
+/// installed again meanwhile, in the same place, stays. No link is followed.
+pub fn delete_or_set_aside(folder: &Path) -> io::Result<()> {
+    let first = match std::fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => error,
+        _ => return Ok(()),
+    };
+    let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
+        return Err(first);
+    };
+    let aside = new_folder(parent, &format!("{}.removed", name.to_string_lossy()))?;
+    let mut files = Vec::new();
+    files_of(folder, &mut files)?;
+    for (number, file) in files.iter().enumerate() {
+        if std::fs::remove_file(file).is_ok() {
+            continue;
+        }
+        // A program that runs keeps its file, but not the name of it.
+        let moved = aside.join(number.to_string());
+        std::fs::rename(file, &moved)?;
+        delete_at_next_start(&moved)?;
+    }
+    // Empty now, unless something had to be moved there.
+    if std::fs::remove_dir(&aside).is_err() {
+        delete_at_next_start(&aside)?;
+    }
+    std::fs::remove_dir_all(folder)
+}
+
+/// Make a folder in `parent` with the first free name that begins with `name`.
+fn new_folder(parent: &Path, name: &str) -> io::Result<PathBuf> {
+    let mut number = 1u32;
+    loop {
+        let folder = parent.join(format!("{name}-{number}"));
+        match std::fs::create_dir(&folder) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists && number < u32::MAX => number += 1,
+            made => return made.map(|()| folder),
+        }
+    }
+}
+
+/// Every file under `folder`, and every link, which is not followed.
+fn files_of(folder: &Path, files: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            files_of(&entry.path(), files)?;
+        } else {
+            files.push(entry.path());
+        }
+    }
+    Ok(())
+}
+
+/// Delete the file or the empty folder `path` at the next start of the computer. The system deletes in the
+/// order in which it is asked.
+fn delete_at_next_start(path: &Path) -> io::Result<()> {
+    let path = text_of(path);
+    // SAFETY: `path` is zero-terminated and lives until the call returns; no new name means deletion.
+    if unsafe { MoveFileExW(path.as_ptr(), std::ptr::null(), MOVEFILE_DELAY_UNTIL_REBOOT) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 #[cfg(test)]

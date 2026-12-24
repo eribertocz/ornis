@@ -98,10 +98,10 @@ fn usable_layers(layer: &str) -> &'static [&'static str] {
     let known: Option<&'static [&'static str]> = match layer {
         "system" => Some(&[]),
         "foundation" => Some(&["system"]),
-        "rules" => Some(&["foundation"]),
-        "doors" => Some(&["foundation", "rules", "system"]),
+        "rules" => Some(&["foundation", "delivery"]),
+        "doors" => Some(&["foundation", "rules", "system", "delivery"]),
         "tasks" => Some(&["foundation", "rules", "doors"]),
-        "programs" => Some(&["foundation", "rules", "doors", "tasks", "system"]),
+        "programs" => Some(&["foundation", "rules", "doors", "tasks", "system", "delivery"]),
         "delivery" => Some(&["foundation", "delivery"]),
         _ => None,
     };
@@ -389,7 +389,16 @@ fn cfg_3_1_a_library_of_the_network_in_another_manifest_is_found() {
 const DOORS: [(&str, &[&str]); 4] = [
     ("jiff", &["ornis-clock"]),
     ("mdns-sd", &["ornis-names"]),
-    ("rustix", &["ornis-clock", "ornis-durable"]),
+    (
+        "rustix",
+        &[
+            "ornis-clock",
+            "ornis-durable",
+            "ornis-local-call",
+            "ornis-service-host",
+            "ornis-services",
+        ],
+    ),
     ("zbus", &["ornis-names"]),
 ];
 

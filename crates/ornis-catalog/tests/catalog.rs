@@ -40,7 +40,10 @@ fn specified() -> BTreeMap<String, Vec<String>> {
             let cells = cells.trim_end_matches('|').split('|');
             (
                 key.to_owned(),
-                cells.map(|cell| cell.trim().trim_matches('"').to_owned()).collect(),
+                // A quotation mark inside a text is written `\"` there.
+                cells
+                    .map(|cell| cell.trim().trim_matches('"').replace("\\\"", "\""))
+                    .collect(),
             )
         })
         .collect()

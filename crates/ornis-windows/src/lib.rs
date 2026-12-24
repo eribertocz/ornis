@@ -1,7 +1,8 @@
 //! The doors of Windows that have no safe wrapper (TEC-3), each behind a safe interface: the
 //! service host and the services of the Service Control Manager, job objects, explicit file
 //! permissions, the environment of a service in the registry, the elevation of the process,
-//! the user interface language (PRT-2.6 to PRT-2.9), the free room of a disk (PRC-8.2) and a rename that is on the disk when it
+//! the user interface language (PRT-2.6 to PRT-2.9), the named pipe of a
+//! local call and the account of each of its ends (ARC-1.3, ARC-1.4), the free room of a disk (PRC-8.2) and a rename that is on the disk when it
 //! returns (PRC-7.7). On other systems it is empty.
 #![deny(unsafe_code)]
 
@@ -13,18 +14,38 @@
 mod system;
 
 #[cfg(windows)]
-pub use system::disk::{disk_room, rename_durably};
+pub use system::accounts::{own_sid, sid_of_account};
+#[cfg(windows)]
+pub use system::configured::{
+    Ended, Rights, ServiceSetup, ServiceView, delete_service, set_up_service, stop_and_wait, view_service,
+};
+#[cfg(windows)]
+pub use system::console::{SEPARATE_GROUP, have_console, send_break};
+#[cfg(windows)]
+pub use system::disk::{delete_or_set_aside, disk_room, rename_durably};
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]
+pub use system::folders::{
+    Allowed, allow, data_folder, give_to_the_system, let_services_read, owner_of, programs_folder, windows_folder,
+};
+#[cfg(windows)]
 pub use system::host::run_service_host;
+#[cfg(windows)]
+pub use system::hosted::{NEVER_STARTED, Running, run_service};
 #[cfg(windows)]
 pub use system::job::Job;
 #[cfg(windows)]
 pub use system::language::user_interface_language;
 #[cfg(windows)]
+pub use system::memory::computer_memory;
+#[cfg(windows)]
 pub use system::permissions::{Access, Grant, protect};
 #[cfg(windows)]
-pub use system::registry::set_service_environment;
+pub use system::pinned::{PinnedFolder, is_in_a_local_disk, path_of};
+#[cfg(windows)]
+pub use system::pipe::{Accepted, PipeEnd, PipeInstance};
+#[cfg(windows)]
+pub use system::registry::{say_settled, set_service_environment, updater_has_settled};
 #[cfg(windows)]
 pub use system::services::{install_service, remove_service, service_process, start_service};

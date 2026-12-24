@@ -64,16 +64,28 @@ pub enum Code {
     StateUnknown,
     /// Another `ornis` uses the state folder (PRC-7.6).
     AlreadyRunning,
+    /// A service does not start or does not answer (PRC-2.6).
+    ServiceDown,
+    /// The folder chosen cannot be used for backups or seals (PRC-5.2).
+    FolderRefused,
+    /// A file to install failed its verification (INS-1.3).
+    InstallUnverified,
+    /// A folder of the installation was already there and is not of the system (PRC-5.9).
+    InstallFolderTaken,
 }
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 5] = [
+    pub const PLATFORM: [Self; 9] = [
         Self::ConfigurationInvalid,
         Self::TaskRunning,
         Self::StateUnusable,
         Self::StateUnknown,
         Self::AlreadyRunning,
+        Self::ServiceDown,
+        Self::FolderRefused,
+        Self::InstallUnverified,
+        Self::InstallFolderTaken,
     ];
 
     /// Every code of the delivery check, in the order of the table of `spec/delivery/check.md`.
@@ -134,6 +146,10 @@ impl Code {
             Self::StateUnusable => "ORN_PRC_STATE_UNUSABLE",
             Self::StateUnknown => "ORN_PRC_STATE_UNKNOWN",
             Self::AlreadyRunning => "ORN_PRC_ALREADY_RUNNING",
+            Self::ServiceDown => "ORN_PRC_SERVICE_DOWN",
+            Self::FolderRefused => "ORN_PRC_FOLDER_REFUSED",
+            Self::InstallUnverified => "ORN_INS_UNVERIFIED",
+            Self::InstallFolderTaken => "ORN_INS_FOLDER_TAKEN",
         }
     }
 }

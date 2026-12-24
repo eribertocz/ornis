@@ -1,0 +1,31 @@
+[package]
+name = "ornis-service-host"
+description = "The program that runs a module as a service and keeps its log, on Linux and Windows (PRC-2.1, PRC-8.6)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-module = { path = "../ornis-module" }
+ornis-services = { path = "../ornis-services" }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["process", "signal"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["process"] }
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
+[dev-dependencies]
+ornis-findings = { path = "../ornis-findings" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+
+[lints]
+workspace = true

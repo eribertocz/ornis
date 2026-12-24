@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The answer of ornis-updater, version 1 (ARC-1.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "outcome",
+    "reason",
+    "code"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "outcome": {
+      "enum": [
+        "done",
+        "refused",
+        "failed"
+      ]
+    },
+    "reason": {
+      "enum": [
+        "already-installed",
+        "folder-refused",
+        "folder-taken",
+        "invalid",
+        "kept",
+        "not-in-this-version",
+        "not-installed",
+        "not-on-this-system",
+        "randomness",
+        "row-refused",
+        "secret-exists",
+        "system",
+        "unknown",
+        "unsettled",
+        "unverified",
+        null
+      ]
+    },
+    "code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

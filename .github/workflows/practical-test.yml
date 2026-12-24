@@ -5,7 +5,8 @@ name: practical-test
 # Playwright and a virtual authenticator of Chromium, and writes `practical-test-results.json`.
 # While the program runs, a plain multicast DNS query from another process requires each name to
 # answer the address the program uses and no other, as another device of the network sees it, on a
-# computer with several adapters (NET-2.1); on Windows the resolver of the system must give it
+# computer with several adapters (NET-2.1). On Linux it runs in a network of its own, because a
+# program of the runner may hold port 443 (`own-network.sh`); on Windows the resolver of the system must give it
 # too, the computer's own name must still answer (P5), and the three rules of the firewall must
 # exist while it runs and be gone after `stop` (PRT-2.10). A `start` with a port in use must stop at
 # once (PRT-2.11), and every `start` must print a new link (PRT-3.3); on Windows the notice of the
@@ -75,13 +76,8 @@ jobs:
           Stop-Service -Name W3SVC, WAS -Force -ErrorAction SilentlyContinue
           if (Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue) { net stop http /y }
           Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | Format-Table
-      # A second adapter that leads nowhere, as the one of a virtual machine (NET-2.1).
-      - name: Add an adapter on Linux
-        if: runner.os == 'Linux'
-        run: |
-          sudo ip link add ornis-ci type dummy
-          sudo ip address add "${ADDITIONAL_ADDRESS}/24" dev ornis-ci
-          sudo ip link set ornis-ci multicast on up
+      # A second adapter that leads nowhere, as the one of a virtual machine (NET-2.1). On Linux
+      # `own-network.sh` adds it.
       - name: Add an adapter on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -97,6 +93,7 @@ jobs:
             node tests/practical-test/run.mjs "${PWD}" "${program}.exe" "${CANDIDATE}" "${PLATFORM}" "results.json" "${ADDITIONAL_ADDRESS}"
           else
             sudo --preserve-env=PLAYWRIGHT_BROWSERS_PATH env "PATH=${PATH}" HOME=/root \
+              tests/practical-test/own-network.sh "${ADDITIONAL_ADDRESS}" \
               node tests/practical-test/run.mjs "${PWD}" "${PWD}/${program}" "${CANDIDATE}" "${PLATFORM}" "results.json" "${ADDITIONAL_ADDRESS}"
           fi
         env:

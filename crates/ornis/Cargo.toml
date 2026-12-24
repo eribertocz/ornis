@@ -14,19 +14,24 @@ ornis-clock = { path = "../ornis-clock" }
 ornis-configuration = { path = "../ornis-configuration" }
 ornis-durable = { path = "../ornis-durable" }
 ornis-findings = { path = "../ornis-findings" }
+ornis-local-call = { path = "../ornis-local-call" }
+ornis-module = { path = "../ornis-module" }
 ornis-notices = { path = "../ornis-notices" }
 ornis-random = { path = "../ornis-random" }
 ornis-record = { path = "../ornis-record" }
 ornis-schedule = { path = "../ornis-schedule" }
+ornis-services = { path = "../ornis-services" }
 ornis-task = { path = "../ornis-task" }
+serde.workspace = true
+serde_json.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
+ornis-release-sheet = { path = "../ornis-release-sheet" }
 tokio = { workspace = true, features = ["test-util"] }
-serde_json.workspace = true
 
 [lints]
 workspace = true

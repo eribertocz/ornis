@@ -1,0 +1,35 @@
+[package]
+name = "ornis-updater"
+description = "The small privileged service of ornis, with a closed list of operations: it installs the verified row, writes the secrets and settles itself after a power cut (PRC-5)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-compatibility = { path = "../ornis-compatibility" }
+ornis-delivery-check = { path = "../ornis-delivery-check" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-local-call = { path = "../ornis-local-call" }
+ornis-module = { path = "../ornis-module" }
+ornis-random = { path = "../ornis-random" }
+ornis-release-files = { path = "../ornis-release-files" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+ornis-services = { path = "../ornis-services" }
+ornis-sigstore = { path = "../ornis-sigstore" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+
+[lints]
+workspace = true

@@ -35,6 +35,8 @@ pub type Extra = Arc<dyn Fn(&str, &str, &Context<'_>) -> Result<(), Failure> + S
 struct CreateFile {
     name: &'static str,
     disk: Arc<dyn Disk>,
+    /// Whether it touches a service.
+    touches: bool,
     extra: Extra,
 }
 
@@ -44,7 +46,9 @@ impl Step for CreateFile {
     }
 
     fn services(&self) -> Vec<ServiceName> {
-        let service = (self.name != "one").then(|| ServiceName::new(&format!("service-{}", self.name)));
+        let service = self
+            .touches
+            .then(|| ServiceName::new(&format!("service-{}", self.name)));
         service.flatten().into_iter().collect()
     }
 
@@ -78,6 +82,8 @@ pub struct World {
     pub log: MemoryLog,
     pub engine: Engine,
     pub finish_from: usize,
+    /// The position of the first step that touches a service.
+    pub touches_from: usize,
     pub extra: Extra,
 }
 
@@ -101,6 +107,7 @@ impl World {
             log,
             engine,
             finish_from,
+            touches_from: 1,
             extra: Arc::new(|_, _, _| Ok(())),
         }
     }
@@ -120,10 +127,18 @@ impl World {
         self
     }
 
+    /// The same world with a service in every step, the first one included.
+    pub fn touching_all(mut self) -> Self {
+        self.touches_from = 0;
+        self
+    }
+
     pub fn assistant(&self) -> Assistant {
+        let touches = |name| STEPS.iter().skip(self.touches_from).any(|step| *step == name);
         let step = |name| {
             Box::new(CreateFile {
                 name,
+                touches: touches(name),
                 disk: self.work.clone(),
                 extra: self.extra.clone(),
             }) as Box<dyn Step>

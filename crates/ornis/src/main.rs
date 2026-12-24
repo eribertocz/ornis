@@ -3,13 +3,18 @@
 
 use ornis::arguments::{Command, Folders, USAGE, parse};
 use ornis::language;
+use ornis::office::Office;
 use ornis::output::Output;
 use ornis::run::{FAILED, Parts, STOPPED, WRONG_ARGUMENTS, run};
+#[cfg(any(target_os = "linux", windows))]
+use ornis::service_watch::Services;
 use ornis::stop::StopSignal;
 use ornis::watch::WatchedFolder;
 use ornis_catalog::Catalogs;
 use ornis_clock::{SystemClock, SystemMonotonic, SystemZone};
-use ornis_durable::{StreamLog, SystemDisk, SystemRoom};
+use ornis_durable::{Disk, StreamLog, SystemDisk, SystemRoom};
+#[cfg(any(target_os = "linux", windows))]
+use ornis_module::{Layout, Owner};
 use ornis_random::SystemRandomness;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -31,6 +36,61 @@ fn watched(folders: &Folders) -> Vec<WatchedFolder> {
         .collect()
 }
 
+/// The state folder. On Windows the services may read the hold in it, which they check before they start
+/// (PRC-5.9, 6).
+fn state_folder(folder: &Path) -> Arc<dyn Disk> {
+    let disk = SystemDisk::new(folder);
+    #[cfg(windows)]
+    let disk = ornis_services::ReadableDisk::new(disk, ornis_task::HOLD_FILE);
+    Arc::new(disk)
+}
+
+/// The office door, when `folders` are those of this computer (PRC-5.9). An `ornis` that a person runs
+/// on other folders has none.
+#[cfg(target_os = "linux")]
+fn office_here(folders: &Folders) -> Option<Office> {
+    let layout = Layout::linux(Path::new("/"));
+    if folders.state != layout.state(Owner::Ornis) {
+        return None;
+    }
+    // The updater runs as the system.
+    let updater = ornis_local_call::SocketCaller::new(layout.call(), 0);
+    let manager = Arc::new(ornis_services::Systemd::new(layout.clone()));
+    let services = Services { layout, manager };
+    Some(Office {
+        services,
+        updater: Arc::new(updater),
+    })
+}
+
+/// The office door, when `folders` are those of this computer (PRC-5.9). An `ornis` that a person runs
+/// on other folders has none.
+#[cfg(windows)]
+fn office_here(folders: &Folders) -> Option<Office> {
+    /// The account of the system, with which the updater runs.
+    const SYSTEM: &str = "S-1-5-18";
+    let layout = Layout::windows(
+        &ornis_windows::programs_folder().ok()?,
+        &ornis_windows::data_folder().ok()?,
+    );
+    if folders.state != layout.state(Owner::Ornis) {
+        return None;
+    }
+    let updater = ornis_local_call::PipeCaller::new(layout.call().display().to_string(), SYSTEM);
+    let manager = Arc::new(ornis_services::WindowsServices::new(layout.clone()));
+    let services = Services { layout, manager };
+    Some(Office {
+        services,
+        updater: Arc::new(updater),
+    })
+}
+
+/// This system has no office door (INS-1.7).
+#[cfg(not(any(target_os = "linux", windows)))]
+fn office_here(_folders: &Folders) -> Option<Office> {
+    None
+}
+
 /// `run` on this system; [`FAILED`] when its parts cannot be made.
 fn run_here(folders: &Folders) -> u8 {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -39,12 +99,13 @@ fn run_here(folders: &Folders) -> u8 {
     };
     let clock = Arc::new(SystemClock);
     let parts = Parts {
-        state: Arc::new(SystemDisk::new(&folders.state)),
+        state: state_folder(&folders.state),
         clock: clock.clone(),
         monotonic: Arc::new(SystemMonotonic::new()),
         zone: Arc::new(SystemZone),
         randomness: Arc::new(SystemRandomness),
         watched: watched(folders),
+        office: office_here(folders),
     };
     let mut errors = std::io::stderr();
     let terminal = errors.is_terminal();

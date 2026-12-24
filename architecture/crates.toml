@@ -7,7 +7,8 @@
 # `layer` is the layer of ARC-2.1: `foundation`, `rules`, `doors`, `tasks` or `programs`. A crate
 # depends only on layers above its own in that table. Two more names hold what the table does not:
 # `system`, the crates of TEC-3, which only wrap calls of the system and which `rules` and `tasks`
-# never use; and `delivery`, the crates of `ornis-delivery`, older than the layers (0.1.0).
+# never use; and `delivery`, the crates of `ornis-delivery`, older than the layers (0.1.0). From
+# 0.3.0 `rules`, `doors` and `programs` use them too: a sheet and a signature are read in one place only.
 
 [crates.ornis-findings]
 layer = "foundation"
@@ -53,6 +54,11 @@ depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable"]
 layer = "rules"
 depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-findings"]
 
+# What an installation has of each module, from its release sheet alone (ARC-2.4, PRC-5.9).
+[crates.ornis-module]
+layer = "rules"
+depends_on = ["ornis-durable", "ornis-findings", "ornis-release-sheet"]
+
 # The one door of the outbound connections (CFG-3): no other crate opens one, resolves a name or
 # depends on a library of the network.
 [crates.ornis-outbound]
@@ -74,6 +80,24 @@ depends_on = []
 layer = "system"
 depends_on = []
 
+# The local calls between the programs of `ornis` (ARC-1.3).
+[crates.ornis-local-call]
+layer = "doors"
+depends_on = ["ornis-clock", "ornis-windows"]
+
+# The service manager with its accounts, the folders and the secret files (PRC-2, PRC-5).
+[crates.ornis-services]
+layer = "doors"
+depends_on = [
+    "ornis-archive",
+    "ornis-durable",
+    "ornis-findings",
+    "ornis-module",
+    "ornis-release-sheet",
+    "ornis-test-fixtures",
+    "ornis-windows",
+]
+
 [crates.ornis-names]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]
@@ -91,11 +115,50 @@ depends_on = [
     "ornis-configuration",
     "ornis-durable",
     "ornis-findings",
+    "ornis-local-call",
+    "ornis-module",
     "ornis-notices",
     "ornis-random",
     "ornis-record",
+    "ornis-release-sheet",
     "ornis-schedule",
+    "ornis-services",
     "ornis-task",
+    "ornis-windows",
+]
+
+# The program that runs one service and keeps its log (PRC-2.1, PRC-8.6).
+[crates.ornis-service-host]
+layer = "programs"
+depends_on = [
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-durable",
+    "ornis-findings",
+    "ornis-module",
+    "ornis-release-sheet",
+    "ornis-services",
+    "ornis-windows",
+]
+
+# The small privileged service with a closed list of operations (PRC-5.2).
+[crates.ornis-updater]
+layer = "programs"
+depends_on = [
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-compatibility",
+    "ornis-delivery-check",
+    "ornis-durable",
+    "ornis-findings",
+    "ornis-local-call",
+    "ornis-module",
+    "ornis-random",
+    "ornis-release-files",
+    "ornis-release-sheet",
+    "ornis-services",
+    "ornis-sigstore",
+    "ornis-test-fixtures",
     "ornis-windows",
 ]
 

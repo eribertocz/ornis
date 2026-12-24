@@ -1,0 +1,1 @@
+{"version": 1, "task": "000102030405060708090a0b0c0d0e0f", "operation": {"kind": "prepare-address", "installation": "office", "root": null, "ranges": ["192.168.1.0/24"], "ports": [443]}}

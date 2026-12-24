@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "service": "ornis-ceyx",
+  "held_as": "ceyx",
+  "program": "/opt/ornis/programs/current/ceyx/ceyx",
+  "arguments": ["serve", "--config", "/etc/ornis/ceyx/ceyx.toml"],
+  "probe": ["probe"],
+  "commands": { "check_configuration": ["check", "--config", "/etc/ornis/ceyx/ceyx.toml"] },
+  "exit_codes": { "0": "Success", "2": "Start-up failed" },
+  "after": "ornis-accipiter",
+  "stop_seconds": 30,
+  "memory_bytes": 1073741824,
+  "hold": "/var/lib/ornis/state/ornis/hold.json",
+  "permission": "/var/lib/ornis/updater/permission.json",
+  "unsettled": "/var/lib/ornis/updater/journal.json",
+  "logs": "/var/log/ornis/ceyx",
+  "log_bytes": 170000000
+}

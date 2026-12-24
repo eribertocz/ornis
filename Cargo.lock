@@ -1221,12 +1221,17 @@ dependencies = [
  "ornis-configuration",
  "ornis-durable",
  "ornis-findings",
+ "ornis-local-call",
+ "ornis-module",
  "ornis-notices",
  "ornis-random",
  "ornis-record",
+ "ornis-release-sheet",
  "ornis-schedule",
+ "ornis-services",
  "ornis-task",
  "ornis-windows",
+ "serde",
  "serde_json",
  "tokio",
 ]
@@ -1376,8 +1381,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-local-call"
+version = "0.2.2"
+dependencies = [
+ "ornis-clock",
+ "ornis-windows",
+ "rustix",
+]
+
+[[package]]
 name = "ornis-macos"
 version = "0.2.2"
+
+[[package]]
+name = "ornis-module"
+version = "0.2.2"
+dependencies = [
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-release-sheet",
+ "serde",
+ "serde_json",
+ "toml",
+]
 
 [[package]]
 name = "ornis-names"
@@ -1496,6 +1522,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-service-host"
+version = "0.2.2"
+dependencies = [
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-module",
+ "ornis-release-sheet",
+ "ornis-services",
+ "ornis-windows",
+ "rustix",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "ornis-services"
+version = "0.2.2"
+dependencies = [
+ "ornis-archive",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-module",
+ "ornis-release-sheet",
+ "ornis-test-fixtures",
+ "ornis-windows",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-sigstore"
 version = "0.2.2"
 dependencies = [
@@ -1527,6 +1585,29 @@ dependencies = [
  "serde_json",
  "tar",
  "zip",
+]
+
+[[package]]
+name = "ornis-updater"
+version = "0.2.2"
+dependencies = [
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-compatibility",
+ "ornis-delivery-check",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-local-call",
+ "ornis-module",
+ "ornis-random",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-services",
+ "ornis-sigstore",
+ "ornis-test-fixtures",
+ "ornis-windows",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

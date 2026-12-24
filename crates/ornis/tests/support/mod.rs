@@ -6,6 +6,7 @@
 )]
 
 use ornis::arguments::Folders;
+use ornis::office::Office;
 use ornis::output::Output;
 use ornis::run::{Parts, run};
 use ornis::watch::WatchedFolder;
@@ -44,6 +45,7 @@ pub struct Program {
     pub clock: ManualClock,
     pub room: SimulatedRoom,
     pub log: MemoryLog,
+    pub office: Option<Office>,
 }
 
 impl Program {
@@ -52,6 +54,7 @@ impl Program {
             clock: ManualClock::at(FixedClock::at_unix_seconds(1_800_000_000).now()),
             room: SimulatedRoom::new(PLENTY),
             log: MemoryLog::default(),
+            office: None,
         }
     }
 
@@ -79,6 +82,7 @@ impl Program {
                 folder: "/state".into(),
                 disk: Arc::new(self.room.clone()),
             }],
+            office: self.office.clone(),
         };
         let mut shown = Vec::new();
         let mut output = Output {
