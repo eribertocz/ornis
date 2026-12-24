@@ -38,7 +38,7 @@ function watchPage(page) {
   });
   page.on("request", (request) => {
     const { hostname, protocol } = new URL(request.url());
-    if (hostname !== "localhost" && protocol !== "blob:") complaints.push(`request to ${request.url()}`);
+    if (hostname !== "127.0.0.1" && protocol !== "blob:") complaints.push(`request to ${request.url()}`);
   });
   page.on("dialog", (dialog) => {
     complaints.push(`dialog: ${dialog.message()}`);
@@ -51,7 +51,7 @@ export const test = base.extend({
   /** Whether the test provokes the refusals of the content security policy on purpose. */
   refusals: [false, { option: true }],
   /** Opens a state of the sketch, or an address with a server that the test prepared. */
-  open: async ({ page, refusals }, use) => {
+  open: async ({ page, refusals }, use, testInfo) => {
     const servers = [];
     const complaints = watchPage(page);
     const open = async (what, { language = "es", folder } = {}) => {
@@ -67,6 +67,7 @@ export const test = base.extend({
       return server;
     };
     await use(open);
+    if (testInfo.status === "timedOut") console.log(`${testInfo.title}: ${JSON.stringify(servers.map(({ address, heard, sockets }) => ({ address, heard, open: sockets.size })))}`);
     if (!refusals) expect(complaints).toEqual([]);
     expect(servers.flatMap((server) => server.defects)).toEqual([]);
     await page.close();
@@ -99,7 +100,9 @@ export function overflowing(page) {
       const box = element.getBoundingClientRect();
       if (box.width > 0 && (box.right > width + 1 || box.left < -1)) found.push(`${element.tagName}.${element.className} from ${box.left} to ${box.right}`);
       const isText = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim() !== "");
-      if (isText && element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).display !== "inline") found.push(`${element.tagName}.${element.className} cuts its text`);
+      // The space at the end of a line may hang out of its box: it is less than half a letter high.
+      const space = parseFloat(getComputedStyle(element).fontSize) / 2;
+      if (isText && element.scrollWidth > element.clientWidth + space && getComputedStyle(element).display !== "inline") found.push(`${element.tagName}.${element.className} cuts its text`);
     }
     return found;
   });

@@ -35,6 +35,6 @@ for (const name of NAMES) {
     await page.emulateMedia({ forcedColors: "active" });
     await open(name);
     expect(await overflowing(page)).toEqual([]);
-    await expect(page.locator("h1")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 }

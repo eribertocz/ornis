@@ -45,12 +45,19 @@ export class InventedServer {
   /** The operations whose answer the connection loses. */
   losing = new Map();
   isCut = false;
+  /** Every request, those of files too, to tell what a page that hung was waiting for. */
+  heard = [];
   /** What went wrong while answering: a test that finds any fails. */
   defects = [];
 
-  /** `folder` is the build to serve: that of the product, or that of the sketch with every page. */
-  constructor(folder = "dist-sketch") {
+  /**
+   * `folder` is the build to serve: that of the product, or that of the sketch with every page. With
+   * `Cross-Origin-Opener-Policy` a browser changes its context at the first page, and then forgets
+   * the theme that the driver of the tests gave it: only the test of the headers asks for it.
+   */
+  constructor(folder = "dist-sketch", openerPolicy = false) {
     this.folder = folder;
+    this.headers = Object.entries(HEADERS).filter(([name]) => openerPolicy || name !== "Cross-Origin-Opener-Policy");
   }
 
   async start() {
@@ -66,7 +73,7 @@ export class InventedServer {
       socket.on("close", () => this.sockets.delete(socket));
     });
     await new Promise((resolve) => this.server.listen(0, "127.0.0.1", resolve));
-    this.address = `http://localhost:${this.server.address().port}`;
+    this.address = `http://127.0.0.1:${this.server.address().port}`;
     return this;
   }
 
@@ -143,8 +150,9 @@ export class InventedServer {
   }
 
   async serve(request, response) {
+    this.heard.push(`${request.method} ${request.url}`);
     const { pathname, searchParams } = new URL(request.url, "http://localhost");
-    for (const [name, value] of Object.entries(HEADERS)) response.setHeader(name, value);
+    for (const [name, value] of this.headers) response.setHeader(name, value);
     const route = routes.find((one) => one.method === request.method && one.pattern.test(pathname));
     if (!route) {
       await this.file(pathname, response);
@@ -208,8 +216,14 @@ export class InventedServer {
     }
     const [status, success] = successOf(route.operation);
     const schema = success.content?.["application/json"]?.schema.$ref.split("/").at(-1);
+    if (status === "303") {
+      // In the place of the identity provider: a page of markup, because WebKit draws a plain text
+      // with a stylesheet of its own, which the policy refuses.
+      response.writeHead(200, { "Content-Type": TYPES[".html"] }).end(`<!doctype html><html lang="en"><title>${route.name}</title><h1>${route.name}</h1></html>`);
+      return;
+    }
     if (!schema) {
-      response.writeHead(status === "303" ? 200 : Number(status), status === "303" ? { "Content-Type": "text/plain" } : {}).end(status === "303" ? route.name : undefined);
+      response.writeHead(Number(status)).end();
       return;
     }
     // `raw` is for the tests of an answer that is not of the document.

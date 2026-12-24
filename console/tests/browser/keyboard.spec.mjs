@@ -28,7 +28,7 @@ for (const name of NAMES) {
       const here = await focused(page);
       expect(here.index, `${here.text}`).toBe(index);
       expect(here.ring, `the ring of ${here.text}`).toBe(true);
-      expect(here.seen, `${here.text} is in sight`).toBe(true);
+      await expect.poll(async () => (await focused(page)).seen, { message: `${here.text} is in sight` }).toBe(true);
       expect(here.height, `${here.text}`).toBeGreaterThanOrEqual(24);
     }
   });
