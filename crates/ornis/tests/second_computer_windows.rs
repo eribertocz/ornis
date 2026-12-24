@@ -6,7 +6,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis::network::root_file::{ServedRoot, serve};
+use ornis::network::root_file::{RootServer, ServedRoot};
 use ornis_firewall::{HostFirewall, Made, Policy, Port, Ranges, Reach, Transport, WindowsFirewall};
 use ornis_names::{
     InstallationName, Interfaces, NAMES_PORT, OwnAddress, Publication, Publisher, ResponderQuestion, Service,
@@ -306,7 +306,8 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     );
     let installation = InstallationName::parse("tejidos").expect("a name");
     let host = ServiceName::new(&installation, Service::Accipiter).host();
-    serve((Ipv4Addr::UNSPECIFIED, PORT).into(), ServedRoot::default()).expect("served");
+    let served = RootServer::start((Ipv4Addr::UNSPECIFIED, PORT).into(), ServedRoot::default());
+    let _served = served.expect("served");
     let question = Box::new(ResponderQuestion);
     let mut publisher = Publisher::new(&installation, Box::new(SystemResponders), question);
     publisher.follow(Some(own), false, Duration::ZERO);
