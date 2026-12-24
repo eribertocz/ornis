@@ -56,7 +56,7 @@ RuntimeDirectoryMode=0755
 ";
 
 /// What the issuing helper has too: no network (ARC-1.2), the folder of its calls, and no way for the memory
-/// that holds a key to reach the disk (NET-2.9).
+/// that holds a key to reach the disk (NET-2.9). It has nothing to finish, so the signal of a stop ends it.
 const ISSUING: &str = "\
 PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
@@ -65,6 +65,7 @@ ProtectHome=yes
 MemoryDenyWriteExecute=yes
 LimitCORE=0
 MemorySwapMax=0
+SuccessExitStatus=143
 RuntimeDirectory=ornis-issuing-helper
 RuntimeDirectoryMode=0750
 ";
@@ -180,5 +181,10 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
     };
     let capability = if service.has_low_port { LOW_PORT } else { "" };
     text += &format!("CapabilityBoundingSet={capability}\nAmbientCapabilities={capability}\n");
-    text + UNPRIVILEGED
+    text += UNPRIVILEGED;
+    if service.role == Role::IssuingHelper {
+        // It gives its sockets its own group. Without the capability, that is all that the call can do.
+        text += "SystemCallFilter=@chown\n";
+    }
+    text
 }
