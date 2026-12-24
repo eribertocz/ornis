@@ -169,7 +169,8 @@ notice, with the same cause (NTC-1.8).
 
 What only the console shows, where the sketch gives no sentence (EXP-7.5). Its catalog is that of the console (ENG-1.9). An action of the record that is not here nor
 in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the cause. On the page of the services, the title says what
-the person loses, in place of `error.service-down.happened`; the cause goes last, beside the code, when it is that of a module, because its words are in English.
+the person loses, in place of `error.service-down.happened`; the cause goes last, beside the code, when it is that of a module, because its words are in English. A step says what it
+will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 
 | Key | English | Spanish |
 |---|---|---|
@@ -205,6 +206,11 @@ the person loses, in place of `error.service-down.happened`; the cause goes last
 | `console.task.last-known` | "The last we knew: {moment}" | "Lo último que supimos: {moment}" |
 | `console.devices.hint-unnamed` | "The phones, tablets and other computers of your network can open Ornis. Each person still needs their passkey. The internet stays closed." | "Los teléfonos, las tabletas y las otras computadoras de su red podrán abrir Ornis. Cada persona sigue necesitando su llave de acceso. Internet sigue cerrado." |
 | `console.devices.confirm-unnamed` | "The devices of your network can open Ornis. The firewall of this computer will accept those connections." | "Los dispositivos de su red podrán abrir Ornis. El firewall de esta computadora aceptará esas conexiones." |
+| `step.devices.network.waiting` | "We will check that your network is a private one." | "Comprobaremos que su red sea privada." |
+| `step.devices.firewall.waiting` | "We will let in only your internal network." | "Dejaremos entrar solo a su red interna." |
+| `step.devices.names.waiting` | "The other devices will be able to find this address." | "Los demás dispositivos podrán encontrar esta dirección." |
+| `step.devices.sleep.waiting` | "We will check whether this computer sleeps by itself: while it sleeps, nobody can use Ornis." | "Comprobaremos si esta computadora se suspende sola: mientras está suspendida, nadie puede usar Ornis." |
+| `step.devices.sleep.done` | "This computer does not sleep while plugged in." | "Esta computadora no se suspende mientras está enchufada." |
 | `console.services.one-down` | "One service does not answer" | "Un servicio no responde" |
 | `console.services.some-down` | "{count} services do not answer" | "{count} servicios no responden" |
 | `console.services.one-attention` | "A service needs attention" | "Un servicio requiere atención" |
