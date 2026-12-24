@@ -55,11 +55,13 @@ Read 2026-12-22 from the published releases. Dates and margins: the board #28.
 | Menura | v1.6.2 (2026-12-21) | Its C6 release |
 | Accipiter | v0.5.1 (2026-12-21, pre-release) | 0.6.0, its first C6 delivery, planned for 2026-12-26; 0.12.0 for 0.5.0 |
 | Ceyx | v0.2.0 (2026-12-19, pre-release) | 0.4.0 C6 delivery for 0.3.0; 0.17.0 for 0.6.0 |
-| Nucifraga | No release | Not before its first release |
+| Nucifraga | No release | 0.3.0, for the row "Not numbered" of the roadmap (RDM-1.3) |
 
 ## Open items
 
 - #28, the board, re-rendered at every daily round.
+- **Nucifraga (RDM-1.3).** Everything it asked (#232, #234 to #242, #258) is accepted, with its version in
+  `spec/requests/nucifraga.md`. The version that installs it has no number: propose it when Nucifraga publishes 0.2.0.
 - The "Delivery check" issues that passed can be closed once the maintainer agrees.
 - C6 1.1 (#192): once merged, send `spec/requests/c6-1.1.md` and create the implementation issue of the check that knows it, before #158.
 - **After the merges of 2026-12-23:** add PRC-2.6 to #155, `ORN_BKP_SEALS_UNREACHABLE` to #159 and NET-4.7 to #160; remove "Before it starts" from #158.

@@ -16,7 +16,7 @@ Follow FLU-14.3 exactly:
    `## Released`, `## Next version` (dates of implementation, freeze and tag; issues in order),
    `## Neighbors` (read again that day, with the link of the board #28), `## Open items`,
    `## Requests to modules`, `## Decisions` (since the last hand-over), `## Decisions pending`
-   and `## To verify`. No secret; no neighbor version from memory (FLU-14.6).
+   and `## To verify`. "Open items" says where the installation of Nucifraga stands (RDM-1.3). No secret; no neighbor version from memory (FLU-14.6).
 5. Add to `.claude/lessons.md` what the version taught, never rewriting it whole (FLU-14.8).
 6. Write into `AGENTS.md` or the specification every rule the maintainer gave in conversation
    that the repository lacks.

@@ -31,6 +31,11 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
   modules adopt it while `ornis` builds its check.
 - **RDM-1.2.** Until 0.6.0, the day-to-day administration is shown by the installation console
   of `ornis` at its own address, for the administrator only.
+- **RDM-1.3.** **Nucifraga is never left behind.** The row "Not numbered" gets its number, its order and its date from the
+  maintainer when Nucifraga publishes its 0.2.0, or when the issues of `ornis` 1.0.0 are to be created, whichever comes first: 1.0.0 is not prepared
+  while the row has no number. The specification author proposes them, with its issues. Until then every opening and closing of a version reads this row and
+  the published roadmap of Nucifraga, and the hand-over says where both stand. An issue of a request of Nucifraga is closed only when the version that
+  brings it is released [Maintainer].
 
 ## RDM-2 Neighbors
 

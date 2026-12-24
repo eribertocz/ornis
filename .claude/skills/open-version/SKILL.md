@@ -13,7 +13,7 @@ description: Start a roadmap version from a clean session: read the hand-over, c
    `gh release view` and `gh api`, and write them with the date in "Neighbors" of
    `.claude/handoff.md` (RDM-2.2). Never from memory (RDM-2.6).
 3. If a release answers a request of `ornis` or changes the plan, tell the maintainer at once
-   (RDM-2.5).
+   (RDM-2.5). Propose the number of the version that installs Nucifraga when RDM-1.3 asks for it.
 4. Open the requests to the modules that the version lists, as issues titled
    `ornis request: …` in their repositories, from `spec/requests/`; there only issues and
    comments (FLU-8.1).
