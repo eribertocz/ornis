@@ -1,9 +1,9 @@
 // What `ornis` can do, with the permissions of IDP-4.8, about what questions 1, 4, 5 and 9 found.
 
 import assert from "node:assert/strict";
-import { prove, secondsUntil } from "../lib/evidence.mjs";
+import { prove, secondsUntil, secret } from "../lib/evidence.mjs";
 import { isOpen, openSession } from "../lib/quick.mjs";
-import { LEAVE, enroll, renew, signIn, signOut, useCode } from "../lib/signin.mjs";
+import { LEAVE, authorize, enroll, parameters, pkce, renew, signIn, signOut, useCode } from "../lib/signin.mjs";
 import { stage } from "../lib/stage.mjs";
 import { claims } from "../lib/tokens.mjs";
 
@@ -87,4 +87,31 @@ prove("acs_3_5_ornis_sees_a_passkey_that_a_session_added", {}, async (say) => {
   const [passkey] = (await installation.ornis("GET", `/api/admin/users/${id}/webauthn-credentials`)).body;
   assert.ok(passkey.id && passkey.createdAt);
   say(`the log of the provider has ${event.event} with ${Object.keys(event.data).join(" and ")}, and the list of passkeys the id and the instant of each: ornis can compare them with those made through its links`);
+});
+
+prove("idp_4_5_an_invited_person_without_a_group_until_its_passkey_exists", {}, async (say) => {
+  const { installation } = scene;
+  const { ceyx } = installation.clients;
+  const id = await installation.createPerson("waits", undefined);
+  const device = await scene.device();
+  assert.equal((await device.call("POST", "/api/one-time-access-token", { token: await installation.loginCode(id) })).status, 200);
+  assert.equal(await authorize(device, ceyx, parameters(ceyx, pkce()), { seconds: 4 }), undefined);
+  await enroll(device, await installation.loginCode(id));
+  await installation.move(id, "ornis-reader");
+  assert.ok((await signIn(device, ceyx)).access_token);
+  say("in no group: its code opens a session that no client accepts, and it makes its passkey; put in its group after, it signs in");
+});
+
+prove("idp_4_8_without_groups_write_a_person_is_still_moved", {}, async (say) => {
+  const { installation, provider } = scene;
+  const { groups } = installation;
+  const id = await installation.createPerson("narrow", "ornis-reader");
+  const token = secret((await installation.askToken("users:read users:write groups:read")).body.access_token);
+  const narrow = (method, path, body) => provider.call(method, path, { body, headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await narrow("PUT", `/api/admin/users/${id}/user-groups`, { userGroupIds: [groups["ornis-author"]] })).status, 200);
+  assert.equal((await narrow("PUT", `/api/admin/user-groups/${groups["ornis-author"]}/allowed-clients`, { clientIds: [] })).status, 403);
+  const group = (await narrow("GET", `/api/admin/user-groups/${groups["ornis-author"]}`)).body;
+  assert.ok(group.allowedClients.some((client) => client.id === "ceyx"));
+  assert.ok(group.customClaims.some((claim) => claim.key === "ornis_scopes"));
+  say("a token without groups:write moves a person to another group, reads the clients and the claims of a group, and is refused to change them");
 });
