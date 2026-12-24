@@ -128,8 +128,8 @@ DLV-8).
      first signing key recorded; only operation 5 undoes that. It accepts the rescue only on a
      connection whose caller the system reports as root or as an elevated administrator.
   4. **Prepare the address**, at the first start and at every later change of address, range,
-     exposure, port or root: trust or remove the root (NET-2.5) and write the firewall rules of
-     NET-5.1. The updater checks by itself that the root has the critical name constraints of
+     exposure, port or root: trust or remove the root (NET-2.5), write the firewall rules of
+     NET-5.1 and NET-5.9, and the names of NET-2.10. The updater checks by itself that the root has the critical name constraints of
      NET-2.3 for the names of this installation and nothing more, that each range meets NET-5.1, and
      that each port is one of NET-4.2 or NET-4.5. `ornis` gives it only the label `<installation>`:
      the updater checks it against NET-2.1 and builds the names of NET-4.1 itself, always under
@@ -167,6 +167,8 @@ DLV-8).
   DNS permission are readable only by one helper account, which signs leaf certificates for the
   names of NET-4.1 and updates the challenge records, and nothing else. It records the label
   `<installation>` when it creates the authority, and refuses another until the authority is made again.
+  It has two calls, each open to one account (ARC-1.3): `ornis` asks for the authority, its sealing, a new intermediate and the challenge records; only the updater
+  asks for a leaf (PRC-5.7), so an `ornis` that was taken over gets no certificate for a key of its own.
 - **PRC-5.4.** Linux units set `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
   `PrivateTmp`, and write access only to the declared state; on Windows, each service runs as a
   virtual service account and secrets have explicit, non-inherited permissions; on macOS, each
@@ -209,7 +211,10 @@ DLV-8).
      false,"complete":true or false,"trust":{"root":<n>,"timestamp":<n>} or null}`, `null` before 0.4.0;
   2. `journal.json`: `{"version":1,"task":"<identifier>","operation":"<name>","from":"<version>" or null,"path":["<version>"],
      "row":"<version>" or null,"step":"<identifier>","committed":true or false}`;
-  3. `permission.json` (PRC-7.8), the highest table that it verified, `compatibility.json`, and the trust material that it used last, `trust/`.
+  3. `permission.json` (PRC-7.8), the highest table that it verified, `compatibility.json`, and the trust material that it used last, `trust/`;
+  4. `address.json`: `{"version":1,"installation":"<label>","root":"<sha256 of the certificate>" or null,"rules":[…],"closed":["<module>"],"hosts":["<line>"]}`: the
+     root that it trusted, every firewall rule that it wrote, the services whose ports are closed (PRC-7.8) and the lines of NET-2.10. It is written before each change, so a power cut leaves
+     nothing that it does not know, and only what it names is ever removed. The form of `rules` is a schema beside the code.
 
   The commit of UPG-1.11 is the replacement of `journal.json` by one with `committed` `true`. `installed.json` is written after it and from
   it, also at boot when a power cut came between both. `trust/` is written before its versions. An updater reads what every earlier
@@ -229,6 +234,9 @@ DLV-8).
 | Staging; what the updater keeps | `/var/lib/ornis/staging/`; `/var/lib/ornis/updater/` | `C:\ProgramData\Ornis\staging\`; `...\updater\` |
 | Call of the updater | `/run/ornis-updater/call` | `\\.\pipe\ornis-updater` |
 | Service | `ornis-<module>`; on demand `ornis-<module>-<command>`, with `-` in place of `_`; `ornis` and `ornis-updater` | The same |
+| Issuing helper: service and account | `ornis-issuing-helper` | The same; `NT SERVICE\ornis-issuing-helper` |
+| Issuing helper: its folder, that only its account opens | `/var/lib/ornis/secrets/issuing-helper/` | `C:\ProgramData\Ornis\secrets\issuing-helper\` |
+| Issuing helper: its two calls | `/run/ornis-issuing-helper/ornis`, `/run/ornis-issuing-helper/updater` | `\\.\pipe\ornis-issuing-helper-ornis`, `\\.\pipe\ornis-issuing-helper-updater` |
 | Account | `ornis-<module>`, also for its commands; `ornis` | `NT SERVICE\<service>` |
 
   1. The folders of Windows are those that the system states for programs and for shared data, `C:` being only the usual disk.
