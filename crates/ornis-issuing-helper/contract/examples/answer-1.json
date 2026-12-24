@@ -1,0 +1,27 @@
+[
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "authority": {
+      "installation": "office",
+      "root": "an example",
+      "sealed": null
+    },
+    "chain": null
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "authority": null,
+    "chain": "an example"
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "request",
+    "authority": null,
+    "chain": null
+  }
+]

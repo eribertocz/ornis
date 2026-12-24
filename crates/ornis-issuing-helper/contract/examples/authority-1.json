@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "installation": "office",
+  "root": "an example",
+  "intermediate": "an example",
+  "intermediate_key": "an example, not a key",
+  "sealed_root_key": "an example"
+}

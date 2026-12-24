@@ -38,7 +38,7 @@ fn rights(folder: &Folder) -> Result<(u32, u32, u32), SystemError> {
         Purpose::OwnState => (own()?.0, own()?.1, 0o700),
         Purpose::Staging => (SYSTEM, own()?.1, 0o770),
         Purpose::Places(is_read) => (SYSTEM, own()?.1, if *is_read { 0o751 } else { 0o750 }),
-        Purpose::Place(None) | Purpose::Exchange => (own()?.0, own()?.1, 0o700),
+        Purpose::Place(None) | Purpose::Exchange | Purpose::OwnSecrets => (own()?.0, own()?.1, 0o700),
         Purpose::Place(Some(readers)) => (own()?.0, group(readers)?, 0o2750),
         Purpose::Secrets => (SYSTEM, own()?.1, 0o750),
         // The unit of a module opens its configuration only to be read, unless it is a place.

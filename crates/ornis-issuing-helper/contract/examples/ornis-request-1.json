@@ -1,0 +1,50 @@
+[
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "describe"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "create",
+      "installation": "office"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "create-again",
+      "installation": "office"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "seal",
+      "recipient": "age1example"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "seal-again",
+      "recovery": "an example, not a key",
+      "recipient": "age1example"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "renew-intermediate",
+      "recovery": "an example, not a key"
+    }
+  }
+]

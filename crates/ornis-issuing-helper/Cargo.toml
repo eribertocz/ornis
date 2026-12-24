@@ -1,0 +1,32 @@
+[package]
+name = "ornis-issuing-helper"
+description = "The program that holds the intermediate key of the local authority, and the root key until it is sealed: it signs the leaves of the installation and nothing else (PRC-5.3, NET-2.9)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-authority = { path = "../ornis-authority" }
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-names = { path = "../ornis-names" }
+ornis-random = { path = "../ornis-random" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+ornis-local-call = { path = "../ornis-local-call" }
+ornis-module = { path = "../ornis-module" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ornis-services = { path = "../ornis-services" }
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
+[lints]
+workspace = true

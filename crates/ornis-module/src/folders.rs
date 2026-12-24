@@ -26,6 +26,8 @@ pub enum Purpose {
     Place(Option<String>),
     /// The secrets of an owner, which reads them and never writes them.
     Secrets,
+    /// The secrets that their owner makes itself, and that no other account opens (PRC-5.3).
+    OwnSecrets,
     /// The configuration of a module, which `ornis` writes and only that module reads.
     Configuration,
     /// The logs of an owner, which only it writes and only `ornis` reads.
@@ -94,6 +96,17 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         of_ornis(layout.secrets(Owner::Ornis), Purpose::Secrets),
         of_ornis(layout.logs(Owner::Ornis), Purpose::Logs),
     ]);
+    folders.extend(
+        [
+            (layout.secrets(Owner::IssuingHelper), Purpose::OwnSecrets),
+            (layout.logs(Owner::IssuingHelper), Purpose::Logs),
+        ]
+        .map(|(path, purpose)| Folder {
+            owner: Owner::IssuingHelper,
+            accounts: vec![Owner::IssuingHelper.service()],
+            ..of_ornis(path, purpose)
+        }),
+    );
     for (module, sheet) in installation.modules() {
         folders.extend(of_module(installation, *module, sheet));
     }

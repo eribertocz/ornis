@@ -156,6 +156,22 @@ depends_on = [
     "ornis-windows",
 ]
 
+# The one program that holds the intermediate key of the local authority (PRC-5.3).
+[crates.ornis-issuing-helper]
+layer = "programs"
+depends_on = [
+    "ornis-authority",
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-durable",
+    "ornis-local-call",
+    "ornis-module",
+    "ornis-names",
+    "ornis-random",
+    "ornis-services",
+    "ornis-windows",
+]
+
 # The small privileged service with a closed list of operations (PRC-5.2).
 [crates.ornis-updater]
 layer = "programs"

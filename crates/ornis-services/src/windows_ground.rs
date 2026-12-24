@@ -76,7 +76,7 @@ fn allowed(folder: &Folder) -> Vec<(String, Allowed)> {
         .concat(),
         Purpose::Logs if folder.accounts == [ServiceName::ornis()] => ornis(Allowed::Write),
         Purpose::Logs => [own(Allowed::Write), ornis(Allowed::Read)].concat(),
-        Purpose::Exchange => own(Allowed::Write),
+        Purpose::Exchange | Purpose::OwnSecrets => own(Allowed::Write),
     }
 }
 

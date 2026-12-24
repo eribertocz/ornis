@@ -15,6 +15,7 @@ members = [
     "crates/ornis-findings",
     "crates/ornis-firewall",
     "crates/ornis-image",
+    "crates/ornis-issuing-helper",
     "crates/ornis-local-call",
     "crates/ornis-macos",
     "crates/ornis-module",

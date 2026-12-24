@@ -2018,6 +2018,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-issuing-helper"
+version = "0.2.2"
+dependencies = [
+ "ornis-authority",
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-durable",
+ "ornis-local-call",
+ "ornis-module",
+ "ornis-names",
+ "ornis-random",
+ "ornis-services",
+ "ornis-windows",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-local-call"
 version = "0.2.2"
 dependencies = [

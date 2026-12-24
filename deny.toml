@@ -52,6 +52,7 @@ allow = [
     "ornis-findings",
     "ornis-firewall",
     "ornis-image",
+    "ornis-issuing-helper",
     "ornis-local-call",
     "ornis-macos",
     "ornis-module",

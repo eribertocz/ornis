@@ -53,6 +53,20 @@ RuntimeDirectory=ornis-updater
 RuntimeDirectoryMode=0755
 ";
 
+/// What the issuing helper has too: no network (ARC-1.2), the folder of its calls, and no way for the memory
+/// that holds a key to reach the disk (NET-2.9).
+const ISSUING: &str = "\
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectHome=yes
+MemoryDenyWriteExecute=yes
+LimitCORE=0
+MemorySwapMax=0
+RuntimeDirectory=ornis-issuing-helper
+RuntimeDirectoryMode=0750
+";
+
 /// How a unit that starts with the computer is started again after a failure (PRC-2.1).
 const AGAIN: &str = "\
 Restart=on-failure
@@ -86,7 +100,7 @@ pub fn unit(service: &Service, host: &Path, layout: &Layout) -> String {
     unit += "\n[Service]\n";
     unit += &match service.role {
         Role::Updater => updater(service, layout),
-        Role::Ornis | Role::Module | Role::Command => hosted(service, host, layout),
+        Role::Ornis | Role::IssuingHelper | Role::Module | Role::Command => hosted(service, host, layout),
     };
     unit += CLOSED;
     for folder in writable(service) {
@@ -155,6 +169,7 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
         Role::Command => "PrivateNetwork=yes\nRestrictAddressFamilies=AF_UNIX\nProtectHome=yes\n",
         // A folder that a person chooses for the backups may be in a home (PRC-5.2, operation 8).
         Role::Ornis => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\nProtectHome=tmpfs\n",
+        Role::IssuingHelper => ISSUING,
         _ => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nProtectHome=yes\n",
     };
     text + UNPRIVILEGED
