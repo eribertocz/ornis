@@ -45,6 +45,9 @@ export interface HomeView {
   readonly entries: readonly Entry[];
 }
 
+/** The wait until the next read, in milliseconds: shorter while the progress of a task is in sight. */
+export const rhythmOf = (installation: Installation): number => (installation.task === null ? 30_000 : 5_000);
+
 const count = (services: readonly ServiceState[], state: ServiceState["state"]): number =>
   services.filter((service) => service.state === state).length;
 

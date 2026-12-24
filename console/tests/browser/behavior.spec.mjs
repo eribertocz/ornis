@@ -224,6 +224,29 @@ test("adm_2_6 the account: the language of the person, and the way out", async (
   expect(server.requests("signOut")).toHaveLength(1);
 });
 
+test("adm_2_6 signed out, the back button of the browser asks to sign in", async ({ page, open }) => {
+  const server = await open("backups");
+  await page.getByRole("button", { name: say("account.open", { initials: "MR", name: "Mariana Rojas" }) }).click();
+  await button(page, "console.account.sign-out").click();
+  await expect(page).toHaveURL(/\/sign-out$/);
+  server.refuse("getSession", "SignInRequired", (problem) => (problem.session = "absent"));
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: say("ended.title") })).toBeVisible();
+  await expect(page.getByText(say("backups.kept"))).toHaveCount(0);
+});
+
+test("exp_1_4 every question has a way back, an answer already chosen, and the count of its steps", async ({ page, open }) => {
+  for (const [name, key] of [["open-to-devices", "address.allow"], ["other-tasks", "other.uninstall"]]) {
+    await open(name);
+    await button(page, key).or(page.getByRole("button").filter({ hasText: say(key) })).first().click();
+    await expect(page.getByRole("dialog").getByRole("button", { name: say("app.cancel") })).toBeVisible();
+  }
+  await open("task");
+  await expect(page.getByText(say("progress.step", { step: 3, all: 5 })).filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: say("account.open", { initials: "MR", name: "Mariana Rojas" }) }).click();
+  await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
+});
+
 test("adm_2_5 in the product, every link leads to a page that exists, and an unknown address has its way back", async ({ page, open }) => {
   const server = await start(open, "/", (one) => one.change("getInstallation", (home) => (home.backups.failure = { nights: 3, cause: "space" })), PRODUCT);
   const seen = new Set(["/"]);

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { around } from "../page/context";
-  import { homeView } from "../logic/home";
+  import { homeView, rhythmOf } from "../logic/home";
   import HomeBody from "./HomeBody.svelte";
   import HomeWaiting from "./HomeWaiting.svelte";
   import Unloaded from "./Unloaded.svelte";
@@ -9,7 +9,7 @@
   /** The first screen (ADM-2.1). */
   const { console, now } = around();
   const { texts, changed } = console;
-  const feed = console.feed("getInstallation");
+  const feed = console.feed("getInstallation", {}, rhythmOf);
   const { known } = feed;
   onDestroy(() => feed.close());
 

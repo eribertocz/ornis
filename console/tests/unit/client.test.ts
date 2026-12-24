@@ -5,6 +5,7 @@ import { Feed, REFRESH } from "../../src/client/feed";
 import { fits } from "../../src/client/shape";
 import { SILENCE, Watch } from "../../src/client/watch";
 import { Console } from "../../src/logic/console";
+import { rhythmOf } from "../../src/logic/home";
 import { AVAILABLE } from "../../src/logic/available";
 import { example, Fake, installation, settle, task } from "./support";
 
@@ -97,6 +98,18 @@ describe("what a page knows", () => {
     feed.close();
     await fake.pass(4 * REFRESH);
     expect(fake.sent(HOME)).toHaveLength(3);
+  });
+
+  test("arc_3_3 it is read more often while a task runs, so that its progress moves", async () => {
+    const fake = new Fake().reply(HOME, { body: { ...installation(), task: task() } });
+    const feed = new Feed(new Client(fake), fake, "getInstallation", {}, () => undefined, rhythmOf);
+    await feed.refresh();
+    await fake.pass(10_000);
+    expect(fake.sent(HOME)).toHaveLength(3);
+    fake.reply(HOME, { body: installation() });
+    await fake.pass(5_000);
+    await fake.pass(20_000);
+    expect(fake.sent(HOME)).toHaveLength(4);
   });
 
   test("exp_2_2 with the connection lost, what was known stays, and the page recovers by itself", async () => {

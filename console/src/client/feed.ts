@@ -17,6 +17,9 @@ export type Known<Value> =
 /** The wait between two reads, in milliseconds. */
 export const REFRESH = 30_000;
 
+/** The wait after an answer: always the same, one that the answer decides, or none, to read once. */
+export type Rhythm<Value> = number | null | ((value: Value) => number);
+
 /** The failures that end the page, and not only this read. */
 export type Ending = Exclude<ReadFailure, { kind: "unreachable" | "problem" }>;
 
@@ -33,7 +36,7 @@ export class Feed<Name extends ReadName> {
     private readonly name: Name,
     private readonly details: Details,
     private readonly ending: (failure: Ending) => void,
-    private readonly every: number | null = REFRESH,
+    private readonly every: Rhythm<AnswerOf<Name>> = REFRESH,
   ) {}
 
   /** What the page knows now. */
@@ -51,7 +54,8 @@ export class Feed<Name extends ReadName> {
     if (!this.open || turn !== this.turn) return;
     if (outcome.kind === "answer") {
       this.cell.set({ status: "ready", value: outcome.value, at: this.surroundings.seconds(), lost: false });
-      if (this.every !== null) this.again(this.every);
+      const wait = typeof this.every === "function" ? this.every(outcome.value) : this.every;
+      if (wait !== null) this.again(wait);
       return;
     }
     if (outcome.kind !== "unreachable" && outcome.kind !== "problem") {

@@ -59,7 +59,7 @@ export const test = base.extend({
       servers.push(server);
       if (language !== "es") server.change("getSession", (session) => (session.language = language));
       // Before anybody is signed in, the language is that of the browser.
-      await page.addInitScript((code) => Object.defineProperty(navigator, "languages", { get: () => [code] }), language);
+      await page.addInitScript((code) => Object.defineProperty(navigator, "languages", { configurable: true, get: () => [code] }), language);
       const path = typeof what === "string" ? (STORIES[what]?.[0] ?? LIVE_STORIES[what].path) : what.path;
       await page.goto(server.address + path);
       if (typeof what === "string" && LIVE_STORIES[what]) await LIVE_STORIES[what].then(page, server);

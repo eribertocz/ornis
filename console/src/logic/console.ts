@@ -5,7 +5,7 @@
 
 import type { Session } from "../../generated/interface";
 import { Client, type AnswerOf, type Details, type OrderOutcome, type ReadName } from "../client/client";
-import { Feed, REFRESH, type Ending } from "../client/feed";
+import { Feed, REFRESH, type Ending, type Rhythm } from "../client/feed";
 import type { Surroundings } from "../client/surroundings";
 import { Watch } from "../client/watch";
 import { Cell } from "./cell";
@@ -106,7 +106,7 @@ export class Console {
   }
 
   /** A read of a page, that repeats itself until the page closes it. */
-  feed<Name extends ReadName>(name: Name, details: Details = {}, every: number | null = REFRESH): Feed<Name> {
+  feed<Name extends ReadName>(name: Name, details: Details = {}, every: Rhythm<AnswerOf<Name>> = REFRESH): Feed<Name> {
     const feed = new Feed(this.client, this.surroundings, name, details, (failure) => this.end(failure), every);
     void feed.refresh();
     return feed;
