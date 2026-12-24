@@ -5,6 +5,7 @@ Rewritten whole when a version closes (FLU-14.3), kept current during it (FLU-14
 
 ## Released
 
+- `v0.2.2` on 2026-12-23: `ornis-delivery` knows C6 1.1 and refuses archives read in two ways (decision 68).
 - `v0.2.1` on 2026-12-22, https://github.com/eribertocz/ornis/releases/tag/v0.2.1: on Windows the
   names of the practical test come from the own responder (#143, decision 56), and `start` states why
   it cannot go on (#147). 50 files.
@@ -17,9 +18,8 @@ Rewritten whole when a version closes (FLU-14.3), kept current during it (FLU-14
 **0.2.x is closed.** The device test ended on 2026-12-22 and the maintainer removed the test roots. The
 report is `spec/reports/practical-test.md`: no red.
 
-**#154 is under way** since 2026-12-23 02:05 UTC, pull request #182; note when it merges, to measure it
-(RDM-4.13). It uses no neighbor (decision 59). #155 and later wait for Mergus 0.9.0, Accipiter 0.6.0
-and Ceyx 0.4.0 (RDM-2.7).
+**#154, #155 and #210 are merged; #156 is under way** since 2026-12-24 09:00 UTC. #157 to #161 use no neighbor and start each when
+the one before is merged; only #162 waits for Mergus 0.9.0, Accipiter 0.7.0 and Ceyx 0.4.0 (RDM-2.7).
 
 **0.3.0**, the office door on Windows and Linux. Specified, reviewed twice by a session without
 context (#149; the changes of its second round were not reviewed again), with its architecture
@@ -47,14 +47,14 @@ context (#149; the changes of its second round were not reviewed again), with it
 
 ## Neighbors
 
-Read 2026-12-22 from the published releases. Dates and margins: the board #28.
+Read 2026-12-24 from the published releases. Dates and margins: the board #28.
 
 | Neighbor | Last release | Needed by `ornis` |
 |---|---|---|
 | Mergus | v0.8.0 (2026-12-21, pre-release) | A C6 release for 0.3.0 (Mergus 0.9.0) |
-| Menura | v1.6.2 (2026-12-21) | Its C6 release |
-| Accipiter | v0.5.1 (2026-12-21, pre-release) | 0.6.0, its first C6 delivery, planned for 2026-12-26; 0.12.0 for 0.5.0 |
-| Ceyx | v0.2.0 (2026-12-19, pre-release) | 0.4.0 C6 delivery for 0.3.0; 0.17.0 for 0.6.0 |
+| Menura | v1.7.0 (2026-12-24), passes `ornis-delivery` 0.2.2 | Its C6 release. Accipiter 0.7.0 accepts the compiled plan of 1.6.2 |
+| Accipiter | v0.7.0 (2026-12-24) | 0.7.0 for 0.3.0; 0.12.0 for 0.5.0 |
+| Ceyx | v0.3.0 (2026-12-23) | 0.4.0 C6 delivery for 0.3.0; 0.17.0 for 0.6.0 |
 | Nucifraga | No release | 0.3.0, for the row "Not numbered" of the roadmap (RDM-1.3) |
 
 ## Open items
@@ -68,7 +68,7 @@ Read 2026-12-22 from the published releases. Dates and margins: the board #28.
 - **0.4.0** is written: upgrades (#196), server door (#198) and C2 (#200), after a review that found 25 gaps. Its issues, by area and in this order: finding a
   row; the upgrade in the office door; engine and images; the server door in use; C2 and the release. Then ask the neighbors: a
   shared example from Mergus to a dashboard with its figures; containers with a read-only root; an image for the tools.
-- OPEN-16, who writes `mergus.catalog_url`: Accipiter waits for the answer; settle it before #162.
+- OPEN-16: Accipiter answered with the key `mergus.location`; check that the sheet of Mergus 0.9.0 lists the place `gold`, before #162.
 
 ## Requests to modules
 
