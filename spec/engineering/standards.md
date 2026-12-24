@@ -32,7 +32,8 @@ the others without surprise.
 - **ENG-1.6.** Every failure is a typed error or finding with a code of
   `spec/reference/codes.md` (generated from the "Fields and codes" tables). No message shows a secret (PRI-6).
 - **ENG-1.7.** Clock and randomness enter only through their interfaces. The same input, clock and
-  randomness give byte-identical output on every required platform.
+  randomness give byte-identical output on every required platform. The one exception is a key, a signature or an encryption
+  made inside a library of TEC-1: it takes its randomness from the system by itself, and no test compares its bytes.
 - **ENG-1.8.** Every public item is documented. No global mutable state.
 - **ENG-1.9.** A text a person reads is a key of a text catalog, never a literal in code. The
   catalog has Spanish and English, both complete; Spanish addresses the person as *usted*, as in
