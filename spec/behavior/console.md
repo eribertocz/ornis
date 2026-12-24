@@ -15,7 +15,9 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 
 ## ADM-1 One place
 
-- **ADM-1.1.** The console is shown only to administrators; auditors read the record (ADM-6.3).
+- **ADM-1.1.** The console is shown only to administrators; auditors read the record (ADM-6.3). An auditor who is not an administrator enters at the record, which then has no way to the
+  section "Installation". Whoever signed in may read its own session, change its language, ask for the outcome of its orders and sign out, without any role; a person
+  without one of these two roles sees only a page that says so. A refusal of a page never makes the browser ask again without a wait.
 - **ADM-1.2.** The console is served by `ornis` on its own name (NET-4.1). Ceyx does not know
   `ornis` (PRI-1): from the row whose Ceyx offers the host contract, Ceyx shows the section as one
   piece under that contract; actions that need a fresh sign-in (ACS-3.5) open the console on its
@@ -35,8 +37,9 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   its own name.
   The requests that a page makes by itself say so, and do not count as use.
 - **ADM-1.7.** **An order is carried out once.** The browser gives each order an identifier of 128 random bits. `ornis` keeps it with its outcome for 24 hours [Default] and, when it comes again,
-  answers that outcome and does nothing more; the same identifier with another order, or from another session, is refused with `ORN_ADM_ORDER_REFUSED`. When an answer does not arrive, the browser asks for the outcome and never
-  sends the order again by itself.
+  answers that outcome and does nothing more. It keeps the identifier when the order arrives, before the lock and before any work, so the outcome of one that is still being handled is "pending", and that of a refused one
+  has its code; the same identifier with another order, or from another session, is refused with `ORN_ADM_ORDER_REFUSED`. When an answer does not arrive, the browser asks for the outcome while it is pending, and never
+  sends the order again by itself. It says that nothing changed only when `ornis` does not know the identifier. An order to sign out that has no answer yet covers the page at once and says that the session is not closed.
 - **ADM-1.8.** **An order that needs a fresh sign-in** (ACS-3.5). `ornis` answers `ORN_ACS_CONFIRMATION_REQUIRED` and keeps that one order with the session for 5 minutes [Default]. After the sign-in it carries out exactly
   that order, once, and only when the person is the same, by issuer and subject, the sign-in is later than the order, and its `state` was made for that order. A second order takes the place of the one that waits.
   Nothing of it is in an address nor in the storage of the browser. Before the person goes to the provider, the page says what will be done.
@@ -50,7 +53,9 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 ## ADM-2 Section "Installation"
 
 - **ADM-2.1.** By default it shows only "Everything works" and the last backup, and asks for
-  attention only when needed, with one button for the exact step.
+  attention only when needed, with one button for the exact step. **It never says so without knowing it:** "Everything works" needs every service in the state "works", at least one
+  service, a check of less than 2 minutes ago, the last backup not failed, the certificate up to date and the connection with `ornis` alive. Without a recent check or without the connection,
+  the head of the page is `console.home.unknown`; with any other of them missing, `console.home.attention`. While a page loads, and when a part of it is missing, no text says a state, in no theme and to no screen reader.
 - **ADM-2.2.** It holds: the state of each piece; backups (last, next, "Back up now", "Restore");
   upgrades; growing (GRW); changing identity provider (IDP-6); the outside copy of the seals;
   certificates (devices, QR code, end dates); "People and roles" (ACS); "Rotate keys" (SEC-5);
@@ -117,7 +122,8 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-6.6.** **What a review covers.** Its entry holds in `target` the member `before`: the SHA-256 of every byte of the record
   before that entry. A review clears the alterations before it only while that value matches and the entry itself continues the chain, so a later
   change of any earlier byte is an alteration again. The number of an entry is that of its line; the number that an
-  altered line states is never used to count.
+  altered line states is never used to count. The order to review names what the person saw, the head that came with the page (ADM-6.4); when the record is no longer that one,
+  but for whole entries that `ornis` added after it, nothing is reviewed, the answer is `ORN_ADM_ORDER_REFUSED` and the page shows the record as it is.
 - **ADM-6.7.** **An unfinished last line** is what a power cut leaves, and is removed at start; but when it is a complete entry
   without its line end, it stays if it continues the chain, and otherwise the record is altered (ADM-6.5).
 - **ADM-6.8.** **An entry of a later version.** An `action`, or a member of `target`, that this version does not know is no alteration when the entry
@@ -165,7 +171,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_ADM_BUSY` | ADM-7.1 | Another task holds the lock |
-| `ORN_ADM_ORDER_REFUSED` | ADM-1.7 | The identifier of an order was used for another order, or in another session |
+| `ORN_ADM_ORDER_REFUSED` | ADM-1.7, ADM-6.6 | The identifier of an order was used for another order, or in another session; a review of a record that changed since it was seen |
 | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 | A change asked from another origin or host, or without the token of the session |
 | `ORN_ADM_RESCUE_EXPIRED` | ADM-5.3 | The rescue link expired |
 
@@ -183,6 +189,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 7b | The last entry altered or removed; a power cut between the entry and its head | Altered; accepted | ADM-6.4 |
 | 7c | Start with an altered record | `ornis` runs; severe notice; nothing repaired; gone only once reviewed | ADM-6.5 |
 | 7d | An altered record, reviewed; then another earlier entry changed, and two swapped | Severe notice again, each time | ADM-6.6 |
+| 7i | An alteration made between the page and the press of "Mark as reviewed"; an entry added by `ornis` in that time | `ORN_ADM_ORDER_REFUSED`, and the notice stays; reviewed | ADM-6.6 |
 | 7e | An altered line that states a huge number, then a review; a review that does not continue the chain | Cleared; not cleared | ADM-6.6 |
 | 7f | A last line without its end: half an entry, a whole one that continues, a whole one that does not | Removed; kept; altered | ADM-6.7 |
 | 7h | The same with the action empty, in capitals, with a line end, a terminal sequence or 65 characters; and with such a member of `target` | Altered | ADM-6.8 |
@@ -197,8 +204,11 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 15 | Company provider: a person leaves the administrator group with the console open | Refused once the token ends | ADM-1.4, ACS-4.2 |
 | 16 | The browser that began an upgrade, and another, while `ornis` is replaced; the same cookie on any other page | Progress and outcome; asks to sign in; refused | ADM-1.6 |
 | 17 | "Back up now" sent twice with one identifier, the answer of the first cut; the identifier with another order, and from another session | One backup; the outcome of the first; `ORN_ADM_ORDER_REFUSED` twice | ADM-1.7 |
+| 17b | An order that `ornis` takes 30 seconds to accept; one refused with `ORN_ADM_BUSY` whose answer was cut | "Pending" until then, never "nothing changed", and one order; the same code with its way to the task | ADM-1.7 |
 | 18 | An order that needs a fresh sign-in, confirmed by its person; by another person; after 5 minutes; its return opened twice; with the `state` of another order | Carried out once; refused; refused; once; refused | ADM-1.8 |
 | 19 | A page open 31 minutes that only refreshes itself | Session ended | ADM-1.4 |
 | 20 | An unknown address; every button and link of every screen | The page of ADM-2.5; each opens a page that exists | ADM-2.5 |
 | 21 | "Sign out", then "Back" in the browser | Asks to sign in, in the provider too | ADM-2.6 |
+| 23 | No service in the answer; a check of 3 minutes ago; the last backup failed and no notice; the connection cut; a page that loads for a minute, in every theme | Never "Everything works", nor any invented state | ADM-2.1 |
+| 24 | An auditor signs in; a person without a role; an administrator lowered while a page reads | The record; the page that says so; at most one more read of the session | ADM-1.1 |
 | 22 | Accipiter does not answer; Ceyx does not answer | Both can be started again; only Ceyx offers the restore | ADM-2.8 |
