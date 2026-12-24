@@ -233,6 +233,9 @@ fn prc_7_3_and_prc_7_8_case_17e_a_held_service_does_not_start_by_hand() {
     world.start(SECOND);
     world.until(SECOND, Phase::Running);
     world.hold(FIRST, "permission.json", &["accipiter"]);
+    // Only a permission of this start of the computer counts: the updater has not settled yet.
+    starts(false);
+    world.manager.say_settled(true).expect("said");
     starts(true);
     world.manager.stop(&FIRST.service()).expect("stopped");
     // The updater deletes the permission: held again.
