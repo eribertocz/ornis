@@ -15,15 +15,16 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 
-/// What changes the rules. It holds no value: they come as JSON, and each is only ever an argument.
+/// What changes the rules: the new ones are there before an old one goes, so that no moment is without a refusal
+/// (NET-5.9). It holds no value: they come as JSON, and each is only ever an argument.
 const SCRIPT: &str = "$ErrorActionPreference = 'Stop'
 Import-Module \"$PSHOME\\Modules\\NetSecurity\\NetSecurity.psd1\"
 $change = [Console]::In.ReadToEnd() | ConvertFrom-Json
-foreach ($rule in $change.remove) {
-  Get-NetFirewallRule -PolicyStore PersistentStore -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-}
 foreach ($rule in $change.add) {
   New-NetFirewallRule -PolicyStore PersistentStore -Name $rule.id -DisplayName $rule.id -Group 'Ornis' -Direction Inbound -Action $rule.action -Protocol $rule.protocol -LocalPort $rule.port -RemoteAddress $rule.remote -Profile $rule.profile -Enabled True | Out-Null
+}
+foreach ($rule in $change.remove) {
+  Get-NetFirewallRule -PolicyStore PersistentStore -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 }";
 
 /// One rule, as the script takes it.
@@ -40,8 +41,8 @@ struct Rule {
 /// What the script does.
 #[derive(Serialize)]
 struct Change<'change> {
-    remove: Vec<&'change str>,
     add: Vec<&'change Rule>,
+    remove: Vec<&'change str>,
 }
 
 /// The address before and the one after `address`, in its family.
@@ -176,50 +177,45 @@ fn kept(made: &[Made]) -> Result<BTreeMap<String, String>, FirewallError> {
     Ok(rules)
 }
 
-/// Each rule for `policy`, with the identifier that it has or takes: one that another program has is left
-/// to it.
-fn planned(policy: &Policy, recorded: &[Made]) -> Result<Vec<Rule>, FirewallError> {
-    let there = ornis_windows::firewall_rules()?;
-    let own = identifiers(recorded);
-    let mut rules: Vec<Rule> = policy.ports.iter().flat_map(|port| rules_of(policy, port)).collect();
-    for rule in &mut rules {
-        let base = rule.id.clone();
-        let mut number = 1u32;
-        while there.contains_key(&rule.id) && !own.contains(&rule.id.as_str()) {
-            number += 1;
-            rule.id = format!("{base}-{number}");
-        }
-    }
-    Ok(rules)
+/// The rules for `policy`, each with the name that it would like.
+fn wanted(policy: &Policy) -> Vec<Rule> {
+    policy.ports.iter().flat_map(|port| rules_of(policy, port)).collect()
+}
+
+/// `base`, or the first number after it that no rule of `there` has.
+fn free_name(base: &str, there: &BTreeMap<String, String>) -> String {
+    let mut names = std::iter::once(base.to_owned()).chain((2..=u32::MAX).map(|number| format!("{base}-{number}")));
+    names
+        .find(|name| !there.contains_key(name))
+        .unwrap_or_else(|| base.to_owned())
 }
 
 impl HostFirewall for WindowsFirewall {
-    fn plan(&self, policy: &Policy, recorded: &[Made]) -> Result<Vec<Made>, FirewallError> {
-        let rules = planned(policy, recorded)?.into_iter();
-        Ok(rules.map(|rule| Made::Windows { rule: rule.id }).collect())
+    /// Every rule gets a name that no other has, also when the same rule is there already: the new one is made
+    /// before the old one goes.
+    fn plan(&self, policy: &Policy, _recorded: &[Made]) -> Result<Vec<Made>, FirewallError> {
+        let there = ornis_windows::firewall_rules()?;
+        let names = wanted(policy).into_iter().map(|rule| free_name(&rule.id, &there));
+        Ok(names.map(|rule| Made::Windows { rule }).collect())
     }
 
     fn apply(&self, policy: &Policy, plan: &[Made], recorded: &[Made]) -> Result<(), FirewallError> {
         *self.applied.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        let mut known = recorded.to_vec();
-        known.extend_from_slice(plan);
-        let rules = planned(policy, &known)?;
-        // Without a rule that allows, everybody is refused meanwhile.
-        let mut remove = identifiers(recorded);
-        remove.retain(|rule| rule.contains("-allow"));
-        remove.extend(
-            identifiers(recorded)
-                .into_iter()
-                .filter(|rule| rule.contains("-refuse")),
-        );
-        remove.extend(
-            identifiers(plan)
-                .into_iter()
-                .filter(|rule| !identifiers(recorded).contains(rule)),
-        );
+        let mut rules = wanted(policy);
+        let names = identifiers(plan);
+        if names.len() != rules.len() {
+            return Err(FirewallError::Tool("powershell"));
+        }
+        for (rule, name) in rules.iter_mut().zip(&names) {
+            (*name).clone_into(&mut rule.id);
+        }
+        // What refuses comes first and goes last.
         let (mut add, allow): (Vec<&Rule>, Vec<&Rule>) = rules.iter().partition(|rule| rule.action == "Block");
         add.extend(allow);
-        run(&Change { remove, add })?;
+        let old = identifiers(recorded).into_iter().filter(|rule| !names.contains(rule));
+        let (mut remove, refuse): (Vec<&str>, Vec<&str>) = old.partition(|rule| rule.contains("-allow"));
+        remove.extend(refuse);
+        run(&Change { add, remove })?;
         let kept = kept(plan)?;
         if kept.len() != plan.len() {
             return Err(FirewallError::Tool("powershell"));
@@ -238,7 +234,10 @@ impl HostFirewall for WindowsFirewall {
 
     fn remove(&self, recorded: &[Made]) -> Result<(), FirewallError> {
         *self.applied.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        let remove = identifiers(recorded);
+        let (mut remove, refuse): (Vec<&str>, Vec<&str>) = identifiers(recorded)
+            .into_iter()
+            .partition(|rule| rule.contains("-allow"));
+        remove.extend(refuse);
         if kept(recorded)?.is_empty() {
             return Ok(());
         }

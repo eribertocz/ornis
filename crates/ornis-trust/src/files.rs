@@ -100,9 +100,11 @@ pub(crate) fn apply(kept: &Kept) -> Result<(), TrustError> {
     write(Path::new(path), after)
 }
 
-/// Undo the change `kept`. When somebody changed the file since, `without` gives it without what was added,
-/// or `None` to leave it as it is.
-pub(crate) fn undo(kept: &Kept, without: &dyn Fn(&str) -> Option<String>) -> Result<(), TrustError> {
+/// What gives a file, by its path and its text, without what was added; `None` when nothing of it is there.
+type Without<'without> = &'without dyn Fn(&str, &str) -> Result<Option<String>, TrustError>;
+
+/// Undo the change `kept`. When somebody changed the file since, `without` gives it without what was added.
+pub(crate) fn undo(kept: &Kept, without: Without<'_>) -> Result<(), TrustError> {
     let Kept::File {
         path,
         before,
@@ -122,8 +124,11 @@ pub(crate) fn undo(kept: &Kept, without: &dyn Fn(&str) -> Option<String>) -> Res
             None => delete(&file)?,
         },
         (Some(now), _) => {
-            if let Some(text) = without(&now) {
-                write(&file, &text)?;
+            match without(path, &now)? {
+                // Nothing of a person is left in it.
+                Some(text) if text.trim().is_empty() && before.is_none() => delete(&file)?,
+                Some(text) => write(&file, &text)?,
+                None => {}
             }
         }
     }

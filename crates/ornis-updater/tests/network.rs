@@ -59,9 +59,9 @@ fn prc_5_2_operation_4_trusts_the_root_writes_the_rules_and_the_names() {
     );
     assert!(hosts.as_bytes().ends_with(HOSTS));
     // The same again changes nothing.
-    let (calls, record) = (world.power.calls(), world.kept(ADDRESS_FILE));
+    let (calls, record) = (world.power.calls(), recorded(&world));
     assert_eq!(world.ask(&address(Some(root()), &ALL))["outcome"], "done");
-    assert_eq!((world.kept(ADDRESS_FILE), world.network.hosts_text()), (record, hosts));
+    assert_eq!((recorded(&world), world.network.hosts_text()), (record, hosts));
     assert!(world.power.calls() > calls, "the rules are put in force again");
     // Undone: nothing is left, and another program keeps its own.
     assert_eq!(world.ask(&address(None, &[]))["outcome"], "done");
@@ -257,6 +257,31 @@ fn net_5_9_the_rules_are_in_force_again_at_each_start_and_after_another_program_
     assert_eq!(world.network.arrives(443), Some(true));
 }
 
+/// The rule `name` of `ornis` without the number that makes it another one than the rule before it: each change
+/// makes new rules before the old ones go (NET-5.9).
+fn plain(name: &str) -> String {
+    name.split('-').take(3).collect::<Vec<_>>().join("-")
+}
+
+fn rules(world: &World) -> Vec<String> {
+    world.network.firewall.rules().iter().map(|rule| plain(rule)).collect()
+}
+
+/// `address.json`, with its rules as [`plain`] gives them. Each rule that it names is there, and no other of `ornis`.
+fn recorded(world: &World) -> Option<Value> {
+    let mut record = world.kept(ADDRESS_FILE)?;
+    let mut named = vec!["Ornis-tcp-9443".to_owned()];
+    for rule in record["rules"].as_array_mut().expect("a list") {
+        if let Some(name) = rule["rule"].as_str().map(str::to_owned) {
+            rule["rule"] = json!(plain(&name));
+            named.push(name);
+        }
+    }
+    named.sort();
+    assert_eq!(named, world.network.firewall.rules());
+    Some(record)
+}
+
 const FAULTS: [SystemFault; 4] = [
     SystemFault::Fail,
     SystemFault::FailAfter,
@@ -306,10 +331,10 @@ fn prc_5_5_and_arc_4_4_a_fault_at_every_call_of_operation_4_leaves_nothing_unkno
                     assert_eq!(world.ask(operation)["outcome"], "done", "{when}");
                     let whole = prepare(&format!("whole-{number}-{fault:?}-{call}"));
                     whole.ask(operation);
-                    assert_eq!(world.kept(ADDRESS_FILE), whole.kept(ADDRESS_FILE), "{when}");
+                    assert_eq!(recorded(&world), recorded(&whole), "{when}");
                     assert_eq!(world.network.hosts_text(), whole.network.hosts_text(), "{when}");
                     assert_eq!(world.network.trust.roots(), whole.network.trust.roots(), "{when}");
-                    assert_eq!(world.network.firewall.rules(), whole.network.firewall.rules(), "{when}");
+                    assert_eq!(rules(&world), rules(&whole), "{when}");
                 }
             }
         }

@@ -2,33 +2,43 @@
 //! and the policies of the browsers.
 
 use crate::store::{Kept, Root, TrustError, TrustStore};
-use crate::{browsers, files};
+use crate::{browsers, files, pem};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The folder of the authorities that an administrator adds, and the tool that takes them, of Debian and
-/// Ubuntu, of Fedora and Red Hat, of SUSE and of Arch.
-const STORES: [(&str, &str, &str); 4] = [
-    (
-        "/usr/local/share/ca-certificates",
-        "/usr/sbin/update-ca-certificates",
-        "update-ca-certificates",
-    ),
-    (
-        "/etc/pki/ca-trust/source/anchors",
-        "/usr/bin/update-ca-trust",
-        "update-ca-trust",
-    ),
-    (
-        "/etc/pki/trust/anchors",
-        "/usr/sbin/update-ca-certificates",
-        "update-ca-certificates",
-    ),
-    (
-        "/etc/ca-certificates/trust-source/anchors",
-        "/usr/bin/update-ca-trust",
-        "update-ca-trust",
-    ),
+/// The store of one family of distributions.
+struct Store {
+    /// The folder of the authorities that an administrator adds.
+    folder: &'static str,
+    /// The tool that takes them from there, and its name.
+    tool: [&'static str; 2],
+    /// What the tool makes, and the programs read.
+    bundle: &'static str,
+}
+
+/// Those of Debian and Ubuntu, of Fedora and Red Hat, of SUSE and of Arch.
+const STORES: [Store; 4] = [
+    Store {
+        folder: "/usr/local/share/ca-certificates",
+        tool: ["/usr/sbin/update-ca-certificates", "update-ca-certificates"],
+        bundle: "/etc/ssl/certs/ca-certificates.crt",
+    },
+    Store {
+        folder: "/etc/pki/ca-trust/source/anchors",
+        tool: ["/usr/bin/update-ca-trust", "update-ca-trust"],
+        bundle: "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+    },
+    Store {
+        folder: "/etc/pki/trust/anchors",
+        tool: ["/usr/sbin/update-ca-certificates", "update-ca-certificates"],
+        bundle: "/var/lib/ca-certificates/ca-bundle.pem",
+    },
+    Store {
+        folder: "/etc/ca-certificates/trust-source/anchors",
+        tool: ["/usr/bin/update-ca-trust", "update-ca-trust"],
+        bundle: "/etc/ca-certificates/extracted/tls-ca-bundle.pem",
+    },
 ];
 
 /// The trust of this computer.
@@ -36,16 +46,23 @@ const STORES: [(&str, &str, &str); 4] = [
 pub struct LinuxTrust;
 
 /// The store of this distribution.
-fn store() -> Option<(&'static Path, &'static str, &'static str)> {
-    let here = |(folder, tool, _): &(&str, &str, &str)| Path::new(folder).is_dir() && Path::new(tool).exists();
-    let (folder, tool, name) = STORES.into_iter().find(here)?;
-    Some((Path::new(folder), tool, name))
+fn store() -> Option<Store> {
+    let is_here = |store: &Store| Path::new(store.folder).is_dir() && Path::new(store.tool[0]).exists();
+    STORES.into_iter().find(is_here)
+}
+
+/// Whether the programs of this computer find the certificate `pem` in the store: its files alone say nothing,
+/// because the tool that reads them may have been cut (PRC-5.8).
+fn is_in_the_bundle(pem: &str) -> Result<bool, TrustError> {
+    let Some(store) = store() else { return Ok(false) };
+    let bundle = files::read(Path::new(store.bundle))?.unwrap_or_default();
+    Ok(pem::has(&bundle, pem))
 }
 
 /// Let the system read its folder again. After something was removed, the tool of Debian and SUSE makes
 /// everything anew: otherwise it leaves the links to what is gone.
 fn update(is_removed: bool) -> Result<(), TrustError> {
-    let Some((_, tool, name)) = store() else {
+    let Some(Store { tool: [tool, name], .. }) = store() else {
         return Ok(());
     };
     let mut command = Command::new(tool);
@@ -79,21 +96,33 @@ fn free_name(folder: &Path) -> PathBuf {
 fn is_in_a_store(path: &str) -> bool {
     STORES
         .into_iter()
-        .any(|(folder, _, _)| Path::new(path).parent() == Some(Path::new(folder)))
+        .any(|store| Path::new(path).parent() == Some(Path::new(store.folder)))
 }
 
 /// The certificate file among `kept`.
-fn certificate_file(kept: &[Kept]) -> Option<&str> {
+fn certificate_file(kept: &[Kept]) -> Option<(&str, &str)> {
     kept.iter().find_map(|kept| match kept {
-        Kept::File { path, .. } if is_in_a_store(path) => Some(path.as_str()),
+        Kept::File { path, after, .. } if is_in_a_store(path) => Some((path.as_str(), after.as_str())),
         _ => None,
     })
 }
 
+/// The text of `path` that somebody changed, without what was added for the certificate `pem` of `file`: `None`
+/// when nothing of it is there. A text where it cannot be told apart is an error, and stays recorded.
+fn without_own(path: &str, text: &str, (file, pem): (&str, &str)) -> Result<Option<String>, TrustError> {
+    if path == file {
+        return Ok(pem::without(text, pem));
+    }
+    if path == browsers::FIREFOX {
+        return browsers::firefox_without(text, file);
+    }
+    browsers::chromium_without(text, &pem::body(pem))
+}
+
 impl TrustStore for LinuxTrust {
     fn plan(&self, root: Root<'_>) -> Result<Vec<Kept>, TrustError> {
-        let (folder, _, _) = store().ok_or(TrustError::NoStore)?;
-        let file = free_name(folder);
+        let folder = store().ok_or(TrustError::NoStore)?.folder;
+        let file = free_name(Path::new(folder));
         let mut plan = vec![files::plan(&file, root.pem.to_owned())?];
         for path in browsers::chromium_files() {
             // One that another program wrote with this name is left to it.
@@ -111,37 +140,49 @@ impl TrustStore for LinuxTrust {
         Ok(plan)
     }
 
-    fn trust(&self, _root: Root<'_>, plan: &[Kept]) -> Result<(), TrustError> {
+    fn trust(&self, root: Root<'_>, plan: &[Kept]) -> Result<(), TrustError> {
         plan.iter().try_for_each(files::apply)?;
-        update(false)
+        update(false)?;
+        // The tool may leave out a certificate and say nothing.
+        is_in_the_bundle(root.pem)?
+            .then_some(())
+            .ok_or(TrustError::Failed(ErrorKind::InvalidData))
     }
 
     fn is_trusted(&self, recorded: &[Kept]) -> Result<bool, TrustError> {
+        let Some((file, pem)) = certificate_file(recorded) else {
+            return Ok(false);
+        };
         for kept in recorded {
-            let Kept::File { path, after, .. } = kept else {
+            let Kept::File { path, .. } = kept else {
                 continue;
             };
             let now = files::read(Path::new(path))?;
-            let is_there = match certificate_file(recorded) {
-                // A person may have changed the rest of these policies.
-                Some(file) if path == browsers::FIREFOX => now.is_some_and(|now| now.contains(file)),
-                _ => now.as_ref() == Some(after),
+            // A person may have changed the rest of these policies.
+            let now = now.unwrap_or_default();
+            let is_there = match path.as_str() {
+                path if path == file => pem::has(&now, pem),
+                browsers::FIREFOX => now.contains(file),
+                _ => now.contains(&pem::body(pem)),
             };
             if !is_there {
                 return Ok(false);
             }
         }
-        Ok(!recorded.is_empty())
+        is_in_the_bundle(pem)
     }
 
     fn forget(&self, recorded: &[Kept]) -> Result<(), TrustError> {
         if recorded.is_empty() {
             return Ok(());
         }
-        let certificate = certificate_file(recorded).unwrap_or_default();
+        let own = certificate_file(recorded).unwrap_or_default();
+        // One file that cannot be put back does not keep the others trusted.
+        let mut result = Ok(());
         for kept in recorded.iter().rev() {
-            files::undo(kept, &|text| browsers::firefox_without(text, certificate))?;
+            result = result.and(files::undo(kept, &|path, text| without_own(path, text, own)));
         }
-        update(true)
+        update(true)?;
+        result
     }
 }

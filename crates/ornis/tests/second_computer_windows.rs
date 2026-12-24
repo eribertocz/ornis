@@ -333,6 +333,24 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     rules.put(&policy(&internal, Reach::Internal));
     assert!(second.reaches(own.address));
 
+    // Case 8b: the network turned public, where another rule opens the port to everybody, refuses also those of
+    // the ranges.
+    let category = |category: &str| {
+        shell(&format!(
+            "Get-NetConnectionProfile | Where-Object InterfaceAlias -eq 'vEthernet ({ADAPTER})' |
+               Set-NetConnectionProfile -NetworkCategory {category}"
+        ))
+    };
+    shell(&format!(
+        "New-NetFirewallRule -Name OrnisTestPublic -DisplayName public -Protocol TCP -LocalPort {PORT} | Out-Null"
+    ));
+    category("Public");
+    let is_refused = !second.reaches(own.address);
+    category("Private");
+    let is_back = second.reaches(own.address);
+    shell("Remove-NetFirewallRule -Name OrnisTestPublic");
+    assert!(is_refused && is_back, "public: {is_refused}, private again: {is_back}");
+
     // Case 8b: a device outside the ranges is refused, also when another rule opens the port to everybody.
     let open = format!("New-NetFirewallRule -Name OrnisTestOther -DisplayName other -Protocol TCP -LocalPort {PORT}");
     shell(&format!("{open} | Out-Null"));

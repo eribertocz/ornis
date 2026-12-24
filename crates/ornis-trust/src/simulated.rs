@@ -13,6 +13,8 @@ pub type Gate = Arc<dyn Fn(&mut dyn FnMut()) -> bool + Send + Sync>;
 #[derive(Clone)]
 pub struct SimulatedTrust {
     gate: Gate,
+    /// What the store is made from, which no program reads.
+    files: Arc<Mutex<BTreeSet<Fingerprint>>>,
     roots: Arc<Mutex<BTreeSet<Fingerprint>>>,
 }
 
@@ -30,6 +32,7 @@ impl SimulatedTrust {
     pub fn new(gate: Gate) -> Self {
         Self {
             gate,
+            files: Arc::default(),
             roots: Arc::default(),
         }
     }
@@ -38,9 +41,13 @@ impl SimulatedTrust {
         self.roots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn change(&self, mut change: impl FnMut(&mut BTreeSet<Fingerprint>)) -> Result<(), TrustError> {
-        let is_done = (self.gate)(&mut || change(&mut self.set()));
-        is_done.then_some(()).ok_or(TrustError::Failed(ErrorKind::Other))
+    /// Change the files, and then the store: two changes, as those of Linux, with a cut between them.
+    fn change(&self, change: impl Fn(&mut BTreeSet<Fingerprint>)) -> Result<(), TrustError> {
+        for place in [&self.files, &self.roots] {
+            let is_done = (self.gate)(&mut || change(&mut place.lock().unwrap_or_else(PoisonError::into_inner)));
+            is_done.then_some(()).ok_or(TrustError::Failed(ErrorKind::Other))?;
+        }
+        Ok(())
     }
 
     /// Let somebody else trust the root `der`.

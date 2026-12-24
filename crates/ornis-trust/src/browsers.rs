@@ -3,6 +3,7 @@
 //!
 //! Proved with the real browsers in `tests/browsers.rs` [NET-2.5].
 
+use crate::pem;
 use crate::store::{Root, TrustError};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -14,6 +15,8 @@ const CHROMIUM: [&str; 4] = [
     "/etc/chromium-browser/policies/managed",
     "/etc/opt/edge/policies/managed",
 ];
+/// The policy of the Chromium family with the authorities that are trusted.
+const CERTIFICATES: &str = "CACertificates";
 /// The policies of Firefox.
 pub(crate) const FIREFOX: &str = "/etc/firefox/policies/policies.json";
 
@@ -24,15 +27,9 @@ pub(crate) fn chromium_files() -> impl Iterator<Item = PathBuf> {
         .map(|folder| PathBuf::from(folder).join("ornis.json"))
 }
 
-/// The bytes in base 64, as PEM has them: without its first and its last line.
-fn base_64(root: Root<'_>) -> String {
-    let lines = root.pem.lines().filter(|line| !line.starts_with("-----"));
-    lines.map(str::trim).collect()
-}
-
 /// The policy of the Chromium family: the root is an authority, within the limits that it states itself.
 pub(crate) fn chromium_policy(root: Root<'_>) -> String {
-    format!("{}\n", json!({ "CACertificates": [base_64(root)] }))
+    format!("{}\n", json!({ CERTIFICATES: [pem::body(root.pem)] }))
 }
 
 /// The member `name` of `object`, made with `empty` when it is not there.
@@ -64,14 +61,39 @@ pub(crate) fn firefox_policies(text: Option<&str>, file: &str) -> Result<String,
     Ok(written + "\n")
 }
 
+/// Remove `own` from the list `list` of the policies `text`, which `policies` finds in them. A text that has it in
+/// another place, or that cannot be read, is an error: nobody can tell what is of `ornis` there.
+fn without(
+    text: &str,
+    own: &str,
+    list: impl Fn(&mut Value) -> Option<&mut Value>,
+) -> Result<Option<String>, TrustError> {
+    // As it is written inside a text of JSON.
+    let written_in = |text: &str| text.contains(own) || text.contains(&own.replace('/', "\\/"));
+    if !written_in(text) {
+        return Ok(None);
+    }
+    let mut document: Value = serde_json::from_str(text).map_err(|_| TrustError::Policy)?;
+    let known = list(&mut document).and_then(Value::as_array_mut);
+    known.ok_or(TrustError::Policy)?.retain(|known| known != own);
+    let left = serde_json::to_string_pretty(&document).map_err(|_| TrustError::Policy)?;
+    if written_in(&left) {
+        return Err(TrustError::Policy);
+    }
+    Ok(Some(left + "\n"))
+}
+
 /// The policies `text` of Firefox without the certificate file `file`, or `None` when they do not name it.
-pub(crate) fn firefox_without(text: &str, file: &str) -> Option<String> {
-    let mut document: Value = serde_json::from_str(text).ok()?;
-    let certificates = document.get_mut("policies")?.get_mut("Certificates")?;
-    let install = certificates.get_mut("Install")?.as_array_mut()?;
-    let before = install.len();
-    install.retain(|known| known != file);
-    (install.len() < before).then_some(())?;
-    let written = serde_json::to_string_pretty(&document).ok()?;
-    Some(written + "\n")
+pub(crate) fn firefox_without(text: &str, file: &str) -> Result<Option<String>, TrustError> {
+    without(text, file, |document| {
+        document
+            .get_mut("policies")?
+            .get_mut("Certificates")?
+            .get_mut("Install")
+    })
+}
+
+/// The policies `text` of the Chromium family without the certificate `body`, or `None` when it is not there.
+pub(crate) fn chromium_without(text: &str, body: &str) -> Result<Option<String>, TrustError> {
+    without(text, body, |document| document.get_mut(CERTIFICATES))
 }

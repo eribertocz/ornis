@@ -12,6 +12,8 @@ mod browsers;
 mod files;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod pem;
 mod simulated;
 mod store;
 #[cfg(windows)]

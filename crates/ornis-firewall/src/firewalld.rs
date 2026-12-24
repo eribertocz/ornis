@@ -84,13 +84,20 @@ pub(crate) fn plan_here(policy: &Policy, recorded: &[Made]) -> Result<Vec<Made>,
     }
     let mut zones = zones_of(&client(&["--get-active-zones"])?);
     zones.extend(zones_of(&client(&["--get-default-zone"])?));
+    let there = Tool { is_running: true }.zones()?;
     let wanted = wanted(policy);
     let mut made = Vec::new();
     for zone in &zones {
         let in_zone = format!("--zone={zone}");
         // A rule that is there only now, or only at the next start, is of another too.
         let now = client(&[&in_zone, "--list-rich-rules"])?;
-        let later = client(&["--permanent", &in_zone, "--list-rich-rules"])?;
+        // One that a person deleted for the next start is still in use until then.
+        let is_kept = there.later.contains(zone);
+        let later = if is_kept {
+            client(&["--permanent", &in_zone, "--list-rich-rules"])?
+        } else {
+            String::new()
+        };
         let rules = plan(zone, &wanted, &format!("{now}\n{later}"), recorded);
         if rules.is_empty() {
             continue;
@@ -100,7 +107,7 @@ pub(crate) fn plan_here(policy: &Policy, recorded: &[Made]) -> Result<Vec<Made>,
             .find(|made| matches!(made, Made::FirewalldZone { zone: known, .. } if known == zone));
         if let Some(known) = known {
             made.push(known.clone());
-        } else if !file_of(zone).exists() {
+        } else if is_kept && !file_of(zone).exists() {
             made.push(Made::FirewalldZone {
                 zone: zone.clone(),
                 before: client(&["--permanent", &format!("--info-zone={zone}")])?,
@@ -127,6 +134,12 @@ fn by_zone<'made>(made: &[&'made Made]) -> BTreeMap<&'made str, Vec<&'made str>>
     zones
 }
 
+/// The names of the zones, now and at the next start.
+struct Zones {
+    now: BTreeSet<String>,
+    later: BTreeSet<String>,
+}
+
 /// What changes the zones: the daemon while it runs, or its files while it does not.
 struct Tool {
     is_running: bool,
@@ -147,17 +160,33 @@ impl Tool {
         }
     }
 
+    /// The zones that there are, now and at its next start. A person may have deleted one with a rule of `ornis`:
+    /// nothing is left to change in it (NET-5.9).
+    fn zones(&self) -> Result<Zones, FirewallError> {
+        let words = |text: &str| text.split_whitespace().map(str::to_owned).collect::<BTreeSet<String>>();
+        let later = words(&self.later(&["--get-zones"])?);
+        let now = if self.is_running {
+            words(&client(&["--get-zones"])?)
+        } else {
+            BTreeSet::new()
+        };
+        Ok(Zones { now, later })
+    }
+
     /// Do `option` with every rule of `made`, now and for its next start.
     fn change(&self, option: &str, made: &[&Made]) -> Result<(), FirewallError> {
+        let zones = self.zones()?;
         for (zone, rules) in by_zone(made) {
             let in_zone = format!("--zone={zone}");
             let rules: Vec<String> = rules.iter().map(|rule| format!("{option}={rule}")).collect();
             let mut arguments = vec![in_zone.as_str()];
             arguments.extend(rules.iter().map(String::as_str));
-            if self.is_running {
+            if zones.now.contains(zone) {
                 client(&arguments)?;
             }
-            self.later(&arguments)?;
+            if zones.later.contains(zone) {
+                self.later(&arguments)?;
+            }
         }
         Ok(())
     }
@@ -194,7 +223,12 @@ pub(crate) fn has(made: &[Made]) -> Result<bool, FirewallError> {
     if zones.is_empty() || !runs() {
         return Ok(true);
     }
+    let there = Tool { is_running: true }.zones()?;
     for (zone, rules) in zones {
+        if !there.now.contains(zone) {
+            // A person deleted it: another zone is in use, and gets its rules.
+            return Ok(false);
+        }
         let there = client(&[&format!("--zone={zone}"), "--list-rich-rules"])?;
         if !rules.iter().all(|rule| there.lines().any(|line| line.trim() == *rule)) {
             return Ok(false);
@@ -211,8 +245,11 @@ pub(crate) fn remove(made: &[&Made]) -> Result<(), FirewallError> {
     }
     let tool = Tool::here();
     tool.change("--remove-rich-rule", made)?;
+    let zones = tool.zones()?;
     for made in made {
-        if let Made::FirewalldZone { zone, before } = made {
+        if let Made::FirewalldZone { zone, before } = made
+            && zones.later.contains(zone)
+        {
             tool.forget_zone(zone, before)?;
         }
     }

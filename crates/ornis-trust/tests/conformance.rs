@@ -139,6 +139,60 @@ mod linux {
         text
     }
 
+    const BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
+    const CHROME: &str = "/etc/opt/chrome/policies/managed/ornis.json";
+    const OWN: &str = "/usr/local/share/ca-certificates/ornis-root.crt";
+
+    fn text(path: &str) -> String {
+        std::fs::read_to_string(path).expect("readable")
+    }
+
+    /// The bytes of the root as every file has them.
+    fn body() -> String {
+        PEM.lines().filter(|line| !line.starts_with("-----")).collect()
+    }
+
+    /// PRC-5.8: what was added leaves also a file that somebody changed, and where it cannot be told apart the
+    /// operation fails, with everything else undone.
+    fn what_somebody_changed_is_not_trusted_afterwards() {
+        let der = der_of(PEM);
+        let root = Root { der: &der, pem: PEM };
+        let plan = LinuxTrust.plan(root).expect("planned");
+        LinuxTrust.trust(root, &plan).expect("trusted");
+        let policy = text(CHROME).replace('{', r#"{"HomepageLocation": "https://mine.example","#);
+        std::fs::write(CHROME, policy).expect("written");
+        std::fs::write(OWN, format!("# of a person\n{}", text(OWN))).expect("written");
+        assert_eq!(LinuxTrust.is_trusted(&plan), Ok(true));
+        LinuxTrust.forget(&plan).expect("forgotten");
+        assert!(!text(CHROME).contains(&body()) && text(CHROME).contains("https://mine.example"));
+        assert_eq!(text(OWN), "# of a person\n");
+        assert!(!text(BUNDLE).replace('\n', "").contains(&body()));
+        std::fs::remove_file(CHROME).expect("removed");
+        std::fs::remove_file(OWN).expect("removed");
+
+        let plan = LinuxTrust.plan(root).expect("planned");
+        LinuxTrust.trust(root, &plan).expect("trusted");
+        std::fs::write(CHROME, format!("{{ damaged {}", body())).expect("written");
+        assert!(LinuxTrust.forget(&plan).is_err());
+        assert!(!text(BUNDLE).replace('\n', "").contains(&body()) && !Path::new(OWN).exists());
+        std::fs::write(CHROME, "{ damaged").expect("written");
+        assert_eq!(LinuxTrust.forget(&plan), Ok(()), "nothing of it is there");
+        std::fs::remove_file(CHROME).expect("removed");
+    }
+
+    /// PRC-5.8: the files are there and the store that programs read is not made yet.
+    fn a_cut_before_the_tool_ended_is_seen() {
+        let der = der_of(PEM);
+        let root = Root { der: &der, pem: PEM };
+        let (before, plan) = (text(BUNDLE), LinuxTrust.plan(root).expect("planned"));
+        LinuxTrust.trust(root, &plan).expect("trusted");
+        std::fs::write(BUNDLE, &before).expect("written");
+        assert_eq!(LinuxTrust.is_trusted(&plan), Ok(false));
+        LinuxTrust.trust(root, &plan).expect("trusted");
+        assert_eq!(LinuxTrust.is_trusted(&plan), Ok(true));
+        LinuxTrust.forget(&plan).expect("forgotten");
+    }
+
     #[test]
     #[ignore = "it needs an administrator: `just system` runs it"]
     fn arc_2_2_case_4_and_net_2_5_the_store_of_linux_and_the_policies_of_the_browsers() {
@@ -177,6 +231,9 @@ mod linux {
             left,
             serde_json::from_str::<serde_json::Value>(&expected).expect("JSON")
         );
+
+        what_somebody_changed_is_not_trusted_afterwards();
+        a_cut_before_the_tool_ended_is_seen();
 
         // Policies that cannot be read are not touched, and a name that is taken is left to its owner.
         std::fs::write(FIREFOX, "{ damaged").expect("written");

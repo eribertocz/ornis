@@ -5,6 +5,8 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
+use std::sync::Arc;
+
 use ornis_firewall::{HostFirewall, Made, Policy, Port, Ranges, Reach, SimulatedFirewall, Transport};
 
 fn port(number: u16, reach: Reach) -> Port {
@@ -80,6 +82,42 @@ fn net_5_1_case_8_case_9_and_prc_7_8_who_reaches_each_port() {
     assert_eq!((lets_in(near, 7443), lets_in(far, 7443)), (Some(true), Some(false)));
     assert_eq!((lets_in(near, 9443), lets_in(far, 9443)), (Some(false), Some(false)));
     assert_eq!(lets_in(far, 22), None, "a port of another program");
+}
+
+#[test]
+fn net_5_9_case_8c_a_change_that_is_cut_anywhere_never_leaves_the_port_open() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let left = Arc::new(AtomicUsize::new(usize::MAX));
+    let counted = left.clone();
+    // After so many changes the power goes: nothing more is done.
+    let gate = Arc::new(move |change: &mut dyn FnMut()| {
+        let is_on = counted.try_update(Ordering::Relaxed, Ordering::Relaxed, |left| left.checked_sub(1));
+        if is_on.is_ok() {
+            change();
+        }
+        is_on.is_ok()
+    });
+    let far = "8.8.8.8".parse().expect("an address");
+    let [first, second] = [Reach::Internal, Reach::Nobody].map(|reach| policy(&[(80, Reach::Internal), (443, reach)]));
+    for (from, to) in [(&first, &second), (&second, &first), (&first, &first)] {
+        for cut in 0..=6 {
+            left.store(usize::MAX, Ordering::Relaxed);
+            let firewall = SimulatedFirewall::new(gate.clone());
+            // Another rule of the computer opens both ports to everybody.
+            firewall.open(80);
+            firewall.open(443);
+            let mut recorded = Vec::new();
+            put(&firewall, from, &mut recorded);
+            let plan = firewall.plan(to, &recorded).expect("planned");
+            assert!(plan.iter().all(|made| !recorded.contains(made)), "a new name for each");
+            left.store(cut, Ordering::Relaxed);
+            let applied = firewall.apply(to, &plan, &recorded);
+            for port in [80, 443] {
+                let is_open = firewall.lets_in(far, Transport::Tcp, port);
+                assert_eq!(is_open, Some(false), "{port} after {cut} changes: {applied:?}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -334,6 +372,36 @@ mod linux {
             .collect();
         assert!(left.is_empty(), "{left:?}");
     }
+
+    #[test]
+    #[ignore = "it makes network namespaces: `just system` runs it"]
+    fn net_5_9_case_8d_a_zone_that_a_person_deleted_stops_neither_a_change_nor_the_uninstallation() {
+        let test = "linux::net_5_9_case_8d_a_zone_that_a_person_deleted_stops_neither_a_change_nor_the_uninstallation";
+        let Some(computers) = alone(test) else { return };
+        let _daemons = start_firewalld();
+        let firewalld = |line: &str| tool("firewall-cmd", &line.split(' ').collect::<Vec<_>>());
+        for line in ["--permanent --new-zone=mine", "--reload"] {
+            firewalld(line);
+        }
+        firewalld(&format!("--zone=mine --change-interface={ADAPTER}"));
+        let (firewall, mut recorded) = (LinuxFirewall::default(), Vec::new());
+        let of = |ceyx| policy(&[(80, Reach::Internal), (443, ceyx), (7443, Reach::Internal)]);
+        put(&firewall, &of(Reach::Internal), &mut recorded);
+        let _listeners = listen();
+        assert_eq!(reached(&computers)[0], [true, true, true, false]);
+        // For the next start only, and then now too.
+        firewalld("--permanent --delete-zone=mine");
+        put(&firewall, &of(Reach::Nobody), &mut recorded);
+        assert_eq!(reached(&computers)[0], [true, false, true, false]);
+        firewalld("--reload");
+        firewalld(&format!("--zone=public --change-interface={ADAPTER}"));
+        assert_eq!(firewall.is_in_force(&of(Reach::Nobody), &recorded), Ok(false));
+        put(&firewall, &of(Reach::Internal), &mut recorded);
+        // The refusal of public addresses was there all the time.
+        assert_eq!(reached(&computers), [[true, true, true, false], [false; 4]]);
+        firewall.remove(&recorded).expect("removed");
+        assert!(!kernel().contains("inet ornis"));
+    }
 }
 
 #[cfg(windows)]
@@ -346,5 +414,38 @@ mod windows {
     fn arc_2_2_case_4_and_case_16_the_firewall_of_windows() {
         let rules = || format!("{:?}", ornis_windows::firewall_rules().expect("readable"));
         it_conforms(&WindowsFirewall::default(), &rules);
+    }
+
+    #[test]
+    #[ignore = "it changes the firewall of this computer: `just system` runs it"]
+    fn net_5_9_case_8c_a_refusal_is_there_at_every_moment_of_a_change() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let (firewall, mut recorded) = (WindowsFirewall::default(), Vec::new());
+        let of = |reach| policy(&[(9443, reach)]);
+        put(&firewall, &of(Reach::Internal), &mut recorded);
+        let is_over = AtomicBool::new(false);
+        let (looks, without) = std::thread::scope(|scope| {
+            // Another program looks at the rules all the time.
+            let watched = scope.spawn(|| {
+                let (mut looks, mut without) = (0, 0);
+                while !is_over.load(Ordering::Relaxed) {
+                    let rules = ornis_windows::firewall_rules().expect("readable");
+                    let mut own = rules
+                        .iter()
+                        .filter(|(name, _)| name.starts_with("Ornis-tcp-9443-refuse"));
+                    without += usize::from(!own.any(|(_, rule)| rule.contains("Action=Block|Active=TRUE")));
+                    looks += 1;
+                }
+                (looks, without)
+            });
+            for reach in [Reach::Nobody, Reach::Internal, Reach::Internal] {
+                put(&firewall, &of(reach), &mut recorded);
+            }
+            is_over.store(true, Ordering::Relaxed);
+            watched.join().expect("looked")
+        });
+        firewall.remove(&recorded).expect("removed");
+        assert!(looks > 100, "{looks}");
+        assert_eq!(without, 0, "of {looks}");
     }
 }

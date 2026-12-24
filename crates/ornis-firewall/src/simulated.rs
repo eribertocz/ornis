@@ -1,8 +1,8 @@
 //! A firewall in memory, for tests, that refuses and lets through as the real ones do.
 
 use crate::host::{FirewallError, HostFirewall, Made};
-use crate::policy::{Policy, Reach, Transport};
-use std::collections::BTreeMap;
+use crate::policy::{Policy, Port, Ranges, Reach, Transport};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -11,11 +11,37 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// (ARC-4.4). It gives whether the change says that it was done.
 pub type Gate = Arc<dyn Fn(&mut dyn FnMut()) -> bool + Send + Sync>;
 
+/// What a rule of `ornis` does with a port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Rule {
+    port: Port,
+    ranges: Ranges,
+}
+
+impl Rule {
+    fn lets_in(&self, from: IpAddr) -> bool {
+        match self.port.reach {
+            Reach::Internal => self.ranges.all().iter().any(|range| range.contains(from)),
+            Reach::Everybody => true,
+            Reach::Nobody => false,
+        }
+    }
+}
+
+/// Whom a rule belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Owner {
+    /// Another program.
+    Another,
+    /// `ornis`, with what it does; nothing after a start that emptied the tables.
+    Ornis(Option<Rule>),
+}
+
 #[derive(Debug, Default)]
 struct State {
-    /// The rules, each with whom it belongs to: `true` for those of `ornis`.
-    rules: BTreeMap<String, bool>,
-    policy: Option<Policy>,
+    rules: BTreeMap<String, Owner>,
+    /// The ports that a rule of another program opens to everybody.
+    open: BTreeSet<u16>,
 }
 
 /// A firewall in memory. Its copies are the same.
@@ -62,7 +88,12 @@ impl SimulatedFirewall {
 
     /// Let another program have the rule `name`.
     pub fn take(&self, name: &str) {
-        self.state().rules.insert(name.to_owned(), false);
+        self.state().rules.insert(name.to_owned(), Owner::Another);
+    }
+
+    /// Let another program open the port `port` to everybody.
+    pub fn open(&self, port: u16) {
+        self.state().open.insert(port);
     }
 
     /// The names of the rules, those of other programs included.
@@ -72,71 +103,68 @@ impl SimulatedFirewall {
 
     /// Start the computer again: the rules that a firewall keeps only in memory are gone.
     pub fn start_again(&self) {
-        self.state().policy = None;
+        for owner in self.state().rules.values_mut() {
+            if let Owner::Ornis(rule) = owner {
+                *rule = None;
+            }
+        }
     }
 
-    /// Whether a packet of `from`, another computer, reaches `port`; `None` when `ornis` says nothing of
-    /// that port.
+    /// Whether a packet of `from`, another computer, reaches `port`: a rule that refuses wins over every other,
+    /// as in Windows. `None` when no rule says anything of that port.
     pub fn lets_in(&self, from: IpAddr, transport: Transport, port: u16) -> Option<bool> {
         let state = self.state();
-        let policy = state.policy.as_ref()?;
-        let known = policy
-            .ports
-            .iter()
-            .find(|known| known.transport == transport && known.number == port)?;
-        Some(match known.reach {
-            Reach::Internal => policy.ranges.all().iter().any(|range| range.contains(from)),
-            Reach::Everybody => true,
-            Reach::Nobody => false,
-        })
+        let rules = state.rules.values().filter_map(|owner| match owner {
+            Owner::Ornis(Some(rule)) => Some(rule),
+            _ => None,
+        });
+        let of_port = rules.filter(|rule| rule.port.transport == transport && rule.port.number == port);
+        let mut said: Vec<bool> = of_port.map(|rule| rule.lets_in(from)).collect();
+        said.extend(state.open.contains(&port).then_some(true));
+        (!said.is_empty()).then(|| !said.contains(&false))
     }
 }
 
 impl HostFirewall for SimulatedFirewall {
-    fn plan(&self, policy: &Policy, recorded: &[Made]) -> Result<Vec<Made>, FirewallError> {
+    /// Every rule gets a name that no other has: the new one is made before the old one goes.
+    fn plan(&self, policy: &Policy, _recorded: &[Made]) -> Result<Vec<Made>, FirewallError> {
         let state = self.state();
-        let ports = policy.ports.iter();
-        let planned = ports.map(|port| {
+        let planned = policy.ports.iter().map(|port| {
             let base = format!("Ornis-{}-{}", port.transport.as_str(), port.number);
-            // Another program may have the first names: none of them is taken from it.
             let mut names = std::iter::once(base.clone()).chain((2..).map(|number| format!("{base}-{number}")));
-            let is_free = |rule: &String| {
-                let made = Made::Windows { rule: rule.clone() };
-                recorded.contains(&made) || !state.rules.contains_key(rule)
-            };
-            let rule = names.find(is_free).unwrap_or(base);
+            let rule = names.find(|rule| !state.rules.contains_key(rule)).unwrap_or(base);
             Made::Windows { rule }
         });
         Ok(planned.collect())
     }
 
     fn apply(&self, policy: &Policy, plan: &[Made], recorded: &[Made]) -> Result<(), FirewallError> {
-        for rule in plan.iter().filter_map(name) {
+        for (rule, port) in plan.iter().filter_map(name).zip(&policy.ports) {
+            let made = Rule {
+                port: *port,
+                ranges: policy.ranges.clone(),
+            };
             self.change(|state| {
-                state.rules.insert(rule.to_owned(), true);
+                state.rules.insert(rule.to_owned(), Owner::Ornis(Some(made.clone())));
             })?;
         }
-        self.change(|state| state.policy = Some(policy.clone()))?;
-        let left: Vec<Made> = recorded.iter().filter(|made| !plan.contains(made)).cloned().collect();
-        for rule in left.iter().filter_map(name) {
-            self.change(|state| {
-                state.rules.remove(rule);
-            })?;
-        }
-        Ok(())
+        let old: Vec<Made> = recorded.iter().filter(|made| !plan.contains(made)).cloned().collect();
+        self.remove(&old)
     }
 
     fn is_in_force(&self, policy: &Policy, recorded: &[Made]) -> Result<bool, FirewallError> {
         let state = self.state();
-        let has_all = recorded
+        let rules = recorded
             .iter()
             .filter_map(name)
-            .all(|rule| state.rules.get(rule) == Some(&true));
-        Ok(has_all && state.policy.as_ref() == Some(policy))
+            .map(|rule| match state.rules.get(rule) {
+                Some(Owner::Ornis(Some(rule))) if rule.ranges == policy.ranges => Some(rule.port),
+                _ => None,
+            });
+        Ok(!recorded.is_empty() && rules.collect::<Option<Vec<Port>>>().as_ref() == Some(&policy.ports))
     }
 
     fn remove(&self, recorded: &[Made]) -> Result<(), FirewallError> {
-        self.change(|state| state.policy = None)?;
         for rule in recorded.iter().filter_map(name) {
             self.change(|state| {
                 state.rules.remove(rule);
