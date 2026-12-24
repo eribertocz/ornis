@@ -4,12 +4,12 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PROVIDER_HOST, makeAuthority } from "./authority.mjs";
 import { pause, secret } from "./evidence.mjs";
 import { exchange } from "./exchange.mjs";
+import { freePort } from "./ports.mjs";
 import { WINDOWS, program } from "./program.mjs";
 
 /** The settings of IDP-4.7 that do not depend on the installation. */
@@ -45,18 +45,6 @@ export const SETTINGS = {
   TRUST_PROXY: "false",
   APP_NAME: "Ornis",
 };
-
-/** A port of the loopback that nobody uses now. */
-export function freePort() {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address();
-      server.close(() => resolve(port));
-    });
-  });
-}
 
 const running = new Set();
 process.on("exit", () => running.forEach((child) => child.kill("SIGKILL")));
@@ -188,6 +176,15 @@ export class Provider {
     rmSync(this.folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
   }
 
+  /** The answer `made`; when the program has ended, an error that says why it did. */
+  async #alive(made) {
+    const answer = await made;
+    if (answer.status === 0 && (await Promise.race([this.ended.then(() => true), pause(15000)]))) {
+      throw new Error(`the provider ended by itself: ${/ERR .*/.exec(this.log.slice(-3000))?.[0] ?? "nothing in its log"}`);
+    }
+    return answer;
+  }
+
   /** One request to the provider; `body` is sent as JSON. */
   call(method, path, { headers = {}, body, from } = {}) {
     const type = body === undefined ? {} : { "content-type": method === "PATCH" ? "application/merge-patch+json" : "application/json" };
@@ -203,6 +200,6 @@ export class Provider {
 
   /** One request with the administration key of a preparation. */
   prepare(method, path, body) {
-    return this.call(method, path, { body, headers: { "x-api-key": this.administrationKey } });
+    return this.#alive(this.call(method, path, { body, headers: { "x-api-key": this.administrationKey } }));
   }
 }

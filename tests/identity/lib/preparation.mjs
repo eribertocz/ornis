@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { CONSOLE_HOST } from "./authority.mjs";
-import { freePort } from "./provider.mjs";
+import { freePort } from "./ports.mjs";
 import { Receiver } from "./receiver.mjs";
 import { secret } from "./evidence.mjs";
 import { Site } from "./site.mjs";
