@@ -53,9 +53,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
   of NET-4.1 have two labels, so default mDNS clients resolve them. `ornis` registers them through
   the mDNS responder of the system where one that publishes them runs (Avahi, mDNSResponder), and
   only otherwise through its own (TEC-2). On Windows it always uses its own: the Windows DNS
-  client accepts the registration of a name but answers only the computer's own name (#145).
+  client accepts the registration of a name but answers only the computer's own name (#145). A responder of the system that
+  refuses to publish is as one that is not there: `ornis` uses its own. When no name could be published for 1 minute [Default], a lasting notice says so.
 - **NET-2.2.** If another device already answers a name, `ornis` MUST NOT rename it: it shows a
-  severe notice with the device's address.
+  severe notice with the device's address. Only that name leaves the network, and it is tried again at each look: the others stay. The
+  address is found also where the firewall of this computer refuses what it did not ask for. An address that this computer had counts as another device 120 seconds after it lost it.
 - **NET-2.3.** The authority has two levels. A root, with critical name constraints permitting
   only the names of NET-4.1 under this installation, one permitted `dNSName` subtree for each,
   and excluding every IPv4 and IPv6 range, signs one intermediate with the same constraints. A
@@ -93,6 +95,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
   (BKP-2.2), and only that sealed copy stays on the computer and goes into every backup, copied
   without opening it. Until the recovery key is confirmed in the first start, the issuing helper
   holds the root key; the first start does not end without sealing it and deleting the open one.
+  The open one is written over in its own place before it is deleted, and it is deleted also when that fails; whatever
+  fails, each later request tries again, and none answers that the key is sealed while an open one is there.
   Making a new root or a new intermediate (SEC-5.1) asks for the recovery key; rotating the recovery
   key (BKP-2.5) asks for the old one and seals the root key again. When the old key is lost, the
   rotation makes a new recovery key with a new root and a new intermediate, and says first that
@@ -186,7 +190,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
   for the private and domain profiles only. Uninstalling removes it (ADM-8.1). A public IPv6 address on an interface gives a lasting notice.
 - **NET-5.9.** **The firewall also refuses.** An allow rule alone leaves a port open where another rule of the computer already opens it. So in the office door, for each TCP
   port of NET-4.2 and for port 80 of NET-4.5, `ornis` writes two rules: allow the ranges of NET-5.1, and refuse every other address. UDP 5353 has only the first, because
-  other programs share it. The refusal exists before the service listens.
+  other programs share it. The refusal exists before the service listens, so port 80 is served and the names are published only after
+  operation 4 of PRC-5.2 ended, and both stop before it is undone. No change of the rules leaves a moment without the refusal, also when it is cut at any point: the new
+  one is there before the old one goes. What a person removed, a zone of `firewalld` for example, never stops a change nor the uninstallation.
   1. **Windows:** the refusal holds in every profile, and in the public one it refuses every address. A refusal of Windows wins over any allow rule, so it names the
      addresses outside the ranges, never all of them, in the private and domain profiles.
   2. **Linux:** both are in a table of nftables of its own, `inet ornis`, restored at each start of the computer before the services. Where `ufw` or `firewalld` is active, whose own
@@ -234,6 +240,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 |---|---|---|---|
 | 1 | A leaf for a name outside the installation, or for an IP address, under the intermediate | Rejected by every browser of the 0.2.0 table | NET-2.3 |
 | 2 | Name already answered by another device | No rename; severe notice | NET-2.2 |
+| 2j | One of five names answered by another device, with `ufw` and with `firewalld` active | That name withdrawn, the notice with the address of the device; the other four answered | NET-2.2 |
+| 2k | Avahi with `disable-publishing=yes`; and no responder that can publish | The own responder publishes; the notice after 1 minute, gone once they are published | NET-2.1 |
 | 2b | Organization "Ñandú S.A." | Proposed `nandu-s-a` | NET-2.1 |
 | 2c | Organization "Ab" or "ß" | No proposal; the person is asked for a name | NET-2.1 |
 | 2d | A name typed with a hyphen at an end, or of 41 characters | Refused | NET-2.1 |
@@ -250,10 +258,14 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
 | 8b | Another rule of the computer opens a port of NET-4.2 to everybody; Windows, nftables alone, `ufw` and `firewalld`; and Windows with its network turned public | A public address refused; an internal one answered, except in the public network | NET-5.9 |
+| 8c | The rules changed, and the change cut after each step, while another rule of the computer opens the port to everybody | A public address refused at every moment | NET-5.9 |
+| 8d | The zone of `firewalld` that holds a rule of `ornis` deleted by a person; then a change, and an uninstallation | Both end; the refusal in force until the second | NET-5.9 |
+| 8e | Operation 4 fails, and an address is undone | Port 80 closed and no name published | NET-5.9 |
 | 9 | Exposed; console requested from a public address | Refused | NET-5.2 |
 | 10 | Port 80 scanned, with the local authority and with a public one | `/root` answers the certificate, `/guide` its page and every other path `404`; closed outside NET-3.3 | NET-4.5 |
 | 11 | A question for a name from another computer, Windows and Linux | Answered through the firewall | NET-5.1, NET-2.1 |
 | 12 | Search the computer and an opened backup for the root key after the first start | Only the copy sealed to the recovery key | NET-2.9 |
+| 12b | The write, the overwriting and the deletion of the open root key fail, each once | No answer says "sealed" while the open key is there; the next request deletes it | NET-2.9 |
 | 13 | Added ranges `0.0.0.0/0`, `::/0` and `8.8.8.0/24` | `ORN_NET_RANGE_PUBLIC` | NET-5.1 |
 | 14 | Server door with Docker and with rootless Podman, request from a public address, also forwarded by the router | Refused; no port listens on every address; the log shows the real address | NET-5.4, NET-5.6, NET-5.7 |
 | 14b | Docker and Podman, rootful and rootless, one address per name and one for all, the name server of the host off: sign-in and a query | Both work | NET-5.5 |

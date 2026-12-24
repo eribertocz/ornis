@@ -147,6 +147,7 @@ notice, with the same cause (NTC-1.8).
 | `notice.outside-copy` | attention | `seals` | "Choose an outside copy of the seals." | "Elija una copia externa de los sellos." |
 | `notice.certificate-last-third` | attention | `address` | "The certificate of {name} was not renewed yet." | "El certificado de {name} todavía no se renovó." |
 | `notice.no-address` | attention | `address` | "This computer is not connected to a network, so the other devices cannot reach Ornis. Connect it to your network." | "Esta computadora no está conectada a una red, así que los demás dispositivos no pueden llegar a Ornis. Conéctela a su red." |
+| `notice.names-not-published` | attention | `address` | "The other devices cannot find Ornis by its name now. We keep trying by ourselves." | "Los demás dispositivos no pueden encontrar Ornis por su nombre ahora. Seguimos intentándolo solos." |
 | `notice.public-address` | attention | `address` | "This computer has a public address on the internet ({address}). Ornis accepts only your internal network. Check that the firewall stays on." | "Esta computadora tiene una dirección pública en internet ({address}). Ornis solo acepta su red interna. Compruebe que el firewall siga encendido." |
 | `notice.backup-room-low` | attention | `backups` | "The backup folder is running out of space." | "La carpeta de copias de seguridad se está quedando sin espacio." |
 | `notice.disk-low` | attention | `disk` | "The disk of {folder} is running out of space." | "El disco de {folder} se está quedando sin espacio." |
