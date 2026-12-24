@@ -56,8 +56,9 @@ jobs:
   check:
     needs: changes
     runs-on: ubuntu-24.04
-    # The fuzz targets alone take a minute each and their build, one after the other (TST-2).
-    timeout-minutes: 60
+    # The fuzz targets alone take a minute each and their build, one after the other (TST-2), and the tests
+    # with a second computer wait for real programs: near an hour in all.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:

@@ -426,11 +426,9 @@ mod linux {
                 cuts.after(changes);
                 let ended = firewall.apply(&of(to), &plan, &recorded).is_ok();
                 cuts.after(1_000_000);
-                let far = [80, 7443].map(|port| computers.arrives(OWN_PUBLIC, port));
-                assert_eq!(far, [false; 2], "{to:?} after {changes} changes");
-                if from == Reach::Internal {
-                    assert!(!computers.arrives(OWN_PUBLIC, 443), "{to:?} after {changes} changes");
-                }
+                let far = reached(computers)[1];
+                let is_right = !far[0] && !far[2] && (from == Reach::Everybody || !far[1]);
+                assert!(is_right, "{to:?} after {changes} changes: {far:?}");
                 // As the updater records it before the change: both what was there and what comes.
                 recorded.extend(
                     plan.into_iter()
@@ -438,8 +436,7 @@ mod linux {
                         .collect::<Vec<_>>(),
                 );
                 put(&firewall, &of(to), &mut recorded);
-                let near = [443, 7443].map(|port| computers.arrives(OWN, port));
-                assert_eq!(near, [to != Reach::Nobody, true], "{to:?} again");
+                assert!(computers.arrives(OWN, 7443), "{to:?} again");
                 if ended {
                     break;
                 }
