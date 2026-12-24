@@ -30,7 +30,11 @@ export const say = (key, values = {}, language = "es") =>
 /** Everything that the browser complains about. A lost connection is part of the tests. */
 function watchPage(page) {
   const complaints = [];
-  page.on("pageerror", (error) => complaints.push(`error: ${error}`));
+  page.on("pageerror", (error) => {
+    // WebKit says so of a request that was on its way when the test went to another page, and of one
+    // whose connection the test cut. An error of the console has other words.
+    if (!/(?:EventSource|Fetch API) cannot load \S.* due to access control checks/.test(String(error))) complaints.push(`error: ${error}`);
+  });
   page.on("console", (message) => {
     const text = message.text();
     const isLost = /Failed to load resource|ERR_|NetworkError|Could not connect|access control checks|can.t establish a connection|connection to .* was interrupted|network connection was lost/i.test(text);
