@@ -22,8 +22,13 @@ const ASKER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/network/as
 /// The smallest system that runs a program, of the version of the runner.
 const IMAGE: &str = "mcr.microsoft.com/windows/nanoserver:ltsc2025";
 const CONTAINER: &str = "ornis-test-second-computer";
-/// The network that Docker makes: a virtual switch, where this computer has an adapter.
-const NETWORK: &str = "nat";
+/// The network of both: a virtual switch that Docker makes for the container.
+const NETWORK: &str = "ornis-test-network";
+/// The adapter of this computer on that switch. The one that Docker makes has no category in Windows, so no rule for
+/// a private network counts there; one that Hyper-V makes has it, as a card has.
+const ADAPTER: &str = "ornis-test-lan";
+const OWN: Ipv4Addr = Ipv4Addr::new(10, 98, 0, 2);
+const OTHER: Ipv4Addr = Ipv4Addr::new(10, 98, 0, 3);
 const PORT: u16 = Service::Accipiter.port();
 
 fn run(program: &str, arguments: &[&str]) -> Output {
@@ -74,6 +79,9 @@ struct Second {
 impl Drop for Second {
     fn drop(&mut self) {
         let _removed = run("docker", &["rm", "--force", CONTAINER]);
+        let remove = format!("Remove-VMNetworkAdapter -ManagementOS -Name {ADAPTER}");
+        let _removed = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &remove]);
+        let _removed = run("docker", &["network", "rm", NETWORK]);
         let _removed = std::fs::remove_dir_all(&self.folder);
     }
 }
@@ -96,11 +104,26 @@ impl Second {
         let _earlier = run("docker", &["rm", "--force", CONTAINER]);
         let volume = format!("{}:C:\\test", second.folder.display());
         let wait = ["ping", "-t", "127.0.0.1"];
-        let network = format!("--network={NETWORK}");
+        let _earlier = run("docker", &["network", "rm", NETWORK]);
+        let made = [
+            "network",
+            "create",
+            "--driver=internal",
+            "--subnet=10.98.0.0/24",
+            NETWORK,
+        ];
+        let switch = said("docker", &made);
+        let (network, address) = (format!("--network={NETWORK}"), format!("--ip={OTHER}"));
         let options = [
-            "run", "--detach", "--name", CONTAINER, &network, "--volume", &volume, IMAGE,
+            "run", "--detach", "--name", CONTAINER, &network, &address, "--volume", &volume, IMAGE,
         ];
         said("docker", &[&options[..], &wait[..]].concat());
+        // The switch has the whole identifier of the network as its name.
+        shell(&format!(
+            "$ErrorActionPreference = 'Stop'
+             Add-VMNetworkAdapter -ManagementOS -SwitchName '{switch}' -Name {ADAPTER}
+             New-NetIPAddress -InterfaceAlias 'vEthernet ({ADAPTER})' -IPAddress {OWN} -PrefixLength 24 | Out-Null"
+        ));
         second
     }
 
@@ -171,57 +194,35 @@ fn firewall_is_on() -> Restored {
     restored
 }
 
-/// What says which virtual networks of this computer give it an adapter with a category of its own: without one, no
-/// rule for a private network can be tried.
-const NETWORKS: &str = r#"
-# Which virtual networks of this runner give this computer an adapter with a category of its own?
-$ErrorActionPreference = 'Continue'
-function Show($what) { Write-Output "== $what"; Start-Sleep 8
-  Get-NetConnectionProfile | Format-Table InterfaceAlias, InterfaceIndex, Name, NetworkCategory | Out-String
-  Get-NetAdapter -IncludeHidden | Where-Object Status -eq 'Up' | ForEach-Object {
-    $key = Get-ItemProperty ('HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}\' + $_.DeviceID.Substring(0,0) + '*') -ErrorAction SilentlyContinue |
-      Where-Object NetCfgInstanceId -eq $_.InterfaceGuid
-    "$($_.Name) | $($_.InterfaceDescription) | NdisDeviceType=$($key.'*NdisDeviceType')" } }
-Show 'nat'
-Get-WindowsFeature Hyper-V, Hyper-V-PowerShell, Containers | Format-Table Name, InstallState | Out-String
-foreach ($driver in 'internal', 'private') {
-  docker network create --driver $driver --subnet 10.98.0.0/24 "ornis-$driver" 2>&1 | Out-String
-  Show $driver
-  docker network rm "ornis-$driver" 2>&1 | Out-String }
-New-VMSwitch -Name ornis-switch -SwitchType Internal 2>&1 | Out-String
-Show 'Hyper-V internal switch'
-Get-HnsNetwork -ErrorAction SilentlyContinue | Format-Table Name, Type | Out-String
-Remove-VMSwitch -Name ornis-switch -Force 2>&1 | Out-String
-exit 0
-"#;
-
-/// The address of this computer on the virtual switch, whose network is made a private one for the test, as that of
-/// an office is.
-fn own_there() -> (OwnAddress, Restored) {
-    let format = "{{range .IPAM.Config}}{{.Gateway}}{{end}}";
-    let address: Ipv4Addr = said("docker", &["network", "inspect", "--format", format, NETWORK])
-        .parse()
-        .expect("an address");
-    let index = shell(&format!("(Get-NetIPAddress -IPAddress {address}).InterfaceIndex"));
-    let index = index.parse().expect("a number");
-    let has_category = format!("@(Get-NetConnectionProfile | Where-Object InterfaceIndex -eq {index}).Count");
-    assert_eq!(shell(&has_category), "1", "{}", shell(NETWORKS));
-    let before = shell(&format!(
-        "Get-NetConnectionProfile -InterfaceIndex {index} -ErrorAction SilentlyContinue | ForEach-Object {{
-           \"Set-NetConnectionProfile -InterfaceIndex {index} -NetworkCategory $($_.NetworkCategory)\"
-         }}"
-    ));
-    let restored = Restored(before);
-    let script = format!(
-        "$profile = Get-NetConnectionProfile -InterfaceIndex {index} -ErrorAction SilentlyContinue
-         if ($profile) {{ $profile | Set-NetConnectionProfile -NetworkCategory Private }}
-         Get-NetConnectionProfile | Format-Table InterfaceAlias, NetworkCategory | Out-String"
+/// The address of this computer on the switch, whose network is made a private one, as that of an office is. The
+/// adapter is removed at the end, and its category with it.
+fn own_there() -> OwnAddress {
+    let alias = format!("vEthernet ({ADAPTER})");
+    let state = format!(
+        "$address = Get-NetIPAddress -IPAddress {OWN} -ErrorAction SilentlyContinue
+         $network = Get-NetConnectionProfile | Where-Object InterfaceAlias -eq '{alias}'
+         if ($network) {{ $network | Set-NetConnectionProfile -NetworkCategory Private }}
+         \"$($address.AddressState) $((Get-NetConnectionProfile | Where-Object InterfaceAlias -eq '{alias}').NetworkCategory)\"
+         exit 0"
     );
-    let profiles = shell(&script);
+    let started = Instant::now();
+    while shell(&state) != "Preferred Private" {
+        let every = "Get-NetConnectionProfile | Out-String; Get-NetIPAddress | Format-Table | Out-String; exit 0";
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "{}: {}",
+            shell(&state),
+            shell(every)
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
     let there = SystemInterfaces.list().expect("listed");
-    let there = there.iter().find(|interface| interface.index == index);
-    assert!(there.is_some(), "{profiles}");
-    (OwnAddress { address, index }, restored)
+    let has_it = |interface: &&ornis_names::Interface| interface.addresses.contains(&OWN.into());
+    let there = there.iter().find(has_it).expect("an adapter with the address");
+    OwnAddress {
+        address: OWN,
+        index: there.index,
+    }
 }
 
 fn policy(ranges: &[&str], reach: Reach) -> Policy {
@@ -263,7 +264,7 @@ impl Drop for Rules {
 #[ignore = "needs an administrator and a container: `just system` runs it"]
 fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     let second = Second::start();
-    let (own, _category) = own_there();
+    let own = own_there();
     let _firewall = firewall_is_on();
     let chosen = own_address(&SystemInterfaces.list().expect("listed"));
     assert_ne!(
