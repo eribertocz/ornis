@@ -131,8 +131,8 @@ a.brand {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: calc(var(--space-48) + var(--space-24));
-  block-size: calc(var(--space-48) + var(--space-24));
+  inline-size: var(--space-48);
+  block-size: var(--space-48);
   border-radius: var(--radius-full);
   background-color: var(--color-positive-surface);
   color: var(--color-positive);
@@ -150,8 +150,8 @@ a.brand {
   color: var(--color-text-muted);
 }
 .seal .icon {
-  inline-size: var(--space-32);
-  block-size: var(--space-32);
+  inline-size: var(--space-24);
+  block-size: var(--space-24);
 }
 .remedy {
   display: grid;
@@ -230,6 +230,14 @@ a.brand {
 }
 
 @media (--from-medium) {
+  .seal {
+    inline-size: calc(var(--space-48) + var(--space-24));
+    block-size: calc(var(--space-48) + var(--space-24));
+  }
+  .seal .icon {
+    inline-size: var(--space-32);
+    block-size: var(--space-32);
+  }
   .page,
   .wrap {
     max-inline-size: calc(2 * var(--dialog-width) + 2 * var(--space-32));

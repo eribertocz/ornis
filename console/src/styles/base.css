@@ -52,10 +52,13 @@ h1,
   line-height: var(--font-size-title-line-height);
   text-wrap: balance;
 }
-h1.figure {
-  font-size: var(--font-size-figure-font-size);
-  font-weight: var(--font-size-figure-font-weight);
-  line-height: var(--font-size-figure-line-height);
+/* On a phone no title is larger than the others (EXP-5.1). */
+@media (--from-medium) {
+  h1.figure {
+    font-size: var(--font-size-figure-font-size);
+    font-weight: var(--font-size-figure-font-weight);
+    line-height: var(--font-size-figure-line-height);
+  }
 }
 h2:not(.as-title, .as-text),
 .title-2 {

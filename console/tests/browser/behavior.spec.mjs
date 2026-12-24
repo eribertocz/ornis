@@ -475,6 +475,26 @@ test("exp_1_1 exp_1_2 every task of the section is at most 3 clicks from the fir
   }
 });
 
+for (const name of ["console-a", "console-attention", "console-severe", "home-unknown", "home-attention", "order-not-arrived", "toast", "loading"]) {
+  test(`exp_5_1 on a phone the title of ${name} is no larger than that of any page`, async ({ page, open }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(name);
+    const measured = () => page.evaluate(() => {
+      const title = getComputedStyle(document.querySelector(".home h1"));
+      const size = (selector) => [...document.querySelectorAll(selector)].map((one) => getComputedStyle(one)).map(({ width, height }) => `${width} ${height}`);
+      return { title: [title.fontSize, title.fontWeight, title.lineHeight], seal: size(".home .seal"), icon: size(".home .seal svg") };
+    });
+    const icon = (side) => (name === "loading" ? [] : [side]);
+    for (const width of [390, 320, 639]) {
+      await page.setViewportSize({ width, height: 844 });
+      expect(await measured(), `${width}`).toEqual({ title: ["28px", "700", "33.6px"], seal: ["48px 48px"], icon: icon("24px 24px") });
+    }
+    await page.setViewportSize({ width: 640, height: 844 });
+    expect(await measured()).toMatchObject({ seal: ["72px 72px"], icon: icon("32px 32px") });
+    expect(parseFloat((await measured()).title[0])).toBeGreaterThan(28);
+  });
+}
+
 test("exp_5_1 a printed page is light and has no buttons", async ({ page, open }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await open("record");
