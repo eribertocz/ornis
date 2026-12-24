@@ -400,7 +400,17 @@ mod tests {
 )]
 mod lock_tests {
     use super::*;
-    use std::process::Command;
+    use std::process::{Child, Command};
+
+    /// Ends its child even when the test fails before it does.
+    struct Ended(Child);
+
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
 
     /// A child that lives has a copy of the locked file, as any child has between its fork and its
     /// exec (#280): the lock released here is free at once, and not only when the child ends.
@@ -411,13 +421,12 @@ mod lock_tests {
         let file = opened();
         let copy = file.try_clone().expect("a copy");
         let lock = locked(file).expect("no failure").expect("the lock");
-        let mut child = Command::new("sleep").arg("60").stdin(copy).spawn().expect("a child");
+        let mut child = Ended(Command::new("sleep").arg("60").stdin(copy).spawn().expect("a child"));
         let while_held = locked(opened()).expect("no failure").is_some();
         drop(lock);
         let once_released = locked(opened()).expect("no failure").is_some();
-        let lives = child.try_wait().expect("its state").is_none();
-        child.kill().expect("ended");
-        child.wait().expect("gone");
+        let lives = child.0.try_wait().expect("its state").is_none();
+        drop(child);
         std::fs::remove_file(&path).expect("removed");
         assert_eq!((while_held, once_released, lives), (false, true, true));
     }
