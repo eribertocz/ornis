@@ -133,7 +133,7 @@ DLV-8).
      NET-2.3 for the names of this installation and nothing more, that each range meets NET-5.1, and
      that each port is one of NET-4.2 or NET-4.5. `ornis` gives it only the label `<installation>`:
      the updater checks it against NET-2.1 and builds the names of NET-4.1 itself, always under
-     `.local`. It trusts one root at a time and removes only a root that it trusted itself, found by
+     `.local`. The root is the one that the issuing helper says it has, asked by the updater itself: another is refused, whatever `ornis` gives. It trusts one root at a time and removes only a root that it trusted itself, found by
      the fingerprint it recorded.
   5. **Uninstall** (ADM-8.1).
   6. On Linux and macOS, start, stop and restart a service (PRC-2.5): only the exact names that it
@@ -173,7 +173,9 @@ DLV-8).
   names of NET-4.1 and updates the challenge records, and nothing else. It records the label
   `<installation>` when it creates the authority, and refuses another until the authority is made again.
   It has two calls, each open to one account (ARC-1.3): `ornis` asks for the authority, its sealing, a new intermediate and the challenge records; only the updater
-  asks for a leaf (PRC-5.7), so an `ornis` that was taken over gets no certificate for a key of its own.
+  asks for a leaf (PRC-5.7), and which root there is, so an `ornis` that was taken over gets no certificate for a key of its own from the authority that the devices trust.
+  It can still order a new authority and seal it to a recovery key of its own (NET-2.9 needs this when the key is lost). That root permits only the names of this installation,
+  and no other device trusts it until a person installs it there.
 - **PRC-5.4.** Linux units set `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`,
   `PrivateTmp`, and write access only to the declared state; on Windows, each service runs as a
   virtual service account and secrets have explicit, non-inherited permissions; on macOS, each
@@ -203,7 +205,8 @@ DLV-8).
   place that the release sheet of the installed row declares, never in a path given by `ornis`:
   1. a generated secret (DLV-6.7) is made by the updater and never leaves it. One that exists is never replaced: a module may
      protect its data with it, and no field of C6 says yet that it accepts a new one (SEC-5.1);
-  2. a leaf key is made by the updater, which gives the issuing helper only a certificate signing
+  2. a certificate is kept only while it is of the key beside it, of this label and of the root in force, besides its dates (NET-2.7);
+     a leaf key is made by the updater, which gives the issuing helper only a certificate signing
      request, and writes the certificate it receives. For a public certificate, `ornis` carries that
      request to the authority;
   3. the client secret of a service, or the key of a company certificate (NET-3.6), is received from
@@ -217,9 +220,11 @@ DLV-8).
   2. `journal.json`: `{"version":1,"task":"<identifier>","operation":"<name>","from":"<version>" or null,"path":["<version>"],
      "row":"<version>" or null,"step":"<identifier>","committed":true or false}`;
   3. `permission.json` (PRC-7.8), the highest table that it verified, `compatibility.json`, and the trust material that it used last, `trust/`;
-  4. `address.json`: `{"version":1,"installation":"<label>","root":"<sha256 of the certificate>" or null,"rules":[…],"closed":["<module>"],"hosts":["<line>"]}`: the
-     root that it trusted, every firewall rule that it wrote, the services whose ports are closed (PRC-7.8) and the lines of NET-2.10. It is written before each change, so a power cut leaves
-     nothing that it does not know, and only what it names is ever removed. The form of `rules` is a schema beside the code.
+  4. `address.json`: `{"version":1,"installation":"<label>","root":"<sha256 of the certificate>" or null,"rules":[…],"closed":["<module>"],"hosts":["<line>"],"trust":[…]}`: the
+     root that it trusted, what it changed in this computer to trust it, every firewall rule that it wrote, the services whose ports are closed (PRC-7.8) and the lines of NET-2.10. It is written before each change, so a power cut leaves
+     nothing that it does not know, and only what it names is ever removed. The form of `rules` and of `trust` is a schema beside the code. What it
+     records as trusted is so in the store that programs read, and not only in the files that this store is made from. What it added is removed also from a file that somebody changed since; when it cannot tell its own part, it stays
+     recorded and the operation says that it failed.
 
   The commit of UPG-1.11 is the replacement of `journal.json` by one with `committed` `true`. `installed.json` is written after it and from
   it, also at boot when a power cut came between both. `trust/` is written before its versions. An updater reads what every earlier
