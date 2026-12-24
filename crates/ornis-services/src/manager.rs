@@ -28,6 +28,10 @@ pub struct Status {
 
 /// The service manager of the system.
 pub trait ServiceManager: Send + Sync {
+    /// Say whether a name of `services` is that of an account, or of a service, that is not of an
+    /// installation (PRC-5.4). It changes nothing.
+    fn check(&self, services: &[Service]) -> Result<(), SystemError>;
+
     /// Make or replace `services`, each with its account and its rights, and let those that are not
     /// a command start with the computer. It starts none.
     fn install(&self, services: &[Service]) -> Result<(), SystemError>;
@@ -35,7 +39,16 @@ pub trait ServiceManager: Send + Sync {
     /// Stop and remove `services` with their accounts. One that does not exist is already removed.
     fn remove(&self, services: &[Service]) -> Result<(), SystemError>;
 
-    /// Ask for the start of a service, without waiting until it is ready.
+    /// Prepare the end of `services`, that of the updater: its program is in the folder `programs`, which
+    /// is deleted next. After a power cut the service manager deletes both alone, where it can.
+    fn retire(&self, services: &[Service], programs: &Path) -> Result<(), SystemError>;
+
+    /// Say whether the updater has settled since the computer started: only then a permission counts
+    /// (PRC-7.8). The end of the computer, however it comes, says no.
+    fn say_settled(&self, is_settled: bool) -> Result<(), SystemError>;
+
+    /// Ask for the start of a service, without waiting until it is ready. One that runs already is no
+    /// failure.
     fn start(&self, name: &ServiceName) -> Result<(), SystemError>;
 
     /// Stop a service, and wait until it has ended.

@@ -9,7 +9,7 @@ mod support;
 use ornis_findings::Module;
 use ornis_module::{Layout, Owner, ServiceName};
 use ornis_services::{Phase, ServiceManager, SystemError};
-use ornis_updater::{INSTALLED_FILE, PERMISSION_FILE, Refusal, TABLE_FILE, may_be_chosen};
+use ornis_updater::{INSTALLED_FILE, PERMISSION_FILE, Refusal, TABLE_FILE, is_in_a_disk, may_be_chosen};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use support::{FixedSource, ROW, TASK, World, files, table, task};
@@ -188,7 +188,11 @@ fn prc_5_7_case_22f_a_secret_goes_only_where_the_sheet_says() {
         Some((ACCIPITER, "a certificate".into()))
     );
     let generated = |key: &str| write("accipiter", json!({ "kind": "generated", "key": key }));
-    assert_eq!(told(&world, &generated("keys.sessions")), done());
+    // Case 22i: a generated secret that exists is never replaced.
+    let kept = content("keys.sessions");
+    assert!(kept.is_some());
+    assert_eq!(told(&world, &generated("keys.sessions")), refused("secret-exists"));
+    assert_eq!(content("keys.sessions"), kept);
     let secrets = world.ground.secrets();
     for wrong in [
         client("../ornis"),
@@ -287,6 +291,48 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_a_plain_one_of_a_disk() {
     let answer = world.ask(&json!({ "kind": "allow-folder", "folder": linked, "usage": "seals" }));
     assert_eq!(answer["code"], "ORN_PRC_FOLDER_REFUSED");
     assert_eq!(world.manager.allowed().len(), 1);
+}
+
+#[test]
+fn prc_5_2_case_22g_another_spelling_of_a_closed_folder_and_one_of_ornis_are_refused() {
+    let world = World::installed("spelling");
+    let disk = if cfg!(windows) { "C:" } else { "" };
+    let allow = |folder: &str| {
+        let operation = json!({ "kind": "allow-folder", "folder": format!("{disk}{folder}"), "usage": "backups" });
+        told(&world, &operation)
+    };
+    let secrets = world.layout().secrets(ACCIPITER);
+    world.ground.spell(format!("{disk}/mnt/SECRET~1"), secrets);
+    assert_eq!(allow("/mnt/SECRET~1"), refused("folder-refused"));
+    assert_eq!(allow("/mnt/disk"), done());
+    for of_ornis in ["/mnt/disk/ornis-backups", "/mnt/disk/ornis-backups/inside"] {
+        assert_eq!(allow(of_ornis), refused("folder-refused"), "{of_ornis}");
+    }
+    assert_eq!(world.ground.inside().len(), 1);
+}
+
+#[test]
+fn prc_5_2_case_22g_on_windows_only_the_letter_of_a_disk_begins_a_folder() {
+    for right in [r"C:\", r"d:\Backups", "E:/a/b"] {
+        assert!(is_in_a_disk(right), "{right}");
+    }
+    for wrong in [
+        r"\\?\C:\Windows",
+        r"\\.\C:\Windows",
+        r"\\server\share",
+        r"\\localhost\C$\Windows",
+        r"\\.\pipe\x",
+        "//server/share",
+        r"\??\C:\x",
+        r"C:x",
+        r"C:",
+        r"\x",
+        r"C:\x:stream",
+        r"CC:\x",
+        "",
+    ] {
+        assert!(!is_in_a_disk(wrong), "{wrong}");
+    }
 }
 
 #[test]

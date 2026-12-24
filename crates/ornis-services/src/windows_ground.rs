@@ -1,18 +1,19 @@
 //! The folders and the secret files of Windows (PRC-5.4, PRC-5.9).
 
 use crate::error::SystemError;
-use crate::ground::Ground;
+use crate::foreign::holds_another;
+use crate::ground::{Ground, Inside};
 use crate::windows_services::account;
 use ornis_module::{Folder, Purpose, ServiceName};
-use ornis_windows::{Allowed, allow, delete_at_next_start, give_to_the_system, owner_of, rename_durably};
+use ornis_windows::{Allowed, allow, give_to_the_system, owner_of, rename_durably};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
-use std::path::{Component, Path};
+use std::path::Path;
 
 /// The owners that are the system: SYSTEM, its administrators, and the account that installs its
 /// parts.
-const SYSTEM: [&str; 3] = [
+pub(crate) const SYSTEM: [&str; 3] = [
     "S-1-5-18",
     "S-1-5-32-544",
     "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
@@ -109,10 +110,25 @@ fn make(folder: &Folder) -> Result<(), SystemError> {
     set(path, &allowed(folder))
 }
 
+/// Write the new secret file `new` in `folder`, for its accounts to read.
+fn write_secret(folder: &Folder, new: &Path, bytes: &[u8]) -> Result<(), SystemError> {
+    match std::fs::remove_file(new) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
+    // It takes the entries of its folder, which only the system opens, until it has its own.
+    let mut file = OpenOptions::new().write(true).create_new(true).open(new)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    let readers = folder.accounts.iter().map(|service| (account(service), Allowed::Read));
+    set(new, &readers.collect::<Vec<_>>())
+}
+
 impl Ground for WindowsGround {
     fn check(&self, folders: &[Folder]) -> Result<(), SystemError> {
         for folder in folders {
-            if !is_of_the_system(&folder.path)? {
+            if !is_of_the_system(&folder.path)? || holds_another(&folder.path, folders)? {
                 return Err(SystemError::Taken(folder.path.clone()));
             }
         }
@@ -125,12 +141,16 @@ impl Ground for WindowsGround {
 
     fn remove(&self, folders: &[Folder]) -> Result<(), SystemError> {
         for folder in folders.iter().rev() {
-            match std::fs::remove_dir_all(&folder.path) {
-                // The updater removes the programs while it runs from them: what is in use goes at the
-                // next start of the computer.
-                Err(error) if error.kind() != ErrorKind::NotFound && folder.purpose == Purpose::Programs => {
-                    delete_at_next_start(&folder.path)?;
-                }
+            let found = std::fs::symlink_metadata(&folder.path);
+            let is_link = found.is_ok_and(|found| found.file_attributes() & LINK != 0);
+            // An account may turn an empty folder of its own into a link: the link goes, not what it
+            // leads to.
+            let removed = if is_link {
+                std::fs::remove_dir(&folder.path)
+            } else {
+                std::fs::remove_dir_all(&folder.path)
+            };
+            match removed {
                 Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
                 _ => {}
             }
@@ -138,20 +158,21 @@ impl Ground for WindowsGround {
         Ok(())
     }
 
-    fn write_secret(&self, folder: &Folder, name: &str, bytes: &[u8]) -> Result<(), SystemError> {
-        let (path, new) = (folder.path.join(name), folder.path.join(format!(".new-{name}")));
-        match std::fs::remove_file(&new) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
+    fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError> {
+        let beside = |name: &str| folder.path.join(format!(".new-{name}"));
+        let written = files
+            .iter()
+            .try_for_each(|(name, bytes)| write_secret(folder, &beside(name), bytes));
+        if written.is_err() {
+            for (name, _) in files {
+                let _removed = std::fs::remove_file(beside(name));
+            }
         }
-        // It takes the entries of its folder, which only the system opens, until it has its own.
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&new)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        let readers = folder.accounts.iter().map(|service| (account(service), Allowed::Read));
-        set(&new, &readers.collect::<Vec<_>>())?;
-        Ok(rename_durably(&new, &path)?)
+        written?;
+        for (name, _) in files {
+            rename_durably(&beside(name), &folder.path.join(name))?;
+        }
+        Ok(())
     }
 
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError> {
@@ -162,22 +183,7 @@ impl Ground for WindowsGround {
         }
     }
 
-    fn make_inside(&self, chosen: &Path, name: &str) -> Result<(), SystemError> {
-        let refused = || SystemError::Taken(chosen.to_owned());
-        let is_plain = |part: Component<'_>| !matches!(part, Component::CurDir | Component::ParentDir);
-        if !chosen.is_absolute() || !chosen.components().all(is_plain) {
-            return Err(refused());
-        }
-        // The start of the disk is no link; every part after it is looked at.
-        let mut parts = chosen.ancestors().filter(|part| part.parent().is_some());
-        if !parts.all(|part| is_folder(part).unwrap_or(false)) {
-            return Err(refused());
-        }
-        let path = chosen.join(name);
-        make_of_the_system(&path)?;
-        if !is_folder(&path)? || !SYSTEM.contains(&owner_of(&path)?.as_str()) {
-            return Err(refused());
-        }
-        set(&path, &[(account(&ServiceName::ornis()), Allowed::Write)])
+    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
+        crate::windows_chosen::make_inside(chosen, inside)
     }
 }

@@ -7,12 +7,18 @@
 
 mod support;
 
-use ornis_services::SystemFault;
-use ornis_updater::{INSTALLED_FILE, JOURNAL_FILE, PERMISSION_FILE, Settling};
+use ornis_module::ServiceName;
+use ornis_services::{Phase, ServiceManager, SystemFault};
+use ornis_updater::{INSTALLED_FILE, JOURNAL_FILE, PERMISSION_FILE, Refusal, Settling};
 use serde_json::{Value, json};
 use support::{FixedSource, ROW, TASK, World, task};
 
-const FAULTS: [SystemFault; 3] = [SystemFault::Fail, SystemFault::CutBefore, SystemFault::CutAfter];
+const FAULTS: [SystemFault; 4] = [
+    SystemFault::Fail,
+    SystemFault::FailAfter,
+    SystemFault::CutBefore,
+    SystemFault::CutAfter,
+];
 
 /// Do `act` in a new world each time, with each fault at each call until none is reached, and then look
 /// at the world with `check`.
@@ -32,6 +38,14 @@ fn at_every_call(test: &str, prepare: fn(&str) -> World, act: fn(&World), check:
             check(&world, &format!("{fault:?} at the call {call}"));
         }
     }
+}
+
+/// Whether the next start of the computer goes on alone: the service of the updater is there with its
+/// program, or its end was prepared and the service manager finishes it.
+fn goes_on_alone(world: &World) -> bool {
+    let own = ServiceName::updater();
+    let is_there = world.manager.installed().iter().any(|service| service.name == own);
+    is_there && (world.rows.current().is_some() || !world.rows.rows().is_empty() || world.manager.is_retired(&own))
 }
 
 /// Start the updater as the computer does, and once more: the second changes nothing.
@@ -103,6 +117,7 @@ fn prc_5_5_an_installation_after_a_cut_needs_no_start_of_the_computer_in_between
 fn prc_5_5_and_adm_8_1_the_uninstallation_with_a_fault_at_every_call_only_goes_forward() {
     at_every_call("uninstall", World::installed, uninstall, |world, when| {
         let began = world.kept(JOURNAL_FILE).is_some();
+        assert!(world.is_bare() || goes_on_alone(world), "{when}: nobody ends it");
         start(world, when);
         let whole = is_whole_or_bare(world, when);
         assert!(!(began && whole), "{when}: what began ends");
@@ -177,22 +192,12 @@ fn prc_5_5_case_3e_nothing_is_answered_until_it_is_settled_and_then_the_services
     assert_eq!(world.kept(JOURNAL_FILE).expect("a journal")["committed"], true);
     let settling = Settling::new(world.updater());
     // The disk refuses the first try.
-    world.power.fault_at(0, SystemFault::Fail);
+    world.power.fault_at(1, SystemFault::Fail);
     assert!(!settling.try_to_start(&FixedSource::new(), true));
     assert!(!settling.is_uninstalled());
-    let phase = |world: &World| {
-        let services = world.manager.installed();
-        let service = services
-            .iter()
-            .find(|service| service.name.as_str() == "ornis-accipiter")
-            .expect("a service");
-        ornis_services::ServiceManager::status(&world.manager, &service.name)
-            .expect("known")
-            .phase
-    };
-    assert_eq!(phase(&world), ornis_services::Phase::Stopped);
+    assert_eq!(phase(&world, "ornis-accipiter"), Phase::Stopped);
     assert!(settling.try_to_start(&FixedSource::new(), true));
-    assert_eq!(phase(&world), ornis_services::Phase::Running);
+    assert_eq!(phase(&world, "ornis-accipiter"), Phase::Running);
     let outcomes: Vec<String> = world.log.lines().iter().map(|line| line.message.clone()).collect();
     assert!(
         outcomes.iter().any(|line| line.starts_with("operation settle: kept, ")),
@@ -206,8 +211,8 @@ fn prc_5_5_a_start_without_an_operation_starts_no_service_that_a_person_stopped(
     let settling = Settling::new(world.updater());
     assert!(settling.try_to_start(&FixedSource::new(), true));
     for service in world.manager.installed() {
-        let status = ornis_services::ServiceManager::status(&world.manager, &service.name).expect("known");
-        assert_eq!(status.phase, ornis_services::Phase::Stopped, "{}", service.name);
+        let status = world.manager.status(&service.name).expect("known");
+        assert_eq!(status.phase, Phase::Stopped, "{}", service.name);
     }
 }
 
@@ -222,4 +227,103 @@ fn prc_5_5_a_journal_that_this_version_does_not_know_is_left_as_it_is() {
     let answer: Value = world.ask(&json!({ "kind": "uninstall" }));
     assert_ne!(answer["outcome"], "done");
     assert!(world.kept(INSTALLED_FILE).is_some());
+}
+
+/// The phase of the service `name`.
+fn phase(world: &World, name: &str) -> Phase {
+    let services = world.manager.installed();
+    let service = services.iter().find(|service| service.name.as_str() == name);
+    let name = &service.expect("a service").name;
+    world.manager.status(name).expect("known").phase
+}
+
+#[test]
+fn prc_5_5_an_uninstallation_that_fails_while_it_serves_is_ended_by_the_tries_of_every_minute() {
+    for fault in [SystemFault::Fail, SystemFault::FailAfter] {
+        for call in 0.. {
+            let world = World::installed(&format!("serving-{fault:?}-{call}"));
+            let settling = Settling::new(world.updater());
+            assert!(settling.try_to_start(&FixedSource::new(), true));
+            let before = world.power.calls();
+            world.power.fault_at(call, fault);
+            let request = json!({ "version": 1, "task": TASK, "operation": { "kind": "uninstall" } });
+            let _may_fail = settling.answer(request.to_string().as_bytes());
+            let was_reached = world.power.calls() - before > call;
+            let began = world.kept(INSTALLED_FILE).is_none() || world.kept(JOURNAL_FILE).is_some();
+            assert!(settling.try_to_start(&FixedSource::new(), true), "{fault:?} {call}");
+            assert_eq!(world.is_bare(), began, "{fault:?} at the call {call}");
+            assert_eq!(settling.is_uninstalled(), began, "{fault:?} at the call {call}");
+            if !was_reached {
+                break;
+            }
+        }
+    }
+}
+
+#[test]
+fn prc_5_5_a_service_that_does_not_start_keeps_no_other_from_it_and_is_tried_again() {
+    let world = World::new("starts");
+    let calls = World::installed("starts-calls").power.calls();
+    world.power.fault_at(calls - 3, SystemFault::CutBefore);
+    install(&world);
+    world.power.start_again();
+    let settling = Settling::new(world.updater());
+    // The calls of a try that ends: the first start of a service is the call after the mark.
+    let probe = World::new("starts-probe");
+    probe.power.fault_at(calls - 3, SystemFault::CutBefore);
+    install(&probe);
+    probe.power.start_again();
+    let before = probe.power.calls();
+    probe.updater().start(&FixedSource::new()).expect("settled");
+    let first_start = probe.power.calls() - before;
+    world.power.fault_at(first_start, SystemFault::Fail);
+    assert!(!settling.try_to_start(&FixedSource::new(), true));
+    let phases = |world: &World| ["ornis-accipiter", "ornis-menura"].map(|name| phase(world, name));
+    let after_the_first = phases(&world);
+    assert_eq!(
+        after_the_first.iter().filter(|phase| **phase == Phase::Running).count(),
+        1,
+        "{after_the_first:?}"
+    );
+    assert!(settling.try_to_start(&FixedSource::new(), true));
+    assert_eq!(phases(&world), [Phase::Running; 2]);
+}
+
+#[test]
+fn prc_5_4_a_name_of_a_person_stops_the_installation_before_anything_is_made() {
+    for name in ["ornis", "ornis-accipiter"] {
+        let world = World::new(&format!("person-{name}"));
+        let installed = World::installed("person-names").manager.installed();
+        let service = installed.iter().find(|service| service.name.as_str() == name);
+        world.manager.take(service.expect("a service").name.clone());
+        for _ in 0..2 {
+            let refused = world.updater().install(task(), &FixedSource::new());
+            assert!(refused.is_err(), "{name}");
+            assert!(world.is_bare(), "{name}: {:?}", world.kept_files());
+        }
+    }
+}
+
+#[test]
+fn prc_5_9_case_19g_what_was_there_is_never_deleted() {
+    for folder in ["etc/ornis", "var/lib/ornis", "opt/ornis"] {
+        let world = World::new(&format!("filled-{}", folder.replace('/', "-")));
+        world.ground.fill(world.root.join(folder));
+        let refused = world.updater().install(task(), &FixedSource::new());
+        assert_eq!(refused, Err(Refusal::FolderTaken(world.root.join(folder))));
+        assert_eq!(world.ground.filled(), [world.root.join(folder)]);
+        assert!(world.is_bare(), "{folder}");
+    }
+}
+
+#[test]
+fn prc_7_8_a_permission_counts_only_once_the_updater_has_settled() {
+    let world = World::installed("settled");
+    assert!(!world.manager.is_settled());
+    // The disk keeps the permission of before the cut: the updater cannot delete it.
+    world.power.fault_at(1, SystemFault::Fail);
+    assert!(world.updater().start(&FixedSource::new()).is_err());
+    assert!(!world.manager.is_settled());
+    start(&world, "settled");
+    assert!(world.manager.is_settled());
 }

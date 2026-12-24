@@ -15,7 +15,7 @@ const UNITS: &str = "/etc/systemd/system";
 /// The accounts of the installation, for systemd-sysusers.
 const ACCOUNTS: &str = "/etc/sysusers.d/ornis.conf";
 /// The greatest identifier of an account of a service, not of a person.
-const LAST_SERVICE_ACCOUNT: u32 = 999;
+pub(crate) const LAST_SERVICE_ACCOUNT: u32 = 999;
 
 /// The service manager of this computer.
 #[derive(Clone, Debug)]
@@ -30,7 +30,7 @@ fn systemctl(arguments: &[&str]) -> Result<String, SystemError> {
 
 /// The accounts and the groups of `services`: every service but the updater has the account of its
 /// owner.
-fn names(services: &[Service]) -> (BTreeSet<String>, BTreeSet<String>) {
+pub(crate) fn names(services: &[Service]) -> (BTreeSet<String>, BTreeSet<String>) {
     let own = services.iter().filter(|service| service.role != Role::Updater);
     let accounts: BTreeSet<String> = own.map(|service| service.owner.service().to_string()).collect();
     let groups = services.iter().flat_map(|service| service.groups.iter().cloned());
@@ -114,7 +114,77 @@ fn remove_file(path: &Path) -> Result<(), SystemError> {
     }
 }
 
+/// The file that says that the updater has settled, in the folder that systemd makes for it: it goes with
+/// the updater, and with the power.
+fn settled(layout: &Layout) -> PathBuf {
+    layout.call().with_file_name("settled")
+}
+
+/// Whether the updater has settled since the computer started.
+pub fn updater_has_settled() -> bool {
+    settled(&Layout::linux(Path::new("/"))).exists()
+}
+
+/// Whether an account or a group of `services` is of a person.
+fn refuse_people(services: &[Service]) -> Result<(), SystemError> {
+    let (accounts, groups) = names(services);
+    for (file, names) in [
+        ("/etc/passwd", accounts.iter().collect::<Vec<_>>()),
+        ("/etc/group", accounts.iter().chain(&groups).collect()),
+    ] {
+        let known = std::fs::read_to_string(file)?;
+        for line in known.lines() {
+            let mut fields = line.split(':');
+            let name = fields.next().unwrap_or_default();
+            // The identifier is the third field of both files.
+            let number = fields.nth(1).and_then(|number| number.parse::<u32>().ok());
+            let is_of_a_service = number.is_some_and(|number| (1..=LAST_SERVICE_ACCOUNT).contains(&number));
+            if names.iter().any(|known| *known == name) && !is_of_a_service {
+                return Err(SystemError::Account(name.to_owned()));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The unit that takes the place of that of the updater `name` while its programs are deleted: after a
+/// power cut it deletes them and itself with tools of the system, because its own program may be gone.
+fn last_unit(name: &str, programs: &str) -> String {
+    let unit = Path::new(UNITS).join(name);
+    let unit = unit.display();
+    format!(
+        "[Unit]\nDescription={name}\n\n[Service]\nType=oneshot\nExecStart=/usr/bin/rm -rf -- {programs}\n\
+         ExecStart=/usr/bin/systemctl disable {name}\nExecStart=/usr/bin/rm -f -- {unit}\n\n\
+         [Install]\nWantedBy=multi-user.target\n"
+    )
+}
+
 impl ServiceManager for Systemd {
+    fn check(&self, services: &[Service]) -> Result<(), SystemError> {
+        refuse_people(services)
+    }
+
+    fn retire(&self, services: &[Service], programs: &Path) -> Result<(), SystemError> {
+        for service in services {
+            let unit = Path::new(UNITS).join(file(&service.name));
+            // Not there when nothing of the updater was ever installed.
+            if unit.exists() {
+                let text = last_unit(&file(&service.name), &programs.display().to_string());
+                replace_file(&unit, text.as_bytes(), 0o644)?;
+            }
+        }
+        systemctl(&["daemon-reload"]).map(drop)
+    }
+
+    fn say_settled(&self, is_settled: bool) -> Result<(), SystemError> {
+        let file = settled(&self.layout);
+        if is_settled {
+            replace_file(&file, b"", 0o644)
+        } else {
+            remove_file(&file)
+        }
+    }
+
     fn install(&self, services: &[Service]) -> Result<(), SystemError> {
         Self::make_accounts(services)?;
         let host = self.layout.program(Owner::Ornis, "ornis-service-host");

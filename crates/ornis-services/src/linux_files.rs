@@ -36,37 +36,46 @@ pub(crate) fn sync_names(folder: &Path) -> Result<(), SystemError> {
     Ok(File::open(folder)?.sync_all()?)
 }
 
-/// Replace `path`, in a folder that only the system writes, by `bytes` with `mode`, on the disk when
-/// it returns. `prepare` may give the new file its owner before it takes the place of the old one.
-pub(crate) fn replace_with(
+/// Write what will take the place of `path`, in a folder that only the system writes, beside it: with
+/// `mode`, and on the disk when it returns. `prepare` may give the new file its owner first.
+pub(crate) fn write_beside(
     path: &Path,
     bytes: &[u8],
     mode: u32,
     prepare: impl FnOnce(&File) -> std::io::Result<()>,
 ) -> Result<(), SystemError> {
     let new = unfinished(path);
-    if let Err(error) = std::fs::remove_file(&new)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        return Err(error.into());
-    }
+    forget_beside(path)?;
     let written = (|| {
         // A new file, closed to everybody until its owner and its mode are given.
         let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new)?;
         file.write_all(bytes)?;
         prepare(&file)?;
         file.set_permissions(Permissions::from_mode(mode))?;
-        file.sync_all()?;
-        std::fs::rename(&new, path)
+        file.sync_all()
     })();
-    if let Err(error) = written {
+    if written.is_err() {
         let _removed = std::fs::remove_file(&new);
-        return Err(error.into());
     }
+    Ok(written?)
+}
+
+/// Delete what [`write_beside`] left for `path`.
+pub(crate) fn forget_beside(path: &Path) -> Result<(), SystemError> {
+    match std::fs::remove_file(unfinished(path)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Give what is beside `path` its place, on the disk when it returns.
+pub(crate) fn put_in_place(path: &Path) -> Result<(), SystemError> {
+    std::fs::rename(unfinished(path), path)?;
     path.parent().map_or(Ok(()), sync_names)
 }
 
 /// Replace `path` by `bytes` with `mode`, of the system.
 pub(crate) fn replace_file(path: &Path, bytes: &[u8], mode: u32) -> Result<(), SystemError> {
-    replace_with(path, bytes, mode, |_| Ok(()))
+    write_beside(path, bytes, mode, |_| Ok(()))?;
+    put_in_place(path)
 }

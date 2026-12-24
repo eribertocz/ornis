@@ -9,9 +9,9 @@
 use ornis_findings::Module;
 use ornis_module::{Folder, Installation, Layout, Owner, Purpose, folders_of};
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
-use ornis_services::{Ground, LinuxGround, Phase, ServiceManager, Status, SystemError, Systemd};
+use ornis_services::{Ground, Inside, LinuxGround, Phase, ServiceManager, Status, SystemError, Systemd};
 use serde_json::{Value, json};
-use std::os::unix::fs::{PermissionsExt, chown, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, symlink};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -261,7 +261,7 @@ fn prc_5_4_case_9_sec_2_1_and_prc_5_9_case_19c_no_account_opens_what_is_of_anoth
         let folders = folders_of(&world.installation);
         let folder = folders.iter().find(of_owner).expect("a secret folder");
         LinuxGround
-            .write_secret(folder, "keys.sessions", b"a secret")
+            .write_secrets(folder, &[("keys.sessions", b"a secret")])
             .expect("written");
         let secret = folder.path.join("keys.sessions");
         let configuration = layout.configuration_file(owner);
@@ -350,6 +350,124 @@ fn prc_5_9_case_19d_a_folder_of_a_person_or_a_link_stops_the_installation() {
     }
 }
 
+/// Case 22g on Linux: what an account of the installation owns or can replace, and a closed folder.
+fn chosen_by_another_spelling_or_of_an_account_is_refused(
+    chosen: &Path,
+    make: &dyn Fn(&Path) -> Result<(), SystemError>,
+) {
+    let owned = chosen.join("owned");
+    std::fs::create_dir_all(owned.join("inner")).expect("made");
+    let run = |program: &str, arguments: &[&str]| {
+        let status = Command::new(program).args(arguments).arg(&owned).status().expect("ran");
+        assert!(status.success(), "{program} {arguments:?}");
+    };
+    assert_eq!(make(&owned.join("inner")), Ok(()), "of the system");
+    for (owner, mode) in [
+        ("ornis:root", "700"),
+        ("ornis-accipiter:root", "755"),
+        ("root:ornis", "775"),
+        ("root:root", "777"),
+    ] {
+        run("chown", &[owner]);
+        run("chmod", &[mode]);
+        for wrong in [owned.clone(), owned.join("inner")] {
+            assert_eq!(make(&wrong), Err(SystemError::Taken(wrong.clone())), "{owner} {mode}");
+        }
+    }
+    // In a folder as `/tmp` nobody moves the folder of another, but `ornis` its own.
+    run("chown", &["root:root"]);
+    run("chmod", &["1777"]);
+    assert_eq!(make(&owned.join("inner")), Ok(()));
+    assert_eq!(make(&owned), Err(SystemError::Taken(owned.clone())));
+    // What `ornis` made, and what the system says is closed.
+    let made = chosen.join("real/ornis-backups");
+    assert_eq!(make(&made), Err(SystemError::Taken(made.clone())));
+    let closed = chosen.join("closed");
+    std::fs::create_dir(&closed).expect("made");
+    assert_eq!(make(&closed), Err(SystemError::Taken(closed.clone())));
+    // A cut after the new folder was made and before it was given: the next try ends it. One that holds
+    // something is of somebody else.
+    let cut = chosen.join("cut/ornis-backups");
+    std::fs::create_dir_all(&cut).expect("made");
+    std::fs::set_permissions(&cut, PermissionsExt::from_mode(0o700)).expect("a mode");
+    std::fs::write(cut.join("file"), "").expect("written");
+    assert!(make(&chosen.join("cut")).is_err());
+    std::fs::remove_file(cut.join("file")).expect("removed");
+    assert_eq!(make(&chosen.join("cut")), Ok(()));
+    assert!(as_account(Owner::Ornis, &[], &format!("touch {}/x", cut.display())));
+}
+
+/// Case 22h: the chosen folder is replaced by a link between its opening and what is made in it.
+fn a_folder_replaced_meanwhile_gives_nothing_else(chosen: &Path, services: &[ornis_module::Service]) {
+    let (person, away, victim) = (chosen.join("person"), chosen.join("away"), chosen.join("victim"));
+    for folder in [&person, &victim] {
+        std::fs::create_dir(folder).expect("made");
+    }
+    let inside = Inside {
+        name: "ornis-backups",
+        services,
+        may_be_chosen: &|_| {
+            std::fs::rename(&person, &away).expect("moved");
+            symlink(&victim, &person).expect("a link");
+            true
+        },
+    };
+    assert_eq!(LinuxGround.make_inside(&person, &inside), Ok(()));
+    assert!(away.join("ornis-backups").exists(), "in the folder that was chosen");
+    assert_eq!(std::fs::read_dir(&victim).expect("readable").count(), 0);
+}
+
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn prc_5_9_case_19g_the_folders_above_may_be_of_a_group_of_the_system_and_never_of_everybody() {
+    let layout = Layout::linux(Path::new("/"));
+    let folders = folders_of(&Installation::new(layout.clone(), Vec::new(), 1));
+    let above = Path::new("/var/log");
+    let before = std::fs::metadata(above).expect("readable");
+    let set = |group: &str, mode: u32| {
+        let status = Command::new("chgrp").arg(group).arg(above).status().expect("ran");
+        assert!(status.success());
+        std::fs::set_permissions(above, PermissionsExt::from_mode(mode)).expect("a mode");
+    };
+    let manager = Systemd::new(layout);
+    let bare = Installation::new(Layout::linux(Path::new("/")), Vec::new(), 1).services();
+    manager.install(&bare).expect("installed");
+    set("adm", 0o775);
+    assert_eq!(LinuxGround.make(&folders), Ok(()));
+    LinuxGround.remove(&folders).expect("removed");
+    // The group of a person, and everybody.
+    for (group, mode) in [("60000", 0o775), ("adm", 0o777)] {
+        set(group, mode);
+        assert_eq!(LinuxGround.make(&folders), Err(SystemError::Taken(above.to_owned())));
+        LinuxGround.remove(&folders).expect("removed");
+    }
+    set(&before.gid().to_string(), before.mode() & 0o7777);
+    // What holds something is not of this installation.
+    std::fs::create_dir("/etc/ornis").expect("made");
+    assert_eq!(LinuxGround.check(&folders), Ok(()));
+    std::fs::write("/etc/ornis/file", "kept").expect("written");
+    let taken = Err(SystemError::Taken("/etc/ornis".into()));
+    assert_eq!(LinuxGround.check(&folders), taken);
+    std::fs::remove_dir_all("/etc/ornis").expect("removed");
+    manager.remove(&bare).expect("removed");
+}
+
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn prc_5_4_an_account_of_a_person_named_as_a_service_stops_the_installation() {
+    let manager = Systemd::new(Layout::linux(Path::new("/")));
+    let services = Installation::new(Layout::linux(Path::new("/")), vec![sheet("ceyx", SERVES)], 1).services();
+    assert_eq!(manager.check(&services), Ok(()));
+    let run = |arguments: &[&str]| {
+        let status = Command::new(arguments[0]).args(&arguments[1..]).status().expect("ran");
+        assert!(status.success(), "{arguments:?}");
+    };
+    run(&["useradd", "--uid", "61234", "--no-create-home", "ornis-ceyx"]);
+    let refused = manager.check(&services);
+    run(&["userdel", "ornis-ceyx"]);
+    assert_eq!(refused, Err(SystemError::Account("ornis-ceyx".into())));
+}
+
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_5_2_case_22e_the_folder_of_the_backups_is_never_reached_through_a_link() {
@@ -357,7 +475,15 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_never_reached_through_a_link() 
     let chosen = Path::new("/srv").join(format!("ornis-chosen-{}", std::process::id()));
     std::fs::create_dir_all(chosen.join("real/inner")).expect("a folder");
     symlink(chosen.join("real"), chosen.join("link")).expect("a link");
-    let make = |path: &Path| LinuxGround.make_inside(path, "ornis-backups");
+    let services = world.installation.services();
+    let make = |path: &Path| {
+        let inside = Inside {
+            name: "ornis-backups",
+            services: &services,
+            may_be_chosen: &|folder| !folder.ends_with("closed"),
+        };
+        LinuxGround.make_inside(path, &inside)
+    };
     for wrong in [
         chosen.join("link"),
         chosen.join("link/inner"),
@@ -390,6 +516,8 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_never_reached_through_a_link() 
     world.start(Owner::Ornis);
     until("it writes there", || inside.join("x").exists());
     assert!(!Path::new("/etc/x").exists());
+    chosen_by_another_spelling_or_of_an_account_is_refused(&chosen, &make);
+    a_folder_replaced_meanwhile_gives_nothing_else(&chosen, &services);
     // A person who put a link, or a folder of its own, where it goes.
     std::fs::remove_dir_all(&made).expect("removed");
     symlink("/etc", &made).expect("a link");

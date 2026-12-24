@@ -25,6 +25,8 @@ pub enum Refusal {
     AlreadyInstalled,
     /// This service, module, key or place is not one of the installation.
     Unknown,
+    /// This generated secret exists, and is never replaced (PRC-5.7).
+    SecretExists,
     /// This file is damaged, missing or not from who it should (INS-1.3).
     Unverified(String),
     /// The row may not be installed: it was withdrawn, or it is not for this system.
@@ -74,6 +76,7 @@ impl Refusal {
             Self::NotInstalled => (Refused, "not-installed"),
             Self::AlreadyInstalled => (Refused, "already-installed"),
             Self::Unknown => (Refused, "unknown"),
+            Self::SecretExists => (Refused, "secret-exists"),
             Self::Unverified(_) => (Refused, "unverified"),
             Self::RowRefused => (Refused, "row-refused"),
             Self::FolderTaken(_) => (Refused, "folder-taken"),

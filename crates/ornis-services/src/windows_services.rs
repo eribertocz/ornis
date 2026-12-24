@@ -2,6 +2,7 @@
 //! virtual one of its name, which exists while the service does.
 
 use crate::error::SystemError;
+use crate::foreign::read_mark;
 use crate::manager::{Phase, ServiceManager, Status};
 use ornis_module::{Hosted, Layout, Owner, Role, Service, ServiceName};
 use ornis_windows::{
@@ -14,6 +15,14 @@ use std::time::Duration;
 /// The longest wait for the end of a service: the longest clean stop, 300 seconds (DLV-7.3), and
 /// what the service host takes after it.
 const LONGEST_STOP: Duration = Duration::from_secs(330);
+
+/// What the service host takes at most after the clean stop of its service.
+const STOP_MARGIN: Duration = Duration::from_secs(15);
+
+/// The only privilege of a service: to go through the folders above its own (PRC-5.4).
+const SERVICE: [&str; 1] = ["SeChangeNotifyPrivilege"];
+/// Those of the updater: it also asks the system which account called it (ARC-1.3).
+const UPDATER: [&str; 2] = ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"];
 
 /// The services of this computer.
 #[derive(Clone, Debug)]
@@ -50,6 +59,8 @@ impl WindowsServices {
             },
             is_of_the_system: is_updater,
             starts_with_the_computer: service.role != Role::Command,
+            privileges: if is_updater { UPDATER.to_vec() } else { SERVICE.to_vec() },
+            stop: Duration::from_secs(service.hosted.stop_seconds.into()) + STOP_MARGIN,
             rights: if is_updater {
                 Rights::Query
             } else {
@@ -60,6 +71,26 @@ impl WindowsServices {
 }
 
 impl ServiceManager for WindowsServices {
+    fn check(&self, services: &[Service]) -> Result<(), SystemError> {
+        for service in services {
+            // The account of a service is that of its name: a service of another program has it.
+            if view_service(service.name.as_str())?.is_some() {
+                return Err(SystemError::Account(service.name.to_string()));
+            }
+        }
+        Ok(())
+    }
+
+    fn retire(&self, _services: &[Service], _programs: &Path) -> Result<(), SystemError> {
+        // Its program cannot be deleted while it runs: the system deletes what is left of it at the next
+        // start of the computer (see `delete_or_set_aside`).
+        Ok(())
+    }
+
+    fn say_settled(&self, is_settled: bool) -> Result<(), SystemError> {
+        Ok(ornis_windows::say_settled(is_settled)?)
+    }
+
     fn install(&self, services: &[Service]) -> Result<(), SystemError> {
         // The account of `ornis`, which the rights of the others name, exists with its service.
         let mut ordered: Vec<&Service> = services.iter().collect();
@@ -82,7 +113,12 @@ impl ServiceManager for WindowsServices {
     }
 
     fn start(&self, name: &ServiceName) -> Result<(), SystemError> {
-        Ok(start_service(name.as_str(), &[])?)
+        let started = start_service(name.as_str(), &[]);
+        if started.is_err() && view_service(name.as_str())?.is_some_and(|view| view.ended.is_none()) {
+            // It runs already, or is about to.
+            return Ok(());
+        }
+        Ok(started?)
     }
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
@@ -106,7 +142,7 @@ impl ServiceManager for WindowsServices {
 
     fn memory(&self, service: &Hosted) -> Option<u64> {
         // The host of the service writes it: only its account may ask for the memory of its program.
-        std::fs::read_to_string(service.memory_mark()).ok()?.parse().ok()
+        read_mark(&service.memory_mark())
     }
 
     fn allow_folder(&self, _usage: &str, _folder: &Path) -> Result<(), SystemError> {

@@ -6,6 +6,7 @@ use ornis_module::{Hosted, Role, Service, ServiceName};
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// What happens at the chosen call.
@@ -13,6 +14,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 pub enum SystemFault {
     /// This call alone fails, and changes nothing.
     Fail,
+    /// This call alone says that it failed, and has done what it does all the same.
+    FailAfter,
     /// The power is cut before this call does anything.
     CutBefore,
     /// The power is cut once this call has done what it does.
@@ -75,7 +78,7 @@ impl Power {
         match fault {
             None => change(),
             Some(SystemFault::Fail | SystemFault::CutBefore) => Err(FAILED),
-            Some(SystemFault::CutAfter) => change().and(Err(FAILED)),
+            Some(SystemFault::CutAfter | SystemFault::FailAfter) => change().and(Err(FAILED)),
         }
     }
 }
@@ -84,6 +87,7 @@ impl Power {
 struct Installed {
     service: Service,
     status: Status,
+    is_retired: bool,
 }
 
 /// A service manager in memory. Its copies are the same.
@@ -93,6 +97,8 @@ pub struct SimulatedServices {
     services: Arc<Mutex<BTreeMap<ServiceName, Installed>>>,
     folders: Arc<Mutex<BTreeMap<String, PathBuf>>>,
     used: Arc<Mutex<BTreeMap<ServiceName, u64>>>,
+    people: Arc<Mutex<Vec<ServiceName>>>,
+    settled: Arc<AtomicBool>,
 }
 
 const STOPPED: Status = Status {
@@ -124,6 +130,22 @@ impl SimulatedServices {
         self.folders.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// Let a person have an account called `name`.
+    pub fn take(&self, name: ServiceName) {
+        let mut people = self.people.lock().unwrap_or_else(PoisonError::into_inner);
+        people.push(name);
+    }
+
+    /// Whether the updater has settled since the computer started.
+    pub fn is_settled(&self) -> bool {
+        self.settled.load(Ordering::SeqCst)
+    }
+
+    /// Whether the end of the service `name` was prepared: from there on the manager ends it alone.
+    pub fn is_retired(&self, name: &ServiceName) -> bool {
+        self.services().get(name).is_some_and(|installed| installed.is_retired)
+    }
+
     /// Let the service `name` use so many bytes of memory.
     pub fn uses(&self, name: &ServiceName, bytes: u64) {
         let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
@@ -139,6 +161,7 @@ impl SimulatedServices {
 
     /// Start the computer again: nothing runs but what starts with it.
     pub fn start_again(&self) {
+        self.settled.store(false, Ordering::SeqCst);
         for installed in self.services().values_mut() {
             installed.status = STOPPED;
             if installed.service.role != Role::Command {
@@ -158,12 +181,38 @@ impl SimulatedServices {
 }
 
 impl ServiceManager for SimulatedServices {
+    fn check(&self, services: &[Service]) -> Result<(), SystemError> {
+        let people = self.people.lock().unwrap_or_else(PoisonError::into_inner);
+        let of_a_person = services.iter().find(|service| people.contains(&service.name));
+        of_a_person.map_or(Ok(()), |service| Err(SystemError::Account(service.name.to_string())))
+    }
+
+    fn retire(&self, services: &[Service], _programs: &Path) -> Result<(), SystemError> {
+        for service in services {
+            self.power.change(|| {
+                self.services()
+                    .entry(service.name.clone())
+                    .and_modify(|own| own.is_retired = true);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    fn say_settled(&self, is_settled: bool) -> Result<(), SystemError> {
+        self.power.change(|| {
+            self.settled.store(is_settled, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
     fn install(&self, services: &[Service]) -> Result<(), SystemError> {
         for service in services {
             self.power.change(|| {
                 let installed = Installed {
                     service: service.clone(),
                     status: STOPPED,
+                    is_retired: false,
                 };
                 self.services().insert(service.name.clone(), installed);
                 Ok(())
@@ -173,6 +222,8 @@ impl ServiceManager for SimulatedServices {
     }
 
     fn remove(&self, services: &[Service]) -> Result<(), SystemError> {
+        // Never the account of a person, whatever its name.
+        self.check(services)?;
         for service in services {
             self.power.change(|| {
                 self.services().remove(&service.name);

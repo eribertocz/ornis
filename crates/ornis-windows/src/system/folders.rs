@@ -6,8 +6,10 @@ use super::descriptor::Descriptor;
 use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
-use windows_sys::Win32::Foundation::ERROR_SUCCESS;
-use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT, SetNamedSecurityInfoW};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HANDLE};
+use windows_sys::Win32::Security::Authorization::{
+    GetNamedSecurityInfoW, SE_FILE_OBJECT, SetNamedSecurityInfoW, SetSecurityInfo,
+};
 use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner, OWNER_SECURITY_INFORMATION,
     PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
@@ -25,6 +27,9 @@ const READ: &str = "0x1200a9";
 const WRITE_HERE: &str = "0x1201bf";
 /// The same and delete: what it may do with everything inside.
 const WRITE_INSIDE: &str = "0x1301bf";
+
+/// The list of who may do what, without anything of the folder above.
+const LIST: u32 = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
 
 /// What an account may do in a folder or with a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,12 +77,12 @@ pub fn windows_folder() -> io::Result<PathBuf> {
 }
 
 /// `path` as a zero-terminated text.
-fn wide_path(path: &Path) -> Vec<u16> {
+pub fn wide_path(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
 }
 
 /// The error of a call that returns its status.
-fn succeeded(status: u32) -> io::Result<()> {
+pub fn succeeded(status: u32) -> io::Result<()> {
     if status == ERROR_SUCCESS {
         Ok(())
     } else {
@@ -135,12 +140,18 @@ pub fn let_services_read(path: &Path) -> io::Result<()> {
     set_list(path, &Descriptor::parse(&list)?, false)
 }
 
+/// The descriptor of a folder, or of a file, of the administrators of the system, where only the system,
+/// them and `accounts` do what is said.
+pub fn list_for(accounts: &[(&str, Allowed)], is_folder: bool) -> io::Result<Descriptor> {
+    let entries = entries(accounts, is_folder)?;
+    Descriptor::parse(&format!("O:BAD:P{entries}"))
+}
+
 /// Make `path` of the administrators of the system, and let only the system, them and `accounts`,
 /// each named as Windows names it, do what is said: nothing is inherited from the folder above. What a
 /// folder already holds takes the same.
 pub fn allow(path: &Path, accounts: &[(&str, Allowed)]) -> io::Result<()> {
-    let entries = entries(accounts, path.is_dir())?;
-    set_list(path, &Descriptor::parse(&format!("O:BAD:P{entries}"))?, true)
+    set_list(path, &list_for(accounts, path.is_dir())?, true)
 }
 
 /// Make `path` of the administrators of the system. What an administrator makes is of that person, or of
@@ -167,34 +178,56 @@ pub fn give_to_the_system(path: &Path) -> io::Result<()> {
     })
 }
 
-/// Give `path` the list of `descriptor`, and nothing of the folder above, and with `owner` its owner.
-fn set_list(path: &Path, descriptor: &Descriptor, owner: bool) -> io::Result<()> {
-    let (mut list, mut new_owner): (*mut ACL, PSID) = (std::ptr::null_mut(), std::ptr::null_mut());
+/// The list of `descriptor` and its owner, which is null when it has none. Both point inside it.
+fn parts_of(descriptor: &Descriptor) -> io::Result<(*mut ACL, PSID)> {
+    let (mut list, mut owner): (*mut ACL, PSID) = (std::ptr::null_mut(), std::ptr::null_mut());
     let (mut present, mut default) = (0, 0);
     // SAFETY: the descriptor is valid and lives as long as this function; both results point inside it.
     let read = unsafe {
         GetSecurityDescriptorDacl(descriptor.get(), &mut present, &mut list, &mut default) != 0
-            && GetSecurityDescriptorOwner(descriptor.get(), &mut new_owner, &mut default) != 0
+            && GetSecurityDescriptorOwner(descriptor.get(), &mut owner, &mut default) != 0
     };
     if !read || present == 0 || list.is_null() {
         // Without a list everybody could do everything.
         return Err(io::ErrorKind::InvalidData.into());
     }
-    let mut what = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
-    if owner {
-        what |= OWNER_SECURITY_INFORMATION;
-    }
+    Ok((list, owner))
+}
+
+/// Give `path` the list of `descriptor`, and nothing of the folder above, and with `owner` its owner.
+fn set_list(path: &Path, descriptor: &Descriptor, owner: bool) -> io::Result<()> {
+    let (list, new_owner) = parts_of(descriptor)?;
     let path = wide_path(path);
     // SAFETY: `path` is zero-terminated; `list` and `new_owner` live as long as `descriptor`.
     succeeded(unsafe {
         SetNamedSecurityInfoW(
             path.as_ptr(),
             SE_FILE_OBJECT,
-            what,
+            if owner { LIST | OWNER_SECURITY_INFORMATION } else { LIST },
             new_owner,
             std::ptr::null_mut(),
             list,
             std::ptr::null(),
         )
     })
+}
+
+impl Descriptor {
+    /// Give the open file or folder `handle` this owner and this list, and nothing of the folder above.
+    pub fn give_to_open(&self, handle: HANDLE) -> io::Result<()> {
+        let (list, owner) = parts_of(self)?;
+        // SAFETY: the caller has `handle` open with the right to change both; `list` and `owner` live as
+        // long as this value. With a handle that is not open the call only fails.
+        succeeded(unsafe {
+            SetSecurityInfo(
+                handle,
+                SE_FILE_OBJECT,
+                LIST | OWNER_SECURITY_INFORMATION,
+                owner,
+                std::ptr::null_mut(),
+                list,
+                std::ptr::null(),
+            )
+        })
+    }
 }

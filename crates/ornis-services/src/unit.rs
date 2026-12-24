@@ -62,6 +62,10 @@ RestartSec=2
 /// How many seconds after the clean stop of a service the system ends it.
 const STOP_MARGIN: u16 = 5;
 
+/// How many seconds a start may take: more than the longest wait of `ready`, which ends by itself after
+/// 2 minutes (PRC-2.4).
+const START_SECONDS: u16 = 180;
+
 /// The unit of `service`, which `host` runs.
 pub fn unit(service: &Service, host: &Path, layout: &Layout) -> String {
     let name = &service.name;
@@ -125,14 +129,20 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
     }
     if service.hosted.probe.is_some() {
         // The unit counts as started once its service is ready, or late: those after it wait (PRC-2.4).
-        text += &format!("ExecStartPost={host} ready {file}\n");
+        // It waits with the account of the system, so that the module cannot make it wait longer.
+        text += &format!("ExecStartPost=+{host} ready {file}\n");
     }
     if service.role != Role::Command {
         text += AGAIN;
     }
     let mask = if service.is_read { "0027" } else { "0077" };
     let stop = service.hosted.stop_seconds + STOP_MARGIN;
-    text += &format!("TimeoutStartSec=infinity\nTimeoutStopSec={stop}\nKillMode=mixed\n");
+    // A command has no limit: what the unit starts is all that it does.
+    let start = match service.role {
+        Role::Command => "infinity".to_owned(),
+        _ => START_SECONDS.to_string(),
+    };
+    text += &format!("TimeoutStartSec={start}\nTimeoutStopSec={stop}\nKillMode=mixed\n");
     text += &format!("User={account}\nGroup={account}\nUMask={mask}\n");
     if !service.groups.is_empty() {
         text += &format!("SupplementaryGroups={}\n", service.groups.join(" "));

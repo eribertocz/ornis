@@ -15,9 +15,13 @@ mod error;
 mod foreign;
 mod ground;
 #[cfg(target_os = "linux")]
+mod linux_chosen;
+#[cfg(target_os = "linux")]
 mod linux_files;
 #[cfg(target_os = "linux")]
 mod linux_ground;
+#[cfg(target_os = "linux")]
+mod linux_removal;
 mod manager;
 #[cfg(windows)]
 mod readable;
@@ -29,17 +33,21 @@ mod simulated_rows;
 mod systemd;
 mod unit;
 #[cfg(windows)]
+mod windows_chosen;
+#[cfg(windows)]
 mod windows_ground;
 #[cfg(windows)]
 mod windows_services;
 
 pub use disk_rows::DiskRows;
 pub use error::SystemError;
-pub use foreign::{FOREIGN_LIMIT, open_foreign, read_foreign};
-pub use ground::Ground;
+pub use foreign::{FOREIGN_LIMIT, open_foreign, read_foreign, read_mark};
+pub use ground::{Ground, Inside};
 #[cfg(target_os = "linux")]
 pub use linux_ground::LinuxGround;
 pub use manager::{Phase, ServiceManager, Status};
+#[cfg(windows)]
+pub use ornis_windows::updater_has_settled;
 #[cfg(windows)]
 pub use readable::ReadableDisk;
 pub use rows::{Part, Rows};
@@ -47,7 +55,7 @@ pub use simulated::{Power, SimulatedServices, SystemFault};
 pub use simulated_ground::SimulatedGround;
 pub use simulated_rows::SimulatedRows;
 #[cfg(target_os = "linux")]
-pub use systemd::{Systemd, account};
+pub use systemd::{Systemd, account, updater_has_settled};
 pub use unit::unit;
 #[cfg(windows)]
 pub use windows_ground::WindowsGround;

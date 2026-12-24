@@ -5,7 +5,7 @@ use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_module::{Hold, Owner};
 use ornis_random::TaskIdentifier;
-use ornis_services::read_foreign;
+use ornis_services::{FOREIGN_LIMIT, read_foreign};
 use std::collections::BTreeSet;
 
 impl Updater {
@@ -40,7 +40,7 @@ impl Updater {
     /// The services that the hold of `ornis` names. A hold that cannot be read names every one.
     fn is_held(&self, service: &str) -> bool {
         let file = self.layout.state(Owner::Ornis).join("hold.json");
-        match read_foreign(&file) {
+        match read_foreign(&file, FOREIGN_LIMIT) {
             Ok(None) => false,
             Ok(Some(bytes)) => {
                 let hold: Result<Hold, _> = serde_json::from_slice(&bytes);

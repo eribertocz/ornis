@@ -165,10 +165,13 @@ impl Kept {
         Ok(replace(self.disk.as_ref(), &name(TABLE_FILE)?, bytes)?)
     }
 
-    /// Delete everything but the journal.
+    /// Delete everything but the journal, the lines of the updater included: its folder is then empty
+    /// once the journal goes.
     pub fn forget(&self) -> Result<(), DocumentError> {
-        for file in [PERMISSION_FILE, TABLE_FILE, INSTALLED_FILE] {
-            self.remove(file)?;
+        for (file, _) in self.disk.files()? {
+            if file.as_str() != JOURNAL_FILE {
+                self.disk.remove(&file)?;
+            }
         }
         Ok(())
     }

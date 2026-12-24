@@ -27,7 +27,7 @@ mod serving;
 mod staged;
 mod updater;
 
-pub use chosen::may_be_chosen;
+pub use chosen::{is_in_a_disk, may_be_chosen};
 pub use computer::{layout_here, platform_here, verifier_here};
 pub use installing::COPIES;
 pub use kept::{

@@ -67,7 +67,9 @@ fn prc_2_1_and_prc_7_3_the_unit_of_a_service() {
     let unit = unit_of(OWNER.service().as_str());
     let file = "/opt/ornis/programs/current/services/ornis-nucifraga.json";
     assert_eq!(values(&unit, "ExecCondition"), [format!("+{HOST} may-start {file}")]);
-    assert_eq!(values(&unit, "ExecStartPost"), [format!("{HOST} ready {file}")]);
+    assert_eq!(values(&unit, "ExecStartPost"), [format!("+{HOST} ready {file}")]);
+    // It ends by itself after 2 minutes: this is for one that does not (case 3f).
+    assert_eq!(values(&unit, "TimeoutStartSec"), ["180"]);
     assert_eq!(
         values(&unit, "After"),
         ["ornis-updater.service ornis-accipiter.service"]
@@ -101,6 +103,7 @@ fn prc_1_1_and_prc_1_5_a_command_runs_on_demand_as_its_module_and_without_a_netw
     assert_eq!(values(&unit, "Type"), ["oneshot"]);
     assert_eq!(values(&unit, "User"), ["ornis-nucifraga"]);
     assert_eq!(values(&unit, "PrivateNetwork"), ["yes"]);
+    assert_eq!(values(&unit, "TimeoutStartSec"), ["infinity"]);
     for absent in ["WantedBy", "Restart", "ExecCondition", "After"] {
         assert_eq!(values(&unit, absent), Vec::<&str>::new(), "{absent}");
     }

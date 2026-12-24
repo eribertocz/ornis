@@ -3,7 +3,7 @@
 
 use crate::arguments::{Command as Asked, parse, read};
 use crate::kept::{LogFolder, ServiceLog};
-use crate::ready::{AGAIN, LONGEST_WAIT, PROBE_TIME, mark, remove_mark};
+use crate::ready::{AGAIN, LONGEST_WAIT, PROBE_TIME, mark, remove_mark, write_mark};
 use crate::starting::may_start_now;
 use ornis_clock::{Deadline, SystemClock};
 use ornis_module::{Hosted, ServiceName};
@@ -49,7 +49,7 @@ pub fn run(running: &Running) -> u32 {
     let log = ServiceLog::start(Box::new(LogFolder::new(&service.logs)), clock, &name, service.log_bytes);
     let code = if !wait_for_the_others(&service, running) {
         0
-    } else if may_start_now(&service) {
+    } else if may_start_now(&service, ornis_services::updater_has_settled()) {
         remove_mark(&service);
         let code = run_program(&service, running, &log).unwrap_or(NOT_STARTED);
         remove_mark(&service);
@@ -176,15 +176,14 @@ fn until_it_ends(child: &mut Child, service: &Hosted, running: &Running, job: &J
         if next_memory.remaining().is_none() {
             next_memory = Deadline::after(MEMORY_AGAIN);
             // Without it, for example on a full disk, `ornis` does not know how much it uses.
-            let _written = job
-                .memory()
-                .and_then(|bytes| std::fs::write(service.memory_mark(), bytes.to_string()));
+            let _written = job.memory().and_then(|bytes| write_mark(&service.memory_mark(), bytes));
         }
         if running.must_stop() && stopping.is_none() {
             stopping = Some(Deadline::after(
                 Duration::from_secs(service.stop_seconds.into()) + STOP_MARGIN,
             ));
-            send_break(child.id())?;
+            // Without it the module does not know, and is ended after its time.
+            let _asked = send_break(child.id());
         }
         if let Some(end) = &stopping {
             running.is_stopping();

@@ -11,6 +11,7 @@ use ornis_durable::{Fault, SimulatedDisk};
 use ornis_module::Hosted;
 use ornis_service_host::kept::ServiceLog;
 use ornis_service_host::ready::{LONGEST_WAIT, until_started};
+use ornis_service_host::starting::may_start_now;
 use serde_json::{Value, json};
 use std::io::Cursor;
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -139,14 +140,18 @@ fn prc_7_3_case_17_a_held_service_does_not_start_whatever_the_files_are() {
     assert_eq!(world.code("may-start"), Some(0));
     world.write("hold", hold);
     assert_eq!(world.code("may-start"), Some(1));
+    let service = ornis_service_host::arguments::read(&world.path("service")).expect("a service");
     world.write("permission", hold);
-    assert_eq!(world.code("may-start"), Some(0));
-    world.write("permission", &hold.replace("\"a\"", "\"b\""));
+    assert!(may_start_now(&service, true));
+    // One that a power cut left, before the updater of this start has settled (PRC-7.8).
+    assert!(!may_start_now(&service, false));
     assert_eq!(world.code("may-start"), Some(1));
+    world.write("permission", &hold.replace("\"a\"", "\"b\""));
+    assert!(!may_start_now(&service, true));
     world.write("permission", hold);
     // The updater has not settled: its programs may be half replaced (PRC-5.5).
     world.write("unsettled", "");
-    assert_eq!(world.code("may-start"), Some(1));
+    assert!(!may_start_now(&service, true));
     std::fs::remove_file(world.path("unsettled")).expect("removed");
     // A link to a file that says nothing, even a broken one, is no hold that was removed.
     std::fs::remove_file(world.path("hold")).expect("removed");
@@ -225,6 +230,69 @@ fn prc_2_4_case_3c_the_wait_for_a_service_that_never_answers_ends_after_2_minute
     // It runs, so it counts as started and is not stopped.
     assert!(started_late && started.elapsed() >= longest);
     assert_eq!(LONGEST_WAIT, Duration::from_secs(120));
+}
+
+#[test]
+fn prc_2_4_case_3f_nothing_in_place_of_the_mark_makes_the_wait_longer() {
+    let world = World::new("mark");
+    let service = ornis_service_host::arguments::read(&world.path("service")).expect("a service");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let mark = service.ready_mark();
+    let own = std::process::id().to_string();
+    let other = world.path("other");
+    std::fs::write(&other, &own).expect("written");
+    let pipe = || {
+        let made = Command::new("mkfifo").arg(&mark).status().expect("a pipe");
+        assert!(made.success());
+    };
+    let link = || symlink(&other, &mark).expect("a link");
+    let huge = || {
+        let file = std::fs::File::create(&mark).expect("a file");
+        file.set_len(1_000_000_000).expect("a size");
+    };
+    let longest = Duration::from_millis(600);
+    for (what, put) in [("a pipe", &pipe as &dyn Fn()), ("a link", &link), ("1 GB", &huge)] {
+        put();
+        let (started, looks) = (Instant::now(), std::cell::Cell::new(0));
+        let runs = || {
+            looks.set(looks.get() + 1);
+            true
+        };
+        assert!(runtime.block_on(until_started(&service, Some(&own), runs, longest)));
+        assert!(
+            started.elapsed() >= longest && started.elapsed() < longest * 5,
+            "{what}"
+        );
+        assert!(looks.get() >= 2, "{what}: it is no mark");
+        std::fs::remove_file(&mark).expect("removed");
+    }
+}
+
+#[test]
+fn prc_2_4_case_3f_the_mark_is_never_written_through_a_link() {
+    let world = World::new("mark-link");
+    world.write("other", "kept");
+    let link = world.path("logs/ornis-ceyx.ready");
+    // The module puts the link once it runs, and only then its probe ends with 0.
+    let script = format!(
+        "ln -s {} {}; echo linked; trap 'exit 0' TERM; while :; do sleep 0.01; done",
+        world.path("other").display(),
+        link.display()
+    );
+    let probe = json!(["-c", format!("test -L {}", link.display())]);
+    world.describe(&script, |service| service["probe"] = probe);
+    let mut host = world.host("run");
+    let started = Instant::now();
+    while std::fs::symlink_metadata(&link).map_or(true, |found| !found.is_file()) {
+        assert!(started.elapsed() < Duration::from_secs(20), "never marked");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    signal(host.id(), "TERM");
+    assert_eq!(host.wait().expect("ended").code(), Some(0));
+    assert_eq!(std::fs::read_to_string(world.path("other")).expect("readable"), "kept");
 }
 
 #[test]

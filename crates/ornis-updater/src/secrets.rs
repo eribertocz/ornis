@@ -33,6 +33,8 @@ impl Updater {
             Secret::Generated { key } => {
                 let place = places.iter().find(|place| place.key == *key).ok_or(Refusal::Unknown)?;
                 match place.kind {
+                    // A module may protect its data with it (PRC-5.7, 1).
+                    SecretKind::Generated(_) if self.ground.has_secret(&place.path)? => Err(Refusal::SecretExists),
                     SecretKind::Generated(bytes) => self.generate(&folder, place, bytes),
                     _ => Err(Refusal::Unknown),
                 }
@@ -40,7 +42,7 @@ impl Updater {
             Secret::Client { issuer, value } => {
                 let issuer = IssuerIdentifier::new(issuer).ok_or(Refusal::Unknown)?;
                 let place = issuer_secret(sheet, owner, &self.layout, &issuer).ok_or(Refusal::Unknown)?;
-                Ok(self.ground.write_secret(&folder, &place.key, value.bytes())?)
+                Ok(self.ground.write_secrets(&folder, &[(&place.key, value.bytes())])?)
             }
             Secret::Certificate { certificate, key } => {
                 // Both places are known before the first write.
@@ -48,10 +50,12 @@ impl Updater {
                     place_of(SecretKind::Certificate)?,
                     place_of(SecretKind::CertificateKey)?,
                 );
-                self.ground.write_secret(&folder, &keys.key, key.bytes())?;
-                Ok(self
-                    .ground
-                    .write_secret(&folder, &certificates.key, certificate.bytes())?)
+                // Neither takes its place before both are written: a full disk leaves the old pair.
+                let files = [
+                    (keys.key.as_str(), key.bytes()),
+                    (&certificates.key, certificate.bytes()),
+                ];
+                Ok(self.ground.write_secrets(&folder, &files)?)
             }
         }
     }
@@ -61,7 +65,7 @@ impl Updater {
         let mut random = vec![0; usize::from(bytes)];
         self.randomness.fill(&mut random)?;
         let text: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-        Ok(self.ground.write_secret(folder, &place.key, text.as_bytes())?)
+        Ok(self.ground.write_secrets(folder, &[(&place.key, text.as_bytes())])?)
     }
 
     /// Make every generated secret of `sheet` that does not exist yet.

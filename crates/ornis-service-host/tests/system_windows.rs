@@ -304,7 +304,7 @@ fn prc_5_4_case_9_sec_2_1_and_prc_5_9_case_19c_no_account_opens_what_is_of_anoth
         let of_owner = |folder: &&Folder| folder.owner == owner && folder.purpose == Purpose::Secrets;
         let folder = folders.iter().find(of_owner).expect("a secret folder");
         WindowsGround
-            .write_secret(folder, "keys.sessions", b"a secret")
+            .write_secrets(folder, &[("keys.sessions", b"a secret")])
             .expect("written");
         let state = layout.state(owner).join("durable");
         std::fs::write(state.join("kept"), "x").expect("written");

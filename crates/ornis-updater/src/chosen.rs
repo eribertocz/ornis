@@ -1,10 +1,11 @@
 //! Operation 8: a folder that a person chose for the backups or the seals (PRC-5.2).
 
+use crate::kept::Installed;
 use crate::message::Usage;
 use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_module::{Layout, System};
-use ornis_services::SystemError;
+use ornis_services::{Inside, SystemError};
 use std::path::{Component, Path, PathBuf};
 
 /// The folders of Linux that are of the system, with everything in them.
@@ -56,13 +57,25 @@ fn compared(path: &Path, system: System) -> PathBuf {
     }
 }
 
+/// Whether the text `folder` begins with the letter of a disk, and names nothing but folders in it: no
+/// other computer, no device and no pipe. Windows would open those as soon as it looks at them.
+pub fn is_in_a_disk(folder: &str) -> bool {
+    let mut letters = folder.chars();
+    let has_a_disk = letters.next().is_some_and(|letter| letter.is_ascii_alphabetic());
+    let begins = has_a_disk && letters.next() == Some(':') && matches!(letters.next(), Some('\\' | '/'));
+    begins && !letters.as_str().contains(':')
+}
+
 /// Whether `folder` is a plain path of a disk where backups may go: it is whole, it has no `..`, it is
-/// not the start of a disk of the system, and it is neither inside nor around a closed folder. A link in
-/// it is refused later, when it is opened.
+/// not the start of a disk of the system, and it is neither inside nor around a closed folder. This
+/// looks only at the text: it is asked again for the path that the system gives once the folder is open.
 pub fn may_be_chosen(folder: &Path, layout: &Layout, system: &[PathBuf]) -> bool {
     let plain = |part: Component<'_>| !matches!(part, Component::CurDir | Component::ParentDir);
-    let is_text = folder.to_str().is_some_and(|text| !text.chars().any(char::is_control));
-    if !folder.is_absolute() || !is_text || !folder.components().all(plain) {
+    let Some(text) = folder.to_str().filter(|text| !text.chars().any(char::is_control)) else {
+        return false;
+    };
+    let is_whole = cfg!(unix) || is_in_a_disk(text);
+    if !folder.is_absolute() || !is_whole || !folder.components().all(plain) {
         return false;
     }
     let folder = compared(folder, layout.system());
@@ -91,17 +104,21 @@ const fn system_folders() -> Vec<PathBuf> {
 
 impl Updater {
     /// Make the folder for `usage` inside `folder`, for the account of `ornis` alone.
-    pub(crate) fn allow_folder(&self, folder: &str, usage: Usage) -> Result<(), Refusal> {
-        let chosen = Path::new(folder);
-        if !may_be_chosen(chosen, &self.layout, &system_folders()) {
+    pub(crate) fn allow_folder(&self, installed: &Installed, folder: &str, usage: Usage) -> Result<(), Refusal> {
+        let (chosen, system) = (Path::new(folder), system_folders());
+        let may_be_chosen = |folder: &Path| may_be_chosen(folder, &self.layout, &system);
+        if !may_be_chosen(chosen) {
             return Err(Refusal::FolderRefused);
         }
-        self.ground
-            .make_inside(chosen, usage.folder())
-            .map_err(|error| match error {
-                SystemError::Taken(_) => Refusal::FolderRefused,
-                other => Refusal::System(other),
-            })?;
+        let inside = Inside {
+            name: usage.folder(),
+            services: &self.installation(installed)?.services(),
+            may_be_chosen: &may_be_chosen,
+        };
+        self.ground.make_inside(chosen, &inside).map_err(|error| match error {
+            SystemError::Taken(_) => Refusal::FolderRefused,
+            other => Refusal::System(other),
+        })?;
         Ok(self.manager.allow_folder(usage.name(), &chosen.join(usage.folder()))?)
     }
 }

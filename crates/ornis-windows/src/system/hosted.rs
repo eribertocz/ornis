@@ -73,7 +73,8 @@ fn main(arguments: Vec<OsString>) {
     };
     running.is_starting();
     let code = body(&running);
-    let ended = if code == 0 {
+    // The manager starts again one that ends with a failure, and not one that it asked to stop.
+    let ended = if code == 0 || running.must_stop() {
         ServiceExitCode::Win32(0)
     } else {
         ServiceExitCode::ServiceSpecific(code)

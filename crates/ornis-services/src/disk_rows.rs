@@ -216,9 +216,10 @@ impl Rows for DiskRows {
         for link in [self.next(), self.layout.current()] {
             gone(remove_link(&link))?;
         }
-        let removed = std::fs::remove_dir_all(self.layout.programs());
+        #[cfg(unix)]
+        return gone(std::fs::remove_dir_all(self.layout.programs()));
+        // The updater removes the programs while it runs from them.
         #[cfg(windows)]
-        let removed = removed.or_else(|_| ornis_windows::delete_at_next_start(self.layout.programs()));
-        gone(removed)
+        Ok(ornis_windows::delete_or_set_aside(&self.layout.programs_parent())?)
     }
 }

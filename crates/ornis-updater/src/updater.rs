@@ -50,17 +50,22 @@ impl From<NetworkError> for Refusal {
 impl Updater {
     /// Answer one message of `ornis`. What is not exactly a request of the list does nothing.
     pub fn answer(&self, message: &[u8]) -> Vec<u8> {
+        self.answered(message).0
+    }
+
+    /// The same, and whether the operation was done.
+    pub(crate) fn answered(&self, message: &[u8]) -> (Vec<u8>, bool) {
         let Some(Request { task, operation, .. }) = parse(message) else {
             self.say(None, "none", &Err(Refusal::Invalid));
-            return Refusal::Invalid.answer().written();
+            return (Refusal::Invalid.answer().written(), false);
         };
         let done = self.operate(task, &operation);
         self.say(Some(task), operation.name(), &done);
-        let answer = match done {
+        let answer = match &done {
             Ok(()) => Answer::new(Outcome::Done, None, None),
             Err(refusal) => refusal.answer(),
         };
-        answer.written()
+        (answer.written(), done.is_ok())
     }
 
     /// Write the line of an operation: its name and how it ended, never what the message held.
@@ -93,7 +98,7 @@ impl Updater {
             Operation::Uninstall {} => self.uninstall(&task.to_string()),
             Operation::Service { service, action } => self.act(&installed, service, *action),
             Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
-            Operation::AllowFolder { folder, usage } => self.allow_folder(folder, *usage),
+            Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
         }
     }

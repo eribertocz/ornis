@@ -14,6 +14,7 @@ pub mod language;
 pub mod memory;
 pub mod overlapped;
 pub mod permissions;
+pub mod pinned;
 pub mod pipe;
 pub mod registry;
 pub mod services;

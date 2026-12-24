@@ -1,7 +1,7 @@
 //! The services of an installation in the Service Control Manager (PRC-2.1, PRC-2.5): how each
 //! starts, who may start and stop it, and what it is doing.
 
-use super::accounts::sid_of_account;
+use super::accounts::{sid_of_account, wide};
 use super::descriptor::Descriptor;
 use std::ffi::OsString;
 use std::io;
@@ -14,7 +14,10 @@ use windows_service::service::{
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 use windows_sys::Win32::Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_NOT_ACTIVE};
 use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION};
-use windows_sys::Win32::System::Services::SetServiceObjectSecurity;
+use windows_sys::Win32::System::Services::{
+    ChangeServiceConfig2W, SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO, SERVICE_REQUIRED_PRIVILEGES_INFOW,
+    SetServiceObjectSecurity,
+};
 
 /// How long the manager waits before it starts a service again.
 const AGAIN: Duration = Duration::from_secs(2);
@@ -49,6 +52,10 @@ pub struct ServiceSetup {
     pub starts_with_the_computer: bool,
     /// Who may start and stop it.
     pub rights: Rights,
+    /// The only privileges of the system that its process keeps, by their names (PRC-5.4).
+    pub privileges: Vec<&'static str>,
+    /// How long the end of the computer waits for it to stop (PRC-2.1).
+    pub stop: Duration,
 }
 
 /// What the manager says of a service.
@@ -124,10 +131,35 @@ pub fn set_up_service(setup: &ServiceSetup) -> io::Result<()> {
     if setup.starts_with_the_computer {
         start_again_after_a_failure(&service)?;
     }
+    keep_only(&service, &setup.privileges)?;
+    service.set_preshutdown_timeout(setup.stop).map_err(failed)?;
     let descriptor = Descriptor::parse(&list_of(&setup.rights)?)?;
     let what = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
     // SAFETY: the service is open with every right, and the descriptor lives until the call returns.
     if unsafe { SetServiceObjectSecurity(service.raw_handle(), what, descriptor.get()) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Let the process of `service` keep only `privileges`: the manager takes every other from it.
+fn keep_only(service: &Service, privileges: &[&str]) -> io::Result<()> {
+    // Each name with its zero, and one more at the end.
+    let mut names: Vec<u16> = privileges.iter().flat_map(|name| wide(name)).chain([0]).collect();
+    let mut required = SERVICE_REQUIRED_PRIVILEGES_INFOW {
+        pmszRequiredPrivileges: names.as_mut_ptr(),
+    };
+    let information = (&raw mut required).cast();
+    // SAFETY: the service is open with every right; `required` is the structure of the kind given, and it
+    // and the names live until the call returns.
+    let changed = unsafe {
+        ChangeServiceConfig2W(
+            service.raw_handle(),
+            SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO,
+            information,
+        )
+    };
+    if changed == 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())

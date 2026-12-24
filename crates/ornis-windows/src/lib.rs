@@ -22,7 +22,7 @@ pub use system::configured::{
 #[cfg(windows)]
 pub use system::console::{SEPARATE_GROUP, have_console, send_break};
 #[cfg(windows)]
-pub use system::disk::{delete_at_next_start, disk_room, rename_durably};
+pub use system::disk::{delete_or_set_aside, disk_room, rename_durably};
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]
@@ -42,8 +42,10 @@ pub use system::memory::computer_memory;
 #[cfg(windows)]
 pub use system::permissions::{Access, Grant, protect};
 #[cfg(windows)]
+pub use system::pinned::{PinnedFolder, is_in_a_local_disk, path_of};
+#[cfg(windows)]
 pub use system::pipe::{Accepted, PipeEnd, PipeInstance};
 #[cfg(windows)]
-pub use system::registry::set_service_environment;
+pub use system::registry::{say_settled, set_service_environment, updater_has_settled};
 #[cfg(windows)]
 pub use system::services::{install_service, remove_service, service_process, start_service};

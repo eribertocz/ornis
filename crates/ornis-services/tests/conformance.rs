@@ -15,7 +15,7 @@ use std::path::Path;
 use support::{OWNER, installation};
 
 /// Every folder is made once more without a change, and the secrets are replaced and removed.
-fn the_ground_conforms(ground: &dyn Ground, installation: &Installation) {
+fn the_ground_conforms(ground: &dyn Ground, installation: &Installation, content_of: &dyn Fn(&Path) -> Vec<u8>) {
     let folders = folders_of(installation);
     assert_eq!(ground.check(&folders), Ok(()));
     for _ in 0..2 {
@@ -28,14 +28,18 @@ fn the_ground_conforms(ground: &dyn Ground, installation: &Installation) {
     let secret = folder.path.join("keys.sessions");
     assert_eq!(ground.has_secret(&secret), Ok(false));
     for content in [&b"one"[..], b"two"] {
-        assert_eq!(ground.write_secret(folder, "keys.sessions", content), Ok(()));
+        assert_eq!(ground.write_secrets(folder, &[("keys.sessions", content)]), Ok(()));
         assert_eq!(ground.has_secret(&secret), Ok(true));
     }
+    // Neither of two takes its place when one of them cannot be written (PRC-5.7).
+    let pair: [(&str, &[u8]); 2] = [("keys.sessions", b"three"), ("no/such/folder", b"x")];
+    assert!(ground.write_secrets(folder, &pair).is_err());
+    assert_eq!(content_of(&secret), b"two");
     let absent = Folder {
         path: installation.layout().secrets(Owner::Provider),
         ..folder.clone()
     };
-    assert!(ground.write_secret(&absent, "x", b"x").is_err());
+    assert!(ground.write_secrets(&absent, &[("x", b"x")]).is_err());
     for _ in 0..2 {
         assert_eq!(ground.remove(&folders), Ok(()));
     }
@@ -61,7 +65,8 @@ fn the_manager_conforms(manager: &dyn ServiceManager, installation: &Installatio
 #[test]
 fn arc_2_2_case_4_the_simulated_doors_conform() {
     let installation = installation(Path::new("/"));
-    the_ground_conforms(&SimulatedGround::default(), &installation);
+    let ground = SimulatedGround::default();
+    the_ground_conforms(&ground, &installation, &|path| ground.secrets()[path].1.clone());
     the_manager_conforms(&SimulatedServices::default(), &installation);
 }
 
@@ -112,7 +117,9 @@ mod linux {
         the_manager_conforms(&manager, &installation);
         // The accounts of the folders are those of the services.
         manager.install(&installation.services()).expect("installed");
-        the_ground_conforms(&LinuxGround, &installation);
+        the_ground_conforms(&LinuxGround, &installation, &|path| {
+            std::fs::read(path).expect("readable")
+        });
         manager.remove(&installation.services()).expect("removed");
     }
 }
@@ -134,7 +141,9 @@ mod windows {
         the_manager_conforms(&manager, &installation);
         // The accounts of the folders are those of the services.
         manager.install(&installation.services()).expect("installed");
-        the_ground_conforms(&WindowsGround, &installation);
+        the_ground_conforms(&WindowsGround, &installation, &|path| {
+            std::fs::read(path).expect("readable")
+        });
         manager.remove(&installation.services()).expect("removed");
     }
 }

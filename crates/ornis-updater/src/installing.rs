@@ -6,7 +6,7 @@ use crate::staged::{Leftovers, RowSource};
 use crate::updater::Updater;
 use ornis_durable::Version as DocumentVersion;
 use ornis_findings::Version;
-use ornis_module::{Folder, Installation, Owner, Purpose, Role, Service, folders_of};
+use ornis_module::{Folder, Installation, Owner, Purpose, Role, Service, ServiceName, folders_of};
 use ornis_random::TaskIdentifier;
 use ornis_services::SystemError;
 use std::io::ErrorKind;
@@ -43,6 +43,8 @@ impl Updater {
         if self.kept.installed()?.is_some() {
             return Err(Refusal::AlreadyInstalled);
         }
+        // Everything that is of another is known before the first change: what is undone is only ours.
+        self.manager.check(&self.bare().services())?;
         self.ground.check(&folders_of(&self.bare()))?;
         self.ground.make(&self.own_folders())?;
         let mut journal = Journal {
@@ -55,15 +57,18 @@ impl Updater {
             step: Step::Verify,
             committed: false,
         };
-        let installed = self.place(&mut journal, source);
-        match installed {
-            Ok(()) => self.finish_install(&journal, source),
-            Err(refusal) => {
-                // What cannot be undone now stays in the journal, and is undone later.
-                self.undo_install(&journal, source)?;
-                Err(refusal)
-            }
+        let first = journal.clone();
+        let Err(refusal) = self.place(&mut journal, source) else {
+            return self.finish_install(&journal, source);
+        };
+        // A write that failed may be on the disk all the same: the disk says how far it came.
+        let journal = self.kept.journal()?.unwrap_or(first);
+        if journal.committed {
+            return self.finish_install(&journal, source);
         }
+        // What cannot be undone now stays in the journal, and is undone later.
+        self.undo_install(&journal, source)?;
+        Err(refusal)
     }
 
     /// The steps before the commit, each in the journal before it begins, and the commit.
@@ -73,6 +78,7 @@ impl Updater {
         let sheets = row.parts.iter().filter(|part| part.owner != Owner::Ornis);
         let sheets = sheets.map(|part| part.sheet.clone()).collect();
         let installation = Installation::new(self.layout.clone(), sheets, self.computer_bytes);
+        self.manager.check(&installation.services())?;
         self.ground.check(&self.other_folders(&installation))?;
         journal.path = vec![row.version.as_str().to_owned()];
         journal.row = Some(row.version.as_str().to_owned());
@@ -118,10 +124,7 @@ impl Updater {
         } else {
             self.bare()
         };
-        if journal.step == Step::Services {
-            self.manager.remove(&installation.services())?;
-        }
-        self.remove_rest(&installation, source)
+        self.remove(&installation, journal.step == Step::Services, source)
     }
 
     /// The installation of `row` as far as its programs are still there.
@@ -135,21 +138,42 @@ impl Updater {
         Ok(Installation::new(self.layout.clone(), sheets, self.computer_bytes))
     }
 
-    /// Remove the folders, then the programs, whose sheets say which folders there are, and last what
-    /// says that this is not finished.
-    fn remove_rest(&self, installation: &Installation, source: &dyn RowSource) -> Result<(), Refusal> {
-        let folders = self.other_folders(installation);
-        let (programs, others): (Vec<Folder>, Vec<Folder>) = folders
-            .into_iter()
-            .partition(|folder| folder.purpose == Purpose::Programs);
-        self.ground.remove(&others)?;
-        self.rows.remove_all()?;
-        self.ground.remove(&programs)?;
+    /// Remove `installation`, with its services when it `has_services`. The programs are the last, because
+    /// their sheets say which folders there are and because the updater runs from them: whenever the power
+    /// is cut, the next start of the computer goes on.
+    fn remove(&self, installation: &Installation, has_services: bool, source: &dyn RowSource) -> Result<(), Refusal> {
+        if has_services {
+            let others = installation.services().into_iter();
+            self.manager
+                .remove(&others.filter(|service| !is_updater(service)).collect::<Vec<_>>())?;
+            self.network.clear()?;
+        }
+        let folders = self.other_folders(installation).into_iter();
+        let folders: Vec<Folder> = folders.filter(|folder| folder.purpose != Purpose::Programs).collect();
+        self.ground.remove(&folders)?;
+        if matches!(self.manager.status(&ServiceName::updater()), Err(SystemError::Unknown)) {
+            // No service goes on after a cut: only the journal says that this is not finished, so that
+            // nothing but empty folders outlives it.
+            self.rows.remove_all()?;
+            self.ground.remove(&programs_only(&folders_of(installation)))?;
+        }
         source.clear()?;
         self.kept.forget()?;
         self.kept.remove_journal()?;
-        // From here on nothing is left but empty folders of the system, which an installation accepts.
-        Ok(self.ground.remove(&self.own_folders())?)
+        self.remove_last()
+    }
+
+    /// Remove what is left once the updater keeps nothing any more: its folder, the programs and its own
+    /// service. A service of the updater that keeps nothing says that this did not end.
+    fn remove_last(&self) -> Result<(), Refusal> {
+        self.ground.remove(&self.own_folders())?;
+        let bare = self.bare();
+        let own: Vec<Service> = bare.services().into_iter().filter(is_updater).collect();
+        // From here on its program may be gone: the service manager ends it alone after a cut.
+        self.manager.retire(&own, &self.layout.programs_parent())?;
+        self.rows.remove_all()?;
+        self.ground.remove(&programs_only(&folders_of(&bare)))?;
+        Ok(self.manager.remove(&own)?)
     }
 
     /// Operation 5 (ADM-8.1): it is never undone, and a power cut only delays its end.
@@ -170,26 +194,31 @@ impl Updater {
     }
 
     fn finish_uninstall(&self, journal: &Journal, source: &dyn RowSource) -> Result<(), Refusal> {
-        let installation = self.left(journal.from.as_deref())?;
         self.kept.remove_permission()?;
-        let services = installation.services();
-        let (own, others): (Vec<Service>, Vec<Service>) =
-            services.into_iter().partition(|service| service.role == Role::Updater);
-        self.manager.remove(&others)?;
-        self.network.clear()?;
-        // Its own service goes when the rest is gone: until then the next start of the computer goes on.
-        let folders: Vec<Folder> = self.other_folders(&installation);
-        let kept = |folder: &Folder| folder.purpose != Purpose::Programs;
-        self.ground
-            .remove(&folders.into_iter().filter(kept).collect::<Vec<_>>())?;
-        self.manager.remove(&own)?;
-        self.remove_rest(&installation, source)
+        self.remove(&self.left(journal.from.as_deref())?, true, source)
+    }
+
+    /// Whether the updater keeps neither an installed row nor an operation. What cannot be read counts as
+    /// something.
+    pub(crate) fn keeps_nothing(&self) -> bool {
+        matches!((self.kept.installed(), self.kept.journal()), (Ok(None), Ok(None)))
+    }
+
+    /// Whether only the service of the updater and its programs may be left of an installation.
+    fn has_a_rest(&self) -> Result<bool, Refusal> {
+        if self.kept.installed()?.is_some() {
+            return Ok(false);
+        }
+        match self.manager.status(&ServiceName::updater()) {
+            Err(SystemError::Unknown) => Ok(false),
+            status => Ok(status.map(|_| true)?),
+        }
     }
 
     /// Finish or undo the operation that a power cut or a failure stopped. Without one, nothing.
     pub fn settle(&self, source: &dyn RowSource) -> Result<(), Refusal> {
         let Some(journal) = self.kept.journal()? else {
-            return Ok(());
+            return if self.has_a_rest()? { self.remove_last() } else { Ok(()) };
         };
         match journal.operation {
             Task::Install if journal.committed => self.finish_install(&journal, source),
@@ -202,24 +231,37 @@ impl Updater {
     /// is open for `ornis` only any more, its own operation is settled, and the devices arrive again at
     /// every service that no hold names.
     pub fn start(&self, source: &dyn RowSource) -> Result<(), Refusal> {
+        self.manager.say_settled(false)?;
         self.kept.remove_permission()?;
         self.settle(source)?;
-        self.open_what_no_hold_names()
+        self.open_what_no_hold_names()?;
+        if self.keeps_nothing() {
+            return Ok(());
+        }
+        // Only a permission of this start counts: one that a power cut left could not be deleted.
+        Ok(self.manager.say_settled(true)?)
     }
 
     /// Start every service that starts with the computer: they did not while the operation was not
-    /// settled. One that is held, or that runs already, is as it was.
+    /// settled. One that is held, or that runs already, is as it was, and one that cannot start does not
+    /// keep the others from it.
     pub fn start_services(&self) -> Result<(), Refusal> {
         let Some(installed) = self.kept.installed()? else {
             return Ok(());
         };
-        for service in self.installation(&installed)?.services() {
-            if service.role == Role::Module {
-                self.manager.start(&service.name)?;
-            }
-        }
-        Ok(())
+        let services = self.installation(&installed)?.services().into_iter();
+        let started = services
+            .filter(|service| service.role == Role::Module)
+            .map(|service| self.manager.start(&service.name));
+        // Every one is asked before the first failure is told.
+        let started: Vec<_> = started.collect();
+        Ok(started.into_iter().collect::<Result<(), SystemError>>()?)
     }
+}
+
+/// Whether `service` is that of the updater itself.
+fn is_updater(service: &Service) -> bool {
+    service.role == Role::Updater
 }
 
 /// The folders of the programs among `folders`.

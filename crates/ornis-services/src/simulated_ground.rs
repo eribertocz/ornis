@@ -1,7 +1,7 @@
 //! The folders and the secret files in memory, for tests.
 
 use crate::error::SystemError;
-use crate::ground::Ground;
+use crate::ground::{Ground, Inside};
 use crate::simulated::Power;
 use ornis_module::{Folder, Owner};
 use std::collections::BTreeMap;
@@ -15,6 +15,8 @@ struct State {
     foreign: Vec<PathBuf>,
     secrets: BTreeMap<PathBuf, (Owner, Vec<u8>)>,
     inside: Vec<PathBuf>,
+    filled: Vec<PathBuf>,
+    spellings: BTreeMap<PathBuf, PathBuf>,
 }
 
 /// The ground in memory. Its copies are the same.
@@ -40,6 +42,21 @@ impl SimulatedGround {
     /// Let a person make `path`, a folder or a link.
     pub fn take(&self, path: impl Into<PathBuf>) {
         self.state().foreign.push(path.into());
+    }
+
+    /// Let the folder `path` of the system hold a file that is not of the installation.
+    pub fn fill(&self, path: impl Into<PathBuf>) {
+        self.state().filled.push(path.into());
+    }
+
+    /// Let `path` be another spelling of the folder `real`.
+    pub fn spell(&self, path: impl Into<PathBuf>, real: impl Into<PathBuf>) {
+        self.state().spellings.insert(path.into(), real.into());
+    }
+
+    /// The folders of the system that still hold what is not of the installation.
+    pub fn filled(&self) -> Vec<PathBuf> {
+        self.state().filled.clone()
     }
 
     /// The paths of the folders.
@@ -69,7 +86,13 @@ impl SimulatedGround {
 
 impl Ground for SimulatedGround {
     fn check(&self, folders: &[Folder]) -> Result<(), SystemError> {
-        folders.iter().try_for_each(|folder| self.refuse_taken(&folder.path))
+        for folder in folders {
+            self.refuse_taken(&folder.path)?;
+            if self.state().filled.contains(&folder.path) {
+                return Err(SystemError::Taken(folder.path.clone()));
+            }
+        }
+        Ok(())
     }
 
     fn make(&self, folders: &[Folder]) -> Result<(), SystemError> {
@@ -88,6 +111,7 @@ impl Ground for SimulatedGround {
             self.power.change(|| {
                 let mut state = self.state();
                 state.folders.remove(&folder.path);
+                state.filled.retain(|path| !path.starts_with(&folder.path));
                 state.secrets.retain(|path, _| !path.starts_with(&folder.path));
                 Ok(())
             })?;
@@ -95,26 +119,40 @@ impl Ground for SimulatedGround {
         Ok(())
     }
 
-    fn write_secret(&self, folder: &Folder, name: &str, bytes: &[u8]) -> Result<(), SystemError> {
+    fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError> {
+        // Beside the old ones first: a failure here leaves every old one.
         self.power.change(|| {
-            let mut state = self.state();
-            if !state.folders.contains_key(&folder.path) {
-                return Err(SystemError::Failed(ErrorKind::NotFound));
-            }
-            let secret = (folder.owner, bytes.to_vec());
-            state.secrets.insert(folder.path.join(name), secret);
-            Ok(())
-        })
+            let is_there = self.state().folders.contains_key(&folder.path);
+            // No secret folder has another inside.
+            let is_whole = files.iter().all(|(name, _)| !name.contains('/'));
+            (is_there && is_whole)
+                .then_some(())
+                .ok_or(SystemError::Failed(ErrorKind::NotFound))
+        })?;
+        for (name, bytes) in files {
+            self.power.change(|| {
+                let secret = (folder.owner, bytes.to_vec());
+                self.state().secrets.insert(folder.path.join(name), secret);
+                Ok(())
+            })?;
+        }
+        Ok(())
     }
 
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError> {
         Ok(self.state().secrets.contains_key(path))
     }
 
-    fn make_inside(&self, chosen: &Path, name: &str) -> Result<(), SystemError> {
+    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
         self.power.change(|| {
             self.refuse_taken(chosen)?;
-            self.state().inside.push(chosen.join(name));
+            let mut state = self.state();
+            let real = state.spellings.get(chosen).cloned().unwrap_or(chosen.to_owned());
+            let is_of_ornis = state.inside.iter().any(|made| real.starts_with(made));
+            if is_of_ornis || !(inside.may_be_chosen)(&real) {
+                return Err(SystemError::Taken(chosen.to_owned()));
+            }
+            state.inside.push(chosen.join(inside.name));
             Ok(())
         })
     }

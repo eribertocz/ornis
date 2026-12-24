@@ -31,7 +31,7 @@ fn main() -> ExitCode {
         return ExitCode::from(WRONG);
     };
     let code = match command {
-        Command::MayStart(_) if may_start_now(&service) => 0,
+        Command::MayStart(_) if may_start_now(&service, ornis_services::updater_has_settled()) => 0,
         Command::MayStart(_) => {
             // To the journal of the system: with its rights nothing is written in the logs of a module.
             let line = ornis_service_host::kept::held_line(&ornis_clock::SystemClock, service.service.as_str());

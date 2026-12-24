@@ -3,6 +3,10 @@
 
 use ornis_clock::Deadline;
 use ornis_module::Hosted;
+use ornis_services::read_mark;
+use std::fs::OpenOptions;
+use std::io::{ErrorKind, Write};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::process::Command;
@@ -38,7 +42,18 @@ pub async fn until_ready(service: &Hosted) {
 /// Leave the mark of this process.
 pub(crate) fn mark(service: &Hosted) {
     // Without the mark, on a full disk, the service counts as one that does not answer.
-    let _marked = std::fs::write(service.ready_mark(), std::process::id().to_string());
+    let _marked = write_mark(&service.ready_mark(), std::process::id().into());
+}
+
+/// Write `number` in the new file `path`, in the place of what has that name: nothing is written through
+/// a link that the module put there.
+pub(crate) fn write_mark(path: &Path, number: u64) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(number.to_string().as_bytes())
 }
 
 /// Take away the mark of an earlier run, or that of this one at its end.
@@ -49,8 +64,8 @@ pub fn remove_mark(service: &Hosted) {
 
 /// Whether the mark is that of the process `host`; without a number, that of any.
 fn is_marked(service: &Hosted, host: Option<&str>) -> bool {
-    let mark = std::fs::read_to_string(service.ready_mark());
-    mark.is_ok_and(|mark| host.is_none_or(|host| mark == host))
+    let host = host.map(str::parse::<u64>);
+    read_mark(&service.ready_mark()).is_some_and(|mark| host.is_none_or(|host| host == Ok(mark)))
 }
 
 /// Wait at most `longest` until the service that the process `host` runs is ready. `false` when

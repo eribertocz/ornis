@@ -7,15 +7,19 @@ use crate::updater::Updater;
 use ornis_clock::Deadline;
 use ornis_durable::{KeptLogs, Log, LogLine, SystemDisk};
 use ornis_local_call::PipeReceiver;
+use ornis_module::Layout;
 use ornis_windows::{Running, sid_of_account};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// How often it tries again to settle its operation (PRC-5.5).
+/// How often it tries again what it could not do (PRC-5.5).
 const AGAIN: Duration = Duration::from_secs(60);
 /// The time between two looks at what the manager asks.
 const LOOK: Duration = Duration::from_millis(200);
-/// The exit code of a service that cannot receive.
+/// How long the answer to the uninstallation may take to leave.
+const LAST_ANSWER: Duration = Duration::from_secs(10);
+/// The exit code of a service that has no updater.
 const FAILED: u32 = 1;
 /// The most bytes of its log.
 const LOG_BYTES: u64 = 20_000_000;
@@ -51,26 +55,44 @@ pub fn serve_here(running: &Running, own: Own) -> u32 {
     let Some((updater, copies)) = own(Arc::new(log)) else {
         return FAILED;
     };
-    let call = layout.call().display().to_string();
     let updater = Arc::new(Settling::new(updater));
+    // The pipe comes first: until the updater has settled it answers so, and nobody else takes its name.
+    let mut calls = serve_calls_of(&layout, &updater);
     // The other services wait while this one is starting: the first try comes before them.
-    let mut has_started = updater.try_to_start(&copies, true);
-    let receiver = sid_of_account(r"NT SERVICE\ornis").map(|ornis| PipeReceiver::listen(&call, &ornis));
-    let Ok(Ok(mut receiver)) = receiver else {
-        return FAILED;
-    };
+    updater.try_to_start(&copies, true);
     running.is_running();
-    let serving = updater.clone();
-    let calls = std::thread::spawn(move || serve_calls(&mut receiver, &serving));
     let mut next = Deadline::after(AGAIN);
-    while !running.must_stop() && !calls.is_finished() {
-        if !has_started && next.remaining().is_none() {
-            has_started = updater.try_to_start(&copies, true);
+    while !running.must_stop() && !updater.is_uninstalled() {
+        if next.remaining().is_none() {
+            calls = calls.or_else(|| serve_calls_of(&layout, &updater));
+            updater.try_to_start(&copies, true);
             next = Deadline::after(AGAIN);
         }
         std::thread::sleep(LOOK);
     }
-    // An operation in progress ends first: the process ends with this function.
-    let _still = updater.hold_still();
+    // The answer to the uninstallation leaves, or an operation in progress ends: the process ends with
+    // this function. The manager is told meanwhile that it is still stopping.
+    let end = Deadline::after(LAST_ANSWER);
+    let is_answering = || calls.as_ref().is_some_and(|calls| !calls.is_finished());
+    while updater.is_uninstalled() && is_answering() && end.remaining().is_some() {
+        running.is_stopping();
+        std::thread::sleep(LOOK);
+    }
+    let _still = loop {
+        if let Some(still) = updater.hold_still() {
+            break still;
+        }
+        running.is_stopping();
+        std::thread::sleep(LOOK);
+    };
     0
+}
+
+/// Its pipe and the thread that answers there, unless somebody has the name or there is no account of
+/// `ornis`, which an uninstallation that is not finished yet may have removed.
+fn serve_calls_of(layout: &Layout, updater: &Arc<Settling>) -> Option<JoinHandle<()>> {
+    let ornis = sid_of_account(r"NT SERVICE\ornis").ok()?;
+    let mut receiver = PipeReceiver::listen(&layout.call().display().to_string(), &ornis).ok()?;
+    let serving = updater.clone();
+    Some(std::thread::spawn(move || serve_calls(&mut receiver, &serving)))
 }
