@@ -63,6 +63,24 @@ ip -n "${test_network}" link add additional type dummy
 ip -n "${test_network}" address add "${additional}/24" dev additional
 ip -n "${test_network}" link set additional multicast on up
 
+# The system takes a moment to say that a new adapter is up and that its addresses are its own. Until
+# then the responder of the names does not use it, as it would not on a computer that is being connected.
+is_ready() {
+  ip -n "${test_network}" -oneline link show dev lan | grep -q ' state UP ' \
+    && [ -z "$(ip -n "${test_network}" -oneline address show tentative)" ]
+}
+for attempt in $(seq 1 100); do
+  if is_ready; then
+    break
+  fi
+  if [ "${attempt}" -eq 100 ]; then
+    echo "the network of the test is not ready after 10 seconds:" >&2
+    ip -n "${test_network}" address show >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
 node "${relay}" out "${sockets}" &
 relays+=("$!")
 ip netns exec "${way_network}" node "${relay}" in "${sockets}" &
