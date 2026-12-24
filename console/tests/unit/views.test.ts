@@ -13,7 +13,7 @@ import { waitingView } from "../../src/logic/placeholder";
 import { recordView } from "../../src/logic/record";
 import { RecordLog } from "../../src/logic/record-log";
 import { servicesView } from "../../src/logic/services";
-import { lostView, taskView } from "../../src/logic/task";
+import { lostView, stepViews, taskView } from "../../src/logic/task";
 import { themeOf } from "../../src/logic/theme";
 import { versionsView } from "../../src/logic/versions";
 import { EN, ES, EVERY, example, installation, PRESENT, settle, task, type Mutable } from "./support";
@@ -281,6 +281,24 @@ describe("the address", () => {
     expect(view.hint).toContain("The internet stays closed.");
     expect(view.steps.map((step) => step.state)).toEqual(["Pending", "Pending", "Pending", "Pending"]);
     expect(questionOf({ do: "ask-devices", network: null }, EN)?.note).toBe(EN.say("console.confirmation.sign-again"));
+  });
+
+  test("net_1_6 exp_7_5 a step says what it will do until it ends, and what it did only then", () => {
+    const said = (state: "waiting" | "running" | "done" | "attention" | "failed", parameters = {}): readonly string[] =>
+      stepViews("devices", ["network", "firewall", "names", "sleep"].map((step) => ({ step, state, parameters: { network: "Oficina", ...parameters } })), EN).map((step) => step.detail);
+    const before = [
+      "We will check that your network is a private one.",
+      "We will let in only your internal network.",
+      "The other devices will be able to find this address.",
+      "We will check whether this computer sleeps by itself: while it sleeps, nobody can use Ornis.",
+    ];
+    expect(said("waiting")).toEqual(before);
+    expect(said("running")).toEqual(before);
+    // The computer that does not sleep, and the one that does.
+    expect(said("done")).toEqual(["“Oficina” is a private network.", "Only your internal network gets in.", "The other devices now find this address.", "This computer does not sleep while plugged in."]);
+    expect(said("attention", { minutes: "30" })[3]).toBe("This computer sleeps after 30 minutes without use. We recommend that it does not while plugged in.");
+    expect(said("failed")).toEqual(["", "", "", ""]);
+    expect(openView(address({ devices: "only_this_computer", root: null }), EN).steps.map((step) => step.detail)).toEqual(before);
   });
 
   test("exp_1_3 a public network changes nothing, and says each step", () => {

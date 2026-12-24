@@ -7,7 +7,7 @@ import { PATHS, type Path } from "./pages";
 import { problemView, type ProblemView } from "./problem";
 import type { Mark } from "./services";
 import { taskName } from "./task-name";
-import { isTextKey, type Run, type Texts } from "./texts";
+import { isTextKey, type Run, type TextKey, type Texts } from "./texts";
 import { fullMoment, hourWithZone, type Present } from "./time";
 
 const MARKS = { waiting: "waiting", running: "running", done: "ok", attention: "attention", failed: "bad" } as const;
@@ -43,23 +43,20 @@ export function stepViews(kind: string, steps: readonly TaskStep[], texts: Texts
   if (!known) return [];
   return steps.map(({ step, state, parameters }) => {
     const name = `step.${kind}.${step}`;
-    const detail = `${name}.${state}`;
-    // Before it begins, a step says what it will leave done.
-    const promise = `${name}.done`;
-    const words = isTextKey(detail) ? detail : isTextKey(promise) && state !== "failed" ? promise : null;
+    // Until it ends, a step says what it will do; what it did, only then.
+    const words = `${name}.${state === "running" ? "waiting" : state}`;
     return {
       key: step,
       mark: MARKS[state],
       state: texts.say(`step.state.${state}`),
       title: isTextKey(name) ? texts.say(name) : step,
-      detail: words === null || !hasValues(words, parameters, texts) ? "" : texts.say(words, parameters),
+      detail: isTextKey(words) && hasValues(words, parameters, texts) ? texts.say(words, parameters) : "",
     };
   });
 }
 
 /** Whether every placeholder of a text has its value, so that no brace is shown. */
-function hasValues(key: string, parameters: TaskStep["parameters"], texts: Texts): boolean {
-  if (!isTextKey(key)) return false;
+function hasValues(key: TextKey, parameters: TaskStep["parameters"], texts: Texts): boolean {
   return texts.names(key).every((name) => Object.hasOwn(parameters, name));
 }
 

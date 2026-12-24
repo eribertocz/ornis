@@ -132,6 +132,7 @@ export const OTHER_STORIES = {
   "review-dialog": { path: "/record", prepare: altered, then: dialog(press(".message button.primary")) },
   "record-altered": { path: "/record", prepare: altered, then: async (page) => page.locator(".message.negative").waitFor() },
   "record-auditor": { path: "/record", prepare: (server) => server.change("getSession", (session) => (session.roles = ["auditor"])), then: async (page) => page.locator(".entries").first().waitFor() },
+  "devices-running": { path: `/tasks/${TASK}`, prepare: (server) => server.answer("getTask", taskAt("devices", 1)).change("getAddress", onlyThisComputer), then: async (page) => page.getByRole("progressbar").waitFor() },
   "missing-page": { path: "/nowhere", prepare: () => undefined, then: still },
   "task-failed": { path: `/tasks/${TASK}`, prepare: failedTask("failed"), then: async (page) => page.locator(".message.negative").waitFor() },
   "task-unsettled": { path: `/tasks/${TASK}`, prepare: failedTask("unsettled"), then: async (page) => page.locator(".message.negative").waitFor() },

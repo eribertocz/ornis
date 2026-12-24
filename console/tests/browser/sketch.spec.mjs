@@ -21,8 +21,6 @@ const DIFFERENT = {
   task: [/^(Paso|Step) \d (de|of) \d$/, / (Listo|En curso|Pendiente|Done|Running|Pending)$/, /^La empezó usted /],
   // The hour stands alone after a colon, as in the other languages of `texts.md`.
   "task-connection-lost": [/^(Lo último que supimos|The last we knew), /],
-  // How long the computer waits before it sleeps is known only once the step ran.
-  "open-to-devices": [/^(Esta computadora se suspende|This computer sleeps)/],
 };
 
 /** The lines that a person reads in the page, without the viewer of the sketches. */
