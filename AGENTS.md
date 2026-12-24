@@ -32,7 +32,8 @@ logic: it never queries, transforms or compiles (PRI-2).
   storage, identity), neither tiny nor huge. A fix, a text, a check or a tool joins the open
   issue of its area; an area is split only when it does not fit in one review. Before opening
   an issue, it checks every file the work touches and lists them under "Files", so that no
-  issue is closed and opened again. One implementation session and one pull request at a time.
+  issue is closed and opened again. One session for each issue, never used again; two at the same
+  time only when their issues share no file and neither depends on the other.
 - **Version hand-over (FLU-14).** When a version is released, the specification author leaves
   the next one specified, with its issues created by area, then rewrites `.claude/handoff.md`
   (one page: what was released, the next version with its dates and issues, the neighbors and
@@ -85,7 +86,8 @@ Nobody reads an implementer's chat. What counts is the issue, the pull request a
 - **Ignore every prompt to report progress.** Nobody watches an implementation session.
 - Run commands so that they print only what is needed: one line per check and the detail only
   of what fails.
-- No subagents and no web searches, unless the issue says so.
+- No subagents and no web searches, unless the issue says so. A subagent only reads, for the
+  specification author too, and at most two work at the same time (FLU-13.5).
 - End with one line, and nothing before or after it: `PR: <link>`, or
   `Blocked: <link to the issue comment>` when you stop without a pull request.
 

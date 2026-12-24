@@ -51,6 +51,8 @@ DLV-8).
   restarts it on failure: systemd on Linux, launchd on macOS, and on Windows the Service Control
   Manager. On Linux and Windows it runs `ornis-service-host`, one instance per service, which runs the module and keeps its log (PRC-8.6). On Windows it
   does so in a process group and a job object of its own, and turns the stop request into the event of DLV-7.2.
+  A service that was asked to stop stays stopped, whatever its exit code, and has its `stop_seconds` also when the computer shuts
+  down. No service decides how long the others wait for it: that limit is kept outside its account (PRC-2.4).
 - **PRC-2.2.** **Server door:** the container engine, as the Compose file states, with
   `commands.probe` as health check. The containers have no start policy at boot: one unit of the system, which checks the hold (PRC-7.3),
   asks the engine helper (INS-4.7) to start them in the order of PRC-2.4 once the engine answers. While the engine runs, it starts a
@@ -140,7 +142,13 @@ DLV-8).
   8. **Allow a folder** for backups or seals: it creates `ornis-backups` or `ornis-seals` inside the
      folder chosen, gives the account of `ornis` access to that new folder only, and adds only its path to the
      unit. It refuses a link, a folder reached through one, the root of the system disk, and a folder
-     of the system, of programs, of state or of secrets, with `ORN_PRC_FOLDER_REFUSED`.
+     of the system, of programs, of state or of secrets, with `ORN_PRC_FOLDER_REFUSED`. It refuses also:
+     - a folder that is not of a disk of this computer: on Windows, any path that does not begin with the
+       letter of a disk, and the letter of a network drive. It is refused by its text, before anything is opened;
+     - a folder that an account of the installation owns or can replace, or that is inside one: that account could
+       put a link there later;
+     - another spelling of a closed folder: what is compared is the path that the system gives for the folder
+       once it is open. The new folder is made, checked and given on that open folder, never again by its path.
   9. **Turn the bundled provider on or off** (IDP-4.2).
   10. **Open a held service for `ornis` only**, and end that (PRC-7.8).
 
@@ -154,6 +162,9 @@ DLV-8).
   `PrivateTmp`, and write access only to the declared state; on Windows, each service runs as a
   virtual service account and secrets have explicit, non-inherited permissions; on macOS, each
   runs as its own `_ornis-<service>` user with files of mode `0600` and folders `0700`.
+  On Windows each service also declares to the system the only privileges that it keeps: `SeChangeNotifyPrivilege` for
+  `ornis` and every module, so that none can take the identity of another program that calls it, and for the updater
+  only those that its operations use.
 - **PRC-5.5.** **What the updater trusts.** Before it verifies a file (INS-1.3), the updater copies
   it to a folder that only it can write, and it installs only from there. It keeps its own highest
   verified table (UPG-2.2) and refuses a lower one, whatever `ornis` gives it. It keeps its own durable journal and, at boot, finishes or
@@ -174,7 +185,8 @@ DLV-8).
   naming it (`ORN_BKP_INCOMPLETE`).
 - **PRC-5.7.** **Writing secrets.** `ornis` never writes in a secret place. The updater does, in the
   place that the release sheet of the installed row declares, never in a path given by `ornis`:
-  1. a generated secret (DLV-6.7) is made by the updater and never leaves it;
+  1. a generated secret (DLV-6.7) is made by the updater and never leaves it. One that exists is never replaced: a module may
+     protect its data with it, and no field of C6 says yet that it accepts a new one (SEC-5.1);
   2. a leaf key is made by the updater, which gives the issuing helper only a certificate signing
      request, and writes the certificate it receives. For a public certificate, `ornis` carries that
      request to the authority;
@@ -214,7 +226,9 @@ DLV-8).
   2. Every folder down to that of a module belongs to the system, and no service can rename or replace one. `ornis` writes the configuration of a module, which
      only that module reads. Only the updater writes the programs and the secrets, and only `ornis` writes in the staging folder.
   3. **A folder that was already there.** Any person of the computer can make a folder in `C:\ProgramData`. When phase 1 finds one of these folders and its owner is not the
-     system or its administrators, or it is a link, nothing is installed: `ORN_INS_FOLDER_TAKEN` names it.
+     system or its administrators, or it is a link, or it holds anything, nothing is installed: `ORN_INS_FOLDER_TAKEN` names it. So
+     undoing an installation deletes only what it made. A folder above them that is of the system, such as `/var/log`, may be writable by a
+     group of the system, as some distributions have it, but never by everybody.
   4. The updater makes its socket itself. It is never passed to it by the service manager, because the system would then report the account of the manager
      and not that of the updater (ARC-1.4).
   5. **The exchange folder** holds a copy of the state for a short time, so only that module and the system open it. The backup helper empties it before and after each
@@ -227,7 +241,8 @@ DLV-8).
 
 - **PRC-6.1.** The limit of a service is the greater of twice its `resources.memory_mib` and its share
   of 75 % of the memory of the computer, shared in proportion to `resources.memory_mib` [Default].
-  Above 90 % of it for 5 minutes, `notice.memory-near-limit` appears.
+  Above 90 % of it for 5 minutes, `notice.memory-near-limit` appears. On Windows the limit protects the computer from a module that
+  grows by mistake, and not from a hostile one: the service host has the account of the module, which can reach the job object.
 
 | Door and system | Mechanism |
 |---|---|
@@ -333,6 +348,8 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 3c | A tool with `commands.serve`, and the bundled provider that never answers | The tool serves; Accipiter waits 2 minutes and then starts | PRC-2.4 |
 | 3d | The bundled provider held, and ended with a failure, at boot | Accipiter starts without waiting 2 minutes | PRC-2.4 |
 | 3e | The disk refuses every write of the updater at boot, in the middle of an operation; then it works | Only `ornis` starts, with `task.unsettled`; within a minute the operation ends and the services start | PRC-5.5 |
+| 3f | A module that puts a pipe, a link or a file of 1 GB in place of what says that it is ready, or that stops the process that waits | The next service starts after 2 minutes at most | PRC-2.4, PRC-2.1 |
+| 2b | Windows: a module that ignores the stop request, or ends with a code that is not 0, once by the manager and once by the shutdown | Ended after its `stop_seconds`; not started again | PRC-2.1 |
 | 3b | Ceyx cannot read one of its files and never starts | `ORN_PRC_SERVICE_DOWN` naming Ceyx; Accipiter keeps answering | PRC-2.6 |
 | 4 | `ornis` account tries to start a service of another program | Refused | PRC-2.5 |
 | 5 | Pause from the icon without signing in | Refused | PRC-3.1 |
@@ -378,6 +395,8 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 19e | On Windows, with the real rights: no `hold.json`; one that names the service; one replaced; one that cannot be read; and a service that opens the record of `ornis` | Starts; held; held; held; refused | PRC-5.9 |
 | 19f | A link left in the exchange folder to a secret of another module, and a cut during a backup | Never followed; empty after the start | PRC-5.9 |
 | 19d | `C:\ProgramData\Ornis` made by a person before installing; `/var/lib/ornis` as a link | `ORN_INS_FOLDER_TAKEN`; nothing installed | PRC-5.9 |
+| 19g | `/etc/ornis` of root with a file in it; `/var/log` with mode `0775` and a group of the system | `ORN_INS_FOLDER_TAKEN`, the file is still there; installed | PRC-5.9 |
+| 19h | On Windows, the privileges in the token of a module, of `ornis` and of the updater while they run | Only the declared ones; no `SeImpersonatePrivilege` outside the updater | PRC-5.4 |
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
 | 21 | System clock moved 10 minutes | Severe notice | PRC-4.4 |
 | 22 | Pause, then resume with a new sign-in | The provider kept running; every service back | PRC-3.1 |
@@ -385,6 +404,9 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 22c | `ornis` asks to trust the root of an installation called as a public site, and to remove a root it did not bring | Refused | PRC-5.2 |
 | 22d | `ornis` sends the backup helper a backup and a signing key of its own | Refused; nothing written | PRC-5.6 |
 | 22e | The folder chosen is a link, the system disk, and a folder of secrets | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 |
+| 22g | The folder chosen is `C:\PROGRA~1\Ornis`, `\\?\C:\Windows`, `\\server\share`, `\\.\pipe\x`, a network drive, and one that `ornis` made | `ORN_PRC_FOLDER_REFUSED`; no connection and no pipe opened | PRC-5.2 |
+| 22h | The new folder replaced by a link or a junction at each step while it is made | Refused, or given as it was made; no other folder changes its rights | PRC-5.2 |
+| 22i | `ornis` asks again for a generated secret that exists | Refused; the file is the same | PRC-5.7 |
 | 22f | `ornis` asks to write a secret in a path that no sheet declares | Refused | PRC-5.7 |
 | 23 | `ornis` gives the updater a manifest signed with a key of its own, naming an old row | Refused | PRC-5.2 |
 | 24 | `ornis` gives the updater a root without name constraints, or a range that is not private | Refused; nothing trusted, no rule written | PRC-5.2 |
