@@ -4,6 +4,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { read } from "./scripts/files.mjs";
+import { licences } from "./scripts/licences.mjs";
 import { mediaConditions } from "./scripts/generate/tokens.mjs";
 
 const conditions = mediaConditions(JSON.parse(read("tokens/ceyx.design_tokens.json")));
@@ -32,7 +33,7 @@ const everyPage = {
 };
 
 export default defineConfig(({ mode }) => ({
-  plugins: [breakpoints, svelte({ compilerOptions: { runes: true } }), ...(mode === "sketch" ? [everyPage] : [])],
+  plugins: [breakpoints, licences, svelte({ compilerOptions: { runes: true } }), ...(mode === "sketch" ? [everyPage] : [])],
   build: {
     outDir: mode === "sketch" ? "dist-sketch" : "dist",
     target: ["chrome120", "firefox121", "safari17.4"],

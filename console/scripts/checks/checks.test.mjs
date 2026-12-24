@@ -7,6 +7,7 @@ import { interfaceProblems } from "./interface.mjs";
 import { literalProblems } from "./literals.mjs";
 import { packageProblems, parseApproved } from "./packages.mjs";
 import { sentenceProblems } from "./sentences.mjs";
+import { noticeOf, packageOf } from "../licences.mjs";
 import { verify } from "../generate/tokens.mjs";
 import { readFromRepository } from "../files.mjs";
 
@@ -85,6 +86,13 @@ test("eng_1_11 a package outside the list, another version or licence, or one th
   assert.equal(packageProblems(lock("svelte"), {}).length, 1);
   assert.equal(packageProblems(lock("svelte"), { ...approved, old: approved.svelte }).length, 1);
   assert.deepEqual(parseApproved('# a\n[console."@a/b"]\nversion = "1"\n').console, { "@a/b": { version: "1" } });
+});
+
+test("eng_1_5 a package that reaches the browser without the text of its licence fails", () => {
+  assert.match(noticeOf("svelte"), /^svelte \d+\.\d+\.\d+ \(MIT\)\n\n[^]*Permission is hereby granted/);
+  assert.throws(() => noticeOf("nobody"), /has no text of its licence/);
+  assert.equal(packageOf("/a/node_modules/@b/c/d.js"), "@b/c");
+  assert.equal(packageOf("/a/src/d.js"), null);
 });
 
 const DOCUMENT = JSON.parse(readFromRepository("crates/ornis-console/openapi.json"));
