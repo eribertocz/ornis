@@ -30,7 +30,8 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # On Windows the program has no stop but its end, after which it starts again only in 90 seconds.
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash

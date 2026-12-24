@@ -2,9 +2,9 @@
 // Each round sends one kind of call for many persons at once and ends the program among them.
 
 import assert from "node:assert/strict";
-import { pause, prove } from "../lib/evidence.mjs";
-import { inParallel, isOpen, openSession, quickTokens } from "../lib/quick.mjs";
-import { renew } from "../lib/signin.mjs";
+import { pause, prove, secret } from "../lib/evidence.mjs";
+import { inParallel, isOpen, newSource, openSession, quickTokens } from "../lib/quick.mjs";
+import { renew, useCode } from "../lib/signin.mjs";
 import { stage } from "../lib/stage.mjs";
 
 const PERSONS = 24;
@@ -24,7 +24,7 @@ async function people(group = "ornis-administrator") {
 }
 
 /** Do `write` for every person at once, end the program among the answers, and start it again. */
-async function cut(persons, write) {
+async function cut(persons, write, { preparation = false } = {}) {
   const { provider } = scene;
   let answered = 0;
   const calls = persons.map((person) => write(person).then((answer) => {
@@ -36,7 +36,7 @@ async function cut(persons, write) {
   }
   await provider.kill();
   const statuses = await Promise.all(calls);
-  const seconds = await provider.start();
+  const seconds = await provider.start({ preparation });
   return { statuses, seconds, refused: provider.refusedStarts };
 }
 
@@ -90,16 +90,31 @@ prove("idp_4_8_ended_among_the_ends_of_sessions_what_is_left", { timeout: 600000
   say("the same call repeated after the start: nothing is left open");
 });
 
-prove("idp_4_8_ended_among_new_persons_codes_claims_and_removals", { timeout: 900000 }, async (say) => {
-  const { installation } = scene;
+prove("idp_4_8_ended_among_new_persons_and_removals", { timeout: 900000 }, async (say) => {
+  const { installation, provider } = scene;
   const ornis = (...words) => installation.ornis(...words);
   const numbers = Array.from({ length: PERSONS }, (_, number) => ({ number }));
+  const invited = await installation.createPerson("invited", "ornis-reader");
   await ornis("GET", "/api/admin/users");
-  const made = await cut(numbers, ({ number }) => ornis("POST", "/api/admin/users", { username: `half-${number}`, firstName: "half", isAdmin: false, userGroupIds: [installation.groups["ornis-reader"]] }));
+  const codes = [];
+  const made = await cut(numbers, async ({ number }) => {
+    if (number % 2) {
+      return ornis("POST", "/api/admin/users", { username: `half-${number}`, firstName: "half", isAdmin: false, userGroupIds: [installation.groups["ornis-reader"]] });
+    }
+    const answer = await ornis("POST", `${of(invited)}/one-time-access-token`, { ttl: 900 });
+    if (answer.status === 201) {
+      codes.push(secret(answer.body.token));
+    }
+    return answer;
+  });
   const listed = (await ornis("GET", "/api/admin/users?search=half-&pagination[limit]=100")).body.data;
   const groups = await inParallel(listed, 4, async ({ id }) => (await read(id)).userGroups.length);
-  say(`new persons: ${count(made.statuses, (status) => status === 201)} answered, ${listed.length} exist, ${count(groups, (length) => length === 1)} of them with the group that the same call gave`);
-  assert.ok(listed.length >= count(made.statuses, (status) => status === 201));
+  const persons201 = count(made.statuses, (status, index) => index % 2 && status === 201);
+  say(`new persons: ${persons201} answered, ${listed.length} exist, ${count(groups, (length) => length === 1)} of them with the group that the same call gave`);
+  assert.ok(listed.length >= persons201);
+  const used = await inParallel(codes, 4, async (code) => (await useCode(provider, code, { from: newSource() })).status);
+  say(`login codes: ${codes.length} answered, ${count(used, (status) => status === 200)} of them work after the start`);
+  assert.ok(used.every((status) => status === 200));
 
   const persons = await people("ornis-reader");
   const removed = await cut(persons, ({ id }) => ornis("DELETE", of(id)));
@@ -107,12 +122,40 @@ prove("idp_4_8_ended_among_new_persons_codes_claims_and_removals", { timeout: 90
   const alive = await inParallel(persons, 4, works);
   say(`removals: ${count(removed.statuses, (status) => status === 204)} answered, ${count(exist, (entry) => !entry)} are removed, and ${count(persons, (_, index) => !exist[index] && alive[index])} of those renew a token`);
   assert.ok(persons.every((_, index) => exist[index] || !alive[index]));
+});
 
+prove("idp_4_4_ended_among_the_calls_of_a_preparation", { timeout: 900000 }, async (say) => {
+  const { installation, provider } = scene;
+  await provider.stop();
+  await provider.start({ preparation: true });
   const group = installation.groups["ornis-auditor"];
-  const values = numbers.map(({ number }) => `accipiter:discover value-${number}`);
-  await cut(numbers, ({ number }) => ornis("PUT", `/api/admin/custom-claims/user-group/${group}`, [{ key: "ornis_scopes", value: values[number] }, { key: "kept", value: "kept" }]));
-  const claims = (await ornis("GET", `/api/admin/user-groups/${group}`)).body.customClaims;
-  const whole = claims.length === 2 && values.includes(claims.find((claim) => claim.key === "ornis_scopes")?.value);
-  say(`the claims of one group written ${PERSONS} times: ${claims.length} claims after the start, ${whole ? "those of one whole call" : "not those of one call"}`);
-  assert.ok(whole);
+  const scopes = (number) => `accipiter:discover value-${number}`;
+  const numbers = Array.from({ length: PERSONS }, (_, number) => ({ number }));
+  const callbackURLs = [`${installation.clients.ceyx.origin}/other`];
+  const made = await cut(
+    numbers,
+    async ({ number }) => {
+      if (number % 2) {
+        const claims = [{ key: "ornis_scopes", value: scopes(number) }, { key: "kept", value: "kept" }];
+        return provider.prepare("PUT", `/api/admin/custom-claims/user-group/${group}`, claims);
+      }
+      const answer = await provider.prepare("POST", "/api/admin/clients", { id: `cut-client-${number}`, name: "cut", callbackURLs, isPublic: false, pkceEnabled: true, isGroupRestricted: true });
+      secret(answer.body?.createdSecret?.secret);
+      return answer;
+    },
+    { preparation: true }
+  );
+  const claims = (await provider.prepare("GET", `/api/admin/user-groups/${group}`)).body.customClaims;
+  const value = claims.find((claim) => claim.key === "ornis_scopes")?.value;
+  say(`the claims of one group written ${PERSONS / 2} times: ${claims.length} claims after the start, ${numbers.some(({ number }) => scopes(number) === value) ? "those of one whole call" : "not those of one call"}`);
+  assert.equal(claims.length, 2);
+  assert.ok(numbers.some(({ number }) => scopes(number) === value));
+  const clients = await inParallel(numbers.filter(({ number }) => number % 2 === 0), 4, async ({ number }) => {
+    const exists = (await provider.prepare("GET", `/api/admin/clients/cut-client-${number}`)).status === 200;
+    const secrets = exists ? (await provider.prepare("GET", `/api/admin/clients/cut-client-${number}/secrets`)).body.length : 0;
+    return { exists, secrets, answered: made.statuses[number] === 201 };
+  });
+  assert.ok(clients.every((client) => client.exists || !client.answered));
+  const exist = clients.filter((client) => client.exists);
+  say(`new clients: ${count(clients, (client) => client.answered)} answered, ${exist.length} exist, ${count(exist, (client) => client.secrets === 1)} of them with their secret, ${count(exist, (client) => !client.answered)} without anybody having received it`);
 });
