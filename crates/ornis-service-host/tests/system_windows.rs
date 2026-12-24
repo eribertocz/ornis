@@ -357,7 +357,8 @@ fn prc_6_1_the_job_object_has_the_limit_of_the_service() {
     let world = World::new();
     world.configure(FIRST, &["memory 50000000".into(), "memory 200000000".into()]);
     world.start(FIRST);
-    world.until(FIRST, Phase::Running);
+    // The log is written a little after the program says it: ready does not mean logged.
+    world.until_logged(FIRST, "memory 200000000: ");
     let log = world.log(FIRST);
     assert!(
         log.contains("memory 50000000: done") && log.contains("memory 200000000: refused"),
