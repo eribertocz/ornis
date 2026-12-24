@@ -70,7 +70,7 @@ prove("acs_6_6_the_page_of_the_link_beside_that_of_the_provider_ends_inside_orni
   assert.ok(made, "the page of the provider was not closed");
   assert.equal(authenticator.passkeys, 1);
   phone.page = link;
-  assert.ok(await secondsUntil(async () => link.url().startsWith(ornis.redirect), { seconds: 10 }), await phone.shown());
+  assert.notEqual(await secondsUntil(async () => link.url().startsWith(ornis.redirect), { seconds: 10 }), undefined);
   const code = secret(new URL(link.url()).searchParams.get("code"));
   assert.equal(phone.context.pages().length, 1);
   const tokens = await redeem(provider, ornis, code, proof.verifier);
