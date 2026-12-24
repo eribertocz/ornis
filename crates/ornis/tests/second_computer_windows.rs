@@ -148,15 +148,44 @@ impl Second {
     }
 }
 
+/// What puts the settings of this computer back when the test ends.
+struct Restored(String);
+
+impl Drop for Restored {
+    fn drop(&mut self) {
+        let _restored = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &self.0]);
+    }
+}
+
+/// Turn on the firewall of Windows, which this runner has turned off, as a computer of a person has it: it refuses
+/// what no rule allows. No program gets a rule by itself because it listens.
+fn firewall_is_on() -> Restored {
+    let before = shell(
+        "Get-NetFirewallProfile -PolicyStore PersistentStore | ForEach-Object {
+           \"Set-NetFirewallProfile -Name $($_.Name) -Enabled $($_.Enabled) -DefaultInboundAction $($_.DefaultInboundAction) -NotifyOnListen $($_.NotifyOnListen)\"
+         }",
+    );
+    assert_eq!(before.lines().count(), 3, "{before}");
+    let restored = Restored(before);
+    shell("Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block -NotifyOnListen False");
+    restored
+}
+
 /// The address of this computer on the virtual switch, whose network is made a private one for the test, as that of
 /// an office is.
-fn own_there() -> OwnAddress {
+fn own_there() -> (OwnAddress, Restored) {
     let format = "{{range .IPAM.Config}}{{.Gateway}}{{end}}";
     let address: Ipv4Addr = said("docker", &["network", "inspect", "--format", format, NETWORK])
         .parse()
         .expect("an address");
     let index = shell(&format!("(Get-NetIPAddress -IPAddress {address}).InterfaceIndex"));
     let index = index.parse().expect("a number");
+    let before = shell(&format!(
+        "Get-NetConnectionProfile -InterfaceIndex {index} -ErrorAction SilentlyContinue | ForEach-Object {{
+           \"Set-NetConnectionProfile -InterfaceIndex {index} -NetworkCategory $($_.NetworkCategory)\"
+         }}"
+    ));
+    let restored = Restored(before);
     let script = format!(
         "$profile = Get-NetConnectionProfile -InterfaceIndex {index} -ErrorAction SilentlyContinue
          if ($profile) {{ $profile | Set-NetConnectionProfile -NetworkCategory Private }}
@@ -166,7 +195,7 @@ fn own_there() -> OwnAddress {
     let there = SystemInterfaces.list().expect("listed");
     let there = there.iter().find(|interface| interface.index == index);
     assert!(there.is_some(), "{profiles}");
-    OwnAddress { address, index }
+    (OwnAddress { address, index }, restored)
 }
 
 fn policy(ranges: &[&str], reach: Reach) -> Policy {
@@ -208,7 +237,8 @@ impl Drop for Rules {
 #[ignore = "needs an administrator and a container: `just system` runs it"]
 fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     let second = Second::start();
-    let own = own_there();
+    let (own, _category) = own_there();
+    let _firewall = firewall_is_on();
     let chosen = own_address(&SystemInterfaces.list().expect("listed"));
     assert_ne!(
         chosen,
@@ -231,7 +261,10 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     };
     let internal = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
     rules.put(&policy(&internal, Reach::Internal));
-    let profiles = shell("Get-NetConnectionProfile | Format-List | Out-String");
+    let profiles = shell(
+        "Get-NetConnectionProfile | Format-List | Out-String
+         Get-NetFirewallProfile -PolicyStore ActiveStore | Format-Table Name, Enabled, DefaultInboundAction | Out-String",
+    );
     assert!(second.reaches(own.address), "{profiles}");
     assert_eq!(second.hears(&host), [(own.address.into(), own.address)], "{profiles}");
 
