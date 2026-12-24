@@ -106,18 +106,19 @@ export class Provider {
   /**
    * Start the program, with the administration key only in a preparation (IDP-4.4), and wait until
    * it answers. After an end without a stop the program refuses to start while the mark of the one
-   * before is fresh: it is started again until it does. Gives the seconds that all of it took.
+   * before is fresh: it is started again until it does. Gives the seconds that all of it took, by a clock that a
+   * change of the clock of the computer does not move.
    */
   async start({ preparation = false, seconds = 120 } = {}) {
-    const begun = Date.now();
+    const begun = performance.now();
     const mark = this.log.length;
     this.refusedStarts = 0;
     for (;;) {
       this.launch({ preparation });
       if (await this.answers()) {
-        return (Date.now() - begun) / 1000;
+        return (performance.now() - begun) / 1000;
       }
-      if (!this.log.slice(mark).includes("already one instance") || Date.now() - begun > seconds * 1000) {
+      if (!this.log.slice(mark).includes("already one instance") || performance.now() - begun > seconds * 1000) {
         throw new Error(`the provider did not start: ${this.log.slice(-1500)}`);
       }
       this.refusedStarts += 1;
