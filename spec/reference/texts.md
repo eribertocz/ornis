@@ -40,6 +40,7 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.service-down.next` | | "Start it again. If it still does not answer, create the diagnostic report and send it to whoever helps you." | "Inícielo de nuevo. Si sigue sin responder, cree el informe de diagnóstico y envíelo a quien le ayuda." |
 | `error.service-down.cause.ended` | | "It ended with the code {code}: \"{meaning}\"." | "Terminó con el código {code}: «{meaning}»." |
 | `error.service-down.cause.silent` | | "It is running, but does not answer." | "Está en marcha, pero no responde." |
+| `error.service-down.cause.clock` | | "The clock of this computer went back. Set the right date and time, and the service starts by itself." | "El reloj de esta computadora se atrasó. Ponga la fecha y la hora correctas y el servicio arrancará solo." |
 | `error.service-down.cause.unknown` | | "The cause is not known." | "No se conoce la causa." |
 | `service.provider-starting` | | "The sign-in is starting. After a power cut it can take two minutes." | "El inicio de sesión se está poniendo en marcha. Después de un corte de luz puede tardar dos minutos." |
 | `error.install.unverified.happened` | `ORN_INS_UNVERIFIED` | "The file {file} is damaged or is not from Ornis. Nothing was installed." | "El archivo {file} está dañado o no es de Ornis. No se instaló nada." |
@@ -167,7 +168,9 @@ notice, with the same cause (NTC-1.8).
 ## Console
 
 What only the console shows, where the sketch gives no sentence (EXP-7.5). Its catalog is that of the console (ENG-1.9). An action of the record that is not here nor
-in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the cause.
+in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the cause. On the page of the services, the title says what
+the person loses, in place of `error.service-down.happened`; the cause goes last, beside the code, when it is that of a module, because its words are in English. A step says what it
+will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 
 | Key | English | Spanish |
 |---|---|---|
@@ -187,6 +190,27 @@ in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the ca
 | `console.notice.not-wanted` | "I do not want it" | "No lo quiero" |
 | `console.notice.count` | "It happened {count} times." | "Ocurrió {count} veces." |
 | `console.service.start-again` | "Start it again" | "Iniciarlo de nuevo" |
+| `console.services.boards-down` | "The dashboards have not answered since {time}" | "Los tableros no responden desde {time}" |
+| `console.services.data-down` | "The data queries have not answered since {time}" | "Las consultas de datos no responden desde {time}" |
+| `console.services.sign-in-down` | "The sign-in has not answered since {time}" | "El inicio de sesión no responde desde {time}" |
+| `console.services.others-work` | "The other services work." | "Los demás servicios funcionan." |
+| `console.services.detail` | "Detail for support: {cause}" | "Detalle para soporte: {cause}" |
+| `console.home.unknown` | "We cannot see the state of Ornis now" | "Ahora no podemos ver el estado de Ornis" |
+| `console.home.unknown.why` | "The last we knew was {ago}. We keep trying by ourselves." | "Lo último que supimos fue {ago}. Seguimos intentándolo solos." |
+| `console.home.attention` | "Something needs your attention" | "Algo requiere su atención" |
+| `console.account.signing-out` | "Your session is not closed yet. We are trying again: do not leave this computer." | "Su sesión todavía no está cerrada. Lo estamos intentando de nuevo: no deje esta computadora." |
+| `console.record.more-failed` | "The earlier entries could not be loaded." | "No se pudieron cargar las entradas anteriores." |
+| `console.record.changed` | "The record changed while you were reading it. Look at it again before you mark it." | "El registro cambió mientras lo leía. Revíselo otra vez antes de marcarlo." |
+| `console.task.goes-on-retry` | "The task does not stop because of this. We try again by ourselves every 5 seconds." | "La tarea no se detiene por esto. Volvemos a intentarlo solos cada 5 segundos." |
+| `console.task.started-by-you` | "You started it at {moment}." | "La empezó usted: {moment}." |
+| `console.task.last-known` | "The last we knew: {moment}" | "Lo último que supimos: {moment}" |
+| `console.devices.hint-unnamed` | "The phones, tablets and other computers of your network can open Ornis. Each person still needs their passkey. The internet stays closed." | "Los teléfonos, las tabletas y las otras computadoras de su red podrán abrir Ornis. Cada persona sigue necesitando su llave de acceso. Internet sigue cerrado." |
+| `console.devices.confirm-unnamed` | "The devices of your network can open Ornis. The firewall of this computer will accept those connections." | "Los dispositivos de su red podrán abrir Ornis. El firewall de esta computadora aceptará esas conexiones." |
+| `step.devices.network.waiting` | "We will check that your network is a private one." | "Comprobaremos que su red sea privada." |
+| `step.devices.firewall.waiting` | "We will let in only your internal network." | "Dejaremos entrar solo a su red interna." |
+| `step.devices.names.waiting` | "The other devices will be able to find this address." | "Los demás dispositivos podrán encontrar esta dirección." |
+| `step.devices.sleep.waiting` | "We will check whether this computer sleeps by itself: while it sleeps, nobody can use Ornis." | "Comprobaremos si esta computadora se suspende sola: mientras está suspendida, nadie puede usar Ornis." |
+| `step.devices.sleep.done` | "This computer does not sleep while plugged in." | "Esta computadora no se suspende mientras está enchufada." |
 | `console.services.one-down` | "One service does not answer" | "Un servicio no responde" |
 | `console.services.some-down` | "{count} services do not answer" | "{count} servicios no responden" |
 | `console.services.one-attention` | "A service needs attention" | "Un servicio requiere atención" |
@@ -223,8 +247,8 @@ in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the ca
 | `console.task.title.running` | "Task running: {task}" | "Tarea en curso: {task}" |
 | `console.task.title.finished` | "Task finished: {task}" | "Tarea terminada: {task}" |
 | `console.task.title.failed` | "The task failed: {task}" | "La tarea falló: {task}" |
-| `console.task.started-by-person` | "{name} started it at {moment}." | "La empezó {name} a las {moment}." |
-| `console.task.started-by-ornis` | "Ornis started it at {moment}." | "La empezó Ornis a las {moment}." |
+| `console.task.started-by-person` | "{name} started it at {moment}." | "La empezó {name}: {moment}." |
+| `console.task.started-by-ornis` | "Ornis started it at {moment}." | "La empezó Ornis: {moment}." |
 | `console.task.close-page` | "You can close this page: the task goes on by itself." | "Puede cerrar esta página: la tarea sigue sola." |
 | `console.task.goes-on` | "The task does not stop because of this." | "La tarea no se detiene por esto." |
 | `console.network.unnamed` | "your network" | "su red" |
