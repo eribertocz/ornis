@@ -150,6 +150,8 @@ notice, with the same cause (NTC-1.8).
 | `notice.names-not-published` | attention | `address` | "The other devices cannot find Ornis by its name now. We keep trying by ourselves." | "Los demás dispositivos no pueden encontrar Ornis por su nombre ahora. Seguimos intentándolo solos." |
 | `notice.public-address` | attention | `address` | "This computer has a public address on the internet ({address}). Ornis accepts only your internal network. Check that the firewall stays on." | "Esta computadora tiene una dirección pública en internet ({address}). Ornis solo acepta su red interna. Compruebe que el firewall siga encendido." |
 | `notice.backup-room-low` | attention | `backups` | "The backup folder is running out of space." | "La carpeta de copias de seguridad se está quedando sin espacio." |
+| `notice.backup-none-in-folder` | attention | `backups` | "The new backup folder {folder} has no backup yet. Make one now." | "La carpeta nueva {folder} todavía no tiene ninguna copia de seguridad. Haga una ahora." |
+| `notice.check-code-not-kept` | attention | `backups` | "Keep the new check code of the backups. Until then, the earlier one is used." | "Guarde el código nuevo de comprobación de las copias. Hasta entonces se usa el anterior." |
 | `notice.disk-low` | attention | `disk` | "The disk of {folder} is running out of space." | "El disco de {folder} se está quedando sin espacio." |
 | `notice.no-device` | attention | `devices` | "No other device has arrived yet." | "Todavía no llegó ningún otro dispositivo." |
 | `notice.no-version-check` | attention | `versions` | "The versions were not checked for 14 days." | "Hace 14 días que no se comprueban las versiones." |
@@ -258,6 +260,11 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.notice.severe` | "Severe notice." | "Aviso grave." |
 | `console.record.review.title` | "Mark the record as reviewed?" | "¿Marcar el registro como revisado?" |
 | `console.backup.state.failed` | "Failed" | "Falló" |
+| `console.home.paused` | "Ornis is paused" | "Ornis está en pausa" |
+| `console.record.paused` | "Ornis was paused" | "Ornis se puso en pausa" |
+| `console.record.resumed` | "Ornis was resumed" | "Ornis se reanudó" |
+| `page.paused.title` | "The dashboards are paused" | "Los tableros están en pausa" |
+| `page.paused.next` | "Whoever manages Ornis paused them and will resume them. Your data is safe." | "Quien administra Ornis los puso en pausa y los reanudará. Sus datos están a salvo." |
 | `console.backup.failed.folder` | "The disk {folder} is not connected." | "El disco {folder} no está conectado." |
 
 ## Log messages
