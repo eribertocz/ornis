@@ -45,6 +45,14 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.install.unverified.next` | | "Download the installer again from the page of Ornis, and start it." | "Descargue de nuevo el instalador de la página de Ornis e inícielo." |
 | `error.install.folder-taken.happened` | `ORN_INS_FOLDER_TAKEN` | "The folder {folder} was already there and Ornis did not make it. Nothing was installed." | "La carpeta {folder} ya existía y no la creó Ornis. No se instaló nada." |
 | `error.install.folder-taken.next` | | "Look at what it holds, move it to another place, and start the installer again." | "Revise lo que contiene, muévala a otro lugar e inicie el instalador de nuevo." |
+| `error.install.port-in-use.happened` | `ORN_INS_PORT_IN_USE` | "The program {program} uses the port {port}, which Ornis needs. Nothing was installed." | "El programa {program} usa el puerto {port}, que Ornis necesita. No se instaló nada." |
+| `error.install.port-in-use.next` | | "Close or uninstall that program, or change its port, and start the installer again." | "Cierre o desinstale ese programa, o cambie su puerto, e inicie el instalador de nuevo." |
+| `error.install.port-in-use-unknown.happened` | `ORN_INS_PORT_IN_USE` | "Another program uses the port {port}, which Ornis needs. Nothing was installed." | "Otro programa usa el puerto {port}, que Ornis necesita. No se instaló nada." |
+| `error.install.port-in-use-unknown.next` | | "Close the programs that you do not need, and start the installer again." | "Cierre los programas que no necesite e inicie el instalador de nuevo." |
+| `error.install.space.happened` | `ORN_INS_SPACE` | "There is not enough disk space: {needed} are needed and {free} are free. Nothing was installed." | "No hay suficiente espacio en el disco: se necesitan {needed} y hay {free} libres. No se instaló nada." |
+| `error.install.space.next` | | "Free some space on the disk, and start the installer again." | "Libere espacio en el disco e inicie el instalador de nuevo." |
+| `error.install.system-version.happened` | `ORN_INS_SYSTEM_VERSION` | "Ornis needs {needed} or later, and this computer has {found}. Nothing was installed." | "Ornis necesita {needed} o posterior, y esta computadora tiene {found}. No se instaló nada." |
+| `error.install.system-version.next` | | "Update the system, or use another computer, and start the installer again." | "Actualice el sistema, o use otra computadora, e inicie el instalador de nuevo." |
 | `error.folder-refused.happened` | `ORN_PRC_FOLDER_REFUSED` | "The folder {folder} cannot be used for backups." | "No se puede usar la carpeta {folder} para las copias de seguridad." |
 | `error.folder-refused.next` | | "Choose a normal folder of a disk: not a link, the start of the system disk, nor a folder of the system or of Ornis." | "Elija una carpeta normal de un disco: no un enlace, ni el inicio del disco del sistema, ni una carpeta del sistema o de Ornis." |
 | `error.folder-refused.next.no-owners` | | "This disk does not keep who owns each file, and here that is needed. Choose a disk with the format NTFS on Windows, or ext4 on Linux." | "Este disco no guarda de quién es cada archivo, y aquí eso hace falta. Elija un disco con el formato NTFS en Windows, o ext4 en Linux." |
@@ -115,7 +123,8 @@ invalid keys give one text for each, in the order of CFG-1.1.
 ## Notices
 
 `Place` is the stable identifier of where the button of the notice leads (NTC-1.3); the console gives
-each its address.
+each its address. A text whose key ends in `-by` takes the place of the one without it when the device or the program is known: it is the same
+notice, with the same cause (NTC-1.8).
 
 | Key | Severity | Place | English | Spanish |
 |---|---|---|---|---|
@@ -126,13 +135,17 @@ each its address.
 | `notice.certificate-ending` | severe | `address` | "The certificate of {name} ends in less than 7 days." | "El certificado de {name} termina en menos de 7 días." |
 | `notice.row-withdrawn` | severe | `versions` | "The installed version was withdrawn." | "La versión instalada fue retirada." |
 | `notice.name-taken` | severe | `address` | "Another device uses the name {name}." | "Otro dispositivo usa el nombre {name}." |
+| `notice.name-taken-by` | severe | `address` | "Another device, {address}, uses the name {name}." | "Otro dispositivo, {address}, usa el nombre {name}." |
 | `notice.port-taken` | severe | `address` | "Another program uses the port {port}." | "Otro programa usa el puerto {port}." |
+| `notice.port-taken-by` | severe | `address` | "The program {program} uses the port {port}, which Ornis needs." | "El programa {program} usa el puerto {port}, que Ornis necesita." |
 | `notice.disk-almost-full` | severe | `disk` | "The disk of {folder} has less than 2 GB free." | "El disco de {folder} tiene menos de 2 GB libres." |
 | `notice.clock-moved` | severe | `clock` | "The clock of this computer is wrong by more than 5 minutes." | "El reloj de esta computadora tiene un error de más de 5 minutos." |
 | `notice.second-passkey` | attention | `account` | "Register a second passkey." | "Registre una segunda llave de acceso." |
 | `notice.second-administrator` | attention | `people` | "Name a second administrator." | "Nombre a un segundo administrador." |
 | `notice.outside-copy` | attention | `seals` | "Choose an outside copy of the seals." | "Elija una copia externa de los sellos." |
 | `notice.certificate-last-third` | attention | `address` | "The certificate of {name} was not renewed yet." | "El certificado de {name} todavía no se renovó." |
+| `notice.no-address` | attention | `address` | "This computer is not connected to a network, so the other devices cannot reach Ornis. Connect it to your network." | "Esta computadora no está conectada a una red, así que los demás dispositivos no pueden llegar a Ornis. Conéctela a su red." |
+| `notice.public-address` | attention | `address` | "This computer has a public address on the internet ({address}). Ornis accepts only your internal network. Check that the firewall stays on." | "Esta computadora tiene una dirección pública en internet ({address}). Ornis solo acepta su red interna. Compruebe que el firewall siga encendido." |
 | `notice.backup-room-low` | attention | `backups` | "The backup folder is running out of space." | "La carpeta de copias de seguridad se está quedando sin espacio." |
 | `notice.disk-low` | attention | `disk` | "The disk of {folder} is running out of space." | "El disco de {folder} se está quedando sin espacio." |
 | `notice.no-device` | attention | `devices` | "No other device has arrived yet." | "Todavía no llegó ningún otro dispositivo." |
@@ -148,6 +161,62 @@ each its address.
 | `notice.upgrade-failed` | severe | `versions` | "Update Ornis yourself when you can. Last night it could not, and the version from before is working." | "Actualice Ornis usted cuando pueda. Anoche no se pudo, y la versión anterior está funcionando." |
 | `notice.engine-unsupported` | severe | `services` | "Update {engine}. Ornis does not support the version {version}." | "Actualice {engine}. Ornis no admite la versión {version}." |
 | `notice.compose-changed` | attention | `services` | "Change the services only from this console. The Compose file was changed by hand and was made again." | "Cambie los servicios solo desde esta consola. El archivo de Compose se modificó a mano y se creó de nuevo." |
+
+## Console
+
+What only the console shows, where the sketch gives no sentence (EXP-7.5). Its catalog is that of the console (ENG-1.9). An action of the record that is not here nor
+in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the cause.
+
+| Key | English | Spanish |
+|---|---|---|
+| `console.missing-page.title` | "This page does not exist" | "Esta página no existe" |
+| `console.missing-page.why` | "The address may be old or incomplete." | "La dirección puede ser antigua o estar incompleta." |
+| `console.missing-page.go` | "Go to Installation" | "Ir a Instalación" |
+| `console.order.not-arrived` | "The order did not reach Ornis. Nothing changed." | "La orden no llegó a Ornis. Nada cambió." |
+| `console.order.try-again` | "Try again" | "Volver a intentarlo" |
+| `console.error.unknown.happened` | "Ornis could not complete this action." | "Ornis no pudo completar esta acción." |
+| `console.error.unknown.next` | "Try again. If it happens again, create the diagnostic report and send it to whoever helps you." | "Inténtelo de nuevo. Si vuelve a pasar, cree el informe de diagnóstico y envíelo a quien le ayuda." |
+| `console.session.ended-hours` | "8 hours passed since you signed in and we closed it for security. Running tasks go on." | "Pasaron 8 horas desde que entró y la cerramos por seguridad. Las tareas en marcha continúan." |
+| `console.account.title` | "Your account" | "Su cuenta" |
+| `console.account.language` | "Language" | "Idioma" |
+| `console.account.sign-out` | "Sign out" | "Cerrar la sesión" |
+| `console.notice.close` | "Close the notice" | "Cerrar el aviso" |
+| `console.notice.not-wanted` | "I do not want it" | "No lo quiero" |
+| `console.notice.count` | "It happened {count} times." | "Ocurrió {count} veces." |
+| `console.service.start-again` | "Start it again" | "Iniciarlo de nuevo" |
+| `console.services.one-down` | "One service does not answer" | "Un servicio no responde" |
+| `console.services.some-down` | "{count} services do not answer" | "{count} servicios no responden" |
+| `console.services.one-attention` | "A service needs attention" | "Un servicio requiere atención" |
+| `console.services.some-attention` | "{count} services need attention" | "{count} servicios requieren atención" |
+| `console.backup.pause.title` | "Make a backup now?" | "¿Hacer una copia ahora?" |
+| `console.backup.pause.minutes` | "Ornis will stop for about {minutes} minutes while the backup is made. The dashboards come back by themselves." | "Ornis se detendrá unos {minutes} minutos mientras se hace la copia. Los tableros vuelven solos." |
+| `console.backup.pause.unknown` | "Ornis will stop while the backup is made. The dashboards come back by themselves." | "Ornis se detendrá mientras se hace la copia. Los tableros vuelven solos." |
+| `console.backup.failed.nights` | "It happened {count} nights in a row." | "Pasó {count} noches seguidas." |
+| `console.backup.failed.room` | "There was not enough room in {folder}." | "No había espacio suficiente en {folder}." |
+| `console.backup.failed.check` | "A part of the backup did not pass its check." | "Una parte de la copia no pasó su comprobación." |
+| `console.backup.failed.room.next` | "Free some space and make a backup now." | "Libere espacio y haga una copia ahora." |
+| `console.backup.failed.next` | "Make a backup now. If it fails again, create the diagnostic report." | "Haga una copia ahora. Si vuelve a fallar, cree el informe de diagnóstico." |
+| `console.backup.test.not-yet` | "Not yet" | "Todavía no" |
+| `console.record.role-changed` | "Role changed" | "Rol cambiado" |
+| `console.record.upgrade` | "Ornis was updated from {old} to {new}" | "Ornis se actualizó de {old} a {new}" |
+| `console.record.returned` | "Ornis went back from {old} to {new}" | "Ornis volvió de {old} a {new}" |
+| `console.record.restore` | "Backup restored" | "Copia de seguridad restaurada" |
+| `console.record.rescue` | "The rescue was used" | "Se usó el rescate" |
+| `console.record.exposure-changed` | "Access from other devices changed" | "Cambió el acceso desde otros dispositivos" |
+| `console.record.key-rotated` | "Internal keys changed" | "Claves internas cambiadas" |
+| `console.record.not-wanted` | "Marked as not wanted: {item}" | "Marcado como no deseado: {item}" |
+| `console.record.task-settled` | "An interrupted task was settled" | "Se resolvió una tarea interrumpida" |
+| `console.record.reviewed` | "Record marked as reviewed" | "Registro marcado como revisado" |
+| `console.record.actor.rescue` | "Rescue" | "Rescate" |
+| `console.record.actor.installer` | "Installer" | "Instalador" |
+| `console.record.review` | "Mark as reviewed" | "Marcar como revisado" |
+| `console.record.review.effect` | "The notice goes away and the review stays in the record, with your name. Nothing is repaired." | "El aviso desaparece y la revisión queda en el registro, con su nombre. Nada se repara." |
+| `console.task.backup` | "backup" | "copia de seguridad" |
+| `console.task.exposure` | "access from other devices" | "acceso desde otros dispositivos" |
+| `console.task.restart` | "restart of a service" | "reinicio de un servicio" |
+| `console.task.uninstall` | "uninstall" | "desinstalación" |
+| `console.task.other` | "task of Ornis" | "tarea de Ornis" |
+| `console.internet.open` | "Open" | "Abierto" |
 
 ## Log messages
 
