@@ -83,6 +83,9 @@ impl Second {
         let folder = std::env::temp_dir().join(format!("ornis-second-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         let second = Self { folder };
+        // The accounts of the container read it: the folder of temporary files is of the administrator alone.
+        let place = second.folder.display().to_string();
+        said("icacls", &[&place, "/grant", "*S-1-1-0:(OI)(CI)RX"]);
         // Everything is inside it: the small system has no library of the compiler.
         let program = second.folder.join("asker.exe").display().to_string();
         said(
@@ -103,7 +106,17 @@ impl Second {
 
     /// The lines that the program writes there.
     fn says(&self, what: &str, value: &str) -> Vec<String> {
-        let text = said("docker", &["exec", CONTAINER, r"C:\test\asker.exe", what, value]);
+        let text = said(
+            "docker",
+            &[
+                "exec",
+                "--user=ContainerAdministrator",
+                CONTAINER,
+                r"C:\test\asker.exe",
+                what,
+                value,
+            ],
+        );
         assert!(text.ends_with("end"), "{text}");
         text.lines().map(str::to_owned).collect()
     }
