@@ -1370,6 +1370,12 @@ dependencies = [
 [[package]]
 name = "ornis-firewall"
 version = "0.2.2"
+dependencies = [
+ "ornis-configuration",
+ "ornis-windows",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "ornis-image"

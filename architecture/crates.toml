@@ -105,7 +105,7 @@ depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]
 # The firewall of the computer and the category of its network (NET-5.1, INS-5.2).
 [crates.ornis-firewall]
 layer = "doors"
-depends_on = []
+depends_on = ["ornis-configuration", "ornis-windows"]
 
 # The ports of the installation and the programs that hold them (INS-5.1, INS-5.6).
 [crates.ornis-ports]

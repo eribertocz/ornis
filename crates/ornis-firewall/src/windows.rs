@@ -1,0 +1,295 @@
+//! The firewall of Windows. For each port there is a rule that allows the ranges, in the private and the
+//! domain profiles, and one that refuses every other address in all of them: there a refusal wins over
+//! whatever another rule allows (NET-5.1).
+//!
+//! The rules are made with the module of the system for it, which names each by an identifier that no two
+//! share, and are read where the system keeps them, in words that no language changes.
+
+use crate::host::{FirewallError, HostFirewall, Made};
+use crate::policy::{Policy, Port, Reach, Transport};
+use crate::system_programs::{POWERSHELL, system_program};
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::io::Write;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
+
+/// What changes the rules. It holds no value: they come as JSON, and each is only ever an argument.
+const SCRIPT: &str = "$ErrorActionPreference = 'Stop'
+Import-Module \"$PSHOME\\Modules\\NetSecurity\\NetSecurity.psd1\"
+$change = [Console]::In.ReadToEnd() | ConvertFrom-Json
+foreach ($rule in $change.remove) {
+  Get-NetFirewallRule -PolicyStore PersistentStore -Name $rule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+}
+foreach ($rule in $change.add) {
+  New-NetFirewallRule -PolicyStore PersistentStore -Name $rule.id -DisplayName $rule.id -Group 'Ornis' -Direction Inbound -Action $rule.action -Protocol $rule.protocol -LocalPort $rule.port -RemoteAddress $rule.remote -Profile $rule.profile -Enabled True | Out-Null
+}";
+
+/// One rule, as the script takes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+struct Rule {
+    id: String,
+    action: &'static str,
+    protocol: &'static str,
+    port: String,
+    remote: Vec<String>,
+    profile: Vec<&'static str>,
+}
+
+/// What the script does.
+#[derive(Serialize)]
+struct Change<'change> {
+    remove: Vec<&'change str>,
+    add: Vec<&'change Rule>,
+}
+
+/// The address before and the one after `address`, in its family.
+fn neighbors(address: IpAddr) -> (Option<IpAddr>, Option<IpAddr>) {
+    match address {
+        IpAddr::V4(address) => {
+            let bits = address.to_bits();
+            let at = |bits: Option<u32>| bits.map(|bits| Ipv4Addr::from_bits(bits).into());
+            (at(bits.checked_sub(1)), at(bits.checked_add(1)))
+        }
+        IpAddr::V6(address) => {
+            let bits = address.to_bits();
+            let at = |bits: Option<u128>| bits.map(|bits| Ipv6Addr::from_bits(bits).into());
+            (at(bits.checked_sub(1)), at(bits.checked_add(1)))
+        }
+    }
+}
+
+/// The first and the last address of `range`, a text such as `10.0.0.0/8`.
+fn ends(range: &str) -> Option<(IpAddr, IpAddr)> {
+    let (first, prefix) = range.split_once('/')?;
+    let (first, prefix) = (first.parse::<IpAddr>().ok()?, prefix.parse::<u32>().ok()?);
+    let last = match first {
+        IpAddr::V4(first) => Ipv4Addr::from_bits(first.to_bits() | u32::MAX.checked_shr(prefix).unwrap_or(0)).into(),
+        IpAddr::V6(first) => Ipv6Addr::from_bits(first.to_bits() | u128::MAX.checked_shr(prefix).unwrap_or(0)).into(),
+    };
+    Some((first, last))
+}
+
+/// Every address of a family but those of `ranges`, in order and none inside another, as pairs.
+fn all_but(ranges: &[String], first: IpAddr, last: IpAddr) -> Vec<String> {
+    let mut left = Vec::new();
+    let mut next = Some(first);
+    for (from, to) in ranges.iter().filter_map(|range| ends(range)) {
+        if let (Some(start), (Some(end), _)) = (next, neighbors(from))
+            && start <= end
+        {
+            left.push(format!("{start}-{end}"));
+        }
+        next = neighbors(to).1;
+    }
+    if let Some(start) = next {
+        left.push(format!("{start}-{last}"));
+    }
+    left
+}
+
+/// The rules of `port`: which are allowed, and which refused.
+fn rules_of(policy: &Policy, port: &Port) -> Vec<Rule> {
+    let base = format!("Ornis-{}-{}", port.transport.as_str(), port.number);
+    let rule = |suffix: &str, action, remote, profile| Rule {
+        id: format!("{base}-{suffix}"),
+        action,
+        protocol: match port.transport {
+            Transport::Tcp => "TCP",
+            Transport::Udp => "UDP",
+        },
+        port: port.number.to_string(),
+        remote,
+        profile,
+    };
+    let any = || vec!["Any".to_owned()];
+    let (v4, v6) = (policy.ranges.of_family(true), policy.ranges.of_family(false));
+    match port.reach {
+        Reach::Nobody => vec![rule("refuse", "Block", any(), vec!["Any"])],
+        Reach::Everybody => vec![rule("allow", "Allow", any(), vec!["Private", "Domain"])],
+        Reach::Internal => {
+            let mut others = all_but(&v4, Ipv4Addr::UNSPECIFIED.into(), Ipv4Addr::BROADCAST.into());
+            let last = Ipv6Addr::from_bits(u128::MAX);
+            others.extend(all_but(&v6, Ipv6Addr::UNSPECIFIED.into(), last.into()));
+            vec![
+                rule("refuse", "Block", others, vec!["Any"]),
+                rule("allow", "Allow", [v4, v6].concat(), vec!["Private", "Domain"]),
+            ]
+        }
+    }
+}
+
+/// Run the script with `change`.
+fn run(change: &Change<'_>) -> Result<(), FirewallError> {
+    const TOOL: FirewallError = FirewallError::Tool("powershell");
+    let program = system_program(POWERSHELL).ok_or(TOOL)?;
+    let modules = program.with_file_name("Modules");
+    let input = serde_json::to_vec(change).map_err(|_| TOOL)?;
+    let mut command = Command::new(program);
+    command
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        // No module of a person takes the place of one of the system.
+        .env("PSModulePath", modules)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut running = command.spawn()?;
+    if let Some(mut standard_input) = running.stdin.take() {
+        // A script that ends before it reads everything says so with its code.
+        let _written = standard_input.write_all(&input);
+    }
+    running.wait()?.success().then_some(()).ok_or(TOOL)
+}
+
+/// The policy that was applied, with the rules of `ornis` as the system kept them then.
+type Applied = (Policy, BTreeMap<String, String>);
+
+/// The firewall of this computer.
+#[derive(Debug, Default)]
+pub struct WindowsFirewall {
+    applied: Mutex<Option<Applied>>,
+}
+
+/// The identifiers of `made`.
+fn identifiers<'made>(made: &'made [Made]) -> Vec<&'made str> {
+    let of_windows = |made: &'made Made| match made {
+        Made::Windows { rule } => Some(rule.as_str()),
+        _ => None,
+    };
+    made.iter().filter_map(of_windows).collect()
+}
+
+/// The rules of the system whose identifiers are in `made`.
+fn kept(made: &[Made]) -> Result<BTreeMap<String, String>, FirewallError> {
+    let own = identifiers(made);
+    let mut rules = ornis_windows::firewall_rules()?;
+    rules.retain(|identifier, _| own.contains(&identifier.as_str()));
+    Ok(rules)
+}
+
+/// Each rule for `policy`, with the identifier that it has or takes: one that another program has is left
+/// to it.
+fn planned(policy: &Policy, recorded: &[Made]) -> Result<Vec<Rule>, FirewallError> {
+    let there = ornis_windows::firewall_rules()?;
+    let own = identifiers(recorded);
+    let mut rules: Vec<Rule> = policy.ports.iter().flat_map(|port| rules_of(policy, port)).collect();
+    for rule in &mut rules {
+        let base = rule.id.clone();
+        let mut number = 1u32;
+        while there.contains_key(&rule.id) && !own.contains(&rule.id.as_str()) {
+            number += 1;
+            rule.id = format!("{base}-{number}");
+        }
+    }
+    Ok(rules)
+}
+
+impl HostFirewall for WindowsFirewall {
+    fn plan(&self, policy: &Policy, recorded: &[Made]) -> Result<Vec<Made>, FirewallError> {
+        let rules = planned(policy, recorded)?.into_iter();
+        Ok(rules.map(|rule| Made::Windows { rule: rule.id }).collect())
+    }
+
+    fn apply(&self, policy: &Policy, plan: &[Made], recorded: &[Made]) -> Result<(), FirewallError> {
+        *self.applied.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        let mut known = recorded.to_vec();
+        known.extend_from_slice(plan);
+        let rules = planned(policy, &known)?;
+        // Without a rule that allows, everybody is refused meanwhile.
+        let mut remove = identifiers(recorded);
+        remove.retain(|rule| rule.contains("-allow"));
+        remove.extend(
+            identifiers(recorded)
+                .into_iter()
+                .filter(|rule| rule.contains("-refuse")),
+        );
+        remove.extend(
+            identifiers(plan)
+                .into_iter()
+                .filter(|rule| !identifiers(recorded).contains(rule)),
+        );
+        let (mut add, allow): (Vec<&Rule>, Vec<&Rule>) = rules.iter().partition(|rule| rule.action == "Block");
+        add.extend(allow);
+        run(&Change { remove, add })?;
+        let kept = kept(plan)?;
+        if kept.len() != plan.len() {
+            return Err(FirewallError::Tool("powershell"));
+        }
+        *self.applied.lock().unwrap_or_else(PoisonError::into_inner) = Some((policy.clone(), kept));
+        Ok(())
+    }
+
+    fn is_in_force(&self, policy: &Policy, recorded: &[Made]) -> Result<bool, FirewallError> {
+        let kept = kept(recorded)?;
+        let applied = self.applied.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(applied
+            .as_ref()
+            .is_some_and(|(applied, rules)| applied == policy && *rules == kept))
+    }
+
+    fn remove(&self, recorded: &[Made]) -> Result<(), FirewallError> {
+        *self.applied.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        let remove = identifiers(recorded);
+        if kept(recorded)?.is_empty() {
+            return Ok(());
+        }
+        run(&Change {
+            remove,
+            add: Vec::new(),
+        })?;
+        kept(recorded)?
+            .is_empty()
+            .then_some(())
+            .ok_or(FirewallError::Tool("powershell"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::policy::Ranges;
+
+    #[test]
+    fn net_5_1_what_is_refused_is_every_address_but_the_ranges() {
+        let ranges = ["10.0.0.0/8", "192.168.0.0/16"].map(str::to_owned);
+        let left = all_but(&ranges, Ipv4Addr::UNSPECIFIED.into(), Ipv4Addr::BROADCAST.into());
+        assert_eq!(
+            left,
+            [
+                "0.0.0.0-9.255.255.255",
+                "11.0.0.0-192.167.255.255",
+                "192.169.0.0-255.255.255.255"
+            ]
+        );
+    }
+
+    #[test]
+    fn net_5_1_the_rules_that_allow_are_for_the_private_and_domain_profiles_only() {
+        let port = |reach| Port {
+            transport: Transport::Tcp,
+            number: 443,
+            reach,
+        };
+        for reach in [Reach::Internal, Reach::Everybody, Reach::Nobody] {
+            let ranges = Ranges::parse(["192.168.0.0/16"]).unwrap_or_else(|_| unreachable!("a private range"));
+            let policy = Policy {
+                ranges,
+                ports: vec![port(reach)],
+            };
+            for rule in rules_of(&policy, &policy.ports[0]) {
+                let is_allowed = rule.action == "Allow";
+                assert_eq!(
+                    rule.profile,
+                    if is_allowed {
+                        vec!["Private", "Domain"]
+                    } else {
+                        vec!["Any"]
+                    }
+                );
+                assert!(!(is_allowed && reach == Reach::Nobody));
+                assert_eq!(rule.remote == ["Any"], reach != Reach::Internal);
+            }
+        }
+    }
+}

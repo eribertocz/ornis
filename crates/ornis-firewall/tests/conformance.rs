@@ -1,0 +1,346 @@
+//! The suite that every firewall passes, the one of the tests included (ARC-2.2). The real ones run with
+//! `just system`, that of Linux in an invented computer with a second one beside it.
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+use ornis_firewall::{HostFirewall, Made, Policy, Port, Ranges, Reach, SimulatedFirewall, Transport};
+
+fn port(number: u16, reach: Reach) -> Port {
+    let transport = if number == 5353 { Transport::Udp } else { Transport::Tcp };
+    Port {
+        transport,
+        number,
+        reach,
+    }
+}
+
+fn policy(ports: &[(u16, Reach)]) -> Policy {
+    Policy {
+        ranges: Ranges::parse(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]).expect("private"),
+        ports: ports.iter().map(|(number, reach)| port(*number, *reach)).collect(),
+    }
+}
+
+/// Plan, record and apply `policy`, as the updater does.
+fn put(firewall: &dyn HostFirewall, policy: &Policy, recorded: &mut Vec<Made>) {
+    let plan = firewall.plan(policy, recorded).expect("planned");
+    firewall.apply(policy, &plan, recorded).expect("applied");
+    *recorded = plan;
+}
+
+/// What every firewall does. `others` gives the rules that are not of `ornis`.
+fn it_conforms(firewall: &dyn HostFirewall, others: &dyn Fn() -> String) {
+    let before = others();
+    let all = policy(&[(80, Reach::Internal), (443, Reach::Internal), (5353, Reach::Internal)]);
+    let mut recorded = Vec::new();
+    assert_eq!(firewall.is_in_force(&all, &recorded), Ok(false));
+    for _ in 0..2 {
+        put(firewall, &all, &mut recorded);
+        assert!(!recorded.is_empty());
+        assert_eq!(firewall.is_in_force(&all, &recorded), Ok(true));
+    }
+    // One service is closed and opened again: nothing of the others changes.
+    let closed = policy(&[(80, Reach::Internal), (443, Reach::Nobody), (5353, Reach::Internal)]);
+    put(firewall, &closed, &mut recorded);
+    assert_eq!(firewall.is_in_force(&closed, &recorded), Ok(true));
+    assert_eq!(firewall.is_in_force(&all, &recorded), Ok(false));
+    put(firewall, &all, &mut recorded);
+    // Fewer ports, and then none.
+    put(firewall, &policy(&[(443, Reach::Internal)]), &mut recorded);
+    for _ in 0..2 {
+        assert_eq!(firewall.remove(&recorded), Ok(()));
+    }
+    assert_eq!(firewall.is_in_force(&all, &[]), Ok(false));
+    assert_eq!(others(), before, "undone, everything is as before");
+}
+
+#[test]
+fn arc_2_2_case_4_the_simulated_firewall_conforms() {
+    let firewall = SimulatedFirewall::default();
+    firewall.take("of another program");
+    firewall.take("Ornis-tcp-443");
+    it_conforms(&firewall, &|| firewall.rules().join("\n"));
+}
+
+#[test]
+fn net_5_1_case_8_case_9_and_prc_7_8_who_reaches_each_port() {
+    let firewall = SimulatedFirewall::default();
+    let mut recorded = Vec::new();
+    let exposed = policy(&[(443, Reach::Everybody), (7443, Reach::Internal), (9443, Reach::Nobody)]);
+    put(&firewall, &exposed, &mut recorded);
+    let (near, far) = (
+        "192.168.1.7".parse().expect("an address"),
+        "8.8.8.8".parse().expect("an address"),
+    );
+    let lets_in = |from, port| firewall.lets_in(from, Transport::Tcp, port);
+    assert_eq!((lets_in(near, 443), lets_in(far, 443)), (Some(true), Some(true)));
+    // The console stays internal, also when the installation is open to the internet.
+    assert_eq!((lets_in(near, 7443), lets_in(far, 7443)), (Some(true), Some(false)));
+    assert_eq!((lets_in(near, 9443), lets_in(far, 9443)), (Some(false), Some(false)));
+    assert_eq!(lets_in(far, 22), None, "a port of another program");
+}
+
+#[test]
+fn net_5_1_case_13_only_private_ranges_are_added() {
+    for wrong in [
+        "0.0.0.0/0",
+        "::/0",
+        "8.8.8.0/24",
+        "10.0.0.0/7",
+        "172.16.0.0/11",
+        "192.0.0.0/8",
+        "fc00::/6",
+        "2001:db8::/32",
+        "100.64.0.0/9",
+        "::ffff:8.8.8.0/120",
+        "192.168.1.1/24",
+        "192.168.1.0",
+        "192.168.1.0/33",
+        "192.168.1.0/24; drop",
+        "",
+    ] {
+        let refused = Ranges::parse(["10.0.0.0/8", wrong]).expect_err(wrong);
+        assert_eq!((refused.code(), refused.0.as_str()), ("ORN_NET_RANGE_PUBLIC", wrong));
+    }
+    let ranges = Ranges::parse(["192.168.7.0/24", "192.168.0.0/16", "100.100.0.0/16", "fd00::/8"]).expect("private");
+    let ranges: Vec<String> = ranges.all().iter().map(ToString::to_string).collect();
+    // A range inside another says nothing more; loopback and link-local are always there.
+    let expected = [
+        "100.100.0.0/16",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "192.168.0.0/16",
+        "::1/128",
+        "fd00::/8",
+        "fe80::/10",
+    ];
+    assert_eq!(ranges, expected);
+}
+
+#[cfg(target_os = "linux")]
+#[path = "../../../tests/network/computers.rs"]
+mod computers;
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::computers::{ADAPTER, Computers, OWN, OWN_PUBLIC, alone, ip};
+    use super::*;
+    use ornis_firewall::{FirewallError, LinuxFirewall};
+    use std::net::TcpListener;
+    use std::process::{Child, Command};
+    use std::time::Duration;
+
+    /// The ports with a listener in the first computer: three of the installation and one of another.
+    const PORTS: [u16; 4] = [80, 443, 7443, 2222];
+
+    fn tool(program: &str, arguments: &[&str]) -> String {
+        let mut command = Command::new(program);
+        let path = "/usr/sbin:/usr/bin:/sbin:/bin";
+        let output = command.args(arguments).env("LC_ALL", "C").env("PATH", path).output();
+        let output = output.expect("ran");
+        assert!(
+            output.status.success(),
+            "{program} {arguments:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("text")
+    }
+
+    fn listen() -> Vec<TcpListener> {
+        let ports = PORTS.iter();
+        ports
+            .map(|port| TcpListener::bind(("0.0.0.0", *port)).expect("a free port"))
+            .collect()
+    }
+
+    /// Every rule that the kernel has.
+    fn kernel() -> String {
+        tool("nft", &["list", "ruleset"])
+    }
+
+    /// What the second computer reaches in the order of [`PORTS`], from a private and from a public address.
+    fn reached(computers: &Computers) -> [[bool; 4]; 2] {
+        std::thread::scope(|scope| {
+            let tries = [OWN, OWN_PUBLIC]
+                .map(|address| PORTS.map(|port| scope.spawn(move || computers.arrives(address, port))));
+            tries.map(|tries| tries.map(|tried| tried.join().expect("tried")))
+        })
+    }
+
+    /// The policies that a second computer tries, and what is left when they are removed.
+    fn a_second_computer_tries(computers: &Computers, others: &dyn Fn() -> String, another: bool) {
+        let _listeners = listen();
+        let (firewall, mut recorded, before) = (LinuxFirewall::default(), Vec::new(), others());
+        let of = |ceyx| policy(&[(80, Reach::Internal), (443, ceyx), (7443, Reach::Internal)]);
+        // Port 2222 is of another program: whatever it was, it stays.
+        for (ceyx, near, far) in [
+            (
+                Reach::Internal,
+                [true, true, true, another],
+                [false, false, false, another],
+            ),
+            (
+                Reach::Nobody,
+                [true, false, true, another],
+                [false, false, false, another],
+            ),
+            (
+                Reach::Everybody,
+                [true, true, true, another],
+                [false, true, false, another],
+            ),
+            (
+                Reach::Internal,
+                [true, true, true, another],
+                [false, false, false, another],
+            ),
+        ] {
+            put(&firewall, &of(ceyx), &mut recorded);
+            assert_eq!(reached(computers), [near, far], "{ceyx:?}");
+            // This computer always reaches its own address (PRC-7.8).
+            assert!(std::net::TcpStream::connect((OWN, 443)).is_ok(), "{ceyx:?}");
+        }
+        firewall.remove(&recorded).expect("removed");
+        assert_eq!(others(), before);
+    }
+
+    #[test]
+    #[ignore = "it makes network namespaces: `just system` runs it"]
+    fn arc_2_2_case_4_and_net_5_1_case_8_nftables_with_a_second_computer() {
+        let test = "linux::arc_2_2_case_4_and_net_5_1_case_8_nftables_with_a_second_computer";
+        let Some(computers) = alone(test) else { return };
+        it_conforms(&LinuxFirewall::default(), &kernel);
+        a_second_computer_tries(&computers, &kernel, true);
+        // Case 16: nothing is left, and a table of another with the same name is not taken.
+        assert_eq!(kernel(), "");
+        tool("nft", &["add", "table", "inet", "ornis"]);
+        let refused = LinuxFirewall::default().plan(&policy(&[(443, Reach::Internal)]), &[]);
+        assert_eq!(refused, Err(FirewallError::Taken));
+        // Something that removed the table is found, and an uninstallation without one ends well.
+        tool("nft", &["flush", "ruleset"]);
+        let (firewall, mut recorded) = (LinuxFirewall::default(), Vec::new());
+        let wanted = policy(&[(443, Reach::Internal)]);
+        put(&firewall, &wanted, &mut recorded);
+        tool("nft", &["flush", "ruleset"]);
+        assert_eq!(firewall.is_in_force(&wanted, &recorded), Ok(false));
+        assert_eq!(firewall.remove(&recorded), Ok(()));
+        // A table of a person that refuses by itself is told, and never changed (INS-5.2).
+        assert_eq!(firewall.others_refuse(), Ok(false));
+        let own = "add table inet mine; add chain inet mine in { type filter hook input priority 0; policy drop; }";
+        tool("nft", &[own]);
+        assert_eq!(firewall.others_refuse(), Ok(true));
+    }
+
+    #[test]
+    #[ignore = "it makes network namespaces: `just system` runs it"]
+    fn net_5_1_ufw_lets_the_same_devices_through_and_keeps_the_rules_of_a_person() {
+        let test = "linux::net_5_1_ufw_lets_the_same_devices_through_and_keeps_the_rules_of_a_person";
+        let Some(computers) = alone(test) else { return };
+        let ufw = |line: &str| tool("ufw", &line.split(' ').collect::<Vec<_>>());
+        ufw("--force enable");
+        // The rule of a person that is equal to one of `ornis`, one that is the opposite, and one of another.
+        ufw("allow from 192.168.0.0/16 to any port 80,443,7443 proto tcp");
+        ufw("deny from 172.16.0.0/12 to any port 80,443,7443 proto tcp");
+        ufw("allow 5432/tcp comment Ornis");
+        let settings = || {
+            ["user.rules", "user6.rules"]
+                .map(|name| read(&format!("/etc/ufw/{name}")))
+                .concat()
+        };
+        a_second_computer_tries(&computers, &settings, false);
+        // Turned off meanwhile, its rules are removed all the same.
+        let (firewall, mut recorded, before) = (LinuxFirewall::default(), Vec::new(), settings());
+        put(&firewall, &policy(&[(443, Reach::Internal)]), &mut recorded);
+        assert_ne!(settings(), before);
+        ufw("disable");
+        firewall.remove(&recorded).expect("removed");
+        assert_eq!(settings(), before);
+    }
+
+    fn read(path: &str) -> String {
+        std::fs::read_to_string(path).expect("readable")
+    }
+
+    /// The bus and the daemon of `firewalld`, ended with the test.
+    struct Daemons(Vec<Child>);
+
+    impl Drop for Daemons {
+        fn drop(&mut self) {
+            for daemon in &mut self.0 {
+                let _ended = daemon.kill().and_then(|()| daemon.wait());
+            }
+        }
+    }
+
+    fn start_firewalld() -> Daemons {
+        std::fs::create_dir_all("/run/dbus").expect("a folder");
+        let start = |program: &str, arguments: &[&str]| {
+            let path = "/usr/sbin:/usr/bin:/sbin:/bin";
+            let command = Command::new(program).args(arguments).env("PATH", path).spawn();
+            command.expect("started")
+        };
+        let mut daemons = Daemons(vec![start("dbus-daemon", &["--system", "--nofork", "--nopidfile"])]);
+        until(|| std::path::Path::new("/run/dbus/system_bus_socket").exists());
+        daemons.0.push(start("/usr/sbin/firewalld", &["--nofork", "--nopid"]));
+        until(|| {
+            let state = Command::new("firewall-cmd").arg("--state").output();
+            state.is_ok_and(|output| output.status.success())
+        });
+        daemons
+    }
+
+    fn until(done: impl Fn() -> bool) {
+        for _ in 0..300 {
+            if done() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        unreachable!("it never happens");
+    }
+
+    #[test]
+    #[ignore = "it makes network namespaces: `just system` runs it"]
+    fn net_5_1_firewalld_lets_the_same_devices_through_and_is_left_as_it_was() {
+        let test = "linux::net_5_1_firewalld_lets_the_same_devices_through_and_is_left_as_it_was";
+        let Some(computers) = alone(test) else { return };
+        let daemons = start_firewalld();
+        let firewalld = |line: &str| tool("firewall-cmd", &line.split(' ').collect::<Vec<_>>());
+        let of_a_person = r#"--add-rich-rule=rule family="ipv4" source address="192.168.0.0/16" port port="443" protocol="tcp" accept"#;
+        tool("firewall-cmd", &["--zone=home", of_a_person]);
+        firewalld(&format!("--zone=home --change-interface={ADAPTER}"));
+        let zones = || {
+            let names = std::fs::read_dir("/etc/firewalld/zones").expect("readable").flatten();
+            let mut names: Vec<_> = names.map(|entry| entry.file_name()).collect();
+            names.sort();
+            format!("{names:?}{}", firewalld("--list-all-zones"))
+        };
+        a_second_computer_tries(&computers, &zones, false);
+        // Stopped meanwhile, its rules for the next start are removed too.
+        let (firewall, mut recorded) = (LinuxFirewall::default(), Vec::new());
+        put(&firewall, &policy(&[(443, Reach::Internal)]), &mut recorded);
+        drop(daemons);
+        ip(&format!("link set {ADAPTER} up"));
+        firewall.remove(&recorded).expect("removed");
+        let left: Vec<_> = std::fs::read_dir("/etc/firewalld/zones")
+            .expect("readable")
+            .flatten()
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use ornis_firewall::WindowsFirewall;
+
+    #[test]
+    #[ignore = "it changes the firewall of this computer: `just system` runs it"]
+    fn arc_2_2_case_4_and_case_16_the_firewall_of_windows() {
+        let rules = || format!("{:?}", ornis_windows::firewall_rules().expect("readable"));
+        it_conforms(&WindowsFirewall::default(), &rules);
+    }
+}

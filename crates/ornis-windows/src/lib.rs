@@ -26,6 +26,8 @@ pub use system::disk::{delete_or_set_aside, disk_room, rename_durably};
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]
+pub use system::firewall_rules::firewall_rules;
+#[cfg(windows)]
 pub use system::folders::{
     Allowed, allow, data_folder, give_to_the_system, let_services_read, owner_of, programs_folder, windows_folder,
 };
