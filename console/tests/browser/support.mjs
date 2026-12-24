@@ -34,7 +34,9 @@ function watchPage(page) {
   page.on("console", (message) => {
     const text = message.text();
     const isLost = /Failed to load resource|ERR_|NetworkError|Could not connect|access control checks|can.t establish a connection|connection to .* was interrupted|network connection was lost/i.test(text);
-    if (["error", "warning"].includes(message.type()) && !isLost) complaints.push(`console: ${text}`);
+    // NS_BINDING_ABORTED of Firefox: the test went to another page while a typeface was on its way.
+    const isLeft = text.includes("downloadable font") && text.includes("status=2152398850");
+    if (["error", "warning"].includes(message.type()) && !isLost && !isLeft) complaints.push(`console: ${text}`);
   });
   page.on("request", (request) => {
     const { hostname, protocol } = new URL(request.url());
