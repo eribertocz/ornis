@@ -72,11 +72,20 @@ export const STORIES = {
     server.change("getSession", (session) => Object.assign(session, { name: "Joaquín Vega", roles: ["reader"] }))],
 };
 
+/**
+ * Cuts the connection of a page that has its typeface whole: a file cut on its way is a complaint of
+ * the browser about the test, and not about the console.
+ */
+export async function cutFrom(page, server) {
+  await page.evaluate(() => Promise.all([...document.fonts].map((face) => face.load())));
+  server.cut();
+}
+
 /** The states that need something to happen after the page opens, as steps of a test. */
 export const LIVE_STORIES = {
   "task-connection-lost": { path: `/tasks/${TASK}`, prepare: () => undefined, then: async (page, server) => {
     await page.getByRole("progressbar").waitFor();
-    server.cut();
+    await cutFrom(page, server);
     await page.locator(".message.warning").waitFor();
   } },
   busy: { path: "/backups", prepare: (server) => server.refuse("startBackup", "Busy"), then: async (page) => {

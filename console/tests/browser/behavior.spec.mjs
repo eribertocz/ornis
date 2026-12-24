@@ -2,7 +2,7 @@
 import { read } from "../../scripts/files.mjs";
 import { expect, findings, InventedServer, overflowing, ready, say, test, THEMES } from "./support.mjs";
 import { errorExample, example } from "../server/invented.mjs";
-import { finishedBackup, finishedDevices, TASK, taskAt } from "../server/story.mjs";
+import { cutFrom, finishedBackup, finishedDevices, TASK, taskAt } from "../server/story.mjs";
 
 const PRODUCT = "dist";
 const button = (page, key, values) => page.getByRole("button", { name: say(key, values), exact: true });
@@ -64,7 +64,7 @@ test("arc_3_3 with the connection lost the page says so, and recovers without re
   const server = await start(open, "/", (one) => one.answer("startBackup", taskAt("backup", 0)).answer("getTask", taskAt("backup", 2)));
   await button(page, "backups.now").click();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
-  server.cut();
+  await cutFrom(page, server);
   await expect(page.getByRole("heading", { name: say("lost.title") })).toBeVisible();
   await expect(page.getByText(say("console.task.last-known", { moment: "10:43 (America/La_Paz)" }))).toBeVisible();
   server.answer("getTask", taskAt("backup", 4));
@@ -78,7 +78,7 @@ test("arc_3_3 with the connection lost the page says so, and recovers without re
 test("arc_3_3 the lost connection comes back by itself in 5 seconds", async ({ page, open }) => {
   const server = await open("task");
   await page.clock.install();
-  server.cut();
+  await cutFrom(page, server);
   await expect(page.getByRole("heading", { name: say("lost.title") })).toBeVisible();
   server.restore();
   await page.clock.runFor(11_000);
@@ -238,14 +238,14 @@ test("exp_4_1 a page that fails while it is drawn says so, and can be opened aga
 test("adm_2_1 case_23 while the state is not known nothing says that everything works", async ({ page, open }) => {
   const server = await open("console-a");
   await page.clock.install();
-  server.cut();
+  await cutFrom(page, server);
   await link(page, "record.title").click();
   await page.goBack();
   await expect(page.getByText(say("home.works"))).toHaveCount(0);
   server.restore();
   await button(page, "app.retry").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("home.works"));
-  server.cut();
+  await cutFrom(page, server);
   await page.clock.runFor(31_000);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("console.home.unknown"));
   await expect(page.getByText(say("home.works"))).toHaveCount(0);
@@ -352,7 +352,7 @@ test("adm_2_6 without a connection the page is covered at once, and the session 
   const server = await open("console-a");
   await page.clock.install();
   await page.locator(".top .account").click();
-  server.cut();
+  await cutFrom(page, server);
   await button(page, "console.account.sign-out").click();
   await expect(page.getByRole("heading", { level: 1, name: say("console.account.sign-out") })).toBeFocused();
   await expect(page.getByText(say("home.works"))).toHaveCount(0);
@@ -366,7 +366,7 @@ test("adm_2_6 without a connection the page is covered at once, and the session 
 
 test("exp_4_4 a language chosen without a connection says so in the same place", async ({ page, open }) => {
   const server = await open("account-dialog");
-  server.cut();
+  await cutFrom(page, server);
   await page.getByRole("radio", { name: "English" }).check({ force: true });
   await expect(page.getByRole("dialog").getByText(say("lost.title", {}, "en"))).toBeVisible();
 });
