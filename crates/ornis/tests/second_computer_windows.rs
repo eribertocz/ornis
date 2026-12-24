@@ -9,18 +9,15 @@
 use ornis::network::root_file::{ServedRoot, serve};
 use ornis_firewall::{HostFirewall, Made, Policy, Port, Ranges, Reach, Transport, WindowsFirewall};
 use ornis_names::{
-    InstallationName, Interfaces, MulticastQuestion, NAMES_PORT, NameQuestion, OwnAddress, Proof, Publication,
-    Publisher, Service, ServiceName, SystemInterfaces, SystemResponders, local_addresses, own_address,
+    InstallationName, Interfaces, MulticastQuestion, NAMES_PORT, OwnAddress, Publication, Publisher, Service,
+    ServiceName, SystemInterfaces, SystemResponders, address_question, answered_addresses, own_address,
 };
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
+use std::path::PathBuf;
 use std::process::{Command, Output};
-use std::time::Duration;
 
-const TEST: &str = "net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches";
-/// The variables that give this program the part of the second computer.
-const ASK: &str = "ORNIS_TEST_ASK";
-const REACH: &str = "ORNIS_TEST_REACH";
+/// The program of the second computer, which the test compiles.
+const ASKER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/network/asker.rs");
 /// The smallest system that runs a program, of the version of the runner.
 const IMAGE: &str = "mcr.microsoft.com/windows/nanoserver:ltsc2025";
 const CONTAINER: &str = "ornis-test-second-computer";
@@ -36,32 +33,17 @@ fn run(program: &str, arguments: &[&str]) -> Output {
 fn said(program: &str, arguments: &[&str]) -> String {
     let output = run(program, arguments);
     let (text, errors) = (output.stdout, String::from_utf8_lossy(&output.stderr).into_owned());
-    assert!(output.status.success(), "{program} {arguments:?}: {errors}");
+    let written = String::from_utf8_lossy(&text);
+    let status = output.status;
+    assert!(
+        status.success(),
+        "{program} {arguments:?}: {status}: {written} {errors}"
+    );
     String::from_utf8_lossy(&text).trim().to_owned()
 }
 
 fn shell(script: &str) -> String {
     said("powershell", &["-NoProfile", "-NonInteractive", "-Command", script])
-}
-
-/// Play the part of the second computer, when this process was started for it.
-#[allow(clippy::print_stdout, reason = "what the first computer reads of the second")]
-fn is_other() -> bool {
-    if let Ok(host) = std::env::var(ASK) {
-        let own = local_addresses().first().copied().expect("an address");
-        match MulticastQuestion::SOON.prove(&host, own) {
-            Proof::Taken(address) => println!("\nheard {address}"),
-            Proof::Answered | Proof::Silent => println!("\nheard nothing"),
-        }
-        return true;
-    }
-    let Ok(address) = std::env::var(REACH) else {
-        return false;
-    };
-    let address: SocketAddr = address.parse().expect("an address");
-    let reached = TcpStream::connect_timeout(&address, Duration::from_secs(2)).is_ok();
-    println!("\nheard {}", if reached { "yes" } else { "nothing" });
-    true
 }
 
 /// The second computer, removed when the test ends.
@@ -81,11 +63,12 @@ impl Second {
         let folder = std::env::temp_dir().join(format!("ornis-second-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         let second = Self { folder };
-        let program = std::env::current_exe().expect("a program");
-        std::fs::copy(program, second.folder.join("test.exe")).expect("copied");
-        // The small system does not have the library of the compiler.
-        let library = Path::new(r"C:\Windows\System32\vcruntime140.dll");
-        std::fs::copy(library, second.folder.join("vcruntime140.dll")).expect("copied");
+        // Everything is inside it: the small system has no library of the compiler.
+        let program = second.folder.join("asker.exe").display().to_string();
+        said(
+            "rustc",
+            &["--edition=2024", "-Ctarget-feature=+crt-static", "-o", &program, ASKER],
+        );
         let _earlier = run("docker", &["rm", "--force", CONTAINER]);
         let volume = format!("{}:C:\\test", second.folder.display());
         let wait = ["ping", "-t", "127.0.0.1"];
@@ -97,23 +80,37 @@ impl Second {
         second
     }
 
-    /// What this program says there with the variable `name`.
-    fn hears(&self, name: &str, value: &str) -> Option<String> {
-        let variable = format!("{name}={value}");
-        let program = ["exec", "--env", &variable, CONTAINER, r"C:\test\test.exe"];
-        let text = said(
-            "docker",
-            &[&program[..], &["--ignored", "--exact", "--nocapture", TEST]].concat(),
-        );
-        let heard = text
-            .lines()
-            .find_map(|line| line.strip_prefix("heard "))
-            .expect("an answer");
-        (heard != "nothing").then(|| heard.to_owned())
+    /// The lines that the program writes there.
+    fn says(&self, what: &str, value: &str) -> Vec<String> {
+        let text = said("docker", &["exec", CONTAINER, r"C:\test\asker.exe", what, value]);
+        assert!(text.ends_with("end"), "{text}");
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// The addresses that it hears for `host`, each with the device that gives it.
+    fn hears(&self, host: &str) -> Vec<(IpAddr, Ipv4Addr)> {
+        let question = address_question(host).expect("a name");
+        let digits: String = question.iter().map(|byte| format!("{byte:02x}")).collect();
+        let answers = self.says("ask", &digits).into_iter().flat_map(|line| {
+            let (sender, answer) = line.strip_prefix("heard ")?.split_once(' ')?;
+            let two = |start| u8::from_str_radix(answer.get(start..start + 2)?, 16).ok();
+            let answer: Vec<u8> = (0..answer.len()).step_by(2).filter_map(two).collect();
+            Some((sender.parse::<IpAddr>().ok()?, answer))
+        });
+        let mut heard: Vec<(IpAddr, Ipv4Addr)> = answers
+            .flat_map(|(sender, answer)| {
+                answered_addresses(&answer, host)
+                    .into_iter()
+                    .map(move |one| (sender, one))
+            })
+            .collect();
+        heard.dedup();
+        heard
     }
 
     fn reaches(&self, address: Ipv4Addr) -> bool {
-        self.hears(REACH, &format!("{address}:{PORT}")).is_some()
+        self.says("reach", &format!("{address}:{PORT}"))
+            .contains(&"reached".to_owned())
     }
 }
 
@@ -176,9 +173,6 @@ impl Drop for Rules {
 #[test]
 #[ignore = "needs an administrator and a container: `just system` runs it"]
 fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
-    if is_other() {
-        return;
-    }
     let second = Second::start();
     let own = own_there();
     let chosen = own_address(&SystemInterfaces.list().expect("listed"));
@@ -194,7 +188,7 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     let mut publisher = Publisher::new(&installation, Box::new(SystemResponders), question);
     publisher.follow(Some(own), false);
     assert_eq!(publisher.publication(), &Publication::Published(own.address));
-    assert_eq!(second.hears(ASK, &host), None, "Windows lets nobody ask yet");
+    assert_eq!(second.hears(&host), [], "Windows lets nobody ask yet");
     assert!(!second.reaches(own.address));
 
     let mut rules = Rules {
@@ -205,8 +199,7 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     rules.put(&policy(&internal, Reach::Internal));
     let profiles = shell("Get-NetConnectionProfile | Format-List | Out-String");
     assert!(second.reaches(own.address), "{profiles}");
-    let heard = second.hears(ASK, &host).and_then(|heard| heard.parse::<IpAddr>().ok());
-    assert_eq!(heard, Some(own.address.into()), "{profiles}");
+    assert_eq!(second.hears(&host), [(own.address.into(), own.address)], "{profiles}");
 
     // The port of one service is closed to every other computer, and opened again.
     rules.put(&policy(&internal, Reach::Nobody));
