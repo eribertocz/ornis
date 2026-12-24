@@ -115,3 +115,33 @@ prove("idp_4_8_without_groups_write_a_person_is_still_moved", {}, async (say) =>
   assert.ok(group.customClaims.some((claim) => claim.key === "ornis_scopes"));
   say("a token without groups:write moves a person to another group, reads the clients and the claims of a group, and is refused to change them");
 });
+
+prove("idp_4_11_a_passkey_added_by_another_browser_is_seen_and_taken_away_whole", {}, async (say) => {
+  const { installation, provider } = scene;
+  const { ceyx } = installation.clients;
+  const { id, device } = await scene.person("ornis-administrator");
+  const list = `/api/admin/users/${id}/webauthn-credentials`;
+  const known = (await installation.ornis("GET", list)).body.map((passkey) => passkey.id);
+  const events = async () => (await installation.ornis("GET", "/api/admin/audit-logs?pagination[limit]=100")).body.data.filter((entry) => entry.userID === id && entry.event === "PASSKEY_ADDED").length;
+  const before = await events();
+  const thief = await scene.device();
+  await thief.context.addCookies(await device.context.cookies());
+  const tokens = await signIn(thief, ceyx);
+  await thief.open("/signup/add-passkey");
+  assert.ok(await thief.advance(["Add passkey"], async () => (await installation.ornis("GET", list)).body.length > known.length));
+  const seen = await secondsUntil(async () => (await events()) > before, { seconds: 10 });
+  assert.notEqual(seen, undefined);
+  say(`GET /api/admin/audit-logs, with the permission of the client, has PASSKEY_ADDED ${seen} s after the list of passkeys has the new one`);
+
+  const added = (await installation.ornis("GET", list)).body.filter((passkey) => !known.includes(passkey.id));
+  assert.equal(added.length, 1);
+  assert.equal(await ornis("DELETE", `${list}/${added[0].id}`), 204);
+  assert.equal(await ornis("DELETE", `/api/admin/users/${id}/sessions`), 204);
+  assert.equal(await thief.signedIn(), false);
+  assert.equal((await renew(provider, ceyx, tokens.refresh_token)).body.error, "invalid_grant");
+  assert.equal((await thief.call("GET", "/api/webauthn/register/start")).status, 401);
+  assert.equal(await authorize(thief, ceyx, parameters(ceyx, pkce()), { seconds: 5 }), undefined);
+  assert.deepEqual((await installation.ornis("GET", list)).body.map((passkey) => passkey.id), known);
+  assert.ok((await signIn(device, ceyx)).access_token);
+  say("the added passkey removed and then the sessions ended: the other browser has no session, no renewal, no second passkey and no sign-in; the person signs in with its own");
+});

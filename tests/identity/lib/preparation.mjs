@@ -27,7 +27,7 @@ export const ACCIPITER = "https://accipiter.ornis.test";
 export const ACCIPITER_SCOPES = [...new Set(Object.values(GROUPS).flat())];
 
 /** The permissions of the client `ornis-administration` (IDP-4.8). */
-export const ADMINISTRATION_SCOPES = ["users:read", "users:write", "users:login-codes", "groups:read", "groups:write", "audit-logs:read"];
+export const ADMINISTRATION_SCOPES = ["users:read", "users:write", "users:login-codes", "groups:read", "audit-logs:read"];
 
 /** The answer of a call that must have worked. */
 export function done(answer, what) {

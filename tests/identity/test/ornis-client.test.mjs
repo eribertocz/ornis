@@ -11,6 +11,7 @@ import { claims } from "../lib/tokens.mjs";
 const scene = stage({
   prepare: async (installation) => {
     const { provider } = installation;
+    scene.outside = done(await provider.prepare("POST", "/api/admin/user-groups", { name: "outside", friendlyName: "outside" }), "a group").id;
     scene.administrator = done(await provider.prepare("POST", "/api/admin/users", { username: "provider-administrator", firstName: "x", isAdmin: true }), "an administrator of the provider").id;
   },
 });
@@ -39,7 +40,7 @@ prove("idp_4_8_every_address_outside_its_permissions_is_refused", {}, async (say
     }
   }
   assert.deepEqual(open, []);
-  say(`${outside.length} addresses outside its six permissions, of the ${ADDRESSES.length} that the code of ${RELEASE} declares under /api/admin/: 403 each`);
+  say(`${outside.length} addresses outside its five permissions, of the ${ADDRESSES.length} that the code of ${RELEASE} declares under /api/admin/: 403 each`);
 });
 
 prove("idp_4_8_no_administrator_of_the_provider_is_made_or_reached", {}, async (say) => {
@@ -74,7 +75,7 @@ prove("idp_4_8_its_token_has_only_its_permissions_and_lasts_five_minutes", {}, a
   assert.equal(token.exp - token.iat, 300);
   assert.deepEqual([...token.scope.split(" ")].sort(), [...ADMINISTRATION_SCOPES].sort());
   assert.deepEqual([token.aud].flat(), [`${provider.origin}/api`]);
-  for (const permission of ["clients:write", "clients:read", "config:read", "admin-access:write", "apis:write", "users:invite"]) {
+  for (const permission of ["clients:write", "clients:read", "config:read", "admin-access:write", "apis:write", "users:invite", "groups:write"]) {
     const more = await installation.askToken(`${ADMINISTRATION_SCOPES.join(" ")} ${permission}`);
     secret(more.body?.access_token);
     const given = more.status === 200 ? claims(more.body.access_token).scope.split(" ") : [];
@@ -85,34 +86,30 @@ prove("idp_4_8_its_token_has_only_its_permissions_and_lasts_five_minutes", {}, a
   assert.equal(person.status, 403);
 });
 
-prove("idp_4_8_a_group_changes_which_clients_it_may_use", {}, async (say) => {
+prove("idp_4_8_which_groups_use_a_client_is_read_and_never_changed", {}, async (say) => {
   const { installation } = scene;
-  const made = done(await installation.ornis("POST", "/api/admin/user-groups", { name: "outside", friendlyName: "outside" }), "a group");
-  const person = await installation.createPerson("outsider", undefined);
-  done(await installation.ornis("PUT", `/api/admin/users/${person}/user-groups`, { userGroupIds: [made.id] }), "its group");
-  const answer = await installation.ornis("PUT", `/api/admin/user-groups/${made.id}/allowed-clients`, { clientIds: ["ceyx", "ornis-console"] });
-  say(`PUT /api/admin/user-groups/{id}/allowed-clients with groups:write: ${answer.status}, and the group may now use ${answer.body?.allowedClients?.map((client) => client.id).join(", ")}`);
-  assert.equal(answer.status, 200);
-  assert.equal(answer.body.allowedClients.length, 2);
+  const path = `/api/admin/user-groups/${scene.outside}`;
+  const answer = await installation.ornis("PUT", `${path}/allowed-clients`, { clientIds: ["ceyx", "ornis-console"] });
+  assert.equal(answer.status, 403);
+  assert.equal(answer.body.details.required_scope, "groups:write");
+  assert.deepEqual((await installation.ornis("GET", path)).body.allowedClients, []);
+  const reader = (await installation.ornis("GET", `/api/admin/user-groups/${installation.groups["ornis-reader"]}`)).body;
+  assert.deepEqual(reader.allowedClients.map((client) => client.id).sort(), ["ceyx", "ornis-console"]);
+  assert.ok(reader.customClaims.some((claim) => claim.key === "ornis_scopes"));
+  say("without groups:write the clients of a group are refused to change (403), and groups:read shows them, with its claims");
 });
 
 prove("idp_4_8_each_call_that_ornis_needs_works", {}, async (say) => {
   const { installation, provider } = scene;
-  const group = done(await installation.ornis("POST", "/api/admin/user-groups", { name: "needed", friendlyName: "needed" }), "a group").id;
+  const group = scene.outside;
   const person = await installation.createPerson("needed", "ornis-reader");
   const bodies = {
     "PUT /api/admin/custom-claims/user/{person}": [],
-    "PUT /api/admin/custom-claims/user-group/{group}": [{ key: "ornis_scopes", value: "accipiter:discover" }],
     "POST /api/admin/users": { username: "needed-2", firstName: "needed", isAdmin: false },
     "PATCH /api/admin/users/{person}": { firstName: "changed" },
     "PUT /api/admin/users/{person}": { username: "needed", firstName: "needed", isAdmin: false },
     "PUT /api/admin/users/{person}/user-groups": { userGroupIds: [group] },
     "POST /api/admin/users/{person}/one-time-access-token": { ttl: 300 },
-    "POST /api/admin/user-groups": { name: "needed-2", friendlyName: "needed-2" },
-    "PATCH /api/admin/user-groups/{group}": { friendlyName: "changed" },
-    "PUT /api/admin/user-groups/{group}": { name: "needed", friendlyName: "needed" },
-    "PUT /api/admin/user-groups/{group}/allowed-clients": { clientIds: [] },
-    "PUT /api/admin/user-groups/{group}/users": { userIds: [person] },
   };
   const answers = {};
   for (const address of ADDRESSES.filter((entry) => ADMINISTRATION_SCOPES.includes(entry.permission))) {
