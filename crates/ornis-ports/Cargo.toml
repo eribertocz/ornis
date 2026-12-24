@@ -1,0 +1,15 @@
+[package]
+name = "ornis-ports"
+description = "The door of the ports of the installation: which of them another program holds, and which program (INS-5.1, INS-5.6)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["net"] }
+
+[lints]
+workspace = true

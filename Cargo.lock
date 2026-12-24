@@ -1368,6 +1368,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-firewall"
+version = "0.2.2"
+
+[[package]]
 name = "ornis-image"
 version = "0.2.2"
 dependencies = [
@@ -1443,6 +1447,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-ports"
+version = "0.2.2"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "ornis-practical-test"
 version = "0.2.2"
 dependencies = [
@@ -1451,7 +1462,9 @@ dependencies = [
  "hyper-util",
  "ornis-authority",
  "ornis-clock",
+ "ornis-firewall",
  "ornis-names",
+ "ornis-ports",
  "ornis-windows",
  "rustls",
  "rustls-pki-types",

@@ -7,20 +7,20 @@
 
 use crate::support::{self, FakeCandidate};
 use ornis_clock::SystemClock;
+use ornis_firewall::NetworkCategory;
+use ornis_firewall::{Firewall, Rule};
 use ornis_names::{
     InstallationName, RegisterFailure, Registration, Responder, ResponderError, ResponderKind, ServiceName,
 };
+use ornis_names::{NameQuestion, Proof};
 use ornis_practical_test::candidate::CandidateName;
 use ornis_practical_test::candidate_file::sha256_hexadecimal;
 use ornis_practical_test::catalog::{Key, Message};
 use ornis_practical_test::dispatch::Actions;
 use ornis_practical_test::download::Fetch;
 use ornis_practical_test::environment::{Environment, Ports};
-use ornis_practical_test::firewall::{Firewall, Rule};
 use ornis_practical_test::http::{Request, collect};
 use ornis_practical_test::layout::{LEAF_FILE, LEAF_KEY_FILE, Layout};
-use ornis_practical_test::name_question::{NameQuestion, Proof};
-use ornis_practical_test::network::NetworkCategory;
 use ornis_practical_test::output::Output;
 use ornis_practical_test::pins::Pins;
 use ornis_practical_test::program::Program;

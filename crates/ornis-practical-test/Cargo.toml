@@ -18,7 +18,9 @@ hyper = { workspace = true, features = ["server"] }
 hyper-util.workspace = true
 ornis-authority = { path = "../ornis-authority" }
 ornis-clock = { path = "../ornis-clock" }
+ornis-firewall = { path = "../ornis-firewall" }
 ornis-names = { path = "../ornis-names" }
+ornis-ports = { path = "../ornis-ports" }
 rustls.workspace = true
 rustls-pki-types.workspace = true
 rustls-platform-verifier.workspace = true

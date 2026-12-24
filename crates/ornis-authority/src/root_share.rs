@@ -10,6 +10,8 @@ use std::fmt::Write;
 
 /// The path, on Ceyx's name, where `ornis` serves the root certificate (PRT-4.1).
 pub const ROOT_PATH: &str = "/root";
+/// The media type of a certificate file.
+pub const CERTIFICATE_TYPE: &str = "application/x-x509-ca-cert";
 
 /// The SHA-256 of the DER of `certificate`, the fingerprint a person compares on each device.
 pub fn sha256_fingerprint(certificate: &Certificate) -> [u8; 32] {

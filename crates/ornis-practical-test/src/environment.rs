@@ -1,13 +1,13 @@
 //! What `start` and `stop` act on: the system, or invented stand-ins in tests.
 
 use crate::download::Fetch;
-use crate::firewall::Firewall;
-use crate::name_question::NameQuestion;
-use crate::network::ReadCategory;
 use crate::pins::Pins;
 use crate::randomness::Randomness;
 use crate::service::ServiceManager;
 use ornis_clock::Clock;
+use ornis_firewall::Firewall;
+use ornis_firewall::ReadCategory;
+use ornis_names::NameQuestion;
 use ornis_names::{Responder, ResponderError};
 use std::net::IpAddr;
 use std::sync::Arc;

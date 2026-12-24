@@ -4,11 +4,8 @@
 
 use crate::result_page::escape;
 use crate::server::{Answering, Handler, answer};
-use ornis_authority::{Certificate, ROOT_PATH, fingerprint_text, sha256_fingerprint};
+use ornis_authority::{CERTIFICATE_TYPE, Certificate, ROOT_PATH, fingerprint_text, sha256_fingerprint};
 use std::sync::Arc;
-
-/// The media type of a certificate file.
-pub const CERTIFICATE_TYPE: &str = "application/x-x509-ca-cert";
 
 /// The page of `/`: the QR code and the fingerprint, and nothing else.
 pub fn root_page(qr_code_svg: &str, root: &Certificate) -> String {

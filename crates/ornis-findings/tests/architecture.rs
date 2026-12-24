@@ -279,9 +279,19 @@ const NETWORK_LIBRARIES: [&str; 14] = [
 ];
 
 /// The crates that may: the door itself; the program `ornis-delivery`, which is not `ornis` and
-/// has its own rule (DLV-14.15); and the practical test, which leaves with #158. The names of the
-/// local network are not a connection: `ornis-names` uses no call of the list.
+/// has its own rule (DLV-14.15); and the practical test, which leaves with #158.
 const OUTBOUND_CRATES: [&str; 3] = ["ornis-delivery", "ornis-outbound", "ornis-practical-test"];
+
+/// The one name of a socket that a door of the local network uses, which opens no connection of CFG-3:
+/// `ornis-names` asks the network for its own names with a multicast question that no router forwards
+/// (NET-2.1), and `ornis-ports` only looks whether a port of this computer is free (INS-5.1), with the
+/// feature `net` of `tokio`. Any other name of the lists is refused to both, as to every crate.
+const LOCAL_SOCKETS: [(&str, &str); 2] = [("ornis-names", "UdpSocket"), ("ornis-ports", "TcpSocket")];
+
+/// Whether `name` in the crate `package` is the socket of a door of the local network.
+fn is_local_socket(package: &str, name: &str) -> bool {
+    LOCAL_SOCKETS.contains(&(package, name)) || (package, name) == ("ornis-ports", "tokio")
+}
 
 /// The Rust files of the program of `package`, with their contents: every one of its folder but
 /// those of its tests, `build.rs` included, and any other that its manifest names.
@@ -347,9 +357,13 @@ fn cfg_3_1_and_exp_6_1_only_the_door_opens_outbound_connections() {
         if OUTBOUND_CRATES.contains(&name) {
             continue;
         }
-        assert_eq!(network_libraries(&package), Vec::<String>::new(), "{name}");
+        let mut libraries = network_libraries(&package);
+        libraries.retain(|library| !is_local_socket(name, library));
+        assert_eq!(libraries, Vec::<String>::new(), "{name}");
         for (path, text) in code_of(&package) {
-            assert_eq!(outbound_names(&text), Vec::<&str>::new(), "{}", path.display());
+            let mut names = outbound_names(&text);
+            names.retain(|found| !is_local_socket(name, found));
+            assert_eq!(names, Vec::<&str>::new(), "{}", path.display());
         }
     }
     let door = sources(&root().join("crates/ornis-outbound/src"));

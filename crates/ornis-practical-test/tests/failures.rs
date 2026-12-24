@@ -6,11 +6,11 @@
 mod support;
 mod whole_run;
 
+use ornis_firewall::NetworkCategory;
+use ornis_names::Proof;
 use ornis_practical_test::catalog::{Key, Message};
 use ornis_practical_test::dispatch::{FAILED, SUCCESS};
 use ornis_practical_test::environment::Ports;
-use ornis_practical_test::name_question::Proof;
-use ornis_practical_test::network::NetworkCategory;
 use ornis_practical_test::ports::taken_port;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::sync::Arc;

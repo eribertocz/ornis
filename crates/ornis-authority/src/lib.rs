@@ -19,6 +19,8 @@ pub use authority::{AuthorityLifetimes, Certificate, Intermediate, NewAuthority,
 pub use error::AuthorityError;
 pub use leaf::{LEAF_LIFE, Leaf, renewal_due};
 pub use renewal::{RENEWAL_FAILED, RENEWAL_RETRY, RenewalFailure, SEVERE_REMAINING};
-pub use root_share::{ROOT_PATH, fingerprint_text, root_address, root_qr_code_svg, sha256_fingerprint};
+pub use root_share::{
+    CERTIFICATE_TYPE, ROOT_PATH, fingerprint_text, root_address, root_qr_code_svg, sha256_fingerprint,
+};
 pub use secret::SecretKey;
 pub use time::{START_IN_THE_PAST, Validity};

@@ -5,11 +5,12 @@
 mod support;
 
 use ornis_clock::FixedClock;
+use ornis_firewall::{NETSH, POWERSHELL, TASKKILL, system_program_in};
+use ornis_firewall::{Protocol, Rule, add_rule_arguments, delete_rule_arguments};
 use ornis_names::InstallationName;
 use ornis_practical_test::authority_files::{INSTALLATION_FILE, INTERMEDIATE_KEY_FILE, authority_of};
 use ornis_practical_test::candidate::CandidateName;
-use ornis_practical_test::firewall::{Protocol, Rule, add_rule_arguments, delete_rule_arguments, test_rules};
-use ornis_practical_test::system_programs::{NETSH, POWERSHELL, TASKKILL, system_program_in};
+use ornis_practical_test::firewall::test_rules;
 use std::ffi::OsString;
 use std::path::Path;
 use support::TemporaryFolder;
