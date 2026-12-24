@@ -260,6 +260,7 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.notice.severe` | "Severe notice." | "Aviso grave." |
 | `console.record.review.title` | "Mark the record as reviewed?" | "¿Marcar el registro como revisado?" |
 | `console.backup.state.failed` | "Failed" | "Falló" |
+| `check.smart-app-control` | "Smart App Control is on in Windows. It may block a part of Ornis without asking. If that happens, the installation stops, undoes what it did and says so." | "El Control inteligente de aplicaciones de Windows está activado. Puede bloquear una parte de Ornis sin preguntar. Si pasa, la instalación se detiene, deshace lo hecho y se lo dice." |
 | `console.home.paused` | "Ornis is paused" | "Ornis está en pausa" |
 | `console.record.paused` | "Ornis was paused" | "Ornis se puso en pausa" |
 | `console.record.resumed` | "Ornis was resumed" | "Ornis se reanudó" |

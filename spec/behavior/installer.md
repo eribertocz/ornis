@@ -108,7 +108,8 @@ start up to the first sign-in of the first administrator. One program serves the
   assistant that creates new secrets and a new authority (INS-1.4).
 - **INS-3.6.** No operating-system signature is ever paid for (CIN-2.6). Where a file is unsigned,
   the guide states the exact warning and steps of each system, and INS-5.1 reads whether Smart App
-  Control is on in Windows 11 and states its effect.
+  Control is on in Windows 11 and states its effect, with `check.smart-app-control` of `texts.md`. It is a recommendation (INS-5.3): when Windows cannot
+  say it, nothing is stated.
 - **INS-3.7.** On macOS, trusting the local authority needs the person's system password in its
   own session; the first start asks for it as one step.
 - **INS-3.8.** **Before version 0.4.0**, which brings the upgrades of UPG, a later version is
