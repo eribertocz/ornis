@@ -14,7 +14,7 @@ use ornis_module::Layout;
 use ornis_updater::{COPIES, StagedRow, layout_here, platform_here, updater_here};
 use ornis_windows::{own_sid, set_service_environment, start_service, stop_and_wait, view_service};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -159,10 +159,16 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
         let folders = ["state", "secrets", "logs", "configuration", "updater"].map(|name| layout.data().join(name));
         absent("ornis") && absent("ornis-accipiter") && folders.iter().all(|folder| !folder.exists())
     });
-    // The running program goes at the next start of the computer, or with the package of the system.
+    // The program that ran leaves its place at once, and is deleted at the next start under another name:
+    // what is installed again meanwhile stays.
     until("the updater ends", || !runs("ornis-updater"));
-    until("the last files go", || {
-        let _in_use_for_a_moment = std::fs::remove_dir_all(layout.programs_parent());
-        !Path::new(&layout.programs_parent()).exists()
-    });
+    assert!(!layout.programs_parent().exists());
+    let manager = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager";
+    let pending = Command::new("reg")
+        .args(["query", manager, "/v", "PendingFileRenameOperations"])
+        .output()
+        .expect("ran");
+    let pending = String::from_utf8_lossy(&pending.stdout).into_owned();
+    assert!(pending.contains(r"\Ornis.removed-"), "{pending}");
+    assert!(!pending.contains(r"\Ornis\"), "{pending}");
 }

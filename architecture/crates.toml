@@ -8,7 +8,7 @@
 # depends only on layers above its own in that table. Two more names hold what the table does not:
 # `system`, the crates of TEC-3, which only wrap calls of the system and which `rules` and `tasks`
 # never use; and `delivery`, the crates of `ornis-delivery`, older than the layers (0.1.0). From
-# 0.3.0 `rules` and `programs` use them too: a sheet and a signature are read in one place only.
+# 0.3.0 `rules`, `doors` and `programs` use them too: a sheet and a signature are read in one place only.
 
 [crates.ornis-findings]
 layer = "foundation"

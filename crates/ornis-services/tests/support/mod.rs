@@ -1,4 +1,5 @@
 //! An installation of invented modules.
+#![allow(dead_code, reason = "a test module: each test file uses a part")]
 
 use ornis_findings::Module;
 use ornis_module::{Installation, Layout, Owner};

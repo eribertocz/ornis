@@ -9,7 +9,7 @@
 use ornis_findings::Module;
 use ornis_module::{Folder, Installation, Layout, Owner, Purpose, folders_of};
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
-use ornis_services::{Ground, Phase, ServiceManager, Status, SystemError, WindowsGround, WindowsServices};
+use ornis_services::{Ground, Phase, ServiceManager, Status, SystemError, WindowsGround, WindowsServices, read_mark};
 use ornis_windows::{Allowed, allow, data_folder, programs_folder, service_process, start_service, view_service};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -27,6 +27,7 @@ fn sheet(module: &str) -> ReleaseSheet {
     sheet["commands"]["version"] = json!(["say", "the version"]);
     sheet["configuration"]["bindings"]["peer_places"] = json!([]);
     sheet["resources"]["memory_mib"] = json!(64);
+    sheet["stop_seconds"] = json!(3);
     let bytes = serde_json::to_vec(&sheet).expect("JSON");
     let reader = SheetReader::new().expect("a schema");
     reader.read(&bytes).expect("a valid sheet")
@@ -209,6 +210,103 @@ fn prc_2_1_case_2_and_prc_2_4_case_3_the_services_start_in_order_and_stop_cleanl
         exit: Some(0),
     };
     assert_eq!(world.status(SECOND), stopped);
+}
+
+/// What a tool of the system says.
+fn said(program: &str, arguments: &[&str]) -> String {
+    let output = Command::new(program).args(arguments).output().expect("ran");
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn prc_2_1_case_2b_a_service_that_was_asked_to_stop_is_not_started_again() {
+    let world = World::new();
+    for (how, longest) in [("stop-with 3", 5), ("stop-never", 20)] {
+        world.configure(FIRST, &[how.into()]);
+        world.start(FIRST);
+        world.until(FIRST, Phase::Running);
+        let began = Instant::now();
+        world.manager.stop(&FIRST.service()).expect("stopped");
+        let took = began.elapsed();
+        assert!(took < Duration::from_secs(longest), "{how}: {took:?}");
+        if how == "stop-never" {
+            assert!(took >= Duration::from_secs(3), "it has its time: {took:?}");
+        }
+        // The manager would start it again after 2 seconds.
+        std::thread::sleep(Duration::from_secs(5));
+        assert_eq!(world.status(FIRST).phase, Phase::Stopped, "{how}");
+    }
+    // The end of the computer waits as long: 3 seconds and what the host takes after them.
+    let key = r"HKLM\SYSTEM\CurrentControlSet\Services\ornis-accipiter";
+    let time = said("reg", &["query", key, "/v", "PreshutdownTimeout"]);
+    assert!(time.contains(&format!("{:#x}", 18_000)), "{time}");
+    // One that runs already is no failure (PRC-5.5).
+    world.configure(FIRST, &[]);
+    world.start(FIRST);
+    world.start(FIRST);
+    world.until(FIRST, Phase::Running);
+    world.start(FIRST);
+}
+
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn prc_5_4_case_19h_a_service_keeps_only_the_privileges_that_it_declares() {
+    let world = World::new();
+    for owner in [FIRST, SECOND] {
+        world.configure(owner, &["run whoami /priv".into()]);
+        world.start(owner);
+        world.until_logged(owner, "run whoami /priv: done");
+        let log = world.log(owner);
+        let kept: Vec<&str> = log.split_whitespace().filter(|word| word.starts_with("Se")).collect();
+        assert_eq!(kept, ["SeChangeNotifyPrivilege"], "{log}");
+    }
+    let of_the_updater = said("sc.exe", &["qprivs", "ornis-updater"]);
+    let kept: Vec<&str> = of_the_updater
+        .split_whitespace()
+        .filter(|word| word.starts_with("Se") && word.ends_with("Privilege"))
+        .collect();
+    assert_eq!(
+        kept,
+        ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"],
+        "{of_the_updater}"
+    );
+}
+
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn prc_2_4_case_3f_what_a_module_writes_is_read_neither_through_a_link_nor_without_a_limit() {
+    let world = World::new();
+    let logs = world.installation.layout().logs(FIRST);
+    let mark = logs.join("mark");
+    std::fs::write(&mark, "12").expect("written");
+    assert_eq!(read_mark(&mark), Some(12));
+    let file = std::fs::File::create(&mark).expect("made");
+    file.set_len(1_000_000_000).expect("a size");
+    drop(file);
+    assert_eq!(read_mark(&mark), None);
+    // Its folder, turned into a junction.
+    let elsewhere = std::env::temp_dir().join(format!("ornis-elsewhere-{}", std::process::id()));
+    std::fs::create_dir_all(&elsewhere).expect("made");
+    std::fs::write(elsewhere.join("mark"), "12").expect("written");
+    std::fs::remove_dir_all(&logs).expect("removed");
+    junction(&logs, &elsewhere);
+    assert_eq!(read_mark(&mark), None);
+    // The link goes with the installation, and what it leads to stays.
+    drop(world);
+    assert!(elsewhere.join("mark").exists());
+    std::fs::remove_dir_all(&elsewhere).expect("removed");
+}
+
+/// Make `link` a junction to `target`, as any person may.
+fn junction(link: &Path, target: &Path) {
+    let status = Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .status()
+        .expect("ran");
+    assert!(status.success());
 }
 
 #[test]

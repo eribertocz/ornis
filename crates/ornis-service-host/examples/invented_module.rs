@@ -24,6 +24,11 @@ fn attempt(line: &str) -> Option<ExitCode> {
             .open(path)
             .map(drop),
         "rename" => std::fs::rename(path, format!("{path}.other")),
+        // What the system says of this account, line by line.
+        "run" => std::process::Command::new(path.split(' ').next().unwrap_or_default())
+            .args(path.split(' ').skip(1))
+            .output()
+            .map(|output| say(&String::from_utf8_lossy(&output.stdout))),
         "exit" => return Some(ExitCode::from(path.parse().unwrap_or(1))),
         "memory" => {
             // Over its limit: the system refuses the memory, and the program ends (PRC-6.1).
@@ -54,10 +59,15 @@ fn serve(configuration: &str) -> ExitCode {
         let mut stop = tokio::signal::windows::ctrl_break().ok();
         say("started");
         #[cfg(windows)]
-        if let Some(stop) = &mut stop {
+        while let Some(stop) = &mut stop {
             stop.recv().await;
             say("stopping");
-            return ExitCode::SUCCESS;
+            // `stop-with <code>`, or `stop-never`: it ignores the request.
+            let how = |what: &str| lines.lines().find_map(|line| line.strip_prefix(what));
+            if how("stop-never").is_none() {
+                let code = how("stop-with ").and_then(|code| code.parse().ok());
+                return ExitCode::from(code.unwrap_or(0));
+            }
         }
         tokio::time::sleep(Duration::from_secs(3600)).await;
         ExitCode::FAILURE

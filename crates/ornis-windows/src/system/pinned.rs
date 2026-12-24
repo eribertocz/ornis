@@ -28,7 +28,8 @@ const GIVE: u32 = WRITE_DAC | WRITE_OWNER;
 
 /// Whether `path` begins with the letter of a disk of this computer. It opens nothing.
 pub fn is_in_a_local_disk(path: &Path) -> bool {
-    let Some(root) = path.ancestors().last() else {
+    let Some(root) = path.ancestors().last().filter(|root| root.as_os_str().len() == 3) else {
+        // Another computer, a device, or no whole path: the root of a disk is a letter and two signs.
         return false;
     };
     // SAFETY: the text is zero-terminated and lives until the call returns.

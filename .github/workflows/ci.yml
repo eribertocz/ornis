@@ -88,7 +88,11 @@ jobs:
       # The tests that need an administrator: other accounts and real services (PRC-2, ARC-1.3).
       - name: Check with the rights of an administrator
         if: needs.changes.outputs.code == 'true'
-        run: just system
+        # Everybody may write in the `/opt` of this runner, as in no computer of a person: the
+        # installation refuses such a folder (PRC-5.9, case 19g).
+        run: |
+          sudo chmod 755 /opt
+          just system
         env:
           RUSTFLAGS: -D warnings
 
