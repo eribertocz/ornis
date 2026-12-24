@@ -34,7 +34,7 @@ workflows; this file names what is approved and for what.
 | Programs | object, to read the symbol versions of Linux programs (DLV-2.3) [Maintainer, decision 43] | MIT/Apache-2.0 |
 | Images | oci-spec | Apache-2.0 |
 | Bills of materials | cyclonedx-bom, spdx; cargo-cyclonedx to produce them | Apache-2.0/MIT |
-| Backups | age (the library) | MIT/Apache-2.0 |
+| Backups | age (the library), with its post-quantum keys only (BKP-2.2) [Maintainer, decision 73] | MIT/Apache-2.0 |
 | Windows | windows-service, windows-sys (behind TEC-3) | MIT/Apache-2.0 |
 | Linux | zbus (Avahi over D-Bus) | MIT |
 | Tray | tray-icon | MIT/Apache-2.0 |

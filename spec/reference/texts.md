@@ -217,6 +217,20 @@ in the sketch shows its key (ADM-6.8). `backup.failed.nights` goes before the ca
 | `console.task.uninstall` | "uninstall" | "desinstalación" |
 | `console.task.other` | "task of Ornis" | "tarea de Ornis" |
 | `console.internet.open` | "Open" | "Abierto" |
+| `console.task.title.running` | "Task running: {task}" | "Tarea en curso: {task}" |
+| `console.task.title.finished` | "Task finished: {task}" | "Tarea terminada: {task}" |
+| `console.task.title.failed` | "The task failed: {task}" | "La tarea falló: {task}" |
+| `console.task.started-by-person` | "{name} started it at {moment}." | "La empezó {name} a las {moment}." |
+| `console.task.started-by-ornis` | "Ornis started it at {moment}." | "La empezó Ornis a las {moment}." |
+| `console.task.close-page` | "You can close this page: the task goes on by itself." | "Puede cerrar esta página: la tarea sigue sola." |
+| `console.task.goes-on` | "The task does not stop because of this." | "La tarea no se detiene por esto." |
+| `console.network.unnamed` | "your network" | "su red" |
+| `console.seals.off` | "Off" | "Desactivada" |
+| `console.seals.without` | "{state}. Without an outside copy: {modules}." | "{state}. Sin copia externa: {modules}." |
+| `console.notice.severe` | "Severe notice." | "Aviso grave." |
+| `console.record.review.title` | "Mark the record as reviewed?" | "¿Marcar el registro como revisado?" |
+| `console.backup.state.failed` | "Failed" | "Falló" |
+| `console.backup.failed.folder` | "The disk {folder} is not connected." | "El disco {folder} no está conectado." |
 
 ## Log messages
 

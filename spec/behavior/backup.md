@@ -48,7 +48,8 @@ Standard: the age file format (age-encryption.org/v1).
   `manifest.sig`. The backup helper builds and encrypts it. It opens with the standard age tool.
   A restore reads the file twice: the first pass writes nothing and checks the signature and every
   checksum; the second writes, checking each file again before it takes its place.
-- **BKP-2.2.** It is encrypted to two X25519 recipients: the **installation key**, whose identity is
+- **BKP-2.2.** It is encrypted to two post-quantum recipients of `age` (`age1pq1…`, ML-KEM-768 with X25519), so that a backup copied
+  today is not opened by a quantum computer of tomorrow; one of the older kind is never used, and a file made for one is refused: the **installation key**, whose identity is
   a secret on the computer (SEC-2), used for the tests and automatic returns; and the **recovery
   key**, whose identity is shown once at installation and stored nowhere, used when the computer
   is lost. The key is shown in numbered groups of 4 characters, and the administrator
@@ -201,7 +202,8 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | # | Case | Expected | Rule |
 |---|---|---|---|
 | 1 | Backup with every module `running` or `both`; with one that has no `backup.while` | No pause; a pause, stated before | BKP-1.4, DLV-10.8 |
-| 2 | `age -d -i <recovery> backup.age \| tar -t` on each platform | Lists the manifest and parts | BKP-2.1 |
+| 2 | `age -d -i <recovery> backup.age \| tar -t` on each platform, with `age` 1.3 or later | Lists the manifest and parts | BKP-2.1 |
+| 2a | The header of a backup and of the sealed root key; a backup whose header has a recipient of the older kind | Only `mlkem768x25519`; Refused, and nothing is restored | BKP-2.2, NET-2.9 |
 | 2b | The printed sheet read with a phone and with a computer: straight, turned, in poor light; a code of another product; the camera refused | Key and fingerprint filled in; ignored; the page says so and typing works | BKP-2.3, BKP-5.1 |
 | 3 | A backup built with the public recipient by someone else | `ORN_BKP_SIGNATURE_INVALID` | BKP-2.3, BKP-5.1 |
 | 4 | One module's `verify_backup` fails | Failed backup; severe notice | BKP-1.6 |
