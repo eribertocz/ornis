@@ -83,11 +83,12 @@ prove("acs_1_10_the_preview_against_the_real_token", {}, async (say) => {
     const same = names.filter((claim) => JSON.stringify(real[claim]) === JSON.stringify(shown[claim]));
     const other = names.filter((claim) => !same.includes(claim));
     say(`${name}: the same bytes in ${same.join(", ")}; different in ${other.join(", ") || "none"}; of the moment, not compared: ${moment.filter((claim) => claim in real || claim in shown).join(", ")}`);
-    assert.ok(same.includes(name === "ID token" ? "groups" : "ornis_scopes"));
-    assert.ok(same.includes("sub"));
+    assert.deepEqual(same, name === "ID token" ? ["aud", "groups", "iss", "sub", "type"] : ["client_id", "iss", "ornis_scopes", "sub"]);
+    assert.deepEqual(other, name === "ID token" ? ["amr"] : ["aud", "scope", "scp"]);
   }
   const asked = await scene.installation.ornis("GET", `/api/admin/clients/ceyx/preview/${id}?scopes=${encodeURIComponent(scope)}`);
   say(`the preview asked with the scopes of the module: ${asked.status} with scope ${JSON.stringify(asked.body.accessToken.scope)}`);
+  assert.equal(asked.body.accessToken.scope, "openid");
 });
 
 prove("acs_1_10_the_preview_of_a_person_that_cannot_sign_in", {}, async (say) => {

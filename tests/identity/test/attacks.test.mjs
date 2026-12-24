@@ -79,8 +79,15 @@ prove("idp_7_4_state_nonce_and_pkce_left_out_or_repeated", {}, async (say) => {
     seen[name] = answer.code ? "a code" : answer.error;
   }
   say(JSON.stringify(seen));
-  assert.notEqual(seen["no challenge"], "a code");
-  assert.notEqual(seen["the implicit flow"], "a code");
+  assert.deepEqual(seen, {
+    "no state": "invalid_state",
+    "a state of 3 characters": "invalid_state",
+    "no nonce": "a code",
+    "no challenge": "invalid_request",
+    "no method": "a code",
+    "the implicit flow": "unsupported_response_type",
+    "the implicit flow with an ID token": "unsupported_response_type",
+  });
   const [state, nonce] = [secret(randomBytes(16).toString("hex")), randomBytes(16).toString("hex")];
   const proof = pkce();
   const [first, second] = [await ask(device, parameters(ceyx, proof, { state, nonce })), await ask(device, parameters(ceyx, proof, { state, nonce }))];
@@ -91,8 +98,7 @@ prove("idp_7_4_state_nonce_and_pkce_left_out_or_repeated", {}, async (say) => {
   const right = await redeem(provider, ceyx, first.code, proof.verifier);
   secret(right.body?.access_token);
   say(`a code with another verifier: ${wrong.body.error}; without one: ${without.body.error}; the right verifier after a wrong one: ${right.status} ${right.body.error ?? ""}`);
-  assert.notEqual(wrong.status, 200);
-  assert.notEqual(without.status, 200);
+  assert.deepEqual([wrong.body.error, without.body.error, right.status], ["invalid_grant", "invalid_grant", 200]);
 });
 
 prove("idp_7_5_the_code_of_another_client_and_a_code_used_twice", {}, async (say) => {
@@ -104,8 +110,7 @@ prove("idp_7_5_the_code_of_another_client_and_a_code_used_twice", {}, async (say
   const other = await redeem(provider, nucifraga, code, stolen.verifier);
   const disguised = await redeem(provider, nucifraga, code, stolen.verifier, { redirect_uri: ceyx.redirect });
   say(`the code of one client redeemed by another: ${other.body.error}, and with the redirect address of the first: ${disguised.body.error}`);
-  assert.notEqual(other.status, 200);
-  assert.notEqual(disguised.status, 200);
+  assert.deepEqual([other.body.error, disguised.body.error], ["invalid_grant", "invalid_grant"]);
 
   const proof = pkce();
   const once = (await ask(device, parameters(ceyx, proof))).code;
@@ -114,11 +119,14 @@ prove("idp_7_5_the_code_of_another_client_and_a_code_used_twice", {}, async (say
   assert.equal(won.length, 1);
   const refresh = await renew(provider, ceyx, won[0].body.refresh_token);
   say(`one code redeemed by two at once: ${both.map((answer) => answer.status).sort().join(" and ")}; the refresh token of the one that won then: ${refresh.status} ${refresh.body.error ?? ""}`);
+  assert.equal(refresh.body.error, "invalid_grant");
 
   const tokens = await signIn(device, ceyx);
   assert.equal((await renew(provider, nucifraga, tokens.refresh_token)).body.error, "invalid_grant");
   const twice = await Promise.all([renew(provider, ceyx, tokens.refresh_token), renew(provider, ceyx, tokens.refresh_token)]);
   say(`one refresh token used by two at once: ${twice.map((answer) => answer.status).join(" and ")}, each with tokens of its own`);
+  assert.deepEqual(twice.map((answer) => answer.status), [200, 200]);
+  assert.ok(twice[0].body.refresh_token !== twice[1].body.refresh_token);
 });
 
 prove("idp_7_4_a_page_of_another_name_reaches_nothing", {}, async (say) => {

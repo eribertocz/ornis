@@ -71,6 +71,7 @@ prove("idp_7_4_the_page_of_consent_and_what_the_person_takes_out", {}, async (sa
   const boxes = device.page.getByRole("checkbox");
   const names = await boxes.evaluateAll((found) => found.map((box) => box.getAttribute("aria-label") ?? document.getElementById(box.getAttribute("aria-labelledby"))?.innerText ?? ""));
   say(`the page of consent shows ${await boxes.count()} boxes, all marked: ${names.join(" | ")}`);
+  assert.equal(names.length, 3);
   await boxes.nth(names.findIndex((name) => name.includes("accipiter:query"))).click();
   let code;
   device.page.on("request", (request) => {

@@ -142,6 +142,8 @@ prove("idp_4_9_the_door_for_assistants_gives_the_client_only_its_own_permissions
   assert.equal(listed.status, 200);
   const tools = listed.result.result.tools.map((tool) => tool.name).sort();
   say(`${tools.length} tools of the door for assistants answer to its token: ${tools.join(", ")}`);
+  // It downloads a page from the site of the project: `ornis` never calls it.
+  assert.ok(tools.includes("search_docs"));
   for (const name of tools) {
     assert.ok(!/create_client|update_client|delete_client|configuration|secret/.test(name), name);
   }

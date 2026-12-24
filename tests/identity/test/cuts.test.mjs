@@ -37,6 +37,7 @@ async function cut(persons, write, { preparation = false } = {}) {
   await provider.kill();
   const statuses = await Promise.all(calls);
   const seconds = await provider.start({ preparation });
+  assert.ok(provider.refusedStarts > 0, "the program started at once after its end by force");
   return { statuses, seconds, refused: provider.refusedStarts };
 }
 
@@ -112,6 +113,7 @@ prove("idp_4_8_ended_among_new_persons_and_removals", { timeout: 900000 }, async
   const persons201 = count(made.statuses, (status, index) => index % 2 && status === 201);
   say(`new persons: ${persons201} answered, ${listed.length} exist, ${count(groups, (length) => length === 1)} of them with the group that the same call gave`);
   assert.ok(listed.length >= persons201);
+  assert.ok(groups.every((length) => length === 1), "a person was made without the group of the same call");
   const used = await inParallel(codes, 4, async (code) => (await useCode(provider, code, { from: newSource() })).status);
   say(`login codes: ${codes.length} answered, ${count(used, (status) => status === 200)} of them work after the start`);
   assert.ok(used.every((status) => status === 200));
@@ -158,6 +160,7 @@ prove("idp_4_4_ended_among_the_calls_of_a_preparation", { timeout: 900000 }, asy
   assert.ok(clients.every((client) => client.exists || !client.answered));
   const exist = clients.filter((client) => client.exists);
   say(`new clients: ${count(clients, (client) => client.answered)} answered, ${exist.length} exist, ${count(exist, (client) => client.secrets === 1)} of them with their secret, ${count(exist, (client) => !client.answered)} without anybody having received it`);
+  assert.ok(exist.every((client) => client.secrets === 1), "a client was made without its secret");
 });
 
 prove("idp_4_7_after_a_cut_a_restore_to_a_new_folder_starts_at_once", { timeout: 300000 }, async (say) => {
@@ -182,4 +185,5 @@ prove("idp_4_7_after_a_cut_a_restore_to_a_new_folder_starts_at_once", { timeout:
     "the open login code": (await useCode(provider, code, { from: newSource() })).status === 200,
   };
   say(`export and import into a new, empty folder right after the end by force: it starts in ${seconds.toFixed(0)} s with no start refused; the person keeps its subject and its group; still good: ${JSON.stringify(seen)}`);
+  assert.ok(Object.values(seen).every(Boolean), JSON.stringify(seen));
 });

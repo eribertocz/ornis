@@ -47,6 +47,7 @@ prove("idp_4_7_a_person_changes_nothing_of_its_account_but_its_passkeys", {}, as
   const now = (await scene.installation.ornis("GET", `/api/admin/users/${id}`)).body;
   assert.deepEqual([now.username, now.firstName, now.email, now.isAdmin], [before.username, before.firstName, before.email, false]);
   say(`PUT /api/users/me with another name and address: ${tries.name.status}; PATCH with isAdmin: ${tries.mark.status}; neither changed anything`);
+  assert.deepEqual([tries.name.status, tries.mark.status], [200, 200]);
   const key = await device.call("POST", "/api/api-keys", { name: "own", expiresAt: new Date(Date.now() + 86400000).toISOString(), scopes: ["account:read", "users:read"] });
   say(`a person who asks for a key of its own with users:read: ${key.status} ${key.body?.code ?? ""}`);
   assert.ok(key.status >= 400);

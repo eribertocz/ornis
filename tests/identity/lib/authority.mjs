@@ -1,11 +1,13 @@
 // An invented authority for one run: a root and one leaf for the invented names. The browser
 // trusts the leaf by the digest of its key, so no store of this computer is changed for it. The
 // provider trusts the root for its sign-out notices: on Linux by `SSL_CERT_FILE` of its own
-// process, on Windows by the store of the system, from which `forget` takes it out.
+// process, on Windows by the store of the system, from which `forget` takes it out. The root can only
+// vouch for names under `localhost`, and its key is deleted as soon as the leaf is signed, so a run
+// that is ended by force leaves nothing that is of use to anybody.
 
 import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { WINDOWS } from "./program.mjs";
 
@@ -27,13 +29,15 @@ function openssl(folder, ...words) {
 /** Make the authority in `folder`. */
 export function makeAuthority(folder) {
   const names = [PROVIDER_HOST, ...CLIENT_HOSTS, "localhost"].map((name) => `DNS:${name}`).join(",");
-  writeFileSync(join(folder, "root.cnf"), "[req]\ndistinguished_name=name\nx509_extensions=root\nprompt=no\n[name]\nCN=ornis identity tests\n[root]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n");
+  writeFileSync(join(folder, "root.cnf"), "[req]\ndistinguished_name=name\nx509_extensions=root\nprompt=no\n[name]\nCN=ornis identity tests\n[root]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\nnameConstraints=critical,permitted;DNS:localhost,excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:0:0:0:0:0:0:0:0/0:0:0:0:0:0:0:0\n");
   writeFileSync(join(folder, "leaf.cnf"), `basicConstraints=CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=${names}\nauthorityKeyIdentifier=keyid\n`);
   writeFileSync(join(folder, "request.cnf"), "[req]\ndistinguished_name=name\nprompt=no\n[name]\nCN=ornis identity leaf\n");
   const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"];
   openssl(folder, "req", "-x509", ...key, "-config", "root.cnf", "-days", DAYS, "-keyout", "root-key.pem", "-out", "root.pem");
   openssl(folder, "req", "-new", ...key, "-config", "request.cnf", "-keyout", "leaf-key.pem", "-out", "leaf.csr");
   openssl(folder, "x509", "-req", "-in", "leaf.csr", "-CA", "root.pem", "-CAkey", "root-key.pem", "-set_serial", "7", "-days", DAYS, "-extfile", "leaf.cnf", "-out", "leaf.pem");
+  // Nobody signs with this root again, also when the run is ended before it is forgotten.
+  rmSync(join(folder, "root-key.pem"));
   const leaf = readFileSync(join(folder, "leaf.pem"), "utf8");
   const certificate = new X509Certificate(leaf);
   const root = readFileSync(join(folder, "root.pem"), "utf8");

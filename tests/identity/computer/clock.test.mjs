@@ -100,6 +100,7 @@ prove("idp_8_5_a_clock_that_goes_back_lengthens_a_code", { timeout: 120000 }, as
   checkClock();
   say(`a code of 5 s, the clock put back 10 minutes, used 9 s after it was made: ${lengthened.status}; a code that had ended, after the clock went back: ${revived.status}; one left until the clock was right again: ${late.status}`);
   assert.equal(lengthened.status, 200);
+  assert.equal(revived.status, 200);
   assert.equal(late.status, 401);
 });
 

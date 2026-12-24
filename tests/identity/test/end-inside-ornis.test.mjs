@@ -77,6 +77,7 @@ prove("acs_6_6_the_page_of_the_link_beside_that_of_the_provider_ends_inside_orni
   assert.equal(claims(tokens.body.id_token).sub, id);
   say(`on a screen of 390 px: the page of the provider was opened beside, and closed by the page of the link, which ended in Ornis with a code; pages wider than the screen: ${wide.join(", ") || "none"}`);
   say(`buttons that the person pressed: ${phone.presses.join(" > ")}: ${phone.presses.length}, and the finger once; amr of that first sign-in: ${JSON.stringify(claims(tokens.body.id_token).amr)}`);
+  assert.deepEqual(wide, []);
   assert.deepEqual(phone.presses, ["Go on", "Sign in", "Stay signed in", "Add passkey"]);
 });
 

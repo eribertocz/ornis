@@ -52,6 +52,7 @@ prove("acs_4_1_deactivated_everything_ends_at_once", {}, async (say) => {
   assert.ok(seen.session < 5 && seen.notice < 5);
   assert.equal(seen.renewal, "invalid_grant");
   assert.equal(seen.userinfo, "refused");
+  assert.deepEqual(seen.notices.map((notice) => Boolean(notice.claims.sid)).sort(), [false, true]);
   const token = claims(seen.tokens.access_token);
   say(`the access token given before keeps its signature and its end, ${token.exp - token.iat} s after it was given`);
   assert.equal(token.exp - token.iat, 300);
@@ -69,6 +70,7 @@ prove("acs_4_1_moved_to_no_group_the_session_of_the_provider_stays", {}, async (
   say(`PUT of no group ${seen.status}: ${shown(seen)}`);
   assert.equal(seen.session, undefined);
   assert.equal(seen.renewal, "access_denied");
+  assert.equal(seen.userinfo, "refused");
   assert.ok(seen.notice < 5);
   const { ceyx } = scene.installation.clients;
   assert.equal(await authorize(seen.person.device, ceyx, parameters(ceyx, pkce()), { seconds: 5 }), undefined);
@@ -85,6 +87,7 @@ prove("acs_4_1_lowered_to_another_role_nothing_ends_by_itself", {}, async (say) 
   assert.equal(seen.session, undefined);
   assert.equal(seen.notice, undefined);
   assert.equal(seen.renewal, "works");
+  assert.equal(seen.userinfo, "answers");
   assert.equal(claims(seen.tokens.access_token).ornis_scopes.includes("accipiter:admin"), true);
   assert.equal(claims(seen.renewed.access_token).ornis_scopes, "accipiter:discover accipiter:query accipiter:export");
   say("the first renewal has the scopes of a reader; the access token given before keeps those of an administrator until it ends");
@@ -155,15 +158,19 @@ prove("idp_7_8_a_module_that_is_stopped_receives_the_notice_only_within_its_trie
   const late = await secondsUntil(async () => receiver.about(id, begun).length > 0, { begun, seconds: 180 });
   const lines = provider.log.slice(mark).split("\n").filter((line) => /BackchannelLogout/.test(line)).length;
   say(`the module is stopped for the first 1.5 s: the renewal is refused at once, and the notice arrives after ${late ?? "more than 180"} s; ${lines} lines about it in the log`);
+  assert.ok(late < 10, `the notice arrived after ${late} s`);
 
   const other = await scene.person();
   await signIn(other.device, clients.ceyx);
   receiver.answer = 503;
   const again = Date.now();
   await ornis("PATCH", `/api/admin/users/${other.id}`, { disabled: true });
-  await secondsUntil(async () => receiver.about(other.id, again).length >= 8, { begun: again, seconds: 180, every: 500 });
+  await secondsUntil(async () => receiver.about(other.id, again).length >= 8, { begun: again, seconds: 60, every: 500 });
+  // Each wait was longer than the one before, from 2 to 5 seconds: a minute more has room for others.
+  await pause(60000);
   receiver.answer = 200;
   const tries = receiver.about(other.id, again).map((notice) => ((notice.at - again) / 1000).toFixed(1));
-  say(`a module that answers 503 receives the notices after ${tries.join(", ")} s and then no more in 180 s`);
-  assert.ok(tries.length > 1);
+  say(`a module that answers 503 receives the notices after ${tries.join(", ")} s and then no more in the next 60 s`);
+  // Two notices, one with `sid` and one without, four times each.
+  assert.equal(tries.length, 8);
 });
