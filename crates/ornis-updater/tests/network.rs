@@ -7,9 +7,10 @@
 
 mod support;
 
-use ornis_authority::Certificate;
+use ornis_authority::{Certificate, NewAuthority, SecretKey};
 use ornis_firewall::Transport;
 use ornis_module::Owner;
+use ornis_names::{InstallationName, Service, ServiceName};
 use ornis_ports::Holder;
 use ornis_services::SystemFault;
 use ornis_updater::{ADDRESS_FILE, NEEDED_BYTES, OldSystem, Refusal};
@@ -176,8 +177,15 @@ fn net_5_2_case_9_open_to_the_internet_the_console_and_the_provider_are_not() {
 #[test]
 fn prc_5_2_one_root_at_a_time_and_only_its_own_is_removed() {
     let world = prepared("one-root");
+    // PRC-5.2: a root that is right in everything, but is not the one of the helper, is refused.
     let another = new_authority("office");
-    assert_eq!(world.ask(&address(Some(another.root.pem()), &ALL))["outcome"], "done");
+    let refused = [json!("refused"), json!("root-refused"), Value::Null];
+    assert_eq!(told(&world, &address(Some(another.root.pem()), &ALL)), refused);
+    let before = world.network.trust.roots();
+    let new = world.network.new_helper("office");
+    assert_eq!(told(&world, &address(Some(root()), &ALL)), refused, "that of before");
+    assert_eq!(world.network.trust.roots(), before);
+    assert_eq!(world.ask(&address(Some(new.pem()), &ALL))["outcome"], "done");
     let roots = world.network.trust.roots();
     let first = ornis_trust::Fingerprint::of(authority().root.der());
     assert!(
@@ -294,7 +302,7 @@ type Prepare = fn(&str) -> World;
 
 #[test]
 fn prc_5_5_and_arc_4_4_a_fault_at_every_call_of_operation_4_leaves_nothing_unknown() {
-    let other = new_authority("office");
+    let other: &'static NewAuthority = Box::leak(Box::new(new_authority("office")));
     // The first address, another root with fewer ports, and the end of both.
     let steps: [(Prepare, Value); 3] = [
         (World::installed, address(Some(root()), &ALL)),
@@ -306,6 +314,9 @@ fn prc_5_5_and_arc_4_4_a_fault_at_every_call_of_operation_4_leaves_nothing_unkno
             for call in 0.. {
                 assert!(call < 200, "it never ends");
                 let world = prepare(&format!("address-{number}-{fault:?}-{call}"));
+                if number == 1 {
+                    *world.network.helper.lock().expect("an authority") = other;
+                }
                 let before = world.power.calls();
                 world.power.fault_at(call, fault);
                 let answer = world.ask(operation);
@@ -330,6 +341,8 @@ fn prc_5_5_and_arc_4_4_a_fault_at_every_call_of_operation_4_leaves_nothing_unkno
                     // And the same asked again ends as if nothing had happened.
                     assert_eq!(world.ask(operation)["outcome"], "done", "{when}");
                     let whole = prepare(&format!("whole-{number}-{fault:?}-{call}"));
+                    *whole.network.helper.lock().expect("an authority") =
+                        *world.network.helper.lock().expect("an authority");
                     whole.ask(operation);
                     assert_eq!(recorded(&world), recorded(&whole), "{when}");
                     assert_eq!(world.network.hosts_text(), whole.network.hosts_text(), "{when}");
@@ -413,11 +426,8 @@ fn prc_5_7_a_leaf_is_only_for_what_has_a_name_and_a_failure_keeps_the_old_one() 
     assert_eq!(told(&world, &leaf("accipiter", true)), refused);
     assert_eq!(world.ground.secrets(), kept);
     // A helper with another root than the one that this computer trusts gives nothing.
-    let world = World::installed("leaf-root");
-    assert_eq!(
-        world.ask(&address(Some(new_authority("office").root.pem()), &ALL))["outcome"],
-        "done"
-    );
+    let world = prepared("leaf-root");
+    world.network.new_helper("office");
     assert_eq!(told(&world, &leaf("accipiter", false)), refused);
 }
 
@@ -439,11 +449,77 @@ fn prc_5_7_and_arc_4_4_a_fault_at_every_call_of_a_leaf_leaves_one_that_works() {
             world.power.fault_at(call, fault);
             let _may_fail = world.ask(&leaf("accipiter", false));
             world.power.start_again();
-            assert_eq!(world.ask(&leaf("accipiter", true))["outcome"], "done");
-            let certificate = place(&world, "server.tls.certificate").expect("a certificate");
-            assert!(Certificate::from_pem(&certificate).is_ok() && place(&world, "server.tls.key").is_some());
+            // `ornis` asks as always: what a cut left in part is not kept for its dates.
+            assert_eq!(world.ask(&leaf("accipiter", false))["outcome"], "done");
+            let file = |name: &str| place(&world, name).expect("a file");
+            let key = SecretKey::from_pem(file("server.tls.key"));
+            let is_whole = authority()
+                .root
+                .leaf_under(&file("server.tls.certificate"), &key, &data_of("office"));
+            assert!(is_whole.is_some(), "{fault:?} at the call {call}");
         }
     }
+}
+
+/// The name of Accipiter in `installation`.
+fn data_of(installation: &str) -> ServiceName {
+    let installation = InstallationName::parse(installation).expect("a name");
+    ServiceName::new(&installation, Service::Accipiter)
+}
+
+#[test]
+fn prc_5_7_a_leaf_is_kept_only_for_its_key_its_name_and_the_root_in_force() {
+    let world = prepared("leaf-kept");
+    let folder = world.layout().secrets(Owner::Module(ornis_findings::Module::Accipiter));
+    let [certificate, key] = ["server.tls.certificate", "server.tls.key"].map(|name| folder.join(name));
+    let ask = || assert_eq!(world.ask(&leaf("accipiter", false))["outcome"], "done");
+    let files = || {
+        let secrets = world.ground.secrets();
+        [&certificate, &key].map(|path| secrets[path].1.clone())
+    };
+    ask();
+    let first = files();
+    ask();
+    assert_eq!(files(), first, "it is whole");
+    let clock = &world.network.clock;
+    let of = |host: &str| {
+        let made = authority().intermediate.issue_leaf(host, clock).expect("signed");
+        [made.chain_pem(), made.key().expose_pem()].map(|text| text.as_bytes().to_vec())
+    };
+    let [other, other_key] = of("office-data.local");
+    let [ceyx, ceyx_key] = of("office.local");
+    let foreign = new_authority("office");
+    let foreign = foreign
+        .intermediate
+        .issue_leaf("office-data.local", clock)
+        .expect("signed");
+    let [foreign, foreign_key] = [foreign.chain_pem(), foreign.key().expose_pem()].map(|text| text.as_bytes().to_vec());
+    for (what, files_there) in [
+        ("the key of another leaf", [first[0].clone(), other_key]),
+        ("a leaf of another key", [other, first[1].clone()]),
+        ("a leaf of another name", [ceyx, ceyx_key]),
+        ("a leaf of another root", [foreign, foreign_key]),
+        ("no key", [first[0].clone(), Vec::new()]),
+        ("no certificate", [b"x".to_vec(), first[1].clone()]),
+    ] {
+        world.ground.put_secret(&certificate, &files_there[0]);
+        world.ground.put_secret(&key, &files_there[1]);
+        ask();
+        let now = files();
+        assert_ne!(now, files_there, "{what}");
+        let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("text");
+        let is_whole =
+            authority()
+                .root
+                .leaf_under(&text(&now[0]), &SecretKey::from_pem(text(&now[1])), &data_of("office"));
+        assert!(is_whole.is_some(), "{what}");
+    }
+    // After a new authority of the same installation, the first look makes new ones (NET-2.9).
+    let new = world.network.new_helper("office");
+    assert_eq!(world.ask(&address(Some(new.pem()), &ALL))["outcome"], "done");
+    let before = files();
+    ask();
+    assert_ne!(files(), before);
 }
 
 #[test]

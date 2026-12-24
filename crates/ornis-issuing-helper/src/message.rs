@@ -35,7 +35,7 @@ pub struct Request {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Ask {
-    /// Of `ornis`: say which authority there is.
+    /// Of both: say which authority there is.
     Describe {},
     /// Of `ornis`: make the authority of an installation that has none. The same again changes nothing.
     Create {
@@ -85,11 +85,13 @@ impl Ask {
         }
     }
 
-    /// Whose request it is.
-    pub const fn asker(&self) -> Asker {
+    /// Whether `asker` may ask it. The updater learns which root there is from here, and not from `ornis`, which
+    /// may have been taken over (PRC-5.2, operation 4).
+    pub fn is_of(&self, asker: Asker) -> bool {
         match self {
-            Self::Sign { .. } => Asker::Updater,
-            _ => Asker::Ornis,
+            Self::Describe {} => true,
+            Self::Sign { .. } => asker == Asker::Updater,
+            _ => asker == Asker::Ornis,
         }
     }
 }
@@ -144,7 +146,7 @@ fn read_task<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TaskIdentifie
 /// it says nothing more.
 pub fn parse(asker: Asker, message: &[u8]) -> Option<Request> {
     let request: Request = serde_json::from_slice(message).ok()?;
-    (request.operation.asker() == asker).then_some(request)
+    request.operation.is_of(asker).then_some(request)
 }
 
 /// How a request ended.

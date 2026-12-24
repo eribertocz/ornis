@@ -95,7 +95,7 @@ impl Updater {
             | Operation::ReturnRow {}
             | Operation::RestoreRow {}
             | Operation::Provider { .. } => Err(Refusal::NotInThisVersion),
-            Operation::PrepareAddress(address) => self.prepare(address),
+            Operation::PrepareAddress(address) => self.prepare(task, address),
             Operation::Uninstall {} => self.uninstall(&task.to_string()),
             Operation::Service { service, action } => self.act(&installed, service, *action),
             Operation::WriteSecret {

@@ -1,6 +1,6 @@
 //! The network of a computer in memory: its firewall, its trust, its names, and an authority that signs.
 
-use ornis_authority::{AuthorityLifetimes, Intermediate, NewAuthority, create_authority};
+use ornis_authority::{AuthorityLifetimes, NewAuthority, create_authority};
 use ornis_clock::{Clock, FixedClock};
 use ornis_firewall::SimulatedFirewall;
 use ornis_names::{HostsFile, InstallationName, SimulatedHosts};
@@ -8,7 +8,7 @@ use ornis_ports::SimulatedPorts;
 use ornis_random::TaskIdentifier;
 use ornis_services::Power;
 use ornis_trust::SimulatedTrust;
-use ornis_updater::{Issued, LeafIssuer, NetworkDoors, Refusal};
+use ornis_updater::{LeafIssuer, NetworkDoors, Refusal};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
@@ -41,6 +41,15 @@ pub fn new_authority(installation: &str) -> NewAuthority {
     create_authority(&installation, AuthorityLifetimes::INSTALLATION, &clock).expect("created")
 }
 
+impl Network {
+    /// Let the helper have a new authority of `installation`: its root.
+    pub fn new_helper(&self, installation: &str) -> &'static ornis_authority::Certificate {
+        let made: &'static NewAuthority = Box::leak(Box::new(new_authority(installation)));
+        *self.helper.lock().expect("an authority") = made;
+        &made.root
+    }
+}
+
 /// What an address is prepared with.
 pub fn address(root: Option<&str>, ports: &[u16]) -> Value {
     json!({ "kind": "prepare-address", "installation": "office", "root": root,
@@ -55,6 +64,8 @@ pub struct Network {
     pub hosts: SimulatedHosts,
     pub ports: SimulatedPorts,
     pub clock: MovedClock,
+    /// The authority of the helper.
+    pub helper: Arc<Mutex<&'static NewAuthority>>,
     /// The word with which the helper refuses, when it does.
     pub refuses: Arc<Mutex<Option<String>>>,
     /// The requests that the helper received.
@@ -83,6 +94,7 @@ impl Network {
             hosts: SimulatedHosts::new(HOSTS, gate()),
             ports: SimulatedPorts::default(),
             clock: MovedClock(Arc::new(Mutex::new(NOW))),
+            helper: Arc::new(Mutex::new(authority())),
             refuses: Arc::default(),
             requests: Arc::default(),
         }
@@ -116,21 +128,22 @@ impl Network {
     }
 }
 
-fn intermediate() -> &'static Intermediate {
-    &authority().intermediate
-}
-
 impl LeafIssuer for Network {
-    fn sign(&self, _task: TaskIdentifier, request: &str) -> Result<Issued, Refusal> {
+    fn root(&self, _task: TaskIdentifier) -> Result<String, Refusal> {
+        match self.refuses.lock().expect("a word").clone() {
+            Some(reason) => Err(Refusal::NotSigned(reason)),
+            None => Ok(self.helper.lock().expect("an authority").root.pem().to_owned()),
+        }
+    }
+
+    fn sign(&self, _task: TaskIdentifier, request: &str) -> Result<String, Refusal> {
         self.requests.lock().expect("a list").push(request.to_owned());
         if let Some(reason) = self.refuses.lock().expect("a word").clone() {
             return Err(Refusal::NotSigned(reason));
         }
-        let signed = intermediate().sign_request(request, &self.clock);
+        let helper = self.helper.lock().expect("an authority");
+        let signed = helper.intermediate.sign_request(request, &self.clock);
         let (_, chain) = signed.map_err(|_| Refusal::NotSigned("request".into()))?;
-        Ok(Issued {
-            chain,
-            root: authority().root.pem().to_owned(),
-        })
+        Ok(chain)
     }
 }

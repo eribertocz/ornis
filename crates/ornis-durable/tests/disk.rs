@@ -22,6 +22,25 @@ fn new_folder(test: &str) -> PathBuf {
     folder
 }
 
+/// The bytes are replaced where they are: the file is never cut nor made again (NET-2.9).
+#[cfg(unix)]
+#[test]
+fn net_2_9_a_file_is_written_over_in_its_own_place() {
+    use std::os::unix::fs::{FileExt, MetadataExt};
+    let folder = new_folder("overwritten");
+    let (disk, file) = (SystemDisk::new(&folder), name("key"));
+    let secret = vec![b'k'; 10_000];
+    disk.write(&file, &secret).expect("written");
+    // Somebody has it open meanwhile, and sees that its own bytes changed.
+    let open = std::fs::File::open(folder.join("key")).expect("open");
+    disk.overwrite(&file).expect("written over");
+    let mut seen = vec![1; secret.len()];
+    open.read_exact_at(&mut seen, 0).expect("as long as it was");
+    assert!(seen.iter().all(|byte| *byte == 0));
+    let now = std::fs::metadata(folder.join("key")).expect("there").ino();
+    assert_eq!(open.metadata().expect("readable").ino(), now);
+}
+
 /// What every folder of a disk keeps.
 fn conformance(disk: &dyn Disk) {
     let (first, second) = (name("first.json"), name("second.json"));
@@ -32,6 +51,10 @@ fn conformance(disk: &dyn Disk) {
     disk.append(&second, b"five", Sync::Later).expect("created");
     assert_eq!(disk.read(&first), Ok(Some(b"three four".to_vec())));
     assert_eq!(disk.files(), Ok(vec![(first.clone(), 10), (second.clone(), 4)]));
+
+    disk.overwrite(&second).expect("written over");
+    assert_eq!(disk.read(&second), Ok(Some(vec![0; 4])), "as long as it was");
+    assert!(disk.overwrite(&name("absent.json")).is_err());
 
     disk.truncate(&first, 5).expect("cut");
     disk.truncate(&first, 50).expect("a cut beyond the end changes nothing");

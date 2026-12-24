@@ -142,10 +142,14 @@ fn prc_5_3_the_updater_gets_a_leaf_of_the_installation_and_ornis_none() {
     // An `ornis` that was taken over asks for a certificate for a key of its own.
     let wrong = world.raw(Asker::Ornis, &message(&json!({ "kind": "sign", "request": asked })));
     assert_eq!(wrong, refused("invalid"));
-    // And the updater asks for nothing else.
+    // The updater also learns which root there is (PRC-5.2, operation 4), and asks for nothing else.
+    let described = world.raw(Asker::Updater, &message(&json!({ "kind": "describe" })));
+    assert_eq!(described["authority"]["installation"], "office");
     for operation in [
-        json!({ "kind": "describe" }),
+        json!({ "kind": "create", "installation": "office" }),
         json!({ "kind": "create-again", "installation": "office" }),
+        seal(RECOVERY),
+        json!({ "kind": "renew-intermediate", "recovery": RECOVERY.trim() }),
     ] {
         assert_eq!(world.raw(Asker::Updater, &message(&operation)), refused("invalid"));
     }
@@ -287,7 +291,6 @@ fn net_2_9_case_17_and_sec_5_1_the_recovery_key_opens_what_it_sealed() {
 /// What must be true after any fault and a start: the authority is whole, an open root key is there exactly
 /// when it is not sealed, and it is the key of that root.
 fn is_whole(world: &World, when: &str) {
-    assert_eq!(world.helper().start(), Ok(()), "{when}");
     let Some(authority) = world.authority() else {
         assert!(world.open_root_keys().is_empty(), "{when}");
         return;
@@ -350,6 +353,7 @@ fn net_2_9_and_arc_4_4_a_cut_or_a_failure_at_every_byte_leaves_no_root_key_in_cl
                 world.disk.work_again();
                 world.disk.start_again();
                 let when = format!("{operation} {fault:?} at the call {call}");
+                assert_eq!(world.helper().start(), Ok(()), "{when}");
                 is_whole(&world, &when);
                 // And it can be asked again.
                 let asked = world.ask(&operation);
@@ -360,6 +364,71 @@ fn net_2_9_and_arc_4_4_a_cut_or_a_failure_at_every_byte_leaves_no_root_key_in_cl
             }
         }
     }
+}
+
+#[test]
+fn net_2_9_case_12b_no_answer_says_sealed_while_the_open_key_is_there() {
+    // The calls of a seal: the document and its name, and then the open key, written over and deleted.
+    let calls = {
+        let world = World::office();
+        let before = world.disk.calls();
+        world.ask(&seal(RECOVERY));
+        world.disk.calls() - before
+    };
+    assert!(calls >= 4, "{calls}");
+    let faults = [Fault::Fail, Fault::RefuseAfter(0)];
+    for (call, fault) in (0..calls).flat_map(|call| faults.map(|fault| (call, fault))) {
+        // One helper, which nobody starts again.
+        let world = World::office();
+        let helper = world.helper();
+        let ask = |operation: &Value| -> Value {
+            serde_json::from_slice(&helper.answer(Asker::Ornis, &message(operation))).expect("JSON")
+        };
+        world.disk.fault_at(call, fault);
+        let mut answer = ask(&seal(RECOVERY));
+        // While the disk refuses, no answer says that it is sealed.
+        for operation in [seal(RECOVERY), json!({ "kind": "describe" }), seal(OTHER)] {
+            if !world.open_root_keys().is_empty() {
+                let says_sealed = answer["reason"] == "sealed" || answer["authority"]["sealed"].is_string();
+                assert!(!says_sealed, "{call}: {answer}");
+            }
+            answer = ask(&operation);
+        }
+        world.disk.work_again();
+        let described = ask(&json!({ "kind": "describe" }));
+        assert_eq!(described["outcome"], "done", "{call}");
+        let is_sealed = described["authority"]["sealed"].is_string();
+        assert_eq!(
+            world.open_root_keys().is_empty(),
+            is_sealed,
+            "{call}: the next request deleted it"
+        );
+    }
+}
+
+#[test]
+fn net_2_9_the_open_key_is_written_over_in_its_place_and_deleted_also_when_that_fails() {
+    let world = World::office();
+    let name = FileName::new(&world.open_root_keys()[0]).expect("a name");
+    let length = world.disk.read(&name).expect("readable").expect("a file").len();
+    world.disk.overwrite(&name).expect("written over");
+    assert_eq!(world.disk.read(&name), Ok(Some(vec![0; length])), "as long as it was");
+    // The overwriting is the call before the last one of a seal.
+    let before = {
+        let world = World::office();
+        let before = world.disk.calls();
+        world.ask(&seal(RECOVERY));
+        world.disk.calls() - before - 2
+    };
+    let world = World::office();
+    world.disk.fault_at(before, Fault::Fail);
+    let answer = world.ask(&seal(RECOVERY));
+    assert_eq!(
+        (answer["outcome"].as_str(), answer["reason"].as_str()),
+        (Some("failed"), Some("kept"))
+    );
+    assert!(world.open_root_keys().is_empty(), "deleted all the same");
+    assert_eq!(world.ask(&seal(RECOVERY)), refused("sealed"));
 }
 
 #[test]

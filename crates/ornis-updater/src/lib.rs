@@ -39,7 +39,7 @@ pub use kept::{
     ADDRESS_FILE, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE, Step, TABLE_FILE, Task,
     Trust,
 };
-pub use leaf::{HelperIssuer, Issued, LeafIssuer};
+pub use leaf::{HelperAnswer, HelperIssuer, LeafIssuer};
 pub use message::{Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Usage, parse};
 pub use network::NetworkDoors;
 #[cfg(any(target_os = "linux", windows))]

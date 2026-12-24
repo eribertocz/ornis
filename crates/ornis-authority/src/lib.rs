@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod authority;
+mod chain;
 mod checked_root;
 mod constraints;
 mod error;
@@ -19,6 +20,7 @@ mod root_share;
 mod sealing;
 mod secret;
 mod time;
+mod wiped;
 
 pub use authority::{
     AuthorityLifetimes, Certificate, Intermediate, NewAuthority, create_authority, renew_intermediate,

@@ -22,6 +22,8 @@ fuzz_target!(|data: &[u8]| {
     if let Ok((leaf, _)) = AUTHORITY.intermediate.sign_request(text, &clock) {
         let der = leaf.der();
         let has = |name: &str| der.windows(name.len()).any(|part| part == name.as_bytes());
+        // The basic constraint of an authority is never there.
+        assert!(!der.windows(5).any(|part| part == [0x30, 0x03, 0x01, 0x01, 0xFF]));
         assert!(ServiceName::all(&OFFICE).iter().any(|name| has(&name.host())));
     }
 });

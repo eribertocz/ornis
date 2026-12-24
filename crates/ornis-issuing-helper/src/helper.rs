@@ -164,11 +164,12 @@ impl Helper {
             return Answer::not_done(Outcome::Refused, Refusal::Invalid.told().1).written();
         };
         let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        let done = self.operate(&kept, &operation);
-        if matches!(done, Err(Refusal::Kept(_))) {
-            // What the failure left is put in order now if the disk lets it, and else at the next start.
-            let _left = Self::put_in_order(&kept);
-        }
+        // What an earlier failure left goes first: while an open root key cannot be erased, nothing is answered but
+        // that failure (NET-2.9). Only a new authority goes on, in the place of one that cannot be read.
+        let done = match Self::put_in_order(&kept) {
+            Err(refusal) if !matches!(operation, Ask::CreateAgain { .. }) => Err(refusal),
+            _ => self.operate(&kept, &operation),
+        };
         self.say(Some(task), operation.name(), done.as_ref().err().copied());
         let answer = done.unwrap_or_else(|refusal| {
             let (outcome, reason) = refusal.told();

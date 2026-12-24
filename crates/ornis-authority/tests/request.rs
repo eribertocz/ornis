@@ -101,19 +101,16 @@ fn prc_5_3_case_20_nothing_but_a_leaf_is_signed_whatever_the_request_says() {
         }),
     ];
     for asked in &not_a_leaf {
-        // rcgen leaves some of it out of a request: then it is a plain one, and only a leaf comes back.
-        if let Ok((leaf, _)) = intermediate.sign_request(asked, &clock) {
-            let authority_bit = [0x30, 0x03, 0x01, 0x01, 0xFF];
-            assert!(!leaf.der().windows(5).any(|window| window == authority_bit));
-        }
+        assert_eq!(refused(asked), Some(AuthorityError::RequestRefused));
     }
     // The subject says another name: only the one that was checked is written.
     let named = request(&["office.local"], |params| {
         params.distinguished_name.push(DnType::CommonName, "example.com");
     });
-    if let Ok((leaf, _)) = intermediate.sign_request(&named, &clock) {
-        assert!(!leaf.der().windows(11).any(|window| window == b"example.com"));
-    }
+    let (leaf, _) = intermediate.sign_request(&named, &clock).expect("signed");
+    let authority_bit = [0x30, 0x03, 0x01, 0x01, 0xFF];
+    assert!(!leaf.der().windows(11).any(|window| window == b"example.com"));
+    assert!(!leaf.der().windows(5).any(|window| window == authority_bit));
     // Another kind of key, and what is no request at all.
     for algorithm in [&PKCS_ECDSA_P384_SHA384, &PKCS_ED25519] {
         let key = KeyPair::generate_for(algorithm).expect("a key");

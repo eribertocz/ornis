@@ -82,18 +82,19 @@ impl Kept {
     }
 
     /// Erase every open root key but that of `wanted`, what an unfinished write left included: each file is
-    /// written over before it is deleted, so that its place on the disk does not keep it.
+    /// written over in its own place before it is deleted, so that its place on the disk does not keep it, and it is
+    /// deleted also when that fails. The first failure is told, once every file was tried.
     pub fn erase_root_keys(&self, wanted: Option<&Certificate>) -> Result<(), DocumentError> {
         let wanted = wanted.map(root_key_file).transpose()?;
-        for (file, bytes) in self.disk.files()? {
+        let mut result = Ok(());
+        for (file, _) in self.disk.files()? {
             if !file.as_str().starts_with(ROOT_KEY_PREFIX) || Some(&file) == wanted.as_ref() {
                 continue;
             }
-            // As long as the file, or a little more: a cut may have left only its beginning.
-            let nothing = vec![0; usize::try_from(bytes).unwrap_or(0).clamp(512, 65_536)];
-            self.disk.write(&file, &nothing)?;
-            self.disk.remove(&file)?;
+            let overwritten = self.disk.overwrite(&file);
+            let removed = self.disk.remove(&file);
+            result = result.and(overwritten).and(removed);
         }
-        Ok(())
+        Ok(result?)
     }
 }

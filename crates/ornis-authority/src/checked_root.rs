@@ -2,12 +2,11 @@
 //! Only a root that can sign nothing but the names of this installation is ever trusted by a computer.
 
 use crate::{AuthorityError, Certificate};
-use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
 use ornis_names::{InstallationName, ServiceName};
 use std::time::{Duration, SystemTime};
+use x509_cert::der::Decode;
 use x509_cert::der::asn1::{Ia5StringRef, ObjectIdentifier, OctetString};
 use x509_cert::der::oid::AssociatedOid;
-use x509_cert::der::{Decode, Encode};
 use x509_cert::ext::pkix::constraints::name::{GeneralSubtree, GeneralSubtrees};
 use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::ext::pkix::{
@@ -95,10 +94,7 @@ fn is_signed_by_itself(parsed: &x509_cert::Certificate) -> Option<bool> {
     if algorithm != tbs.signature() || algorithm.oid != SIGNATURE || algorithm.parameters.is_some() {
         return Some(false);
     }
-    let key = tbs.subject_public_key_info().subject_public_key.as_bytes()?;
-    let public = UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, key);
-    let verified = public.verify(&tbs.to_der().ok()?, parsed.signature().as_bytes()?);
-    Some(verified.is_ok() && tbs.issuer() == tbs.subject())
+    crate::chain::is_signed_by(parsed, parsed)
 }
 
 impl Certificate {

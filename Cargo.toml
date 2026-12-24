@@ -82,7 +82,7 @@ mdns-sd = { version = "0.23", default-features = false }
 object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std"] }
 oci-spec = { version = "0.10", default-features = false, features = ["image"] }
 qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
-rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem", "zeroize"] }
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 rustls-pki-types = { version = "1", default-features = false, features = ["std"] }
@@ -99,6 +99,7 @@ windows-service = { version = "0.8", default-features = false }
 windows-sys = { version = "0.101", default-features = false, features = ["Win32_Foundation"] }
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 zbus = { version = "6", default-features = false, features = ["tokio"] }
+zeroize = { version = "1", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [workspace.lints.rust]

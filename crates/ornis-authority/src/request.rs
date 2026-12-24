@@ -4,8 +4,8 @@
 //! The request comes from another program: whatever its bytes are, only its name and its key are used, and
 //! nothing else that it asks for is ever signed.
 
-use crate::authority::new_key;
 use crate::leaf::{LEAF_LIFE, leaf_params};
+use crate::wiped::WipedKey;
 use crate::{AuthorityError, Certificate, Intermediate, SecretKey, Validity};
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
 use ornis_clock::Clock;
@@ -44,7 +44,7 @@ pub struct LeafRequest {
 impl LeafRequest {
     /// A new key for `name`, and its request.
     pub fn new(name: &ServiceName) -> Result<Self, AuthorityError> {
-        let key = new_key()?;
+        let key = WipedKey::new()?;
         let mut params = rcgen::CertificateParams::new(vec![name.host()]).map_err(|_| AuthorityError::Signing)?;
         params.distinguished_name = rcgen::DistinguishedName::new();
         params.distinguished_name.push(rcgen::DnType::CommonName, name.host());

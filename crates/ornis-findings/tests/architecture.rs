@@ -500,3 +500,31 @@ fn eng_1_2_and_eng_1_8_the_workspace_lints_forbid_unsafe_and_require_documentati
         assert_eq!(lints["clippy"][lint].as_str(), Some("deny"), "{lint}");
     }
 }
+
+/// The programs with more rights than `ornis`, which one person must be able to review whole (ARC-1.2).
+const PRIVILEGED: [&str; 2] = ["ornis-updater", "ornis-issuing-helper"];
+/// The most lines of its own code that each may have [Default].
+const PRIVILEGED_LINES: usize = 2_500;
+
+/// The lines of the code `text`: neither blank, nor a comment, nor of its tests, which end each file.
+fn own_lines(text: &str) -> usize {
+    let code = text.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
+    let is_code = |line: &&str| !line.is_empty() && !line.starts_with("//");
+    code.lines().map(str::trim).filter(is_code).count()
+}
+
+#[test]
+fn arc_1_2_a_program_with_more_rights_is_small_enough_to_be_reviewed_whole() {
+    let example = "//! Text.\n\nfn a() {\n    // Why.\n    b();\n}\n#[cfg(test)]\nmod tests {\n    fn c() {}\n}\n";
+    assert_eq!(own_lines(example), 3);
+    for package in packages() {
+        let name = package["name"].as_str().expect("a name");
+        if PRIVILEGED.contains(&name) {
+            let folder = Path::new(package["manifest_path"].as_str().expect("a path")).with_file_name("src");
+            let files = std::fs::read_dir(folder).expect("readable").flatten();
+            let texts = files.map(|file| std::fs::read_to_string(file.path()).expect("one level of files"));
+            let lines: usize = texts.map(|text| own_lines(&text)).sum();
+            assert!(lines > 0 && lines <= PRIVILEGED_LINES, "{name} has {lines} lines");
+        }
+    }
+}

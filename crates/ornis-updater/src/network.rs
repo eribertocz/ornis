@@ -11,6 +11,7 @@ use ornis_names::{
     HostsError, HostsFile, InstallationName, NAMES_PORT, ROOT_PORT, Service, hosts_lines, with_names, without_lines,
 };
 use ornis_ports::Ports;
+use ornis_random::TaskIdentifier;
 use ornis_services::SystemError;
 use ornis_trust::{Root, TrustError, TrustStore};
 use std::io::ErrorKind;
@@ -125,7 +126,7 @@ impl Updater {
 
     /// Operation 4. Every part is checked before the first change; asked again, it goes on where a failure
     /// or a cut stopped it. Without ports nor root, everything of an address is removed.
-    pub(crate) fn prepare(&self, address: &Address) -> Result<(), Refusal> {
+    pub(crate) fn prepare(&self, task: TaskIdentifier, address: &Address) -> Result<(), Refusal> {
         let installation = InstallationName::parse(&address.installation).map_err(|_| Refusal::Unknown)?;
         let root = match &address.root {
             Some(pem) => Some(
@@ -133,6 +134,13 @@ impl Updater {
             ),
             None => None,
         };
+        // `ornis` may have been taken over: the root is the one that the issuing helper says it has.
+        if let Some(root) = &root {
+            let own = Certificate::from_pem(&self.issuer.root(task)?).map_err(|_| Refusal::RootRefused)?;
+            if own.der() != root.der() {
+                return Err(Refusal::RootRefused);
+            }
+        }
         let asked = Asked {
             ranges: address.ranges.clone(),
             ports: address.ports.clone(),

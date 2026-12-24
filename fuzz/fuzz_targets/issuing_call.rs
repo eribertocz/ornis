@@ -7,9 +7,10 @@ use ornis_issuing_helper::{Ask, Asker, parse};
 
 fuzz_target!(|data: &[u8]| {
     let (of_ornis, of_updater) = (parse(Asker::Ornis, data), parse(Asker::Updater, data));
-    assert!(of_ornis.is_none() || of_updater.is_none());
-    if let Some(request) = of_updater {
-        assert!(matches!(request.operation, Ask::Sign { .. }));
+    if let Some(request) = &of_updater {
+        assert!(matches!(request.operation, Ask::Sign { .. } | Ask::Describe {}));
+        // Only the question for the root is of both.
+        assert!(of_ornis.is_none() || matches!(request.operation, Ask::Describe {}));
     }
     if let Some(request) = of_ornis {
         assert!(!matches!(request.operation, Ask::Sign { .. }));

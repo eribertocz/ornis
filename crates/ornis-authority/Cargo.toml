@@ -17,6 +17,7 @@ qrcode.workspace = true
 rcgen.workspace = true
 rustls-pki-types.workspace = true
 x509-cert.workspace = true
+zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }

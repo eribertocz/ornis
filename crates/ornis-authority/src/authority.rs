@@ -2,13 +2,11 @@
 //! with the name constraints of the installation.
 
 use crate::constraints::installation_constraints;
+use crate::wiped::WipedKey;
 use crate::{AuthorityError, SecretKey, Validity};
 use ornis_clock::Clock;
 use ornis_names::{InstallationName, ServiceName};
-use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair, KeyUsagePurpose,
-    PKCS_ECDSA_P256_SHA256,
-};
+use rcgen::{BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyUsagePurpose};
 use std::fmt;
 use std::time::Duration;
 
@@ -83,7 +81,7 @@ impl Certificate {
 pub struct Intermediate {
     pub(crate) certificate: Certificate,
     pub(crate) key: SecretKey,
-    pub(crate) issuer: Issuer<'static, KeyPair>,
+    pub(crate) issuer: Issuer<'static, WipedKey>,
     pub(crate) names: [ServiceName; 5],
 }
 
@@ -141,11 +139,6 @@ pub(crate) fn authority_params(
     Ok(params)
 }
 
-/// A new key of the authority.
-pub(crate) fn new_key() -> Result<KeyPair, AuthorityError> {
-    KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(|_| AuthorityError::KeyGeneration)
-}
-
 /// Create the authority of `installation`: a root valid from now, and one intermediate signed by
 /// it, both limited to the names of NET-4.1 and to no IP address (NET-2.3).
 pub fn create_authority(
@@ -155,7 +148,7 @@ pub fn create_authority(
 ) -> Result<NewAuthority, AuthorityError> {
     let validity = Validity::starting_before(clock.now(), lifetimes.root);
     let params = root_params(installation, validity)?;
-    let key = new_key()?;
+    let key = WipedKey::new()?;
     let root = params.self_signed(&key).map_err(|_| AuthorityError::Signing)?;
     let issuer = Issuer::new(params, key);
     let intermediate = sign_intermediate(installation, &issuer, lifetimes.intermediate, clock)?;
@@ -175,7 +168,7 @@ pub fn renew_intermediate(
     life: Duration,
     clock: &dyn Clock,
 ) -> Result<Intermediate, AuthorityError> {
-    let key = KeyPair::from_pem(root_key.expose_pem()).map_err(|_| AuthorityError::Unreadable)?;
+    let key = WipedKey::from_pem(root_key.expose_pem())?;
     if !root.holds_key(&key)? {
         return Err(AuthorityError::Unreadable);
     }
@@ -197,14 +190,14 @@ fn root_params(installation: &InstallationName, validity: Validity) -> Result<Ce
 /// An intermediate of `installation` signed by `root`.
 fn sign_intermediate(
     installation: &InstallationName,
-    root: &Issuer<'_, KeyPair>,
+    root: &Issuer<'_, WipedKey>,
     life: Duration,
     clock: &dyn Clock,
 ) -> Result<Intermediate, AuthorityError> {
     let names = ServiceName::all(installation);
     let validity = Validity::starting_before(clock.now(), life);
     let params = authority_params(format!("{installation} intermediate"), 0, &names, validity)?;
-    let key = new_key()?;
+    let key = WipedKey::new()?;
     let signed = params.signed_by(&key, root).map_err(|_| AuthorityError::Signing)?;
     Ok(Intermediate {
         certificate: Certificate::new(&signed, validity),

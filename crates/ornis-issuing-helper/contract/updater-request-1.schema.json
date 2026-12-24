@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "A local call of ornis-updater to ornis-issuing-helper, version 1 (ARC-1.3, PRC-5.7)",
+  "title": "A local call of ornis-updater to ornis-issuing-helper, version 1 (ARC-1.3, PRC-5.2, PRC-5.7)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -18,6 +18,18 @@
     },
     "operation": {
       "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "describe"
+            }
+          }
+        },
         {
           "type": "object",
           "additionalProperties": false,

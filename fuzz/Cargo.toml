@@ -185,3 +185,17 @@ path = "fuzz_targets/hosts_file.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "recovery_text"
+path = "fuzz_targets/recovery_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "helper_answer"
+path = "fuzz_targets/helper_answer.rs"
+test = false
+doc = false
+bench = false

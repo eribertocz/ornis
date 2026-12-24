@@ -1891,6 +1891,7 @@ dependencies = [
  "rustls-pki-types",
  "rustls-webpki",
  "x509-cert",
+ "zeroize",
 ]
 
 [[package]]
@@ -2583,6 +2584,7 @@ dependencies = [
  "time",
  "x509-parser",
  "yasna",
+ "zeroize",
 ]
 
 [[package]]

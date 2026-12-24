@@ -41,6 +41,16 @@ pub enum Ask {
     },
 }
 
+impl Drop for Ask {
+    fn drop(&mut self) {
+        if let Self::SealAgain { recovery, .. } | Self::RenewIntermediate { recovery } = self {
+            let mut bytes = std::mem::take(recovery).into_bytes();
+            bytes.fill(0);
+            std::hint::black_box(&bytes);
+        }
+    }
+}
+
 impl fmt::Debug for Ask {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         // A recovery key may be inside: nothing of it is shown (PRI-6).
@@ -97,8 +107,12 @@ pub fn ask(caller: &dyn Caller, task: TaskIdentifier, operation: &Ask) -> Result
         task: task.to_string(),
         operation,
     };
-    let message = serde_json::to_vec(&request).map_err(|_| IssuingError::Answer)?;
-    let answer = caller.call(&message).map_err(IssuingError::Call)?;
+    let mut message = serde_json::to_vec(&request).map_err(|_| IssuingError::Answer)?;
+    let answer = caller.call(&message);
+    // A recovery key that a person typed may be inside.
+    message.fill(0);
+    std::hint::black_box(&message);
+    let answer = answer.map_err(IssuingError::Call)?;
     let answer: Answer = serde_json::from_slice(&answer).map_err(|_| IssuingError::Answer)?;
     match (answer.outcome.as_str(), answer.reason) {
         ("done", None) => Ok(answer.authority),

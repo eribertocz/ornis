@@ -221,6 +221,17 @@ impl Disk for SimulatedDisk {
         })
     }
 
+    fn overwrite(&self, name: &FileName) -> Result<(), DiskError> {
+        self.present(name)?;
+        let length = self.state().files.get(name).map_or(0, Vec::len);
+        self.change(Size::Bytes(length), |state, allowed| {
+            if let Some(content) = state.files.get_mut(name) {
+                content.iter_mut().take(allowed).for_each(|byte| *byte = 0);
+            }
+            true
+        })
+    }
+
     fn append(&self, name: &FileName, bytes: &[u8], _sync: Sync) -> Result<(), DiskError> {
         self.change(Size::Bytes(bytes.len()), |state, allowed| {
             state.put(name, &bytes[..allowed])

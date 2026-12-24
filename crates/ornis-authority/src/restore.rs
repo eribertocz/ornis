@@ -3,6 +3,7 @@
 //! kept outside the encrypted backup (NET-2.3).
 
 use crate::authority::authority_params;
+use crate::wiped::WipedKey;
 use crate::{AuthorityError, Certificate, Intermediate, SecretKey, Validity};
 use ornis_names::{InstallationName, ServiceName};
 use rcgen::{Issuer, KeyPair};
@@ -48,7 +49,7 @@ impl Intermediate {
         key: SecretKey,
     ) -> Result<Self, AuthorityError> {
         let certificate = Certificate::from_pem(certificate_pem)?;
-        let key_pair = KeyPair::from_pem(key.expose_pem()).map_err(|_| AuthorityError::Unreadable)?;
+        let key_pair = WipedKey::from_pem(key.expose_pem())?;
         if !certificate.holds_key(&key_pair)? {
             return Err(AuthorityError::Unreadable);
         }
