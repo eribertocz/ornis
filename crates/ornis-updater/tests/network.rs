@@ -51,7 +51,12 @@ fn prc_5_2_operation_4_trusts_the_root_writes_the_rules_and_the_names() {
         );
     }
     let hosts = world.network.hosts_text();
-    assert!(hosts.contains("127.0.0.1 office.local\n127.0.0.1 office-id.local\n"));
+    let lines: Vec<&str> = hosts.lines().collect();
+    assert!(
+        lines
+            .windows(2)
+            .any(|two| two == ["127.0.0.1 office.local", "127.0.0.1 office-id.local"])
+    );
     assert!(hosts.as_bytes().ends_with(HOSTS));
     // The same again changes nothing.
     let (calls, record) = (world.power.calls(), world.kept(ADDRESS_FILE));

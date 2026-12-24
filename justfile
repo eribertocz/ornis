@@ -61,7 +61,7 @@ system:
     if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo --preserve-env"
     fi
-    just _report system cargo test -p ornis-firewall -p ornis-local-call -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
+    just _report system cargo test -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
 
 # The tests of the driver of the practical test, `tests/practical-test/` (PRT-5.1), with Node.
 driver:

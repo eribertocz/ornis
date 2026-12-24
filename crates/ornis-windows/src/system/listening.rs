@@ -136,7 +136,7 @@ unsafe fn text_at(text: *const u16) -> String {
 pub struct RunningServices {
     /// Their names in the service manager.
     pub names: Vec<String>,
-    /// Their titles, one after the other.
+    /// The title of the first.
     pub title: String,
 }
 
@@ -186,7 +186,7 @@ pub fn service_of_process(process: u32) -> Option<RunningServices> {
         let (names, titles): (Vec<String>, Vec<String>) = of_process.map(texts_of).unzip();
         return (!names.is_empty()).then(|| RunningServices {
             names,
-            title: titles.join(", "),
+            title: titles.into_iter().next().unwrap_or_default(),
         });
     }
     None

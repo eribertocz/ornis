@@ -97,7 +97,7 @@ jobs:
           sudo chmod 755 /opt
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod 755 /usr/sbin/policy-rc.d
-          sudo apt-get install -y -qq dbus firewalld nftables ufw
+          sudo apt-get install -y -qq avahi-daemon dbus firewalld nftables ufw
           sudo rm /usr/sbin/policy-rc.d
           just system
         env:
@@ -165,7 +165,7 @@ jobs:
       # their accounts (PRC-2.1, PRC-5.4, PRC-5.9). The command is that of the `system` recipe.
       - name: Test with the rights of an administrator
         if: runner.os == 'Windows' && !cancelled()
-        run: cargo test -p ornis-firewall -p ornis-local-call -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater --locked --no-fail-fast -- --ignored --test-threads=1
+        run: cargo test -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
         env:
           RUSTFLAGS: -D warnings
       # Case 3 of `spec/delivery/check.md`: the same fixture gives the report of Linux (DLV-14.6).
