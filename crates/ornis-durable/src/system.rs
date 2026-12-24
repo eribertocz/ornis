@@ -267,11 +267,27 @@ impl Disk for SystemDisk {
         let options = options.read(true).write(true).create(true).truncate(false);
         let file = open(options, &self.path(name))?;
         keep_file_private(&file)?;
-        match file.try_lock() {
-            Ok(()) => Ok(Some(Lock::holding(file))),
-            Err(TryLockError::WouldBlock) => Ok(None),
-            Err(TryLockError::Error(error)) => Err(error.into()),
-        }
+        locked(file)
+    }
+}
+
+/// The lock of an open file, or `None` when another holds it.
+fn locked(file: File) -> Result<Option<Lock>, DiskError> {
+    match file.try_lock() {
+        Ok(()) => Ok(Some(Lock::holding(LockedFile(file)))),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(error.into()),
+    }
+}
+
+/// A locked file, unlocked by name before it is closed. A program that starts has, between its fork
+/// and its exec, a copy of every open file, and closing ours alone would leave the lock held by that copy.
+struct LockedFile(File);
+
+impl Drop for LockedFile {
+    fn drop(&mut self) {
+        // When this fails, closing the file still frees the lock, once no copy is left.
+        let _closing_frees_it = self.0.unlock();
     }
 }
 
@@ -374,5 +390,44 @@ mod tests {
         assert_eq!(disk.write(&name("null"), b"x"), refused);
         assert_eq!(disk.append(&name("null"), b"x", Sync::Durable), refused);
         assert_eq!(disk.append(&name("null"), b"x", Sync::Later), Ok(()));
+    }
+}
+
+#[cfg(all(test, unix))]
+#[allow(
+    clippy::expect_used,
+    reason = "tests: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+mod lock_tests {
+    use super::*;
+    use std::process::{Child, Command};
+
+    /// Ends its child even when the test fails before it does.
+    struct Ended(Child);
+
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// A child that lives has a copy of the locked file, as any child has between its fork and its
+    /// exec (#280): the lock released here is free at once, and not only when the child ends.
+    #[test]
+    fn prc_7_6_a_lock_released_is_free_while_a_child_still_has_a_copy_of_its_file() {
+        let path = std::env::temp_dir().join(format!("ornis-durable-lock-{}", std::process::id()));
+        let opened = || open(writing().write(true).create(true).truncate(false), &path).expect("a file");
+        let file = opened();
+        let copy = file.try_clone().expect("a copy");
+        let lock = locked(file).expect("no failure").expect("the lock");
+        let mut child = Ended(Command::new("sleep").arg("60").stdin(copy).spawn().expect("a child"));
+        let while_held = locked(opened()).expect("no failure").is_some();
+        drop(lock);
+        let once_released = locked(opened()).expect("no failure").is_some();
+        let lives = child.0.try_wait().expect("its state").is_none();
+        drop(child);
+        std::fs::remove_file(&path).expect("removed");
+        assert_eq!((while_held, once_released, lives), (false, true, true));
     }
 }

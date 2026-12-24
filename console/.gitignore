@@ -1,0 +1,7 @@
+node_modules/
+dist/
+generated/
+test-results/
+playwright-report/
+types/
+dist-sketch/

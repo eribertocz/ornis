@@ -1,0 +1,35 @@
+{
+  "name": "ornis-console",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "npm run --silent generate && vite build --logLevel warn",
+    "typecheck": "npm run --silent generate && node scripts/screens-as-types.mjs && tsc --noEmit",
+    "unit": "npm run --silent generate && vitest run",
+    "checks": "node --test 'scripts/checks/*.test.mjs' && node scripts/checks/all.mjs",
+    "size": "node scripts/size.mjs",
+    "reproducible": "node scripts/reproducible.mjs",
+    "browser": "playwright test --trace off",
+    "check": "node scripts/check.mjs",
+    "build:sketch": "npm run --silent generate && vite build --mode sketch --logLevel warn",
+    "images": "playwright test images --update-snapshots all",
+    "serve": "npm run --silent build:sketch && node tests/server/serve.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "5.3.1",
+    "@playwright/test": "1.63.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "axe-core": "4.14.1",
+    "lucide": "1.88.0",
+    "svelte": "5.60.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

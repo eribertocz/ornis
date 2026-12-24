@@ -1,0 +1,38 @@
+[
+  {
+    "date": "2026-12-24",
+    "commit": "a722a962ece22806aa1c12d6691979b74fff1ac1",
+    "review": "https://github.com/eribertocz/ornis/pull/292#pullrequestreview-6500385356",
+    "screens": [
+      "console-a",
+      "console-attention",
+      "console-severe",
+      "services",
+      "services-attention",
+      "services-down",
+      "address",
+      "address-only",
+      "open-to-devices",
+      "open-to-devices-done",
+      "backups",
+      "backups-empty",
+      "record",
+      "versions",
+      "other-tasks",
+      "diagnostic",
+      "task",
+      "task-finished",
+      "task-connection-lost",
+      "busy",
+      "loading",
+      "loading-failed",
+      "session-ended",
+      "not-administrator",
+      "home-unknown",
+      "home-attention",
+      "devices-running",
+      "devices-dialog",
+      "signing-out"
+    ]
+  }
+]

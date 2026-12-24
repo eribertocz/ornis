@@ -1,0 +1,283 @@
+/* What a person presses. Every target is at least one comfortable row high. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-block-size: var(--row-comfortable);
+  min-inline-size: var(--row-comfortable);
+  max-inline-size: 100%;
+  margin: 0;
+  padding: var(--space-8) var(--space-16);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-touch) var(--easing-enter),
+    border-color var(--duration-touch) var(--easing-enter);
+}
+.button .words {
+  min-inline-size: 0;
+}
+.button:hover {
+  background-color: var(--color-surface-sunken);
+}
+.button:active {
+  background-color: var(--color-selection);
+}
+.button.primary {
+  border-color: var(--color-action);
+  background-color: var(--color-action);
+  color: var(--color-text-on-action);
+  font-weight: var(--font-size-panel-title-font-weight);
+}
+.button.primary:hover {
+  outline: var(--stroke-1) solid var(--color-border-control);
+  outline-offset: var(--stroke-2);
+}
+.button.primary:active {
+  background-color: var(--color-selection);
+  color: var(--color-text);
+}
+.button.primary:focus-visible {
+  outline: var(--stroke-focus) solid var(--color-focus);
+  outline-offset: var(--stroke-focus-offset);
+}
+.button.ghost {
+  border-color: transparent;
+  background-color: transparent;
+}
+.button.ghost:hover {
+  border-color: var(--color-border-control);
+}
+.button.danger {
+  border-color: var(--color-negative);
+  color: var(--color-negative);
+}
+.button.danger:hover {
+  background-color: var(--color-negative-surface);
+}
+.button[aria-disabled="true"] {
+  cursor: default;
+}
+.button[aria-disabled="true"]:not([aria-busy="true"]) {
+  border-color: var(--color-border);
+  background-color: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+}
+.button.only-icon {
+  padding: var(--space-8);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+.buttons.end {
+  justify-content: flex-end;
+  padding-block-start: var(--space-8);
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-4);
+  min-block-size: var(--row-comfortable);
+  max-inline-size: calc(100% + 2 * var(--space-8));
+  margin-inline: calc(-1 * var(--space-8));
+  padding-inline: var(--space-8);
+  border-radius: var(--radius-control);
+  color: var(--color-action);
+  text-decoration: underline;
+  text-decoration-thickness: var(--stroke-1);
+  text-underline-offset: var(--space-4);
+  cursor: pointer;
+}
+.link:hover {
+  text-decoration-thickness: var(--stroke-2);
+}
+.link:active {
+  background-color: var(--color-selection);
+}
+summary.link {
+  display: flex;
+  inline-size: fit-content;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary .icon {
+  transition: transform var(--duration-touch) var(--easing-enter);
+}
+details[open] > summary .icon {
+  transform: rotate(90deg);
+}
+details[open] > :last-child {
+  padding-block-start: var(--space-8);
+}
+/* An entry that leads to a page. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  inline-size: calc(100% + 2 * var(--space-12));
+  min-block-size: var(--frame-bar-collapsed);
+  margin-inline: calc(-1 * var(--space-12));
+  padding: var(--space-12);
+  border: 0;
+  border-radius: var(--radius-control);
+  background-color: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--duration-touch) var(--easing-enter);
+}
+.row:hover {
+  background-color: var(--color-surface);
+}
+.card .row:hover {
+  background-color: var(--color-surface-sunken);
+}
+.row:active {
+  background-color: var(--color-selection);
+}
+.row .symbol,
+.row .go {
+  display: grid;
+  flex: none;
+  color: var(--color-text-muted);
+}
+.row .go {
+  transition: transform var(--duration-open) var(--easing-enter);
+}
+.row:hover .go {
+  transform: translateX(var(--space-4));
+}
+.words-of {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.options {
+  display: flex;
+  gap: var(--space-8);
+}
+.option {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+}
+.option input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-block-size: var(--row-comfortable);
+  padding: var(--space-8);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-control);
+}
+.option:hover span {
+  background-color: var(--color-surface-sunken);
+}
+.option input:checked + span {
+  border-color: var(--color-action);
+  background-color: var(--color-selection);
+  box-shadow: inset 0 0 0 var(--stroke-1) var(--color-action);
+  font-weight: var(--font-size-panel-title-font-weight);
+}
+.option input:focus-visible + span {
+  outline: var(--stroke-focus) solid var(--color-focus);
+  outline-offset: var(--stroke-focus-offset);
+}
+.option .tick {
+  color: var(--color-action);
+}
+dialog {
+  inline-size: calc(100% - 2 * var(--space-16));
+  max-inline-size: var(--dialog-width);
+  max-block-size: calc(100dvh - 2 * var(--space-16));
+  margin: auto;
+  padding: var(--space-24);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface-raised-2);
+  color: var(--color-text);
+  animation: rise var(--duration-open) var(--easing-enter);
+}
+dialog::backdrop {
+  background-color: var(--color-scrim);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-8));
+  }
+}
+.toast {
+  position: fixed;
+  z-index: var(--layer-2);
+  inset-inline: var(--space-16);
+  inset-block-end: var(--space-24);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
+  max-inline-size: var(--dialog-width);
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-16);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface-raised-2);
+}
+.toast.empty {
+  border: 0;
+  padding: 0;
+  background: none;
+  pointer-events: none;
+}
+.toast p {
+  flex: 1 1 calc(var(--space-48) * 3);
+}
+@media (--below-medium) {
+  dialog {
+    inline-size: 100%;
+    max-inline-size: none;
+    margin-block-end: 0;
+    padding: var(--space-24) var(--space-16);
+    border-inline: 0;
+    border-block-end: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  dialog .button,
+  .panel > .buttons .button,
+  .card .button {
+    flex: 1 1 auto;
+  }
+  .card .button {
+    inline-size: 100%;
+  }
+}
