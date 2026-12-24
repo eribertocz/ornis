@@ -125,14 +125,18 @@ depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 [crates.ornis]
 layer = "programs"
 depends_on = [
+    "ornis-authority",
     "ornis-catalog",
     "ornis-clock",
     "ornis-configuration",
     "ornis-durable",
     "ornis-findings",
+    "ornis-firewall",
     "ornis-local-call",
     "ornis-module",
+    "ornis-names",
     "ornis-notices",
+    "ornis-ports",
     "ornis-random",
     "ornis-record",
     "ornis-release-sheet",

@@ -1,6 +1,7 @@
 //! The calls of `ornis` to the updater (ARC-1.3, PRC-5.2). Both sides are checked against the schemas
 //! beside the code of the updater.
 
+use ornis_authority::Validity;
 use ornis_local_call::{CallError, Caller};
 use ornis_notices::{Board, Cause};
 use ornis_random::TaskIdentifier;
@@ -12,6 +13,19 @@ use std::time::SystemTime;
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Operation {
+    /// Operation 4: prepare the address of this computer; without a root nor ports, undo it.
+    PrepareAddress {
+        /// The label of the installation.
+        installation: String,
+        /// The root of its authority, in PEM.
+        root: Option<String>,
+        /// The ranges that the administrator added.
+        ranges: Vec<String>,
+        /// The ports that the internal network reaches.
+        ports: Vec<u16>,
+        /// Whether the installation is open to the internet.
+        exposed: bool,
+    },
     /// Operation 5: uninstall.
     Uninstall {},
     /// Operation 6: start, stop or restart a service.
@@ -80,6 +94,12 @@ pub enum Secret {
         /// The secret.
         value: String,
     },
+    /// A leaf of the local authority, whose key the updater makes. The one that is there stays until two thirds
+    /// of its life, unless `again`.
+    Leaf {
+        /// Whether to make it whatever is left of the one that is there.
+        again: bool,
+    },
     /// The certificate of a company and its key.
     Certificate {
         /// The certificate, as PEM.
@@ -132,6 +152,29 @@ pub struct Answer {
     pub reason: Option<String>,
     /// The code of the registry, when it has one.
     pub code: Option<String>,
+    /// The address of the device or the range that was refused, when it has one.
+    pub address: Option<String>,
+    /// The period of the certificate that is there, after a leaf was asked.
+    pub certificate: Option<Period>,
+}
+
+/// From when until when a certificate is valid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Period {
+    #[serde(with = "ornis_clock::instant")]
+    from: SystemTime,
+    #[serde(with = "ornis_clock::instant")]
+    until: SystemTime,
+}
+
+impl From<Period> for Validity {
+    fn from(period: Period) -> Self {
+        Self {
+            not_before: period.from,
+            not_after: period.until,
+        }
+    }
 }
 
 /// Why there is no answer that says "done".
@@ -153,6 +196,11 @@ impl From<CallError> for UpdaterError {
 
 /// Ask the updater at the other end of `caller` for `operation`, for the task `task` (ARC-4.1).
 pub fn ask(caller: &dyn Caller, task: TaskIdentifier, operation: &Operation) -> Result<(), UpdaterError> {
+    ask_for(caller, task, operation).map(|_| ())
+}
+
+/// The same, with what the updater answers.
+pub fn ask_for(caller: &dyn Caller, task: TaskIdentifier, operation: &Operation) -> Result<Answer, UpdaterError> {
     let request = Request {
         version: 1,
         task: task.to_string(),
@@ -162,7 +210,7 @@ pub fn ask(caller: &dyn Caller, task: TaskIdentifier, operation: &Operation) -> 
     let answer = caller.call(&message)?;
     let answer: Answer = serde_json::from_slice(&answer).map_err(|_| UpdaterError::Answer)?;
     match answer.outcome {
-        Outcome::Done => Ok(()),
+        Outcome::Done => Ok(answer),
         Outcome::Refused | Outcome::Failed => Err(UpdaterError::Refused(answer)),
     }
 }

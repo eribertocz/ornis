@@ -64,7 +64,7 @@ impl Caller for Heard {
     }
 }
 
-const DONE: &str = r#"{"version":1,"outcome":"done","reason":null,"code":null}"#;
+const DONE: &str = r#"{"version":1,"outcome":"done","reason":null,"code":null,"address":null,"certificate":null}"#;
 
 #[test]
 fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
@@ -85,6 +85,14 @@ fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
         service(Action::Stop),
         service(Action::Restart),
         secret(Secret::Generated { key: text("a.b") }),
+        secret(Secret::Leaf { again: true }),
+        Operation::PrepareAddress {
+            installation: text("tejidos"),
+            root: None,
+            ranges: vec![text("100.64.0.0/10")],
+            ports: vec![443],
+            exposed: false,
+        },
         secret(Secret::Client {
             issuer: text("bundled"),
             value: text("x"),
@@ -302,7 +310,13 @@ fn prc_2_6_the_text_says_the_service_since_when_the_cause_and_the_way_out() {
 fn prc_6_1_a_service_over_90_percent_of_its_limit_for_5_minutes_has_a_notice() {
     let world = World::new("memory");
     let services = world.services();
-    let limit = world.installation.services()[2].hosted.memory_bytes.expect("a limit");
+    let services_of_it = world.installation.services();
+    let accipiter = services_of_it
+        .iter()
+        .find(|service| service.name == ACCIPITER.service());
+    let limit = accipiter
+        .and_then(|service| service.hosted.memory_bytes)
+        .expect("a limit");
     let (mut watch, mut board) = (MemoryWatch::default(), Board::default());
     let mut look = |used: u64, after: u64| {
         world.manager.uses(&ACCIPITER.service(), used);

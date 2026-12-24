@@ -9,14 +9,18 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ornis-authority = { path = "../ornis-authority" }
 ornis-catalog = { path = "../ornis-catalog" }
 ornis-clock = { path = "../ornis-clock" }
 ornis-configuration = { path = "../ornis-configuration" }
 ornis-durable = { path = "../ornis-durable" }
 ornis-findings = { path = "../ornis-findings" }
+ornis-firewall = { path = "../ornis-firewall" }
 ornis-local-call = { path = "../ornis-local-call" }
 ornis-module = { path = "../ornis-module" }
+ornis-names = { path = "../ornis-names" }
 ornis-notices = { path = "../ornis-notices" }
+ornis-ports = { path = "../ornis-ports" }
 ornis-random = { path = "../ornis-random" }
 ornis-record = { path = "../ornis-record" }
 ornis-schedule = { path = "../ornis-schedule" }

@@ -6,6 +6,7 @@
 )]
 
 use ornis::arguments::Folders;
+use ornis::network::NetworkDoors;
 use ornis::office::Office;
 use ornis::output::Output;
 use ornis::run::{Parts, run};
@@ -46,6 +47,7 @@ pub struct Program {
     pub room: SimulatedRoom,
     pub log: MemoryLog,
     pub office: Option<Office>,
+    pub network: Option<NetworkDoors>,
 }
 
 impl Program {
@@ -55,6 +57,7 @@ impl Program {
             room: SimulatedRoom::new(PLENTY),
             log: MemoryLog::default(),
             office: None,
+            network: None,
         }
     }
 
@@ -83,6 +86,7 @@ impl Program {
                 disk: Arc::new(self.room.clone()),
             }],
             office: self.office.clone(),
+            network: self.network.clone(),
         };
         let mut shown = Vec::new();
         let mut output = Output {

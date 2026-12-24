@@ -8,6 +8,7 @@
 pub mod arguments;
 pub mod language;
 pub mod memory_watch;
+pub mod network;
 pub mod office;
 pub mod output;
 pub mod run;
