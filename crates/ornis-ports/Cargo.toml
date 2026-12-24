@@ -11,5 +11,8 @@ publish.workspace = true
 [dependencies]
 tokio = { workspace = true, features = ["net"] }
 
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
 [lints]
 workspace = true

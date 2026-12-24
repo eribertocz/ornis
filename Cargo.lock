@@ -1456,6 +1456,7 @@ dependencies = [
 name = "ornis-ports"
 version = "0.2.2"
 dependencies = [
+ "ornis-windows",
  "tokio",
 ]
 
