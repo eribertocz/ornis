@@ -479,10 +479,11 @@ for (const name of ["console-a", "console-attention", "console-severe", "home-un
   test(`exp_5_1 on a phone the title of ${name} is no larger than that of any page`, async ({ page, open }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(name);
+    // WebKit says 33.600002px: a hundredth of a pixel is nothing that a person sees.
     const measured = () => page.evaluate(() => {
       const title = getComputedStyle(document.querySelector(".home h1"));
       const size = (selector) => [...document.querySelectorAll(selector)].map((one) => getComputedStyle(one)).map(({ width, height }) => `${width} ${height}`);
-      return { title: [title.fontSize, title.fontWeight, title.lineHeight], seal: size(".home .seal"), icon: size(".home .seal svg") };
+      return { title: [title.fontSize, title.fontWeight, `${Math.round(parseFloat(title.lineHeight) * 100) / 100}px`], seal: size(".home .seal"), icon: size(".home .seal svg") };
     });
     const icon = (side) => (name === "loading" ? [] : [side]);
     for (const width of [390, 320, 639]) {
