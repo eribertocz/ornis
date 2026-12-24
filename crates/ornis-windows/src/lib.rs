@@ -42,7 +42,7 @@ pub use system::job::Job;
 #[cfg(windows)]
 pub use system::language::user_interface_language;
 #[cfg(windows)]
-pub use system::listening::{RunningServices, listening_process, process_program, service_of_process, service_title};
+pub use system::listening::{RunningServices, listening_processes, process_program, service_of_process, service_title};
 #[cfg(windows)]
 pub use system::memory::computer_memory;
 #[cfg(windows)]

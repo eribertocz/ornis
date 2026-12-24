@@ -61,16 +61,21 @@ fn rows<Row: Copy>(table: &[u64]) -> Vec<Row> {
     rows.to_vec()
 }
 
-/// The process that listens on `port` of TCP on any address, or `None` when none does.
-pub fn listening_process(port: u16) -> io::Result<Option<u32>> {
+/// The processes that listen on `port` of TCP, each once: several may, each on another address.
+pub fn listening_processes(port: u16) -> io::Result<Vec<u32>> {
     // The system writes the number of a port in the order of the network, in the lower half.
     let is_it = |number: u32| u16::from_be((number & 0xFFFF) as u16) == port;
-    let v4 = rows::<MIB_TCPROW_OWNER_PID>(&table(AF_INET)?);
-    if let Some(row) = v4.iter().find(|row| is_it(row.dwLocalPort)) {
-        return Ok(Some(row.dwOwningPid));
-    }
-    let v6 = rows::<MIB_TCP6ROW_OWNER_PID>(&table(AF_INET6)?);
-    Ok(v6.iter().find(|row| is_it(row.dwLocalPort)).map(|row| row.dwOwningPid))
+    let v4 = rows::<MIB_TCPROW_OWNER_PID>(&table(AF_INET)?).into_iter();
+    let v4 = v4.map(|row| (row.dwLocalPort, row.dwOwningPid));
+    let v6 = rows::<MIB_TCP6ROW_OWNER_PID>(&table(AF_INET6)?).into_iter();
+    let every = v4.chain(v6.map(|row| (row.dwLocalPort, row.dwOwningPid)));
+    let mut processes: Vec<u32> = every
+        .filter(|(port, _)| is_it(*port))
+        .map(|(_, process)| process)
+        .collect();
+    processes.sort_unstable();
+    processes.dedup();
+    Ok(processes)
 }
 
 /// The program of the process `process`, when this account may know it.

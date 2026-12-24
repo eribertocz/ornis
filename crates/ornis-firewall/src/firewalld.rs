@@ -19,7 +19,7 @@ fn client(arguments: &[&str]) -> Result<String, FirewallError> {
 }
 
 /// Whether it is installed and runs.
-fn runs() -> bool {
+pub(crate) fn runs() -> bool {
     Path::new(CLIENT).exists() && client(&["--state"]).is_ok()
 }
 

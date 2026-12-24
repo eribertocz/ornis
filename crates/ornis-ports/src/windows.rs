@@ -90,25 +90,34 @@ fn process_of_http(state: &str, port: u16) -> Option<u32> {
     queue.lines().find_map(process_in).filter(|process| *process > 0)
 }
 
-impl Ports for WindowsPorts {
-    fn holder(&self, port: u16) -> Result<Option<Holder>, PortsError> {
-        let Some(process) = ornis_windows::listening_process(port)? else {
-            return Ok(None);
-        };
+impl WindowsPorts {
+    /// What holds `port` when the process `process` does. The system holds the ports of HTTP.sys for others.
+    fn holder_through(&self, process: u32, port: u16) -> Result<Holder, PortsError> {
         if process != SYSTEM {
-            return Ok(Some(self.holder_of(process)));
+            return Ok(self.holder_of(process));
         }
         if let Some(process) = process_of_http(&state_of_http().unwrap_or_default(), port) {
-            return Ok(Some(self.holder_of(process)));
+            return Ok(self.holder_of(process));
         }
         let web_server = ornis_windows::view_service(WEB_SERVER)?.filter(|view| view.is_running);
-        Ok(Some(Holder {
+        Ok(Holder {
             name: web_server
                 .and_then(|_| ornis_windows::service_title(WEB_SERVER))
                 .as_deref()
                 .and_then(shown),
             is_own: false,
-        }))
+        })
+    }
+}
+
+impl Ports for WindowsPorts {
+    /// Of several listeners on one port, one that is not of the installation is told (INS-5.6).
+    fn holder(&self, port: u16) -> Result<Option<Holder>, PortsError> {
+        let processes = ornis_windows::listening_processes(port)?.into_iter();
+        let holders = processes.map(|process| self.holder_through(process, port));
+        let mut holders = holders.collect::<Result<Vec<Holder>, PortsError>>()?;
+        holders.sort_by_key(|holder| holder.is_own);
+        Ok(holders.into_iter().next())
     }
 }
 

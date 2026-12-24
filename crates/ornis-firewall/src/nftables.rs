@@ -11,7 +11,7 @@ const NFT: &str = "/usr/sbin/nft";
 /// The name of the table, of the family `inet`.
 pub(crate) const TABLE: &str = "ornis";
 
-fn nft(arguments: &[&str], input: &str) -> Result<String, FirewallError> {
+pub(crate) fn nft(arguments: &[&str], input: &str) -> Result<String, FirewallError> {
     run(NFT, "nft", arguments, input)
 }
 
@@ -85,27 +85,4 @@ pub(crate) fn remove() -> Result<(), FirewallError> {
         &format!("table inet {TABLE}\ndelete table inet {TABLE}\n"),
     )
     .map(drop)
-}
-
-/// Whether another table refuses by itself what no rule of it accepts, besides those that `ufw` and
-/// `firewalld` keep: then a person has to open the ports there (INS-5.2).
-pub(crate) fn others_refuse(tables: &str) -> bool {
-    let mut is_known = false;
-    for line in tables.lines() {
-        if let Some(name) = line.strip_prefix("table ") {
-            let name = name.trim_end_matches(" {");
-            // `ufw` writes in the tables of `iptables`, and `firewalld` in its own.
-            is_known = matches!(name, "ip filter" | "ip6 filter" | "inet firewalld") || name == format!("inet {TABLE}");
-        }
-        let is_input = line.contains("hook input") && line.contains("policy drop");
-        if is_input && !is_known {
-            return true;
-        }
-    }
-    false
-}
-
-/// Whether another table of this computer refuses by itself.
-pub(crate) fn others_refuse_here() -> Result<bool, FirewallError> {
-    Ok(others_refuse(&nft(&["list", "ruleset"], "")?))
 }

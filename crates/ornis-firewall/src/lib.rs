@@ -15,6 +15,8 @@ mod linux;
 mod netsh;
 #[cfg(target_os = "linux")]
 mod nftables;
+#[cfg(target_os = "linux")]
+mod others;
 mod policy;
 mod simulated;
 mod system_programs;

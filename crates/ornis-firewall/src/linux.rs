@@ -2,8 +2,8 @@
 //! to let the same devices through, where a person uses one of them.
 
 use crate::host::{FirewallError, HostFirewall, Made};
-use crate::policy::Policy;
-use crate::{firewalld, nftables, ufw};
+use crate::policy::{Policy, Reach, Transport};
+use crate::{firewalld, nftables, others, ufw};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// The firewall of this computer.
@@ -16,12 +16,6 @@ pub struct LinuxFirewall {
 impl LinuxFirewall {
     fn applied(&self) -> MutexGuard<'_, Option<(Policy, String)>> {
         self.applied.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Whether another table of nftables, that a person wrote, refuses by itself what no rule of it
-    /// accepts: `ornis` never changes it, and the other devices may not arrive (INS-5.2).
-    pub fn others_refuse(&self) -> Result<bool, FirewallError> {
-        nftables::others_refuse_here()
     }
 }
 
@@ -95,6 +89,12 @@ impl HostFirewall for LinuxFirewall {
             _ => true,
         });
         Ok(is_allowed && self.plan(policy, recorded)? == recorded && firewalld::has(recorded)?)
+    }
+
+    fn others_refuse(&self, policy: &Policy) -> Result<Option<bool>, FirewallError> {
+        let mut ports = policy.numbers(Transport::Tcp, Reach::Internal);
+        ports.extend(policy.numbers(Transport::Tcp, Reach::Everybody));
+        others::refuse(&ports).map(Some)
     }
 
     fn remove(&self, recorded: &[Made]) -> Result<(), FirewallError> {

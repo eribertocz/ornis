@@ -42,6 +42,8 @@ struct State {
     rules: BTreeMap<String, Owner>,
     /// The ports that a rule of another program opens to everybody.
     open: BTreeSet<u16>,
+    /// Whether a person refuses by hand what `ornis` lets in.
+    is_refused: bool,
 }
 
 /// A firewall in memory. Its copies are the same.
@@ -94,6 +96,11 @@ impl SimulatedFirewall {
     /// Let another program open the port `port` to everybody.
     pub fn open(&self, port: u16) {
         self.state().open.insert(port);
+    }
+
+    /// Let a person refuse by hand what `ornis` lets in, or no more.
+    pub fn refuse(&self, is_refused: bool) {
+        self.state().is_refused = is_refused;
     }
 
     /// The names of the rules, those of other programs included.
@@ -162,6 +169,10 @@ impl HostFirewall for SimulatedFirewall {
                 _ => None,
             });
         Ok(!recorded.is_empty() && rules.collect::<Option<Vec<Port>>>().as_ref() == Some(&policy.ports))
+    }
+
+    fn others_refuse(&self, _policy: &Policy) -> Result<Option<bool>, FirewallError> {
+        Ok(Some(self.state().is_refused))
     }
 
     fn remove(&self, recorded: &[Made]) -> Result<(), FirewallError> {

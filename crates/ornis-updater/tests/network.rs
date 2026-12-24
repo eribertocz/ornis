@@ -7,7 +7,7 @@
 
 mod support;
 
-use ornis_authority::{Certificate, NewAuthority, SecretKey};
+use ornis_authority::{NewAuthority, SecretKey};
 use ornis_firewall::Transport;
 use ornis_module::Owner;
 use ornis_names::{InstallationName, Service, ServiceName};

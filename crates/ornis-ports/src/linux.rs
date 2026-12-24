@@ -88,12 +88,12 @@ fn find_group(folder: &Path, number: u64, depth: u8) -> Option<PathBuf> {
         .find_map(|path| find_group(&path, number, next))
 }
 
-/// What `ss` says of the listeners on `port`.
+/// What `ss` says of the listeners on `port`, one line for each.
 fn asked(port: u16) -> Option<String> {
     let tool = SS.into_iter().find(|tool| Path::new(tool).exists())?;
     let mut command = Command::new(tool);
     command
-        .args(["-H", "-l", "-t", "-n", "--cgroup", &format!("sport = :{port}")])
+        .args(["-H", "-l", "-t", "-n", "-e", "--cgroup", &format!("sport = :{port}")])
         .env_clear()
         .env("LC_ALL", "C");
     let output = command.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
@@ -101,37 +101,63 @@ fn asked(port: u16) -> Option<String> {
     output.status.success().then_some(text)
 }
 
-/// The names of what has one of the sockets `numbers`, which listen on `port`: the service first.
-fn names_of(port: u16, numbers: &[u64]) -> (Option<String>, Option<String>) {
-    if let Some(process) = numbers.iter().find_map(|number| process_of(*number)) {
+/// The line of `asked` about the socket `number`.
+fn line_of(asked: &str, number: u64) -> Option<&str> {
+    let socket = format!("ino:{number}");
+    asked
+        .lines()
+        .find(|line| line.split_whitespace().any(|word| word == socket))
+}
+
+/// The control groups of the socket `number`, which listens on `port`, and its program when this account sees it.
+fn found(port: u16, number: u64) -> (Vec<String>, Option<String>) {
+    if let Some(process) = process_of(number) {
         let groups = std::fs::read_to_string(process.join("cgroup")).unwrap_or_default();
-        let service = groups.lines().find_map(|line| service_of(line.rsplit(':').next()?));
+        let paths = groups.lines().filter_map(|line| line.splitn(3, ':').nth(2));
         let program = std::fs::read_link(process.join("exe")).ok();
         let program = program.and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()));
-        return (service.map(str::to_owned), program);
+        return (paths.map(str::to_owned).collect(), program);
     }
-    let groups = asked(port).unwrap_or_default();
-    let group = groups.lines().find_map(group_of);
-    (group.as_deref().and_then(service_of).map(str::to_owned), None)
+    let asked = asked(port).unwrap_or_default();
+    let group = line_of(&asked, number).and_then(group_of);
+    (group.into_iter().collect(), None)
+}
+
+/// The path of the control group `group` without the folder where the kernel shows them.
+fn path_of(group: &str) -> &str {
+    group.strip_prefix(GROUPS).unwrap_or(group).trim()
+}
+
+/// Whether `groups` are those of one of the services `own` of the system. A person may give a service of their own
+/// session the same name, and that one is in another place.
+fn is_own(groups: &[String], own: &[String]) -> bool {
+    let of_system = |name: &String| format!("/system.slice/{name}.service");
+    let is_it = |group: &String| own.iter().any(|name| path_of(group) == of_system(name));
+    groups.iter().any(is_it) && !groups.iter().any(|group| path_of(group).starts_with("/user.slice"))
 }
 
 impl Ports for LinuxPorts {
+    /// Of several listeners on one port, each on another address, one that is not of the installation is told
+    /// (INS-5.6).
     fn holder(&self, port: u16) -> Result<Option<Holder>, PortsError> {
         // Under `self`, because the unit of `ornis` sees nothing else of `/proc`.
         let mut numbers = listeners(&std::fs::read_to_string("/proc/self/net/tcp")?, port);
         // Without IPv6 there is no second table.
         let second = std::fs::read_to_string("/proc/self/net/tcp6").unwrap_or_default();
         numbers.extend(listeners(&second, port));
-        if numbers.is_empty() {
-            return Ok(None);
-        }
-        let (service, program) = names_of(port, &numbers);
-        // A session of a person is no service that says which program it is.
-        let service = service.filter(|name| !name.starts_with("user@"));
-        Ok(Some(Holder {
-            is_own: service.as_ref().is_some_and(|name| self.own.contains(name)),
-            name: service.or(program).as_deref().and_then(shown),
-        }))
+        let holder = |number: u64| {
+            let (groups, program) = found(port, number);
+            // A session of a person is no service that says which program it is.
+            let service = groups.iter().find_map(|group| service_of(group));
+            let service = service.filter(|name| !name.starts_with("user@")).map(str::to_owned);
+            Holder {
+                is_own: is_own(&groups, &self.own),
+                name: service.or(program).as_deref().and_then(shown),
+            }
+        };
+        let mut holders: Vec<Holder> = numbers.into_iter().map(holder).collect();
+        holders.sort_by_key(|holder| holder.is_own);
+        Ok(holders.into_iter().next())
     }
 }
 
@@ -167,5 +193,34 @@ mod tests {
             .ok()
             .and_then(|number| group_of(&format!("cgroup:unreachable:{number:x}")));
         assert!(found.is_none_or(|path| path == GROUPS));
+    }
+
+    #[test]
+    fn ins_5_6_a_service_of_a_person_with_the_name_of_one_of_ornis_is_not_own() {
+        let own = ["ornis".to_owned(), "ornis-accipiter".to_owned()];
+        let is = |group: &str| is_own(&[group.to_owned()], &own);
+        assert!(is("/system.slice/ornis-accipiter.service"));
+        assert!(is("/sys/fs/cgroup/system.slice/ornis.service"));
+        for other in [
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/ornis-accipiter.service",
+            "/user.slice/user-1000.slice/user@1000.service/system.slice/ornis.service",
+            "/system.slice/ornis-accipiter.service/system.slice/x.service",
+            "/system.slice/ornis-other.service",
+            "/system.slice/x-ornis.service",
+            "/ornis.service",
+            "",
+        ] {
+            assert!(!is(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn ins_5_6_each_listener_has_its_own_line() {
+        let asked = "LISTEN 0 128 127.0.0.2:443 0.0.0.0:* ino:47 sk:1 cgroup:/system.slice/a.service <->\n\
+                     LISTEN 0 128 0.0.0.0:443 0.0.0.0:* ino:471 sk:2 cgroup:/system.slice/b.service <->\n";
+        let group = |number| line_of(asked, number).and_then(group_of);
+        assert_eq!(group(471).as_deref(), Some("/system.slice/b.service"));
+        assert_eq!(group(47).as_deref(), Some("/system.slice/a.service"));
+        assert_eq!(group(4), None);
     }
 }

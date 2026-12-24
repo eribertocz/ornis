@@ -265,10 +265,16 @@ mod linux {
         assert_eq!(firewall.is_in_force(&wanted, &recorded), Ok(false));
         assert_eq!(firewall.remove(&recorded), Ok(()));
         // A table of a person that refuses by itself is told, and never changed (INS-5.2).
-        assert_eq!(firewall.others_refuse(), Ok(false));
+        assert_eq!(firewall.others_refuse(&wanted), Ok(Some(false)));
         let own = "add table inet mine; add chain inet mine in { type filter hook input priority 0; policy drop; }";
         tool("nft", &[own]);
-        assert_eq!(firewall.others_refuse(), Ok(true));
+        assert_eq!(firewall.others_refuse(&wanted), Ok(Some(true)));
+        tool("nft", &["add rule inet mine in tcp dport 443 accept"]);
+        assert_eq!(firewall.others_refuse(&wanted), Ok(Some(false)), "the person opened it");
+        tool("nft", &["flush", "ruleset"]);
+        // `iptables` by hand, without `ufw`.
+        tool("iptables", &["-A", "INPUT", "-j", "DROP"]);
+        assert_eq!(firewall.others_refuse(&wanted), Ok(Some(true)));
     }
 
     #[test]

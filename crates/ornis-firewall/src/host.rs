@@ -87,6 +87,12 @@ pub trait HostFirewall: Send + Sync {
     /// computer, may have removed a part.
     fn is_in_force(&self, policy: &Policy, recorded: &[Made]) -> Result<bool, FirewallError>;
 
+    /// Whether something that a person wrote by hand refuses the devices that `policy` lets in: it is never changed,
+    /// and told (INS-5.2). `None` where nobody can say it.
+    fn others_refuse(&self, _policy: &Policy) -> Result<Option<bool>, FirewallError> {
+        Ok(None)
+    }
+
     /// Remove what is `recorded`, and nothing else. What does not exist is already removed.
     fn remove(&self, recorded: &[Made]) -> Result<(), FirewallError>;
 }
