@@ -295,7 +295,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | `ORN_INS_SPACE` | INS-5.1 | Not enough free space |
 | `ORN_INS_SYSTEM_VERSION` | INS-5.1 | Operating system older than the reference |
 | `ORN_INS_PORT_IN_USE` | INS-5.1, INS-5.6 | A port of NET-4.2 is taken |
-| `ORN_INS_FOLDER_TAKEN` | PRC-5.9 | A folder of the installation was there and is not of the system |
+| `ORN_INS_FOLDER_TAKEN` | PRC-5.9 | A folder of the installation was there, and is not of the system or holds something |
 | `ORN_INS_ORNIS_ABSENT` | INS-3.9 | `ornis` does not answer the installer of a later row |
 | `ORN_INS_NAME_UNRESOLVED` | INS-5.2 | A name does not resolve to this computer |
 | `ORN_INS_LINK_REQUIRED` | INS-6.2 | A first-start step without its link |
