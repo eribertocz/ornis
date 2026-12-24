@@ -17,6 +17,7 @@ export class Router implements Place {
       if (event.persisted) location.reload();
     });
     document.addEventListener("click", (event) => this.follow(event));
+    document.addEventListener("focusin", showWhole);
   }
 
   readonly go = (path: string): void => {
@@ -49,6 +50,12 @@ export class Router implements Place {
     if (!moving || matchMedia(CALM).matches || !("startViewTransition" in document)) void change();
     else document.startViewTransition(change);
   }
+}
+
+/** Brings what the keyboard reached wholly in sight: some browsers leave it cut by the edge. */
+function showWhole(event: FocusEvent): void {
+  const { target } = event;
+  if (target instanceof HTMLElement && target.tagName !== "H1" && target.matches(":focus-visible")) target.scrollIntoView({ block: "nearest" });
 }
 
 /** The title of a page receives the focus, so that a screen reader says where the person is. */
