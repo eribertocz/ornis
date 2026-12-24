@@ -1806,6 +1806,7 @@ dependencies = [
  "rcgen",
  "rustls-pki-types",
  "x509-cert",
+ "zeroize",
 ]
 
 [[package]]
@@ -2445,6 +2446,7 @@ dependencies = [
  "time",
  "x509-parser",
  "yasna",
+ "zeroize",
 ]
 
 [[package]]

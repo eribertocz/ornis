@@ -11,13 +11,13 @@ mod support;
 use ornis_authority::Certificate;
 use ornis_durable::MemoryLog;
 use ornis_local_call::{Caller, SocketCaller};
-use ornis_module::Layout;
+use ornis_module::{Layout, Owner};
 use ornis_names::{Interfaces, MulticastQuestion, NameQuestion, Proof, SystemInterfaces, own_address};
 use ornis_ports::SimulatedPorts;
 use ornis_updater::{COPIES, SimulatedComputer, StagedRow, Updater, layout_here, platform_here, updater_here};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -294,7 +294,7 @@ fn the_address_is_prepared(layout: &Layout) -> Certificate {
 
 /// The real `ornis`, with the rights of its unit alone, serves the root on port 80 and publishes the names
 /// (NET-4.5, NET-2.1).
-fn ornis_serves_its_address(root: &Certificate) {
+fn ornis_serves_its_address(layout: &Layout, root: &Certificate) {
     let answer = || {
         let mut connection = TcpStream::connect(("127.0.0.1", 80)).ok()?;
         connection.write_all(b"GET /root HTTP/1.1\r\n\r\n").ok()?;
@@ -310,6 +310,17 @@ fn ornis_serves_its_address(root: &Certificate) {
         let proof = || MulticastQuestion::SOON.prove("office-admin.local", own.address.into());
         until("the names are published", || proof() == Proof::Answered);
     }
+    // With the rights of its unit it tells its own ports from those of others (INS-5.6), which it looks at every
+    // minute: this test has one, and its own port 80 has no notice.
+    let notices = layout.state(Owner::Ornis).join("notices.json");
+    let read = || std::fs::read_to_string(&notices).unwrap_or_default();
+    let started = Instant::now();
+    while !read().contains("7443") {
+        assert!(started.elapsed() < Duration::from_secs(90), "{}", read());
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let notices: Value = serde_json::from_str(&read()).expect("JSON");
+    assert_eq!(notices.to_string().matches("port-taken").count(), 1, "{notices}");
 }
 
 #[test]
@@ -371,8 +382,10 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     }
     // A generated one, that of the client, and the leaf with its key.
     assert!(secrets >= 4, "{secrets}");
+    let another = TcpListener::bind(("127.0.0.1", 7443)).expect("a free port");
     ornis_is_killed_and_comes_back();
-    ornis_serves_its_address(&root);
+    ornis_serves_its_address(&layout, &root);
+    drop(another);
     // Its port is closed to every other computer and opened again (PRC-7.8).
     for services in [json!(["accipiter"]), json!([])] {
         let open = json!({ "kind": "open-for-ornis", "services": services });
