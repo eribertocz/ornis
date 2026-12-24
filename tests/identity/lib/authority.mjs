@@ -17,6 +17,9 @@ export const PROVIDER_HOST = "id.ornis.localhost";
 export const CONSOLE_HOST = "ornis.localhost";
 export const CLIENT_HOSTS = [CONSOLE_HOST, "ceyx.ornis.localhost", "nucifraga.ornis.localhost"];
 
+// More than a year, for the test that puts the clock one year ahead.
+const DAYS = "500";
+
 function openssl(folder, ...words) {
   execFileSync("openssl", words, { cwd: folder, stdio: ["ignore", "ignore", "pipe"] });
 }
@@ -28,9 +31,9 @@ export function makeAuthority(folder) {
   writeFileSync(join(folder, "leaf.cnf"), `basicConstraints=CA:FALSE\nkeyUsage=digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=${names}\nauthorityKeyIdentifier=keyid\n`);
   writeFileSync(join(folder, "request.cnf"), "[req]\ndistinguished_name=name\nprompt=no\n[name]\nCN=ornis identity leaf\n");
   const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"];
-  openssl(folder, "req", "-x509", ...key, "-config", "root.cnf", "-days", "2", "-keyout", "root-key.pem", "-out", "root.pem");
+  openssl(folder, "req", "-x509", ...key, "-config", "root.cnf", "-days", DAYS, "-keyout", "root-key.pem", "-out", "root.pem");
   openssl(folder, "req", "-new", ...key, "-config", "request.cnf", "-keyout", "leaf-key.pem", "-out", "leaf.csr");
-  openssl(folder, "x509", "-req", "-in", "leaf.csr", "-CA", "root.pem", "-CAkey", "root-key.pem", "-set_serial", "7", "-days", "2", "-extfile", "leaf.cnf", "-out", "leaf.pem");
+  openssl(folder, "x509", "-req", "-in", "leaf.csr", "-CA", "root.pem", "-CAkey", "root-key.pem", "-set_serial", "7", "-days", DAYS, "-extfile", "leaf.cnf", "-out", "leaf.pem");
   const leaf = readFileSync(join(folder, "leaf.pem"), "utf8");
   const certificate = new X509Certificate(leaf);
   const root = readFileSync(join(folder, "root.pem"), "utf8");

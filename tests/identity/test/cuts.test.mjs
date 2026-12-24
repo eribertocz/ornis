@@ -2,7 +2,7 @@
 // Each round sends one kind of call for many persons at once and ends the program among them.
 
 import assert from "node:assert/strict";
-import { pause, prove, secret } from "../lib/evidence.mjs";
+import { hide, pause, prove, secret } from "../lib/evidence.mjs";
 import { inParallel, isOpen, newSource, openSession, quickTokens } from "../lib/quick.mjs";
 import { renew, useCode } from "../lib/signin.mjs";
 import { stage } from "../lib/stage.mjs";
@@ -158,4 +158,28 @@ prove("idp_4_4_ended_among_the_calls_of_a_preparation", { timeout: 900000 }, asy
   assert.ok(clients.every((client) => client.exists || !client.answered));
   const exist = clients.filter((client) => client.exists);
   say(`new clients: ${count(clients, (client) => client.answered)} answered, ${exist.length} exist, ${count(exist, (client) => client.secrets === 1)} of them with their secret, ${count(exist, (client) => !client.answered)} without anybody having received it`);
+});
+
+prove("idp_4_7_after_a_cut_a_restore_to_a_new_folder_starts_at_once", { timeout: 300000 }, async (say) => {
+  const { installation, provider } = scene;
+  const { ceyx } = installation.clients;
+  const id = await installation.createPerson("restored", "ornis-reader");
+  const session = await openSession(installation, id);
+  const tokens = await quickTokens(installation, session, ceyx);
+  const code = await installation.loginCode(id, 900);
+  await provider.kill();
+  const refused = provider.command("import", "--path", "none.zip", "--yes");
+  assert.notEqual(refused.status, 0);
+  const answers = provider.restoreToNewFolder();
+  assert.deepEqual(answers.map((answer) => answer.status), [0, 0], hide(answers.map((answer) => answer.said).join("")));
+  const seconds = await provider.start();
+  assert.equal(provider.refusedStarts, 0);
+  const person = await read(id);
+  assert.deepEqual([person.id, person.userGroups.map((group) => group.name).join()], [id, "ornis-reader"]);
+  const seen = {
+    "the session": await isOpen(provider, session),
+    "the refresh token": (await renew(provider, ceyx, tokens.refresh_token)).status === 200,
+    "the open login code": (await useCode(provider, code, { from: newSource() })).status === 200,
+  };
+  say(`export and import into a new, empty folder right after the end by force: it starts in ${seconds.toFixed(0)} s with no start refused; the person keeps its subject and its group; still good: ${JSON.stringify(seen)}`);
 });

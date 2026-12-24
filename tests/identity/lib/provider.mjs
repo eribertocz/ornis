@@ -1,7 +1,7 @@
 // The real provider, started by the test on the loopback with the settings of IDP-4.7 and a state
 // of its own that `remove` deletes.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -148,6 +148,25 @@ export class Provider {
       await pause(50);
     }
     return false;
+  }
+
+  /** Run one of the program's own commands with its service stopped; its status and what it says. */
+  command(...words) {
+    const run = spawnSync(this.program, words, { cwd: this.folder, env: this.#environment(false), encoding: "utf8", timeout: 60000, windowsHide: true });
+    return { status: run.status, said: `${run.stdout}${run.stderr}` };
+  }
+
+  /**
+   * Take the data to a new, empty folder with the program's own `export` and `import`, as a restore
+   * does; what each one answered. The next start uses the new folder, and the old one stays as it was.
+   */
+  restoreToNewFolder() {
+    const file = join(this.folder, `export-${randomBytes(4).toString("hex")}.zip`);
+    const saved = this.command("export", "--path", file);
+    this.state = mkdtempSync(join(this.folder, "restored-"));
+    const restored = this.command("import", "--path", file, "--yes");
+    rmSync(file, { force: true });
+    return [saved, restored];
   }
 
   /** Stop the program as a service manager does; on Windows there is only its end. */

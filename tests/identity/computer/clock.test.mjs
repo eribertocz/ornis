@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { after, before } from "node:test";
 import { pause, prove } from "../lib/evidence.mjs";
 import { Installation } from "../lib/preparation.mjs";
@@ -12,6 +13,7 @@ import { useCode } from "../lib/signin.mjs";
 
 const HOUR = 3600;
 const BACK = 600;
+const YEAR = 365 * 24 * HOUR;
 // The services that put the clock of a machine of CI right again while the test has it wrong.
 const TIME_SERVICES = "vmictimesync, w32time";
 const right = Date.now() - performance.now();
@@ -93,20 +95,73 @@ prove("idp_8_5_a_clock_that_goes_back_lengthens_a_code", { timeout: 120000 }, as
   assert.equal(late.status, 401);
 });
 
-prove("idp_4_3_ended_and_the_clock_goes_back_the_program_starts", { timeout: 300000 }, async (say) => {
+/** The program refuses every start for `seconds`. */
+async function refuses(seconds) {
+  await assert.rejects(provider.start({ seconds }), /already one instance/);
+  return `${provider.refusedStarts} starts in ${seconds} s`;
+}
+
+prove("idp_4_7_ended_and_the_clock_goes_back_the_program_does_not_start", { timeout: 300000 }, async (say) => {
   await provider.kill();
   move(-BACK);
-  let answer;
-  try {
-    answer = `starts after ${(await provider.start({ seconds: 150 })).toFixed(0)} s, refusing ${provider.refusedStarts} starts before`;
-  } catch (thrown) {
-    assert.match(thrown.message, /already one instance/);
-    answer = `refuses every start for 150 s (${provider.refusedStarts} times)`;
-  } finally {
-    checkClock();
-    move(BACK);
-  }
-  say(`ended without a stop, and the clock put back 10 minutes, as after a cut with a clock without battery: the program ${answer}`);
-  await provider.kill();
+  const refused = await refuses(30);
+  checkClock();
+  const answers = provider.restoreToNewFolder();
+  assert.deepEqual(answers.map((answer) => answer.status), [0, 0]);
   await provider.start();
+  assert.equal(provider.refusedStarts, 0);
+  say(`ended without a stop, and the clock put back 10 minutes: it refuses ${refused}; its data exported and imported into a new folder, it starts at once`);
+  await provider.stop();
+  move(BACK);
+});
+
+prove("idp_4_7_a_clock_one_year_ahead_when_it_was_cut_and_then_corrected", { timeout: 600000 }, async (say) => {
+  const id = await (async () => {
+    await provider.start();
+    installation.token = undefined;
+    return installation.createPerson("year", "ornis-reader");
+  })();
+  await provider.stop();
+  move(YEAR);
+  await provider.start();
+  await provider.kill();
+  move(-YEAR);
+  const cut = provider.state;
+  say(`cut with the clock one year ahead, which is then corrected: it refuses ${await refuses(20)}`);
+
+  provider.settings = { HA_ENABLED: "true" };
+  provider.launch();
+  await provider.ended;
+  provider.settings = {};
+  assert.match(provider.log.slice(-300), /high-availability mode requires a PostgreSQL database/);
+  const file = join(provider.folder, "year.zip");
+  assert.equal(provider.command("export", "--path", file).status, 0);
+  const plain = provider.command("import", "--path", file, "--yes");
+  assert.match(plain.said, /must be stopped first/);
+  const forced = provider.command("import", "--path", file, "--yes", "--forcefully-acquire-lock");
+  assert.equal(forced.status, null);
+  say("HA_ENABLED: refused, it needs another database; import over the same data: refused; import --forcefully-acquire-lock: it waits, and was ended after 60 s");
+
+  const answers = provider.restoreToNewFolder();
+  assert.deepEqual(answers.map((answer) => answer.status), [0, 0]);
+  await provider.start();
+  assert.equal(provider.refusedStarts, 0);
+  installation.token = undefined;
+  assert.equal((await installation.ornis("GET", `/api/admin/users/${id}`)).body.id, id);
+  say("export, and import into a new, empty folder: it starts at once, and the person keeps its subject");
+  await provider.stop();
+
+  provider.state = cut;
+  move(YEAR - BACK);
+  const near = await refuses(10);
+  move(2 * BACK);
+  await provider.start();
+  say(`the folder of the cut again: 10 minutes before that instant it refuses ${near}; 10 minutes after it, it starts: only the time of that clock clears the mark`);
+  await provider.stop();
+  move(-YEAR - BACK);
+  if (!WINDOWS) {
+    await provider.start();
+    assert.equal(provider.refusedStarts, 0);
+    say("stopped with its own signal while the clock is ahead, and then corrected: it starts at once, so a stop clears the mark");
+  }
 });
