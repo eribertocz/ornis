@@ -1,11 +1,14 @@
 //! The names follow the computer (NET-2.8): they are published on the adapter that reaches the other devices,
-//! and again when its address changes or the computer wakes up, without a person.
+//! and again when its address changes or the computer wakes up, without a person. A name that another device answers
+//! leaves the network alone, and is tried again at each look (NET-2.2).
 
-use crate::{
-    InstallationName, NameQuestion, OwnAddress, Proof, RegisterFailure, Registration, Responder, ResponderError,
-    ServiceName,
-};
+use crate::{InstallationName, OwnAddress, RegisterFailure, Registration, Responder, ResponderError, ServiceName};
 use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
+
+/// How long an address that this computer lost may still be answered for it: what the devices remember of a name
+/// lasts as long (RFC 6762, 10).
+const REMEMBERED: Duration = Duration::from_secs(120);
 
 /// A responder that several names use at the same time.
 pub type SharedResponder = Box<dyn Responder + Send + Sync>;
@@ -14,6 +17,12 @@ pub type SharedResponder = Box<dyn Responder + Send + Sync>;
 pub trait StartResponder: Send {
     /// A responder that answers only through the adapter of `own`.
     fn start(&self, own: OwnAddress) -> Result<SharedResponder, ResponderError>;
+}
+
+/// What asks the network who answers names now, without what any responder remembers.
+pub trait NetworkQuestion: Send {
+    /// The addresses that each of `names` has on the adapter of `own`, in the same order.
+    fn ask(&self, own: OwnAddress, names: &[ServiceName]) -> Vec<Vec<IpAddr>>;
 }
 
 /// A name of the installation that another device answers (NET-2.2).
@@ -31,53 +40,58 @@ pub enum Publication {
     /// Nothing was tried yet.
     #[default]
     Waiting,
-    /// Every name gives this address.
-    Published(Ipv4Addr),
     /// The computer has no address that reaches the other devices.
     NoAddress,
-    /// Other devices answer these names, and none of the installation is published.
-    Taken(Vec<TakenName>),
-    /// The responder failed: it is tried again.
-    Failed,
+    /// What is on the network.
+    On {
+        /// The address that every published name gives.
+        address: Ipv4Addr,
+        /// How many names are published.
+        published: usize,
+        /// The names that other devices answer, which are not published.
+        taken: Vec<TakenName>,
+    },
 }
 
-/// The names while they are published.
+/// The responder of the names, on one adapter.
 struct Published {
     own: OwnAddress,
-    held: Vec<Box<dyn Registration>>,
     responder: SharedResponder,
 }
 
-impl Published {
-    /// Remove the names from the network, and then their responder.
-    fn end(self) {
-        drop(self.held);
-        self.responder.close();
-    }
+/// One name and how it is.
+struct Name {
+    name: ServiceName,
+    held: Option<Box<dyn Registration>>,
+    taken: Option<TakenName>,
 }
 
 /// What keeps the names of one installation on the network.
 pub struct Publisher {
-    names: [ServiceName; 5],
+    names: Vec<Name>,
     start: Box<dyn StartResponder>,
-    question: Box<dyn NameQuestion + Send + Sync>,
+    question: Box<dyn NetworkQuestion>,
     published: Option<Published>,
     publication: Publication,
-    /// The addresses that this computer had: another program may still remember them, and they are not
-    /// those of another device.
-    had: Vec<IpAddr>,
+    /// The addresses of this computer, each with the moment when it lost it.
+    had: Vec<(IpAddr, Option<Duration>)>,
 }
 
 impl Publisher {
-    /// The names of `installation`, published by the responders that `start` gives and proved with
+    /// The names of `installation`, published by the responders that `start` gives and looked for with
     /// `question`.
     pub fn new(
         installation: &InstallationName,
         start: Box<dyn StartResponder>,
-        question: Box<dyn NameQuestion + Send + Sync>,
+        question: Box<dyn NetworkQuestion>,
     ) -> Self {
+        let name = |name| Name {
+            name,
+            held: None,
+            taken: None,
+        };
         Self {
-            names: ServiceName::all(installation),
+            names: ServiceName::all(installation).map(name).into(),
             start,
             question,
             published: None,
@@ -91,141 +105,153 @@ impl Publisher {
         &self.publication
     }
 
-    /// Follow the computer, whose address is `own` now. The names are published again when it changed, when
-    /// they are not published, and with `again`, after the computer woke up.
-    pub fn follow(&mut self, own: Option<OwnAddress>, again: bool) {
-        let is_same = own.is_some() && self.published.as_ref().map(|published| published.own) == own;
-        if is_same && !again {
-            return;
+    /// Follow the computer, whose address is `own` at the moment `now` of a clock that only goes on. Every name is
+    /// published again when the address changed, and with `again`, after the computer woke up; one that is not
+    /// published is tried at each call.
+    pub fn follow(&mut self, own: Option<OwnAddress>, again: bool, now: Duration) {
+        self.remember(own, now);
+        let is_same = self.published.as_ref().map(|published| published.own) == own;
+        if !is_same || again {
+            self.end();
         }
-        self.end();
         let Some(own) = own else {
             self.publication = Publication::NoAddress;
             return;
         };
-        self.publication = self.publish(own);
+        if self.published.is_none() {
+            // One that does not start is tried at the next call.
+            let responder = self.start.start(own).ok();
+            self.published = responder.map(|responder| Published { own, responder });
+        }
+        self.publish(own);
     }
 
-    /// Ask for every name as another device would (NET-2.2). When another device answers one, or none of
-    /// this computer does, the names are published again, which finds out why.
-    pub fn check(&mut self) {
+    /// Ask for every name as another device would. One that another device answers leaves the network, and when one
+    /// has no answer all are published again.
+    pub fn check(&mut self, now: Duration) {
         let Some(own) = self.published.as_ref().map(|published| published.own) else {
             return;
         };
-        let question = self.question.as_ref();
-        let proofs = std::thread::scope(|scope| {
-            let ask = |name: &ServiceName| {
-                let host = name.host();
-                scope.spawn(move || question.prove(&host, own.address.into()))
-            };
-            let asked = self.names.each_ref().map(ask);
-            asked.map(|asked| asked.join().unwrap_or(Proof::Silent))
-        });
-        let names = self.names.iter().zip(proofs);
-        let taken: Vec<TakenName> = names
-            .filter_map(|(name, proof)| match proof {
-                Proof::Taken(address) if !self.had.contains(&address) => Some(TakenName {
-                    name: name.clone(),
-                    address: Some(address),
-                }),
-                _ => None,
-            })
+        let held: Vec<ServiceName> = self
+            .names
+            .iter()
+            .filter(|name| name.held.is_some())
+            .map(Name::named)
             .collect();
-        if !taken.is_empty() {
-            self.end();
-            self.publication = Publication::Taken(taken);
-        } else if proofs.contains(&Proof::Silent) {
-            self.follow(Some(own), true);
+        let heard = self.question.ask(own, &held);
+        let mut is_silent = false;
+        for (asked, heard) in held.iter().zip(heard) {
+            is_silent |= heard.is_empty();
+            if let Some(other) = self.other_device(&heard)
+                && let Some(name) = self.names.iter_mut().find(|name| name.name == *asked)
+            {
+                name.is_taken(Some(other));
+            }
+        }
+        if is_silent {
+            self.follow(Some(own), true, now);
+        } else {
+            self.tell(own);
         }
     }
 
     /// Remove every name from the network.
     pub fn end(&mut self) {
+        for name in &mut self.names {
+            name.held = None;
+        }
         if let Some(published) = self.published.take() {
-            published.end();
+            published.responder.close();
         }
     }
 
-    /// Publish every name for `own`, all of them or none: a name that another device answers is never
-    /// changed for another (NET-2.2).
-    fn publish(&mut self, own: OwnAddress) -> Publication {
-        let address = IpAddr::from(own.address);
-        if !self.had.contains(&address) {
-            self.had.push(address);
-        }
-        let Ok(responder) = self.start.start(own) else {
-            return Publication::Failed;
-        };
-        let had = &self.had;
-        // At the same time: one after the other they would take longer than NET-2.8 gives.
-        let results = std::thread::scope(|scope| {
-            let responder = &responder;
-            let question = self.question.as_ref();
-            let publish = |name| scope.spawn(move || publish_one(responder.as_ref(), question, name, address, had));
-            let publishing = self.names.each_ref().map(publish);
-            publishing.map(|one| one.join().unwrap_or(Err(Failure::Responder)))
-        });
-        let (mut held, mut taken, mut has_failed) = (Vec::new(), Vec::new(), false);
-        for (name, result) in self.names.iter().zip(results) {
-            match result {
-                Ok(registration) => held.push(registration),
-                Err(Failure::Responder) => has_failed = true,
-                Err(Failure::Taken(address)) => taken.push(TakenName {
-                    name: name.clone(),
-                    address,
-                }),
+    /// Know the address `own`, and forget those that were lost long ago.
+    fn remember(&mut self, own: Option<OwnAddress>, now: Duration) {
+        let own = own.map(|own| IpAddr::from(own.address));
+        for (address, lost) in &mut self.had {
+            if Some(*address) == own {
+                *lost = None;
+            } else {
+                lost.get_or_insert(now);
             }
         }
-        let published = Published { own, held, responder };
-        if taken.is_empty() && !has_failed {
-            self.published = Some(published);
-            return Publication::Published(own.address);
+        let is_fresh = |lost: Option<Duration>| lost.is_none_or(|lost| now.saturating_sub(lost) < REMEMBERED);
+        self.had.retain(|(_, lost)| is_fresh(*lost));
+        if let Some(own) = own
+            && !self.had.iter().any(|(address, _)| *address == own)
+        {
+            self.had.push((own, None));
         }
-        published.end();
-        if taken.is_empty() {
-            Publication::Failed
-        } else {
-            Publication::Taken(taken)
+    }
+
+    /// The first address of `heard` that is of another device.
+    fn other_device(&self, heard: &[IpAddr]) -> Option<IpAddr> {
+        let is_own = |address: &&IpAddr| self.had.iter().any(|(own, _)| own == *address);
+        heard.iter().find(|address| !is_own(address)).copied()
+    }
+
+    /// Publish every name that is not on the network, unless another device answers it: it is never changed for
+    /// another (NET-2.2).
+    fn publish(&mut self, own: OwnAddress) {
+        let missing: Vec<usize> = (0..self.names.len())
+            .filter(|name| self.names[*name].held.is_none())
+            .collect();
+        let Some(published) = self.published.as_ref().filter(|_| !missing.is_empty()) else {
+            return self.tell(own);
+        };
+        let asked: Vec<ServiceName> = missing.iter().map(|name| self.names[*name].named()).collect();
+        let heard = self.question.ask(own, &asked);
+        let others: Vec<Option<IpAddr>> = heard.iter().map(|heard| self.other_device(heard)).collect();
+        let (responder, address) = (published.responder.as_ref(), [IpAddr::from(own.address)]);
+        // At the same time: one after the other they would take longer than NET-2.8 gives.
+        let results: Vec<_> = std::thread::scope(|scope| {
+            let publish = |(name, other): (&ServiceName, &Option<IpAddr>)| {
+                let (name, is_free) = (name.clone(), other.is_none());
+                scope.spawn(move || is_free.then(|| responder.register(&name, &address)))
+            };
+            let publishing: Vec<_> = asked.iter().zip(&others).map(publish).collect();
+            publishing.into_iter().map(|one| one.join().unwrap_or(None)).collect()
+        });
+        for ((name, other), result) in missing.into_iter().zip(others).zip(results) {
+            let name = &mut self.names[name];
+            match (result, other) {
+                (Some(Ok(held)), _) => (name.held, name.taken) = (Some(held), None),
+                // The responder failed: it says nothing of any device, and is tried again.
+                (Some(Err(RegisterFailure::Responder(_))), _) => {}
+                (Some(Err(RegisterFailure::Conflict)), other) | (None, other) => name.is_taken(other),
+            }
         }
+        self.tell(own);
+    }
+
+    /// Say how the names are.
+    fn tell(&mut self, own: OwnAddress) {
+        self.publication = Publication::On {
+            address: own.address,
+            published: self.names.iter().filter(|name| name.held.is_some()).count(),
+            taken: self.names.iter().filter_map(|name| name.taken.clone()).collect(),
+        };
+    }
+}
+
+impl Name {
+    fn named(&self) -> ServiceName {
+        self.name.clone()
+    }
+
+    /// Another device, at `address` when it is known, answers it. An address that was known stays.
+    fn is_taken(&mut self, address: Option<IpAddr>) {
+        self.held = None;
+        let before = self.taken.as_ref().and_then(|taken| taken.address);
+        self.taken = Some(TakenName {
+            name: self.name.clone(),
+            address: address.or(before),
+        });
     }
 }
 
 impl Drop for Publisher {
     fn drop(&mut self) {
         self.end();
-    }
-}
-
-/// Why one name was not published.
-enum Failure {
-    /// Another device, at this address, answers it.
-    Taken(Option<IpAddr>),
-    /// The responder failed.
-    Responder,
-}
-
-/// Publish `name` for `address`, unless a device at none of the addresses `had` answers it.
-fn publish_one(
-    responder: &(dyn Responder + Send + Sync),
-    question: &(dyn NameQuestion + Send + Sync),
-    name: &ServiceName,
-    address: IpAddr,
-    had: &[IpAddr],
-) -> Result<Box<dyn Registration>, Failure> {
-    let other_device = || {
-        responder.answering_address(name).ok().flatten()?;
-        // The responder of the system may remember a device that is gone: only one that answers now counts.
-        match question.prove(&name.host(), address) {
-            Proof::Taken(other) if !had.contains(&other) => Some(other),
-            _ => None,
-        }
-    };
-    if let Some(other) = other_device() {
-        return Err(Failure::Taken(Some(other)));
-    }
-    match responder.register(name, &[address]) {
-        Ok(registration) => Ok(registration),
-        Err(RegisterFailure::Conflict) => Err(Failure::Taken(other_device())),
-        Err(RegisterFailure::Responder(_)) => Err(Failure::Responder),
     }
 }

@@ -33,8 +33,8 @@ pub use interfaces::{
     public_address,
 };
 pub use name_question::{MulticastQuestion, NameQuestion, Proof};
-pub use own::OwnResponder;
-pub use publisher::{Publication, Publisher, SharedResponder, StartResponder, TakenName};
+pub use own::{OwnResponder, ResponderQuestion};
+pub use publisher::{NetworkQuestion, Publication, Publisher, SharedResponder, StartResponder, TakenName};
 pub use registration::{NAME_TAKEN, NamesError, Registrations, register_names};
 pub use responder::{Operation, RegisterFailure, Registration, Responder, ResponderError, ResponderKind};
 pub use route::{local_addresses, resolved};

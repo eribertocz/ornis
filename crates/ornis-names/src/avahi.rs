@@ -2,7 +2,7 @@
 
 use crate::{Operation, RegisterFailure, Registration, Responder, ResponderError, ResponderKind, ServiceName};
 use ornis_clock::Deadline;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::Runtime;
@@ -48,7 +48,8 @@ const fn error(operation: Operation) -> ResponderError {
 }
 
 impl AvahiResponder {
-    /// Connect to Avahi, if it runs: `None` when the system bus or Avahi is absent.
+    /// Connect to Avahi, if it runs and publishes names: `None` when the system bus or Avahi is absent, and when its
+    /// settings refuse every name, as `disable-publishing=yes` does (NET-2.1).
     pub fn connect() -> Option<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -56,7 +57,7 @@ impl AvahiResponder {
             .ok()?;
         let connection = runtime.block_on(Connection::system()).ok()?;
         let bus = Bus { runtime, connection };
-        bus.call("/", SERVER, "GetVersionString", &()).ok()?;
+        bus.publishes().then_some(())?;
         Some(Self {
             bus: Arc::new(bus),
             interface: UNSPECIFIED,
@@ -73,6 +74,20 @@ impl AvahiResponder {
 }
 
 impl Bus {
+    /// Whether Avahi accepts a record of another program. The one that is asked is never committed: it does not reach
+    /// the network.
+    fn publishes(&self) -> bool {
+        let made = self.call("/", SERVER, "EntryGroupNew", &());
+        let Ok(group) = made.and_then(|reply| reply.body().deserialize::<OwnedObjectPath>()) else {
+            return false;
+        };
+        let local = Ipv4Addr::LOCALHOST.to_string();
+        let body = (UNSPECIFIED, UNSPECIFIED, NO_REVERSE, "ornis-asks.local", local);
+        let accepted = self.call(group.as_str(), ENTRY_GROUP, "AddAddress", &body);
+        let _freed = self.call(group.as_str(), ENTRY_GROUP, "Free", &());
+        accepted.is_ok()
+    }
+
     /// Call `method` of `interface` on the object `path` of Avahi.
     fn call<B>(&self, path: &str, interface: &str, method: &str, body: &B) -> zbus::Result<Message>
     where

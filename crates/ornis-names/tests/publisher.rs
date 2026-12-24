@@ -3,11 +3,12 @@
 #![allow(clippy::expect_used, reason = "tests: a failed expectation is a failed test")]
 
 use ornis_names::{
-    InstallationName, NameQuestion, OwnAddress, Publication, Publisher, ServiceName, SimulatedNetwork, StartResponder,
-    TakenName,
+    InstallationName, NetworkQuestion, OwnAddress, Publication, Publisher, ServiceName, SimulatedNetwork,
+    StartResponder, TakenName,
 };
 use std::any::Any;
 use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
 
 #[cfg(target_os = "linux")]
 #[path = "../../../tests/network/computers.rs"]
@@ -17,15 +18,27 @@ mod computers;
 const OWN: Ipv4Addr = Ipv4Addr::new(10, 98, 0, 2);
 const OTHER: Ipv4Addr = Ipv4Addr::new(10, 98, 0, 1);
 
+/// The start of the clock.
+const START: Duration = Duration::ZERO;
+
 fn installation() -> InstallationName {
     InstallationName::parse("tejidos").expect("a name")
+}
+
+/// The five names on the network with `address`.
+const fn all_at(address: Ipv4Addr) -> Publication {
+    Publication::On {
+        address,
+        published: 5,
+        taken: Vec::new(),
+    }
 }
 
 /// The network of the suite, as another device sees it.
 trait Network: Sync {
     fn own(&self) -> OwnAddress;
     fn start(&self) -> Box<dyn StartResponder>;
-    fn question(&self) -> Box<dyn NameQuestion + Send + Sync>;
+    fn question(&self) -> Box<dyn NetworkQuestion>;
     /// The address that the other device hears for `host`.
     fn heard(&self, host: &str) -> Option<IpAddr>;
     /// The other device answers `host` while the result is kept.
@@ -37,7 +50,7 @@ fn conforms(network: &dyn Network) {
     let names = ServiceName::all(&installation());
     let mut publisher = Publisher::new(&installation(), network.start(), network.question());
     assert_eq!(publisher.publication(), &Publication::Waiting);
-    let published = Publication::Published(own.address);
+    let published = all_at(own.address);
     let hears = |expected: Option<Ipv4Addr>| {
         let heard = std::thread::scope(|scope| {
             let ask = |name: &ServiceName| {
@@ -49,7 +62,7 @@ fn conforms(network: &dyn Network) {
         assert_eq!(heard, [expected.map(IpAddr::V4); 5]);
     };
 
-    publisher.follow(Some(own), false);
+    publisher.follow(Some(own), false, START);
     assert_eq!(publisher.publication(), &published);
     hears(Some(own.address));
     assert_eq!(
@@ -57,29 +70,38 @@ fn conforms(network: &dyn Network) {
         None,
         "no other name is answered"
     );
-    publisher.check();
+    publisher.check(START);
     assert_eq!(publisher.publication(), &published);
-    publisher.follow(Some(own), true);
+    publisher.follow(Some(own), true, START);
     assert_eq!(publisher.publication(), &published, "again, after waking up");
     hears(Some(own.address));
 
-    publisher.follow(None, false);
+    publisher.follow(None, false, START);
     assert_eq!(publisher.publication(), &Publication::NoAddress);
     hears(None);
 
-    // NET-2.2: the name of another device is never taken nor changed, and the others are not published.
+    // NET-2.2: the name of another device is never taken nor changed, and only it is withdrawn.
     let taken = names.last().expect("a name");
     let other = network.other_answers(&taken.host());
-    publisher.follow(Some(own), false);
-    let expected = TakenName {
-        name: taken.clone(),
-        address: Some(OTHER.into()),
+    publisher.follow(Some(own), false, START);
+    let one_taken = Publication::On {
+        address: own.address,
+        published: 4,
+        taken: vec![TakenName {
+            name: taken.clone(),
+            address: Some(OTHER.into()),
+        }],
     };
-    assert_eq!(publisher.publication(), &Publication::Taken(vec![expected]));
+    assert_eq!(publisher.publication(), &one_taken);
     assert_eq!(network.heard(&taken.host()), Some(OTHER.into()));
-    assert_eq!(network.heard(&names.first().expect("a name").host()), None);
+    assert_eq!(
+        network.heard(&names.first().expect("a name").host()),
+        Some(own.address.into())
+    );
+    publisher.follow(Some(own), false, START);
+    assert_eq!(publisher.publication(), &one_taken, "tried again, and still taken");
     drop(other);
-    publisher.follow(Some(own), false);
+    publisher.follow(Some(own), false, START);
     assert_eq!(
         publisher.publication(),
         &published,
@@ -98,7 +120,7 @@ impl Network for SimulatedNetwork {
         Box::new(self.clone())
     }
 
-    fn question(&self) -> Box<dyn NameQuestion + Send + Sync> {
+    fn question(&self) -> Box<dyn NetworkQuestion> {
         Box::new(self.clone())
     }
 
@@ -133,8 +155,8 @@ fn net_2_8_the_names_follow_the_address() {
     let mut publisher = publisher(&network);
     let host = ServiceName::all(&installation()).first().expect("a name").host();
     for last in [2, 7, 2] {
-        publisher.follow(Some(at(last)), false);
-        assert_eq!(publisher.publication(), &Publication::Published(at(last).address));
+        publisher.follow(Some(at(last)), false, START);
+        assert_eq!(publisher.publication(), &all_at(at(last).address));
         assert_eq!(
             network.heard(&host),
             [IpAddr::V4(at(last).address)],
@@ -147,47 +169,90 @@ fn net_2_8_the_names_follow_the_address() {
 fn net_2_8_names_that_were_lost_are_published_again() {
     let network = SimulatedNetwork::default();
     let mut publisher = publisher(&network);
-    publisher.follow(Some(at(2)), false);
+    publisher.follow(Some(at(2)), false, START);
     network.forget();
-    publisher.check();
-    assert_eq!(publisher.publication(), &Publication::Published(at(2).address));
+    publisher.check(START);
+    assert_eq!(publisher.publication(), &all_at(at(2).address));
     for name in ServiceName::all(&installation()) {
         assert_eq!(network.heard(&name.host()), [IpAddr::V4(at(2).address)]);
     }
     network.set_failing(true);
-    publisher.follow(Some(at(3)), false);
-    assert_eq!(publisher.publication(), &Publication::Failed);
+    publisher.follow(Some(at(3)), false, START);
+    let nothing = Publication::On {
+        address: at(3).address,
+        published: 0,
+        taken: Vec::new(),
+    };
+    assert_eq!(publisher.publication(), &nothing);
     network.set_failing(false);
-    publisher.follow(Some(at(3)), false);
-    assert_eq!(publisher.publication(), &Publication::Published(at(3).address));
+    publisher.follow(Some(at(3)), false, START);
+    assert_eq!(publisher.publication(), &all_at(at(3).address));
 }
 
 #[test]
 fn net_2_2_a_device_that_takes_a_name_later_is_found() {
     let network = SimulatedNetwork::default();
     let mut publisher = publisher(&network);
-    publisher.follow(Some(at(2)), false);
+    publisher.follow(Some(at(2)), false, START);
     let name = ServiceName::all(&installation()).first().expect("a name").clone();
     let _other = network.answer(&name.host(), OTHER.into());
-    publisher.check();
+    publisher.check(START);
     let taken = TakenName {
         name: name.clone(),
         address: Some(OTHER.into()),
     };
-    assert_eq!(publisher.publication(), &Publication::Taken(vec![taken]));
+    let one_taken = Publication::On {
+        address: at(2).address,
+        published: 4,
+        taken: vec![taken],
+    };
+    assert_eq!(publisher.publication(), &one_taken);
     assert_eq!(network.heard(&name.host()), [IpAddr::V4(OTHER)]);
+    let another = ServiceName::all(&installation()).last().expect("a name").host();
+    assert_eq!(network.heard(&another), [IpAddr::V4(at(2).address)]);
+}
+
+#[test]
+fn net_2_2_an_address_that_this_computer_lost_is_of_another_device_after_120_seconds() {
+    let network = SimulatedNetwork::default();
+    let mut publisher = publisher(&network);
+    publisher.follow(Some(at(2)), false, START);
+    let moved = Duration::from_secs(1000);
+    publisher.follow(Some(at(7)), false, moved);
+    // The router gave the old address to another device, which answers one of the names with it.
+    let name = ServiceName::all(&installation()).first().expect("a name").clone();
+    let _other = network.answer(&name.host(), at(2).address.into());
+    publisher.follow(Some(at(7)), false, moved + Duration::from_secs(119));
+    publisher.check(moved + Duration::from_secs(119));
+    assert_eq!(
+        publisher.publication(),
+        &all_at(at(7).address),
+        "a memory of the network"
+    );
+    publisher.follow(Some(at(7)), false, moved + Duration::from_secs(120));
+    publisher.check(moved + Duration::from_secs(120));
+    let taken = TakenName {
+        name,
+        address: Some(at(2).address.into()),
+    };
+    let one_taken = Publication::On {
+        address: at(7).address,
+        published: 4,
+        taken: vec![taken],
+    };
+    assert_eq!(publisher.publication(), &one_taken);
 }
 
 #[cfg(target_os = "linux")]
 mod real {
     //! Two computers on one cable.
 
-    use super::{Any, IpAddr, Network, OTHER, OWN, conforms, installation};
+    use super::{Any, IpAddr, Network, OTHER, OWN, START, all_at, conforms, installation};
     use crate::computers::{ADAPTER, Computers, alone, ip};
     use ornis_names::{
-        Interfaces, MulticastQuestion, NameQuestion, OwnAddress, OwnResponder, Proof, Publication, Publisher,
-        Responder, ResponderError, ResponderKind, ServiceName, SharedResponder, StartResponder, SystemInterfaces,
-        SystemResponders, own_address, system_responder,
+        Interfaces, MulticastQuestion, NameQuestion, NetworkQuestion, OwnAddress, OwnResponder, Proof, Publication,
+        Publisher, Responder, ResponderError, ResponderKind, ResponderQuestion, ServiceName, SharedResponder,
+        StartResponder, SystemInterfaces, SystemResponders, TakenName, own_address, system_responder,
     };
     use std::io::{BufRead, BufReader, Lines, Read};
     use std::net::Ipv4Addr;
@@ -290,8 +355,8 @@ mod real {
             }
         }
 
-        fn question(&self) -> Box<dyn NameQuestion + Send + Sync> {
-            Box::new(MulticastQuestion::SOON)
+        fn question(&self) -> Box<dyn NetworkQuestion> {
+            Box::new(ResponderQuestion)
         }
 
         fn heard(&self, host: &str) -> Option<IpAddr> {
@@ -334,6 +399,135 @@ mod real {
         }
     }
 
+    fn start(program: &str, arguments: &[&str]) -> Running {
+        Running(Command::new(program).args(arguments).spawn().expect("installed"))
+    }
+
+    /// Avahi with the lines `publish` in its settings. The computer of the test has its own `/run` and `/etc`:
+    /// neither program meets one of the runner.
+    fn start_avahi(publish: &[&str]) -> [Running; 2] {
+        if !publish.is_empty() {
+            let settings = format!("[publish]\n{}\n", publish.join("\n"));
+            std::fs::write("/etc/avahi/avahi-daemon.conf", settings).expect("written");
+        }
+        std::fs::create_dir_all("/run/dbus").expect("a folder");
+        let bus = start("dbus-daemon", &["--system", "--nofork", "--nopidfile"]);
+        std::thread::sleep(Duration::from_secs(1));
+        [
+            start("avahi-daemon", &["--no-drop-root", "--no-chroot", "--no-rlimits"]),
+            bus,
+        ]
+    }
+
+    #[test]
+    #[ignore = "needs an administrator: it makes a second computer (just system)"]
+    fn net_2_1_case_2k_a_responder_of_the_system_that_refuses_to_publish_is_not_used() {
+        let test = "real::net_2_1_case_2k_a_responder_of_the_system_that_refuses_to_publish_is_not_used";
+        if is_other() {
+            return;
+        }
+        let Some(computers) = alone(test) else {
+            return;
+        };
+        let _programs = start_avahi(&["disable-publishing=yes"]);
+        let end = Instant::now() + Duration::from_secs(20);
+        let is_there = || {
+            let asked = ["--system", "--print-reply", "--dest=org.freedesktop.Avahi", "/"];
+            let mut command = Command::new("dbus-send");
+            command.args(asked).arg("org.freedesktop.Avahi.Server.GetVersionString");
+            command.output().expect("installed").status.success()
+        };
+        while !is_there() {
+            assert!(Instant::now() < end, "Avahi runs");
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert!(system_responder().is_none() && SystemResponders::needs_own());
+        let real = Real { computers, test };
+        let host = ServiceName::all(&installation()).first().expect("a name").host();
+        let mut publisher = Publisher::new(&installation(), Box::new(SystemResponders), real.question());
+        publisher.follow(Some(real.own()), false, START);
+        assert_eq!(publisher.publication(), &all_at(OWN));
+        assert_eq!(real.heard(&host), Some(OWN.into()));
+    }
+
+    /// One of the names is of the second computer, behind the firewall that `close` puts in force: its address is
+    /// found, and the other four are answered.
+    fn one_is_disputed(test: &'static str, close: &dyn Fn() -> Vec<Running>) {
+        if is_other() {
+            return;
+        }
+        let Some(computers) = alone(test) else {
+            return;
+        };
+        let real = Real { computers, test };
+        let _firewall = close();
+        let names = ServiceName::all(&installation());
+        let [first, others @ ..] = &names;
+        let _other = real.other_answers(&first.host());
+        let mut publisher = Publisher::new(&installation(), real.start(), real.question());
+        publisher.follow(Some(real.own()), false, START);
+        let taken = TakenName {
+            name: first.clone(),
+            address: Some(OTHER.into()),
+        };
+        let one_taken = Publication::On {
+            address: OWN,
+            published: 4,
+            taken: vec![taken],
+        };
+        assert_eq!(publisher.publication(), &one_taken);
+        assert_eq!(real.heard(&first.host()), Some(OTHER.into()));
+        for name in others {
+            assert_eq!(real.heard(&name.host()), Some(OWN.into()), "{}", name.host());
+        }
+    }
+
+    fn done(program: &str, arguments: &[&str]) {
+        let output = Command::new(program).args(arguments).output().expect("installed");
+        let said = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "{program} {arguments:?}: {said}");
+    }
+
+    #[test]
+    #[ignore = "needs an administrator: it makes a second computer (just system)"]
+    fn net_2_2_case_2j_one_disputed_name_with_ufw() {
+        one_is_disputed("real::net_2_2_case_2j_one_disputed_name_with_ufw", &|| {
+            done("ufw", &["--force", "enable"]);
+            Vec::new()
+        });
+    }
+
+    #[test]
+    #[ignore = "needs an administrator: it makes a second computer (just system)"]
+    fn net_2_2_case_2j_one_disputed_name_with_firewalld() {
+        one_is_disputed("real::net_2_2_case_2j_one_disputed_name_with_firewalld", &|| {
+            std::fs::create_dir_all("/run/dbus").expect("a folder");
+            let bus = start("dbus-daemon", &["--system", "--nofork", "--nopidfile"]);
+            std::thread::sleep(Duration::from_secs(1));
+            let firewalld = start("/usr/sbin/firewalld", &["--nofork", "--nopid"]);
+            let end = Instant::now() + Duration::from_secs(60);
+            let is_there = || {
+                Command::new("firewall-cmd")
+                    .arg("--state")
+                    .output()
+                    .expect("ran")
+                    .status
+                    .success()
+            };
+            while !is_there() {
+                assert!(Instant::now() < end, "firewalld runs");
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            // As operation 4 leaves it: the names are open.
+            done(
+                "firewall-cmd",
+                &["--zone=public", &format!("--change-interface={ADAPTER}")],
+            );
+            done("firewall-cmd", &["--zone=public", "--add-port=5353/udp"]);
+            vec![firewalld, bus]
+        });
+    }
+
     #[test]
     #[ignore = "needs an administrator: it makes a second computer (just system)"]
     fn net_2_1_the_names_conform_with_the_responder_of_the_system() {
@@ -344,14 +538,7 @@ mod real {
         let Some(computers) = alone(test) else {
             return;
         };
-        // The computer of the test has its own `/run`: neither program meets one of the runner.
-        std::fs::create_dir_all("/run/dbus").expect("a folder");
-        let start = |program: &str, arguments: &[&str]| {
-            Running(Command::new(program).args(arguments).spawn().expect("installed"))
-        };
-        let _bus = start("dbus-daemon", &["--system", "--nofork", "--nopidfile"]);
-        std::thread::sleep(Duration::from_secs(1));
-        let _avahi = start("avahi-daemon", &["--no-drop-root", "--no-chroot", "--no-rlimits"]);
+        let _programs = start_avahi(&[]);
         let end = Instant::now() + Duration::from_secs(20);
         while system_responder().map(|responder| responder.kind()) != Some(ResponderKind::Avahi) {
             assert!(Instant::now() < end, "Avahi runs");
@@ -396,10 +583,10 @@ mod real {
         let mut publisher = Publisher::new(&installation(), real.start(), real.question());
         let mut follow = || {
             let own = own_address(&SystemInterfaces.list().expect("listed"));
-            publisher.follow(own, false);
+            publisher.follow(own, false, START);
             publisher.publication().clone()
         };
-        assert_eq!(follow(), Publication::Published(OWN));
+        assert_eq!(follow(), all_at(OWN));
         assert_eq!(real.heard(&host), Some(OWN.into()));
         assert_eq!(
             real.heard_from(Ipv4Addr::new(172, 17, 0, 2), &host),
@@ -412,7 +599,7 @@ mod real {
         ip(&format!("address flush dev {ADAPTER}"));
         ip(&format!("address add {new}/24 dev {ADAPTER}"));
         ip(&format!("route add default via {OTHER}"));
-        assert_eq!(follow(), Publication::Published(new));
+        assert_eq!(follow(), all_at(new));
         assert_eq!(real.heard(&host), Some(new.into()));
         assert!(changed.elapsed() < Duration::from_secs(30), "{:?}", changed.elapsed());
 

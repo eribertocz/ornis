@@ -1,6 +1,9 @@
 //! The own responder, `mdns-sd`, used where no system responder runs, and on Windows (NET-2.1, TEC-2).
 
-use crate::{Operation, RegisterFailure, Registration, Responder, ResponderError, ResponderKind, ServiceName};
+use crate::{
+    NetworkQuestion, Operation, OwnAddress, RegisterFailure, Registration, Responder, ResponderError, ResponderKind,
+    ServiceName,
+};
 use mdns_sd::{DaemonEvent, HostnameResolutionEvent, IfKind, ServiceDaemon, ServiceInfo};
 use ornis_clock::Deadline;
 use std::collections::HashMap;
@@ -38,6 +41,52 @@ impl OwnResponder {
             .and_then(|()| responder.daemon.enable_interface(IfKind::Addr(address.into())));
         only.map_err(|_| error(Operation::Start))?;
         Ok(responder)
+    }
+}
+
+/// The question to the network from the port of the names itself, as the responders ask each other. The answers come
+/// to every device, so that a firewall that refuses what this computer did not ask for lets them through where it lets
+/// the questions of the others through (NET-2.2). It starts anew each time, and remembers nothing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ResponderQuestion;
+
+impl ResponderQuestion {
+    /// How long the answers are heard.
+    const LISTENS: Duration = Duration::from_secs(2);
+
+    /// Every address that `responder` hears for `name`.
+    fn heard(responder: &OwnResponder, name: &ServiceName) -> Vec<IpAddr> {
+        let host = host(name);
+        let mut heard: Vec<IpAddr> = Vec::new();
+        let Ok(events) = responder.daemon.resolve_hostname(&host, None) else {
+            return heard;
+        };
+        let deadline = Deadline::after(Self::LISTENS);
+        while let Some(Ok(event)) = deadline.remaining().map(|left| events.recv_timeout(left)) {
+            if let HostnameResolutionEvent::AddressesFound(_, found) = event {
+                heard.extend(found.iter().map(mdns_sd::ScopedIp::to_ip_addr));
+            }
+        }
+        let _stopped = responder.daemon.stop_resolve_hostname(&host);
+        heard.sort_unstable();
+        heard.dedup();
+        heard
+    }
+}
+
+impl NetworkQuestion for ResponderQuestion {
+    fn ask(&self, own: OwnAddress, names: &[ServiceName]) -> Vec<Vec<IpAddr>> {
+        let Ok(responder) = OwnResponder::on(own.address) else {
+            return vec![Vec::new(); names.len()];
+        };
+        let responder = &responder;
+        let heard = std::thread::scope(|scope| {
+            let ask = |name| scope.spawn(move || Self::heard(responder, name));
+            let asked: Vec<_> = names.iter().map(ask).collect();
+            asked.into_iter().map(|one| one.join().unwrap_or_default()).collect()
+        });
+        responder.close();
+        heard
     }
 }
 

@@ -2,8 +2,8 @@
 
 use crate::publisher::{SharedResponder, StartResponder};
 use crate::{
-    NameQuestion, Operation, OwnAddress, Proof, RegisterFailure, Registration, Responder, ResponderError,
-    ResponderKind, ServiceName,
+    NetworkQuestion, Operation, OwnAddress, RegisterFailure, Registration, Responder, ResponderError, ResponderKind,
+    ServiceName,
 };
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -107,13 +107,8 @@ impl StartResponder for SimulatedNetwork {
     }
 }
 
-impl NameQuestion for SimulatedNetwork {
-    fn prove(&self, host: &str, address: IpAddr) -> Proof {
-        let heard = self.heard(host);
-        match heard.iter().find(|heard| **heard != address) {
-            Some(other) => Proof::Taken(*other),
-            None if heard.is_empty() => Proof::Silent,
-            None => Proof::Answered,
-        }
+impl NetworkQuestion for SimulatedNetwork {
+    fn ask(&self, _own: OwnAddress, names: &[ServiceName]) -> Vec<Vec<IpAddr>> {
+        names.iter().map(|name| self.heard(&name.host())).collect()
     }
 }

@@ -13,6 +13,7 @@
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 /// The variable that says that the test runs inside the first computer, with the name of the second.
 const INSIDE: &str = "ORNIS_TEST_OTHER_COMPUTER";
@@ -98,6 +99,16 @@ fn made() -> Made {
             ip(&format!("-n {name} address add {address}/24 dev {ADAPTER}"));
         }
         ip(&format!("-n {name} link set {ADAPTER} multicast on up"));
+    }
+    for name in [own, other] {
+        // A program that starts before the cable carries anything leaves the adapter out.
+        let is_up = || {
+            let shown = run("ip", &["-n", name, "link", "show", ADAPTER]).stdout;
+            String::from_utf8_lossy(&shown).contains("state UP")
+        };
+        while !is_up() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
     ip(&format!("-n {own} route add default via {OTHER}"));
     ip(&format!("-n {other} route add default via {OWN}"));
