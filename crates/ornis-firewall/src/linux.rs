@@ -94,7 +94,7 @@ impl HostFirewall for LinuxFirewall {
     fn others_refuse(&self, policy: &Policy) -> Result<Option<bool>, FirewallError> {
         let mut ports = policy.numbers(Transport::Tcp, Reach::Internal);
         ports.extend(policy.numbers(Transport::Tcp, Reach::Everybody));
-        others::refuse(&ports).map(Some)
+        others::refuse(&ports)
     }
 
     fn remove(&self, recorded: &[Made]) -> Result<(), FirewallError> {

@@ -220,6 +220,12 @@ fn net_2_5_every_browser_that_is_installed_trusts_the_root() {
         .filter(|browser| Path::new(browser).exists())
         .collect();
     assert!(!installed.is_empty(), "no browser is installed");
+    if std::env::var_os("GITHUB_ACTIONS").is_some() {
+        // The images of the runners have the three: without one, what the table of browsers says is not proved.
+        let missing = |browser: &&&str| !installed.contains(*browser);
+        let missing: Vec<&&str> = BROWSERS[..3].iter().filter(missing).collect();
+        assert!(missing.is_empty(), "{missing:?} are not installed");
+    }
     for (number, browser) in installed.iter().enumerate() {
         assert!(
             !trusts(browser, &folder, &host, number * 2),

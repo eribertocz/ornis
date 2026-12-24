@@ -199,3 +199,10 @@ path = "fuzz_targets/helper_answer.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "authority_answer"
+path = "fuzz_targets/authority_answer.rs"
+test = false
+doc = false
+bench = false

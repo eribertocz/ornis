@@ -113,7 +113,12 @@ pub fn ask(caller: &dyn Caller, task: TaskIdentifier, operation: &Ask) -> Result
     message.fill(0);
     std::hint::black_box(&message);
     let answer = answer.map_err(IssuingError::Call)?;
-    let answer: Answer = serde_json::from_slice(&answer).map_err(|_| IssuingError::Answer)?;
+    read(&answer)
+}
+
+/// Read the bytes of an answer of the issuing helper: the authority, if there is one.
+pub fn read(answer: &[u8]) -> Result<Option<Authority>, IssuingError> {
+    let answer: Answer = serde_json::from_slice(answer).map_err(|_| IssuingError::Answer)?;
     match (answer.outcome.as_str(), answer.reason) {
         ("done", None) => Ok(answer.authority),
         ("refused" | "failed", Some(reason)) => Err(IssuingError::Refused(reason)),

@@ -314,8 +314,18 @@ fn ornis_serves_its_address(layout: &Layout, root: &Certificate) {
     // minute: this test has one, and its own port 80 has no notice.
     let notices = layout.state(Owner::Ornis).join("notices.json");
     let read = || std::fs::read_to_string(&notices).unwrap_or_default();
-    let started = Instant::now();
-    while !read().contains("7443") {
+    // Which program it is, only the system may see; its service, everybody.
+    let groups = std::fs::read_to_string("/proc/self/cgroup").expect("readable");
+    let service = groups.lines().find_map(|line| {
+        let parts = line.rsplit(['/', ':']);
+        parts.filter_map(|part| part.strip_suffix(".service")).next()
+    });
+    let mut cause = json!({ "kind": "port-taken", "port": 7443 });
+    if let Some(service) = service.filter(|name| !name.starts_with("user@")) {
+        cause["program"] = json!(service);
+    }
+    let (cause, started) = (cause.to_string(), Instant::now());
+    while !read().contains(&cause) {
         assert!(started.elapsed() < Duration::from_secs(90), "{}", read());
         std::thread::sleep(Duration::from_millis(500));
     }

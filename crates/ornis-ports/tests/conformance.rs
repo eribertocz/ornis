@@ -12,7 +12,7 @@ fn it_conforms(ports: &dyn Ports, hold: &dyn Fn() -> (u16, Box<dyn FnOnce()>), n
     let holder = ports.holder(port).expect("readable").expect("held");
     assert!(!holder.is_own);
     let shown = holder.name.expect("a name");
-    assert!(shown.starts_with(name), "{shown} is not {name}");
+    assert_eq!(shown, name);
     free();
     assert_eq!(ports.holder(port), Ok(None));
 }
@@ -29,6 +29,25 @@ fn arc_2_2_case_4_the_simulated_ports_conform() {
     it_conforms(&ports, &hold, "nginx");
     ports.hide(true);
     assert!(ports.holder(443).is_err());
+}
+
+/// The name of this program as a person is told it: that of its file, or of the service that started it, as the
+/// kernel says it to the program itself. The runner of CI is such a service.
+#[cfg(any(target_os = "linux", windows))]
+fn this_program() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        let groups = std::fs::read_to_string("/proc/self/cgroup").expect("readable");
+        let service = groups.lines().find_map(|line| {
+            let parts = line.rsplit(['/', ':']);
+            parts.filter_map(|part| part.strip_suffix(".service")).next()
+        });
+        if let Some(service) = service.filter(|name| !name.starts_with("user@")) {
+            return service.to_owned();
+        }
+    }
+    let program = std::env::current_exe().expect("a program");
+    program.file_name().expect("a name").to_string_lossy().into_owned()
 }
 
 #[cfg(any(target_os = "linux", windows))]
@@ -50,16 +69,7 @@ fn arc_2_2_case_4_and_ins_5_1_the_ports_of_this_computer_name_the_program() {
             let listener = listener.take();
             (port, Box::new(move || drop(listener)) as Box<dyn FnOnce()>)
         };
-        let own = std::env::current_exe().expect("a program");
-        let own = own.file_name().expect("a name").to_string_lossy().into_owned();
-        // In a service, as the runner of CI may be, the service is named instead.
-        let holder = ports
-            .holder(port)
-            .expect("readable")
-            .and_then(|holder| holder.name)
-            .expect("a name");
-        let expected = if holder == own { own } else { holder };
-        it_conforms(&ports, &hold, &expected);
+        it_conforms(&ports, &hold, &this_program());
     }
 }
 

@@ -379,6 +379,123 @@ mod linux {
         assert!(left.is_empty(), "{left:?}");
     }
 
+    /// The power goes after so many changes of the tools of the firewall: each is behind a program that counts what
+    /// it changes, and does nothing more once that is over. The computer of the test has its own places for them.
+    struct Cuts;
+
+    impl Cuts {
+        /// Where the real tools are kept, and what is left to do.
+        const REAL: &str = "/run/real-tools";
+        const LEFT: &str = "/run/changes-left";
+
+        fn of(tools: &[&str]) -> Self {
+            std::fs::create_dir_all(Self::REAL).expect("a folder");
+            for path in tools {
+                let name = path.rsplit('/').next().expect("a name");
+                let (real, counted) = (format!("{}/{name}", Self::REAL), format!("/run/counted-{name}"));
+                tool("cp", &[path, &real]);
+                let script = format!(
+                    "#!/bin/sh\nleft=$(cat {left})\n[ \"$left\" -gt 0 ] || exit 1\ncase \" $* \" in\n  \
+                     *' -f '*|*--add-*|*--remove-*|*--load-*|*' allow '*|*' delete '*) echo $((left - 1)) > {left};;\n\
+                     esac\nexec {real} \"$@\"\n",
+                    left = Self::LEFT
+                );
+                std::fs::write(&counted, script).expect("written");
+                tool("chmod", &["755", &counted]);
+                tool("mount", &["--bind", &counted, path]);
+            }
+            Self.after(1_000_000);
+            Self
+        }
+
+        fn after(&self, changes: u32) {
+            std::fs::write(Self::LEFT, changes.to_string()).expect("written");
+        }
+    }
+
+    /// Case 8c: whatever step a change is cut after, a port that a person opened to everybody stays refused to a public
+    /// address, and the same change again ends it. How many cuts there were.
+    fn no_cut_opens_a_port(computers: &Computers, cuts: &Cuts) -> u32 {
+        let _listeners = listen();
+        let (firewall, mut recorded, mut tried) = (LinuxFirewall::default(), Vec::new(), 0);
+        let of = |ceyx| policy(&[(80, Reach::Internal), (443, ceyx), (7443, Reach::Internal)]);
+        for (from, to) in [(Reach::Internal, Reach::Nobody), (Reach::Everybody, Reach::Internal)] {
+            for changes in 0.. {
+                put(&firewall, &of(from), &mut recorded);
+                let plan = firewall.plan(&of(to), &recorded).expect("planned");
+                cuts.after(changes);
+                let ended = firewall.apply(&of(to), &plan, &recorded).is_ok();
+                cuts.after(1_000_000);
+                let far = [80, 7443].map(|port| computers.arrives(OWN_PUBLIC, port));
+                assert_eq!(far, [false; 2], "{to:?} after {changes} changes");
+                if from == Reach::Internal {
+                    assert!(!computers.arrives(OWN_PUBLIC, 443), "{to:?} after {changes} changes");
+                }
+                // As the updater records it before the change: both what was there and what comes.
+                recorded.extend(
+                    plan.into_iter()
+                        .filter(|made| !recorded.contains(made))
+                        .collect::<Vec<_>>(),
+                );
+                put(&firewall, &of(to), &mut recorded);
+                let near = [443, 7443].map(|port| computers.arrives(OWN, port));
+                assert_eq!(near, [to != Reach::Nobody, true], "{to:?} again");
+                if ended {
+                    break;
+                }
+                tried += 1;
+            }
+        }
+        firewall.remove(&recorded).expect("removed");
+        tried
+    }
+
+    #[test]
+    #[ignore = "it makes network namespaces: `just system` runs it"]
+    fn net_5_9_case_8c_no_cut_opens_a_port_with_nftables() {
+        let test = "linux::net_5_9_case_8c_no_cut_opens_a_port_with_nftables";
+        let Some(computers) = alone(test) else { return };
+        // The table is replaced in one step: for each of the two changes, a cut before it and one after it.
+        assert_eq!(no_cut_opens_a_port(&computers, &Cuts::of(&["/usr/sbin/nft"])), 4);
+        assert_eq!(kernel(), "");
+    }
+
+    #[test]
+    #[ignore = "it makes network namespaces: `just system` runs it"]
+    fn net_5_9_case_8c_no_cut_opens_a_port_with_ufw() {
+        let test = "linux::net_5_9_case_8c_no_cut_opens_a_port_with_ufw";
+        let Some(computers) = alone(test) else { return };
+        tool("ufw", &["--force", "enable"]);
+        for port in ["80/tcp", "443/tcp", "7443/tcp"] {
+            tool("ufw", &["allow", port]);
+        }
+        let cuts = Cuts::of(&["/usr/sbin/nft", "/usr/sbin/ufw"]);
+        assert!(
+            no_cut_opens_a_port(&computers, &cuts) > 2,
+            "also between the rules of ufw"
+        );
+    }
+
+    #[test]
+    #[ignore = "it makes network namespaces: `just system` runs it"]
+    fn net_5_9_case_8c_no_cut_opens_a_port_with_firewalld() {
+        let test = "linux::net_5_9_case_8c_no_cut_opens_a_port_with_firewalld";
+        let Some(computers) = alone(test) else { return };
+        let _daemons = start_firewalld();
+        tool(
+            "firewall-cmd",
+            &["--zone=public", &format!("--change-interface={ADAPTER}")],
+        );
+        for port in ["80/tcp", "443/tcp", "7443/tcp"] {
+            tool("firewall-cmd", &["--zone=public", &format!("--add-port={port}")]);
+        }
+        let cuts = Cuts::of(&["/usr/sbin/nft", "/usr/bin/firewall-cmd"]);
+        assert!(
+            no_cut_opens_a_port(&computers, &cuts) > 2,
+            "also between the rules of firewalld"
+        );
+    }
+
     #[test]
     #[ignore = "it makes network namespaces: `just system` runs it"]
     fn net_5_9_case_8d_a_zone_that_a_person_deleted_stops_neither_a_change_nor_the_uninstallation() {

@@ -38,6 +38,16 @@ fn listeners(table: &str, port: u16) -> Vec<u64> {
     table.lines().skip(1).filter_map(of_line).collect()
 }
 
+/// The numbers of the sockets of this computer that listen on `port` now.
+fn sockets(port: u16) -> std::io::Result<Vec<u64>> {
+    // Under `self`, because the unit of `ornis` sees nothing else of `/proc`.
+    let mut numbers = listeners(&std::fs::read_to_string("/proc/self/net/tcp")?, port);
+    // Without IPv6 there is no second table.
+    let second = std::fs::read_to_string("/proc/self/net/tcp6").unwrap_or_default();
+    numbers.extend(listeners(&second, port));
+    Ok(numbers)
+}
+
 /// The process that has the socket `number`, among those whose files this account may see.
 fn process_of(number: u64) -> Option<PathBuf> {
     let wanted = PathBuf::from(format!("socket:[{number}]"));
@@ -140,11 +150,7 @@ impl Ports for LinuxPorts {
     /// Of several listeners on one port, each on another address, one that is not of the installation is told
     /// (INS-5.6).
     fn holder(&self, port: u16) -> Result<Option<Holder>, PortsError> {
-        // Under `self`, because the unit of `ornis` sees nothing else of `/proc`.
-        let mut numbers = listeners(&std::fs::read_to_string("/proc/self/net/tcp")?, port);
-        // Without IPv6 there is no second table.
-        let second = std::fs::read_to_string("/proc/self/net/tcp6").unwrap_or_default();
-        numbers.extend(listeners(&second, port));
+        let numbers = sockets(port)?;
         let holder = |number: u64| {
             let (groups, program) = found(port, number);
             // A session of a person is no service that says which program it is.
@@ -155,7 +161,13 @@ impl Ports for LinuxPorts {
                 name: service.or(program).as_deref().and_then(shown),
             }
         };
-        let mut holders: Vec<Holder> = numbers.into_iter().map(holder).collect();
+        let mut holders: Vec<(u64, Holder)> = numbers.into_iter().map(|number| (number, holder(number))).collect();
+        if holders.iter().any(|(_, holder)| holder.name.is_none()) {
+            // A socket that was closed meanwhile has no program any more, and holds nothing.
+            let still = sockets(port)?;
+            holders.retain(|(number, _)| still.contains(number));
+        }
+        let mut holders: Vec<Holder> = holders.into_iter().map(|(_, holder)| holder).collect();
         holders.sort_by_key(|holder| holder.is_own);
         Ok(holders.into_iter().next())
     }

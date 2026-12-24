@@ -8,8 +8,12 @@
 
 mod category;
 #[cfg(target_os = "linux")]
+mod chain;
+#[cfg(target_os = "linux")]
 mod firewalld;
 mod host;
+#[cfg(target_os = "linux")]
+mod iptables;
 #[cfg(target_os = "linux")]
 mod linux;
 mod netsh;
