@@ -22,7 +22,7 @@ test("adm_2_3 the last check is told by the second, then by the minute", () => {
   const checked = "2026-12-23T10:43:00-04:00";
   expect(ago(checked, PRESENT, ES)).toBe("hace 12 segundos");
   expect(ago(checked, later(200), ES)).toBe("hace 3 minutos");
-  expect(ago("2026-12-23T10:43:12-04:00", PRESENT, ES)).toBe("ahora mismo");
+  expect(ago("2026-12-23T10:43:12-04:00", PRESENT, EN)).toBe("just now");
   expect(ago("2026-12-21T10:43:12-04:00", PRESENT, EN)).toBe("2026-12-21 10:43 (America/La_Paz)");
 });
 

@@ -35,13 +35,13 @@ describe("the first screen", () => {
     const home = installation();
     home.backups.failure = { nights: 3, cause: "folder_absent" };
     home.notices = [notice({ text: "notice.backup-failed", severity: "severe", place: "backups", count: 3 })];
-    const view = homeView(home, PRESENT, EVERY, ES);
-    expect(view.title).toBe("La copia de seguridad falló");
-    expect(view.lead).toBe("Aviso grave. Los tableros siguen funcionando con normalidad.");
-    expect(view.head?.why).toEqual(["Ocurrió 3 noches seguidas: el disco «Copias» (E:) no está conectado."]);
-    expect(view.head?.step).toBe("conecte el disco y haga una copia ahora.");
+    const view = homeView(home, PRESENT, EVERY, EN);
+    expect(view.title).toBe("The backup failed");
+    expect(view.lead).toBe("Severe notice. The dashboards go on working normally.");
+    expect(view.head?.why).toEqual(["It happened 3 nights in a row: the disk “Copias” (E:) is not connected."]);
+    expect(view.head?.step).toBe("connect the disk and make a backup now.");
     expect(view.head?.close).toBeNull();
-    expect(view.backups.hint).toBe("Falló 3 noches seguidas");
+    expect(view.backups.hint).toBe("Failed 3 nights in a row");
     home.backups.failure = { nights: 2, cause: "space" };
     expect(homeView(home, PRESENT, EVERY, EN).head?.why).toEqual(["It happened 2 nights in a row.", "There was not enough room in “Copias” (E:)."]);
     home.backups.failure = { nights: 1, cause: "incomplete" };
@@ -204,10 +204,10 @@ describe("the address", () => {
   });
 
   test("exp_3_1 the way opens only to the internal network, and says so before", () => {
-    const view = openView(address({ devices: "only_this_computer", root: null }), ES);
-    expect(view.hint).toContain("Internet sigue cerrado");
-    expect(view.steps.map((step) => step.state)).toEqual(["Pendiente", "Pendiente", "Pendiente", "Pendiente"]);
-    expect(questionOf({ do: "ask-devices", network: null }, ES)?.note).toBe("Por seguridad, le pediremos su llave de acceso.");
+    const view = openView(address({ devices: "only_this_computer", root: null }), EN);
+    expect(view.hint).toContain("The internet stays closed.");
+    expect(view.steps.map((step) => step.state)).toEqual(["Pending", "Pending", "Pending", "Pending"]);
+    expect(questionOf({ do: "ask-devices", network: null }, EN)?.note).toBe("For security, we will ask for your passkey.");
   });
 
   test("exp_1_3 a public network changes nothing, and says each step", () => {
@@ -236,12 +236,12 @@ describe("the address", () => {
 
 describe("the task", () => {
   test("arc_3_3 its step, its text and the time left", () => {
-    const view = taskView(task(), PRESENT, ES);
-    expect([view.title, view.lead]).toEqual(["Haciendo una copia de seguridad", "La empezó usted a las 10:42 (America/La_Paz)."]);
-    expect([view.progress.step, view.progress.left, view.progress.part]).toEqual(["Paso 3 de 5", "Quedan unos 2 minutos", 0.4]);
-    expect(view.steps.map((step) => step.state)).toEqual(["Correcto", "Correcto", "En curso", "Pendiente", "Pendiente"]);
-    expect(taskView(task({ seconds_left: 5 }), PRESENT, ES).progress.left).toBe("Casi listo");
-    expect(taskView(task({ seconds_left: null }), PRESENT, ES).progress.left).toBe("");
+    const view = taskView(task(), PRESENT, EN);
+    expect([view.title, view.lead]).toEqual(["Making a backup", "You started it at 10:42 (America/La_Paz)."]);
+    expect([view.progress.step, view.progress.left, view.progress.part]).toEqual(["Step 3 of 5", "About 2 minutes left", 0.4]);
+    expect(view.steps.map((step) => step.state)).toEqual(["Correct", "Correct", "Running", "Pending", "Pending"]);
+    expect(taskView(task({ seconds_left: 5 }), PRESENT, EN).progress.left).toBe("Almost ready");
+    expect(taskView(task({ seconds_left: null }), PRESENT, EN).progress.left).toBe("");
   });
 
   test("exp_2_3 a task that pauses the platform does not say that the dashboards work", () => {
@@ -251,8 +251,8 @@ describe("the task", () => {
 
   test("arc_3_3 finished, undone, failed and unsettled each say what became of it", () => {
     const ended = { ended: "2026-12-23T10:44:00-04:00", seconds_left: null } as const;
-    const good = taskView(task({ ...ended, state: "finished", backup: { bytes: 5_900_000_000, folder: { label: "Copias", place: "E:" } } }), PRESENT, ES);
-    expect([good.title, good.lead]).toEqual(["Copia de seguridad terminada", "2026-12-23 10:44 (America/La_Paz), 5,9 GB, en «Copias» (E:)"]);
+    const good = taskView(task({ ...ended, state: "finished", backup: { bytes: 5_900_000_000, folder: { label: "Copias", place: "E:" } } }), PRESENT, EN);
+    expect([good.title, good.lead]).toEqual(["Backup finished", "2026-12-23 10:44 (America/La_Paz), 5.9 GB, on “Copias” (E:)"]);
     expect(taskView(task({ ...ended, state: "finished", interrupted: true }), PRESENT, EN).interruption).toBe("The task backup was interrupted and is now finished.");
     expect(taskView(task({ ...ended, state: "undone", interrupted: true }), PRESENT, EN).interruption).toContain("Nothing changed.");
     expect(taskView(task({ ...ended, state: "unsettled" }), PRESENT, EN).problem?.happened).toBe("The task backup could not be undone completely");
@@ -267,10 +267,10 @@ describe("the task", () => {
   });
 
   test("arc_3_3 with the connection lost, the last thing known stays in sight", () => {
-    const view = lostView(task(), PRESENT, "Oficina", ES);
-    expect(view.step).toBe("Paso 3 de 5: copiar los tableros");
-    expect(view.lastKnown).toBe("Lo último que supimos, a las 10:43 (America/La_Paz)");
-    expect(words(view.check)).toContain("la red Oficina");
+    const view = lostView(task(), PRESENT, "Oficina", EN);
+    expect(view.step).toBe("Step 3 of 5: copy the dashboards");
+    expect(view.lastKnown).toBe("The last we knew, at 10:43 (America/La_Paz)");
+    expect(words(view.check)).toContain("the network Oficina");
     expect(words(lostView(task(), PRESENT, null, EN).check)).toContain("the network of Ornis");
   });
 });
@@ -279,9 +279,9 @@ describe("errors, the record and the versions", () => {
   const busy = { status: 409, code: "ORN_ADM_BUSY", text: "error.busy", parameters: {}, identifier: "a".repeat(32), task: { task: "b".repeat(32), kind: "backup", expected_end: "2026-12-23T10:44:00-04:00", zone: "America/La_Paz" } };
 
   test("exp_4_1 the text, what to do and the code beside it", () => {
-    const view = problemView(busy, { do: "back-up" }, ES);
-    expect(view.happened).toBe("Hay otra tarea en curso: copia de seguridad. Fin previsto: 10:44 (America/La_Paz)");
-    expect(view.actions.map((action) => action.label)).toEqual(["Ver la tarea", "Intentar de nuevo"]);
+    const view = problemView(busy, { do: "back-up" }, EN);
+    expect(view.happened).toBe("Another task is running: backup. Expected end: 10:44 (America/La_Paz)");
+    expect(view.actions.map((action) => action.label)).toEqual(["See the task", "Try again"]);
     expect(view.code).toBe("ORN_ADM_BUSY");
   });
 
@@ -294,12 +294,12 @@ describe("errors, the record and the versions", () => {
   test("adm_2_2 the record by days, with the words of each action, and the key of an unknown one", () => {
     const page = example<Mutable<RecordPage>>("getRecord");
     page.entries.push({ entry: 1, at: "2026-12-21T01:00:00-04:00", action: "later.action", actor: "rescue", name: null, target: { odd: "1" } });
-    const view = recordView(page, page.entries, ES);
+    const view = recordView(page, page.entries, EN);
     expect(view.days.map((day) => day.day)).toEqual(["2026-12-23", "2026-12-22", "2026-12-21"]);
     expect(view.days.flatMap((day) => day.entries.map((entry) => entry.what))).toEqual([
-      "Copia de seguridad hecha", "Lucía Fernández pasó de Lector a Autor", "Joaquín Vega aceptó su invitación", "Tomás Quispe es administrador", "Segunda llave de acceso: «No la quiero»", "later.action",
+      "Backup made", "Lucía Fernández went from Reader to Author", "Joaquín Vega accepted the invitation", "Tomás Quispe is an administrator", "Second passkey: “I do not want it”", "later.action",
     ]);
-    expect(view.days[2]?.entries.at(-1)?.who).toBe("Rescate");
+    expect(view.days[2]?.entries.at(-1)?.who).toBe("Rescue");
     expect(joinEntries(page.entries, page.entries)).toHaveLength(6);
   });
 

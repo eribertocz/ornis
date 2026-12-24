@@ -1,6 +1,4 @@
 // The tests in the browsers (TST-2): the three engines, in the official container of Playwright.
-// `matrix` tests every screen in every theme, width and language. `sketch` compares the screens and
-// their tasks with those of the sketch, in Chromium.
 import { defineConfig, devices } from "@playwright/test";
 
 const ENGINES = { chromium: devices["Desktop Chrome"], firefox: devices["Desktop Firefox"], webkit: devices["Desktop Safari"] };
@@ -19,5 +17,6 @@ export default defineConfig({
   expect: { timeout: 5_000, toHaveScreenshot: { maxDiffPixelRatio: 0.001 } },
   snapshotPathTemplate: "tests/browser/references/{projectName}/{arg}{ext}",
   use: { locale: "es-BO", contextOptions: { reducedMotion: "reduce" }, trace: "off" },
-  projects: chosen.map((name) => ({ name, use: ENGINES[name] })),
+  // The words and the actions of a page are the same in every engine: one is enough to compare them.
+  projects: chosen.map((name) => ({ name, use: ENGINES[name], testIgnore: name === "chromium" ? [] : ["sketch.spec.mjs"] })),
 });

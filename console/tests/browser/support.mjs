@@ -58,6 +58,8 @@ export const test = base.extend({
       const server = typeof what === "string" ? (await tell(what, folder)).server : what.server;
       servers.push(server);
       if (language !== "es") server.change("getSession", (session) => (session.language = language));
+      // Before anybody is signed in, the language is that of the browser.
+      await page.addInitScript((code) => Object.defineProperty(navigator, "languages", { get: () => [code] }), language);
       const path = typeof what === "string" ? (STORIES[what]?.[0] ?? LIVE_STORIES[what].path) : what.path;
       await page.goto(server.address + path);
       if (typeof what === "string" && LIVE_STORIES[what]) await LIVE_STORIES[what].then(page, server);
@@ -93,7 +95,7 @@ export function overflowing(page) {
   return page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const found = document.documentElement.scrollWidth > width ? [`the page is ${document.documentElement.scrollWidth} wide`] : [];
-    for (const element of document.querySelectorAll("#console *:not(.hidden, svg *)")) {
+    for (const element of document.querySelectorAll("#console *:not(.hidden, .hidden *, svg *)")) {
       const box = element.getBoundingClientRect();
       if (box.width > 0 && (box.right > width + 1 || box.left < -1)) found.push(`${element.tagName}.${element.className} from ${box.left} to ${box.right}`);
       const isText = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.data.trim() !== "");

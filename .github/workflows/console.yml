@@ -1,0 +1,72 @@
+name: console
+
+# The console in the browser (#280): its checks, its unit tests, its build, and every screen in the
+# three engines, in the official container of Playwright (TST-2). A push to a branch runs the
+# checks and one engine, for an early answer; a pull request and `main` run everything.
+
+on:
+  push:
+    branches: [main, "issue-*"]
+    paths: &paths
+      - ".github/workflows/console.yml"
+      - "browser-dependencies.toml"
+      - "console/**"
+      - "crates/ornis-catalog/catalog/**"
+      - "crates/ornis-console/openapi.json"
+      - "spec/behavior/sketches/**"
+      - "spec/reference/codes.md"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: console
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the packages of the lock
+        run: npm ci --no-audit --no-fund
+      - name: No package has an open advisory
+        run: npm audit --audit-level=low
+      - name: Checks, types, unit tests, build, size and reproducibility
+        run: npm run check
+
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON((github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && '["chromium", "firefox", "webkit"]' || '["chromium"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    env:
+      ENGINE: ${{ matrix.engine }}
+      # Firefox runs only with a home that belongs to its account.
+      HOME: /root
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the packages of the lock
+        run: npm ci --no-audit --no-fund
+      - name: Build the product, and the console with every page of the sketch
+        run: npm run build && npm run build:sketch
+      - name: Every screen and every behavior
+        run: npm run browser
