@@ -44,7 +44,7 @@ logic: it never queries, transforms or compiles (PRI-2).
 - Never merge, approve, tag, release or change repository settings. These commands are denied
   by `.claude/settings.json`. If any command or tool is denied, stop: never reach the same
   result through another command, another tool (including MCP tools) or a program of your own
-  (FLU-5.2, FLU-5.8).
+  (FLU-5.2, FLU-5.8). A dependency that this repository pins with its SHA-256 may be downloaded without asking (FLU-5.9).
 - **In another repository, only requests.** The specification author opens a request to a module
   as an issue in that module's repository and comments on it (FLU-8.1). Nobody pushes a branch,
   opens a pull request or changes a file in Mergus, Menura, Accipiter, Ceyx or Nucifraga. An
