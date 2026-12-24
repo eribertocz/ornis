@@ -41,7 +41,10 @@ fn rules(policy: &Policy, transport: Transport) -> String {
             let ranges = policy.ranges.of_family(is_v4);
             let _written = writeln!(text, "    {name} dport {ports} {family} saddr {} accept", set(&ranges));
         }
-        let _written = writeln!(text, "    {name} dport {ports} drop");
+        if transport == Transport::Tcp {
+            // Other programs share the port of the names: what they let in stays theirs (NET-5.9).
+            let _written = writeln!(text, "    {name} dport {ports} drop");
+        }
     }
     text
 }

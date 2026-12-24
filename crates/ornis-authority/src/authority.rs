@@ -21,6 +21,17 @@ pub struct AuthorityLifetimes {
     pub intermediate: Duration,
 }
 
+impl AuthorityLifetimes {
+    /// 20 years for the root and 10 for the intermediate [Default] (NET-2.3).
+    pub const INSTALLATION: Self = Self {
+        root: Duration::from_secs(20 * YEAR),
+        intermediate: Duration::from_secs(10 * YEAR),
+    };
+}
+
+/// The seconds of a year of 365.25 days.
+const YEAR: u64 = 31_557_600;
+
 /// A new authority: the root certificate, its key, and the intermediate that issues the leaves.
 ///
 /// The root key leaves this value only to be kept inside the encrypted backup (NET-2.3); the
@@ -142,32 +153,63 @@ pub fn create_authority(
     lifetimes: AuthorityLifetimes,
     clock: &dyn Clock,
 ) -> Result<NewAuthority, AuthorityError> {
-    let names = ServiceName::all(installation);
-    let now = clock.now();
-    let root_validity = Validity::starting_before(now, lifetimes.root);
-    let root_params = authority_params(format!("{installation} root"), 1, &names, root_validity)?;
-    let root_key = new_key()?;
-    let root = root_params
-        .self_signed(&root_key)
-        .map_err(|_| AuthorityError::Signing)?;
-    let root_issuer = Issuer::new(root_params, root_key);
-
-    let intermediate_validity = Validity::starting_before(now, lifetimes.intermediate);
-    let intermediate_params =
-        authority_params(format!("{installation} intermediate"), 0, &names, intermediate_validity)?;
-    let intermediate_key = new_key()?;
-    let intermediate_signed = intermediate_params
-        .signed_by(&intermediate_key, &root_issuer)
-        .map_err(|_| AuthorityError::Signing)?;
-    let intermediate = Intermediate {
-        certificate: Certificate::new(&intermediate_signed, intermediate_validity),
-        key: SecretKey::new(intermediate_key.serialize_pem()),
-        issuer: Issuer::new(intermediate_params, intermediate_key),
-        names,
-    };
+    let validity = Validity::starting_before(clock.now(), lifetimes.root);
+    let params = root_params(installation, validity)?;
+    let key = new_key()?;
+    let root = params.self_signed(&key).map_err(|_| AuthorityError::Signing)?;
+    let issuer = Issuer::new(params, key);
+    let intermediate = sign_intermediate(installation, &issuer, lifetimes.intermediate, clock)?;
     Ok(NewAuthority {
-        root: Certificate::new(&root, root_validity),
-        root_key: SecretKey::new(root_issuer.key().serialize_pem()),
+        root: Certificate::new(&root, validity),
+        root_key: SecretKey::new(issuer.key().serialize_pem()),
         intermediate,
+    })
+}
+
+/// A new intermediate of `installation`, signed by the root `root`, whose key is `root_key` (SEC-5.1). It
+/// never lasts longer than the root.
+pub fn renew_intermediate(
+    installation: &InstallationName,
+    root: &Certificate,
+    root_key: &SecretKey,
+    life: Duration,
+    clock: &dyn Clock,
+) -> Result<Intermediate, AuthorityError> {
+    let key = KeyPair::from_pem(root_key.expose_pem()).map_err(|_| AuthorityError::Unreadable)?;
+    if !root.holds_key(&key)? {
+        return Err(AuthorityError::Unreadable);
+    }
+    let issuer = Issuer::new(root_params(installation, root.validity())?, key);
+    let left = root
+        .validity()
+        .not_after
+        .duration_since(clock.now())
+        .unwrap_or_default();
+    sign_intermediate(installation, &issuer, life.min(left), clock)
+}
+
+/// The parameters of the root.
+fn root_params(installation: &InstallationName, validity: Validity) -> Result<CertificateParams, AuthorityError> {
+    let names = ServiceName::all(installation);
+    authority_params(format!("{installation} root"), 1, &names, validity)
+}
+
+/// An intermediate of `installation` signed by `root`.
+fn sign_intermediate(
+    installation: &InstallationName,
+    root: &Issuer<'_, KeyPair>,
+    life: Duration,
+    clock: &dyn Clock,
+) -> Result<Intermediate, AuthorityError> {
+    let names = ServiceName::all(installation);
+    let validity = Validity::starting_before(clock.now(), life);
+    let params = authority_params(format!("{installation} intermediate"), 0, &names, validity)?;
+    let key = new_key()?;
+    let signed = params.signed_by(&key, root).map_err(|_| AuthorityError::Signing)?;
+    Ok(Intermediate {
+        certificate: Certificate::new(&signed, validity),
+        key: SecretKey::new(key.serialize_pem()),
+        issuer: Issuer::new(params, key),
+        names,
     })
 }

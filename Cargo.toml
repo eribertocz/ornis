@@ -68,6 +68,7 @@ serde_core = { opt-level = 3 }
 serde_json = { opt-level = 3 }
 
 [workspace.dependencies]
+age = { version = "0.13", default-features = false }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 cyclonedx-bom = { version = "0.9", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

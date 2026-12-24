@@ -17,6 +17,12 @@ pub enum AuthorityError {
     QrCode,
     /// A certificate or a key read back from its file is not one the authority wrote (PRT-3.5).
     Unreadable,
+    /// A request to sign is not exactly one for a name, signed with its own key (PRC-5.7).
+    RequestRefused,
+    /// A root is not one of this installation and nothing more (PRC-5.2, operation 4).
+    RootRefused,
+    /// This is not a recovery key, or not the one that the root key was sealed to (NET-2.9).
+    RecoveryKey,
 }
 
 impl fmt::Display for AuthorityError {

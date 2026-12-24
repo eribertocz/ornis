@@ -208,8 +208,8 @@ mod linux {
 
     #[test]
     #[ignore = "it makes network namespaces: `just system` runs it"]
-    fn arc_2_2_case_4_and_net_5_1_case_8_nftables_with_a_second_computer() {
-        let test = "linux::arc_2_2_case_4_and_net_5_1_case_8_nftables_with_a_second_computer";
+    fn net_5_9_case_8b_and_net_5_1_case_8_nftables_with_a_second_computer() {
+        let test = "linux::net_5_9_case_8b_and_net_5_1_case_8_nftables_with_a_second_computer";
         let Some(computers) = alone(test) else { return };
         it_conforms(&LinuxFirewall::default(), &kernel);
         a_second_computer_tries(&computers, &kernel, true);
@@ -235,8 +235,8 @@ mod linux {
 
     #[test]
     #[ignore = "it makes network namespaces: `just system` runs it"]
-    fn net_5_1_ufw_lets_the_same_devices_through_and_keeps_the_rules_of_a_person() {
-        let test = "linux::net_5_1_ufw_lets_the_same_devices_through_and_keeps_the_rules_of_a_person";
+    fn net_5_9_case_8b_ufw_lets_the_same_devices_through_and_keeps_the_rules_of_a_person() {
+        let test = "linux::net_5_9_case_8b_ufw_lets_the_same_devices_through_and_keeps_the_rules_of_a_person";
         let Some(computers) = alone(test) else { return };
         let ufw = |line: &str| tool("ufw", &line.split(' ').collect::<Vec<_>>());
         ufw("--force enable");
@@ -244,6 +244,8 @@ mod linux {
         ufw("allow from 192.168.0.0/16 to any port 80,443,7443 proto tcp");
         ufw("deny from 172.16.0.0/12 to any port 80,443,7443 proto tcp");
         ufw("allow 5432/tcp comment Ornis");
+        // Case 8b: a person opened the port to everybody, and the ranges alone arrive.
+        ufw("allow 443/tcp");
         let settings = || {
             ["user.rules", "user6.rules"]
                 .map(|name| read(&format!("/etc/ufw/{name}")))
@@ -303,13 +305,15 @@ mod linux {
 
     #[test]
     #[ignore = "it makes network namespaces: `just system` runs it"]
-    fn net_5_1_firewalld_lets_the_same_devices_through_and_is_left_as_it_was() {
-        let test = "linux::net_5_1_firewalld_lets_the_same_devices_through_and_is_left_as_it_was";
+    fn net_5_9_case_8b_firewalld_lets_the_same_devices_through_and_is_left_as_it_was() {
+        let test = "linux::net_5_9_case_8b_firewalld_lets_the_same_devices_through_and_is_left_as_it_was";
         let Some(computers) = alone(test) else { return };
         let daemons = start_firewalld();
         let firewalld = |line: &str| tool("firewall-cmd", &line.split(' ').collect::<Vec<_>>());
         let of_a_person = r#"--add-rich-rule=rule family="ipv4" source address="192.168.0.0/16" port port="443" protocol="tcp" accept"#;
         tool("firewall-cmd", &["--zone=home", of_a_person]);
+        // Case 8b: a person opened the port to everybody, and the ranges alone arrive.
+        firewalld("--zone=home --add-port=443/tcp");
         firewalld(&format!("--zone=home --change-interface={ADAPTER}"));
         let zones = || {
             let names = std::fs::read_dir("/etc/firewalld/zones").expect("readable").flatten();

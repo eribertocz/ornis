@@ -89,7 +89,7 @@ impl Intermediate {
 }
 
 /// The parameters of the leaf of `name`.
-fn leaf_params(name: &ServiceName, validity: Validity) -> Result<CertificateParams, AuthorityError> {
+pub(crate) fn leaf_params(name: &ServiceName, validity: Validity) -> Result<CertificateParams, AuthorityError> {
     let mut params = CertificateParams::new(vec![name.host()]).map_err(|_| AuthorityError::Signing)?;
     let mut subject = DistinguishedName::new();
     subject.push(DnType::CommonName, name.host());

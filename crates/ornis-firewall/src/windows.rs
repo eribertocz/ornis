@@ -1,6 +1,6 @@
-//! The firewall of Windows. For each port there is a rule that allows the ranges, in the private and the
-//! domain profiles, and one that refuses every other address in all of them: there a refusal wins over
-//! whatever another rule allows (NET-5.1).
+//! The firewall of Windows. For each port of TCP there is a rule that allows the ranges in the private and
+//! the domain profiles, one that refuses every other address there, and one that refuses everybody in the
+//! public profile: a refusal wins over whatever another rule allows (NET-5.1, NET-5.9).
 //!
 //! The rules are made with the module of the system for it, which names each by an identifier that no two
 //! share, and are read where the system keeps them, in words that no language changes.
@@ -104,20 +104,28 @@ fn rules_of(policy: &Policy, port: &Port) -> Vec<Rule> {
         profile,
     };
     let any = || vec!["Any".to_owned()];
+    let trusted = || vec!["Private", "Domain"];
     let (v4, v6) = (policy.ranges.of_family(true), policy.ranges.of_family(false));
-    match port.reach {
-        Reach::Nobody => vec![rule("refuse", "Block", any(), vec!["Any"])],
-        Reach::Everybody => vec![rule("allow", "Allow", any(), vec!["Private", "Domain"])],
+    let mut rules = match port.reach {
+        Reach::Nobody => return vec![rule("refuse", "Block", any(), vec!["Any"])],
+        Reach::Everybody => vec![rule("allow", "Allow", any(), trusted())],
         Reach::Internal => {
             let mut others = all_but(&v4, Ipv4Addr::UNSPECIFIED.into(), Ipv4Addr::BROADCAST.into());
             let last = Ipv6Addr::from_bits(u128::MAX);
             others.extend(all_but(&v6, Ipv6Addr::UNSPECIFIED.into(), last.into()));
             vec![
-                rule("refuse", "Block", others, vec!["Any"]),
-                rule("allow", "Allow", [v4, v6].concat(), vec!["Private", "Domain"]),
+                rule("allow", "Allow", [v4, v6].concat(), trusted()),
+                rule("refuse", "Block", others, trusted()),
             ]
         }
+    };
+    if port.transport == Transport::Udp {
+        // Other programs share the port of the names (NET-5.9).
+        rules.retain(|rule| rule.action == "Allow");
+    } else {
+        rules.push(rule("refuse-public", "Block", any(), vec!["Public"]));
     }
+    rules
 }
 
 /// Run the script with `change`.
@@ -265,31 +273,34 @@ mod tests {
     }
 
     #[test]
-    fn net_5_1_the_rules_that_allow_are_for_the_private_and_domain_profiles_only() {
-        let port = |reach| Port {
-            transport: Transport::Tcp,
-            number: 443,
-            reach,
-        };
-        for reach in [Reach::Internal, Reach::Everybody, Reach::Nobody] {
+    fn net_5_9_each_rule_has_its_addresses_and_its_profiles() {
+        let rules = |transport, reach| {
             let ranges = Ranges::parse(["192.168.0.0/16"]).unwrap_or_else(|_| unreachable!("a private range"));
+            let port = Port {
+                transport,
+                number: 443,
+                reach,
+            };
             let policy = Policy {
                 ranges,
-                ports: vec![port(reach)],
+                ports: vec![port],
             };
-            for rule in rules_of(&policy, &policy.ports[0]) {
-                let is_allowed = rule.action == "Allow";
-                assert_eq!(
-                    rule.profile,
-                    if is_allowed {
-                        vec!["Private", "Domain"]
-                    } else {
-                        vec!["Any"]
-                    }
-                );
-                assert!(!(is_allowed && reach == Reach::Nobody));
-                assert_eq!(rule.remote == ["Any"], reach != Reach::Internal);
-            }
-        }
+            let rules = rules_of(&policy, &port).into_iter();
+            rules
+                .map(|rule| (rule.action, rule.profile, rule.remote == ["Any"]))
+                .collect::<Vec<_>>()
+        };
+        let trusted = || vec!["Private", "Domain"];
+        let public = ("Block", vec!["Public"], true);
+        assert_eq!(
+            rules(Transport::Tcp, Reach::Internal),
+            [("Allow", trusted(), false), ("Block", trusted(), false), public.clone()]
+        );
+        assert_eq!(
+            rules(Transport::Tcp, Reach::Everybody),
+            [("Allow", trusted(), true), public]
+        );
+        assert_eq!(rules(Transport::Tcp, Reach::Nobody), [("Block", vec!["Any"], true)]);
+        assert_eq!(rules(Transport::Udp, Reach::Internal), [("Allow", trusted(), false)]);
     }
 }

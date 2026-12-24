@@ -25,6 +25,17 @@ impl Certificate {
             },
         })
     }
+
+    /// Whether the public key of the certificate is the one of `key`.
+    pub(crate) fn holds_key(&self, key: &KeyPair) -> Result<bool, AuthorityError> {
+        let parsed = x509_cert::Certificate::from_der(&self.der).map_err(|_| AuthorityError::Unreadable)?;
+        let public = parsed
+            .tbs_certificate()
+            .subject_public_key_info()
+            .subject_public_key
+            .raw_bytes();
+        Ok(public == key.public_key_raw())
+    }
 }
 
 impl Intermediate {
@@ -38,7 +49,7 @@ impl Intermediate {
     ) -> Result<Self, AuthorityError> {
         let certificate = Certificate::from_pem(certificate_pem)?;
         let key_pair = KeyPair::from_pem(key.expose_pem()).map_err(|_| AuthorityError::Unreadable)?;
-        if !certificate_holds_key(&certificate, &key_pair)? {
+        if !certificate.holds_key(&key_pair)? {
             return Err(AuthorityError::Unreadable);
         }
         let names = ServiceName::all(installation);
@@ -55,15 +66,4 @@ impl Intermediate {
             names,
         })
     }
-}
-
-/// Whether the public key of `certificate` is the one of `key`.
-fn certificate_holds_key(certificate: &Certificate, key: &KeyPair) -> Result<bool, AuthorityError> {
-    let parsed = x509_cert::Certificate::from_der(certificate.der()).map_err(|_| AuthorityError::Unreadable)?;
-    let public = parsed
-        .tbs_certificate()
-        .subject_public_key_info()
-        .subject_public_key
-        .raw_bytes();
-    Ok(public == key.public_key_raw())
 }
