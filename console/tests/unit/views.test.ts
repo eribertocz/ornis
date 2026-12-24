@@ -271,7 +271,7 @@ describe("the task", () => {
     expect(view.step).toBe("Step 3 of 5: copy the dashboards");
     expect(view.lastKnown).toBe("The last we knew, at 10:43 (America/La_Paz)");
     expect(words(view.check)).toContain("the network Oficina");
-    expect(words(lostView(task(), PRESENT, null, EN).check)).toContain("the network of Ornis");
+    expect(words(lostView(task(), PRESENT, null, EN).check)).toContain("on your network");
   });
 });
 

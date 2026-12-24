@@ -296,7 +296,7 @@
   "lost.backup": "The backup does not stop because of this. We try again by ourselves every 5 seconds.",
   "lost.task": "The task does not stop because of this. We try again by ourselves every 5 seconds.",
   "lost.page": "We try again by ourselves every 5 seconds.",
-  "lost.minute": "If it lasts more than a minute, check that this device is still on the network of Ornis and that the computer of Ornis is on.",
+  "lost.minute": "If it lasts more than a minute, check that this device is still on your network and that the computer of Ornis is on.",
   "lost.minute-network": "If it lasts more than a minute, check that this device is still on the network <b>{network}</b> and that the computer of Ornis is on.",
   "lost.last-known": "The last we knew, at {moment}",
   "console.order.not-arrived": "The order did not reach Ornis. Nothing changed.",

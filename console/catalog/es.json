@@ -296,7 +296,7 @@
   "lost.backup": "La copia no se detiene por esto. Volvemos a intentarlo solos cada 5 segundos.",
   "lost.task": "La tarea no se detiene por esto. Volvemos a intentarlo solos cada 5 segundos.",
   "lost.page": "Volvemos a intentarlo solos cada 5 segundos.",
-  "lost.minute": "Si dura más de un minuto, compruebe que este dispositivo sigue en la red de Ornis y que la computadora de Ornis está encendida.",
+  "lost.minute": "Si dura más de un minuto, compruebe que este dispositivo sigue en su red y que la computadora de Ornis está encendida.",
   "lost.minute-network": "Si dura más de un minuto, compruebe que este dispositivo sigue en la red <b>{network}</b> y que la computadora de Ornis está encendida.",
   "lost.last-known": "Lo último que supimos, a las {moment}",
   "console.order.not-arrived": "La orden no llegó a Ornis. Nada cambió.",
