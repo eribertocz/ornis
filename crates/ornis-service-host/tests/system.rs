@@ -113,10 +113,14 @@ impl World {
 
 impl Drop for World {
     fn drop(&mut self) {
+        // The updater ends by itself once it has removed the rest; the script in its place does not, and
+        // the next test would find the service running.
+        let stopped = Command::new("systemctl").args(["stop", "ornis-updater"]).status();
+        let is_stopped = stopped.is_ok_and(|status| status.success());
         let removed = self.manager.remove(&self.installation.services());
         let cleared = LinuxGround.remove(&folders_of(&self.installation));
         if !std::thread::panicking() {
-            assert_eq!((removed, cleared), (Ok(()), Ok(())));
+            assert_eq!((is_stopped, removed, cleared), (true, Ok(()), Ok(())));
         }
     }
 }
