@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import type { Session } from "../../generated/interface";
   import { shown } from "../logic/shown";
   import { LANGUAGES, Texts } from "../logic/texts";
@@ -23,8 +24,10 @@
     if (!(await console.speak(code))) onclose();
   }
 
-  function leave(): void {
+  /** The dialog goes first: while it is there, no title behind it can receive the focus. */
+  async function leave(): Promise<void> {
     onclose();
+    await tick();
     void console.signOut();
   }
 </script>
@@ -45,6 +48,6 @@
   {#if $speaking === "lost"}<LostMessage />{/if}
   <div class="buttons end">
     <PlainButton label={$texts.say("app.close")} onpress={onclose} />
-    <PlainButton label={$texts.say("console.account.sign-out")} onpress={leave} />
+    <PlainButton label={$texts.say("console.account.sign-out")} onpress={() => void leave()} />
   </div>
 </Modal>

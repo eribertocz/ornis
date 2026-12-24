@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
   import { around } from "../page/context";
   import { focusTitle } from "../page/router";
 
@@ -10,8 +10,9 @@
   }
   const { title, children }: Props = $props();
   const { texts } = around().console;
-  // It takes the place of any other page by itself: its title is said aloud.
-  onMount(focusTitle);
+  // It takes the place of any other page by itself: its title is said aloud, once the page before
+  // it is gone with its dialog, which would keep the focus.
+  onMount(() => void tick().then(focusTitle));
 </script>
 
 <svelte:head><title>{$texts.say("app.of-installation", { page: title })}</title></svelte:head>
