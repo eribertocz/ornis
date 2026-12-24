@@ -36,7 +36,9 @@ Standard: the age file format (age-encryption.org/v1).
   checksums of every other part, pass. An incomplete one is marked failed (`ORN_BKP_INCOMPLETE`)
   and gives a severe notice.
 - **BKP-1.7.** When the folder cannot be reached, for example a disk taken out, the backup fails with
-  `ORN_BKP_FOLDER_ABSENT` and `notice.backup-folder-absent`. `ornis` never writes elsewhere in its place.
+  `ORN_BKP_FOLDER_ABSENT` and `notice.backup-folder-absent`. `ornis` never writes elsewhere in its place, nor makes the
+  folder again: another disk may have taken the letter or the place of the first. Once the disk is back, the next backup works, and
+  the notice goes, without anybody starting anything again.
 
 ## BKP-2 Format, encryption and signature
 
@@ -207,6 +209,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 6 | Folder with room for one backup | `ORN_BKP_SPACE` before writing | BKP-1.5 |
 | 6b | Seven nights that fail after a week of good backups | The seven good ones stay | BKP-1.1 |
 | 6c | The disk of the folder taken out, then connected | `ORN_BKP_FOLDER_ABSENT`; the notice goes after the next good backup | BKP-1.7 |
+| 6d | Another disk took the letter or the place of the disk of the folder | `ORN_BKP_FOLDER_ABSENT`; nothing is written on it | BKP-1.7 |
 | 6d | On Linux, a module writes `..\..\x`, `a:b`, `CON`, and `A` beside `a` | Each fails naming the file | BKP-2.7 |
 | 7 | Restore without a fresh sign-in | `ORN_ACS_CONFIRMATION_REQUIRED` | BKP-5.2 |
 | 8 | Restore to yesterday | Outside seals show the recorded restore; archive kept; later record entries present | BKP-5.2 |

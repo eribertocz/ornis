@@ -150,7 +150,14 @@ DLV-8).
        its path again, this is a folder that such an account owns or that its list of rights names, and not one that is open to
        everybody, as the folders of a second disk usually are;
      - another spelling of a closed folder: what is compared is the path that the system gives for the folder
-       once it is open. The new folder is made, checked and given on that open folder, never again by its path.
+       once it is open. The new folder is made, checked and given on that open folder, never again by its path;
+     - a folder of a disk that keeps no owner of its files, as exFAT and FAT32 do. The one exception is exFAT on Windows, for the
+       backups: they are encrypted and signed, so whoever has the disk can delete them and neither read nor change them. The
+       folder is made without rights of its own, and before it is used the person reads `folder.no-owners`. FAT32 is refused also
+       there, because no file of it may have 4 GiB, and so is any of them for the seals, which each module keeps from the others (BKP-4.5);
+     - on Linux, a folder of a disk that the desktop mounts when a person signs in, instead of the system at every start: the
+       backups of the night would find no disk. The system mounts it when its service manager has that mount from its configuration.
+     The answer of these last two says which it was, with its own next step.
   9. **Turn the bundled provider on or off** (IDP-4.2).
   10. **Open a held service for `ornis` only**, and end that (PRC-7.8).
 
@@ -408,6 +415,9 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 22e | The folder chosen is a link, the system disk, and a folder of secrets | `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 |
 | 22g | The folder chosen is `C:\PROGRA~1\Ornis`, `\\?\C:\Windows`, `\\server\share`, `\\.\pipe\x`, a network drive, and one that `ornis` made | `ORN_PRC_FOLDER_REFUSED`; no connection and no pipe opened | PRC-5.2 |
 | 22j | On Windows, a folder of a second disk where every account may write, and one whose list names `ornis` | Made; `ORN_PRC_FOLDER_REFUSED` | PRC-5.2 |
+| 22k | On Windows, a disk with exFAT for the backups, and the same for the seals | Made, after `folder.no-owners`; `ORN_PRC_FOLDER_REFUSED` with `error.folder-refused.next.no-owners` | PRC-5.2 |
+| 22l | A disk with FAT32 on Windows; one with exFAT on Linux | `ORN_PRC_FOLDER_REFUSED`, with `error.folder-refused.next.fat32` and `error.folder-refused.next.no-owners` | PRC-5.2 |
+| 22m | On Linux, a disk that the desktop mounted, and one that the configuration of the system mounts | `ORN_PRC_FOLDER_REFUSED` with `error.folder-refused.next.not-mounted-at-start`; made | PRC-5.2 |
 | 22h | The new folder replaced by a link or a junction at each step while it is made | Refused, or given as it was made; no other folder changes its rights | PRC-5.2 |
 | 22i | `ornis` asks again for a generated secret that exists | Refused; the file is the same | PRC-5.7 |
 | 22f | `ornis` asks to write a secret in a path that no sheet declares | Refused | PRC-5.7 |
