@@ -7,6 +7,7 @@ import { interfaceProblems } from "./interface.mjs";
 import { literalProblems } from "./literals.mjs";
 import { packageProblems, parseApproved } from "./packages.mjs";
 import { sentenceProblems } from "./sentences.mjs";
+import { ignoredFolders, treeProblems } from "./tree.mjs";
 import { noticeOf, packageOf } from "../licences.mjs";
 import { verify } from "../generate/tokens.mjs";
 import { readFromRepository } from "../files.mjs";
@@ -93,6 +94,13 @@ test("eng_1_5 a package that reaches the browser without the text of its licence
   assert.throws(() => noticeOf("nobody"), /has no text of its licence/);
   assert.equal(packageOf("/a/node_modules/@b/c/d.js"), "@b/c");
   assert.equal(packageOf("/a/src/d.js"), null);
+});
+
+test("eng_1 a file that a program made, or in a folder that nobody named, fails", () => {
+  assert.deepEqual(treeProblems(["src/a.ts", ".gitignore", "tests/browser/references/chromium/a-light-phone.png"]), []);
+  assert.deepEqual(treeProblems(["pr/re2/a.png", "pr/re2/b.png"]), ["pr has no place in console/"]);
+  assert.equal(treeProblems(["src/a.webp", "tests/browser/a.png", "tests/browser/references/a.zip"]).length, 3);
+  assert.deepEqual(ignoredFolders("dist/\ntypes/\n"), ["dist", "types"]);
 });
 
 const DOCUMENT = JSON.parse(readFromRepository("crates/ornis-console/openapi.json"));

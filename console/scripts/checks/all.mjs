@@ -10,6 +10,7 @@ import { interfaceProblems } from "./interface.mjs";
 import { literalProblems } from "./literals.mjs";
 import { packageProblems, parseApproved } from "./packages.mjs";
 import { sentenceProblems } from "./sentences.mjs";
+import { ignoredFolders, treeProblems } from "./tree.mjs";
 
 const PROGRAMS = "crates/ornis-catalog/catalog";
 const sources = filesBelow("src", ".ts", ".svelte").filter((path) => !path.endsWith(".d.ts"));
@@ -19,7 +20,15 @@ const ofPrograms = Object.fromEntries(Object.keys(own).map((code) => [code, pars
 
 const each = (paths, check) => paths.flatMap((path) => check(path, read(path)));
 
+/** Every file of the console that the repository would take. */
+function filesOfTree() {
+  const ignored = new Set(ignoredFolders(read(".gitignore")));
+  const entries = readdirSync(CONSOLE, { withFileTypes: true }).filter(({ name }) => !ignored.has(name));
+  return entries.flatMap((entry) => (entry.isDirectory() ? filesBelow(entry.name, "") : [entry.name]));
+}
+
 const checks = {
+  tree: () => treeProblems(filesOfTree()),
   tokens() {
     const source = JSON.parse(read("tokens/source.json"));
     const document = read(`tokens/${source.document}`);
