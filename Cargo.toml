@@ -34,6 +34,7 @@ members = [
     "crates/ornis-sigstore",
     "crates/ornis-task",
     "crates/ornis-test-fixtures",
+    "crates/ornis-trust",
     "crates/ornis-updater",
     "crates/ornis-windows",
 ]

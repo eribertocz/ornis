@@ -52,4 +52,6 @@ pub use system::pipe::{Accepted, PipeEnd, PipeInstance};
 #[cfg(windows)]
 pub use system::registry::{say_settled, set_service_environment, updater_has_settled};
 #[cfg(windows)]
+pub use system::roots::{distrust_roots, root_certificates, trust_root};
+#[cfg(windows)]
 pub use system::services::{install_service, remove_service, service_process, start_service};

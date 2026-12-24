@@ -1608,6 +1608,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-trust"
+version = "0.2.2"
+dependencies = [
+ "aws-lc-rs",
+ "ornis-windows",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-updater"
 version = "0.2.2"
 dependencies = [

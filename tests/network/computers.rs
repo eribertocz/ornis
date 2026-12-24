@@ -1,6 +1,5 @@
 //! Two invented computers on one network, for the tests that need a second one: two network namespaces of
-//! Linux joined by a cable, and nothing else. The first also has its own `/run` and its own copy of the
-//! settings of the firewalls, so that nothing of the computer that runs the test changes.
+//! Linux joined by a cable, and nothing else. The first also has its own `/run`, `/etc` and `/usr/local`, so that nothing of the computer that runs the test changes.
 //!
 //! A test calls [`alone`] first. It gives `None` in the process that `cargo` started, which makes the two
 //! computers, runs the same test again inside the first and removes both, also when the test fails.
@@ -59,15 +58,14 @@ impl Drop for Made {
     }
 }
 
-/// What the first computer does before the test: its own settings, which the copies in `$1` are.
+/// What the first computer does before the test: its own `/etc` and `/usr/local`, which begin as those of
+/// this computer and whose changes stay in the memory of `$1`, and its own `/run`.
 const SETTINGS: &str = "set -e
 mount --make-rprivate /
-for name in ufw firewalld hosts default/ufw; do
-  if [ -e \"/etc/$name\" ]; then
-    mkdir -p \"$(dirname \"$1/$name\")\"
-    cp -a \"/etc/$name\" \"$1/$name\"
-    mount --bind \"$1/$name\" \"/etc/$name\"
-  fi
+mount -t tmpfs tmpfs \"$1\"
+for name in etc usr/local; do
+  mkdir -p \"$1/$name/new\" \"$1/$name/work\"
+  mount -t overlay overlay -o \"lowerdir=/$name,upperdir=$1/$name/new,workdir=$1/$name/work\" \"/$name\"
 done
 mkdir \"$1/netns\"
 mount --rbind /run/netns \"$1/netns\"
