@@ -82,8 +82,8 @@ pub struct Address {
     pub root: Option<String>,
     /// The ranges of the devices that may arrive.
     pub ranges: Vec<String>,
-    /// The ports that they reach: those of NET-4.2 and NET-4.5, and 5353 where the own responder publishes
-    /// the names. Without any, and without a root, everything of the address is removed.
+    /// The ports that they reach: those of NET-4.2 and NET-4.5, and 5353 for the names of other
+    /// devices. Without any, and without a root, everything of the address is removed.
     pub ports: Vec<u16>,
     /// Whether the installation is open to the internet (NET-5.2).
     pub exposed: bool,

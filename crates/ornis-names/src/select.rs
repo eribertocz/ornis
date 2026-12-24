@@ -46,7 +46,7 @@ pub fn choose_responder(
 pub struct SystemResponders;
 
 impl SystemResponders {
-    /// Whether the own responder publishes the names here, so that its port has to be opened (NET-5.1).
+    /// Whether the own responder publishes the names here (NET-2.1).
     pub fn needs_own() -> bool {
         system_responder().is_none()
     }

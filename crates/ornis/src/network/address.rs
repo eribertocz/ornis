@@ -73,24 +73,24 @@ impl Address {
         }
     }
 
-    /// The ports that the firewall lets the internal network reach (NET-5.1): none when only this computer
-    /// uses the installation, whose services listen on themselves alone. `has_own_responder` says whether the
-    /// names need a port too.
-    pub fn ports(&self, has_own_responder: bool) -> Vec<u16> {
+    /// The ports that the firewall lets the internal network reach (NET-5.1), that of the names among them, whichever
+    /// responder publishes them: none when only this computer uses the installation, whose services listen on themselves
+    /// alone.
+    pub fn ports(&self) -> Vec<u16> {
         if !self.is_for_others {
             return Vec::new();
         }
-        let services = Service::ALL.into_iter().map(Service::port).chain([ROOT_PORT]);
-        services.chain(has_own_responder.then_some(NAMES_PORT)).collect()
+        let services = Service::ALL.into_iter().map(Service::port);
+        services.chain([ROOT_PORT, NAMES_PORT]).collect()
     }
 
     /// What the updater is asked to prepare for it, where the authority has the root `root`, in PEM.
-    pub(crate) fn preparation(&self, root: &str, has_own_responder: bool) -> Operation {
+    pub(crate) fn preparation(&self, root: &str) -> Operation {
         Operation::PrepareAddress {
             installation: self.installation.as_str().to_owned(),
             root: Some(root.to_owned()),
             ranges: self.ranges.clone(),
-            ports: self.ports(has_own_responder),
+            ports: self.ports(),
             exposed: self.is_exposed,
         }
     }
@@ -119,8 +119,6 @@ pub struct Preparation<'callers> {
     pub updater: &'callers dyn Caller,
     /// The modules of the installation.
     pub modules: Vec<String>,
-    /// Whether the names are published by the responder of `ornis`.
-    pub has_own_responder: bool,
 }
 
 impl Preparation<'_> {
@@ -135,7 +133,7 @@ impl Preparation<'_> {
             Ask::Create { installation }
         };
         let authority = issuing_call::ask(self.issuing, task, &operation)?.ok_or(IssuingError::Answer)?;
-        let operation = address.preparation(&authority.root, self.has_own_responder);
+        let operation = address.preparation(&authority.root);
         let refused_by_others = ask_for(self.updater, task, &operation)?.refused_by_others;
         for module in self.modules.iter().map(String::as_str).chain([Owner::Ornis.as_str()]) {
             // A module that is not installed yet, or without a certificate, has no leaf.

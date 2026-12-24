@@ -53,10 +53,9 @@ fn net_4_2_the_ports_that_other_devices_reach() {
         Service::Console,
     ];
     assert_eq!(services.map(of), [443, 8443, 9443, 10443, 7443]);
-    // Those five, port 80 for the root, and that of the names only with the own responder.
-    assert_eq!(others.ports(false), [443, 8443, 9443, 10443, 7443, 80]);
-    assert_eq!(others.ports(true).last(), Some(&5353));
-    assert!(address_of(FOR_ITSELF).expect("an address").ports(true).is_empty());
+    // Those five, port 80 for the root, and that of the names, whichever responder publishes them.
+    assert_eq!(others.ports(), [443, 8443, 9443, 10443, 7443, 80, 5353]);
+    assert!(address_of(FOR_ITSELF).expect("an address").ports().is_empty());
 }
 
 #[test]
@@ -155,7 +154,6 @@ fn prc_5_7_an_address_is_prepared_in_order() {
         issuing: helper.as_ref(),
         updater: updater.as_ref(),
         modules: vec!["ceyx".into(), "mergus".into(), "accipiter".into()],
-        has_own_responder: true,
     };
     let ranges = "network.internal_ranges = [\"100.64.0.0/10\"]\n";
     let address = address_of(&format!("{FOR_OTHERS}{ranges}")).expect("an address");
@@ -194,7 +192,6 @@ fn prc_5_7_nothing_follows_a_step_that_fails() {
         issuing,
         updater,
         modules: Vec::new(),
-        has_own_responder: false,
     };
     let address = address_of(FOR_OTHERS).expect("an address");
     let failed = preparation(absent.as_ref(), updater_of_ornis.as_ref()).prepare(task(), &address, false);

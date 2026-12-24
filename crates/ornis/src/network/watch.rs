@@ -38,7 +38,7 @@ pub struct NetworkDoors {
     pub interfaces: Arc<dyn Interfaces>,
     /// The publisher of the names.
     pub publisher: MakePublisher,
-    /// Whether the responder of `ornis` publishes them, which needs a port of the firewall (NET-5.1).
+    /// Whether the responder of `ornis` publishes them now, because the system has none (NET-2.1).
     pub has_own_responder: Arc<dyn Fn() -> bool + Send + Sync>,
     /// The ports of the computer.
     pub ports: Arc<dyn Ports>,
@@ -112,6 +112,8 @@ pub struct NetworkWatch {
     root: ServedRoot,
     /// Operation 4 as it ended: without it nothing is served nor published (NET-5.9).
     prepared: Option<Operation>,
+    /// Whether the names were given to the responder of `ornis`.
+    by_own_responder: bool,
     server: Option<RootServer>,
     names: Option<NamesThread>,
     /// Since when no name is on the network.
@@ -139,6 +141,7 @@ impl NetworkWatch {
             leaves: Leaves::default(),
             root: ServedRoot::default(),
             prepared: None,
+            by_own_responder: false,
             server: None,
             names: None,
             unpublished: None,
@@ -163,18 +166,18 @@ impl NetworkWatch {
 
     /// Remove the names from the network and close port 80.
     fn close(&mut self) {
-        (self.names, self.server, self.prepared) = (None, None, None);
+        (self.names, self.server) = (None, None);
         self.root.set(&[]);
     }
 
-    /// Have the rules of the firewall for `root` in force, the refusal of everybody else among them. The same again
-    /// changes nothing, so that it is also asked after each start: a cut may have stopped it.
+    /// Have the rules of the firewall for `root` in force, the refusal of everybody else among them, or none when only
+    /// this computer uses the installation. The same again changes nothing, so that it is also asked after each start: a
+    /// cut may have stopped it.
     fn prepare(&mut self, root: &Certificate) -> Option<()> {
-        let has_own_responder = (self.doors.has_own_responder)();
-        let wanted = self.address.preparation(root.pem(), has_own_responder);
+        let wanted = self.address.preparation(root.pem());
         if self.prepared.as_ref() != Some(&wanted) {
-            // Another responder may take their place.
-            self.names = None;
+            // Until it ended nothing says which rules there are.
+            self.prepared = None;
             let task = TaskIdentifier::draw(self.randomness.as_ref()).ok()?;
             updater_call::ask(self.office.updater.as_ref(), task, &wanted).ok()?;
             self.prepared = Some(wanted);
@@ -185,8 +188,8 @@ impl NetworkWatch {
     /// Publish the names and serve `root` while other devices use the installation, once its address is prepared; a
     /// failure closes both until the next look.
     fn follow(&mut self, root: Option<&Certificate>) {
-        let root = root.filter(|_| self.address.is_for_others);
-        let Some(root) = root.filter(|root| self.prepare(root).is_some()) else {
+        let root = root.filter(|root| self.prepare(root).is_some());
+        let Some(root) = root.filter(|_| self.address.is_for_others) else {
             self.close();
             return;
         };
@@ -194,6 +197,11 @@ impl NetworkWatch {
         if self.server.is_none() {
             // A port that another program has is tried again at the next look, and its notice says it.
             self.server = RootServer::start(self.doors.root, self.root.clone()).ok();
+        }
+        let by_own_responder = (self.doors.has_own_responder)();
+        if self.by_own_responder != by_own_responder {
+            // The responder of the system came or went: the names go to the other.
+            (self.names, self.by_own_responder) = (None, by_own_responder);
         }
         if self.names.is_none() {
             let publisher = (self.doors.publisher)(&self.address.installation);

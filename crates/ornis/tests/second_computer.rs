@@ -11,42 +11,68 @@ mod callers;
 #[path = "../../../tests/network/computers.rs"]
 mod computers;
 
-use callers::{FOR_OTHERS, address_of, helper, installation, now, root_of, updater};
-use computers::{Computers, OTHER, OTHER_PUBLIC, OWN, OWN_PUBLIC, alone};
-use ornis::network::{NetworkDoors, NetworkWatch};
+use callers::{FOR_ITSELF, FOR_OTHERS, Heard, address_of, helper, installation, now, root_of, updater};
+use computers::{ADAPTER, Computers, OTHER, OTHER_PUBLIC, OWN, OWN_PUBLIC, alone, ip};
+use ornis::network::{Change, NetworkDoors, NetworkWatch};
 use ornis::office::Office;
 use ornis::service_watch::Services;
 use ornis_clock::{ManualClock, SystemMonotonic};
-use ornis_firewall::{HostFirewall, LinuxFirewall, Policy, Port, Ranges, Reach, Transport};
+use ornis_firewall::{HostFirewall, LinuxFirewall, Made, Policy, Port, Ranges, Reach, Transport};
+use ornis_local_call::Caller;
 use ornis_module::Layout;
 use ornis_names::{
-    InstallationName, MulticastQuestion, NameQuestion, Proof, Publisher, ROOT_PORT, ResponderQuestion, ServiceName,
-    SystemInterfaces, SystemResponders,
+    InstallationName, MulticastQuestion, NameQuestion, OwnResponder, Proof, Publisher, ROOT_PORT, Responder,
+    ResponderQuestion, ServiceName, SystemInterfaces, SystemResponders,
 };
+use ornis_notices::Cause;
 use ornis_ports::LinuxPorts;
 use ornis_random::CountingRandomness;
 use ornis_services::SimulatedServices;
+use serde_json::json;
+use std::io::{BufRead, BufReader, Read};
 use std::net::IpAddr;
 use std::path::Path;
-use std::process::Command;
-use std::sync::Arc;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// The variables that give this program the part of the second computer: a name, and its own address.
+/// The variables that give this program the part of the second computer: the name that it asks for or answers, and its
+/// own address.
 const ASK: &str = "ORNIS_TEST_ASK";
+const ANSWER: &str = "ORNIS_TEST_ANSWER";
 const FROM: &str = "ORNIS_TEST_FROM";
 
-/// Ask for a name as the second computer, when this process was started for it.
+/// Ask for a name as the second computer, or answer it, when this process was started for it.
 #[allow(clippy::print_stdout, reason = "what the first computer reads of the second")]
 fn is_other() -> bool {
-    let (Ok(host), Ok(from)) = (std::env::var(ASK), std::env::var(FROM)) else {
+    let Ok(from) = std::env::var(FROM) else {
         return false;
     };
+    if let Ok(host) = std::env::var(ANSWER) {
+        let (names, from) = (ServiceName::all(&installation()), from.parse().expect("an address"));
+        let name = names.iter().find(|name| name.host() == host).expect("a name");
+        let responder = OwnResponder::on(from).expect("started");
+        let _held = responder.register(name, &[from.into()]).expect("registered");
+        println!("\nanswers");
+        let _until_the_end = std::io::stdin().read(&mut [0]);
+        return true;
+    }
+    let host = std::env::var(ASK).expect("a name");
     match MulticastQuestion::SOON.prove(&host, from.parse().expect("an address")) {
         Proof::Taken(address) => println!("\nheard {address}"),
         Proof::Answered | Proof::Silent => println!("\nheard nothing"),
     }
     true
+}
+
+/// A program that ends with the test.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _stopped = self.0.kill();
+        let _ended = self.0.wait();
+    }
 }
 
 struct SecondComputer {
@@ -69,6 +95,22 @@ impl SecondComputer {
         line.parse().ok()
     }
 
+    /// The second computer answers `host` until its program, which is given, ends.
+    fn answers(&self, host: &str) -> Running {
+        let program = std::env::current_exe().expect("a program");
+        let mut command = self.computers.on_other(&program.to_string_lossy());
+        command.args(["--ignored", "--exact", "--nocapture", self.test]);
+        command.env(ANSWER, host).env(FROM, OTHER);
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("started");
+        let mut lines = BufReader::new(child.stdout.take().expect("its output")).lines();
+        assert!(lines.by_ref().map_while(Result::ok).any(|line| line == "answers"));
+        Running(child)
+    }
+
     /// What the second computer receives from `/root` of `address`.
     fn received(&self, address: &str) -> Vec<u8> {
         let script = format!(
@@ -87,17 +129,14 @@ fn publisher(installation: &InstallationName) -> Publisher {
     Publisher::new(installation, Box::new(SystemResponders), Box::new(ResponderQuestion))
 }
 
-/// The watch of `ornis` with every door of the network real, and the two calls invented.
-fn watch() -> NetworkWatch {
+/// The watch of `ornis` for `configuration` with every door of the network real, and the two calls invented.
+fn watch(configuration: &str, updater: Arc<dyn Caller>) -> NetworkWatch {
     let clock = ManualClock::at(now());
     let services = Services {
         layout: Layout::linux(Path::new("/absent")),
         manager: Arc::new(SimulatedServices::default()),
     };
-    let office = Office {
-        services,
-        updater: updater(&clock),
-    };
+    let office = Office { services, updater };
     let doors = NetworkDoors {
         issuing: helper(&root_of(&installation())),
         interfaces: Arc::new(SystemInterfaces),
@@ -106,23 +145,43 @@ fn watch() -> NetworkWatch {
         ports: Arc::new(LinuxPorts::new(Vec::new())),
         root: NetworkDoors::ROOT,
     };
-    let address = address_of(FOR_OTHERS).expect("an address");
+    let address = address_of(configuration).expect("an address");
     let monotonic = Arc::new(SystemMonotonic::new());
     let randomness = Arc::new(CountingRandomness::starting_at(0));
     NetworkWatch::new(address, office, doors, Arc::new(clock), monotonic, randomness)
 }
 
-/// What the updater puts in force for that address.
-fn policy() -> Policy {
+/// An updater that only does what operation 4 does with the firewall of this computer.
+fn updater_of_the_firewall() -> Arc<dyn Caller> {
+    let done = updater(&ManualClock::at(now()));
+    let (firewall, made) = (LinuxFirewall::default(), Mutex::new(Vec::<Made>::new()));
+    Heard::new(move |operation| {
+        if operation["kind"] == "prepare-address" {
+            let ports = operation["ports"].as_array().expect("a list").iter();
+            let ports = ports.map(|port| port.as_u64().and_then(|port| u16::try_from(port).ok()).expect("a port"));
+            let (policy, mut made) = (policy(ports.collect()), made.lock().expect("no panic"));
+            if policy.ports.is_empty() {
+                firewall.remove(&made).expect("removed");
+                made.clear();
+            } else {
+                let plan = firewall.plan(&policy, &made).expect("planned");
+                firewall.apply(&policy, &plan, &made).expect("applied");
+                *made = plan;
+            }
+        }
+        let answer = done.call(&serde_json::to_vec(&json!({ "operation": operation })).expect("JSON"))?;
+        Ok(serde_json::from_slice(&answer).expect("JSON"))
+    })
+}
+
+/// What the updater puts in force for `ports` of an address.
+fn policy(ports: Vec<u16>) -> Policy {
     let address = address_of(FOR_OTHERS).expect("an address");
-    let ports = address
-        .ports(SystemResponders::needs_own())
-        .into_iter()
-        .map(|number| Port {
-            transport: if number == 5353 { Transport::Udp } else { Transport::Tcp },
-            number,
-            reach: Reach::Internal,
-        });
+    let ports = ports.into_iter().map(|number| Port {
+        transport: if number == 5353 { Transport::Udp } else { Transport::Tcp },
+        number,
+        reach: Reach::Internal,
+    });
     let ports = ports.collect();
     Policy {
         ranges: Ranges::parse(address.ranges.iter().map(String::as_str)).expect("the default ranges"),
@@ -134,7 +193,7 @@ fn policy() -> Policy {
 /// everything else.
 fn arrives_through(office: &SecondComputer, others: &dyn Fn()) {
     let host = ServiceName::all(&installation()).last().expect("a name").host();
-    let mut watch = watch();
+    let mut watch = watch(FOR_OTHERS, updater(&ManualClock::at(now())));
     let started = Instant::now();
     let own: IpAddr = OWN.parse().expect("an address");
     let is_there = || MulticastQuestion::SOON.prove(&host, own) == Proof::Answered;
@@ -152,8 +211,9 @@ fn arrives_through(office: &SecondComputer, others: &dyn Fn()) {
     );
     assert_eq!(office.heard(OTHER, &host), None);
     let firewall = LinuxFirewall::default();
-    let plan = firewall.plan(&policy(), &[]).expect("planned");
-    firewall.apply(&policy(), &plan, &[]).expect("applied");
+    let policy = policy(address_of(FOR_OTHERS).expect("an address").ports());
+    let plan = firewall.plan(&policy, &[]).expect("planned");
+    firewall.apply(&policy, &plan, &[]).expect("applied");
     assert_eq!(office.heard(OTHER, &host), Some(own));
     // A device that takes every connection it can leaves the others theirs.
     let connect = |_| std::net::TcpStream::connect((own, ROOT_PORT)).expect("connected");
@@ -198,4 +258,85 @@ fn net_5_1_case_11_a_name_and_the_root_from_another_computer_through_ufw() {
             .expect("installed");
         assert!(enabled.status.success(), "{}", String::from_utf8_lossy(&enabled.stderr));
     });
+}
+
+fn done(program: &str, arguments: &[&str]) -> String {
+    let output = Command::new(program).args(arguments).output().expect("installed");
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{program} {arguments:?}: {said}");
+    String::from_utf8(output.stdout).expect("text")
+}
+
+/// Avahi and `firewalld`, whose zone `public` closes the names, in the computer of the test.
+fn avahi_behind_firewalld() -> [Running; 3] {
+    let start =
+        |program: &str, arguments: &[&str]| Running(Command::new(program).args(arguments).spawn().expect("installed"));
+    let until = |what: &str, is_there: &dyn Fn() -> bool| {
+        let started = Instant::now();
+        while !is_there() {
+            assert!(started.elapsed() < Duration::from_secs(60), "{what} runs");
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    };
+    std::fs::create_dir_all("/run/dbus").expect("a folder");
+    let bus = start("dbus-daemon", &["--system", "--nofork", "--nopidfile"]);
+    until("the bus", &|| Path::new("/run/dbus/system_bus_socket").exists());
+    let firewalld = start("/usr/sbin/firewalld", &["--nofork", "--nopid"]);
+    until("firewalld", &|| {
+        let state = Command::new("firewall-cmd").arg("--state").output();
+        state.expect("ran").status.success()
+    });
+    done(
+        "firewall-cmd",
+        &["--zone=public", &format!("--change-interface={ADAPTER}")],
+    );
+    let avahi = start("avahi-daemon", &["--no-drop-root", "--no-chroot", "--no-rlimits"]);
+    until("Avahi", &|| !SystemResponders::needs_own());
+    [avahi, firewalld, bus]
+}
+
+#[test]
+#[ignore = "needs an administrator: it makes a second computer (just system)"]
+fn net_5_1_and_net_2_2_case_2l_the_names_of_avahi_through_a_zone_that_closes_them() {
+    let test = "net_5_1_and_net_2_2_case_2l_the_names_of_avahi_through_a_zone_that_closes_them";
+    if is_other() {
+        return;
+    }
+    let Some(computers) = alone(test) else {
+        return;
+    };
+    let office = SecondComputer { computers, test };
+    // Two computers of a home: a responder answers from any address of its adapter, and from a public one the
+    // firewall refuses it.
+    ip(&format!("address delete {OWN_PUBLIC}/24 dev {ADAPTER}"));
+    office
+        .computers
+        .ip_of_other(&format!("address delete {OTHER_PUBLIC}/24 dev {ADAPTER}"));
+    let _programs = avahi_behind_firewalld();
+    let zone = || done("firewall-cmd", &["--zone=public", "--list-all"]);
+    let before = zone();
+    let names = ServiceName::all(&installation());
+    let [first, others @ ..] = &names;
+    let _other = office.answers(&first.host());
+    let updater = updater_of_the_firewall();
+    let mut of_others = watch(FOR_OTHERS, updater.clone());
+    let taken = Change::Found(Cause::NameTaken {
+        name: first.host(),
+        address: Some(OTHER.into()),
+    });
+    let started = Instant::now();
+    while !of_others.look().contains(&taken) {
+        assert!(started.elapsed() < Duration::from_secs(40), "{:?}", of_others.look());
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let own: IpAddr = OWN.parse().expect("an address");
+    for name in others {
+        assert_eq!(office.heard(OTHER, &name.host()), Some(own), "{}", name.host());
+    }
+
+    // The installation goes back to only this computer.
+    drop(of_others);
+    watch(FOR_ITSELF, updater).look();
+    assert_eq!(zone(), before, "UDP 5353 is closed as before");
+    assert_eq!(done("nft", &["list", "tables"]).matches("inet ornis").count(), 0);
 }

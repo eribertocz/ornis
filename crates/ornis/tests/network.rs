@@ -448,11 +448,10 @@ fn net_2_7_case_4_a_leaf_at_two_thirds_of_its_life_is_renewed() {
     let mut watch = invented.watch(FOR_ITSELF);
     watch.look();
     let leaf = json!({"kind": "write-secret", "module": "ornis", "secret": {"kind": "leaf", "again": false}});
-    assert_eq!(
-        invented.updater.operations(),
-        std::slice::from_ref(&leaf),
-        "once after a start"
-    );
+    let asked = invented.updater.operations();
+    assert_eq!(asked.last(), Some(&leaf), "once after a start");
+    // Before it, the address without a port: whatever was open for other devices is closed (NET-5.1).
+    assert_eq!((asked.len(), &asked[0]["ports"]), (2, &json!([])));
     invented.clock.advance(19 * DAY);
     watch.look();
     assert!(invented.updater.operations().is_empty());
