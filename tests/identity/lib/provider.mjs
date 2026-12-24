@@ -71,6 +71,7 @@ export class Provider {
     mkdirSync(provider.state);
     provider.authority = makeAuthority(provider.folder);
     provider.port = await freePort();
+    provider.ownPort = await freePort();
     provider.origin = `https://${PROVIDER_HOST}:${provider.port}`;
     provider.administrationKey = secret(randomBytes(32).toString("base64url"));
     writeFileSync(join(provider.folder, "administration-key"), provider.administrationKey, { mode: 0o600 });
@@ -89,6 +90,8 @@ export class Provider {
       APP_URL: this.origin,
       HOST: "127.0.0.1",
       PORT: String(this.port),
+      // The port over UDP that the program opens for itself, 1414 unless it is said.
+      CLUSTER_PORT: String(this.ownPort),
       DB_CONNECTION_STRING: join(this.state, "data"),
       UPLOAD_PATH: join(this.state, "uploads"),
       CACHE_PATH: join(this.state, "cache"),
@@ -100,10 +103,26 @@ export class Provider {
     };
   }
 
-  /** Start the program, with the administration key only in a preparation (IDP-4.4), and wait until it answers. */
-  async start({ preparation = false } = {}) {
-    this.launch({ preparation });
-    await this.answers();
+  /**
+   * Start the program, with the administration key only in a preparation (IDP-4.4), and wait until
+   * it answers. After an end without a stop the program refuses to start while the mark of the one
+   * before is fresh: it is started again until it does. Gives the seconds that all of it took.
+   */
+  async start({ preparation = false, seconds = 120 } = {}) {
+    const begun = Date.now();
+    const mark = this.log.length;
+    this.refusedStarts = 0;
+    for (;;) {
+      this.launch({ preparation });
+      if (await this.answers()) {
+        return (Date.now() - begun) / 1000;
+      }
+      if (!this.log.slice(mark).includes("already one instance") || Date.now() - begun > seconds * 1000) {
+        throw new Error(`the provider did not start: ${this.log.slice(-1500)}`);
+      }
+      this.refusedStarts += 1;
+      await pause(1000);
+    }
   }
 
   /** Start the program without waiting. */
@@ -119,18 +138,15 @@ export class Provider {
     }
   }
 
-  /** Wait until the program answers. */
+  /** Wait until the program answers; whether it did before it ended. */
   async answers() {
-    for (let attempt = 0; attempt < 600; attempt += 1) {
+    while (this.child.exitCode === null && this.child.signalCode === null) {
       if ((await this.call("GET", "/healthz")).status === 204) {
-        return;
+        return true;
       }
-      if (this.child.exitCode !== null) {
-        break;
-      }
-      await pause(100);
+      await pause(50);
     }
-    throw new Error(`the provider did not start: ${this.log.slice(-1500)}`);
+    return false;
   }
 
   /** Stop the program as a service manager does; on Windows there is only its end. */
