@@ -96,8 +96,8 @@ impl Drop for Changed {
     }
 }
 
-/// Start `program` in a group of its own, without a screen, for the page `address`.
-fn open(program: &str, profile: &Path, address: &str) -> Running {
+/// The browser `program` in a group of its own, without a screen, for the page `address`.
+fn command(program: &str, profile: &Path, address: &str) -> Command {
     let mut command = Command::new(program);
     command.env("HOME", profile);
     if program.contains("firefox") {
@@ -119,6 +119,12 @@ fn open(program: &str, profile: &Path, address: &str) -> Running {
     }
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command
+}
+
+/// Start it, without a word.
+fn open(program: &str, profile: &Path, address: &str) -> Running {
+    let mut command = command(program, profile, address);
     let quiet = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     Running(quiet.spawn().expect("started"))
 }
@@ -145,6 +151,24 @@ fn trusts(program: &str, folder: &Path, host: &str, number: usize) -> bool {
         std::thread::sleep(Duration::from_millis(200));
     }
     false
+}
+
+/// What the browser `program` writes while it opens the page again, to be read when it should trust the root.
+fn told(program: &str, folder: &Path, host: &str) -> String {
+    let (profile, file) = (folder.join("profile-told"), folder.join("told.txt"));
+    let _earlier = std::fs::remove_dir_all(&profile);
+    std::fs::create_dir_all(&profile).expect("a folder");
+    let version = Command::new(program).arg("--version").output().expect("ran").stdout;
+    let output = std::fs::File::create(&file).expect("a file");
+    let errors = output.try_clone().expect("a file");
+    let mut command = command(program, &profile, &format!("https://{host}:{PORT}/page-1"));
+    command.args(["--enable-logging=stderr", "--vmodule=*policy*=2,*cert*=2,*trust*=2"]);
+    let quiet = command.stdin(Stdio::null()).stdout(output).stderr(errors);
+    let _browser = Running(quiet.spawn().expect("started"));
+    std::thread::sleep(REFUSING);
+    let said = std::fs::read(&file).expect("readable");
+    let said: String = String::from_utf8_lossy(&said).chars().take(20_000).collect();
+    format!("{program} {}\n{said}", String::from_utf8_lossy(&version))
 }
 
 /// The server of a page with a real leaf, which writes every page that it is asked for.
@@ -218,9 +242,11 @@ fn net_2_5_every_browser_that_is_installed_trusts_the_root() {
         .map(|(_, browser)| browser)
         .collect();
     let said = std::fs::read(folder.join("server.txt")).expect("readable");
+    let told: Vec<String> = untrusting.iter().map(|browser| told(browser, &folder, &host)).collect();
+    let told = told.concat();
     assert!(
         untrusting.is_empty(),
-        "{untrusting:?} of {installed:?}: {}",
+        "{untrusting:?} of {installed:?}: {}\n{told}",
         String::from_utf8_lossy(&said)
     );
 }

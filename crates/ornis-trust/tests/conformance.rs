@@ -117,9 +117,13 @@ mod linux {
                 *text += &std::fs::read_link(&path).expect("readable").display().to_string();
             }
             *text += "\n";
-            // The store of Java is made anew by its own tool, with the time of each entry.
-            if path.ends_with("java/cacerts") {
+            // A store of Java is made anew by its own tool, with the time of each entry: what matters is
+            // whether it has the root.
+            if path.file_name().is_some_and(|name| name == "cacerts") && found.is_file() {
                 text.truncate(text.trim_end().rfind('\n').map_or(0, |end| end + 1));
+                let (store, root) = (std::fs::read(&path).expect("readable"), der_of(PEM));
+                let has_it = store.windows(root.len()).any(|part| part == root);
+                *text += &format!("{} has the root: {has_it}\n", path.display());
             }
             if found.is_dir() {
                 listed(&path, text);

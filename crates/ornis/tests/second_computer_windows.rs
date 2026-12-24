@@ -171,6 +171,30 @@ fn firewall_is_on() -> Restored {
     restored
 }
 
+/// What says which virtual networks of this computer give it an adapter with a category of its own: without one, no
+/// rule for a private network can be tried.
+const NETWORKS: &str = r#"
+# Which virtual networks of this runner give this computer an adapter with a category of its own?
+$ErrorActionPreference = 'Continue'
+function Show($what) { Write-Output "== $what"; Start-Sleep 8
+  Get-NetConnectionProfile | Format-Table InterfaceAlias, InterfaceIndex, Name, NetworkCategory | Out-String
+  Get-NetAdapter -IncludeHidden | Where-Object Status -eq 'Up' | ForEach-Object {
+    $key = Get-ItemProperty ('HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}\' + $_.DeviceID.Substring(0,0) + '*') -ErrorAction SilentlyContinue |
+      Where-Object NetCfgInstanceId -eq $_.InterfaceGuid
+    "$($_.Name) | $($_.InterfaceDescription) | NdisDeviceType=$($key.'*NdisDeviceType')" } }
+Show 'nat'
+Get-WindowsFeature Hyper-V, Hyper-V-PowerShell, Containers | Format-Table Name, InstallState | Out-String
+foreach ($driver in 'internal', 'private') {
+  docker network create --driver $driver --subnet 10.98.0.0/24 "ornis-$driver" 2>&1 | Out-String
+  Show $driver
+  docker network rm "ornis-$driver" 2>&1 | Out-String }
+New-VMSwitch -Name ornis-switch -SwitchType Internal 2>&1 | Out-String
+Show 'Hyper-V internal switch'
+Get-HnsNetwork -ErrorAction SilentlyContinue | Format-Table Name, Type | Out-String
+Remove-VMSwitch -Name ornis-switch -Force 2>&1 | Out-String
+exit 0
+"#;
+
 /// The address of this computer on the virtual switch, whose network is made a private one for the test, as that of
 /// an office is.
 fn own_there() -> (OwnAddress, Restored) {
@@ -180,6 +204,8 @@ fn own_there() -> (OwnAddress, Restored) {
         .expect("an address");
     let index = shell(&format!("(Get-NetIPAddress -IPAddress {address}).InterfaceIndex"));
     let index = index.parse().expect("a number");
+    let has_category = format!("@(Get-NetConnectionProfile | Where-Object InterfaceIndex -eq {index}).Count");
+    assert_eq!(shell(&has_category), "1", "{}", shell(NETWORKS));
     let before = shell(&format!(
         "Get-NetConnectionProfile -InterfaceIndex {index} -ErrorAction SilentlyContinue | ForEach-Object {{
            \"Set-NetConnectionProfile -InterfaceIndex {index} -NetworkCategory $($_.NetworkCategory)\"
