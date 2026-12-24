@@ -70,9 +70,10 @@ file the pull request may change.
 - **FLU-4.4.** **Files checked first.** Before opening an issue, the specification author checks
   every file the work will touch, tests, workflows, `justfile` and checks included, and lists
   them under **Files**, so that no session is blocked by a missing file.
-- **FLU-4.5.** **One at a time** [Maintainer, decision 45]. One implementation session works at a
-  time, and one pull request waits for the maintainer at a time. The next issue starts when the
-  previous pull request is merged.
+- **FLU-4.5.** **At the same time only without shared files** [Maintainer, decision 71, in place
+  of decision 45]. Two implementation sessions work at the same time only when neither issue
+  depends on the other and their lists of **Files** share no file; **Parallel with** names the
+  issues. An issue that depends on another starts when the pull request of that one is merged.
 
 ## FLU-5 Separation between sessions
 
@@ -179,7 +180,9 @@ file the pull request may change.
 - **FLU-12.2.** It subscribes to every open pull request and sweeps the repository at the start of
   every turn; a periodic check of the session is created only with the maintainer's permission.
 - **FLU-12.3.** It starts one implementation session per issue, with everything the session needs
-  in its first message, and archives it when its pull request is merged or the issue closed.
+  in its first message: the issue, the files to read, the files it may change and the acceptance
+  criteria. It archives the session when its pull request is merged or the issue closed. A
+  session does one piece of work and is never used again for another [Maintainer, decision 71].
 - **FLU-12.4.** It keeps a short status of the project in `spec/status.md` [Default], so the
   maintainer sees at a glance what is in progress, what waits for him and what is blocked.
 
@@ -191,6 +194,12 @@ file the pull request may change.
   in its documentation.
 - **FLU-13.3.** It reads only `AGENTS.md`, the principles and the files under "Read" of its issue.
 - **FLU-13.4.** No subagents and no web searches, unless the issue says so.
+- **FLU-13.5.** **Subagents only read** [Maintainer, decision 71]. The specification author, and an
+  implementer whose issue says so, use a subagent only for a short task of reading: to search many
+  files and return the conclusion, or a second independent review, which receives the code and the
+  rules and never the opinion of who asks for it. A subagent writes no code, pushes nothing, writes
+  nothing on GitHub and starts no other subagent. At most two work at the same time, and none for
+  what a few queries answer. Whoever asked checks in the code what matters before relying on it.
 
 ## FLU-14 Handing over between versions
 

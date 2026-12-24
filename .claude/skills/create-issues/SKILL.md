@@ -11,7 +11,7 @@ description: File the implementation issues of one roadmap version from the merg
 2. Check that every rule the version covers is merged on `main` (FLU-4.2).
 3. Cut the rules into issues by type of work, one area each, neither tiny nor huge (FLU-4.3):
    one session, one pull request, one round of CI. Split an area only when it would not fit in
-   one review. Order them by dependency (FLU-4.5: one at a time).
+   one review. Order them by dependency (FLU-4.5: at the same time only without shared files).
 4. Fill in the template `.github/ISSUE_TEMPLATE/implementation.md` for each: version and file,
    rule IDs, the exact files to read and nothing more, acceptance criteria by test, out of
    scope, depends on, parallel with, and every file the pull request may change, after checking

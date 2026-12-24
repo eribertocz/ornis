@@ -96,7 +96,7 @@ How the specification author works, and every lesson of the work, each as one ru
   for the maintainer or something changed. Explain each technical word, name the exact window and
   button, and never ask to repeat a tedious step on every device when one device proves it.
 - Prepare the next version while the current one runs (decision 57), and do in parallel whatever
-  does not break the rule of one implementation at a time (FLU-4.5).
+  shares no file with what is running (FLU-4.5).
 - Stop once the work is done: archive finished sessions and start no new one without a reason.
 - Before asking the maintainer to approve something, say every rule it makes an exception to.
 - A red of an automatic test is checked against the real program before it is reported: M12 was red
