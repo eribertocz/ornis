@@ -11,7 +11,7 @@
         },
         {
           "version": "0.2.0",
-          "date": "2026-12-25",
+          "date": "2026-12-22",
           "theme": "Test of the bundled identity provider and local certificate authority"
         },
         {
@@ -57,125 +57,196 @@
       "versions": [
         {
           "version": "0.8.0",
-          "date": "2026-12-22"
+          "date": "2026-12-21",
+          "theme": "Run unattended"
         },
         {
           "version": "0.9.0",
-          "date": "2026-12-27",
-          "theme": "First release under C6 1.0"
+          "date": "2026-12-26",
+          "theme": "Write step by step"
         },
         {
           "version": "0.10.0",
-          "date": "2027-01-01",
-          "theme": "The UI"
+          "date": "2026-12-31",
+          "theme": "The UI: see and trust"
         },
         {
           "version": "0.11.0",
-          "date": "2027-01-06",
-          "theme": "Harden"
+          "date": "2027-01-05",
+          "theme": "The UI: change with confidence"
         },
         {
           "version": "0.12.0",
-          "date": "2027-01-11",
+          "date": "2027-01-10",
+          "theme": "Harden"
+        },
+        {
+          "version": "0.13.0",
+          "date": "2027-01-15",
           "theme": "Reach"
         },
         {
+          "version": "0.14.0",
+          "date": "2027-01-20",
+          "theme": "Solid base"
+        },
+        {
+          "version": "0.15.0",
+          "date": "2027-01-25",
+          "theme": "Premium"
+        },
+        {
           "version": "1.0.0",
-          "date": "2027-01-16",
+          "date": "2027-01-30",
           "theme": "First stable version"
+        },
+        {
+          "version": "1.1.0",
+          "date": null,
+          "theme": "Mergus inside Ceyx"
+        },
+        {
+          "version": "1.2.0",
+          "date": null,
+          "theme": "Iceberg and Delta; its panel as a guest without Ceyx"
         }
       ],
-      "source": "https://github.com/eribertocz/mergus/issues/783"
+      "source": "https://github.com/eribertocz/mergus/blob/main/spec/roadmap.md"
     },
     {
       "module": "menura",
       "versions": [
         {
           "version": "1.6.0",
-          "date": "2026-12-25",
+          "date": "2026-12-21",
           "theme": "Installable program under C6 1.0"
+        },
+        {
+          "version": "1.7.0",
+          "date": "2026-12-24",
+          "theme": "Apache Ossie first"
+        },
+        {
+          "version": "1.8.0",
+          "date": "2027-03-31",
+          "theme": "Layer 2 completion"
+        },
+        {
+          "version": "1.9.0",
+          "date": "2027-04-30",
+          "theme": "Financial statements"
+        },
+        {
+          "version": "1.10.0",
+          "date": "2027-05-31",
+          "theme": "Integral review"
+        },
+        {
+          "version": "1.11.0",
+          "date": null,
+          "theme": "Listings and one-to-one"
+        },
+        {
+          "version": "1.12.0",
+          "date": null,
+          "theme": "One-to-many paths"
         }
       ],
-      "source": "https://github.com/eribertocz/menura/issues/850"
+      "source": "https://github.com/eribertocz/menura/blob/main/spec/07-roadmap.md"
     },
     {
       "module": "accipiter",
       "versions": [
         {
           "version": "0.5.0",
-          "date": "2026-12-23",
+          "date": "2026-12-21",
           "theme": "Full audit log; local directory storage; trust bundle"
         },
         {
           "version": "0.6.0",
-          "date": "2026-12-28",
+          "date": "2026-12-23",
           "theme": "Full receipt; delivery under C6 1.0"
         },
         {
           "version": "0.7.0",
-          "date": "2027-01-02",
+          "date": "2026-12-24",
           "theme": "Discover"
         },
         {
           "version": "0.8.0",
-          "date": "2027-01-07",
+          "date": "2027-01-05",
           "theme": "Cache"
         },
         {
           "version": "0.9.0",
-          "date": "2027-01-12",
+          "date": "2027-01-10",
           "theme": "Lanes and fairness"
         },
         {
           "version": "0.10.0",
-          "date": "2027-01-17",
+          "date": "2027-01-15",
           "theme": "MCP door"
         },
         {
           "version": "0.11.0",
-          "date": "2027-01-22",
+          "date": "2027-01-20",
           "theme": "Jobs"
         },
         {
           "version": "0.12.0",
-          "date": "2027-01-27",
+          "date": "2027-01-25",
           "theme": "Administer and repeat; aliases"
         },
         {
           "version": "0.13.0",
-          "date": "2027-02-01",
+          "date": "2027-01-30",
           "theme": "ClickHouse"
         },
         {
           "version": "0.14.0",
-          "date": "2027-02-06",
+          "date": "2027-02-04",
           "theme": "SQL door"
         },
         {
           "version": "0.15.0",
-          "date": "2027-02-11",
+          "date": "2027-02-09",
           "theme": "Hardening"
         },
         {
+          "version": "0.16.0",
+          "date": "2027-02-14",
+          "theme": "Total review"
+        },
+        {
           "version": "1.0.0",
-          "date": "2027-02-16",
+          "date": "2027-02-19",
           "theme": "First stable version"
         }
       ],
-      "source": "https://github.com/eribertocz/accipiter/issues/348"
+      "source": "https://github.com/eribertocz/accipiter/blob/main/spec/roadmap.md"
     },
     {
       "module": "ceyx",
       "versions": [
         {
+          "version": "0.1.0",
+          "date": "2026-12-12",
+          "theme": "Foundations"
+        },
+        {
+          "version": "0.2.0",
+          "date": "2026-12-18",
+          "theme": "Sign-in and frame"
+        },
+        {
           "version": "0.3.0",
-          "date": "2026-12-24",
+          "date": "2026-12-23",
           "theme": "Library"
         },
         {
           "version": "0.4.0",
           "date": "2026-12-29",
-          "theme": "Delivery (C6 1.0)"
+          "theme": "Delivery"
         },
         {
           "version": "0.5.0",
@@ -263,7 +334,7 @@
           "theme": "First stable version"
         }
       ],
-      "source": "https://github.com/eribertocz/ceyx/issues/614"
+      "source": "https://github.com/eribertocz/ceyx/blob/main/spec/roadmap.md"
     },
     {
       "module": "nucifraga",
@@ -419,13 +490,13 @@
         "what": "C6 1.0 and ornis-delivery published"
       },
       "needed_by": {
-        "date": "2026-12-28",
+        "date": "2026-12-23",
         "basis": "target"
       },
       "promised": {
         "version": "0.1.0",
         "date": "2026-12-20",
-        "released": false
+        "released": true
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
     },
@@ -441,13 +512,13 @@
         "what": "ornis-delivery published, to run the check (DLV-14.8)"
       },
       "needed_by": {
-        "date": "2026-12-27",
+        "date": "2026-12-26",
         "basis": "target"
       },
       "promised": {
         "version": "0.1.0",
         "date": "2026-12-20",
-        "released": false
+        "released": true
       },
       "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-7874361183"
     },
@@ -463,13 +534,13 @@
         "what": "ornis-delivery published, to run the check (DLV-14.8)"
       },
       "needed_by": {
-        "date": "2026-12-25",
+        "date": "2026-12-21",
         "basis": "target"
       },
       "promised": {
         "version": "0.1.0",
         "date": "2026-12-20",
-        "released": false
+        "released": true
       },
       "source": "https://github.com/eribertocz/menura/issues/850"
     },
@@ -491,7 +562,7 @@
       "promised": {
         "version": "0.1.0",
         "date": "2026-12-20",
-        "released": false
+        "released": true
       },
       "source": "https://github.com/eribertocz/ceyx/issues/614#issuecomment-7874260685"
     },
@@ -506,13 +577,10 @@
         "version": "0.9.0",
         "what": "A release under C6 1.0"
       },
-      "needed_by": {
-        "date": "2026-12-30",
-        "basis": "estimate"
-      },
+      "needed_by": null,
       "promised": {
         "version": "0.9.0",
-        "date": "2026-12-27",
+        "date": "2026-12-26",
         "released": false
       },
       "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-7874361183"
@@ -525,17 +593,14 @@
       },
       "needs": {
         "module": "accipiter",
-        "version": "0.6.0",
-        "what": "A release under C6 1.0, with local directory storage"
+        "version": "0.7.0",
+        "what": "A release under C6 1.1, with scope_claim and peer_places"
       },
-      "needed_by": {
-        "date": "2026-12-30",
-        "basis": "estimate"
-      },
+      "needed_by": null,
       "promised": {
-        "version": "0.6.0",
-        "date": "2026-12-28",
-        "released": false
+        "version": "0.7.0",
+        "date": "2026-12-24",
+        "released": true
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
     },
@@ -550,10 +615,7 @@
         "version": "0.4.0",
         "what": "A release under C6 1.0 (Ceyx 0.4.0 \"Delivery\")"
       },
-      "needed_by": {
-        "date": "2026-12-30",
-        "basis": "estimate"
-      },
+      "needed_by": null,
       "promised": {
         "version": "0.4.0",
         "date": "2026-12-29",
@@ -578,8 +640,8 @@
       },
       "promised": {
         "version": "0.7.0",
-        "date": "2027-01-02",
-        "released": false
+        "date": "2026-12-24",
+        "released": true
       },
       "source": "https://github.com/eribertocz/ceyx/issues/614#issuecomment-7874260685"
     },
@@ -600,7 +662,7 @@
       },
       "promised": {
         "version": "0.12.0",
-        "date": "2027-01-27",
+        "date": "2027-01-25",
         "released": false
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
@@ -642,7 +704,7 @@
       "promised": {
         "version": "0.1.0",
         "date": "2026-12-20",
-        "released": false
+        "released": true
       },
       "source": "https://github.com/eribertocz/nucifraga/issues/1"
     },
@@ -677,13 +739,13 @@
         "what": "Adopted only if released before Accipiter 0.5.0 ships"
       },
       "needed_by": {
-        "date": "2026-12-23",
+        "date": "2026-12-21",
         "basis": "target"
       },
       "promised": {
         "version": "1.6.0",
-        "date": "2026-12-25",
-        "released": false
+        "date": "2026-12-21",
+        "released": true
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
     },
@@ -699,7 +761,7 @@
         "what": "Manifest contract 1.3.0"
       },
       "needed_by": {
-        "date": "2026-12-23",
+        "date": "2026-12-21",
         "basis": "target"
       },
       "promised": {
