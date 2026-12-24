@@ -1,6 +1,5 @@
 //! The rights of the files (PRC-7.4), in a program of their own because this test starts another
-//! process. Between its fork and its exec, that process has a copy of every open file of the program
-//! that starts it: a lock that another test releases in that instant stays held until the exec.
+//! process, which has for an instant a copy of every open file of the program that starts it.
 #![cfg(unix)]
 #![allow(
     clippy::expect_used,
