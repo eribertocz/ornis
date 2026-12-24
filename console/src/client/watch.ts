@@ -27,7 +27,8 @@ export class Watch {
   private closeStream: () => void = () => undefined;
   private open = true;
   private turn = 0;
-  private heard = false;
+  /** The streams in a row that broke before they said anything. */
+  private mute = 0;
 
   constructor(
     private readonly client: Client,
@@ -78,7 +79,6 @@ export class Watch {
   }
 
   private follow(): void {
-    this.heard = false;
     this.closeStream = this.surroundings.listen(this.client.eventsOf(this.identifier), ["task", "alive"], {
       event: (name, data) => this.hear(name, data),
       broken: () => this.broke(),
@@ -88,7 +88,7 @@ export class Watch {
 
   private hear(name: string, data: string): void {
     if (!this.open) return;
-    this.heard = true;
+    this.mute = 0;
     this.expect();
     if (name !== "task") return;
     const task = parseTask(data);
@@ -102,11 +102,12 @@ export class Watch {
     this.forget = this.surroundings.after(SILENCE, () => this.broke());
   }
 
-  /** Asks at once, or later when the stream never worked, so that a broken one is not hammered. */
+  /** Asks at once, so that a lost connection is told; but a stream that never works is not hammered. */
   private broke(): void {
     if (!this.open) return;
     this.stop();
-    if (this.heard) void this.start(true);
+    this.mute += 1;
+    if (this.mute <= 1) void this.start(true);
     else this.forget = this.surroundings.after(RETRY, () => void this.start(true));
   }
 }

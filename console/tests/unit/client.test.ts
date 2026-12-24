@@ -172,16 +172,28 @@ describe("the progress of a task", () => {
     expect(fake.requests.every((request) => request.method === "GET")).toBe(true);
   });
 
+  test("arc_3_3 a stream that breaks before its first event is told at once", async () => {
+    const fake = new Fake().reply(READ, { body: task() });
+    const watch = watchOf(fake);
+    await watch.start();
+    fake.reply(READ, "lost");
+    fake.streams[0]?.listener.broken();
+    await settle();
+    expect(watch.watched.get()).toMatchObject({ status: "ready", lost: true });
+  });
+
   test("arc_3_3 a stream that stays silent, or never works, is asked again without haste", async () => {
     const fake = new Fake().reply(READ, { body: task() });
     await watchOf(fake).start();
     await fake.pass(SILENCE - 1);
     expect(fake.streams).toHaveLength(1);
-    fake.streams[0]?.listener.broken();
-    await settle();
-    expect(fake.streams).toHaveLength(1);
-    await fake.pass(RETRY);
+    await fake.pass(1);
     expect(fake.streams).toHaveLength(2);
+    fake.streams[1]?.listener.broken();
+    await settle();
+    expect(fake.streams).toHaveLength(2);
+    await fake.pass(RETRY);
+    expect(fake.streams).toHaveLength(3);
   });
 });
 
