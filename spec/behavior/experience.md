@@ -91,6 +91,14 @@ other behavior file.
   every state and way out that the sketch has. It may be better: a difference that a person sees follows EXP-7.4. Its sentences in both languages
   are those of the sketch, except where a rule or [`../reference/texts.md`](../reference/texts.md) gives the text. Where a sketch and a rule differ, the rule
   wins, and the difference is a `spec-defect`. What the page marks as only in the sketch, its data, and the screen named as set aside are not part of the product.
+- **EXP-7.6.** **Movement.** The console moves as its sketches do, and never less. Movement says where a thing comes from, where it goes or that a press was received; nothing
+  moves only as an ornament. Each change of page, dialog, step of a task, row that arrives or leaves, and press has one.
+  1. It uses only the durations and easings of the design tokens, and changes only `transform` and `opacity`, so that it does not lay out the page again.
+  2. It never delays the person: a press is answered in the next frame, a press during a movement acts at once, and the movement goes on from where it was, without a jump.
+  3. What arrives late moves nothing that the person already sees.
+  4. With reduced motion asked in the system, things change in their place without moving, and no information is lost.
+  5. On the reference machine, with the processor slowed 4 times to stand for a modest phone, no movement has a frame longer than 50 ms, and the page moves nothing by itself
+     (a layout shift of 0.02 at most).
 
 ## Test cases
 
@@ -105,3 +113,4 @@ other behavior file.
 | 7 | Scan of the console sources for literals | None | EXP-7.1 |
 | 8 | Image test of each approved screen | Equal to the reference of its engine (TST-4.2) | EXP-7.3 |
 | 9 | Each task that a sketch shows, walked in the sketch and in the real console | The real one has no more questions, actions or typed fields | EXP-7.5 |
+| 10 | Every movement of the console, with the processor slowed 4 times; a second press in the middle of each; reduced motion | No frame over 50 ms, only `transform` and `opacity`; the second press acts at once; nothing moves and nothing is missing | EXP-7.6 |
