@@ -190,6 +190,23 @@ fn net_2_8_names_that_were_lost_are_published_again() {
 }
 
 #[test]
+fn net_2_8_a_question_that_could_not_be_asked_changes_nothing() {
+    let network = SimulatedNetwork::default();
+    let mut publisher = publisher(&network);
+    publisher.follow(Some(at(2)), false, START);
+    // Whoever published them again would answer them once more.
+    network.forget();
+    network.set_deaf(true);
+    publisher.check(START);
+    assert_eq!(publisher.publication(), &all_at(at(2).address));
+    let host = ServiceName::all(&installation()).first().expect("a name").host();
+    assert!(network.heard(&host).is_empty(), "it was not published again");
+    network.set_deaf(false);
+    publisher.check(START);
+    assert_eq!(network.heard(&host), [IpAddr::V4(at(2).address)], "nobody answered");
+}
+
+#[test]
 fn net_2_2_a_device_that_takes_a_name_later_is_found() {
     let network = SimulatedNetwork::default();
     let mut publisher = publisher(&network);

@@ -6,7 +6,7 @@ use crate::{
 };
 use mdns_sd::{DaemonEvent, HostnameResolutionEvent, IfKind, ServiceDaemon, ServiceInfo};
 use ornis_clock::Deadline;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
@@ -54,36 +54,41 @@ impl ResponderQuestion {
     /// How long the answers are heard.
     const LISTENS: Duration = Duration::from_secs(2);
 
-    /// Every address that `responder` hears for `name`.
-    fn heard(responder: &OwnResponder, name: &ServiceName) -> Vec<IpAddr> {
+    /// How many addresses of one name are kept: whoever is on the network chooses how many it answers.
+    const MOST: usize = 64;
+
+    /// The addresses that `responder` hears for `name`.
+    fn heard(responder: &OwnResponder, name: &ServiceName) -> Result<Vec<IpAddr>, ResponderError> {
         let host = host(name);
-        let mut heard: Vec<IpAddr> = Vec::new();
-        let Ok(events) = responder.daemon.resolve_hostname(&host, None) else {
-            return heard;
-        };
-        let deadline = Deadline::after(Self::LISTENS);
-        while let Some(Ok(event)) = deadline.remaining().map(|left| events.recv_timeout(left)) {
-            if let HostnameResolutionEvent::AddressesFound(_, found) = event {
-                heard.extend(found.iter().map(mdns_sd::ScopedIp::to_ip_addr));
+        let events = responder.daemon.resolve_hostname(&host, None);
+        let events = events.map_err(|_| error(Operation::Query))?;
+        let (deadline, mut heard) = (Deadline::after(Self::LISTENS), BTreeSet::new());
+        while let Some(left) = deadline.remaining() {
+            match events.recv_timeout(left) {
+                Ok(HostnameResolutionEvent::AddressesFound(_, found)) => {
+                    let room = Self::MOST - heard.len();
+                    heard.extend(found.iter().map(mdns_sd::ScopedIp::to_ip_addr).take(room));
+                }
+                Ok(_) => {}
+                // The responder ended: nobody listened.
+                Err(_) if events.is_disconnected() => return Err(error(Operation::Query)),
+                Err(_) => break,
             }
         }
         let _stopped = responder.daemon.stop_resolve_hostname(&host);
-        heard.sort_unstable();
-        heard.dedup();
-        heard
+        Ok(heard.into_iter().collect())
     }
 }
 
 impl NetworkQuestion for ResponderQuestion {
-    fn ask(&self, own: OwnAddress, names: &[ServiceName]) -> Vec<Vec<IpAddr>> {
-        let Ok(responder) = OwnResponder::on(own.address) else {
-            return vec![Vec::new(); names.len()];
-        };
-        let responder = &responder;
+    fn ask(&self, own: OwnAddress, names: &[ServiceName]) -> Result<Vec<Vec<IpAddr>>, ResponderError> {
+        let responder = OwnResponder::on(own.address)?;
+        let asking = &responder;
         let heard = std::thread::scope(|scope| {
-            let ask = |name| scope.spawn(move || Self::heard(responder, name));
+            let ask = |name| scope.spawn(move || Self::heard(asking, name));
             let asked: Vec<_> = names.iter().map(ask).collect();
-            asked.into_iter().map(|one| one.join().unwrap_or_default()).collect()
+            let ended = asked.into_iter().map(|one| one.join());
+            ended.map(|one| one.unwrap_or(Err(error(Operation::Query)))).collect()
         });
         responder.close();
         heard

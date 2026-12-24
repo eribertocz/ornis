@@ -211,7 +211,7 @@ impl Helper {
                 let new = renew_intermediate(&read.installation, &read.root, &key, life, self.clock.as_ref())?;
                 kept.write_authority(&KeptAuthority {
                     intermediate: new.certificate().pem().to_owned(),
-                    intermediate_key: new.key().expose_pem().to_owned(),
+                    intermediate_key: new.key().expose_pem().into(),
                     ..read.kept
                 })?;
             }
@@ -236,7 +236,7 @@ impl Helper {
             installation: installation.to_string(),
             root: new.root.pem().to_owned(),
             intermediate: new.intermediate.certificate().pem().to_owned(),
-            intermediate_key: new.intermediate.key().expose_pem().to_owned(),
+            intermediate_key: new.intermediate.key().expose_pem().into(),
             sealed_root_key: None,
         })?;
         Ok(kept.erase_root_keys(Some(&new.root))?)
@@ -264,7 +264,7 @@ impl Helper {
 
     fn sign(&self, kept: &Kept, request: &str) -> Result<Answer, Refusal> {
         let read = read(kept)?;
-        let key = SecretKey::from_pem(read.kept.intermediate_key.clone());
+        let key = SecretKey::from_pem(read.kept.intermediate_key.text().to_owned());
         let intermediate = Intermediate::restore(&read.installation, &read.kept.intermediate, key)?;
         let (_, chain) = intermediate.sign_request(request, self.clock.as_ref())?;
         Ok(Answer::done(Some(read.told()), Some(chain)))

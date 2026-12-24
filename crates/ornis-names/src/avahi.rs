@@ -2,8 +2,10 @@
 
 use crate::{Operation, RegisterFailure, Registration, Responder, ResponderError, ResponderKind, ServiceName};
 use ornis_clock::Deadline;
+use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::runtime::Runtime;
 use zbus::{Connection, Message, OwnedObjectPath};
@@ -26,6 +28,9 @@ const COLLISION: i32 = 3;
 const FAILURE: i32 = 4;
 /// How long a registration waits for Avahi to probe the name (RFC 6762).
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long Avahi, or the system bus, may take for one call. One that takes longer hangs, and is as one that is not
+/// there.
+const LIMIT: Duration = Duration::from_secs(5);
 /// How often the state of a group is read while it probes.
 const STATE_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -40,6 +45,8 @@ pub struct AvahiResponder {
 struct Bus {
     runtime: Runtime,
     connection: Connection,
+    /// Whether a call took longer than [`LIMIT`]: nothing more is asked of it, so that a hang costs its time once.
+    hangs: AtomicBool,
 }
 
 /// A failure of Avahi.
@@ -55,8 +62,13 @@ impl AvahiResponder {
             .enable_all()
             .build()
             .ok()?;
-        let connection = runtime.block_on(Connection::system()).ok()?;
-        let bus = Bus { runtime, connection };
+        let connecting = async { tokio::time::timeout(LIMIT, Connection::system()).await };
+        let connection = runtime.block_on(connecting).ok()?.ok()?;
+        let bus = Bus {
+            runtime,
+            connection,
+            hangs: AtomicBool::new(false),
+        };
         bus.publishes().then_some(())?;
         Some(Self {
             bus: Arc::new(bus),
@@ -71,6 +83,11 @@ impl AvahiResponder {
             ..self
         }
     }
+}
+
+/// The failure of a call that took too long.
+fn late() -> zbus::Error {
+    zbus::Error::from(std::io::Error::from(ErrorKind::TimedOut))
 }
 
 impl Bus {
@@ -93,10 +110,20 @@ impl Bus {
     where
         B: serde::Serialize + zbus::DynamicType,
     {
-        self.runtime.block_on(
-            self.connection
-                .call_method(Some(DESTINATION), path, Some(interface), method, body),
-        )
+        if self.hangs.load(Ordering::Acquire) {
+            return Err(late());
+        }
+        let calling = self
+            .connection
+            .call_method(Some(DESTINATION), path, Some(interface), method, body);
+        // A timer can only be made inside the runtime.
+        let answer = self
+            .runtime
+            .block_on(async { tokio::time::timeout(LIMIT, calling).await });
+        answer.unwrap_or_else(|_| {
+            self.hangs.store(true, Ordering::Release);
+            Err(late())
+        })
     }
 
     /// The state of the entry group at `path`, once it is no longer probing, or `None` when

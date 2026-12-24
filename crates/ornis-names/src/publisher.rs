@@ -21,8 +21,9 @@ pub trait StartResponder: Send {
 
 /// What asks the network who answers names now, without what any responder remembers.
 pub trait NetworkQuestion: Send {
-    /// The addresses that each of `names` has on the adapter of `own`, in the same order.
-    fn ask(&self, own: OwnAddress, names: &[ServiceName]) -> Vec<Vec<IpAddr>>;
+    /// The addresses that each of `names` has on the adapter of `own`, in the same order. A question that could not
+    /// be asked is a failure, and never the same as one that nobody answered.
+    fn ask(&self, own: OwnAddress, names: &[ServiceName]) -> Result<Vec<Vec<IpAddr>>, ResponderError>;
 }
 
 /// A name of the installation that another device answers (NET-2.2).
@@ -127,7 +128,7 @@ impl Publisher {
     }
 
     /// Ask for every name as another device would. One that another device answers leaves the network, and when one
-    /// has no answer all are published again.
+    /// has no answer all are published again. What could not be asked changes nothing.
     pub fn check(&mut self, now: Duration) {
         let Some(own) = self.published.as_ref().map(|published| published.own) else {
             return;
@@ -138,7 +139,9 @@ impl Publisher {
             .filter(|name| name.held.is_some())
             .map(Name::named)
             .collect();
-        let heard = self.question.ask(own, &held);
+        let Ok(heard) = self.question.ask(own, &held) else {
+            return;
+        };
         let mut is_silent = false;
         for (asked, heard) in held.iter().zip(heard) {
             is_silent |= heard.is_empty();
@@ -200,7 +203,9 @@ impl Publisher {
             return self.tell(own);
         };
         let asked: Vec<ServiceName> = missing.iter().map(|name| self.names[*name].named()).collect();
+        // When it could not be asked, the responder itself still asks before it answers a name (RFC 6762, 8.1).
         let heard = self.question.ask(own, &asked);
+        let heard = heard.unwrap_or_else(|_| vec![Vec::new(); asked.len()]);
         let others: Vec<Option<IpAddr>> = heard.iter().map(|heard| self.other_device(heard)).collect();
         let (responder, address) = (published.responder.as_ref(), [IpAddr::from(own.address)]);
         // At the same time: one after the other they would take longer than NET-2.8 gives.

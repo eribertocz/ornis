@@ -19,6 +19,16 @@ pub(crate) fn read(path: &Path) -> Result<Option<String>, TrustError> {
     }
 }
 
+/// The same, whatever its bytes are: the comments beside a certificate may be in any encoding, and a certificate is
+/// plain text.
+pub(crate) fn read_any(path: &Path) -> Result<Option<String>, TrustError> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// What writing `after` in `path` changes.
 pub(crate) fn plan(path: &Path, after: String) -> Result<Kept, TrustError> {
     let missing = path.ancestors().skip(1).take_while(|folder| !folder.exists());

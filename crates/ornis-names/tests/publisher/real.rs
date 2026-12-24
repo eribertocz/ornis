@@ -3,9 +3,10 @@
 use super::{Any, IpAddr, Network, OTHER, OWN, START, all_at, conforms, installation};
 use crate::computers::{ADAPTER, Computers, alone, ip};
 use ornis_names::{
-    Interfaces, MulticastQuestion, NameQuestion, NetworkQuestion, OwnAddress, OwnResponder, Proof, Publication,
-    Publisher, Responder, ResponderError, ResponderKind, ResponderQuestion, ServiceName, SharedResponder,
-    StartResponder, SystemInterfaces, SystemResponders, TakenName, own_address, system_responder,
+    HostsFile, Interfaces, MulticastQuestion, NameQuestion, NetworkQuestion, OwnAddress, OwnResponder, Proof,
+    Publication, Publisher, Responder, ResponderError, ResponderKind, ResponderQuestion, ServiceName, SharedResponder,
+    StartResponder, SystemHosts, SystemInterfaces, SystemResponders, TakenName, own_address, system_responder,
+    with_names,
 };
 use std::io::{BufRead, BufReader, Lines, Read};
 use std::net::Ipv4Addr;
@@ -183,6 +184,18 @@ fn net_2_1_case_2k_a_responder_of_the_system_that_refuses_to_publish_is_not_used
         return;
     };
     let _programs = start_avahi(&["disable-publishing=yes"]);
+    until_avahi_answers();
+    assert!(system_responder().is_none() && SystemResponders::needs_own());
+    let real = Real { computers, test };
+    let host = ServiceName::all(&installation()).first().expect("a name").host();
+    let mut publisher = Publisher::new(&installation(), Box::new(SystemResponders), real.question());
+    publisher.follow(Some(real.own()), false, START);
+    assert_eq!(publisher.publication(), &all_at(OWN));
+    assert_eq!(real.heard(&host), Some(OWN.into()));
+}
+
+/// Wait until Avahi answers a call, whether it publishes or not.
+fn until_avahi_answers() {
     let end = Instant::now() + Duration::from_secs(20);
     let is_there = || {
         let asked = ["--system", "--print-reply", "--dest=org.freedesktop.Avahi", "/"];
@@ -194,13 +207,85 @@ fn net_2_1_case_2k_a_responder_of_the_system_that_refuses_to_publish_is_not_used
         assert!(Instant::now() < end, "Avahi runs");
         std::thread::sleep(Duration::from_millis(200));
     }
-    assert!(system_responder().is_none() && SystemResponders::needs_own());
-    let real = Real { computers, test };
-    let host = ServiceName::all(&installation()).first().expect("a name").host();
-    let mut publisher = Publisher::new(&installation(), Box::new(SystemResponders), real.question());
-    publisher.follow(Some(real.own()), false, START);
-    assert_eq!(publisher.publication(), &all_at(OWN));
-    assert_eq!(real.heard(&host), Some(OWN.into()));
+}
+
+#[test]
+#[ignore = "needs an administrator: it makes a second computer (just system)"]
+fn net_2_1_a_responder_of_the_system_or_a_bus_that_hangs_is_as_one_that_is_not_there() {
+    let Some(_computers) =
+        alone("real::net_2_1_a_responder_of_the_system_or_a_bus_that_hangs_is_as_one_that_is_not_there")
+    else {
+        return;
+    };
+    let [avahi, bus] = start_avahi(&[]);
+    until_avahi_answers();
+    let responder = SystemResponders
+        .start(OwnAddress { address: OWN, index: 2 })
+        .expect("started");
+    assert_eq!(responder.kind(), ResponderKind::Avahi);
+    let names = ServiceName::all(&installation());
+    let signal = |signal: &str, program: &Running| done("kill", &[signal, &program.0.id().to_string()]);
+    for program in [&avahi, &bus] {
+        signal("-STOP", program);
+        let started = Instant::now();
+        assert!(SystemResponders::needs_own());
+        assert!(started.elapsed() < Duration::from_secs(8), "{:?}", started.elapsed());
+        signal("-CONT", program);
+        until_avahi_answers();
+        assert!(!SystemResponders::needs_own(), "it is there again");
+    }
+    // The names that it already holds do not keep who removes them.
+    let held: Vec<_> = names
+        .iter()
+        .map(|name| {
+            responder
+                .register(name, &[OWN.into()])
+                .map_err(|_| ())
+                .expect("registered")
+        })
+        .collect();
+    signal("-STOP", &avahi);
+    let started = Instant::now();
+    drop(held);
+    assert!(started.elapsed() < Duration::from_secs(8), "{:?}", started.elapsed());
+    signal("-CONT", &avahi);
+}
+
+#[test]
+#[ignore = "needs an administrator: it changes the names of the computer (just system)"]
+fn net_2_10_case_2h_the_system_resolves_the_names_without_a_network_nor_a_program_of_mdns() {
+    let Some(_computers) =
+        alone("real::net_2_10_case_2h_the_system_resolves_the_names_without_a_network_nor_a_program_of_mdns")
+    else {
+        return;
+    };
+    let hosts = SystemHosts::new("/etc/hosts");
+    let text = with_names(&hosts.read().expect("read"), &installation(), &[]).expect("free names");
+    hosts.write(&text).expect("written");
+    let resolve = || {
+        for name in ServiceName::all(&installation()) {
+            // Through the C library, as the programs of the computer do.
+            let found = Command::new("getent")
+                .args(["ahosts", &name.host()])
+                .output()
+                .expect("ran");
+            let found = String::from_utf8(found.stdout).expect("text");
+            let addresses: Vec<&str> = found.lines().filter_map(|line| line.split(' ').next()).collect();
+            assert!(
+                !addresses.is_empty() && addresses.iter().all(|address| *address == "127.0.0.1"),
+                "{found:?}"
+            );
+            assert_eq!(ornis_names::resolved(&name.host()), Some(Ipv4Addr::LOCALHOST.into()));
+        }
+    };
+    assert!(system_responder().is_none());
+    resolve();
+    ip(&format!("address flush dev {ADAPTER}"));
+    ip(&format!("address add 10.98.0.77/24 dev {ADAPTER}"));
+    resolve();
+    ip(&format!("link delete {ADAPTER}"));
+    assert_eq!(own_address(&SystemInterfaces.list().expect("listed")), None);
+    resolve();
 }
 
 /// One of the names is of the second computer, behind the firewall that `close` puts in force: its address is
@@ -250,35 +335,51 @@ fn net_2_2_case_2j_one_disputed_name_with_ufw() {
     });
 }
 
+/// `firewalld` with the port of the names open, as operation 4 leaves it for the own responder.
+fn start_firewalld() -> Vec<Running> {
+    std::fs::create_dir_all("/run/dbus").expect("a folder");
+    let bus = start("dbus-daemon", &["--system", "--nofork", "--nopidfile"]);
+    std::thread::sleep(Duration::from_secs(1));
+    let firewalld = start("/usr/sbin/firewalld", &["--nofork", "--nopid"]);
+    let end = Instant::now() + Duration::from_secs(60);
+    let is_there = || {
+        let state = Command::new("firewall-cmd").arg("--state").output();
+        state.expect("ran").status.success()
+    };
+    while !is_there() {
+        assert!(Instant::now() < end, "firewalld runs");
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let interface = format!("--change-interface={ADAPTER}");
+    done("firewall-cmd", &["--zone=public", &interface]);
+    done("firewall-cmd", &["--zone=public", "--add-port=5353/udp"]);
+    vec![firewalld, bus]
+}
+
 #[test]
 #[ignore = "needs an administrator: it makes a second computer (just system)"]
 fn net_2_2_case_2j_one_disputed_name_with_firewalld() {
-    one_is_disputed("real::net_2_2_case_2j_one_disputed_name_with_firewalld", &|| {
-        std::fs::create_dir_all("/run/dbus").expect("a folder");
-        let bus = start("dbus-daemon", &["--system", "--nofork", "--nopidfile"]);
-        std::thread::sleep(Duration::from_secs(1));
-        let firewalld = start("/usr/sbin/firewalld", &["--nofork", "--nopid"]);
-        let end = Instant::now() + Duration::from_secs(60);
-        let is_there = || {
-            Command::new("firewall-cmd")
-                .arg("--state")
-                .output()
-                .expect("ran")
-                .status
-                .success()
-        };
-        while !is_there() {
-            assert!(Instant::now() < end, "firewalld runs");
-            std::thread::sleep(Duration::from_millis(500));
-        }
-        // As operation 4 leaves it: the names are open.
-        done(
-            "firewall-cmd",
-            &["--zone=public", &format!("--change-interface={ADAPTER}")],
-        );
-        done("firewall-cmd", &["--zone=public", "--add-port=5353/udp"]);
-        vec![firewalld, bus]
-    });
+    one_is_disputed(
+        "real::net_2_2_case_2j_one_disputed_name_with_firewalld",
+        &start_firewalld,
+    );
+}
+
+#[test]
+#[ignore = "needs an administrator: it makes a second computer (just system)"]
+fn net_2_2_case_2j_one_disputed_name_with_firewalld_and_avahi() {
+    one_is_disputed(
+        "real::net_2_2_case_2j_one_disputed_name_with_firewalld_and_avahi",
+        &|| {
+            let mut programs = start_firewalld();
+            // Avahi ends before the bus that it uses.
+            let avahi = start("avahi-daemon", &["--no-drop-root", "--no-chroot", "--no-rlimits"]);
+            programs.insert(0, avahi);
+            until_avahi_answers();
+            assert!(!SystemResponders::needs_own());
+            programs
+        },
+    );
 }
 
 #[test]

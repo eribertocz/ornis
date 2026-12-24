@@ -239,7 +239,7 @@ fn net_2_9_case_12_after_sealing_only_the_sealed_copy_of_the_root_key_is_left() 
     assert_eq!(world.ask(&seal(OTHER)), refused("sealed"));
     // Nothing of it, nor of the intermediate key, is in an answer or in the log.
     let intermediate = world.authority().expect("an authority").intermediate_key;
-    let secret = intermediate.lines().nth(1).expect("a line");
+    let secret = intermediate.text().lines().nth(1).expect("a line");
     let lines: Vec<String> = world.log.lines().iter().map(|line| line.written()).collect();
     for text in lines.into_iter().chain([
         answer.to_string(),

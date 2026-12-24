@@ -193,6 +193,24 @@ mod linux {
         LinuxTrust.forget(&plan).expect("forgotten");
     }
 
+    /// The tool of Debian copies each certificate with its comments, in whatever encoding they are.
+    fn a_comment_that_is_not_utf_8_stops_nothing() {
+        let company = "/usr/local/share/ca-certificates/company.crt";
+        let certificate = include_str!("company.pem");
+        let written = [b"# Compa\xf1\xeda\n".as_slice(), certificate.as_bytes()].concat();
+        std::fs::write(company, written).expect("written");
+        let der = der_of(PEM);
+        let root = Root { der: &der, pem: PEM };
+        let plan = LinuxTrust.plan(root).expect("planned");
+        assert_eq!(LinuxTrust.trust(root, &plan), Ok(()));
+        let bundle = std::fs::read(BUNDLE).expect("readable");
+        assert!(std::str::from_utf8(&bundle).is_err(), "the comment is there");
+        assert_eq!(LinuxTrust.is_trusted(&plan), Ok(true));
+        assert_eq!(LinuxTrust.forget(&plan), Ok(()));
+        assert_eq!(LinuxTrust.is_trusted(&plan), Ok(false));
+        std::fs::remove_file(company).expect("removed");
+    }
+
     #[test]
     #[ignore = "it needs an administrator: `just system` runs it"]
     fn arc_2_2_case_4_and_net_2_5_the_store_of_linux_and_the_policies_of_the_browsers() {
@@ -234,6 +252,7 @@ mod linux {
 
         what_somebody_changed_is_not_trusted_afterwards();
         a_cut_before_the_tool_ended_is_seen();
+        a_comment_that_is_not_utf_8_stops_nothing();
 
         // Policies that cannot be read are not touched, and a name that is taken is left to its owner.
         std::fs::write(FIREFOX, "{ damaged").expect("written");

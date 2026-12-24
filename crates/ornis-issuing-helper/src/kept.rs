@@ -2,14 +2,46 @@
 //! and until it is sealed the root key in a file of its own, so that it can be erased (NET-2.9).
 
 use ornis_authority::{Certificate, SecretKey};
-use ornis_durable::{Disk, DocumentError, FileName, Version, read_document, replace, replace_document};
+use ornis_durable::{Disk, DocumentError, FileName, Version, replace};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// The document of the authority.
 pub const AUTHORITY_FILE: &str = "authority.json";
+/// The room of the document, which has two certificates, one key and one sealed key.
+const LONGEST: usize = 64 * 1024;
 /// The beginning of the name of the file of an open root key; its end says of which root it is.
 pub const ROOT_KEY_PREFIX: &str = "root-key-";
+
+/// A key in PEM, whose memory is overwritten when it is dropped. It has no `Debug` form (PRI-6).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct WipedText(String);
+
+impl From<&str> for WipedText {
+    fn from(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+}
+
+impl WipedText {
+    /// The text, only to be read as a key.
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Drop for WipedText {
+    fn drop(&mut self) {
+        wipe(&mut std::mem::take(&mut self.0).into_bytes());
+    }
+}
+
+/// Overwrite `bytes`, which held a key.
+fn wipe(bytes: &mut [u8]) {
+    bytes.fill(0);
+    std::hint::black_box(bytes);
+}
 
 /// The document of `authority.json`. It holds the intermediate key: no `Debug` form shows it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,7 +56,7 @@ pub struct KeptAuthority {
     /// The intermediate, in PEM.
     pub intermediate: String,
     /// The key of the intermediate, in PEM.
-    pub intermediate_key: String,
+    pub intermediate_key: WipedText,
     /// The root key sealed to the recovery key, or `null` until it is.
     pub sealed_root_key: Option<String>,
 }
@@ -54,12 +86,23 @@ impl Kept {
 
     /// The authority, or `None` when none was made.
     pub fn authority(&self) -> Result<Option<KeptAuthority>, DocumentError> {
-        read_document(self.disk.as_ref(), &name(AUTHORITY_FILE)?)
+        let Some(mut bytes) = self.disk.read(&name(AUTHORITY_FILE)?)? else {
+            return Ok(None);
+        };
+        let read = serde_json::from_slice(&bytes).map_err(|_| DocumentError::Format);
+        wipe(&mut bytes);
+        read
     }
 
     /// Put `authority` in the place of the one before.
     pub fn write_authority(&self, authority: &KeptAuthority) -> Result<(), DocumentError> {
-        replace_document(self.disk.as_ref(), &name(AUTHORITY_FILE)?, authority)
+        // With its room from the beginning: a text that grows leaves copies.
+        let mut bytes = Vec::with_capacity(LONGEST);
+        let written = serde_json::to_writer(&mut bytes, authority).map_err(|_| DocumentError::Format);
+        bytes.push(b'\n');
+        let written = written.and_then(|()| Ok(replace(self.disk.as_ref(), &name(AUTHORITY_FILE)?, &bytes)?));
+        wipe(&mut bytes);
+        written
     }
 
     /// The open key of the root `root`, or `None` when it is not there.
@@ -83,7 +126,8 @@ impl Kept {
 
     /// Erase every open root key but that of `wanted`, what an unfinished write left included: each file is
     /// written over in its own place before it is deleted, so that its place on the disk does not keep it, and it is
-    /// deleted also when that fails. The first failure is told, once every file was tried.
+    /// deleted also when that fails. A file system that copies on write, or a disk that spreads its writes, may keep the
+    /// earlier place: there only the encryption of the disk protects it. The first failure is told, once every file was tried.
     pub fn erase_root_keys(&self, wanted: Option<&Certificate>) -> Result<(), DocumentError> {
         let wanted = wanted.map(root_key_file).transpose()?;
         let mut result = Ok(());

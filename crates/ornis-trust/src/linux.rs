@@ -55,7 +55,7 @@ fn store() -> Option<Store> {
 /// because the tool that reads them may have been cut (PRC-5.8).
 fn is_in_the_bundle(pem: &str) -> Result<bool, TrustError> {
     let Some(store) = store() else { return Ok(false) };
-    let bundle = files::read(Path::new(store.bundle))?.unwrap_or_default();
+    let bundle = files::read_any(Path::new(store.bundle))?.unwrap_or_default();
     Ok(pem::has(&bundle, pem))
 }
 
@@ -157,7 +157,7 @@ impl TrustStore for LinuxTrust {
             let Kept::File { path, .. } = kept else {
                 continue;
             };
-            let now = files::read(Path::new(path))?;
+            let now = files::read_any(Path::new(path))?;
             // A person may have changed the rest of these policies.
             let now = now.unwrap_or_default();
             let is_there = match path.as_str() {

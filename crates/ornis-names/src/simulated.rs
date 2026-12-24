@@ -15,6 +15,7 @@ struct State {
     answered: Vec<(u64, String, IpAddr)>,
     last: u64,
     fails: bool,
+    is_deaf: bool,
 }
 
 /// A local network. Its copies are the same network.
@@ -53,6 +54,13 @@ impl SimulatedNetwork {
     /// Let the responders fail from now on, or work again.
     pub fn set_failing(&self, fails: bool) {
         self.state().fails = fails;
+    }
+}
+
+impl SimulatedNetwork {
+    /// Let no question be asked from now on, or again.
+    pub fn set_deaf(&self, is_deaf: bool) {
+        self.state().is_deaf = is_deaf;
     }
 }
 
@@ -108,7 +116,10 @@ impl StartResponder for SimulatedNetwork {
 }
 
 impl NetworkQuestion for SimulatedNetwork {
-    fn ask(&self, _own: OwnAddress, names: &[ServiceName]) -> Vec<Vec<IpAddr>> {
-        names.iter().map(|name| self.heard(&name.host())).collect()
+    fn ask(&self, _own: OwnAddress, names: &[ServiceName]) -> Result<Vec<Vec<IpAddr>>, ResponderError> {
+        if self.state().is_deaf {
+            return Err(ResponderError::new(ResponderKind::Own, Operation::Query));
+        }
+        Ok(names.iter().map(|name| self.heard(&name.host())).collect())
     }
 }
