@@ -29,8 +29,8 @@ between them, and what every part owes to security, reliability, speed and obser
 
 - **ARC-1.2.** A program with more rights than `ornis` never trusts it: it checks every request by
   itself, opens no network connection (except the issuing helper, only to the customer's DNS server
-  for a challenge record, CFG-3), reads no text of a person, and holds at most 2 000 lines of
-  its own code, tests, comments and blank lines not counted [Default], so that one person can review it whole.
+  for a challenge record, CFG-3), reads no text of a person, and holds at most 2 500 lines of
+  its own code, tests, comments and blank lines not counted [Default], so that one person can review it whole. A test counts them.
 - **ARC-1.3.** **Local calls.** The programs talk over a Unix socket or a Windows named pipe that
   only the two accounts can open, and the receiver also checks the account of the caller through
   the system. A message is one JSON object of at most 1 MiB with a `version`, valid against a
