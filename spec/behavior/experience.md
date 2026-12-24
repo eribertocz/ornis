@@ -59,7 +59,8 @@ other behavior file.
 ## EXP-5 Modern and accessible
 
 - **EXP-5.1.** Every screen MUST work on a phone, a tablet and a desktop computer, in light,
-  dark, high-contrast and forced-colors themes.
+  dark, high-contrast and forced-colors themes. On a phone, no title is larger than the title token:
+  the size of a figure is only for wider screens.
 - **EXP-5.2.** Every screen MUST meet WCAG 2.2 level AA, including full keyboard use and screen
   reader use (ENG-1.13).
 - **EXP-5.3.** Sign-in uses passkeys wherever the identity provider offers them (IDP-2).
