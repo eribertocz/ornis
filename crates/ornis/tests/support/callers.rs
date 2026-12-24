@@ -95,7 +95,7 @@ pub fn updater(clock: &ManualClock) -> Arc<Heard> {
         let (from, until) = (instant::written(clock.now()), instant::written(clock.now() + 30 * DAY));
         let certificate = is_leaf.then(|| json!({"from": from, "until": until}));
         Ok(
-            json!({"version": 1, "outcome": "done", "reason": null, "code": null, "address": null, "certificate": certificate}),
+            json!({"version": 1, "outcome": "done", "reason": null, "code": null, "address": null, "certificate": certificate, "refused_by_others": null}),
         )
     })
 }

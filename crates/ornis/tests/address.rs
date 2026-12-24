@@ -146,7 +146,7 @@ fn arc_1_3_the_answers_of_the_issuing_helper_are_read_and_no_other() {
 }
 
 #[test]
-fn prc_5_7_an_address_is_prepared_in_order_and_undone() {
+fn prc_5_7_an_address_is_prepared_in_order() {
     let schema: Value = serde_json::from_str(ASKED_OF_UPDATER).expect("JSON");
     let clock = ManualClock::at(now());
     let (root, updater) = (root_of(&installation()), updater(&clock));
@@ -159,8 +159,9 @@ fn prc_5_7_an_address_is_prepared_in_order_and_undone() {
     };
     let ranges = "network.internal_ranges = [\"100.64.0.0/10\"]\n";
     let address = address_of(&format!("{FOR_OTHERS}{ranges}")).expect("an address");
-    let authority = preparation.prepare(task(), &address, false).expect("prepared");
-    assert_eq!(authority.root, root.pem());
+    let prepared = preparation.prepare(task(), &address, false).expect("prepared");
+    assert_eq!(prepared.authority.root, root.pem());
+    assert_eq!(prepared.refused_by_others, None, "the updater could not say it");
     assert_eq!(
         helper.operations(),
         [json!({"kind": "create", "installation": "tejidos"})]
@@ -182,11 +183,6 @@ fn prc_5_7_an_address_is_prepared_in_order_and_undone() {
     preparation.prepare(task(), &address, true).expect("prepared");
     assert_eq!(helper.operations()[0]["kind"], "create-again");
     assert!(updater.operations()[1]["secret"]["again"].as_bool().expect("a flag"));
-
-    preparation.undo(task(), &address).expect("undone");
-    let undone = json!({"kind": "prepare-address", "installation": "tejidos", "root": null,
-        "ranges": [], "ports": [], "exposed": false});
-    assert_eq!(updater.operations(), [undone]);
 }
 
 #[test]
@@ -226,12 +222,12 @@ fn ins_5_2_cases_15_and_23_the_checks_of_a_prepared_address() {
     let system = Path::new("/");
     let (own, others) = (address_of(FOR_ITSELF), address_of(FOR_OTHERS));
     let (own, others) = (own.expect("an address"), others.expect("an address"));
-    let found = look(&computer, &own, system);
+    let found = look(&computer, &own, system, None);
     assert_eq!(found.unresolved.len(), 5);
     assert!(!found.is_good());
     computer.told().address = Some(OWN.into());
     assert_eq!(
-        look(&computer, &own, system).unresolved.len(),
+        look(&computer, &own, system, None).unresolved.len(),
         5,
         "not this computer by itself"
     );
@@ -239,19 +235,33 @@ fn ins_5_2_cases_15_and_23_the_checks_of_a_prepared_address() {
     computer.told().is_encrypted = Some(false);
     computer.told().sleeps = Some(true);
     computer.told().category = Some(NetworkCategory::Public);
-    let found = look(&computer, &own, system);
+    let found = look(&computer, &own, system, None);
     assert!(found.is_good() && found.sleeps.is_none(), "nobody else needs it");
     assert_eq!(
         found.is_encrypted,
         Some(false),
         "a recommendation, which stops nothing (INS-5.3)"
     );
-    let found = look(&computer, &others, system);
+    let found = look(&computer, &others, system, None);
     assert!(found.is_public && !found.is_good());
     computer.told().category = Some(NetworkCategory::Domain);
-    let found = look(&computer, &others, system);
+    let found = look(&computer, &others, system, None);
     assert!(found.is_good());
     assert_eq!(found.sleeps, Some(true));
+}
+
+#[test]
+fn ins_5_2_a_firewall_of_a_person_that_refuses_the_other_devices_stops_the_first_start() {
+    let computer = SimulatedComputer::default();
+    computer.told().address = Some(Ipv4Addr::LOCALHOST.into());
+    let is_good = |text: &str, is_refused| {
+        let address = address_of(text).expect("an address");
+        look(&computer, &address, Path::new("/"), is_refused).is_good()
+    };
+    assert!(!is_good(FOR_OTHERS, Some(true)));
+    assert!(is_good(FOR_OTHERS, Some(false)));
+    assert!(is_good(FOR_OTHERS, None), "what nobody can say stops nothing");
+    assert!(is_good(FOR_ITSELF, Some(true)), "nobody else needs it");
 }
 
 #[test]

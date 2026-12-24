@@ -3,7 +3,7 @@
 use crate::checks::Computer;
 use crate::kept::{Installed, Kept};
 use crate::leaf::LeafIssuer;
-use crate::message::{Action, Answer, Operation, Outcome, Period, Request, Secret, parse};
+use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
 use crate::network::NetworkDoors;
 use crate::refusal::Refusal;
 use ornis_catalog::{LogKey, log_message};
@@ -56,16 +56,16 @@ impl Updater {
             return (Refusal::Invalid.answer().written(), false);
         };
         let done = self.operate(task, &operation);
-        let (done, period) = match done {
-            Ok(period) => (Ok(()), period),
-            Err(refusal) => (Err(refusal), None),
+        let (done, told) = match done {
+            Ok(told) => (Ok(()), told),
+            Err(refusal) => (Err(refusal), Told::default()),
         };
         self.say(Some(task), operation.name(), &done);
         let mut answer = match &done {
             Ok(()) => Answer::new(Outcome::Done, None, None),
             Err(refusal) => refusal.answer(),
         };
-        answer.certificate = period;
+        (answer.certificate, answer.refused_by_others) = (told.certificate, told.refused_by_others);
         (answer.written(), done.is_ok())
     }
 
@@ -84,7 +84,7 @@ impl Updater {
         });
     }
 
-    fn operate(&self, task: TaskIdentifier, operation: &Operation) -> Result<Option<Period>, Refusal> {
+    fn operate(&self, task: TaskIdentifier, operation: &Operation) -> Result<Told, Refusal> {
         // Until its own operation is settled, the programs may be half replaced (PRC-5.5).
         if self.kept.journal()?.is_some() {
             return Err(Refusal::Unsettled);
@@ -95,18 +95,29 @@ impl Updater {
             | Operation::ReturnRow {}
             | Operation::RestoreRow {}
             | Operation::Provider { .. } => Err(Refusal::NotInThisVersion),
-            Operation::PrepareAddress(address) => self.prepare(task, address),
+            Operation::PrepareAddress(address) => {
+                self.prepare(task, address)?;
+                return Ok(Told {
+                    refused_by_others: self.others_refuse(),
+                    ..Told::default()
+                });
+            }
             Operation::Uninstall {} => self.uninstall(&task.to_string()),
             Operation::Service { service, action } => self.act(&installed, service, *action),
             Operation::WriteSecret {
                 module,
                 secret: Secret::Leaf { again },
-            } => return self.write_leaf(&installed, task, module, *again).map(Some),
+            } => {
+                return Ok(Told {
+                    certificate: Some(self.write_leaf(&installed, task, module, *again)?),
+                    ..Told::default()
+                });
+            }
             Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
             Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
         };
-        done.map(|()| None)
+        done.map(|()| Told::default())
     }
 
     /// The installation of the installed row, from the sheets that were verified with it.

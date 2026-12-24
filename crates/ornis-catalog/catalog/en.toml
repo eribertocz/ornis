@@ -69,4 +69,5 @@
 "notice.name-taken-by" = "Another device, {address}, uses the name {name}."
 "notice.port-taken-by" = "The program {program} uses the port {port}, which Ornis needs."
 "notice.no-address" = "This computer is not connected to a network, so the other devices cannot reach Ornis. Connect it to your network."
+"notice.names-not-published" = "The other devices cannot find Ornis by its name now. We keep trying by ourselves."
 "notice.public-address" = "This computer has a public address on the internet ({address}). Ornis accepts only your internal network. Check that the firewall stays on."

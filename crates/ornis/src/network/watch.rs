@@ -2,15 +2,16 @@
 //! looks at the ports. It works in a thread of its own, because the updater may take long to answer; the
 //! notices that change come to the rest of `ornis` as a list.
 
-use crate::network::address::Address;
+use crate::network::address::{self, Address, AddressError};
 use crate::network::issuing_call::{self, Ask};
 use crate::network::leaves::Leaves;
-use crate::network::names::{Follower, NamesThread};
-use crate::network::root_file::{self, ServedRoot};
+use crate::network::names::{Follower, Names, NamesThread};
+use crate::network::root_file::{RootServer, ServedRoot};
 use crate::office::Office;
+use crate::updater_call::{self, Operation, UpdaterError};
 use ornis_authority::Certificate;
 use ornis_clock::{Clock, Monotonic};
-use ornis_local_call::Caller;
+use ornis_local_call::{CallError, Caller};
 use ornis_module::Owner;
 use ornis_names::{InstallationName, Interfaces, Publication, Publisher, ROOT_PORT, Service, ServiceName};
 use ornis_notices::{Board, Cause};
@@ -19,8 +20,11 @@ use ornis_random::{Randomness, TaskIdentifier};
 use ornis_schedule::ASK_AGAIN;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
-use std::time::SystemTime;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, SystemTime};
+
+/// How long no name may be on the network before a notice says it (NET-2.1).
+const UNPUBLISHED: Duration = Duration::from_secs(60);
 
 /// What makes the publisher of the names of an installation.
 pub type MakePublisher = Arc<dyn Fn(&InstallationName) -> Publisher + Send + Sync>;
@@ -34,6 +38,8 @@ pub struct NetworkDoors {
     pub interfaces: Arc<dyn Interfaces>,
     /// The publisher of the names.
     pub publisher: MakePublisher,
+    /// Whether the responder of `ornis` publishes them, which needs a port of the firewall (NET-5.1).
+    pub has_own_responder: Arc<dyn Fn() -> bool + Send + Sync>,
     /// The ports of the computer.
     pub ports: Arc<dyn Ports>,
     /// Where the root certificate is served: port 80 of NET-4.5.
@@ -75,12 +81,9 @@ fn of_names(address: &Address, publication: &Publication) -> Vec<Change> {
     };
     match publication {
         // Nothing is known: the notices stay.
-        Publication::Waiting | Publication::Failed => Vec::new(),
+        Publication::Waiting => Vec::new(),
         Publication::NoAddress => vec![Change::Found(Cause::NoAddress)],
-        Publication::Published(_) => std::iter::once(Change::Solved(Cause::NoAddress))
-            .chain(all.iter().map(solved))
-            .collect(),
-        Publication::Taken(taken) => {
+        Publication::On { taken, .. } => {
             let is_taken = |name: &&ServiceName| taken.iter().any(|one| one.name == **name);
             let free = all.iter().filter(|name| !is_taken(name)).map(solved);
             let found = taken.iter().map(|one| {
@@ -107,8 +110,13 @@ pub struct NetworkWatch {
     randomness: Arc<dyn Randomness + Send + Sync>,
     leaves: Leaves,
     root: ServedRoot,
-    root_at: Option<SocketAddr>,
+    /// Operation 4 as it ended: without it nothing is served nor published (NET-5.9).
+    prepared: Option<Operation>,
+    server: Option<RootServer>,
     names: Option<NamesThread>,
+    /// Since when no name is on the network.
+    unpublished: Option<Duration>,
+    is_undone: bool,
 }
 
 impl NetworkWatch {
@@ -130,14 +138,17 @@ impl NetworkWatch {
             randomness,
             leaves: Leaves::default(),
             root: ServedRoot::default(),
-            root_at: None,
+            prepared: None,
+            server: None,
             names: None,
+            unpublished: None,
+            is_undone: false,
         }
     }
 
     /// Where the root certificate is served now, if it is.
-    pub const fn root_at(&self) -> Option<SocketAddr> {
-        self.root_at
+    pub fn root_at(&self) -> Option<SocketAddr> {
+        self.server.as_ref().map(RootServer::address)
     }
 
     /// The root of the installation, once its address was prepared. An answer that does not come leaves things
@@ -150,23 +161,81 @@ impl NetworkWatch {
             .transpose()
     }
 
-    /// Publish the names and serve `root` while other devices use the installation.
-    fn follow(&mut self, root: Option<&Certificate>) {
-        let Some(root) = root.filter(|_| self.address.is_for_others) else {
+    /// Remove the names from the network and close port 80.
+    fn close(&mut self) {
+        (self.names, self.server, self.prepared) = (None, None, None);
+        self.root.set(&[]);
+    }
+
+    /// Have the rules of the firewall for `root` in force, the refusal of everybody else among them. The same again
+    /// changes nothing, so that it is also asked after each start: a cut may have stopped it.
+    fn prepare(&mut self, root: &Certificate) -> Option<()> {
+        let has_own_responder = (self.doors.has_own_responder)();
+        let wanted = self.address.preparation(root.pem(), has_own_responder);
+        if self.prepared.as_ref() != Some(&wanted) {
+            // Another responder may take their place.
             self.names = None;
-            self.root.set(&[]);
+            let task = TaskIdentifier::draw(self.randomness.as_ref()).ok()?;
+            updater_call::ask(self.office.updater.as_ref(), task, &wanted).ok()?;
+            self.prepared = Some(wanted);
+        }
+        Some(())
+    }
+
+    /// Publish the names and serve `root` while other devices use the installation, once its address is prepared; a
+    /// failure closes both until the next look.
+    fn follow(&mut self, root: Option<&Certificate>) {
+        let root = root.filter(|_| self.address.is_for_others);
+        let Some(root) = root.filter(|root| self.prepare(root).is_some()) else {
+            self.close();
             return;
         };
         self.root.set(root.der());
-        if self.root_at.is_none() {
+        if self.server.is_none() {
             // A port that another program has is tried again at the next look, and its notice says it.
-            self.root_at = root_file::serve(self.doors.root, self.root.clone()).ok();
+            self.server = RootServer::start(self.doors.root, self.root.clone()).ok();
         }
         if self.names.is_none() {
             let publisher = (self.doors.publisher)(&self.address.installation);
             let interfaces = Arc::clone(&self.doors.interfaces);
             self.names = NamesThread::start(Follower::new(interfaces, publisher, Arc::clone(&self.monotonic))).ok();
         }
+    }
+
+    /// Undo the address (INS-6.3), for the task `task`: the names and port 80 go before the rules that refuse
+    /// everybody else (NET-5.9). Nothing opens them again; when the updater fails, it can be asked once more.
+    pub fn undo(&mut self, task: TaskIdentifier) -> Result<(), AddressError> {
+        self.is_undone = true;
+        self.close();
+        address::undo(self.office.updater.as_ref(), task, &self.address)
+    }
+
+    /// The changes of the notices that the names ask for.
+    fn of_publication(&mut self) -> Vec<Change> {
+        let Names { publication, public } = self.names.as_ref().map(NamesThread::names).unwrap_or_default();
+        let mut changes = of_names(&self.address, &publication);
+        if publication != Publication::Waiting {
+            let address = public.map(|address| address.to_string());
+            let cause = |address| Cause::PublicAddress { address };
+            changes.push(address.map_or_else(
+                || Change::Solved(cause(String::new())),
+                |address| Change::Found(cause(address)),
+            ));
+        }
+        // Without an address, another notice says what to do.
+        let is_well = match publication {
+            Publication::NoAddress => true,
+            Publication::On { published, .. } => published > 0,
+            Publication::Waiting => !self.address.is_for_others,
+        };
+        let now = self.monotonic.elapsed();
+        if is_well {
+            self.unpublished = None;
+            changes.push(Change::Solved(Cause::NamesNotPublished));
+        } else if now.saturating_sub(*self.unpublished.get_or_insert(now)) >= UNPUBLISHED {
+            changes.push(Change::Found(Cause::NamesNotPublished));
+        }
+        changes
     }
 
     /// The ports that another program took from the services `owners` (INS-5.6).
@@ -189,8 +258,11 @@ impl NetworkWatch {
 
     /// Look once: the notices that change.
     pub fn look(&mut self) -> Vec<Change> {
-        let Ok(root) = self.authority() else {
+        if self.is_undone {
             return Vec::new();
+        }
+        let Ok(root) = self.authority() else {
+            return self.of_publication();
         };
         self.follow(root.as_ref());
         if root.is_none() {
@@ -214,45 +286,44 @@ impl NetworkWatch {
             self.leaves
                 .look(updater.as_ref(), &mut task, installation, &owners, now),
         );
-        if let Some(names) = &self.names {
-            let names = names.names();
-            changes.extend(of_names(&self.address, &names.publication));
-            if names.publication != Publication::Waiting {
-                let address = names.public.map(|address| address.to_string());
-                let cause = |address| Cause::PublicAddress { address };
-                changes.push(address.map_or_else(
-                    || Change::Solved(cause(String::new())),
-                    |address| Change::Found(cause(address)),
-                ));
-            }
-        }
+        changes.extend(self.of_publication());
         changes
     }
 
     /// Look every minute in a thread of its own, for as long as the result is kept.
     pub fn start(mut self) -> std::io::Result<Background> {
         let (changes, received) = channel();
-        let (end, ended) = channel::<()>();
+        let (asks, asked) = channel::<Undo>();
         let go_on = move || {
             while changes.send(self.look()).is_ok() {
-                use std::sync::mpsc::RecvTimeoutError::Timeout;
-                if ended.recv_timeout(ASK_AGAIN) != Err(Timeout) {
-                    return;
+                match asked.recv_timeout(ASK_AGAIN) {
+                    Ok(Undo { task, done }) => {
+                        // Who asked may not wait for it.
+                        let _told = done.send(self.undo(task));
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
         };
         std::thread::Builder::new().name("network".to_owned()).spawn(go_on)?;
         Ok(Background {
             changes: received,
-            _end: end,
+            asks,
         })
     }
+}
+
+/// What the thread is asked: [`NetworkWatch::undo`].
+struct Undo {
+    task: TaskIdentifier,
+    done: Sender<Result<(), AddressError>>,
 }
 
 /// The watch in its thread. When it is dropped the thread ends, without a wait for an updater that is busy.
 pub struct Background {
     changes: Receiver<Vec<Change>>,
-    _end: std::sync::mpsc::Sender<()>,
+    asks: Sender<Undo>,
 }
 
 impl Background {
@@ -261,5 +332,13 @@ impl Background {
         for change in self.changes.try_iter().flatten() {
             change.apply(board, now);
         }
+    }
+
+    /// Undo the address as [`NetworkWatch::undo`] does, and wait for it.
+    pub fn undo(&self, task: TaskIdentifier) -> Result<(), AddressError> {
+        let ended = AddressError::Updater(UpdaterError::Call(CallError::Absent));
+        let (done, told) = channel();
+        self.asks.send(Undo { task, done }).map_err(|_| ended.clone())?;
+        told.recv().unwrap_or(Err(ended))
     }
 }

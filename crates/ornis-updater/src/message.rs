@@ -255,6 +255,18 @@ pub struct Answer {
     pub address: Option<String>,
     /// How long the leaf lasts, for an operation about one.
     pub certificate: Option<Period>,
+    /// After an address was prepared, whether rules that a person wrote refuse the devices that it lets in (INS-5.2);
+    /// none where nobody can say it.
+    pub refused_by_others: Option<bool>,
+}
+
+/// What an operation that was done tells besides.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Told {
+    /// That of [`Answer::certificate`].
+    pub certificate: Option<Period>,
+    /// That of [`Answer::refused_by_others`].
+    pub refused_by_others: Option<bool>,
 }
 
 impl Answer {
@@ -267,6 +279,7 @@ impl Answer {
             code,
             address: None,
             certificate: None,
+            refused_by_others: None,
         }
     }
 

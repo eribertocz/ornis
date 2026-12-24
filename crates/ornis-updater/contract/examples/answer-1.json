@@ -5,7 +5,8 @@
     "reason": null,
     "code": null,
     "address": null,
-    "certificate": null
+    "certificate": null,
+    "refused_by_others": null
   },
   {
     "version": 1,
@@ -13,7 +14,8 @@
     "reason": "folder-refused",
     "code": "ORN_PRC_FOLDER_REFUSED",
     "address": null,
-    "certificate": null
+    "certificate": null,
+    "refused_by_others": null
   },
   {
     "version": 1,
@@ -21,7 +23,8 @@
     "reason": "name-taken",
     "code": "ORN_NET_NAME_TAKEN",
     "address": "192.168.1.40",
-    "certificate": null
+    "certificate": null,
+    "refused_by_others": null
   },
   {
     "version": 1,
@@ -32,6 +35,16 @@
     "certificate": {
       "from": "2027-01-15T07:55:00.000Z",
       "until": "2027-02-14T07:55:00.000Z"
-    }
+    },
+    "refused_by_others": null
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "address": null,
+    "certificate": null,
+    "refused_by_others": true
   }
 ]

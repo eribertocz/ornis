@@ -37,6 +37,20 @@ fn told(world: &World, operation: &Value) -> [Value; 3] {
 }
 
 #[test]
+fn ins_5_2_the_answer_says_whether_rules_of_a_person_refuse_the_devices() {
+    let world = prepared("refused-by-others");
+    let prepare = address(Some(root()), &ALL);
+    assert_eq!(world.ask(&prepare)["refused_by_others"], false);
+    world.network.firewall.refuse(true);
+    assert_eq!(world.ask(&prepare)["refused_by_others"], true);
+    let undone = world.ask(&address(None, &[]));
+    assert_eq!(
+        (&undone["outcome"], &undone["refused_by_others"]),
+        (&json!("done"), &Value::Null)
+    );
+}
+
+#[test]
 fn prc_5_2_operation_4_trusts_the_root_writes_the_rules_and_the_names() {
     let world = prepared("address");
     let fingerprint = world.kept(ADDRESS_FILE).expect("a record")["root"].clone();

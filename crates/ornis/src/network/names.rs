@@ -60,10 +60,11 @@ impl Follower {
             let slept = self.looked.is_some_and(|looked| now.saturating_sub(looked) >= SLEPT);
             self.names.public = public_address(&interfaces);
             if !slept && now.saturating_sub(self.checked) >= CHECK {
-                self.publisher.check();
+                self.publisher.check(now);
                 self.checked = self.monotonic.elapsed();
             }
-            self.publisher.follow(own_address(&interfaces), slept);
+            self.publisher
+                .follow(own_address(&interfaces), slept, self.monotonic.elapsed());
             self.names.publication = self.publisher.publication().clone();
             // Without the time that publishing took.
             self.looked = Some(self.monotonic.elapsed());

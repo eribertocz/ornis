@@ -9,7 +9,7 @@
 use ornis::network::root_file::{ServedRoot, serve};
 use ornis_firewall::{HostFirewall, Made, Policy, Port, Ranges, Reach, Transport, WindowsFirewall};
 use ornis_names::{
-    InstallationName, Interfaces, MulticastQuestion, NAMES_PORT, OwnAddress, Publication, Publisher, Service,
+    InstallationName, Interfaces, NAMES_PORT, OwnAddress, Publication, Publisher, ResponderQuestion, Service,
     ServiceName, SystemInterfaces, SystemResponders, address_question, answered_addresses, own_address,
 };
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
@@ -307,10 +307,15 @@ fn net_5_1_case_11_net_5_9_and_prc_7_8_what_another_computer_reaches() {
     let installation = InstallationName::parse("tejidos").expect("a name");
     let host = ServiceName::new(&installation, Service::Accipiter).host();
     serve((Ipv4Addr::UNSPECIFIED, PORT).into(), ServedRoot::default()).expect("served");
-    let question = Box::new(MulticastQuestion::SOON);
+    let question = Box::new(ResponderQuestion);
     let mut publisher = Publisher::new(&installation, Box::new(SystemResponders), question);
-    publisher.follow(Some(own), false);
-    assert_eq!(publisher.publication(), &Publication::Published(own.address));
+    publisher.follow(Some(own), false, Duration::ZERO);
+    let published = Publication::On {
+        address: own.address,
+        published: 5,
+        taken: Vec::new(),
+    };
+    assert_eq!(publisher.publication(), &published);
     assert!(!second.reaches(own.address), "{}", state());
     names_are_closed(&second, &host);
 

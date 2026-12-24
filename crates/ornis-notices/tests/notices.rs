@@ -84,6 +84,7 @@ fn every_cause() -> Vec<Cause> {
             program: Some("nginx".into()),
         },
         Cause::NoAddress,
+        Cause::NamesNotPublished,
         Cause::PublicAddress {
             address: "2001:db8::7".into(),
         },

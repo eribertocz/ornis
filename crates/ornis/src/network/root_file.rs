@@ -5,9 +5,10 @@
 use ornis_authority::{CERTIFICATE_TYPE, ROOT_PATH};
 use ornis_clock::Deadline;
 use std::io::{self, Read, Write};
-use std::net::{SocketAddr, TcpListener};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::net::{IpAddr, SocketAddr, TcpListener};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{Builder, JoinHandle};
 use std::time::Duration;
 
 /// The most bytes of a request, whose head is all of it.
@@ -16,8 +17,10 @@ pub const LONGEST_REQUEST: usize = 8 * 1024;
 const LIMIT: Duration = Duration::from_secs(5);
 /// How many devices are answered at the same time.
 const DEVICES: usize = 32;
-/// The wait after a connection that the system could not give.
-const PAUSE: Duration = Duration::from_millis(200);
+/// How many connections of them one device has.
+const EACH: usize = 4;
+/// How often a new connection is looked for.
+const PAUSE: Duration = Duration::from_millis(50);
 
 /// An answer: its status, and the certificate when it holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,45 +112,127 @@ impl ServedRoot {
     }
 }
 
-/// Serve `root` at `address`, until the program ends. The address that was taken.
-pub fn serve(address: SocketAddr, root: ServedRoot) -> io::Result<SocketAddr> {
-    let listener = TcpListener::bind(address)?;
-    let taken = listener.local_addr()?;
-    let answer = move || {
-        let devices = Arc::new(AtomicUsize::new(0));
-        loop {
-            let Ok((mut connection, _)) = listener.accept() else {
-                std::thread::sleep(PAUSE);
-                continue;
-            };
-            if devices.fetch_add(1, Ordering::AcqRel) >= DEVICES {
-                devices.fetch_sub(1, Ordering::AcqRel);
-                continue;
+/// The devices that are answered now, each once for each connection.
+#[derive(Clone, Default)]
+struct Devices(Arc<Mutex<Vec<IpAddr>>>);
+
+impl Devices {
+    fn list(&self) -> MutexGuard<'_, Vec<IpAddr>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A place for the device at `address`, while there is one: a device that takes many leaves places to the others.
+    fn place(&self, address: IpAddr) -> Option<Place> {
+        let mut list = self.list();
+        let of_device = list.iter().filter(|other| **other == address).count();
+        (list.len() < DEVICES && of_device < EACH).then(|| {
+            list.push(address);
+            Place {
+                devices: self.clone(),
+                address,
             }
-            let (devices, root) = (Arc::clone(&devices), root.clone());
-            std::thread::spawn(move || {
-                let end = Deadline::after(LIMIT);
-                let asked = head(|part| {
-                    let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
-                    connection.set_read_timeout(Some(left))?;
-                    connection.read(part)
-                });
-                if let Some(asked) = asked {
-                    let _limited = connection.set_write_timeout(Some(LIMIT));
-                    // A device that went away needs no answer.
-                    let _sent = connection.write_all(&written(reply_to(&asked), &root.get()));
-                }
-                devices.fetch_sub(1, Ordering::AcqRel);
-            });
+        })
+    }
+}
+
+/// The place of a connection, free again when it is dropped, also when nothing could answer it.
+struct Place {
+    devices: Devices,
+    address: IpAddr,
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut list = self.devices.list();
+        if let Some(place) = list.iter().position(|address| *address == self.address) {
+            list.swap_remove(place);
         }
-    };
-    std::thread::Builder::new().name("root".to_owned()).spawn(answer)?;
-    Ok(taken)
+    }
+}
+
+/// The server of the root, which closes its port when it is dropped.
+pub struct RootServer {
+    address: SocketAddr,
+    is_ended: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl RootServer {
+    /// Serve `root` at `address`.
+    pub fn start(address: SocketAddr, root: ServedRoot) -> io::Result<Self> {
+        let listener = TcpListener::bind(address)?;
+        listener.set_nonblocking(true)?;
+        let address = listener.local_addr()?;
+        let is_ended = Arc::new(AtomicBool::new(false));
+        let ended = Arc::clone(&is_ended);
+        let accept = move || {
+            let devices = Devices::default();
+            while !ended.load(Ordering::Acquire) {
+                let Ok((mut connection, device)) = listener.accept() else {
+                    std::thread::sleep(PAUSE);
+                    continue;
+                };
+                // On some systems it is as the listener is.
+                let is_waiting = connection.set_nonblocking(false).is_ok();
+                let Some(place) = devices.place(device.ip()).filter(|_| is_waiting) else {
+                    continue;
+                };
+                let root = root.clone();
+                // A thread that the system does not give closes the connection and frees its place.
+                let _started = Builder::new().name("root-answer".to_owned()).spawn(move || {
+                    let end = Deadline::after(LIMIT);
+                    let asked = head(|part| {
+                        let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
+                        connection.set_read_timeout(Some(left))?;
+                        connection.read(part)
+                    });
+                    if let Some(asked) = asked {
+                        let _limited = connection.set_write_timeout(Some(LIMIT));
+                        // A device that went away needs no answer.
+                        let _sent = connection.write_all(&written(reply_to(&asked), &root.get()));
+                    }
+                    drop(place);
+                });
+            }
+        };
+        let thread = Some(Builder::new().name("root".to_owned()).spawn(accept)?);
+        Ok(Self {
+            address,
+            is_ended,
+            thread,
+        })
+    }
+
+    /// The address that was taken.
+    pub const fn address(&self) -> SocketAddr {
+        self.address
+    }
+}
+
+impl Drop for RootServer {
+    fn drop(&mut self) {
+        self.is_ended.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ended = thread.join();
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn net_4_5_a_device_that_takes_many_places_leaves_the_others_theirs() {
+        let devices = Devices::default();
+        let at = |last: u8| IpAddr::from([192, 168, 1, last]);
+        let mut held: Vec<Place> = (0..EACH).filter_map(|_| devices.place(at(1))).collect();
+        assert!(held.len() == EACH && devices.place(at(1)).is_none());
+        held.extend((2..=u8::MAX).filter_map(|last| devices.place(at(last))));
+        assert_eq!(held.len(), DEVICES);
+        drop(held);
+        assert!(devices.list().is_empty() && devices.place(at(1)).is_some());
+    }
 
     #[test]
     fn net_4_5_a_request_that_never_ends_or_is_too_long_has_no_answer() {

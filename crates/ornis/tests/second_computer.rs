@@ -20,8 +20,8 @@ use ornis_clock::{ManualClock, SystemMonotonic};
 use ornis_firewall::{HostFirewall, LinuxFirewall, Policy, Port, Ranges, Reach, Transport};
 use ornis_module::Layout;
 use ornis_names::{
-    InstallationName, MulticastQuestion, NameQuestion, Proof, Publisher, ROOT_PORT, ServiceName, SystemInterfaces,
-    SystemResponders,
+    InstallationName, MulticastQuestion, NameQuestion, Proof, Publisher, ROOT_PORT, ResponderQuestion, ServiceName,
+    SystemInterfaces, SystemResponders,
 };
 use ornis_ports::LinuxPorts;
 use ornis_random::CountingRandomness;
@@ -84,11 +84,7 @@ impl SecondComputer {
 }
 
 fn publisher(installation: &InstallationName) -> Publisher {
-    Publisher::new(
-        installation,
-        Box::new(SystemResponders),
-        Box::new(MulticastQuestion::SOON),
-    )
+    Publisher::new(installation, Box::new(SystemResponders), Box::new(ResponderQuestion))
 }
 
 /// The watch of `ornis` with every door of the network real, and the two calls invented.
@@ -106,6 +102,7 @@ fn watch() -> NetworkWatch {
         issuing: helper(&root_of(&installation())),
         interfaces: Arc::new(SystemInterfaces),
         publisher: Arc::new(publisher),
+        has_own_responder: Arc::new(SystemResponders::needs_own),
         ports: Arc::new(LinuxPorts::new(Vec::new())),
         root: NetworkDoors::ROOT,
     };
@@ -158,7 +155,12 @@ fn arrives_through(office: &SecondComputer, others: &dyn Fn()) {
     let plan = firewall.plan(&policy(), &[]).expect("planned");
     firewall.apply(&policy(), &plan, &[]).expect("applied");
     assert_eq!(office.heard(OTHER, &host), Some(own));
+    // A device that takes every connection it can leaves the others theirs.
+    let connect = |_| std::net::TcpStream::connect((own, ROOT_PORT)).expect("connected");
+    let held: Vec<_> = (0..40).map(connect).collect();
+    std::thread::sleep(Duration::from_millis(500));
     let received = office.received(OWN);
+    drop(held);
     assert!(
         received.starts_with(b"HTTP/1.1 200 OK\r\n"),
         "{}",

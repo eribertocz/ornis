@@ -9,15 +9,15 @@
 mod callers;
 mod support;
 
-use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, address_of, helper, installation, now, root_of, updater};
+use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, address_of, helper, installation, now, root_of, task, updater};
 use ornis::network::names::{Follower, LOOK};
-use ornis::network::root_file::{LONGEST_REQUEST, Reply, ServedRoot, reply_to, serve};
+use ornis::network::root_file::{LONGEST_REQUEST, Reply, RootServer, ServedRoot, reply_to};
 use ornis::network::{Change, NetworkDoors, NetworkWatch};
 use ornis::office::Office;
 use ornis::service_watch::Services;
 use ornis_authority::Certificate;
 use ornis_clock::ManualClock;
-use ornis_local_call::Caller;
+use ornis_local_call::{CallError, Caller};
 use ornis_module::Layout;
 use ornis_names::{
     InstallationName, Interface, InterfaceKind, Publication, Publisher, Service, ServiceName, SimulatedInterfaces,
@@ -45,10 +45,11 @@ fn answer(address: SocketAddr, request: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn net_4_5_case_10_only_the_root_is_served() {
+fn net_4_5_only_the_root_is_served_and_no_other_path() {
     let root = root_of(&installation());
     let served = ServedRoot::default();
-    let address = serve((Ipv4Addr::LOCALHOST, 0).into(), served.clone()).expect("served");
+    let server = RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served.clone()).expect("served");
+    let address = server.address();
     let get = |path: &str| {
         answer(
             address,
@@ -91,6 +92,23 @@ fn net_4_5_case_10_only_the_root_is_served() {
 }
 
 #[test]
+fn net_4_5_many_connections_leave_the_server_whole_and_it_closes_its_port() {
+    let served = ServedRoot::default();
+    served.set(root_of(&installation()).der());
+    let server = RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served).expect("served");
+    let address = server.address();
+    let held: Vec<TcpStream> = (0..40)
+        .map(|_| TcpStream::connect(address).expect("connected"))
+        .collect();
+    std::thread::sleep(Duration::from_millis(500));
+    drop(held);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(answer(address, b"GET /root HTTP/1.1\r\n\r\n").starts_with(b"HTTP/1.1 200 "));
+    drop(server);
+    assert!(TcpStream::connect(address).is_err(), "its port is closed");
+}
+
+#[test]
 fn net_4_5_what_each_request_is_answered() {
     let root = |is_head| Reply::Root { is_head };
     for (line, reply) in [
@@ -118,6 +136,15 @@ struct Invented {
     ports: SimulatedPorts,
     updater: Arc<Heard>,
     helper: Arc<Heard>,
+}
+
+/// The five names on the network with `address`.
+const fn all_at(address: Ipv4Addr) -> Publication {
+    Publication::On {
+        address,
+        published: 5,
+        taken: Vec::new(),
+    }
 }
 
 fn adapter(address: IpAddr) -> Interface {
@@ -154,6 +181,7 @@ impl Invented {
             issuing: self.helper.clone(),
             interfaces: Arc::new(self.interfaces.clone()),
             publisher: Arc::new(publisher),
+            has_own_responder: Arc::new(|| true),
             ports: Arc::new(self.ports.clone()),
             root: (Ipv4Addr::LOCALHOST, 0).into(),
         }
@@ -201,7 +229,8 @@ impl Invented {
 
 /// Look until `is_there` accepts the changes: the names are published by another thread.
 fn wait_for(watch: &mut NetworkWatch, is_there: impl Fn(&[Change]) -> bool) -> Vec<Change> {
-    for _ in 0..200 {
+    // The names are looked at again after `LOOK`.
+    for _ in 0..500 {
         let changes = watch.look();
         if is_there(&changes) {
             return changes;
@@ -219,11 +248,11 @@ fn net_2_8_case_2f_the_names_follow_a_new_address_and_a_sleep_within_30_seconds(
     );
     let invented = Invented::new();
     let mut follower = invented.follower();
-    assert_eq!(follower.look().publication, Publication::Published(OWN));
+    assert_eq!(follower.look().publication, all_at(OWN));
     let new = Ipv4Addr::new(192, 168, 7, 3);
     invented.interfaces.set(vec![adapter(new.into())]);
     invented.clock.advance(LOOK);
-    assert_eq!(follower.look().publication, Publication::Published(new));
+    assert_eq!(follower.look().publication, all_at(new));
     assert_eq!(invented.heard(), [IpAddr::V4(new)], "and no other");
 
     // It slept: the devices forgot the names, and the address is the same.
@@ -249,9 +278,13 @@ fn net_2_8_a_computer_without_an_address_has_a_lasting_notice() {
     assert_eq!(Cause::NoAddress.severity(), Severity::Attention);
     assert_ne!(board, Board::default());
     invented.interfaces.set(vec![adapter(OWN.into())]);
-    // The same thread sees it at its next look, and the notice disappears.
-    let mut follower = invented.follower();
-    assert_eq!(follower.look().publication, Publication::Published(OWN));
+    // The names that this watch follows, at their next look: its own notice disappears.
+    let solved = Change::Solved(Cause::NoAddress);
+    for change in wait_for(&mut watch, |changes| changes.contains(&solved)) {
+        change.apply(&mut board, now());
+    }
+    assert_eq!(board, Board::default());
+    assert_eq!(invented.heard(), [IpAddr::V4(OWN)]);
 }
 
 #[test]
@@ -267,8 +300,111 @@ fn net_2_2_case_2_a_name_of_another_device_is_a_severe_notice_with_its_address()
     let mut watch = invented.watch(FOR_OTHERS);
     wait_for(&mut watch, |changes| changes.contains(&Change::Found(cause.clone())));
     let own = ServiceName::new(&installation(), Service::Ceyx).host();
-    assert!(invented.network.heard(&own).is_empty(), "nothing is published in part");
+    assert_eq!(
+        invented.network.heard(&own),
+        [IpAddr::V4(OWN)],
+        "only the disputed name is withdrawn"
+    );
     assert_eq!(invented.network.heard(&name).len(), 1, "it is not renamed nor taken");
+}
+
+#[test]
+fn net_2_1_case_2k_no_name_for_a_minute_has_a_lasting_notice() {
+    let invented = Invented::new();
+    invented.network.set_failing(true);
+    let mut watch = invented.watch(FOR_OTHERS);
+    let (found, solved) = (
+        Change::Found(Cause::NamesNotPublished),
+        Change::Solved(Cause::NamesNotPublished),
+    );
+    let changes = watch.look();
+    assert!(!changes.contains(&found) && !changes.contains(&solved));
+    invented.clock.advance(Duration::from_secs(59));
+    assert!(!watch.look().contains(&found));
+    invented.clock.advance(Duration::from_secs(1));
+    assert!(watch.look().contains(&found));
+    assert_eq!(Cause::NamesNotPublished.severity(), Severity::Attention);
+    invented.network.set_failing(false);
+    let changes = wait_for(&mut watch, |changes| changes.contains(&solved));
+    assert!(!changes.contains(&found));
+}
+
+#[test]
+fn net_5_9_case_8e_nothing_is_open_without_the_rules_of_the_firewall() {
+    let invented = Invented::new();
+    let (made, fails) = (updater(&invented.clock), Arc::new(Mutex::new(true)));
+    // What was open when the updater was asked for each operation of the address.
+    let open = Arc::new(Mutex::new(Vec::<(bool, usize)>::new()));
+    let (seen, network, failing) = (open.clone(), invented.network.clone(), fails.clone());
+    let served = Arc::new(Mutex::new(None::<SocketAddr>));
+    let port = served.clone();
+    let asked = Heard::new(move |operation| {
+        if operation["kind"] == "prepare-address" {
+            let names = ServiceName::all(&installation());
+            let names = names.iter().filter(|name| !network.heard(&name.host()).is_empty());
+            let address = *port.lock().expect("no panic");
+            let is_served = address.is_some_and(|address| TcpStream::connect(address).is_ok());
+            seen.lock().expect("no panic").push((is_served, names.count()));
+            if *failing.lock().expect("no panic") {
+                return Err(CallError::Absent);
+            }
+        }
+        let answer = made.call(&serde_json::to_vec(&json!({ "operation": operation })).expect("JSON"))?;
+        Ok(serde_json::from_slice(&answer).expect("JSON"))
+    });
+    let invented = Invented {
+        updater: asked,
+        ..invented
+    };
+    let mut watch = invented.watch(FOR_OTHERS);
+    for _ in 0..2 {
+        watch.look();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(watch.root_at().is_none() && invented.heard().is_empty());
+    }
+    *fails.lock().expect("no panic") = false;
+    let is_published = |changes: &[Change]| changes.contains(&Change::Solved(Cause::NamesNotPublished));
+    wait_for(&mut watch, is_published);
+    assert_eq!(invented.heard(), [IpAddr::V4(OWN)]);
+    *served.lock().expect("no panic") = watch.root_at();
+    assert!(
+        watch
+            .root_at()
+            .is_some_and(|address| TcpStream::connect(address).is_ok())
+    );
+    invented.updater.operations();
+
+    // An address that is undone: both go before the rules, also when the updater fails the first time.
+    *fails.lock().expect("no panic") = true;
+    assert!(watch.undo(task()).is_err());
+    *fails.lock().expect("no panic") = false;
+    assert!(watch.look().is_empty(), "nothing opens it again");
+    watch.undo(task()).expect("undone");
+    let undone = json!({"kind": "prepare-address", "installation": "tejidos", "root": null,
+        "ranges": [], "ports": [], "exposed": false});
+    assert_eq!(invented.updater.operations(), [undone.clone(), undone]);
+    assert!(watch.root_at().is_none() && invented.heard().is_empty());
+    assert_eq!(
+        *open.lock().expect("no panic"),
+        [(false, 0); 5],
+        "at no operation of the address"
+    );
+}
+
+#[test]
+fn net_5_9_case_8e_the_watch_of_the_program_undoes_its_address() {
+    let invented = Invented::new();
+    let background = invented.watch(FOR_OTHERS).start().expect("started");
+    background.undo(task()).expect("undone");
+    let ports: Vec<bool> = invented
+        .updater
+        .operations()
+        .iter()
+        .filter(|operation| operation["kind"] == "prepare-address")
+        .map(|operation| operation["ports"].as_array().expect("a list").is_empty())
+        .collect();
+    assert_eq!(ports, [false, true], "prepared again after the start, and then undone");
+    assert!(invented.heard().is_empty());
 }
 
 #[test]
@@ -336,7 +472,7 @@ fn net_2_7_a_failed_renewal_is_tried_every_hour_and_is_severe_in_the_last_7_days
             return Ok(serde_json::from_slice(&answer).expect("JSON"));
         }
         Ok(
-            json!({"version": 1, "outcome": "failed", "reason": "not-signed", "code": "ORN_NET_RENEWAL_FAILED", "address": null, "certificate": null}),
+            json!({"version": 1, "outcome": "failed", "reason": "not-signed", "code": "ORN_NET_RENEWAL_FAILED", "address": null, "certificate": null, "refused_by_others": null}),
         )
     });
     let invented = Invented {

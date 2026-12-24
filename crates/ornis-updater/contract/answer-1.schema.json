@@ -9,7 +9,8 @@
     "reason",
     "code",
     "address",
-    "certificate"
+    "certificate",
+    "refused_by_others"
   ],
   "properties": {
     "version": {
@@ -83,6 +84,12 @@
             }
           }
         }
+      ]
+    },
+    "refused_by_others": {
+      "type": [
+        "boolean",
+        "null"
       ]
     }
   }

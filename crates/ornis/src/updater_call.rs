@@ -156,6 +156,8 @@ pub struct Answer {
     pub address: Option<String>,
     /// The period of the certificate that is there, after a leaf was asked.
     pub certificate: Option<Period>,
+    /// After an address was prepared, whether rules that a person wrote refuse the other devices (INS-5.2).
+    pub refused_by_others: Option<bool>,
 }
 
 /// From when until when a certificate is valid.

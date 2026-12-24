@@ -160,6 +160,16 @@ impl Updater {
         self.put_names(&mut record, &installation)
     }
 
+    /// Whether something that a person wrote refuses the devices that the recorded address lets in. What cannot be
+    /// read says nothing.
+    pub(crate) fn others_refuse(&self) -> Option<bool> {
+        let record = self.address().ok()?;
+        let asked = record.asked();
+        (!asked.ports.is_empty()).then_some(())?;
+        let policy = policy_of(&asked, &record).ok()?;
+        self.network.firewall.others_refuse(&policy).ok()?
+    }
+
     /// Put the rules for `asked` in force, and those for the closed services of `record`.
     fn put_rules(&self, record: &mut AddressRecord, asked: &Asked) -> Result<(), Refusal> {
         let (policy, before) = (policy_of(asked, record)?, record.made());

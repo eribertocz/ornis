@@ -64,7 +64,7 @@ impl Caller for Heard {
     }
 }
 
-const DONE: &str = r#"{"version":1,"outcome":"done","reason":null,"code":null,"address":null,"certificate":null}"#;
+const DONE: &str = r#"{"version":1,"outcome":"done","reason":null,"code":null,"address":null,"certificate":null,"refused_by_others":null}"#;
 
 #[test]
 fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {

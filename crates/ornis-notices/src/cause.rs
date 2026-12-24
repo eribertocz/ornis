@@ -79,6 +79,8 @@ pub enum Cause {
     },
     /// This computer has no address that reaches the other devices (NET-2.8).
     NoAddress,
+    /// No name could be published for a while (NET-2.1).
+    NamesNotPublished,
     /// An interface of this computer has a public address of IPv6 (NET-5.1).
     PublicAddress {
         /// The address, only to be shown.
@@ -165,6 +167,7 @@ impl Cause {
             Self::PortTaken { program: None, .. } => (Key::NOTICE_PORT_TAKEN, Severe, "address"),
             Self::PortTaken { .. } => (Key::NOTICE_PORT_TAKEN_BY, Severe, "address"),
             Self::NoAddress => (Key::NOTICE_NO_ADDRESS, Attention, "address"),
+            Self::NamesNotPublished => (Key::NOTICE_NAMES_NOT_PUBLISHED, Attention, "address"),
             Self::PublicAddress { .. } => (Key::NOTICE_PUBLIC_ADDRESS, Attention, "address"),
             Self::DiskRoom { level, .. } => match level {
                 DiskLevel::AlmostFull => (Key::NOTICE_DISK_ALMOST_FULL, Severe, "disk"),

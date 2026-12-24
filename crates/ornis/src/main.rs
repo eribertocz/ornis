@@ -21,7 +21,7 @@ use ornis_module::{Layout, Owner};
 #[cfg(target_os = "linux")]
 use ornis_names::Service;
 #[cfg(any(target_os = "linux", windows))]
-use ornis_names::{InstallationName, MulticastQuestion, Publisher, SystemInterfaces, SystemResponders};
+use ornis_names::{InstallationName, Publisher, ResponderQuestion, SystemInterfaces, SystemResponders};
 use ornis_random::SystemRandomness;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -55,11 +55,7 @@ fn state_folder(folder: &Path) -> Arc<dyn Disk> {
 /// What publishes the names of an installation on this computer.
 #[cfg(any(target_os = "linux", windows))]
 fn publisher(installation: &InstallationName) -> Publisher {
-    Publisher::new(
-        installation,
-        Box::new(SystemResponders),
-        Box::new(MulticastQuestion::SOON),
-    )
+    Publisher::new(installation, Box::new(SystemResponders), Box::new(ResponderQuestion))
 }
 
 /// The doors of the network of this computer.
@@ -73,6 +69,7 @@ fn network_here() -> NetworkDoors {
         issuing: Arc::new(IssuingHelper),
         interfaces: Arc::new(SystemInterfaces),
         publisher: Arc::new(publisher),
+        has_own_responder: Arc::new(SystemResponders::needs_own),
         ports: Arc::new(ornis_ports::LinuxPorts::new(own.to_vec())),
         root: NetworkDoors::ROOT,
     }
@@ -86,6 +83,7 @@ fn network_here() -> NetworkDoors {
         issuing: Arc::new(IssuingHelper),
         interfaces: Arc::new(SystemInterfaces),
         publisher: Arc::new(publisher),
+        has_own_responder: Arc::new(SystemResponders::needs_own),
         ports: Arc::new(ornis_ports::WindowsPorts::new(programs)),
         root: NetworkDoors::ROOT,
     }

@@ -84,11 +84,31 @@ impl Address {
         services.chain(has_own_responder.then_some(NAMES_PORT)).collect()
     }
 
+    /// What the updater is asked to prepare for it, where the authority has the root `root`, in PEM.
+    pub(crate) fn preparation(&self, root: &str, has_own_responder: bool) -> Operation {
+        Operation::PrepareAddress {
+            installation: self.installation.as_str().to_owned(),
+            root: Some(root.to_owned()),
+            ranges: self.ranges.clone(),
+            ports: self.ports(has_own_responder),
+            exposed: self.is_exposed,
+        }
+    }
+
     /// The names of the installation, each with the address `own` of this computer: what the assistant of
     /// NET-2.6 writes in a router, or in a device that does not resolve them.
     pub fn lines(&self, own: Ipv4Addr) -> [String; 5] {
         ServiceName::all(&self.installation).map(|name| format!("{own} {}", name.host()))
     }
+}
+
+/// An address that was prepared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Prepared {
+    /// The authority of the installation.
+    pub authority: Authority,
+    /// Whether rules that a person wrote refuse the other devices (INS-5.2), where somebody can say it.
+    pub refused_by_others: Option<bool>,
 }
 
 /// What prepares an address.
@@ -107,26 +127,16 @@ impl Preparation<'_> {
     /// Prepare `address` for the task `task`: the authority, then the trust, the firewall and the names of
     /// this computer, and then the leaves. The same again changes nothing, and goes on where a failure
     /// stopped it. With `again`, the authority is made again, as after "back" (INS-6.3).
-    pub fn prepare(&self, task: TaskIdentifier, address: &Address, again: bool) -> Result<Authority, AddressError> {
+    pub fn prepare(&self, task: TaskIdentifier, address: &Address, again: bool) -> Result<Prepared, AddressError> {
         let installation = address.installation.as_str().to_owned();
         let operation = if again {
-            Ask::CreateAgain {
-                installation: installation.clone(),
-            }
+            Ask::CreateAgain { installation }
         } else {
-            Ask::Create {
-                installation: installation.clone(),
-            }
+            Ask::Create { installation }
         };
         let authority = issuing_call::ask(self.issuing, task, &operation)?.ok_or(IssuingError::Answer)?;
-        let operation = Operation::PrepareAddress {
-            installation,
-            root: Some(authority.root.clone()),
-            ranges: address.ranges.clone(),
-            ports: address.ports(self.has_own_responder),
-            exposed: address.is_exposed,
-        };
-        ask_for(self.updater, task, &operation)?;
+        let operation = address.preparation(&authority.root, self.has_own_responder);
+        let refused_by_others = ask_for(self.updater, task, &operation)?.refused_by_others;
         for module in self.modules.iter().map(String::as_str).chain([Owner::Ornis.as_str()]) {
             // A module that is not installed yet, or without a certificate, has no leaf.
             if Service::of_owner(module).is_some() {
@@ -137,20 +147,23 @@ impl Preparation<'_> {
                 ask_for(self.updater, task, &operation)?;
             }
         }
-        Ok(authority)
+        Ok(Prepared {
+            authority,
+            refused_by_others,
+        })
     }
+}
 
-    /// Undo the preparation of `address` on this computer: its root is not trusted, and its rules and names are
-    /// removed (INS-6.3).
-    pub fn undo(&self, task: TaskIdentifier, address: &Address) -> Result<(), AddressError> {
-        let operation = Operation::PrepareAddress {
-            installation: address.installation.as_str().to_owned(),
-            root: None,
-            ranges: Vec::new(),
-            ports: Vec::new(),
-            exposed: false,
-        };
-        ask_for(self.updater, task, &operation)?;
-        Ok(())
-    }
+/// Undo the preparation of `address` on this computer through `updater`: its root is not trusted, and its rules and
+/// names are removed (INS-6.3). Nothing of it may be served any more (NET-5.9): only the watch asks for it.
+pub(super) fn undo(updater: &dyn Caller, task: TaskIdentifier, address: &Address) -> Result<(), AddressError> {
+    let operation = Operation::PrepareAddress {
+        installation: address.installation.as_str().to_owned(),
+        root: None,
+        ranges: Vec::new(),
+        ports: Vec::new(),
+        exposed: false,
+    };
+    ask_for(updater, task, &operation)?;
+    Ok(())
 }

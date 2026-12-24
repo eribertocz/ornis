@@ -34,6 +34,8 @@ pub struct Found {
     /// Whether Windows holds the network for public, so that no other device arrives
     /// (`ORN_INS_NETWORK_PUBLIC`).
     pub is_public: bool,
+    /// Whether rules that a person wrote in the firewall refuse the other devices, where somebody can say it.
+    pub is_refused: Option<bool>,
     /// Whether the disk of the system is encrypted: a recommendation (INS-5.3).
     pub is_encrypted: Option<bool>,
     /// Whether the computer sleeps while it is plugged in: a recommendation.
@@ -43,12 +45,13 @@ pub struct Found {
 impl Found {
     /// Whether nothing stops the first start: a recommendation never does (INS-5.3).
     pub const fn is_good(&self) -> bool {
-        self.unresolved.is_empty() && !self.is_public
+        self.unresolved.is_empty() && !self.is_public && !matches!(self.is_refused, Some(true))
     }
 }
 
-/// Look at `computer`, whose address is `address` and whose disk of the system holds `system`.
-pub fn look(computer: &dyn Computer, address: &Address, system: &Path) -> Found {
+/// Look at `computer`, whose address is `address` and whose disk of the system holds `system`;
+/// `is_refused` is what the updater said of its firewall when it prepared the address.
+pub fn look(computer: &dyn Computer, address: &Address, system: &Path, is_refused: Option<bool>) -> Found {
     let is_here = |name: &ServiceName| computer.resolved(&name.host()) == Some(Ipv4Addr::LOCALHOST.into());
     let names = ServiceName::all(&address.installation);
     let others = address.is_for_others;
@@ -59,6 +62,7 @@ pub fn look(computer: &dyn Computer, address: &Address, system: &Path) -> Found 
             .map(ServiceName::host)
             .collect(),
         is_public: others && computer.category() == Some(NetworkCategory::Public),
+        is_refused: is_refused.filter(|_| others),
         is_encrypted: computer.is_encrypted(system),
         sleeps: others.then(|| computer.sleeps()).flatten(),
     }
