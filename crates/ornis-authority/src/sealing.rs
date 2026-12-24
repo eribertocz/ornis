@@ -1,19 +1,15 @@
 //! The root key sealed to the recovery key (NET-2.9), in the standard form of age: the only copy that stays
-//! on the computer and goes into every backup.
-
-#![allow(
-    deprecated,
-    reason = "BKP-2.2 states the X25519 keys of age, which its library now recommends only for keys that exist"
-)]
+//! on the computer and goes into every backup. Its keys are the post-quantum ones of age and no other
+//! (BKP-2.2): the library is built without the older kind, which is not even read.
 
 use crate::{AuthorityError, SecretKey};
-use age::x25519::{Identity, Recipient};
+use age::pq::{Identity, Recipient};
 use std::fmt;
 
 /// The longest sealed key.
 const SEALED_LENGTH: usize = 8192;
 
-/// The public half of the recovery key: a text that begins with `age1`.
+/// The public half of the recovery key: a text that begins with `age1pq1`.
 #[derive(Clone)]
 pub struct RecoveryRecipient(Recipient);
 

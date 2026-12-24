@@ -14,6 +14,11 @@ const NOW: u64 = 1_800_000_000;
 const RECOVERY: &str = include_str!("recovery-key-of-the-tests.txt");
 const OTHER: &str = include_str!("other-recovery-key-of-the-tests.txt");
 
+/// Of the older kind of age, X25519 alone: a key, its public half and a text encrypted to it.
+const OLDER_KEY: &str = include_str!("older-recovery-key-of-the-tests.txt");
+const OLDER_RECIPIENT: &str = include_str!("older-recipient-of-the-tests.txt");
+const OLDER_SEALED: &str = include_str!("older-sealed-key-of-the-tests.txt");
+
 fn office() -> InstallationName {
     InstallationName::parse("office").expect("a name")
 }
@@ -41,6 +46,46 @@ fn net_2_9_only_the_recovery_key_opens_the_root_key() {
         .expect("sealed");
     assert!(again.open(&recovery(OTHER)).expect("opened") == *key);
     assert_eq!(again.open(&recovery(RECOVERY)).err(), Some(AuthorityError::RecoveryKey));
+}
+
+/// The kinds of the recipients in the header of `sealed`, which is Base64 between two lines.
+fn kinds_of(sealed: &str) -> Vec<String> {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let lines = sealed.lines().filter(|line| !line.starts_with("-----"));
+    let values: Vec<usize> = lines
+        .flat_map(str::bytes)
+        .filter_map(|letter| LETTERS.iter().position(|one| *one == letter))
+        .collect();
+    let of_group = |group: &[usize]| {
+        let bits = group.iter().fold(0, |bits, value| bits << 6 | value) << (6 * (4 - group.len()));
+        let bytes = [bits >> 16, bits >> 8, bits].map(|byte| u8::try_from(byte & 0xFF).expect("a byte"));
+        bytes.into_iter().take(group.len() - 1).collect::<Vec<u8>>()
+    };
+    let bytes: Vec<u8> = values.chunks(4).flat_map(of_group).collect();
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let header = text.lines().take_while(|line| !line.starts_with("---"));
+    let kinds = header.filter_map(|line| line.strip_prefix("-> ")?.split(' ').next().map(str::to_owned));
+    kinds.collect()
+}
+
+#[test]
+fn bkp_2_2_case_2a_and_net_2_9_only_the_post_quantum_keys_of_age() {
+    let clock = FixedClock::at_unix_seconds(NOW);
+    let authority = create_authority(&office(), AuthorityLifetimes::INSTALLATION, &clock).expect("created");
+    let sealed = authority
+        .root_key
+        .seal(&recovery(RECOVERY).recipient())
+        .expect("sealed");
+    // A stanza of any name may be there too, so that programs do not count on their number.
+    assert!(kinds_of(sealed.as_str()).contains(&"mlkem768x25519".to_owned()));
+    assert!(!kinds_of(sealed.as_str()).contains(&"X25519".to_owned()));
+    // The older kind is refused in the three places, and none of them reads it.
+    assert_eq!(kinds_of(OLDER_SEALED).first().map(String::as_str), Some("X25519"));
+    let refused = Some(AuthorityError::RecoveryKey);
+    assert_eq!(RecoveryKey::parse(OLDER_KEY.trim()).err(), refused);
+    assert_eq!(RecoveryRecipient::parse(OLDER_RECIPIENT.trim()).err(), refused);
+    let older = SealedKey::from_text(OLDER_SEALED.to_owned()).expect("its form");
+    assert_eq!(older.open(&recovery(RECOVERY)).err(), refused);
 }
 
 #[test]

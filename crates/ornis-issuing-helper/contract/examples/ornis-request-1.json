@@ -27,7 +27,7 @@
     "task": "000102030405060708090a0b0c0d0e0f",
     "operation": {
       "kind": "seal",
-      "recipient": "age1example"
+      "recipient": "age1pq1example"
     }
   },
   {
@@ -36,7 +36,7 @@
     "operation": {
       "kind": "seal-again",
       "recovery": "an example, not a key",
-      "recipient": "age1example"
+      "recipient": "age1pq1example"
     }
   },
   {
