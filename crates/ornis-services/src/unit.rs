@@ -185,10 +185,13 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
     };
     let capability = if service.has_low_port { LOW_PORT } else { "" };
     text += &format!("CapabilityBoundingSet={capability}\nAmbientCapabilities={capability}\n");
-    let sockets = if service.role == Role::IssuingHelper {
-        OWN_SOCKETS
-    } else {
-        ""
-    };
-    text + UNPRIVILEGED + sockets
+    text + UNPRIVILEGED + sockets(service.role)
+}
+
+/// [`OWN_SOCKETS`] for the one role that needs it.
+fn sockets(role: Role) -> &'static str {
+    match role {
+        Role::IssuingHelper => OWN_SOCKETS,
+        _ => "",
+    }
 }
