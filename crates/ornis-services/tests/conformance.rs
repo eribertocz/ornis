@@ -27,9 +27,11 @@ fn the_ground_conforms(ground: &dyn Ground, installation: &Installation, content
     let folder = folder.expect("a secret folder");
     let secret = folder.path.join("keys.sessions");
     assert_eq!(ground.has_secret(&secret), Ok(false));
+    assert_eq!(ground.read_secret(&secret), Ok(None));
     for content in [&b"one"[..], b"two"] {
         assert_eq!(ground.write_secrets(folder, &[("keys.sessions", content)]), Ok(()));
         assert_eq!(ground.has_secret(&secret), Ok(true));
+        assert_eq!(ground.read_secret(&secret), Ok(Some(content.to_vec())));
     }
     // Neither of two takes its place when one of them cannot be written (PRC-5.7).
     let pair: [(&str, &[u8]); 2] = [("keys.sessions", b"three"), ("no/such/folder", b"x")];

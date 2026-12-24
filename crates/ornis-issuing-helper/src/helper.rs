@@ -263,9 +263,9 @@ impl Helper {
 
     fn sign(&self, kept: &Kept, request: &str) -> Result<Answer, Refusal> {
         let read = read(kept)?;
-        let key = SecretKey::from_pem(read.kept.intermediate_key);
+        let key = SecretKey::from_pem(read.kept.intermediate_key.clone());
         let intermediate = Intermediate::restore(&read.installation, &read.kept.intermediate, key)?;
         let (_, chain) = intermediate.sign_request(request, self.clock.as_ref())?;
-        Ok(Answer::done(None, Some(chain)))
+        Ok(Answer::done(Some(read.told()), Some(chain)))
     }
 }

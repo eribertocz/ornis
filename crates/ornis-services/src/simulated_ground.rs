@@ -143,6 +143,10 @@ impl Ground for SimulatedGround {
         Ok(self.state().secrets.contains_key(path))
     }
 
+    fn read_secret(&self, path: &Path) -> Result<Option<Vec<u8>>, SystemError> {
+        Ok(self.state().secrets.get(path).map(|(_, bytes)| bytes.clone()))
+    }
+
     fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
         self.power.change(|| {
             self.refuse_taken(chosen)?;

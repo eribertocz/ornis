@@ -29,6 +29,8 @@
             "properties": {
               "kind": { "type": "string" },
               "name": { "type": "string" },
+              "address": { "type": "string" },
+              "program": { "type": "string" },
               "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
               "folder": { "type": "string" },
               "level": { "enum": ["low", "almost-full", "last-third", "ending"] },

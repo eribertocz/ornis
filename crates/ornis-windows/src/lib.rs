@@ -50,7 +50,7 @@ pub use system::pinned::{PinnedFolder, is_in_a_local_disk, path_of};
 #[cfg(windows)]
 pub use system::pipe::{Accepted, PipeEnd, PipeInstance};
 #[cfg(windows)]
-pub use system::registry::{say_settled, set_service_environment, updater_has_settled};
+pub use system::registry::{say_settled, set_service_environment, smart_app_control, updater_has_settled};
 #[cfg(windows)]
 pub use system::roots::{distrust_roots, root_certificates, trust_root};
 #[cfg(windows)]

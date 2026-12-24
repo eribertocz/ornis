@@ -61,12 +61,16 @@ impl Settling {
             self.is_over.store(own.updater.keeps_nothing(), Ordering::SeqCst);
             self.has_started.store(true, Ordering::SeqCst);
         }
+        let kept = own.updater.keep_rules();
+        if kept.is_err() {
+            own.updater.say(None, "firewall", &kept);
+        }
         if own.owes_services {
             let started = own.updater.start_services();
             own.updater.say(None, "start", &started);
             own.owes_services = started.is_err();
         }
-        !own.owes_services
+        !own.owes_services && kept.is_ok()
     }
 
     /// The answer to one message.

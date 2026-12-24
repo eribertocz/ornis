@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "installation": "office",
+  "root": "abababababababababababababababababababababababababababababababab",
+  "trust": [
+    {
+      "in": "file",
+      "path": "/usr/local/share/ca-certificates/ornis-root.crt",
+      "before": null,
+      "after": "an example",
+      "folders": []
+    },
+    {
+      "in": "store",
+      "fingerprint": "abababababababababababababababababababababababababababababababab"
+    }
+  ],
+  "rules": [
+    {
+      "asked": {
+        "ranges": [
+          "192.168.1.0/24"
+        ],
+        "ports": [
+          80,
+          443,
+          5353
+        ],
+        "exposed": false
+      }
+    },
+    {
+      "in": "table",
+      "name": "ornis"
+    },
+    {
+      "in": "ufw",
+      "rule": "from 192.168.1.0/24 to any port 80,443 proto tcp"
+    },
+    {
+      "in": "firewalld-zone",
+      "zone": "public",
+      "before": "an example"
+    },
+    {
+      "in": "firewalld",
+      "zone": "public",
+      "rule": "an example"
+    },
+    {
+      "in": "windows",
+      "rule": "Ornis-tcp-443-allow"
+    }
+  ],
+  "closed": [
+    "accipiter"
+  ],
+  "hosts": [
+    "# Ornis: begin",
+    "127.0.0.1 office.local",
+    "# Ornis: end"
+  ]
+}

@@ -9,7 +9,10 @@ mod support;
 
 use ornis_local_call::{Caller, MESSAGE_LIMIT, simulated_line};
 use ornis_module::Hold;
-use ornis_updater::{INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, Settling, parse, serve_calls};
+use ornis_updater::{
+    ADDRESS_FILE, AddressRecord, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, Settling, parse,
+    serve_calls,
+};
 use serde_json::{Value, json};
 use std::path::Path;
 use support::schema::is_valid;
@@ -155,12 +158,16 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
     let journal = world.kept(JOURNAL_FILE).expect("a journal");
     world.power.start_again();
     world.updater().install(task(), &FixedSource::new()).expect("installed");
+    let root = support::network::authority().root.pem();
+    let prepared = world.ask(&support::network::address(Some(root), &[80, 443, 9443, 5353]));
+    assert_eq!(prepared["outcome"], "done");
     let opened = world.ask(&json!({ "kind": "open-for-ornis", "services": ["accipiter"] }));
     assert_eq!(opened["outcome"], "done");
     let files = [
         ("journal-1", journal),
         ("installed-1", world.kept(INSTALLED_FILE).expect("a file")),
         ("permission-1", world.kept(PERMISSION_FILE).expect("a file")),
+        ("address-1", world.kept(ADDRESS_FILE).expect("a file")),
     ];
     for (name, written) in files {
         let schema = contract(&format!("{name}.schema.json"));
@@ -171,6 +178,7 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
         let read = match name {
             "journal-1" => serde_json::from_str::<Journal>(&text).is_ok(),
             "installed-1" => serde_json::from_str::<Installed>(&text).is_ok(),
+            "address-1" => serde_json::from_str::<AddressRecord>(&text).is_ok(),
             _ => serde_json::from_str::<Hold>(&text).is_ok(),
         };
         assert!(read, "{name}");

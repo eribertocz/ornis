@@ -176,20 +176,25 @@ depends_on = [
 [crates.ornis-updater]
 layer = "programs"
 depends_on = [
+    "ornis-authority",
     "ornis-catalog",
     "ornis-clock",
     "ornis-compatibility",
     "ornis-delivery-check",
     "ornis-durable",
     "ornis-findings",
+    "ornis-firewall",
     "ornis-local-call",
     "ornis-module",
+    "ornis-names",
+    "ornis-ports",
     "ornis-random",
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-services",
     "ornis-sigstore",
     "ornis-test-fixtures",
+    "ornis-trust",
     "ornis-windows",
 ]
 

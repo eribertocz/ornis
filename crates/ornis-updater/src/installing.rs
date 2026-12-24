@@ -43,6 +43,7 @@ impl Updater {
         if self.kept.installed()?.is_some() {
             return Err(Refusal::AlreadyInstalled);
         }
+        self.check_computer()?;
         // Everything that is of another is known before the first change: what is undone is only ours.
         self.manager.check(&self.bare().services())?;
         self.ground.check(&folders_of(&self.bare()))?;
@@ -146,7 +147,7 @@ impl Updater {
             let others = installation.services().into_iter();
             self.manager
                 .remove(&others.filter(|service| !is_updater(service)).collect::<Vec<_>>())?;
-            self.network.clear()?;
+            self.clear_network()?;
         }
         let folders = self.other_folders(installation).into_iter();
         let folders: Vec<Folder> = folders.filter(|folder| folder.purpose != Purpose::Programs).collect();
@@ -234,6 +235,8 @@ impl Updater {
         self.manager.say_settled(false)?;
         self.kept.remove_permission()?;
         self.settle(source)?;
+        // The rules are in force before any service listens (NET-5.9).
+        self.keep_rules()?;
         self.open_what_no_hold_names()?;
         if self.keeps_nothing() {
             return Ok(());

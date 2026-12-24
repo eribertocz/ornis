@@ -14,7 +14,11 @@
     "version": 1,
     "outcome": "done",
     "reason": null,
-    "authority": null,
+    "authority": {
+      "installation": "office",
+      "root": "an example",
+      "sealed": null
+    },
     "chain": "an example"
   },
   {

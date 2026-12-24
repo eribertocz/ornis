@@ -1,11 +1,13 @@
 //! Why an operation did not end.
 
+use crate::checks::OldSystem;
 use crate::message::{Answer, Outcome};
 use ornis_durable::DocumentError;
 use ornis_findings::Code;
 use ornis_random::RandomnessError;
 use ornis_services::SystemError;
 use std::fmt;
+use std::net::IpAddr;
 use std::path::PathBuf;
 
 /// Why the updater refused an operation, or what failed in it.
@@ -35,6 +37,22 @@ pub enum Refusal {
     FolderTaken(PathBuf),
     /// The folder chosen cannot be used (PRC-5.2, operation 8).
     FolderRefused,
+    /// This range is not a private one (NET-5.1).
+    RangePublic(String),
+    /// No address was prepared yet, so nothing has a name.
+    NoAddress,
+    /// The root is not that of this installation and nothing more (NET-2.3).
+    RootRefused,
+    /// Another line of the `hosts` file gives a name of the installation this address (NET-2.10).
+    NameTaken(IpAddr),
+    /// The system is older than the oldest reference one (INS-5.1).
+    SystemVersion(OldSystem),
+    /// Only so many bytes are free (INS-5.1).
+    Space(u64),
+    /// The program with this name, when it is known, holds this port (INS-5.1).
+    PortInUse(u16, Option<String>),
+    /// The issuing helper did not sign a leaf: this word of its answer says why.
+    NotSigned(String),
     /// The service manager, a folder or a program failed.
     System(SystemError),
     /// What the updater keeps could not be read or written.
@@ -81,6 +99,14 @@ impl Refusal {
             Self::RowRefused => (Refused, "row-refused"),
             Self::FolderTaken(_) => (Refused, "folder-taken"),
             Self::FolderRefused => (Refused, "folder-refused"),
+            Self::RangePublic(_) => (Refused, "range-public"),
+            Self::NoAddress => (Refused, "no-address"),
+            Self::RootRefused => (Refused, "root-refused"),
+            Self::NameTaken(_) => (Refused, "name-taken"),
+            Self::PortInUse(..) => (Refused, "port-in-use"),
+            Self::SystemVersion(_) => (Refused, "system-version"),
+            Self::Space(_) => (Refused, "space"),
+            Self::NotSigned(_) => (Failed, "not-signed"),
             Self::System(_) => (Failed, "system"),
             Self::Kept(_) => (Failed, "kept"),
             Self::Randomness => (Failed, "randomness"),
@@ -93,14 +119,25 @@ impl Refusal {
             Self::Unverified(_) => Some(Code::InstallUnverified),
             Self::FolderTaken(_) => Some(Code::InstallFolderTaken),
             Self::FolderRefused => Some(Code::FolderRefused),
+            Self::RangePublic(_) => Some(Code::RangePublic),
+            Self::NameTaken(_) => Some(Code::NameTaken),
+            Self::PortInUse(..) => Some(Code::PortInUse),
+            Self::SystemVersion(_) => Some(Code::SystemVersion),
+            Self::Space(_) => Some(Code::InstallSpace),
+            Self::NotSigned(_) => Some(Code::RenewalFailed),
             _ => None,
         }
     }
 
-    /// The answer that says it. It holds no path and no text of the message.
+    /// The answer that says it. It holds no path and no text of the message, but the address of the device or
+    /// of the line that has a name.
     pub fn answer(&self) -> Answer {
         let (outcome, reason) = self.told();
-        Answer::new(outcome, Some(reason), self.code().map(Code::as_str))
+        let mut answer = Answer::new(outcome, Some(reason), self.code().map(Code::as_str));
+        if let Self::NameTaken(address) = self {
+            answer.address = Some(address.to_string());
+        }
+        answer
     }
 }
 
@@ -110,6 +147,7 @@ impl fmt::Display for Refusal {
         match self {
             Self::System(error) => write!(formatter, "{}, {error}", self.told().1),
             Self::Kept(error) => write!(formatter, "{}, {error}", self.told().1),
+            Self::NotSigned(reason) => write!(formatter, "{}, {reason}", self.told().1),
             _ => formatter.write_str(self.told().1),
         }
     }

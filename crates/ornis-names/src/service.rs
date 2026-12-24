@@ -41,7 +41,39 @@ impl Service {
             Self::Console => "-admin",
         }
     }
+
+    /// Its port in the office and server doors [Default] (NET-4.2).
+    pub const fn port(self) -> u16 {
+        match self {
+            Self::Ceyx => 443,
+            Self::BundledProvider => 8443,
+            Self::Accipiter => 9443,
+            Self::Nucifraga => 10443,
+            Self::Console => 7443,
+        }
+    }
+
+    /// The name of its folders and of the hold (PRC-5.9): that of its module, `provider` or `ornis`.
+    pub const fn owner(self) -> &'static str {
+        match self {
+            Self::Ceyx => "ceyx",
+            Self::BundledProvider => "provider",
+            Self::Accipiter => "accipiter",
+            Self::Nucifraga => "nucifraga",
+            Self::Console => "ornis",
+        }
+    }
+
+    /// The service whose folders and hold are called `owner`.
+    pub fn of_owner(owner: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|service| service.owner() == owner)
+    }
 }
+
+/// The port of the root certificate over HTTP (NET-4.5).
+pub const ROOT_PORT: u16 = 80;
+/// The port of the names, of UDP (RFC 6762).
+pub const NAMES_PORT: u16 = 5353;
 
 /// An internal name of NET-4.1, such as `office-id.local`: two labels, the second `local`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

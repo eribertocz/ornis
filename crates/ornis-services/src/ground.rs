@@ -36,6 +36,10 @@ pub trait Ground: Send + Sync {
     /// Whether the secret file `path` exists.
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError>;
 
+    /// The content of the secret file `path`, or `None` when it does not exist: only for a certificate, which
+    /// is no secret itself.
+    fn read_secret(&self, path: &Path) -> Result<Option<Vec<u8>>, SystemError>;
+
     /// Make the folder `inside` in `chosen`, a folder of a person, for the account of `ornis` alone. A
     /// `chosen` that is a link or is reached through one, that may not be chosen, or that an account of
     /// the installation owns or can replace is [`SystemError::Taken`].

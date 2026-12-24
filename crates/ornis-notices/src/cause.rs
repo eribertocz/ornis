@@ -65,11 +65,24 @@ pub enum Cause {
     NameTaken {
         /// The name.
         name: String,
+        /// The address of that device, only to be shown, when it is known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        address: Option<String>,
     },
     /// Another program uses `port`.
     PortTaken {
         /// The port.
         port: u16,
+        /// The name of that program, only to be shown, when it is known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        program: Option<String>,
+    },
+    /// This computer has no address that reaches the other devices (NET-2.8).
+    NoAddress,
+    /// An interface of this computer has a public address of IPv6 (NET-5.1).
+    PublicAddress {
+        /// The address, only to be shown.
+        address: String,
     },
     /// The disk of `folder` has little room (PRC-8.2): one cause, whose level changes.
     DiskRoom {
@@ -147,8 +160,12 @@ impl Cause {
                 CertificateLevel::LastThird => (Key::NOTICE_CERTIFICATE_LAST_THIRD, Attention, "address"),
             },
             Self::RowWithdrawn => (Key::NOTICE_ROW_WITHDRAWN, Severe, "versions"),
-            Self::NameTaken { .. } => (Key::NOTICE_NAME_TAKEN, Severe, "address"),
-            Self::PortTaken { .. } => (Key::NOTICE_PORT_TAKEN, Severe, "address"),
+            Self::NameTaken { address: None, .. } => (Key::NOTICE_NAME_TAKEN, Severe, "address"),
+            Self::NameTaken { .. } => (Key::NOTICE_NAME_TAKEN_BY, Severe, "address"),
+            Self::PortTaken { program: None, .. } => (Key::NOTICE_PORT_TAKEN, Severe, "address"),
+            Self::PortTaken { .. } => (Key::NOTICE_PORT_TAKEN_BY, Severe, "address"),
+            Self::NoAddress => (Key::NOTICE_NO_ADDRESS, Attention, "address"),
+            Self::PublicAddress { .. } => (Key::NOTICE_PUBLIC_ADDRESS, Attention, "address"),
             Self::DiskRoom { level, .. } => match level {
                 DiskLevel::AlmostFull => (Key::NOTICE_DISK_ALMOST_FULL, Severe, "disk"),
                 DiskLevel::Low => (Key::NOTICE_DISK_LOW, Attention, "disk"),
@@ -195,14 +212,17 @@ impl Cause {
     }
 
     /// Whether `other` is the same cause (NTC-1.8): the same kind, about the same certificate, name,
-    /// folder, port, service or person. The level, the next backup, the entry and the name shown
-    /// of a person may differ.
+    /// folder, port, service or person. The level, the next backup, the entry, the name shown of a
+    /// person, and the device or the program that has something may differ.
     pub fn is_same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::DiskRoom { folder: one, .. }, Self::DiskRoom { folder: two, .. }) => one == two,
             (Self::Certificate { name: one, .. }, Self::Certificate { name: two, .. }) => one == two,
+            (Self::NameTaken { name: one, .. }, Self::NameTaken { name: two, .. }) => one == two,
+            (Self::PortTaken { port: one, .. }, Self::PortTaken { port: two, .. }) => one == two,
             (Self::RolesDiffer { person: one, .. }, Self::RolesDiffer { person: two, .. }) => one == two,
             (Self::BackupMissed { .. }, Self::BackupMissed { .. })
+            | (Self::PublicAddress { .. }, Self::PublicAddress { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
             _ => self == other,
         }
@@ -212,10 +232,20 @@ impl Cause {
     pub fn message(&self, zone: &Zone) -> Message {
         let message = Message::new(self.key());
         match self {
-            Self::Certificate { name, .. } | Self::NameTaken { name } | Self::RolesDiffer { name, .. } => {
-                message.with("name", name)
+            Self::Certificate { name, .. } | Self::RolesDiffer { name, .. } => message.with("name", name),
+            Self::NameTaken { name, address } => {
+                let message = message.with("name", name);
+                address
+                    .iter()
+                    .fold(message, |message, address| message.with("address", address))
             }
-            Self::PortTaken { port } => message.with("port", port.to_string()),
+            Self::PortTaken { port, program } => {
+                let message = message.with("port", port.to_string());
+                program
+                    .iter()
+                    .fold(message, |message, program| message.with("program", program))
+            }
+            Self::PublicAddress { address } => message.with("address", address),
             Self::DiskRoom { folder, .. } | Self::BackupFolderAbsent { folder } => message.with("folder", folder),
             Self::MemoryNearLimit { service } => message.with("service", service),
             Self::BackupMissed { next } => message.with("time", zone.written(*next)),

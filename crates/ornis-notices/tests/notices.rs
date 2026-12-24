@@ -67,8 +67,26 @@ fn every_cause() -> Vec<Cause> {
         Cause::NoAdministrator,
         certificate(CertificateLevel::Ending),
         Cause::RowWithdrawn,
-        Cause::NameTaken { name: name() },
-        Cause::PortTaken { port: 443 },
+        Cause::NameTaken {
+            name: name(),
+            address: None,
+        },
+        Cause::NameTaken {
+            name: name(),
+            address: Some("192.168.1.40".into()),
+        },
+        Cause::PortTaken {
+            port: 443,
+            program: None,
+        },
+        Cause::PortTaken {
+            port: 443,
+            program: Some("nginx".into()),
+        },
+        Cause::NoAddress,
+        Cause::PublicAddress {
+            address: "2001:db8::7".into(),
+        },
         disk(DiskLevel::AlmostFull),
         Cause::ClockMoved,
         Cause::SecondPasskey {
@@ -120,7 +138,7 @@ fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
             (cause.key().identifier().to_owned(), (severity.to_owned(), place))
         })
         .collect();
-    assert_eq!(written.len(), 26);
+    assert_eq!(written.len(), 30);
     for (key, row) in written {
         assert_eq!(specified.get(&key), Some(&row), "{key}");
     }
@@ -177,7 +195,16 @@ fn ntc_1_8_case_1b_two_things_are_two_notices_and_one_solved_leaves_the_other() 
         level: CertificateLevel::LastThird,
     };
     for (one, other) in [
-        (Cause::PortTaken { port: 443 }, Cause::PortTaken { port: 80 }),
+        (
+            Cause::PortTaken {
+                port: 443,
+                program: None,
+            },
+            Cause::PortTaken {
+                port: 80,
+                program: None,
+            },
+        ),
         (service("ceyx"), service("mergus")),
         (roles_differ("person-2"), roles_differ("person-3")),
         (folder("/one"), folder("/two")),

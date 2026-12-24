@@ -178,7 +178,7 @@ pub struct Answer {
     pub outcome: Outcome,
     /// Why it was refused, or what failed: one word, for a program.
     pub reason: Option<&'static str>,
-    /// The authority as it is now, for what `ornis` asked.
+    /// The authority as it is now.
     pub authority: Option<Authority>,
     /// The leaf and the intermediate in PEM, for the updater.
     pub chain: Option<String>,

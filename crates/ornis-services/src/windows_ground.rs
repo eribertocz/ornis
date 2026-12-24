@@ -183,6 +183,15 @@ impl Ground for WindowsGround {
         }
     }
 
+    fn read_secret(&self, path: &Path) -> Result<Option<Vec<u8>>, SystemError> {
+        // Only the system writes in that folder: what is there is a file of its own.
+        if self.has_secret(path)? {
+            Ok(Some(std::fs::read(path)?))
+        } else {
+            Ok(None)
+        }
+    }
+
     fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
         crate::windows_chosen::make_inside(chosen, inside)
     }
