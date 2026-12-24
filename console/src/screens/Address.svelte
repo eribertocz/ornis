@@ -27,7 +27,7 @@
 <Shell title={$texts.say("address.title")} section={{ icon: "globe", key: "address" }}>
   <Loaded name="getAddress">
     {#snippet children(address)}
-      {@const view = addressView(address, $texts)}
+      {@const view = addressView(address, console.pages, $texts)}
       <section class="panel stack-16" aria-label={$texts.say("address.of-ornis")}>
         <p class="small muted">{$texts.say("address.of-ornis")}</p>
         <p class="address"><Breakable text={view.address} /></p>

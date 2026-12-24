@@ -42,12 +42,24 @@ export class InventedServer {
   streams = new Set();
   sockets = new Set();
   orders = new Map();
-  /** The operations whose answer the connection loses: `before` the order arrives, or `after`. */
+  /** The operations whose answer the connection loses. */
   losing = new Map();
   isCut = false;
+  /** What went wrong while answering: a test that finds any fails. */
+  defects = [];
+
+  /** `folder` is the build to serve: that of the product, or that of the sketch with every page. */
+  constructor(folder = "dist-sketch") {
+    this.folder = folder;
+  }
 
   async start() {
-    this.server = createServer((request, response) => void this.serve(request, response));
+    this.server = createServer((request, response) => {
+      this.serve(request, response).catch((defect) => {
+        this.defects.push(String(defect));
+        response.destroy();
+      });
+    });
     this.server.on("connection", (socket) => {
       if (this.isCut) socket.destroy();
       this.sockets.add(socket);
@@ -80,7 +92,7 @@ export class InventedServer {
   refuse(name, error, edit = () => undefined) {
     const problem = errorExample(error);
     edit(problem);
-    return this.answer(name, { problem });
+    return this.answer(name, { refusal: problem });
   }
 
   /** Waits before the answer of an operation. */
@@ -89,7 +101,11 @@ export class InventedServer {
     return this;
   }
 
-  /** Loses the next answer of an operation: the order arrives (`after`), or never does (`before`). */
+  /**
+   * Loses the answers of an operation: the order arrives (`after`), or never does (`before`). A
+   * browser may send a request again by itself when a kept connection breaks, so both hold until
+   * the end of the test.
+   */
   lose(name, when) {
     this.losing.set(name, when);
     return this;
@@ -158,8 +174,10 @@ export class InventedServer {
 
   async reply(route, heard, response) {
     const losing = this.losing.get(route.name);
-    this.losing.delete(route.name);
     if (losing === "before") return void response.destroy();
+    const known = this.orders.get(heard.headers["ornis-order"]);
+    // The same order again: the outcome of the first time, and nothing is done twice (ADM-1.7).
+    if (known) return void (losing === "after" ? response.destroy() : this.send(route, known.body, response));
     this.received.push(heard);
     const wait = this.delays.get(route.name);
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
@@ -173,18 +191,19 @@ export class InventedServer {
 
   remember(heard, body) {
     const order = heard.headers["ornis-order"];
-    if (order) this.orders.set(order, { state: body?.problem ? "refused" : "accepted", task: body?.task ?? null });
+    if (order) this.orders.set(order, { state: body?.refusal ? "refused" : "accepted", task: body?.task ?? null, body });
   }
 
   send(route, body, response) {
     if (route.name === "getOrder" && !this.answers.has("getOrder")) {
       const order = this.received.at(-1).path.order;
-      body = this.orders.get(order) ?? { state: "unknown", task: null };
+      const { state = "unknown", task = null } = this.orders.get(order) ?? {};
+      body = { state, task };
     }
     response.setHeader("Cache-Control", "no-store");
-    if (body?.problem) {
-      this.verify("Problem", body.problem);
-      response.writeHead(body.problem.status, { "Content-Type": PROBLEM }).end(JSON.stringify(body.problem));
+    if (body?.refusal) {
+      this.verify("Problem", body.refusal);
+      response.writeHead(body.refusal.status, { "Content-Type": PROBLEM }).end(JSON.stringify(body.refusal));
       return;
     }
     const [status, success] = successOf(route.operation);
@@ -212,7 +231,7 @@ export class InventedServer {
     const known = pathname.startsWith("/assets/") && TYPES[extension];
     const path = known ? normalize(pathname) : "/index.html";
     try {
-      const content = await readFile(join(CONSOLE, "dist", path));
+      const content = await readFile(join(CONSOLE, this.folder, path));
       response.writeHead(200, { "Content-Type": known ? TYPES[extension] : TYPES[".html"] }).end(content);
     } catch {
       response.writeHead(404).end();

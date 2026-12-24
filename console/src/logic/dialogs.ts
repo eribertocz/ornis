@@ -22,8 +22,8 @@ export function questionOf(asked: Command, texts: Texts): Question | null {
   switch (asked.do) {
     case "ask-back-up":
       return {
-        title: texts.say("backups.pause-title"),
-        effects: [texts.say("backups.pause", { minutes: asked.minutes })],
+        title: texts.say("console.backup.pause.title"),
+        effects: [asked.minutes === null ? texts.say("console.backup.pause.unknown") : texts.say("console.backup.pause.minutes", { minutes: asked.minutes })],
         note: "",
         go: command(texts.say("backups.now"), { do: "back-up" }, "primary"),
         waiting: texts.say("devices.preparing"),
@@ -38,9 +38,9 @@ export function questionOf(asked: Command, texts: Texts): Question | null {
     case "ask-review":
       return {
         title: texts.say("record.review-title"),
-        effects: [texts.say("record.review-effect")],
+        effects: [texts.say("console.record.review.effect")],
         note: "",
-        go: command(texts.say("record.review"), { do: "review-record" }, "primary"),
+        go: command(texts.say("console.record.review"), { do: "review-record" }, "primary"),
         waiting: texts.say("devices.preparing"),
         careful: false,
       };

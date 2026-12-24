@@ -89,8 +89,8 @@ export const LIVE_STORIES = {
 };
 
 /** A server in one of the states, and the address of its page. */
-export async function tell(name) {
-  const server = await new InventedServer().start();
+export async function tell(name, folder) {
+  const server = await new InventedServer(folder).start();
   const [path, prepare] = STORIES[name] ?? [LIVE_STORIES[name].path, LIVE_STORIES[name].prepare];
   prepare(server);
   return { server, address: server.address + path };

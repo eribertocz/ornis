@@ -10,13 +10,13 @@ export const LONGEST_VALUE = 200;
 const LINE_ENDS = /\r\n?|\n/g;
 const CONTROLS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
 /** Marks that turn or isolate the direction, that join, or that take no room. */
-const INVISIBLE = /[\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\uffff]/g;
+const INVISIBLE = /[\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\ufffe\uffff]/g;
 const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 const REPLACEMENT = "\ufffd";
 
 /** A value from outside, on one line, without marks that nobody sees, and not longer than fits. */
 export function shown(value: string, longest = LONGEST_VALUE): string {
-  const line = value.slice(0, 2 * longest).replace(LINE_ENDS, " ").replace(CONTROLS, REPLACEMENT).replace(INVISIBLE, "");
+  const line = value.slice(0, 2 * longest + 2).replace(LINE_ENDS, " ").replace(CONTROLS, REPLACEMENT).replace(INVISIBLE, "");
   const characters = [...line.toWellFormed()];
   const kept = characters.length > longest ? `${characters.slice(0, longest - 1).join("")}…` : characters.join("");
   // A value that reads from right to left is isolated, so that it does not move its neighbors.

@@ -66,7 +66,7 @@ class Reader {
   private special(inPlural: boolean): Part | null {
     const next = this.text.charAt(this.at);
     if (next === "{") return this.argument();
-    if (next === "}" || this.text.startsWith(CLOSE, this.at)) throw this.error("closes nothing");
+    if (next === "}" || this.text.startsWith(CLOSE, this.at)) throw this.error("unopened");
     if (next === "#" && inPlural) {
       this.at += 1;
       return { kind: "count" };
@@ -95,25 +95,25 @@ class Reader {
       this.match(/ ?/y);
     }
     this.take("}");
-    if (!cases.has("other")) throw this.error("has no case `other`");
+    if (!cases.has("other")) throw this.error("no_other_case");
     return { kind: "plural", name, cases };
   }
 
   private take(expected: string): void {
-    if (!this.text.startsWith(expected, this.at)) throw this.error(`lacks ${expected}`);
+    if (!this.text.startsWith(expected, this.at)) throw this.error(`missing:${expected}`);
     this.at += expected.length;
   }
 
   private match(pattern: RegExp): string {
     pattern.lastIndex = this.at;
     const found = pattern.exec(this.text)?.[0];
-    if (found === undefined) throw this.error("is not of the subset");
+    if (found === undefined) throw this.error("not_of_the_subset");
     this.at += found.length;
     return found;
   }
 
   private error(why: string): MessageError {
-    return new MessageError(`"${this.text}" ${why}, at ${this.at}`);
+    return new MessageError(`${why}:${this.at}:${this.text}`);
   }
 }
 
@@ -121,7 +121,7 @@ class Reader {
 export function parseMessage(text: string): readonly Part[] {
   const reader = new Reader(text);
   const parts = reader.parts([], false);
-  if (!reader.ended()) throw new MessageError(`"${text}" ends too early`);
+  if (!reader.ended()) throw new MessageError(`unopened:${text}`);
   return parts;
 }
 

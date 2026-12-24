@@ -23,10 +23,10 @@
   }
 </script>
 
-<Modal title={$texts.say("account.title")} {onclose}>
+<Modal title={$texts.say("console.account.title")} {onclose}>
   <p class="strong">{shown(session.name)}</p>
   <fieldset class="stack-8">
-    <legend class="small">{$texts.say("account.language")}</legend>
+    <legend class="small">{$texts.say("console.account.language")}</legend>
     <div class="options">
       {#each languages as { code, name } (code)}
         <label class="option" lang={code}>
@@ -38,6 +38,6 @@
   </fieldset>
   <div class="buttons end">
     <PlainButton label={$texts.say("app.close")} onpress={onclose} />
-    <PlainButton label={$texts.say("account.sign-out")} onpress={leave} />
+    <PlainButton label={$texts.say("console.account.sign-out")} onpress={leave} />
   </div>
 </Modal>

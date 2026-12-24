@@ -61,6 +61,27 @@
         }
       }
     },
+    "/sign-out": {
+      "get": {
+        "operationId": "leaveProvider",
+        "summary": "Ends the session of the identity provider that belonged to the session just ended by `signOut`, and returns to the first screen. It ends no session of the console by itself, so a link of another page does nothing.",
+        "x-permission": {
+          "roles": [
+            "anyone"
+          ],
+          "confirmation": false
+        },
+        "responses": {
+          "303": {
+            "description": "To the identity provider (IDP-7)."
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        },
+        "security": []
+      }
+    },
     "/api/1/session": {
       "get": {
         "operationId": "getSession",
@@ -114,7 +135,7 @@
       },
       "delete": {
         "operationId": "signOut",
-        "summary": "Ends the session.",
+        "summary": "Ends the session of the console. The browser then goes to `/sign-out`, for that of the provider (ADM-2.6).",
         "x-permission": {
           "roles": [
             "administrator",
@@ -265,7 +286,7 @@
                       "place": "E:"
                     },
                     "failure": null,
-                    "pause_minutes": null
+                    "pause": null
                   },
                   "people": {
                     "active": 5,
@@ -591,7 +612,7 @@
                       "place": "E:"
                     },
                     "failure": null,
-                    "pause_minutes": null
+                    "pause": null
                   },
                   "test": {
                     "state": "passed",
@@ -1423,7 +1444,7 @@
     "/api/1/orders/{order}": {
       "get": {
         "operationId": "getOrder",
-        "summary": "What became of an order of this session. An order is remembered for 1 hour.",
+        "summary": "What became of an order of this session. An order is remembered for 24 hours (ADM-1.7).",
         "x-permission": {
           "roles": [
             "administrator",
@@ -1498,7 +1519,7 @@
         "name": "Ornis-Order",
         "in": "header",
         "required": true,
-        "description": "An identifier that the browser makes for this order. The same one again gives the answer of the first time and does nothing twice.",
+        "description": "An identifier that the browser makes for this order. It is kept for 24 hours with its outcome: the same one again gives that outcome and does nothing twice, and with another order or from another session it is refused with `ORN_ADM_ORDER_REFUSED` (ADM-1.7).",
         "schema": {
           "$ref": "#/components/schemas/Identifier"
         }
@@ -1553,7 +1574,7 @@
         }
       },
       "ConfirmationRequired": {
-        "description": "No role of the person reaches this operation, or `ORN_ADM_ORIGIN_REFUSED`; or the action needs a fresh sign-in (ACS-3.5). In this last case `ornis` keeps this order with the session for 5 minutes, the browser goes to `/confirmation`, and `ornis` carries it out once, exactly as confirmed.",
+        "description": "No role of the person reaches this operation, or `ORN_ADM_ORIGIN_REFUSED`; or the action needs a fresh sign-in (ACS-3.5). In this last case `ornis` keeps this order with the session for 5 minutes, in the place of any other that waited, the browser goes to `/confirmation`, and `ornis` carries it out once, exactly as confirmed (ADM-1.8).",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1570,7 +1591,7 @@
         }
       },
       "Busy": {
-        "description": "Another task holds the lock (ADM-7.1). Nothing changed.",
+        "description": "Another task holds the lock (ADM-7.1), or the identifier of the order was used before (`ORN_ADM_ORDER_REFUSED`, ADM-1.7). Nothing changed.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -2034,7 +2055,7 @@
           "next",
           "folder",
           "failure",
-          "pause_minutes"
+          "pause"
         ],
         "properties": {
           "last": {
@@ -2073,13 +2094,31 @@
             ],
             "description": "Null once a backup is good again."
           },
-          "pause_minutes": {
-            "type": [
-              "integer",
-              "null"
+          "pause": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "The platform stops while a backup is made.",
+                "additionalProperties": false,
+                "required": [
+                  "minutes"
+                ],
+                "properties": {
+                  "minutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "description": "For how long; null the first time, when nothing was measured yet."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
             ],
-            "minimum": 1,
-            "description": "How long the platform stops while a backup is made; null when it does not (BKP-1.4, EXP-2.3)."
+            "description": "Null when a backup stops nothing (BKP-1.4, EXP-2.3)."
           }
         }
       },
@@ -2222,7 +2261,7 @@
           },
           "notices": {
             "type": "array",
-            "description": "Severe first, then the oldest first. Those closed or not wanted are absent.",
+            "description": "The severe ones first, in the order of NTC-2.1, then those of attention, the oldest first. Those closed or not wanted are absent.",
             "items": {
               "$ref": "#/components/schemas/Notice"
             }

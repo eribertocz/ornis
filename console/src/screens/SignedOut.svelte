@@ -13,6 +13,6 @@
 </script>
 
 <Still title={$texts.say("ended.title")}>
-  {#if reason === "unused" || reason === "ended"}<p>{$texts.say(`ended.${reason}`)}</p>{/if}
+  {#if reason === "unused"}<p>{$texts.say("ended.unused")}</p>{:else if reason === "ended"}<p>{$texts.say("console.session.ended-hours")}</p>{/if}
   <div class="buttons"><PlainButton label={$texts.say("ended.again")} icon="log-in" weight="primary" onpress={() => console.signIn()} /></div>
 </Still>

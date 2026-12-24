@@ -6,7 +6,7 @@ import type { Path } from "./pages";
 /** An order or a question that a button gives. */
 export type Command =
   | { readonly do: "back-up" }
-  | { readonly do: "ask-back-up"; readonly minutes: number }
+  | { readonly do: "ask-back-up"; readonly minutes: number | null }
   | { readonly do: "start-service"; readonly service: string }
   | { readonly do: "answer-notice"; readonly notice: string; readonly answer: NoticeAnswer["answer"] }
   | { readonly do: "ask-devices"; readonly network: string | null }

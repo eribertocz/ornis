@@ -7,7 +7,7 @@ import type { Installation, ServiceState } from "../../generated/interface";
 import { backUpNow, folderName, lastBackup, nextBackup, type Figure } from "./backups";
 import { lead, type Action } from "./command";
 import { noticeView, type NoticeView } from "./notices";
-import { PATHS, taskPath, type Path } from "./pages";
+import { PATHS, taskPath, type Pages, type Path } from "./pages";
 import { progressOf, taskTitle, type Progress } from "./task";
 import type { Texts } from "./texts";
 import { ago, type Present } from "./time";
@@ -40,6 +40,8 @@ export interface HomeView {
   readonly running: RunningView | null;
   readonly notices: readonly NoticeView[];
   readonly backups: { readonly hint: string; readonly action: Action };
+  /** The card of the people, once its page exists (ADM-2.5). */
+  readonly people: { readonly to: Path; readonly action: Action | null } | null;
   readonly entries: readonly Entry[];
 }
 
@@ -57,8 +59,8 @@ function headline(installation: Installation, head: NoticeView | null, present: 
     const calm = dashboards?.state === "works";
     return { state: "bad", title: head.title, lead: texts.say(calm ? "home.severe-dashboards-work" : "home.severe"), solve: null };
   }
-  if (down > 0) return { state: "bad", title: texts.say("home.services-down", { count: down }), lead: checked, solve };
-  if (slow > 0) return { state: "attention", title: texts.say("home.services-attention", { count: slow }), lead: checked, solve };
+  if (down > 0) return { state: "bad", title: down === 1 ? texts.say("console.services.one-down") : texts.say("console.services.some-down", { count: down }), lead: checked, solve };
+  if (slow > 0) return { state: "attention", title: slow === 1 ? texts.say("console.services.one-attention") : texts.say("console.services.some-attention", { count: slow }), lead: checked, solve };
   return { state: "ok", title: texts.say("home.works"), lead: checked, solve: null };
 }
 
@@ -73,17 +75,34 @@ function figures(installation: Installation, present: Present, texts: Texts): re
   ];
 }
 
-function backupsCard(installation: Installation, texts: Texts): HomeView["backups"] {
+function backupsCard(installation: Installation, pages: Pages, texts: Texts): HomeView["backups"] {
   const { backups } = installation;
   if (backups.failure !== null) {
     const hint = texts.say("home.backups-failed", { count: backups.failure.nights });
-    return { hint, action: lead(texts.say("backups.restore-one"), PATHS.restore) };
+    const restore = pages.has(PATHS.restore) ? lead(texts.say("backups.restore-one"), PATHS.restore) : null;
+    return { hint, action: restore ?? backUpNow(backups, texts, "plain") };
   }
   const hint = backups.last === null ? texts.say("home.first-tonight") : texts.say("home.backups-kept", { folder: folderName(backups.folder, texts) });
   return { hint, action: backUpNow(backups, texts, "plain") };
 }
 
-function entries(installation: Installation, texts: Texts): readonly Entry[] {
+function peopleCard(pages: Pages, texts: Texts): HomeView["people"] {
+  if (!pages.has(PATHS.people)) return null;
+  return { to: PATHS.people, action: pages.has(PATHS.invite) ? lead(texts.say("home.invite"), PATHS.invite) : null };
+}
+
+/** The tasks of "Other tasks" that this version has. */
+function otherHint(pages: Pages, texts: Texts): string {
+  const words = [
+    texts.say("home.other-report"),
+    ...(pages.has(PATHS.keys) ? [texts.say("home.other-keys")] : []),
+    ...(pages.has(PATHS.pause) ? [texts.say("home.other-pause")] : []),
+    texts.say("home.other-uninstall"),
+  ];
+  return words.join(", ");
+}
+
+function entries(installation: Installation, pages: Pages, texts: Texts): readonly Entry[] {
   const { services, certificate, version } = installation;
   const works = count(services, "works");
   const address = certificate === "current" ? texts.say("home.certificate-current") : texts.say("state.attention");
@@ -92,13 +111,13 @@ function entries(installation: Installation, texts: Texts): readonly Entry[] {
     { key: "services", to: PATHS.services, title: texts.say("services.title"), hint: texts.say("home.services-hint", { works, all: services.length }) },
     { key: "record", to: PATHS.record, title: texts.say("record.title"), hint: texts.say("home.record-hint") },
     { key: "versions", to: PATHS.versions, title: texts.say("versions.title"), hint: texts.say("home.versions-hint", { version }) },
-    { key: "other", to: PATHS.other, title: texts.say("other.title"), hint: texts.say("home.other-hint") },
+    { key: "other", to: PATHS.other, title: texts.say("other.title"), hint: otherHint(pages, texts) },
   ];
 }
 
 /** What the first screen says. */
-export function homeView(installation: Installation, present: Present, texts: Texts): HomeView {
-  const notices = installation.notices.map((notice) => noticeView(notice, installation.backups, texts));
+export function homeView(installation: Installation, present: Present, pages: Pages, texts: Texts): HomeView {
+  const notices = installation.notices.map((notice) => noticeView(notice, installation.backups, pages, texts));
   const head = notices.find((notice) => notice.severe) ?? null;
   const { task } = installation;
   return {
@@ -107,7 +126,8 @@ export function homeView(installation: Installation, present: Present, texts: Te
     figures: figures(installation, present, texts),
     running: task === null ? null : { title: taskTitle(task, texts), progress: progressOf(task, texts), to: taskPath(task.task) },
     notices: notices.filter((notice) => notice !== head),
-    backups: backupsCard(installation, texts),
-    entries: entries(installation, texts),
+    backups: backupsCard(installation, pages, texts),
+    people: peopleCard(pages, texts),
+    entries: entries(installation, pages, texts),
   };
 }

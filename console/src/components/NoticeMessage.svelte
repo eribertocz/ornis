@@ -21,7 +21,7 @@
     {#each notice.why as sentence (sentence)}<p>{sentence}</p>{/each}
     {#if notice.step !== ""}<p><Runs runs={$texts.runs("app.what-to-do-inline", { step: notice.step })} /></p>{/if}
     <div class="buttons">
-      <ActionButton action={notice.action} />
+      {#if notice.action}<ActionButton action={notice.action} />{/if}
       {#if notice.close}<ActionButton action={notice.close} />{/if}
     </div>
   </div>

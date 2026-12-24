@@ -7,12 +7,11 @@
   import Shell from "../components/Shell.svelte";
   import StateMark from "../components/StateMark.svelte";
   import { backupsView, FIRST_BACKUPS } from "../logic/backups";
-  import { lead } from "../logic/command";
-  import { PATHS } from "../logic/pages";
   import { around } from "../page/context";
 
   /** The backups: the last, the next, whether the weekly test passed, and those that are kept. */
-  const { texts } = around().console;
+  const { console } = around();
+  const { texts } = console;
   let all = $state(false);
   let list = $state<HTMLElement>();
 
@@ -25,7 +24,7 @@
 <Shell title={$texts.say("backups.title")} section={{ icon: "database-backup", key: "backups" }}>
   <Loaded name="getBackups">
     {#snippet children(backups, present)}
-      {@const view = backupsView(backups, present, $texts)}
+      {@const view = backupsView(backups, present, console.pages, $texts)}
       {#if view.empty !== null}
         <section class="nothing">
           <h2>{$texts.say("backups.empty")}</h2>
@@ -37,7 +36,7 @@
           <Figures figures={view.figures} />
           <div class="buttons">
             <ActionButton action={view.now} />
-            <ActionButton action={lead($texts.say("backups.restore"), PATHS.restore)} />
+            {#if view.restore}<ActionButton action={view.restore} />{/if}
           </div>
         </section>
       {/if}
@@ -59,13 +58,14 @@
             {/if}
           </section>
         {/if}
-        <section class="stack-16">
+        {#if view.settings.length > 0}<section class="stack-16">
           <h2>{$texts.say("backups.settings")}</h2>
           <ul class="rows" class:half={view.empty !== null}>
-            <NavigationRow icon="folder" title={$texts.say("backups.folder")} hint={view.folder} to={PATHS.backupSettings} />
-            <NavigationRow icon="shield-check" title={$texts.say("backups.seals")} hint={view.seals} to={PATHS.seals} />
+            {#each view.settings as setting (setting.key)}
+              <NavigationRow icon={setting.key === "folder" ? "folder" : "shield-check"} title={setting.title} hint={setting.hint} to={setting.to} />
+            {/each}
           </ul>
-        </section>
+        </section>{/if}
       </div>
     {/snippet}
   </Loaded>

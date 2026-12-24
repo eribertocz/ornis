@@ -2,7 +2,7 @@
 
 import type { ServiceState, Services } from "../../generated/interface";
 import { command, lead } from "./command";
-import { PATHS } from "./pages";
+import { PATHS, type Pages } from "./pages";
 import type { ProblemView } from "./problem";
 import { shown } from "./shown";
 import type { Texts } from "./texts";
@@ -52,13 +52,13 @@ function serviceView(service: ServiceState, texts: Texts): ServiceView {
 /** A service that does not answer: what happened, what to do, and the ways out. */
 export type DownView = ProblemView & { readonly key: string };
 
-function downView(service: ServiceState, services: Services, present: Present, texts: Texts): DownView {
+function downView(service: ServiceState, services: Services, present: Present, pages: Pages, texts: Texts): DownView {
   const name = service.name === null ? serviceTitle(service, texts) : serviceName(service, texts);
   const time = service.since === null ? "" : hourWithZone(service.since, present, texts);
   const [happened = ""] = texts.sentences("error.service-down.happened", { service: name, time, cause: "" });
   const cause = service.cause ?? { kind: "unknown", parameters: {} };
-  // Only the dashboards are what a restore brings back (ADM-5.2).
-  const moment = service.service === "ceyx" ? services.last_backup : null;
+  // Only for the dashboards (ADM-2.8, ADM-5.2).
+  const moment = service.service === "ceyx" && pages.has(PATHS.restore) ? services.last_backup : null;
   const restore = moment === null ? [] : [texts.runs("services.restore", { moment: fullMoment(moment, present.clock.zone, texts) })];
   return {
     key: service.service,
@@ -68,7 +68,7 @@ function downView(service: ServiceState, services: Services, present: Present, t
     why: texts.say(`error.service-down.cause.${cause.kind}`, cause.parameters),
     steps: [texts.runs("error.service-down.next"), ...restore],
     actions: [
-      command(texts.say("services.start"), { do: "start-service", service: service.service }, "primary"),
+      command(texts.say("console.service.start-again"), { do: "start-service", service: service.service }, "primary"),
       ...(moment === null ? [] : [lead(texts.say("backups.restore-one"), PATHS.restore)]),
       lead(texts.say("other.report"), PATHS.report),
     ],
@@ -85,12 +85,12 @@ export interface ServicesView {
 }
 
 /** What the page says. */
-export function servicesView(services: Services, present: Present, texts: Texts): ServicesView {
+export function servicesView(services: Services, present: Present, pages: Pages, texts: Texts): ServicesView {
   return {
     checked: texts.say("services.checked", { ago: ago(services.checked, present, texts) }),
     down: services.services
       .filter((service) => service.state === "down")
-      .map((service) => downView(service, services, present, texts)),
+      .map((service) => downView(service, services, present, pages, texts)),
     services: services.services.map((service) => serviceView(service, texts)),
   };
 }

@@ -12,6 +12,7 @@ import "./styles/pages.css";
 import "./styles/themes.css";
 import { mount } from "svelte";
 import { BROWSER } from "./client/browser";
+import { AVAILABLE } from "./logic/available";
 import { Console } from "./logic/console";
 import { followTheme } from "./page/appearance";
 import { Router } from "./page/router";
@@ -21,7 +22,7 @@ const target = document.getElementById("console");
 if (target !== null) {
   followTheme();
   const router = new Router();
-  const console = new Console(BROWSER, router, location.pathname, navigator.languages);
+  const console = new Console(BROWSER, router, location.pathname, navigator.languages, AVAILABLE);
   router.serve(console);
   mount(App, { target, props: { console } });
   void console.enter();

@@ -41,7 +41,7 @@
         <div class="remedy">
           {#each view.head.why as sentence (sentence)}<p>{sentence}</p>{/each}
           {#if view.head.step !== ""}<p><Runs runs={$texts.runs("app.what-to-do-inline", { step: view.head.step })} /></p>{/if}
-          <div class="buttons"><ActionButton action={view.head.action} /></div>
+          {#if view.head.action}<div class="buttons"><ActionButton action={view.head.action} /></div>{/if}
         </div>
       {:else if view.solve}
         <div class="buttons"><ActionButton action={view.solve} /></div>
@@ -77,8 +77,8 @@
         </a>
         <div><ActionButton action={view.backups.action} /></div>
       </div>
-      <div class="card">
-        <a class="row" href={PATHS.people}>
+      {#if view.people}<div class="card">
+        <a class="row" href={view.people.to}>
           <span class="tile"><Icon name="users" size="large" /></span>
           <span class="words-of">
             <span class="title-2">{$texts.say("people.title")}</span>
@@ -86,8 +86,8 @@
           </span>
           <span class="go"><Icon name="chevron-right" /></span>
         </a>
-        <div><ActionButton action={lead($texts.say("home.invite"), PATHS.invite)} /></div>
-      </div>
+        {#if view.people.action}<div><ActionButton action={view.people.action} /></div>{/if}
+      </div>{/if}
     </section>
     <nav aria-label={$texts.say("home.more")}>
       <ul class="rows">

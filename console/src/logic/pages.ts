@@ -15,8 +15,8 @@ export type Page =
   | { readonly name: "absent" };
 
 /**
- * Every address that a screen leads to. Those without a page yet belong to the later screens of the
- * same sketch: until then each one answers the page `absent`, with its way back.
+ * Every address that a screen of the sketch leads to. `available.ts` says which have a page in this
+ * version; any other address answers the page `absent`, with its way back.
  */
 export const PATHS = {
   home: "/",
@@ -45,6 +45,16 @@ export type Path = (typeof PATHS)[keyof typeof PATHS] | `/tasks/${string}`;
 
 const DRAWN = ["home", "services", "address", "devices", "backups", "record", "versions", "other", "report"] as const;
 const TASK = /^\/tasks\/([0-9a-f]{32})$/;
+
+/** Which pages exist in this version (ADM-2.5). */
+export class Pages {
+  constructor(private readonly available: readonly string[]) {}
+
+  /** Whether a button, a row or a link to this address may be shown. */
+  has(path: Path): boolean {
+    return TASK.test(path) || this.available.includes(path);
+  }
+}
 
 /** The address of a task. */
 export const taskPath = (task: string): Path => `/tasks/${task}`;

@@ -11,7 +11,7 @@ import { Watch } from "../client/watch";
 import { Cell } from "./cell";
 import type { Command } from "./command";
 import { questionOf, type Question } from "./dialogs";
-import { pageOf, taskPath, type Page } from "./pages";
+import { pageOf, Pages, taskPath, type Page } from "./pages";
 import { orderProblem, type ProblemView } from "./problem";
 import { chooseLanguage, Texts } from "./texts";
 
@@ -40,6 +40,7 @@ export interface Place {
 /** The milliseconds that a word below the page stays when nothing can be undone. */
 const TOAST = 6_000;
 const SIGN_IN = "/sign-in";
+const SIGN_OUT = "/sign-out";
 const CONFIRMATION = "/confirmation";
 
 /** The state of the console. */
@@ -57,6 +58,9 @@ export class Console {
   /** Changes when an order may have changed what the page shows. */
   readonly changed = new Cell(0);
 
+  /** The pages that this version has (ADM-2.5). */
+  readonly pages: Pages;
+
   private readonly client: Client;
   private forgetToast: () => void = () => undefined;
 
@@ -65,7 +69,9 @@ export class Console {
     private readonly place: Place,
     path: string,
     languages: readonly string[],
+    available: readonly string[],
   ) {
+    this.pages = new Pages(available);
     this.client = new Client(surroundings);
     this.texts = new Cell(new Texts(chooseLanguage(languages)));
     this.page = new Cell(pageOf(path));
@@ -157,12 +163,13 @@ export class Console {
     }
   }
 
-  /** Ends the session. */
+  /** Ends the session of the console, and then that of the provider (ADM-2.6). */
   async signOut(): Promise<void> {
     const outcome = await this.client.order("signOut");
     if (outcome.kind === "done" || outcome.kind === "signed-out") {
       this.client.useToken("");
       this.entrance.set({ status: "out", reason: "left" });
+      this.place.leave(SIGN_OUT);
     } else {
       this.trouble.set(orderProblem(outcome, null, this.texts.get()));
     }
@@ -236,14 +243,18 @@ export class Console {
   private finish(command: Command): void {
     this.changed.set(this.changed.get() + 1);
     if (command.do !== "answer-notice") return;
-    const key = command.answer === "not_wanted" ? "notices.not-wanted-done" : "notices.closed-done";
+    const key = command.answer === "not_wanted" ? "notices.not-wanted-done" : "progress.done";
     this.tell(this.texts.get().say(key), () => void this.reopen(command.notice));
   }
 
   private async reopen(notice: string): Promise<void> {
     this.hush();
     const outcome = await this.client.order("reopenNotice", { path: { notice } });
-    if (outcome.kind === "done") this.changed.set(this.changed.get() + 1);
-    else this.trouble.set(orderProblem(outcome, null, this.texts.get()));
+    if (outcome.kind !== "done") {
+      this.trouble.set(orderProblem(outcome, null, this.texts.get()));
+      return;
+    }
+    this.changed.set(this.changed.get() + 1);
+    this.tell(this.texts.get().say("app.undone"));
   }
 }

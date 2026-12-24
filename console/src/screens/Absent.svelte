@@ -9,6 +9,6 @@
   const { texts } = around().console;
 </script>
 
-<Shell title={$texts.say("absent.title")} lead={$texts.say("absent.why")} narrow>
-  <div class="buttons"><ActionButton action={lead($texts.say("absent.home"), PATHS.home, "primary")} /></div>
+<Shell title={$texts.say("console.missing-page.title")} lead={$texts.say("console.missing-page.why")} narrow>
+  <div class="buttons"><ActionButton action={lead($texts.say("console.missing-page.go"), PATHS.home, "primary")} /></div>
 </Shell>

@@ -2,7 +2,7 @@
 
 import type { Address, Problem, Task } from "../../generated/interface";
 import { command, lead, type Action } from "./command";
-import { PATHS } from "./pages";
+import { PATHS, type Pages } from "./pages";
 import { problemView, type ProblemView } from "./problem";
 import { stepViews, type StepView } from "./task";
 import type { Run, Texts } from "./texts";
@@ -55,26 +55,26 @@ function facts(address: Address, texts: Texts): readonly Fact[] {
     plain(texts.say("address.until"), fullMoment(certificate.until, clock.zone, texts)),
     plain(texts.say("address.renews"), dayOf(certificate.renews)),
     ...(root === null ? [] : [plain(texts.say("address.root"), texts.say("address.root-until", { day: dayOf(root.until) }))]),
-    plain(texts.say("address.internet"), texts.say(address.internet === "open" ? "address.internet-open" : internal)),
+    plain(texts.say("address.internet"), texts.say(address.internet === "open" ? "console.internet.open" : internal)),
   ];
 }
 
 /** With a public or company certificate, a device installs nothing: there is nothing to add. */
-function devicesPart(address: Address, texts: Texts): AddressView["devices"] {
+function devicesPart(address: Address, pages: Pages, texts: Texts): AddressView["devices"] {
   if (address.devices === "only_this_computer") {
     const action = lead(texts.say("address.allow"), PATHS.devices, "primary");
     return { title: texts.say("address.only"), hint: texts.say("address.only-hint"), action, adds: false };
   }
-  if (address.root === null) return null;
+  if (address.root === null || !pages.has(PATHS.guide)) return null;
   const action = lead(texts.say("address.add"), PATHS.guide, "primary");
   return { title: texts.say("address.devices"), hint: texts.say("address.devices-hint"), action, adds: true };
 }
 
 /** What the page of the address says. */
-export function addressView(address: Address, texts: Texts): AddressView {
+export function addressView(address: Address, pages: Pages, texts: Texts): AddressView {
   return {
     address: address.address,
-    devices: devicesPart(address, texts),
+    devices: devicesPart(address, pages, texts),
     facts: facts(address, texts),
     fingerprint: address.root === null ? null : fingerprintGroups(address.root.fingerprint),
   };
@@ -111,24 +111,29 @@ export interface FirstDeviceView {
   readonly arrived: boolean;
   /** The causes of INS-5.5, in its order, once 2 minutes passed. */
   readonly causes: readonly CauseView[];
+  /** What follows, once the page of the guide exists (ADM-2.5). */
+  readonly install: Action | null;
 }
 
 /** The causes of a device that does not arrive, in the order of INS-5.5. */
-function causes(network: string | null, texts: Texts): readonly CauseView[] {
+function causes(network: string | null, pages: Pages, texts: Texts): readonly CauseView[] {
   const wifi = network === null ? texts.runs("devices.cause-wifi-next-unnamed") : texts.runs("devices.cause-wifi-next", { network });
+  const assistant = pages.has(PATHS.assistant);
+  const name = { title: texts.say("devices.cause-name"), step: texts.runs("devices.cause-name-next"), action: lead(texts.say("devices.assistant"), PATHS.assistant) };
   return [
     { title: texts.say("devices.cause-wifi"), step: wifi, action: null },
     { title: texts.say("devices.cause-vpn"), step: texts.runs("devices.cause-vpn-next"), action: null },
     { title: texts.say("devices.cause-apart"), step: texts.runs("devices.cause-apart-next"), action: null },
-    { title: texts.say("devices.cause-name"), step: texts.runs("devices.cause-name-next"), action: lead(texts.say("devices.assistant"), PATHS.assistant) },
+    ...(assistant ? [name] : []),
   ];
 }
 
 /** What the page says once the others may enter; `waited`, the seconds since then. */
-export function firstDeviceView(address: Address, waited: number, texts: Texts): FirstDeviceView {
+export function firstDeviceView(address: Address, waited: number, pages: Pages, texts: Texts): FirstDeviceView {
   const { root, arrived, network } = address;
   const code = root === null ? null : { rows: root.code, address: root.address, label: texts.say("devices.qr", { address: root.address }) };
-  return { code, arrived, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(network, texts) };
+  const install = code !== null && pages.has(PATHS.guide) ? lead(texts.say("devices.install"), PATHS.guide, "primary") : null;
+  return { code, arrived, install, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(network, pages, texts) };
 }
 
 /** Why the way could not be opened, and whether the person changes it in a page of Windows. */

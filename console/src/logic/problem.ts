@@ -26,8 +26,8 @@ const asTitle = (sentence: string): string => sentence.replace(/\.$/, "");
 
 const plain = (text: string): readonly Run[] => [{ text, strong: false }];
 
-const again = (repeat: Command | null, texts: Texts, primary: boolean): readonly Action[] =>
-  repeat === null ? [] : [command(texts.say("app.try-again"), repeat, primary ? "primary" : "plain")];
+const again = (repeat: Command | null, texts: Texts): readonly Action[] =>
+  repeat === null ? [] : [command(texts.say("console.order.try-again"), repeat, "primary")];
 
 /** Another task holds the lock (ADM-7.1): the most useful way out is to see it. */
 function busyView(problem: Problem, repeat: Command | null, texts: Texts): ProblemView | null {
@@ -40,7 +40,7 @@ function busyView(problem: Problem, repeat: Command | null, texts: Texts): Probl
     happened: asTitle(texts.say("error.busy.happened", { task: taskName(task.kind, texts), time })),
     why: texts.say("busy.why"),
     steps: [plain(texts.say("error.busy.next"))],
-    actions: [lead(texts.say("home.see-task"), taskPath(task.task), "primary"), ...again(repeat, texts, false)],
+    actions: [lead(texts.say("home.see-task"), taskPath(task.task), "primary"), ...(repeat === null ? [] : [command(texts.say("app.try-again"), repeat)])],
     code: problem.code ?? "",
     identifier: "",
   };
@@ -57,10 +57,10 @@ export function problemView(problem: Problem | null, repeat: Command | null, tex
   return {
     tone: "negative",
     icon: "circle-alert",
-    happened: asTitle(known ? texts.say(happened, values) : texts.say("unknown-error.happened")),
+    happened: asTitle(known ? texts.say(happened, values) : texts.say("console.error.unknown.happened")),
     why: "",
-    steps: [known ? texts.runs(next, values) : plain(texts.say("unknown-error.next"))],
-    actions: [...again(repeat, texts, true), lead(texts.say("other.report"), PATHS.report)],
+    steps: [known ? texts.runs(next, values) : plain(texts.say("console.error.unknown.next"))],
+    actions: [...again(repeat, texts), lead(texts.say("other.report"), PATHS.report)],
     code: problem?.code ?? "",
     identifier: problem?.identifier ?? "",
   };
@@ -71,14 +71,14 @@ export function orderProblem(outcome: OrderOutcome, repeat: Command | null, text
   if (outcome.kind === "problem") return problemView(outcome.problem, repeat, texts);
   if (outcome.kind === "absent") return problemView(null, repeat, texts);
   if (outcome.kind !== "never-arrived") return null;
-  const [happened = "", nothing = ""] = texts.sentences("lost.order");
+  const [happened = "", nothing = ""] = texts.sentences("console.order.not-arrived");
   return {
     tone: "warning",
     icon: "circle-alert",
     happened: asTitle(happened),
     why: nothing,
     steps: [],
-    actions: again(repeat, texts, true),
+    actions: again(repeat, texts),
     code: "",
     identifier: "",
   };

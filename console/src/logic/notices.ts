@@ -3,7 +3,7 @@
 import type { BackupSummary, Notice } from "../../generated/interface";
 import { backUpNow, folderName } from "./backups";
 import { command, lead, type Action } from "./command";
-import { PATHS, pathOfPlace } from "./pages";
+import { PATHS, pathOfPlace, type Pages } from "./pages";
 import { isTextKey, type Texts } from "./texts";
 
 const BACKUP_FAILED = ["notice.backup-failed", "notice.backup-folder-absent"];
@@ -17,41 +17,45 @@ export interface NoticeView {
   readonly why: readonly string[];
   /** What to do, when the title does not say it. */
   readonly step: string;
-  readonly action: Action;
+  /** Null while the page where it is solved does not exist (ADM-2.5). */
+  readonly action: Action | null;
   /** How it is closed; null for a severe one, which only its solution ends (NTC-1.4). */
   readonly close: Action | null;
 }
 
 const CAUSES = {
   folder_absent: ["failure.folder-absent", "failure.folder-absent-next"],
-  space: ["failure.space", "failure.space-next"],
-  incomplete: ["failure.incomplete", "failure.other-next"],
-  other: [null, "failure.other-next"],
+  space: ["console.backup.failed.room", "console.backup.failed.room.next"],
+  incomplete: ["console.backup.failed.check", "console.backup.failed.next"],
+  other: [null, "console.backup.failed.next"],
 } as const;
+
+/** How many nights, and why. The sentence of a disk that is not there already says the nights. */
+function reasons(cause: keyof typeof CAUSES, nights: number, folder: string, texts: Texts): readonly string[] {
+  const why = CAUSES[cause][0];
+  if (why === "failure.folder-absent") return [texts.say(why, { count: nights, folder })];
+  const count = nights > 1 ? [texts.say("console.backup.failed.nights", { count: nights })] : [];
+  return why === null ? count : [...count, texts.say(why, { folder })];
+}
 
 /** The nights without a backup, with their cause and the exact step (NTC-1.5). */
 function backupNotice(notice: Notice, summary: BackupSummary, texts: Texts): NoticeView {
   const { cause, nights } = summary.failure ?? { cause: "other", nights: notice.count };
-  const [why, step] = CAUSES[cause];
-  const folder = folderName(summary.folder, texts);
   return {
     key: notice.notice,
     severe: true,
     title: texts.say("notices.backup-failed-title"),
-    why: [
-      why === null
-        ? texts.say("failure.nights", { count: nights })
-        : texts.say("failure.nights-cause", { count: nights, cause: texts.say(why, { folder }) }),
-    ],
-    step: texts.say(step),
+    why: reasons(cause, nights, folderName(summary.folder, texts), texts),
+    step: texts.say(CAUSES[cause][1]),
     action: backUpNow(summary, texts, "primary"),
     close: null,
   };
 }
 
 /** The button bears the title of the page where the notice is solved (NTC-1.3). */
-function solve(notice: Notice, texts: Texts): Action {
+function solve(notice: Notice, pages: Pages, texts: Texts): Action | null {
   const to = pathOfPlace(notice.place);
+  if (!pages.has(to)) return null;
   const labels = {
     [PATHS.backups]: "backups.title",
     [PATHS.people]: "people.title",
@@ -68,7 +72,8 @@ function solve(notice: Notice, texts: Texts): Action {
 function closing(notice: Notice, texts: Texts): Action | null {
   if (notice.severity === "severe") return null;
   const answer = notice.refusable ? "not_wanted" : "closed";
-  const label = texts.say(notice.refusable ? "notices.not-wanted" : "app.close-notice");
+  const refusal = notice.text === SECOND_PASSKEY ? "notices.not-wanted-passkey" : "console.notice.not-wanted";
+  const label = texts.say(notice.refusable ? refusal : "console.notice.close");
   return command(label, { do: "answer-notice", notice: notice.notice, answer }, "ghost");
 }
 
@@ -83,17 +88,17 @@ function sentencesOf(notice: Notice, texts: Texts): readonly string[] {
 }
 
 /** What a notice says. */
-export function noticeView(notice: Notice, summary: BackupSummary, texts: Texts): NoticeView {
+export function noticeView(notice: Notice, summary: BackupSummary, pages: Pages, texts: Texts): NoticeView {
   if (BACKUP_FAILED.includes(notice.text) && notice.severity === "severe") return backupNotice(notice, summary, texts);
   const [title = "", ...rest] = sentencesOf(notice, texts);
-  const repeated = notice.count > 1 ? [texts.say("notices.count", { count: notice.count })] : [];
+  const repeated = notice.count > 1 ? [texts.say("console.notice.count", { count: notice.count })] : [];
   return {
     key: notice.notice,
     severe: notice.severity === "severe",
     title: asTitle(title),
     why: [...rest, ...repeated],
     step: "",
-    action: solve(notice, texts),
+    action: solve(notice, pages, texts),
     close: closing(notice, texts),
   };
 }

@@ -36,6 +36,8 @@ export interface RecordView {
   readonly days: readonly DayView[];
 }
 
+const ACTORS = { ornis: "record.by.ornis", rescue: "console.record.actor.rescue", installer: "console.record.actor.installer" } as const;
+
 type Words = readonly [icon: IconName, text: string];
 
 function roleName(role: string | undefined, texts: Texts): string {
@@ -46,21 +48,21 @@ function roleName(role: string | undefined, texts: Texts): string {
 function roleWords({ target }: RecordEntry, texts: Texts): Words {
   const name = target["name"];
   const [old, now] = [target["old"], target["new"]];
-  if (name === undefined || now === undefined) return ["user", texts.say("record.action.role-changed")];
+  if (name === undefined || now === undefined) return ["user", texts.say("console.record.role-changed")];
   if (now === "administrator") return ["shield", texts.say("record.action.administrator", { name })];
-  if (old === undefined) return ["user", texts.say("record.action.role-changed")];
+  if (old === undefined) return ["user", texts.say("console.record.role-changed")];
   return ["user", texts.say("record.action.role", { name, old: roleName(old, texts), new: roleName(now, texts) })];
 }
 
 function versionWords({ action, target }: RecordEntry, texts: Texts): Words {
   const { old = "", new: next = "" } = target;
-  return ["package", texts.say(action === "upgrade" ? "record.action.upgrade" : "record.action.returned", { old, new: next })];
+  return ["package", texts.say(action === "upgrade" ? "console.record.upgrade" : "console.record.returned", { old, new: next })];
 }
 
 function notWantedWords({ target }: RecordEntry, texts: Texts): Words {
   const item = target["item"] ?? "";
   if (item === "second-passkey") return ["x", texts.say("record.action.second-passkey")];
-  return ["x", texts.say("record.action.not-wanted", { item })];
+  return ["x", texts.say("console.record.not-wanted", { item })];
 }
 
 /** The words of an action. One of a later version is shown by its key (ADM-6.8). */
@@ -78,19 +80,19 @@ function words(entry: RecordEntry, texts: Texts): Words {
     case "returned":
       return versionWords(entry, texts);
     case "restore":
-      return ["undo-2", texts.say("record.action.restore")];
+      return ["undo-2", texts.say("console.record.restore")];
     case "rescue":
-      return ["key-round", texts.say("record.action.rescue")];
+      return ["key-round", texts.say("console.record.rescue")];
     case "exposure.changed":
-      return ["globe", texts.say("record.action.exposure")];
+      return ["globe", texts.say("console.record.exposure-changed")];
     case "key.rotated":
-      return ["key-round", texts.say("record.action.key")];
+      return ["key-round", texts.say("console.record.key-rotated")];
     case "choice.not_wanted":
       return notWantedWords(entry, texts);
     case "task.settled":
-      return ["wrench", texts.say("record.action.settled")];
+      return ["wrench", texts.say("console.record.task-settled")];
     case "record.reviewed":
-      return ["shield-check", texts.say("record.action.reviewed")];
+      return ["shield-check", texts.say("console.record.reviewed")];
     default:
       return ["file-text", shown(entry.action)];
   }
@@ -98,7 +100,7 @@ function words(entry: RecordEntry, texts: Texts): Words {
 
 function entryView(entry: RecordEntry, texts: Texts): EntryView {
   const [icon, what] = words(entry, texts);
-  const who = entry.actor === "person" ? shown(entry.name ?? "—") : texts.say(`record.by.${entry.actor}`);
+  const who = entry.actor === "person" ? shown(entry.name ?? "—") : texts.say(ACTORS[entry.actor]);
   return { key: entry.entry, icon, what, who, when: hourOf(entry.at) };
 }
 
@@ -108,7 +110,7 @@ function altered(page: RecordPage, texts: Texts): AlteredView | null {
   return {
     title: title.replace(/\.$/, ""),
     why: rest.join(" "),
-    action: command(texts.say("record.review"), { do: "ask-review" }, "primary"),
+    action: command(texts.say("console.record.review"), { do: "ask-review" }, "primary"),
   };
 }
 

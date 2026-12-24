@@ -7,14 +7,15 @@
   import { around } from "../page/context";
 
   /** The state of each piece (ADM-2.3). */
-  const { texts } = around().console;
+  const { console } = around();
+  const { texts } = console;
   let checked = $state("");
 </script>
 
 <Shell title={$texts.say("services.title")} lead={checked} section={{ icon: "activity", key: "services" }}>
-  <Loaded name="getServices" ontold={(services, present) => (checked = servicesView(services, present, $texts).checked)}>
+  <Loaded name="getServices" ontold={(services, present) => (checked = servicesView(services, present, console.pages, $texts).checked)}>
     {#snippet children(services, present)}
-      {@const view = servicesView(services, present, $texts)}
+      {@const view = servicesView(services, present, console.pages, $texts)}
       <div class:split={view.down.length > 0}>
         {#if view.down.length > 0}
           <div class="stack-16">

@@ -16,7 +16,7 @@
           <Icon name="undo-2" /><span class="words">{$texts.say("app.undo")}</span>
         </button>
       {/if}
-      <button type="button" class="button ghost only-icon" aria-label={$texts.say("app.close-notice")} onclick={() => console.hush()}>
+      <button type="button" class="button ghost only-icon" aria-label={$texts.say("console.notice.close")} onclick={() => console.hush()}>
         <Icon name="x" />
       </button>
     </div>

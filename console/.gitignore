@@ -4,3 +4,4 @@ generated/
 test-results/
 playwright-report/
 types/
+dist-sketch/

@@ -1,9 +1,12 @@
 /** What the page of the backups says (ADM-2.2, BKP-1, BKP-3, BKP-4). */
 
 import type { Backup, BackupSummary, Backups, Folder, Seals } from "../../generated/interface";
-import { command, type Action, type Weight } from "./command";
+import { command, lead, type Action, type Weight } from "./command";
+import { PATHS, type Pages, type Path } from "./pages";
 import type { Texts } from "./texts";
 import { fullMoment, isTonight, plainMoment, since, upcoming, type Present } from "./time";
+
+const TESTS = { passed: "backups.test-passed", failed: "backups.test-failed", never: "console.backup.test.not-yet" } as const;
 
 /** How many backups are seen before "See the other 5". */
 export const FIRST_BACKUPS = 3;
@@ -23,8 +26,8 @@ export function folderName(folder: Folder, texts: Texts): string {
 
 /** "Back up now". A backup that pauses the platform is asked first, with its length (EXP-2.3). */
 export function backUpNow(summary: BackupSummary, texts: Texts, weight: Weight): Action {
-  const minutes = summary.pause_minutes;
-  const given = minutes === null ? ({ do: "back-up" } as const) : ({ do: "ask-back-up", minutes } as const);
+  const { pause } = summary;
+  const given = pause === null ? ({ do: "back-up" } as const) : ({ do: "ask-back-up", minutes: pause.minutes } as const);
   return command(texts.say("backups.now"), given, weight);
 }
 
@@ -39,7 +42,7 @@ export function lastBackup(summary: BackupSummary, present: Present, texts: Text
 
 /** The next backup. */
 export function nextBackup(summary: BackupSummary, present: Present, texts: Texts, name: string): Figure {
-  if (summary.next === null) return { name, value: texts.say("backups.test-never"), detail: "", tone: "plain" };
+  if (summary.next === null) return { name, value: texts.say("console.backup.test.not-yet"), detail: "", tone: "plain" };
   return { name, value: upcoming(summary.next, present, texts), detail: fullMoment(summary.next, present.clock.zone, texts), tone: "plain" };
 }
 
@@ -61,7 +64,7 @@ function weeklyTest(backups: Backups, present: Present, texts: Texts): Figure {
   const tones = { passed: "positive", failed: "negative", never: "plain" } as const;
   return {
     name: texts.say("backups.test"),
-    value: texts.say(`backups.test-${state}`),
+    value: texts.say(TESTS[state]),
     detail: at === null ? "" : fullMoment(at, present.clock.zone, texts),
     tone: tones[state],
   };
@@ -84,11 +87,28 @@ function sealsHint(seals: Seals, texts: Texts): string {
 export interface BackupsView {
   readonly figures: readonly Figure[];
   readonly now: Action;
+  readonly restore: Action | null;
   /** Why the page is empty, or null when there are backups. */
   readonly empty: string | null;
   readonly kept: readonly KeptBackup[];
-  readonly folder: string;
-  readonly seals: string;
+  readonly settings: readonly SettingView[];
+}
+
+/** An entry of the settings. */
+export interface SettingView {
+  readonly key: "folder" | "seals";
+  readonly to: Path;
+  readonly title: string;
+  readonly hint: string;
+}
+
+/** The settings whose page exists (ADM-2.5). */
+function settings(backups: Backups, pages: Pages, texts: Texts): readonly SettingView[] {
+  const all: readonly SettingView[] = [
+    { key: "folder", to: PATHS.backupSettings, title: texts.say("backups.folder"), hint: folderHint(backups, texts) },
+    { key: "seals", to: PATHS.seals, title: texts.say("backups.seals"), hint: sealsHint(backups.seals, texts) },
+  ];
+  return all.filter(({ to }) => pages.has(to));
 }
 
 /** The words of the empty page: when the first backup comes, or how to make it now. */
@@ -98,7 +118,7 @@ function emptyReason(summary: BackupSummary, present: Present, texts: Texts): st
 }
 
 /** What the page says. */
-export function backupsView(backups: Backups, present: Present, texts: Texts): BackupsView {
+export function backupsView(backups: Backups, present: Present, pages: Pages, texts: Texts): BackupsView {
   const { summary } = backups;
   return {
     figures: [
@@ -107,9 +127,9 @@ export function backupsView(backups: Backups, present: Present, texts: Texts): B
       weeklyTest(backups, present, texts),
     ],
     now: backUpNow(summary, texts, "primary"),
+    restore: pages.has(PATHS.restore) ? lead(texts.say("backups.restore"), PATHS.restore) : null,
     empty: backups.kept.length === 0 ? emptyReason(summary, present, texts) : null,
     kept: backups.kept.map((backup) => keptBackup(backup, texts)),
-    folder: folderHint(backups, texts),
-    seals: sealsHint(backups.seals, texts),
+    settings: settings(backups, pages, texts),
   };
 }

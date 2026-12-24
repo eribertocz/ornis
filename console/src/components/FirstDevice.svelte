@@ -1,7 +1,5 @@
 <script lang="ts">
   import { firstDeviceView } from "../logic/address";
-  import { lead } from "../logic/command";
-  import { PATHS } from "../logic/pages";
   import { around } from "../page/context";
   import ActionButton from "./ActionButton.svelte";
   import Loaded from "./Loaded.svelte";
@@ -21,7 +19,7 @@
   <p>{$texts.say("devices.first-hint")}</p>
   <Loaded name="getAddress" every={EVERY}>
     {#snippet children(address)}
-      {@const view = firstDeviceView(address, $now - opened, $texts)}
+      {@const view = firstDeviceView(address, $now - opened, console.pages, $texts)}
       {#if view.code}<QrCode code={view.code} />{/if}
       <div class="arrival" class:arrived={view.arrived} role="status">
         <StateMark mark={view.arrived ? "ok" : "running"} />
@@ -42,7 +40,7 @@
           </ol>
         </div>
       {/if}
-      {#if view.code}<div class="buttons"><ActionButton action={lead($texts.say("devices.install"), PATHS.guide, "primary")} /></div>{/if}
+      {#if view.install}<div class="buttons"><ActionButton action={view.install} /></div>{/if}
     {/snippet}
   </Loaded>
 </section>
