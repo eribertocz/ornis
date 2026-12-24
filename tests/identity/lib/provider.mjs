@@ -180,7 +180,8 @@ export class Provider {
   async #alive(made) {
     const answer = await made;
     if (answer.status === 0 && (await Promise.race([this.ended.then(() => true), pause(15000)]))) {
-      throw new Error(`the provider ended by itself: ${/ERR .*/.exec(this.log.slice(-3000))?.[0] ?? "nothing in its log"}`);
+      const reason = /ERR Failed to run .*/.exec(this.log) ?? /ERR .*/.exec(this.log);
+      throw new Error(`the provider ended by itself (${answer.text}): ${reason?.[0] ?? "nothing in its log"}`);
     }
     return answer;
   }

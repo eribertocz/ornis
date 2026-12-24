@@ -31,7 +31,7 @@ export const ADMINISTRATION_SCOPES = ["users:read", "users:write", "users:login-
 
 /** The answer of a call that must have worked. */
 export function done(answer, what) {
-  assert.ok(answer.status >= 200 && answer.status < 300, `${what}: ${answer.status} ${answer.body?.error ?? answer.body?.detail ?? ""}`);
+  assert.ok(answer.status >= 200 && answer.status < 300, `${what}: ${answer.status} ${answer.status === 0 ? answer.text : (answer.body?.error ?? answer.body?.detail ?? "")}`);
   return answer.body;
 }
 
