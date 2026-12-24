@@ -57,6 +57,14 @@ pub use simulated_rows::SimulatedRows;
 #[cfg(target_os = "linux")]
 pub use systemd::{Systemd, account, updater_has_settled};
 pub use unit::unit;
+
+/// Whether the updater has settled since the computer started: this system has no office door, and so no
+/// updater.
+#[cfg(not(any(target_os = "linux", windows)))]
+pub const fn updater_has_settled() -> bool {
+    false
+}
+
 #[cfg(windows)]
 pub use windows_ground::WindowsGround;
 #[cfg(windows)]

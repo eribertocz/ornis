@@ -97,6 +97,7 @@ pub fn read_mark(path: &Path) -> Option<u64> {
 
 /// Whether the folder `path` holds anything that is not one of `folders` (PRC-5.9). One that does not
 /// exist holds nothing.
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) fn holds_another(path: &Path, folders: &[ornis_module::Folder]) -> std::io::Result<bool> {
     let entries = match std::fs::read_dir(path) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
