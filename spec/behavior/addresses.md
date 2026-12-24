@@ -186,7 +186,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
   RFC 1918, RFC 4193 or RFC 6598 (the addresses of many VPNs); any other is refused with
   `ORN_NET_RANGE_PUBLIC`, because a public address enters only through NET-5.2. `ornis` writes this rule in the
   host firewall in the office door, before a service listens, for the services, for port 80 of
-  NET-4.5 and, where the own responder publishes the names (NET-2.1), for UDP 5353; on Windows,
+  NET-4.5 and, while names are published for other devices (NET-2.1), for UDP 5353, whichever responder publishes them: with that port closed no device finds the
+  names, and nobody sees that another one answers them (NET-2.2); on Windows,
   for the private and domain profiles only. Uninstalling removes it (ADM-8.1). A public IPv6 address on an interface gives a lasting notice.
 - **NET-5.9.** **The firewall also refuses.** An allow rule alone leaves a port open where another rule of the computer already opens it. So in the office door, for each TCP
   port of NET-4.2 and for port 80 of NET-4.5, `ornis` writes two rules: allow the ranges of NET-5.1, and refuse every other address. UDP 5353 has only the first, because
@@ -242,6 +243,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 2 | Name already answered by another device | No rename; severe notice | NET-2.2 |
 | 2j | One of five names answered by another device, with `ufw` and with `firewalld` active | That name withdrawn, the notice with the address of the device; the other four answered | NET-2.2 |
 | 2k | Avahi with `disable-publishing=yes`; and no responder that can publish | The own responder publishes; the notice after 1 minute, gone once they are published | NET-2.1 |
+| 2l | Avahi with `firewalld`, whose zone closes mDNS: a second computer asks for the names; it answers one of them; then the installation goes back to only this computer | Found; that name withdrawn, with the notice of NET-2.2; UDP 5353 closed as before | NET-5.1, NET-2.2 |
 | 2b | Organization "Ñandú S.A." | Proposed `nandu-s-a` | NET-2.1 |
 | 2c | Organization "Ab" or "ß" | No proposal; the person is asked for a name | NET-2.1 |
 | 2d | A name typed with a hyphen at an end, or of 41 characters | Refused | NET-2.1 |

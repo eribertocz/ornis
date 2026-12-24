@@ -79,6 +79,10 @@ DLV-8).
   service but the bundled provider, so that an administrator can sign in to resume; the console
   stays reachable. Where the desktop shows no such icon, the console and a
   desktop launcher offer the same.
+- **PRC-3.2.** **What a pause is.** It lasts until an administrator resumes it: a restart of the computer or of `ornis` does not end it. Meanwhile
+  Ceyx's name shows the page of NET-4.4 with `page.paused.title` and no hour, since nobody knows it. The console says `console.home.paused` in
+  the head of the page, with "Resume", never "Everything works" nor a fault: a service stopped by the pause gives no notice. Scheduled work goes on, and the services
+  stay stopped after a backup. Pausing and resuming are recorded. With a severe notice open, the notice takes the head and the pause follows it. Nothing else resumes Ornis.
 
 ## PRC-4 Scheduled work
 
@@ -426,6 +430,7 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 19h | On Windows, the privileges in the token of a module, of `ornis` and of the updater while they run | Only the declared ones; no `SeImpersonatePrivilege` outside the updater | PRC-5.4 |
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
 | 21 | System clock moved 10 minutes | Severe notice | PRC-4.4 |
+| 22-1 | Pause, then restart the computer; a night with its backup; the first screen | Still paused, with the page of the pause; backup made and services stopped; "Ornis is paused", no notice of a service | PRC-3.2 |
 | 22 | Pause, then resume with a new sign-in | The provider kept running; every service back | PRC-3.1 |
 | 22b | `ornis` asks for a transient unit, for `ornis-updater`, and for a unit of another product named `ornis-x` | Refused | PRC-2.5, PRC-5.2 |
 | 22c | `ornis` asks to trust the root of an installation called as a public site, and to remove a root it did not bring | Refused | PRC-5.2 |
