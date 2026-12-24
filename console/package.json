@@ -18,7 +18,7 @@
     "browser": "playwright test --trace off",
     "check": "node scripts/check.mjs",
     "build:sketch": "npm run --silent generate && vite build --mode sketch --logLevel warn",
-    "images": "ALL_IMAGES=1 playwright test images --update-snapshots all",
+    "images": "playwright test images --update-snapshots all",
     "serve": "npm run --silent build:sketch && node tests/server/serve.mjs"
   },
   "devDependencies": {
