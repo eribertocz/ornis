@@ -241,9 +241,11 @@ test("adm_2_1 case_23 while the state is not known nothing says that everything 
   await cutFrom(page, server);
   await link(page, "record.title").click();
   await page.goBack();
+  // The connection is back only once the page said that it could not read.
+  await expect(button(page, "app.retry")).toBeVisible();
   await expect(page.getByText(say("home.works"))).toHaveCount(0);
   server.restore();
-  await button(page, "app.retry").click();
+  await page.clock.runFor(5_000);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("home.works"));
   await cutFrom(page, server);
   await page.clock.runFor(31_000);
