@@ -31,15 +31,25 @@ fn options() -> OpenOptions {
 }
 
 /// Whether the open `file` is not where `path` says, inside the folder of the installation: an account may
-/// turn an empty folder of its own into a link.
+/// turn an empty folder of its own into a link. The path of the open file has to end as `path` does from
+/// the folder of the installation on. The folders above are of the system, and the account of a service
+/// may not open them to ask for more.
 #[cfg(windows)]
 fn came_through_a_link(file: &File, path: &Path) -> std::io::Result<bool> {
-    let own = ornis_windows::data_folder()?.join("Ornis");
-    let Ok(rest) = path.strip_prefix(&own) else {
+    let data = ornis_windows::data_folder()?;
+    let Ok(own) = path.strip_prefix(&data) else {
         return Ok(false);
     };
-    let real = ornis_windows::PinnedFolder::open(&own, false)?.path()?.join(rest);
-    Ok(!ornis_windows::path_of(file)?.as_os_str().eq_ignore_ascii_case(&real))
+    if !own.starts_with("Ornis") {
+        return Ok(false);
+    }
+    let real = ornis_windows::path_of(file)?;
+    let (mut real, own) = (real.components().rev(), own.components().rev());
+    let mut is_same = own.map(|part| {
+        let found = real.next();
+        found.is_some_and(|found| found.as_os_str().eq_ignore_ascii_case(part.as_os_str()))
+    });
+    Ok(!is_same.all(|same| same))
 }
 
 /// The same on the systems where no account replaces a folder of its own: it is in one of the system.

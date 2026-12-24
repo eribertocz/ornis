@@ -117,9 +117,16 @@ impl World {
     }
 
     fn until(&self, owner: Owner, phase: Phase) {
-        until(&format!("{owner:?} {phase:?}, {}", self.log(owner)), || {
-            self.status(owner).phase == phase
-        });
+        let started = Instant::now();
+        while self.status(owner).phase != phase {
+            let log = || self.log(owner);
+            assert!(
+                started.elapsed() < Duration::from_secs(40),
+                "never {phase:?}: {}",
+                log()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 
     fn log(&self, owner: Owner) -> String {
