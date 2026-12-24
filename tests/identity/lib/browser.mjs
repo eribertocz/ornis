@@ -9,7 +9,7 @@ export function launch(authority) {
 }
 
 /** Give `page` a virtual authenticator; it counts its passkeys and the times it was asked. */
-async function addAuthenticator(context, page) {
+export async function addAuthenticator(context, page) {
   const session = await context.newCDPSession(page);
   await session.send("WebAuthn.enable", { enableUI: false });
   const options = { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true };
