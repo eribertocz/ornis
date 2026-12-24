@@ -96,4 +96,7 @@ pub trait Responder {
 
     /// Register `name` for `addresses`. The responder never takes another name in its place.
     fn register(&self, name: &ServiceName, addresses: &[IpAddr]) -> Result<Box<dyn Registration>, RegisterFailure>;
+
+    /// Stop it, once its registrations are dropped. One of the system goes on without this program.
+    fn close(&self) {}
 }

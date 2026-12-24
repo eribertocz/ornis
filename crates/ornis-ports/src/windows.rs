@@ -33,12 +33,24 @@ impl WindowsPorts {
     fn holder_of(&self, process: u32) -> Holder {
         let program = ornis_windows::process_program(process);
         let file = program.as_deref().and_then(Path::file_name);
-        let name = ornis_windows::service_of_process(process).or_else(|| Some(file?.to_string_lossy().into_owned()));
+        let service = ornis_windows::service_of_process(process);
+        // The program of a service of another account cannot be read; only the system gives a service its name.
+        let is_named = service
+            .as_ref()
+            .is_some_and(|service| service.names.iter().all(|name| is_own_name(name)));
+        let name = service.map(|service| service.title);
+        let name = name.or_else(|| Some(file?.to_string_lossy().into_owned()));
         Holder {
             name: name.as_deref().and_then(shown),
-            is_own: program.as_deref().is_some_and(|program| self.is_own(program)),
+            is_own: is_named || program.as_deref().is_some_and(|program| self.is_own(program)),
         }
     }
+}
+
+/// Whether `name` is that of a service of the installation.
+fn is_own_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name == "ornis" || name.starts_with("ornis-")
 }
 
 /// The state of HTTP.sys, as the tool of the system writes it.

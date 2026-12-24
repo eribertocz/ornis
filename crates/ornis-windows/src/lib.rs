@@ -16,6 +16,8 @@ mod system;
 #[cfg(windows)]
 pub use system::accounts::{own_sid, sid_of_account};
 #[cfg(windows)]
+pub use system::adapters::{Adapter, AdapterKind, adapters};
+#[cfg(windows)]
 pub use system::configured::{
     Ended, Rights, ServiceSetup, ServiceView, delete_service, set_up_service, stop_and_wait, view_service,
 };
@@ -40,7 +42,7 @@ pub use system::job::Job;
 #[cfg(windows)]
 pub use system::language::user_interface_language;
 #[cfg(windows)]
-pub use system::listening::{listening_process, process_program, service_of_process, service_title};
+pub use system::listening::{RunningServices, listening_process, process_program, service_of_process, service_title};
 #[cfg(windows)]
 pub use system::memory::computer_memory;
 #[cfg(windows)]
@@ -55,3 +57,5 @@ pub use system::registry::{say_settled, set_service_environment, smart_app_contr
 pub use system::roots::{distrust_roots, root_certificates, trust_root};
 #[cfg(windows)]
 pub use system::services::{install_service, remove_service, service_process, start_service};
+#[cfg(windows)]
+pub use system::volume::{disks_of, sleeps_plugged_in};

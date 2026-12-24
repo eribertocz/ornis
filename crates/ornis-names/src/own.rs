@@ -1,10 +1,10 @@
 //! The own responder, `mdns-sd`, used where no system responder runs, and on Windows (NET-2.1, TEC-2).
 
 use crate::{Operation, RegisterFailure, Registration, Responder, ResponderError, ResponderKind, ServiceName};
-use mdns_sd::{DaemonEvent, HostnameResolutionEvent, ServiceDaemon, ServiceInfo};
+use mdns_sd::{DaemonEvent, HostnameResolutionEvent, IfKind, ServiceDaemon, ServiceInfo};
 use ornis_clock::Deadline;
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 /// How long a query waits for a device to answer a name.
@@ -26,6 +26,18 @@ impl OwnResponder {
     pub fn start() -> Result<Self, ResponderError> {
         let daemon = ServiceDaemon::new().map_err(|_| error(Operation::Start))?;
         Ok(Self { daemon })
+    }
+
+    /// Start the own responder on the adapter with `address` alone: it hears no question of any other
+    /// network, and answers none (NET-2.8).
+    pub fn on(address: Ipv4Addr) -> Result<Self, ResponderError> {
+        let responder = Self::start()?;
+        let only = responder
+            .daemon
+            .disable_interface(IfKind::All)
+            .and_then(|()| responder.daemon.enable_interface(IfKind::Addr(address.into())));
+        only.map_err(|_| error(Operation::Start))?;
+        Ok(responder)
     }
 }
 
@@ -99,6 +111,10 @@ impl Responder for OwnResponder {
             }
         }
         Ok(Box::new(registration))
+    }
+
+    fn close(&self) {
+        let _stopped = self.daemon.shutdown();
     }
 }
 

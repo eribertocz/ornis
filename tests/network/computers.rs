@@ -12,6 +12,7 @@
 
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The variable that says that the test runs inside the first computer, with the name of the second.
 const INSIDE: &str = "ORNIS_TEST_OTHER_COMPUTER";
@@ -77,7 +78,9 @@ shift 2
 exec \"$program\" \"$@\"";
 
 fn made() -> Made {
-    let number = std::process::id();
+    // The tests of one program run at the same time.
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    let number = format!("{}-{}", std::process::id(), LAST.fetch_add(1, Ordering::Relaxed));
     let names = ["a", "b"].map(|side| format!("ornis-{number}-{side}"));
     let folder = std::env::temp_dir().join(format!("ornis-computers-{number}"));
     std::fs::create_dir_all(&folder).expect("a folder");

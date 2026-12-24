@@ -131,9 +131,17 @@ unsafe fn text_at(text: *const u16) -> String {
     String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, length) })
 }
 
-/// The title of the service that runs in the process `process`. Several in one process give their titles
-/// one after the other.
-pub fn service_of_process(process: u32) -> Option<String> {
+/// The services that run in one process.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningServices {
+    /// Their names in the service manager.
+    pub names: Vec<String>,
+    /// Their titles, one after the other.
+    pub title: String,
+}
+
+/// The services that run in the process `process`.
+pub fn service_of_process(process: u32) -> Option<RunningServices> {
     let manager = Manager::open()?;
     let (mut buffer, mut bytes): (Vec<u64>, u32) = (Vec::new(), 0);
     for _ in 0..TRIES {
@@ -169,15 +177,17 @@ pub fn service_of_process(process: u32) -> Option<String> {
         let services = unsafe {
             std::slice::from_raw_parts(buffer.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(), count as usize)
         };
-        let of_process = services
-            .iter()
-            .filter(|service| service.ServiceStatusProcess.dwProcessId == process);
-        let title_of = |service: &ENUM_SERVICE_STATUS_PROCESSW| {
+        let of_process = services.iter();
+        let of_process = of_process.filter(|service| service.ServiceStatusProcess.dwProcessId == process);
+        let texts_of = |one: &ENUM_SERVICE_STATUS_PROCESSW| {
             // SAFETY: the texts of the structures are in the same buffer, which lives until the end.
-            unsafe { text_at(service.lpDisplayName) }
+            unsafe { (text_at(one.lpServiceName), text_at(one.lpDisplayName)) }
         };
-        let titles: Vec<String> = of_process.map(title_of).collect();
-        return (!titles.is_empty()).then(|| titles.join(", "));
+        let (names, titles): (Vec<String>, Vec<String>) = of_process.map(texts_of).unzip();
+        return (!names.is_empty()).then(|| RunningServices {
+            names,
+            title: titles.join(", "),
+        });
     }
     None
 }

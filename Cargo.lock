@@ -1842,14 +1842,18 @@ dependencies = [
 name = "ornis"
 version = "0.2.2"
 dependencies = [
+ "ornis-authority",
  "ornis-catalog",
  "ornis-clock",
  "ornis-configuration",
  "ornis-durable",
  "ornis-findings",
+ "ornis-firewall",
  "ornis-local-call",
  "ornis-module",
+ "ornis-names",
  "ornis-notices",
+ "ornis-ports",
  "ornis-random",
  "ornis-record",
  "ornis-release-sheet",
@@ -2067,6 +2071,7 @@ dependencies = [
  "mdns-sd",
  "ornis-clock",
  "ornis-macos",
+ "ornis-windows",
  "serde",
  "tokio",
  "zbus",

@@ -17,7 +17,7 @@ const ENTRY_GROUP: &str = "org.freedesktop.Avahi.EntryGroup";
 /// Every interface (`AVAHI_IF_UNSPEC`) and every protocol (`AVAHI_PROTO_UNSPEC`).
 const UNSPECIFIED: i32 = -1;
 /// `AVAHI_PUBLISH_NO_REVERSE`: no reverse record, so that the five names share one address.
-const NO_REVERSE: u32 = 32;
+const NO_REVERSE: u32 = 16;
 /// The states of an entry group: established, collision and failure.
 const ESTABLISHED: i32 = 2;
 /// A collision: another device answers the name.
@@ -32,6 +32,8 @@ const STATE_INTERVAL: Duration = Duration::from_millis(100);
 /// Avahi, reached over the system bus.
 pub struct AvahiResponder {
     bus: Arc<Bus>,
+    /// The adapter where the names are published.
+    interface: i32,
 }
 
 /// The connection to the system bus and the runtime it runs on.
@@ -55,7 +57,18 @@ impl AvahiResponder {
         let connection = runtime.block_on(Connection::system()).ok()?;
         let bus = Bus { runtime, connection };
         bus.call("/", SERVER, "GetVersionString", &()).ok()?;
-        Some(Self { bus: Arc::new(bus) })
+        Some(Self {
+            bus: Arc::new(bus),
+            interface: UNSPECIFIED,
+        })
+    }
+
+    /// The same, for the adapter number `index` alone (NET-2.8).
+    pub fn on(self, index: u32) -> Self {
+        Self {
+            interface: i32::try_from(index).unwrap_or(UNSPECIFIED),
+            ..self
+        }
     }
 }
 
@@ -80,7 +93,9 @@ impl Bus {
             if matches!(state, ESTABLISHED | COLLISION | FAILURE) {
                 return Ok(Some(state));
             }
-            self.runtime.block_on(tokio::time::sleep(STATE_INTERVAL));
+            // A timer can only be made inside the runtime.
+            self.runtime
+                .block_on(async { tokio::time::sleep(STATE_INTERVAL).await });
         }
         Ok(None)
     }
@@ -92,7 +107,7 @@ impl Responder for AvahiResponder {
     }
 
     fn answering_address(&self, name: &ServiceName) -> Result<Option<IpAddr>, ResponderError> {
-        let body = (UNSPECIFIED, UNSPECIFIED, name.host(), UNSPECIFIED, 0_u32);
+        let body = (self.interface, UNSPECIFIED, name.host(), UNSPECIFIED, 0_u32);
         let Ok(reply) = self.bus.call("/", SERVER, "ResolveHostName", &body) else {
             return Ok(None);
         };
@@ -113,7 +128,13 @@ impl Responder for AvahiResponder {
             group: group.as_str().to_owned(),
         };
         for address in addresses {
-            let body = (UNSPECIFIED, UNSPECIFIED, NO_REVERSE, name.host(), address.to_string());
+            let body = (
+                self.interface,
+                UNSPECIFIED,
+                NO_REVERSE,
+                name.host(),
+                address.to_string(),
+            );
             self.bus
                 .call(&registration.group, ENTRY_GROUP, "AddAddress", &body)
                 .map_err(|_| failed())?;

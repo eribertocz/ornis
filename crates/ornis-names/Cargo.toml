@@ -20,5 +20,8 @@ zbus.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 ornis-macos = { path = "../ornis-macos" }
 
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
 [lints]
 workspace = true
