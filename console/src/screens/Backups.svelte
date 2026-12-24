@@ -45,7 +45,7 @@
           <section class="stack-16">
             <h2 bind:this={list} tabindex="-1">{$texts.say("backups.kept")}</h2>
             <ul class="checks">
-              {#each all ? view.kept : view.kept.slice(0, FIRST_BACKUPS) as backup (backup.key)}
+              {#each all ? view.kept : view.kept.slice(0, FIRST_BACKUPS) as backup, index (index)}
                 <li class="check lined" data-state={backup.good ? "ok" : "bad"}>
                   <StateMark mark={backup.good ? "ok" : "bad"} />
                   <p class="strong words-of">{backup.when}</p>

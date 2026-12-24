@@ -114,10 +114,10 @@ export class Client {
   }
 
   /**
-   * Gives an order. `lost` is told once when the answer does not arrive; the outcome then comes when
-   * the connection is back.
+   * Gives an order. `lost` is told when the connection goes, and when it is back; the outcome comes
+   * once `ornis` has one.
    */
-  async order(name: OrderName, details: Details = {}, lost: () => void = () => undefined): Promise<OrderOutcome> {
+  async order(name: OrderName, details: Details = {}, lost: (isLost: boolean) => void = () => undefined): Promise<OrderOutcome> {
     const operation = OPERATIONS[name];
     const order = this.surroundings.identifier();
     const headers = { "Ornis-Session": this.token, "Ornis-Order": order };
@@ -125,24 +125,28 @@ export class Client {
     try {
       answer = await this.surroundings.send({ method: operation.method, path: addressOf(operation.path, details), headers, body: details.body, patience: PATIENCE });
     } catch {
-      lost();
-      return this.settle(order);
+      lost(true);
+      return this.settle(order, lost);
     }
     if (!succeeded(answer)) return refusalOf(answer);
     if (operation.answer === null) return { kind: "done" };
-    if (!fits(answer.body, SHAPES.Task)) return this.settle(order);
+    if (!fits(answer.body, SHAPES.Task)) return this.settle(order, lost);
     return { kind: "task", task: (answer.body as Task).task };
   }
 
-  /** Asks what became of an order, until there is an answer. */
-  private async settle(order: string): Promise<OrderOutcome> {
+  /**
+   * Asks what became of an order, while there is no answer or it is still being handled. The page
+   * asks by itself, so it is no use of the session (ADM-1.4).
+   */
+  private async settle(order: string, lost: (isLost: boolean) => void): Promise<OrderOutcome> {
     for (;;) {
-      const outcome = await this.read("getOrder", { path: { order } });
+      const outcome = await this.read("getOrder", { path: { order }, background: true });
       if (outcome.kind === "answer") {
-        const { state, task } = outcome.value;
+        lost(false);
+        const { state, task, problem } = outcome.value;
         if (state === "unknown") return { kind: "never-arrived" };
-        if (state === "refused") return { kind: "problem", problem: null };
-        return task === null ? { kind: "done" } : { kind: "task", task };
+        if (state === "refused") return refusalOf({ status: problem?.status ?? 0, body: problem ?? undefined });
+        if (state === "accepted") return task === null ? { kind: "done" } : { kind: "task", task };
       }
       if (outcome.kind === "signed-out" || outcome.kind === "not-allowed") return outcome;
       await new Promise<void>((resolve) => this.surroundings.after(RETRY, resolve));

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { administers } from "../logic/console";
   import type { ProblemView } from "../logic/problem";
   import { around } from "../page/context";
   import ActionButton from "./ActionButton.svelte";
@@ -14,7 +15,9 @@
     more?: Snippet;
   }
   const { problem, more }: Props = $props();
-  const { texts } = around().console;
+  const { texts, entrance } = around().console;
+  // No button leads who only reads the record to a page that is not theirs (ADM-2.5).
+  const actions = $derived(administers($entrance) ? problem.actions : problem.actions.filter(({ target }) => "command" in target));
 </script>
 
 <div class="message {problem.tone}" role="alert">
@@ -27,10 +30,10 @@
       <p class="strong">{$texts.say("app.what-to-do")}</p>
       <Steps steps={problem.steps} />
     {/if}
-    {#if problem.actions.length > 0 || more}
+    {#if actions.length > 0 || more}
       <div class="buttons">
         {@render more?.()}
-        {#each problem.actions as action (action.label)}<ActionButton {action} />{/each}
+        {#each actions as action, index (index)}<ActionButton {action} />{/each}
       </div>
     {/if}
     {#if problem.code !== ""}

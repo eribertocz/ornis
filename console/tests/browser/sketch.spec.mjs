@@ -16,6 +16,11 @@ const DIFFERENT = {
   "services-down": null,
   // The console says how often it checks in every state of the page.
   "services-attention": [/^(Comprobado|Checked) /],
+  // The sketch moves by itself, so its step and its states are of another moment; and who began the
+  // task is said as `console.task.started-by-you` does.
+  task: [/^(Paso|Step) \d (de|of) \d$/, / (Listo|En curso|Pendiente|Done|Running|Pending)$/, /^La empezó usted /],
+  // The hour stands alone after a colon, as in the other languages of `texts.md`.
+  "task-connection-lost": [/^(Lo último que supimos|The last we knew), /],
   // How long the computer waits before it sleeps is known only once the step ran.
   "open-to-devices": [/^(Esta computadora se suspende|This computer sleeps)/],
 };
@@ -30,7 +35,7 @@ const linesOf = (page) =>
   });
 
 for (const name of [...Object.keys(STORIES), ...Object.keys(LIVE_STORIES)]) {
-  if (DIFFERENT[name] === null || name === "loading" || name === "task") continue;
+  if (DIFFERENT[name] === null || name === "loading") continue;
   for (const language of ["es", "en"]) {
     test(`exp_7_5 ${name} says the sentences of the sketch in ${language}`, async ({ page, open, context }) => {
       await open(name, { language });

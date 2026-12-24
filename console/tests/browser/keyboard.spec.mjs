@@ -7,9 +7,13 @@ const REACHABLE = "a[href], button, summary, input, [tabindex='0']";
 const focused = (page) =>
   page.evaluate((selector) => {
     const element = document.activeElement;
-    const all = [...document.querySelectorAll(selector)].filter((one) => one.getClientRects().length > 0 && !one.closest("[inert]"));
+    const within = document.querySelector("dialog[open]") ?? document;
+    // Of the options of a group the keyboard reaches the one that is chosen; the arrows, the others.
+    const reached = (one) => one.getClientRects().length > 0 && !one.closest("[inert]") && (one.type !== "radio" || one.checked);
+    const all = [...within.querySelectorAll(selector)].filter(reached);
     const box = element.getBoundingClientRect();
-    const style = getComputedStyle(element);
+    // An option is drawn by the element beside it.
+    const style = getComputedStyle(element.type === "radio" ? element.nextElementSibling : element);
     const seen = box.top >= 0 && box.bottom <= innerHeight + 1;
     return { index: all.indexOf(element), count: all.length, ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2, seen, height: box.height, text: element.textContent };
   }, REACHABLE);
@@ -19,7 +23,14 @@ for (const name of NAMES) {
     await page.setViewportSize({ width: 768, height: 900 });
     await open(name);
     // From the first one, which receives its ring once the keyboard comes back to it.
-    await page.locator(REACHABLE).first().focus();
+    const within = (await page.locator("dialog[open]").count()) > 0 ? page.locator("dialog[open]") : page;
+    const reachable = within.locator(REACHABLE).and(page.locator(":not([type=radio]:not(:checked))"));
+    if ((await reachable.count()) === 0) {
+      // A page that only tells something has its title said aloud.
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+      return;
+    }
+    await reachable.first().focus();
     const { count } = await focused(page);
     if (count > 1) await page.keyboard.press("Tab");
     if (count > 1) await page.keyboard.press("Shift+Tab");

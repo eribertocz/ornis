@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { onMount, type Snippet } from "svelte";
   import { around } from "../page/context";
+  import { focusTitle } from "../page/router";
 
   /** A page without a bar: who reads it cannot use the console now. */
   interface Props {
@@ -9,6 +10,8 @@
   }
   const { title, children }: Props = $props();
   const { texts } = around().console;
+  // It takes the place of any other page by itself: its title is said aloud.
+  onMount(focusTitle);
 </script>
 
 <svelte:head><title>{$texts.say("app.of-installation", { page: title })}</title></svelte:head>

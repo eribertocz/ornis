@@ -30,7 +30,7 @@
           <h3>{$texts.say("devices.none-yet")}</h3>
           <p>{$texts.say("devices.none-hint")}</p>
           <ol class="numbers">
-            {#each view.causes as cause (cause.title)}
+            {#each view.causes as cause, index (index)}
               <li>
                 <p class="strong">{cause.title}</p>
                 <p class="muted"><Runs runs={cause.step} /></p>

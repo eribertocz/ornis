@@ -6,7 +6,7 @@ import { STORIES, taskAt } from "../server/story.mjs";
 const MARKUP = '"><img src=x onerror=alert(1)><script>alert(2)</script><svg onload=alert(3)>';
 const HOSTILE = { markup: MARKUP, long: "W".repeat(10_000), "right to left": `\u202e\u2067${"\u05d0\u05d1 ".repeat(30)}`, controls: "\u0000\u0007\u001b[2J\u200b\u2028\r\n\t" };
 /** The members whose form the document fixes: anything else there is not an answer of the document. */
-const FIXED = new Set(["now", "checked", "last", "next", "since", "until", "renews", "at", "installed", "started", "ended", "expected_end", "last_backup", "state", "kind", "severity", "text", "task", "notice", "service", "step", "code", "address", "fingerprint", "download", "dashboards", "token", "language", "roles", "actor", "action", "cause", "certificate", "devices", "internet", "place", "identifier"]);
+const FIXED = new Set(["now", "checked", "last", "next", "since", "until", "renews", "at", "installed", "started", "ended", "expected_end", "last_backup", "state", "kind", "severity", "text", "task", "notice", "service", "step", "code", "address", "fingerprint", "download", "dashboards", "token", "language", "roles", "actor", "action", "cause", "certificate", "devices", "internet", "place", "identifier", "head"]);
 const READS = { "/": "getInstallation", "/services": "getServices", "/backups": "getBackups", "/address": "getAddress", "/record": "getRecord", "/versions": "getVersions", "/other-tasks/report": "getDiagnosticReport" };
 
 /** Writes a text in every free field of an answer. */

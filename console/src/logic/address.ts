@@ -93,7 +93,7 @@ export function openView(address: Address, texts: Texts): OpenView {
   const values = network === null ? {} : { network };
   return {
     steps: stepViews("devices", STEPS.map((step) => ({ step, state: "waiting" as const, parameters: values })), texts),
-    hint: network === null ? texts.say("devices.change-hint-unnamed") : texts.say("devices.change-hint", { network }),
+    hint: network === null ? texts.say("console.devices.hint-unnamed") : texts.say("devices.change-hint", { network }),
     action: command(texts.say("address.allow"), { do: "ask-devices", network }, "primary"),
   };
 }

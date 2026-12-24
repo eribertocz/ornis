@@ -55,7 +55,7 @@ export interface KeptBackup {
 }
 
 function keptBackup(backup: Backup, texts: Texts): KeptBackup {
-  const detail = backup.good ? texts.say("backups.good", { size: texts.size(backup.bytes) }) : texts.say("backups.bad");
+  const detail = backup.good ? texts.say("backups.good", { size: texts.size(backup.bytes) }) : texts.say("console.backup.state.failed");
   return { key: backup.at, when: plainMoment(backup.at), good: backup.good, detail };
 }
 
@@ -78,9 +78,9 @@ function folderHint(backups: Backups, texts: Texts): string {
 }
 
 function sealsHint(seals: Seals, texts: Texts): string {
-  const state = seals.state === "on" ? texts.say("backups.seals-on", { count: seals.services }) : texts.say("backups.seals-off");
+  const state = seals.state === "on" ? texts.say("backups.seals-on", { count: seals.services }) : texts.say("console.seals.off");
   if (seals.without.length === 0) return state;
-  return texts.say("backups.seals-without", { state, modules: seals.without.join(", ") });
+  return texts.say("console.seals.without", { state, modules: seals.without.join(", ") });
 }
 
 /** The page. */

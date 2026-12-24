@@ -1,5 +1,6 @@
 // What the console does with a person in front of it: tasks, connections, sessions and orders.
-import { expect, findings, InventedServer, overflowing, ready, say, test } from "./support.mjs";
+import { read } from "../../scripts/files.mjs";
+import { expect, findings, InventedServer, overflowing, ready, say, test, THEMES } from "./support.mjs";
 import { errorExample, example } from "../server/invented.mjs";
 import { finishedBackup, finishedDevices, TASK, taskAt } from "../server/story.mjs";
 
@@ -65,7 +66,7 @@ test("arc_3_3 with the connection lost the page says so, and recovers without re
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40");
   server.cut();
   await expect(page.getByRole("heading", { name: say("lost.title") })).toBeVisible();
-  await expect(page.getByText(say("lost.last-known", { moment: "10:43 (America/La_Paz)" }))).toBeVisible();
+  await expect(page.getByText(say("console.task.last-known", { moment: "10:43 (America/La_Paz)" }))).toBeVisible();
   server.answer("getTask", taskAt("backup", 4));
   server.restore();
   await button(page, "app.retry-now").click();
@@ -124,7 +125,7 @@ test("adm_1_8 other devices: the effect, the fresh sign-in, the task and the fir
   const server = await start(open, "/address/devices", (one) => onlyHere(one).refuse("openToDevices", "ConfirmationRequired"));
   await button(page, "address.allow").click();
   const dialog = page.getByRole("dialog", { name: say("devices.dialog-title") });
-  await expect(dialog).toContainText(say("devices.dialog-confirm"));
+  await expect(dialog).toContainText(say("console.confirmation.sign-again"));
   await dialog.getByRole("button", { name: say("devices.dialog-ok") }).click();
   await expect(page).toHaveURL(/\/confirmation$/);
   expect(server.requests("openToDevices")).toHaveLength(1);
@@ -192,7 +193,105 @@ test("adm_2_2 the record loads more, and an altered one is reviewed", async ({ p
   await button(page, "console.record.review").click();
   await page.getByRole("dialog").getByRole("button", { name: say("console.record.review") }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(server.requests("reviewRecord")).toHaveLength(1);
+  expect(server.requests("reviewRecord").map(({ body }) => body)).toEqual([{ head: example("getRecord").head }]);
+});
+
+test("adm_6_6 case_7i a record that changed is read again before it is marked", async ({ page, open }) => {
+  const server = await open("record-altered");
+  server.refuse("reviewRecord", "Busy", (problem) => {
+    Object.assign(problem, { code: "ORN_ADM_ORDER_REFUSED", text: null });
+    delete problem.task;
+  });
+  const before = server.requests("getRecord").length;
+  await button(page, "console.record.review").click();
+  await page.getByRole("dialog").getByRole("button", { name: say("console.record.review") }).click();
+  await expect(page.locator(".trouble")).toContainText("ORN_ADM_ORDER_REFUSED");
+  await expect.poll(() => server.requests("getRecord").length).toBe(before + 1);
+});
+
+test("adm_6_6 older entries that could not be loaded are told beside their button", async ({ page, open }) => {
+  const server = await open("record");
+  server.refuse("getRecord", "Failed");
+  await button(page, "record.more").click();
+  await expect(page.getByText(say("console.record.more-failed"))).toBeVisible();
+  await expect(button(page, "record.more")).toBeVisible();
+});
+
+test("exp_4_1 a page that fails while it is drawn says so, and can be opened again", async ({ page, open }) => {
+  await open("console-a");
+  await page.evaluate(() => {
+    globalThis.whole = Array.prototype.slice;
+    // eslint-disable-next-line no-extend-native
+    Array.prototype.slice = function (...given) {
+      if (this[0]?.good !== undefined) throw new Error("nobody foresaw it");
+      return globalThis.whole.apply(this, given);
+    };
+  });
+  await link(page, "backups.title").first().click();
+  await expect(page.locator(".message.negative")).toContainText(say("console.error.unknown.happened").replace(/\.$/, ""));
+  await expect(page.locator(".top .account")).toBeVisible();
+  await page.evaluate(() => (Array.prototype.slice = globalThis.whole));
+  await button(page, "app.retry").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("backups.title"));
+});
+
+test("adm_2_1 case_23 while the state is not known nothing says that everything works", async ({ page, open }) => {
+  const server = await open("console-a");
+  await page.clock.install();
+  server.cut();
+  await link(page, "record.title").click();
+  await page.goBack();
+  await expect(page.getByText(say("home.works"))).toHaveCount(0);
+  server.restore();
+  await button(page, "app.retry").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("home.works"));
+  server.cut();
+  await page.clock.runFor(31_000);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("console.home.unknown"));
+  await expect(page.getByText(say("home.works"))).toHaveCount(0);
+});
+
+for (const [theme, media] of [...Object.entries(THEMES), ["forced colors", { forcedColors: "active" }]]) {
+  test(`exp_2_2 adm_2_1 the shape of the first screen says nothing in ${theme}`, async ({ page, open }) => {
+    await page.emulateMedia(media);
+    await open("loading");
+    expect((await page.locator(".waiting").innerText()).trim()).toBe("");
+    expect(await page.locator(".waiting .seal svg").count()).toBe(0);
+  });
+}
+
+test("exp_5_2 the focus never falls to nowhere when what had it goes away", async ({ page, open }) => {
+  const title = page.getByRole("heading", { level: 1 });
+  const server = await open("console-attention");
+  server.answer("answerNotice", () => void server.change("getInstallation", (home) => (home.notices = [])));
+  await button(page, "notices.not-wanted-passkey").press("Enter");
+  await expect(title).toBeFocused();
+  await button(page, "app.undo").press("Enter");
+  await expect(title).toBeFocused();
+  await button(page, "backups.now").press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
+  await expect(title).toHaveText(say("progress.title.backup"));
+  await expect(title).toBeFocused();
+  server.refuse("getBackups", "SignInRequired", (problem) => (problem.session = "ended"));
+  await page.getByRole("main").locator(".buttons a").press("Enter");
+  await expect(title).toHaveText(say("ended.title"));
+  await expect(title).toBeFocused();
+});
+
+test("exp_5_1 with motion a page opens with its title, and nothing breaks", async ({ page, open }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await open("console-a");
+  await link(page, "services.title").click();
+  await expect(page.getByRole("heading", { level: 1, name: say("services.title") })).toBeFocused();
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("home.works"));
+});
+
+test("eng_1_5 the licences of what the console brings go with it", async ({ page, open }) => {
+  await start(open, "/", () => undefined, PRODUCT);
+  const text = read("dist/licences.txt");
+  for (const name of ["svelte ", "lucide ", "@fontsource/inter "]) expect(text).toContain(name);
+  expect(text).toContain("SIL OPEN FONT LICENSE");
 });
 
 test("adm_2_4 the report is seen whole before it is saved, and goes nowhere", async ({ page, open }) => {
@@ -203,6 +302,23 @@ test("adm_2_4 the report is seen whole before it is saved, and goes nowhere", as
   const [download] = await Promise.all([page.waitForEvent("download"), button(page, "report.save").click()]);
   expect(download.suggestedFilename()).toBe(name);
   expect(server.received).toHaveLength(before);
+});
+
+test("adm_1_1 case_24 who only reads the record enters in it, and nothing leads to another page", async ({ page, open }) => {
+  const server = await start(open, "/", (one) => one.change("getSession", (session) => (session.roles = ["auditor"])));
+  await expect(page).toHaveURL(/\/record$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("record.title"));
+  expect(await page.locator("a").count()).toBe(0);
+  expect(new Set(server.received.map(({ name }) => name))).toEqual(new Set(["getSession", "getRecord"]));
+});
+
+test("adm_1_1 a person whose role ended is told so, and the page asks no more", async ({ page, open }) => {
+  const server = await open("console-a");
+  server.change("getSession", (session) => (session.roles = ["reader"]));
+  const before = server.received.length;
+  await link(page, "services.title").click();
+  await expect(page.getByRole("heading", { level: 1, name: say("refused.title") })).toBeFocused();
+  expect(server.received.slice(before).map(({ name }) => name)).toEqual(["getServices", "getSession"]);
 });
 
 test("adm_1_1 the page of who is not an administrator asks for nothing of the installation", async ({ page, open }) => {
@@ -230,6 +346,29 @@ test("adm_2_6 the account: the language of the person, and the way out", async (
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-out$/);
   expect(server.requests("signOut")).toHaveLength(1);
+});
+
+test("adm_2_6 without a connection the page is covered at once, and the session is closed when it is back", async ({ page, open }) => {
+  const server = await open("console-a");
+  await page.clock.install();
+  await page.locator(".top .account").click();
+  server.cut();
+  await button(page, "console.account.sign-out").click();
+  await expect(page.getByRole("heading", { level: 1, name: say("console.account.sign-out") })).toBeFocused();
+  await expect(page.getByText(say("home.works"))).toHaveCount(0);
+  server.restore();
+  // The page waits 5 seconds between two attempts.
+  await expect.poll(async () => {
+    if (!page.url().endsWith("/sign-out")) await page.clock.runFor(5_000).catch(() => undefined);
+    return page.url();
+  }).toMatch(/\/sign-out$/);
+});
+
+test("exp_4_4 a language chosen without a connection says so in the same place", async ({ page, open }) => {
+  const server = await open("account-dialog");
+  server.cut();
+  await page.getByRole("radio", { name: "English" }).check({ force: true });
+  await expect(page.getByRole("dialog").getByText(say("lost.title", {}, "en"))).toBeVisible();
 });
 
 test("adm_2_6 signed out, the back button of the browser asks to sign in", async ({ page, open }) => {
@@ -271,23 +410,68 @@ test("adm_2_5 in the product, every link leads to a page that exists, and an unk
   expect([...seen].sort()).toEqual(["/", "/address", "/backups", "/other-tasks", "/other-tasks/report", "/record", "/services", "/versions"]);
   await page.goto(`${server.address}/people`);
   await link(page, "console.missing-page.go").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("home.works"));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("console.home.attention"));
+});
+
+test("adm_2_5 in the product, every button does something that a person can see", async ({ page, open, context }) => {
+  test.slow();
+  await context.grantPermissions(["clipboard-write"]).catch(() => undefined);
+  const server = await start(open, "/", (one) => one.change("getInstallation", (home) => home.notices.push(example("getInstallation").notices[0] ?? { notice: "1".repeat(32), text: "notice.no-device", parameters: {}, severity: "attention", place: "devices", count: 1, refusable: false })), PRODUCT);
+  const state = async () => JSON.stringify([page.url(), await page.locator("#console").innerText(), await page.locator("dialog[open]").count(), server.received.filter(({ headers }) => !headers["ornis-background"]).length]);
+  let pressed = 0;
+  for (const path of ["/", "/address", "/address/devices", "/backups", "/other-tasks", "/other-tasks/report", "/record", "/services", "/versions", "/nowhere"]) {
+    await page.goto(server.address + path);
+    await ready(page);
+    const count = await page.locator("button:visible").count();
+    for (let index = 0; index < count; index += 1) {
+      await page.goto(server.address + path);
+      await ready(page);
+      const before = await state();
+      const one = page.locator("button:visible").nth(index);
+      const name = await one.innerText();
+      await one.click();
+      await expect.poll(state, { message: `${path}: ${name}` }).not.toBe(before);
+      pressed += 1;
+    }
+  }
+  expect(pressed).toBeGreaterThan(15);
 });
 
 test("exp_1_1 exp_1_2 every task of the section is at most 3 clicks from the first screen", async ({ page, open }) => {
-  const server = await start(open, "/", onlyHere, PRODUCT);
-  const tasks = [
-    ["startBackup", ["backups.now"]],
-    ["openToDevices", ["address.title", "address.allow", "address.allow"]],
-    ["getDiagnosticReport", ["other.title", "other.report"]],
-  ];
-  for (const [operation, clicks] of tasks) {
-    expect(clicks.length).toBeLessThanOrEqual(3);
+  const server = await start(open, "/", (one) => {
+    onlyHere(one).change("getRecord", (record) => (record.altered = 57));
+    one.change("getInstallation", (home) => (home.services[0].state = "down"));
+    one.change("getServices", ({ services }) => Object.assign(services[0], { state: "down", since: "2026-12-23T10:12:00-04:00" }));
+  }, PRODUCT);
+  const main = page.getByRole("main");
+  // Each task: the clicks that reach it, by their text, and what shows that it is reached. The answer
+  // to a question is part of the task, and not of the way to it.
+  const tasks = {
+    "make a backup": [["backups.now"], () => expect(page).toHaveURL(/\/tasks\//)],
+    "see the backups": [["backups.title"], () => expect(main).toContainText(say("backups.kept"))],
+    "see the state of the services": [["services.title"], () => expect(main).toContainText(say("services.ceyx"))],
+    "start a service": [["services.title", "console.service.start-again"], () => expect(page).toHaveURL(/\/tasks\//)],
+    "copy the address": [["address.title", "address.copy"], () => expect(main.or(page.locator(".toast"))).toContainText([/./])],
+    "allow other devices": [["address.title", "address.allow", "address.allow"], () => expect(page.getByRole("dialog")).toBeVisible()],
+    "read the record": [["record.title"], () => expect(page.locator(".entries").first()).toBeVisible()],
+    "mark the record as reviewed": [["record.title", "console.record.review"], () => expect(page.getByRole("dialog")).toBeVisible()],
+    "see the versions": [["versions.title"], () => expect(main).toContainText(say("versions.how"))],
+    "save the diagnostic report": [["other.title", "other.report", "report.save"], () => expect(main).toContainText(say("report.saved"))],
+    uninstall: [["other.title", "other.uninstall"], () => expect(page.getByRole("dialog")).toBeVisible()],
+  };
+  for (const [task, [clicks, reached]] of Object.entries(tasks)) {
+    expect(clicks.length, task).toBeLessThanOrEqual(3);
     await page.goto(server.address);
     await ready(page);
-    for (const name of clicks) await page.getByRole("main").locator("a, button").filter({ hasText: say(name) }).last().click();
-    if (operation === "openToDevices") await expect(page.getByRole("dialog")).toBeVisible();
-    else await expect.poll(() => server.requests(operation).length).toBe(1);
+    for (const name of clicks) await main.locator("a, button").filter({ hasText: say(name) }).last().click();
+    await reached();
+  }
+  for (const operation of ["startBackup", "startService"]) expect(server.requests(operation)).toHaveLength(1);
+  for (const wanted of [{ role: "radio", name: "English" }, { role: "button", name: say("console.account.sign-out") }]) {
+    await page.goto(server.address);
+    await ready(page);
+    await page.locator(".top .account").click();
+    await expect(page.getByRole(wanted.role, { name: wanted.name })).toBeVisible();
   }
 });
 

@@ -68,6 +68,13 @@ export function problemView(problem: Problem | null, repeat: Command | null, tex
   };
 }
 
+/** The record changed while the person was reading it: nothing was reviewed (ADM-6.6). */
+export function recordChanged(problem: Problem | null, texts: Texts): ProblemView {
+  const [happened = "", step = ""] = texts.sentences("console.record.changed");
+  const view = problemView(problem, null, texts);
+  return { ...view, tone: "warning", happened: asTitle(happened), steps: [plain(step)], actions: [] };
+}
+
 /** Why an order did nothing; null when it did, or when the whole page changes. */
 export function orderProblem(outcome: OrderOutcome, repeat: Command | null, texts: Texts): ProblemView | null {
   if (outcome.kind === "problem") return problemView(outcome.problem, repeat, texts);

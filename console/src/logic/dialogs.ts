@@ -18,7 +18,7 @@ export interface Question {
 
 /** The question of a command; null for one that acts at once. */
 export function questionOf(asked: Command, texts: Texts): Question | null {
-  const confirm = { note: texts.say("devices.dialog-confirm"), waiting: texts.say("devices.dialog-waiting") };
+  const confirm = { note: texts.say("console.confirmation.sign-again"), waiting: texts.say("devices.dialog-waiting") };
   switch (asked.do) {
     case "ask-back-up":
       return {
@@ -31,16 +31,16 @@ export function questionOf(asked: Command, texts: Texts): Question | null {
       };
     case "ask-devices": {
       const { network } = asked;
-      const effect = network === null ? texts.say("devices.dialog-unnamed") : texts.say("devices.dialog", { network });
+      const effect = network === null ? texts.say("console.devices.confirm-unnamed") : texts.say("devices.dialog", { network });
       const go = command(texts.say("devices.dialog-ok"), { do: "open-devices" }, "primary");
       return { title: texts.say("devices.dialog-title"), effects: [effect], ...confirm, go, careful: false };
     }
     case "ask-review":
       return {
-        title: texts.say("record.review-title"),
+        title: texts.say("console.record.review.title"),
         effects: [texts.say("console.record.review.effect")],
         note: "",
-        go: command(texts.say("console.record.review"), { do: "review-record" }, "primary"),
+        go: command(texts.say("console.record.review"), { do: "review-record", head: asked.head }, "primary"),
         waiting: texts.say("devices.preparing"),
         careful: false,
       };

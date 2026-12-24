@@ -16,6 +16,8 @@ export function problems(document, schema, value, at = "$") {
   if (schema.enum && !schema.enum.includes(value)) return [`${at} is ${value}, not of the list`];
   if (schema.pattern && !new RegExp(schema.pattern, "u").test(value)) return [`${at} is not of the form ${schema.pattern}`];
   if (schema.minimum !== undefined && value < schema.minimum) return [`${at} is less than ${schema.minimum}`];
+  if (schema.format === "date-time" && Number.isNaN(Date.parse(value))) return [`${at} is no date`];
+  if (type === "array" && value.length < (schema.minItems ?? 0)) return [`${at} has ${value.length} items`];
   if (type === "array") return value.flatMap((one, index) => problems(document, schema.items, one, `${at}[${index}]`));
   return type === "object" ? members(document, schema, value, at) : [];
 }

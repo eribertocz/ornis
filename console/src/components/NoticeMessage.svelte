@@ -16,9 +16,9 @@
 <section class="message {notice.severe ? 'negative' : 'warning'}" aria-label={notice.title}>
   <Icon name={notice.severe ? "octagon-alert" : "triangle-alert"} />
   <div>
-    {#if notice.severe}<p class="label word">{$texts.say("home.severe")}</p>{/if}
+    {#if notice.severe}<p class="label word">{$texts.say("console.notice.severe")}</p>{/if}
     <h2 class="as-text">{notice.title}</h2>
-    {#each notice.why as sentence (sentence)}<p>{sentence}</p>{/each}
+    {#each notice.why as sentence, index (index)}<p>{sentence}</p>{/each}
     {#if notice.step !== ""}<p><Runs runs={$texts.runs("app.what-to-do-inline", { step: notice.step })} /></p>{/if}
     <div class="buttons">
       {#if notice.action}<ActionButton action={notice.action} />{/if}

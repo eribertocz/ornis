@@ -19,9 +19,12 @@
     view: HomeView;
     lost?: boolean;
     onretry?: (() => void) | undefined;
+    /** Whether this is only the shape of the page, which says nothing. */
+    empty?: boolean;
   }
-  const { view, lost = false, onretry }: Props = $props();
+  const { view, lost = false, onretry, empty = false }: Props = $props();
   const { texts } = around().console;
+  const marks = { bad: "octagon-alert", attention: "triangle-alert", unknown: "clock" } as const;
   const icons = { address: "globe", services: "activity", record: "scroll-text", versions: "package", other: "wrench" } as const;
 </script>
 
@@ -30,7 +33,7 @@
     <div class="wrap">
       <div class="state-of">
         <span class="seal {view.state}" aria-hidden="true">
-          {#if view.state === "ok"}<Tick />{:else}<Icon name={view.state === "bad" ? "octagon-alert" : "triangle-alert"} />{/if}
+          {#if empty}{:else if view.state === "ok"}<Tick />{:else}<Icon name={marks[view.state]} />{/if}
         </span>
         <div class="stack-4">
           <h1 tabindex="-1" class="figure">{view.title}</h1>
@@ -39,7 +42,7 @@
       </div>
       {#if view.head}
         <div class="remedy">
-          {#each view.head.why as sentence (sentence)}<p>{sentence}</p>{/each}
+          {#each view.head.why as sentence, index (index)}<p>{sentence}</p>{/each}
           {#if view.head.step !== ""}<p><Runs runs={$texts.runs("app.what-to-do-inline", { step: view.head.step })} /></p>{/if}
           {#if view.head.action}<div class="buttons"><ActionButton action={view.head.action} /></div>{/if}
         </div>
@@ -51,7 +54,7 @@
   </section>
   <div class="wrap messages">
     {#if lost}<LostMessage {onretry} />{/if}
-    <Trouble />
+    {#if !empty}<Trouble />{/if}
     {#if view.running}
       <section class="panel stack-8" aria-label={view.running.title}>
         <p class="between"><span class="title-2">{view.running.title}</span><span class="muted">{view.running.progress.left}</span></p>
@@ -62,7 +65,7 @@
         </div>
       </section>
     {/if}
-    {#each view.notices as notice (notice.key)}<NoticeMessage {notice} />{/each}
+    {#each view.notices as notice, index (index)}<NoticeMessage {notice} />{/each}
   </div>
   <div class="wrap tasks">
     <section class="cards" aria-label={$texts.say("home.frequent")}>
@@ -70,7 +73,7 @@
         <a class="row" href={PATHS.backups}>
           <span class="tile" data-share="backups-icon"><Icon name="database-backup" size="large" /></span>
           <span class="words-of">
-            <span class="title-2"><span data-share="backups-title">{$texts.say("backups.title")}</span></span>
+            <span class="title-2"><span data-share="backups-title">{view.backups.title}</span></span>
             <span class="small muted">{view.backups.hint}</span>
           </span>
           <span class="go"><Icon name="chevron-right" /></span>
@@ -81,8 +84,8 @@
         <a class="row" href={view.people.to}>
           <span class="tile"><Icon name="users" size="large" /></span>
           <span class="words-of">
-            <span class="title-2">{$texts.say("people.title")}</span>
-            <span class="small muted">{$texts.say("home.people-hint")}</span>
+            <span class="title-2">{view.people.title}</span>
+            <span class="small muted">{view.people.hint}</span>
           </span>
           <span class="go"><Icon name="chevron-right" /></span>
         </a>

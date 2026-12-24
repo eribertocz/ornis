@@ -18,6 +18,8 @@ export interface EntryView {
 
 /** The entries of a day. */
 export interface DayView {
+  /** The first entry of the group: a day comes back when the clock of the computer went back. */
+  readonly key: number;
   readonly day: string;
   readonly entries: readonly EntryView[];
 }
@@ -110,24 +112,18 @@ function altered(page: RecordPage, texts: Texts): AlteredView | null {
   return {
     title: title.replace(/\.$/, ""),
     why: rest.join(" "),
-    action: command(texts.say("console.record.review"), { do: "ask-review" }, "primary"),
+    action: command(texts.say("console.record.review"), { do: "ask-review", head: page.head }, "primary"),
   };
 }
 
 /** What the page says, with the entries grouped by their day. */
 export function recordView(page: RecordPage, entries: readonly RecordEntry[], texts: Texts): RecordView {
-  const days: { day: string; entries: EntryView[] }[] = [];
+  const days: { key: number; day: string; entries: EntryView[] }[] = [];
   for (const entry of entries) {
     const day = dayOf(entry.at);
     const last = days.at(-1);
     if (last?.day === day) last.entries.push(entryView(entry, texts));
-    else days.push({ day, entries: [entryView(entry, texts)] });
+    else days.push({ key: entry.entry, day, entries: [entryView(entry, texts)] });
   }
   return { complete: texts.say("record.complete", { zone: page.clock.zone }), altered: altered(page, texts), days };
-}
-
-/** The entries of two pages, the newest first, each one once: a new entry may have moved them. */
-export function joinEntries(first: readonly RecordEntry[], second: readonly RecordEntry[]): readonly RecordEntry[] {
-  const byNumber = new Map([...first, ...second].map((entry) => [entry.entry, entry]));
-  return [...byNumber.values()].sort((a, b) => b.entry - a.entry);
 }

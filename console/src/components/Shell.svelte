@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { IconName } from "../../generated/icons";
+  import { administers } from "../logic/console";
   import type { Path } from "../logic/pages";
   import { around } from "../page/context";
   import Icon from "./Icon.svelte";
@@ -17,14 +18,16 @@
     children: Snippet;
   }
   const { title, lead = "", section, back, narrow = false, children }: Props = $props();
-  const { texts } = around().console;
+  const { texts, entrance } = around().console;
   const way = $derived(back ?? { title: $texts.say("app.back-home"), to: "/" as const });
 </script>
 
 <svelte:head><title>{$texts.say("app.of-installation", { page: title })}</title></svelte:head>
 
 <main class="page" class:narrow>
-  <a class="link back" href={way.to}><Icon name="chevron-left" size="small" /><span>{way.title}</span></a>
+  {#if administers($entrance)}
+    <a class="link back" href={way.to}><Icon name="chevron-left" size="small" /><span>{way.title}</span></a>
+  {/if}
   <div class="heading">
     {#if section}<span class="tile" data-share="{section.key}-icon"><Icon name={section.icon} size="large" /></span>{/if}
     <div class="stack-4">

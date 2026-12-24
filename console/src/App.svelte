@@ -1,9 +1,12 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import type { Console } from "./logic/console";
+  import type { Page } from "./logic/pages";
   import QuestionDialog from "./components/QuestionDialog.svelte";
   import ToastBox from "./components/ToastBox.svelte";
   import TopBar from "./components/TopBar.svelte";
+  import Failed from "./screens/Failed.svelte";
+  import SigningOut from "./screens/SigningOut.svelte";
   import { provide } from "./page/context";
   import Absent from "./screens/Absent.svelte";
   import Address from "./screens/Address.svelte";
@@ -37,38 +40,51 @@
   });
 </script>
 
+{#snippet opened(page: Page)}
+  {#if page.name === "home"}
+    <Home />
+  {:else if page.name === "services"}
+    <Services />
+  {:else if page.name === "address"}
+    <Address />
+  {:else if page.name === "devices"}
+    <Devices />
+  {:else if page.name === "backups"}
+    <Backups />
+  {:else if page.name === "record"}
+    <Record />
+  {:else if page.name === "versions"}
+    <Versions />
+  {:else if page.name === "other"}
+    <OtherTasks />
+  {:else if page.name === "report"}
+    <Report />
+  {:else if page.name === "task"}
+    <TaskPage task={page.task} />
+  {:else}
+    <Absent />
+  {/if}
+{/snippet}
+
 {#if $entrance.status === "out"}
   <SignedOut reason={$entrance.reason} />
 {:else if $entrance.status === "refused"}
   <Refused session={$entrance.session} />
+{:else if $entrance.status === "leaving"}
+  <SigningOut />
 {:else}
   <TopBar session={$entrance.status === "in" ? $entrance.session : null} />
   {#if $entrance.status === "loading"}
     <HomeWaiting />
   {:else if $entrance.status === "failed"}
     <Unloaded onretry={() => void console.enter()} />
-  {:else if $page.name === "home"}
-    <Home />
-  {:else if $page.name === "services"}
-    <Services />
-  {:else if $page.name === "address"}
-    <Address />
-  {:else if $page.name === "devices"}
-    <Devices />
-  {:else if $page.name === "backups"}
-    <Backups />
-  {:else if $page.name === "record"}
-    <Record />
-  {:else if $page.name === "versions"}
-    <Versions />
-  {:else if $page.name === "other"}
-    <OtherTasks />
-  {:else if $page.name === "report"}
-    <Report />
-  {:else if $page.name === "task"}
-    {#key $page.task}<TaskPage task={$page.task} />{/key}
   {:else}
-    <Absent />
+    {#key $page}
+      <svelte:boundary>
+        {@render opened($page)}
+        {#snippet failed(_, reset)}<Failed onretry={reset} />{/snippet}
+      </svelte:boundary>
+    {/key}
   {/if}
   {#if $question}<QuestionDialog question={$question} />{/if}
   <ToastBox />

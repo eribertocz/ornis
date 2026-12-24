@@ -24,7 +24,7 @@
 
 {#if $known.status === "ready"}
   {@const present = { clock: $known.value.clock, elapsed: Math.max(0, $now - $known.at) }}
-  <HomeBody view={homeView($known.value, present, console.pages, $texts)} lost={$known.lost} onretry={() => void feed.refresh()} />
+  <HomeBody view={homeView($known.value, $known.lost, present, console.pages, $texts)} lost={$known.lost} onretry={() => void feed.refresh()} />
 {:else if $known.status === "loading"}
   <HomeWaiting />
 {:else}

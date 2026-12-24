@@ -187,27 +187,37 @@ export class InventedServer {
     // The same order again: the outcome of the first time, and nothing is done twice (ADM-1.7).
     if (known) return void (losing === "after" ? response.destroy() : this.send(route, known.body, response));
     this.received.push(heard);
+    if (!this.allows(route)) return void this.send(route, { refusal: errorExample("NotAllowed") }, response);
     const wait = this.delays.get(route.name);
     if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
     if (route.name === "watchTask") return void this.stream(response);
-    const given = this.answers.get(route.name);
-    const body = typeof given === "function" ? given(heard) : (given ?? example(route.name));
+    const given = this.answers.get(route.name) ?? (route.name === "getOrder" ? this.stateOf(heard.path.order) : example(route.name));
+    const body = typeof given === "function" ? given(heard) : given;
     this.remember(heard, body);
     if (losing === "after") return void response.destroy();
     this.send(route, body, response);
   }
 
+  /** Whether the person of the session has a role that the document asks for (ADM-1.1). */
+  allows(route) {
+    const { roles } = route.operation["x-permission"];
+    const session = this.answers.get("getSession") ?? example("getSession");
+    if (roles.includes("anyone") || roles.includes("signed_in") || !session.roles) return true;
+    return roles.some((role) => session.roles.includes(role));
+  }
+
+  /** What became of an order (ADM-1.7). */
+  stateOf(order) {
+    const { state = "unknown", task = null, problem = null } = this.orders.get(order) ?? {};
+    return { state, task, problem };
+  }
+
   remember(heard, body) {
     const order = heard.headers["ornis-order"];
-    if (order) this.orders.set(order, { state: body?.refusal ? "refused" : "accepted", task: body?.task ?? null, body });
+    if (order) this.orders.set(order, { state: body?.refusal ? "refused" : "accepted", task: body?.task ?? null, problem: body?.refusal ?? null, body });
   }
 
   send(route, body, response) {
-    if (route.name === "getOrder" && !this.answers.has("getOrder")) {
-      const order = this.received.at(-1).path.order;
-      const { state = "unknown", task = null } = this.orders.get(order) ?? {};
-      body = { state, task };
-    }
     response.setHeader("Cache-Control", "no-store");
     if (body?.refusal) {
       this.verify("Problem", body.refusal);

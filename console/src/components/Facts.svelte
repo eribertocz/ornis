@@ -9,7 +9,7 @@
 </script>
 
 <dl class="facts">
-  {#each facts as fact (fact.name)}
+  {#each facts as fact, index (index)}
     <div><dt>{fact.name}</dt><dd class={fact.tone}>{fact.value}</dd></div>
   {/each}
 </dl>

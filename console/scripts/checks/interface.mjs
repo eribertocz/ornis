@@ -3,7 +3,7 @@
 import { operationsOf } from "../generate/interface.mjs";
 import { problems } from "../../tests/server/schema.mjs";
 
-const ROLES = new Set(["administrator", "author", "reader", "auditor", "anyone"]);
+const ROLES = new Set(["administrator", "auditor", "signed_in", "anyone"]);
 const CONFIRMATION = "ORN_ACS_CONFIRMATION_REQUIRED";
 /** What answers before there is a session, or after it. */
 const OPEN = new Set(["signIn", "leaveProvider"]);

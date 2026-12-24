@@ -11,8 +11,8 @@ export type Command =
   | { readonly do: "answer-notice"; readonly notice: string; readonly answer: NoticeAnswer["answer"] }
   | { readonly do: "ask-devices"; readonly network: string | null }
   | { readonly do: "open-devices" }
-  | { readonly do: "ask-review" }
-  | { readonly do: "review-record" }
+  | { readonly do: "ask-review"; readonly head: string }
+  | { readonly do: "review-record"; readonly head: string }
   | { readonly do: "ask-uninstall" }
   | { readonly do: "uninstall" };
 

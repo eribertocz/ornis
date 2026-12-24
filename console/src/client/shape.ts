@@ -13,7 +13,10 @@ export interface Shape {
   readonly type?: string;
   readonly enum?: readonly string[];
   readonly pattern?: string;
+  readonly format?: string;
   readonly minimum?: number;
+  /** The least items of a list. */
+  readonly least?: number;
   readonly items?: Shape;
   readonly required?: readonly string[];
   readonly members?: Readonly<Record<string, Shape>>;
@@ -28,7 +31,15 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
 function fitsString(value: unknown, shape: Shape): boolean {
   if (typeof value !== "string") return false;
   if (shape.enum !== undefined) return shape.enum.includes(value);
-  return shape.pattern === undefined || new RegExp(shape.pattern, "u").test(value);
+  if (shape.pattern !== undefined && !new RegExp(shape.pattern, "u").test(value)) return false;
+  return shape.format !== "date-time" || isMoment(value);
+}
+
+/** Whether a moment of the right form is of the calendar: not the thirteenth month, nor February 30. */
+function isMoment(value: string): boolean {
+  const local = `${value.slice(0, 19)}Z`;
+  const read = Date.parse(local);
+  return !Number.isNaN(Date.parse(value)) && !Number.isNaN(read) && new Date(read).toISOString().slice(0, 19) === value.slice(0, 19);
 }
 
 function fitsObject(value: unknown, shape: Shape): boolean {
@@ -57,7 +68,7 @@ export function fits(value: unknown, shape: Shape): boolean {
     case "null":
       return value === null;
     case "array":
-      return Array.isArray(value) && value.every((one) => fits(one, items));
+      return Array.isArray(value) && value.length >= (shape.least ?? 0) && value.every((one) => fits(one, items));
     case "map":
       return isObject(value) && Object.values(value).every((one) => fits(one, items));
     case "object":

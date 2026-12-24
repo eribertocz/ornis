@@ -19,7 +19,7 @@
 </script>
 
 <Modal title={question.title} onclose={() => console.dismiss()}>
-  {#each question.effects as effect (effect)}<p>{effect}</p>{/each}
+  {#each question.effects as effect, index (index)}<p>{effect}</p>{/each}
   {#if question.note !== ""}<p class="small muted">{question.note}</p>{/if}
   {#if $sending?.lost}<LostMessage />{/if}
   <div class="buttons end">

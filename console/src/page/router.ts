@@ -18,11 +18,16 @@ export class Router implements Place {
     });
     document.addEventListener("click", (event) => this.follow(event));
     document.addEventListener("focusin", showWhole);
+    keepFocus();
   }
 
   readonly go = (path: string): void => {
     if (path !== location.pathname) history.pushState(null, "", path);
     this.show(true, true);
+  };
+
+  readonly rename = (path: string): void => {
+    history.replaceState(null, "", path);
   };
 
   readonly leave = (path: string): void => {
@@ -56,6 +61,23 @@ export class Router implements Place {
 function showWhole(event: FocusEvent): void {
   const { target } = event;
   if (target instanceof HTMLElement && target.tagName !== "H1" && target.matches(":focus-visible")) target.scrollIntoView({ block: "nearest" });
+}
+
+/**
+ * What had the focus may leave the page: a button whose order is done, or a whole screen. The focus
+ * then goes to the title, or to the dialog that is open, and never to nowhere (WCAG 2.4.3).
+ */
+function keepFocus(): void {
+  let last: Element | null = null;
+  document.addEventListener("focusin", ({ target }) => (last = target instanceof Element ? target : null));
+  // Who presses in an empty place leaves on purpose what had the focus.
+  document.addEventListener("pointerdown", () => (last = null));
+  new MutationObserver(() => {
+    if (last === null || last.isConnected || document.activeElement !== document.body) return;
+    const dialog = document.querySelector("dialog[open]");
+    if (dialog === null) focusTitle();
+    else dialog.querySelector("button")?.focus();
+  }).observe(document.body, { childList: true, subtree: true });
 }
 
 /** The title of a page receives the focus, so that a screen reader says where the person is. */

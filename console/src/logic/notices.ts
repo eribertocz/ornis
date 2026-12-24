@@ -33,7 +33,9 @@ const CAUSES = {
 /** How many nights, and why. The sentence of a disk that is not there already says the nights. */
 function reasons(cause: keyof typeof CAUSES, nights: number, folder: string, texts: Texts): readonly string[] {
   const why = CAUSES[cause][0];
-  if (why === "failure.folder-absent") return [texts.say(why, { count: nights, folder })];
+  if (why === "failure.folder-absent") {
+    return [nights > 1 ? texts.say(why, { count: nights, folder }) : texts.say("console.backup.failed.folder", { folder })];
+  }
   const count = nights > 1 ? [texts.say("console.backup.failed.nights", { count: nights })] : [];
   return why === null ? count : [...count, texts.say(why, { folder })];
 }

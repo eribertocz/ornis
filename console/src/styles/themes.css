@@ -95,8 +95,14 @@
   .button.primary {
     border: var(--stroke-2) solid ButtonText;
   }
+  /* A color of the system, and not an outline, which is how the focus is seen. */
   .option input:checked + span {
-    outline: var(--stroke-2) solid Highlight;
+    background-color: SelectedItem;
+    color: SelectedItemText;
+    forced-color-adjust: none;
+  }
+  .option input:checked + span .tick {
+    color: inherit;
   }
   .bar {
     outline: var(--stroke-1) solid CanvasText;

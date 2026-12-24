@@ -17,6 +17,7 @@ const HELPERS = `
 import type { Component as SvelteComponent } from "svelte";
 import type { SvelteHTMLElements } from "svelte/elements";
 declare function check_element<Name extends string>(name: Name, attributes: Name extends keyof SvelteHTMLElements ? SvelteHTMLElements[Name] : object): void;
+declare function check_boundary(parts: { failed: (error: unknown, reset: () => void) => never; children: () => never }): void;
 declare function check_store<Value>(from: { subscribe: (reader: (value: Value) => void) => () => void }): Value;
 declare function check_each<Value>(from: Iterable<Value>): Iterable<[number, Value]>;
 `;
@@ -49,6 +50,7 @@ class Writer {
       KeyBlock: () => `void (${this.text(node.expression)});\n${this.fragment(node.fragment)}`,
       SnippetBlock: () => `const ${this.text(node.expression)} = ${this.snippet(node)};`,
       Component: () => this.component(node),
+      SvelteBoundary: () => `check_boundary({ ${this.parts(node).join(", ")} });`,
     };
     if (node.fragment && !writers[node.type]) return this.element(node);
     // `{@html}` among them: no text is ever read as markup.
@@ -108,13 +110,19 @@ class Writer {
 
   component(node) {
     const { members, statements } = this.attributes(node);
+    return `${node.name}({ ${[...members, ...this.parts(node)].join(", ")} });\n${statements}`;
+  }
+
+  /** The snippets of a component, and what is between its marks as the snippet `children`. */
+  parts(node) {
+    const members = [];
     const nodes = node.fragment.nodes.filter((one) => !(one.type === "Text" && one.data.trim() === ""));
     const others = nodes.filter((one) => one.type !== "SnippetBlock");
     for (const one of nodes.filter((child) => child.type === "SnippetBlock")) {
       members.push(`${this.text(one.expression)}: ${this.snippet(one)}`);
     }
     if (others.length > 0) members.push(`children: ${this.snippet({ parameters: [], body: { nodes: others } })}`);
-    return `${node.name}({ ${members.join(", ")} });\n${statements}`;
+    return members;
   }
 }
 
@@ -161,7 +169,7 @@ export function typesOf(source) {
     writer.fragment(tree.fragment),
     "}",
     `export default component${generics ? "" : ` as typeof component & SvelteComponent<${props}>`};`,
-    "export type Helpers = [typeof check_element, typeof check_store, typeof check_each, SvelteComponent];\n",
+    "export type Helpers = [typeof check_element, typeof check_store, typeof check_each, typeof check_boundary, SvelteComponent];\n",
   ].join("\n");
 }
 

@@ -20,5 +20,25 @@ const EMPTY: Installation = {
   task: null,
 };
 
-/** Its words are covered, and no screen reader says them. */
-export const waitingView = (pages: Pages, texts: Texts): HomeView => homeView(EMPTY, { clock: EMPTY.clock, elapsed: 0 }, pages, texts);
+/** The members that say how a part is drawn, and not a word that a person reads. */
+const DRAWING = new Set(["key", "to", "state", "tone", "weight", "do"]);
+
+/** The letters and marks that are about half as wide as a digit. */
+const NARROW = /[-ijlrtfI1.,:;()«»“”'/]/gu;
+
+/** Spaces as wide as what a text says: its lines break in the same places, and nothing is said. */
+const covered = (text: string): string => text.replaceAll(NARROW, "\u00a0").replaceAll(/\S/gu, "\u2007");
+
+/** The same value without a word: in no theme does it say anything. */
+function blank<Value>(value: Value, member = ""): Value {
+  if (typeof value === "string") return (DRAWING.has(member) ? value : covered(value)) as Value;
+  if (Array.isArray(value)) return value.map((one) => blank(one)) as Value;
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, blank(one, name)])) as Value;
+}
+
+/** The shape of the first screen, which says no state because none is known (ADM-2.1). */
+export function waitingView(pages: Pages, texts: Texts): HomeView {
+  const view = homeView(EMPTY, false, { clock: EMPTY.clock, elapsed: 0 }, pages, texts);
+  return { ...blank(view), state: "unknown" };
+}

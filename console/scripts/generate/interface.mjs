@@ -40,7 +40,7 @@ export function shapeOf(schema) {
     return { any: schema.type.map((type) => shapeOf({ ...schema, type })) };
   }
   if (schema.enum) return { type: "string", enum: schema.enum };
-  if (schema.type === "array") return { type: "array", items: shapeOf(schema.items) };
+  if (schema.type === "array") return { type: "array", items: shapeOf(schema.items), ...(schema.minItems ? { least: schema.minItems } : {}) };
   if (schema.type === "object" && schema.properties) {
     const members = Object.entries(schema.properties).map(([key, member]) => [key, shapeOf(member)]);
     return { type: "object", required: schema.required, members: Object.fromEntries(members) };
@@ -48,6 +48,7 @@ export function shapeOf(schema) {
   if (schema.type === "object") return { type: "map", items: shapeOf(schema.additionalProperties) };
   const shape = { type: schema.type };
   if (schema.type === "string" && schema.pattern) shape.pattern = schema.pattern;
+  if (schema.format) shape.format = schema.format;
   if (schema.type === "integer" && schema.minimum !== undefined) shape.minimum = schema.minimum;
   return shape;
 }

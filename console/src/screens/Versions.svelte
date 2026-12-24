@@ -24,7 +24,7 @@
         </section>
         <section class="stack-16">
           <h2>{$texts.say("versions.how")}</h2>
-          <ol class="numbers">{#each view.steps as step (step)}<li><p>{step}</p></li>{/each}</ol>
+          <ol class="numbers">{#each view.steps as step, index (index)}<li><p>{step}</p></li>{/each}</ol>
           <p class="small muted">{$texts.say("versions.kept")}</p>
           <div class="buttons">
             <a class="button plain" href={view.download} target="_blank" rel="noopener noreferrer">

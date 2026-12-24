@@ -19,12 +19,12 @@
       <div class:split={view.down.length > 0}>
         {#if view.down.length > 0}
           <div class="stack-16">
-            {#each view.down as problem (problem.key)}<ProblemMessage {problem} />{/each}
+            {#each view.down as problem, index (index)}<ProblemMessage {problem} />{/each}
           </div>
         {/if}
         <section class="panel" aria-label={$texts.say("home.services")}>
           <ul class="checks">
-            {#each view.services as service (service.key)}
+            {#each view.services as service, index (index)}
               <li class="check lined" data-state={service.mark}>
                 <StateMark mark={service.mark} />
                 <div class="words-of">

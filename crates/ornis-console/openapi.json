@@ -7,7 +7,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "description": "The interface between the console in the browser and `ornis` (ARC-3.2). Every operation states its permission in `x-permission`: `roles`, any one of which is enough, or `anyone`; and `confirmation`, whether it needs a fresh sign-in (ACS-3.5). Every answer carries `Cache-Control: no-store`. A path that is not of this document and has no file answers the page of the console, which has its own addresses. An answer may gain a member only in a new version of the document."
+    "description": "The interface between the console in the browser and `ornis` (ARC-3.2). Every operation states its permission in `x-permission`: `roles`, any one of which is enough, or `signed_in`, whoever has a session, with a role or without one (ADM-1.1), or `anyone`; and `confirmation`, whether it needs a fresh sign-in (ACS-3.5). Every answer carries `Cache-Control: no-store`. A path that is not of this document and has no file answers the page of the console, which has its own addresses. An answer may gain a member only in a new version of the document."
   },
   "servers": [
     {
@@ -88,10 +88,7 @@
         "summary": "Who is signed in, and the token of the session.",
         "x-permission": {
           "roles": [
-            "administrator",
-            "author",
-            "reader",
-            "auditor"
+            "signed_in"
           ],
           "confirmation": false
         },
@@ -138,10 +135,7 @@
         "summary": "Ends the session of the console. The browser then goes to `/sign-out`, for that of the provider (ADM-2.6).",
         "x-permission": {
           "roles": [
-            "administrator",
-            "author",
-            "reader",
-            "auditor"
+            "signed_in"
           ],
           "confirmation": false
         },
@@ -175,10 +169,7 @@
         "summary": "Chooses the language of the person (EXP-4.4).",
         "x-permission": {
           "roles": [
-            "administrator",
-            "author",
-            "reader",
-            "auditor"
+            "signed_in"
           ],
           "confirmation": false
         },
@@ -992,6 +983,7 @@
                     "now": "2026-12-23T10:43:12-04:00",
                     "zone": "America/La_Paz"
                   },
+                  "head": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f",
                   "entries": [
                     {
                       "entry": 412,
@@ -1067,7 +1059,7 @@
     "/api/1/record/review": {
       "post": {
         "operationId": "reviewRecord",
-        "summary": "Marks an altered record as reviewed (ADM-6.5).",
+        "summary": "Marks an altered record as reviewed (ADM-6.5). When the record is no longer the one of `head`, but for whole entries that `ornis` added after it, nothing is reviewed and the answer is `ORN_ADM_ORDER_REFUSED` (ADM-6.6).",
         "x-permission": {
           "roles": [
             "administrator"
@@ -1082,6 +1074,19 @@
             "$ref": "#/components/parameters/Order"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReview"
+              },
+              "example": {
+                "head": "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": "Done."
@@ -1392,7 +1397,7 @@
     "/api/1/tasks/{task}/events": {
       "get": {
         "operationId": "watchTask",
-        "summary": "The progress of a task, as server-sent events (ARC-3.3). Each `task` event holds the whole task; an `alive` event comes at least every 10 seconds. After the event of a task that ended, the server closes. A browser that lost the connection opens it again, and the first event is the present state.",
+        "summary": "The progress of a task, as server-sent events (ARC-3.3). Each `task` event holds the whole task; an `alive` event comes at least every 10 seconds. After the event of a task that ended, the server closes. A browser that lost the connection opens it again, and the first event is the present state. The stream never counts as use of the session (ADM-1.4), and ends with it, or with the role of the person.",
         "x-permission": {
           "roles": [
             "administrator"
@@ -1400,9 +1405,6 @@
           "confirmation": false
         },
         "parameters": [
-          {
-            "$ref": "#/components/parameters/Background"
-          },
           {
             "name": "task",
             "in": "path",
@@ -1444,13 +1446,10 @@
     "/api/1/orders/{order}": {
       "get": {
         "operationId": "getOrder",
-        "summary": "What became of an order of this session. An order is remembered for 24 hours (ADM-1.7).",
+        "summary": "What became of an order of this session. `ornis` keeps the identifier when the order arrives, before the lock and before any work, and for 24 hours (ADM-1.7).",
         "x-permission": {
           "roles": [
-            "administrator",
-            "author",
-            "reader",
-            "auditor"
+            "signed_in"
           ],
           "confirmation": false
         },
@@ -1478,7 +1477,8 @@
                 },
                 "example": {
                   "state": "accepted",
-                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640"
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "problem": null
                 }
               }
             }
@@ -1591,7 +1591,7 @@
         }
       },
       "Busy": {
-        "description": "Another task holds the lock (ADM-7.1), or the identifier of the order was used before (`ORN_ADM_ORDER_REFUSED`, ADM-1.7). Nothing changed.",
+        "description": "Another task holds the lock (ADM-7.1), or the order is refused with `ORN_ADM_ORDER_REFUSED`: its identifier was used before (ADM-1.7), or it reviews a record that changed (ADM-6.6). Nothing changed.",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1652,7 +1652,8 @@
       "Moment": {
         "type": "string",
         "description": "An instant, RFC 3339 with seconds, in the local time of the computer of the installation: the browser shows its digits as they come and converts nothing (PRC-4.3).",
-        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$"
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$",
+        "format": "date-time"
       },
       "Identifier": {
         "type": "string",
@@ -1982,6 +1983,7 @@
           "services": {
             "type": "array",
             "description": "In the order in which they are shown.",
+            "minItems": 1,
             "items": {
               "$ref": "#/components/schemas/ServiceState"
             }
@@ -2219,7 +2221,8 @@
           },
           "services": {
             "type": "array",
-            "description": "As in `Services`.",
+            "description": "As in `Services`. Never none: a console that knows of no service does not know that all is well (ADM-2.1).",
+            "minItems": 1,
             "items": {
               "$ref": "#/components/schemas/ServiceState"
             }
@@ -2631,6 +2634,7 @@
         "additionalProperties": false,
         "required": [
           "clock",
+          "head",
           "entries",
           "more",
           "altered"
@@ -2638,6 +2642,14 @@
         "properties": {
           "clock": {
             "$ref": "#/components/schemas/Clock"
+          },
+          "head": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecordHead"
+              }
+            ],
+            "description": "The head of the record when it was read. A review gives it back."
           },
           "entries": {
             "type": "array",
@@ -2658,6 +2670,29 @@
             "description": "The first entry that fails, until an administrator reviews it (ADM-6.5); null when the record is complete."
           }
         }
+      },
+      "RecordReview": {
+        "type": "object",
+        "description": "What the person saw (ADM-6.6).",
+        "additionalProperties": false,
+        "required": [
+          "head"
+        ],
+        "properties": {
+          "head": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecordHead"
+              }
+            ],
+            "description": "The head that came with the page of the record."
+          }
+        }
+      },
+      "RecordHead": {
+        "type": "string",
+        "description": "The SHA-256 of the last entry (ADM-6.4), 64 lower-case hexadecimal digits.",
+        "pattern": "^[0-9a-f]{64}$"
       },
       "Versions": {
         "type": "object",
@@ -2938,18 +2973,20 @@
       },
       "OrderState": {
         "type": "object",
-        "description": "What became of an order whose answer did not arrive.",
+        "description": "What became of an order whose answer did not arrive (ADM-1.7).",
         "additionalProperties": false,
         "required": [
           "state",
-          "task"
+          "task",
+          "problem"
         ],
         "properties": {
           "state": {
             "type": "string",
-            "description": "`unknown`: it never arrived, and nothing changed. `accepted`: it was carried out, or its task began. `refused`: it was answered with an error, and nothing changed.",
+            "description": "`unknown`: `ornis` does not know the identifier, and nothing changed. `pending`: the order arrived and is still being handled; it is asked again. `accepted`: it was carried out, or its task began. `refused`: it was answered with `problem`, and nothing changed.",
             "enum": [
               "unknown",
+              "pending",
               "accepted",
               "refused"
             ]
@@ -2964,6 +3001,17 @@
               }
             ],
             "description": "Its task, when it began one."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Problem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `refused`: the same that the order would have been answered."
           }
         }
       }

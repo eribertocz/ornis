@@ -9,7 +9,7 @@
 </script>
 
 <dl class="figures" class:three={figures.length === 3}>
-  {#each figures as figure (figure.name)}
+  {#each figures as figure, index (index)}
     <div>
       <dt>{figure.name}</dt>
       <dd class="value {figure.tone}">{figure.value}</dd>

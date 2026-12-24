@@ -22,7 +22,7 @@
 </script>
 
 <p class="hidden" role="status">{view.ended ? view.settled : view.progress.step}</p>
-{#if lost}<LostMessage why={$texts.say("lost.task")} {onretry} />{/if}
+{#if lost}<LostMessage why={$texts.say("console.task.goes-on-retry")} {onretry} />{/if}
 <div class="split">
   <StepList steps={view.steps} />
   {#if view.good}

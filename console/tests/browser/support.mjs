@@ -6,7 +6,7 @@ import { test as base, expect } from "@playwright/test";
 import { read, readFromRepository } from "../../scripts/files.mjs";
 import { merge, parseCatalog } from "../../scripts/generate/texts.mjs";
 import { InventedServer } from "../server/invented.mjs";
-import { LIVE_STORIES, STORIES, tell } from "../server/story.mjs";
+import { MOVING, STORIES, tell } from "../server/story.mjs";
 
 export { expect, InventedServer };
 
@@ -17,7 +17,7 @@ export const THEMES = {
   "high-contrast-dark": { colorScheme: "dark", contrast: "more" },
 };
 export const WIDTHS = [320, 768, 1280];
-export const NAMES = [...Object.keys(STORIES), ...Object.keys(LIVE_STORIES)];
+export const NAMES = [...Object.keys(STORIES), ...Object.keys(MOVING)];
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const own = (code) => merge(JSON.parse(read(`catalog/${code}.json`)), parseCatalog(readFromRepository(`crates/ornis-catalog/catalog/${code}.toml`)));
@@ -66,10 +66,12 @@ export const test = base.extend({
       if (language !== "es") server.change("getSession", (session) => (session.language = language));
       // Before anybody is signed in, the language is that of the browser.
       await page.addInitScript((code) => Object.defineProperty(navigator, "languages", { configurable: true, get: () => [code] }), language);
-      const path = typeof what === "string" ? (STORIES[what]?.[0] ?? LIVE_STORIES[what].path) : what.path;
+      const path = typeof what === "string" ? (STORIES[what]?.[0] ?? MOVING[what].path) : what.path;
       await page.goto(server.address + path);
-      if (typeof what === "string" && LIVE_STORIES[what]) await LIVE_STORIES[what].then(page, server);
-      else await ready(page);
+      if (typeof what === "string" && MOVING[what]) {
+        await MOVING[what].then(page, server);
+        await page.evaluate(() => document.fonts.ready);
+      } else await ready(page);
       return server;
     };
     await use(open);

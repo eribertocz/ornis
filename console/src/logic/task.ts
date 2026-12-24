@@ -11,6 +11,8 @@ import { isTextKey, type Run, type Texts } from "./texts";
 import { fullMoment, hourWithZone, type Present } from "./time";
 
 const MARKS = { waiting: "waiting", running: "running", done: "ok", attention: "attention", failed: "bad" } as const;
+const BACKUP_TITLES = ["progress.title.backup", "progress.title.backup.finished", "progress.title.backup.failed"] as const;
+const TITLES = ["console.task.title.running", "console.task.title.finished", "console.task.title.failed"] as const;
 const NEARLY = 20;
 const MINUTE = 60;
 
@@ -82,18 +84,17 @@ export function progressOf(task: Task, texts: Texts): Progress {
 
 /** The title of the page: what is being done, or how it ended. */
 export function taskTitle(task: Task, texts: Texts): string {
-  const kind = isBackup(task) ? "backup" : "other";
   const values = { task: taskName(task.kind, texts) };
-  if (task.state === "running") return texts.say(`progress.title.${kind}`, values);
-  if (task.state === "finished") return texts.say(`progress.title.${kind}.finished`, values);
-  return texts.say(`progress.title.${kind}.failed`, values);
+  const [running, finished, failed] = isBackup(task) ? BACKUP_TITLES : TITLES;
+  if (task.state === "running") return texts.say(running, values);
+  return texts.say(task.state === "finished" ? finished : failed, values);
 }
 
 function whoBegan(task: Task, present: Present, texts: Texts): string {
   const moment = hourWithZone(task.started, present, texts);
-  if (task.started_by === null) return texts.say("progress.by-ornis", { moment });
-  if (task.started_by.you) return texts.say("progress.by-you", { moment });
-  return texts.say("progress.by-other", { name: task.started_by.name, moment });
+  if (task.started_by === null) return texts.say("console.task.started-by-ornis", { moment });
+  if (task.started_by.you) return texts.say("console.task.started-by-you", { moment });
+  return texts.say("console.task.started-by-person", { name: task.started_by.name, moment });
 }
 
 function leadOf(task: Task, present: Present, texts: Texts): string {
@@ -126,7 +127,7 @@ function promiseOf(task: Task, texts: Texts): string {
   if (task.state === "undone") return "";
   if (task.state === "finished") return isBackup(task) ? texts.say("progress.backup-test") : "";
   if (task.state !== "running") return "";
-  const close = texts.say(isBackup(task) ? "progress.close-backup" : "progress.close-other");
+  const close = texts.say(isBackup(task) ? "progress.close-backup" : "console.task.close-page");
   return task.pauses ? close : `${close} ${texts.say("progress.dashboards-work")}`;
 }
 
@@ -203,9 +204,9 @@ export function lostView(task: Task, atAnswer: Present, network: string | null, 
   const position = Math.min(Math.round(part * all) + 1, all);
   return {
     title: texts.say("lost.title"),
-    why: texts.say(isBackup(task) ? "lost.backup" : "lost.task"),
+    why: texts.say(isBackup(task) ? "lost.backup" : "console.task.goes-on-retry"),
     check: lostCheck(network, texts),
-    lastKnown: texts.say("lost.last-known", { moment: hourWithZone(atAnswer.clock.now, atAnswer, texts) }),
+    lastKnown: texts.say("console.task.last-known", { moment: hourWithZone(atAnswer.clock.now, atAnswer, texts) }),
     step: current === undefined ? step : texts.say("progress.step-named", { step: position, all, name: lowered }),
   };
 }

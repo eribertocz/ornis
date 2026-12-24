@@ -1,5 +1,5 @@
 // The states that the sketch draws, as answers of the invented server.
-import { InventedServer, example } from "./invented.mjs";
+import { errorExample, InventedServer, example } from "./invented.mjs";
 
 export const TASK = example("getTask").task;
 const at = (time) => `2026-12-${time}:00-04:00`;
@@ -88,10 +88,57 @@ export const LIVE_STORIES = {
   } },
 };
 
+const press = (selector) => async (page) => page.locator(selector).first().click();
+const dialog = (...presses) => async (page) => {
+  for (const one of presses) await one(page);
+  await page.locator("dialog[open]").waitFor();
+};
+const account = press(".top .account");
+const altered = (server) => server.change("getRecord", (record) => (record.altered = 57));
+const failedTask = (state) => (server) => {
+  const task = taskAt("backup", 2, { state, seconds_left: null, ended: at("23T10:44"), problem: state === "failed" ? errorExample("Failed") : null });
+  task.steps[2].state = "failed";
+  server.answer("getTask", task);
+};
+const still = async (page) => page.locator("h1").waitFor();
+
+/** The states that the sketch does not draw: they pass the same tests as the others. */
+export const OTHER_STORIES = {
+  "home-unknown": { path: "/", prepare: (server) => server.change("getInstallation", (home) => (home.checked = at("23T10:21"))), then: async (page) => page.locator(".seal.unknown .icon").waitFor() },
+  "home-attention": { path: "/", prepare: (server) => server.change("getInstallation", (home) => (home.certificate = "attention")), then: async (page) => page.locator(".seal.attention").waitFor() },
+  "order-not-arrived": { path: "/", prepare: (server) => server.lose("startBackup", "before"), then: async (page) => {
+    await page.locator(".card button").first().click();
+    await page.locator(".trouble").waitFor();
+  } },
+  "session-failed": { path: "/", prepare: (server) => server.refuse("getSession", "Failed"), then: async (page) => page.locator(".message.negative").waitFor() },
+  "signing-out": { path: "/", prepare: (server) => server.refuse("signOut", "Failed"), then: async (page) => {
+    await account(page);
+    await page.locator("dialog .buttons button").last().click();
+    await page.locator(".still").waitFor();
+  } },
+  "account-dialog": { path: "/", prepare: () => undefined, then: dialog(account) },
+  "uninstall-dialog": { path: "/other-tasks", prepare: () => undefined, then: dialog(press("main button.row")) },
+  "devices-dialog": { path: "/address/devices", prepare: (server) => server.change("getAddress", onlyThisComputer), then: dialog(press("main button.primary")) },
+  "pause-dialog": { path: "/backups", prepare: (server) => server.change("getBackups", ({ summary }) => (summary.pause = { minutes: 4 })), then: dialog(press(".panel button.primary")) },
+  "review-dialog": { path: "/record", prepare: altered, then: dialog(press(".message button.primary")) },
+  "record-altered": { path: "/record", prepare: altered, then: async (page) => page.locator(".message.negative").waitFor() },
+  "record-auditor": { path: "/record", prepare: (server) => server.change("getSession", (session) => (session.roles = ["auditor"])), then: async (page) => page.locator(".entries").first().waitFor() },
+  "missing-page": { path: "/nowhere", prepare: () => undefined, then: still },
+  "task-failed": { path: `/tasks/${TASK}`, prepare: failedTask("failed"), then: async (page) => page.locator(".message.negative").waitFor() },
+  "task-unsettled": { path: `/tasks/${TASK}`, prepare: failedTask("unsettled"), then: async (page) => page.locator(".message.negative").waitFor() },
+  toast: { path: "/", prepare: STORIES["console-attention"][1], then: async (page) => {
+    await page.locator(".message .button.ghost").click();
+    await page.locator(".toast .buttons").waitFor();
+  } },
+};
+
+/** Every state that something must happen to reach. */
+export const MOVING = { ...LIVE_STORIES, ...OTHER_STORIES };
+
 /** A server in one of the states, and the address of its page. */
 export async function tell(name, folder) {
   const server = await new InventedServer(folder).start();
-  const [path, prepare] = STORIES[name] ?? [LIVE_STORIES[name].path, LIVE_STORIES[name].prepare];
+  const [path, prepare] = STORIES[name] ?? [MOVING[name].path, MOVING[name].prepare];
   prepare(server);
   return { server, address: server.address + path };
 }

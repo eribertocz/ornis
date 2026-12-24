@@ -10,7 +10,7 @@
 </script>
 
 <ul class="checks">
-  {#each steps as step (step.key)}
+  {#each steps as step, index (index)}
     <li class="check" data-state={step.mark}>
       <StateMark mark={step.mark} />
       <div class="words-of">

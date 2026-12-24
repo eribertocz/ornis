@@ -29,6 +29,13 @@ describe("the answers", () => {
     expect(fits({ ...installation(), later: 1 }, SHAPES.Installation)).toBe(true);
   });
 
+  test("arc_3_2 a moment that no calendar has is refused", () => {
+    for (const checked of ["2026-13-01T00:00:00-04:00", "2026-02-30T00:00:00-04:00", "2026-12-23T25:00:00-04:00", "yesterday"]) {
+      expect(fits({ ...installation(), checked }, SHAPES.Installation), checked).toBe(false);
+    }
+    expect(fits({ ...installation(), services: [] }, SHAPES.Installation)).toBe(false);
+  });
+
   test("arc_3_2 an address that is not https is refused, so no link runs a script", () => {
     const versions = example<object>("getVersions");
     for (const download of ["javascript:alert(1)", "http://example.com", "data:text/html,x", "https://a b", " https://a"]) {
@@ -65,17 +72,38 @@ describe("the orders", () => {
   test("adm_1_7 when the answer is lost, the order is never sent again: the browser asks what became of it", async () => {
     const order = "0".repeat(31) + "1";
     const fake = new Fake().reply(BACKUPS, "lost").reply(`GET /api/1/orders/${order}`, "lost");
-    let told = 0;
-    const outcome = new Client(fake).order("startBackup", {}, () => (told += 1));
+    const told: boolean[] = [];
+    const outcome = new Client(fake).order("startBackup", {}, (lost) => told.push(lost));
     await fake.pass(3 * RETRY);
-    fake.reply(`GET /api/1/orders/${order}`, { body: { state: "accepted", task: TASK } });
+    fake.reply(`GET /api/1/orders/${order}`, { body: { state: "accepted", task: TASK, problem: null } });
     await fake.pass(RETRY);
     expect(await outcome).toEqual({ kind: "task", task: TASK });
-    expect([fake.sent(BACKUPS).length, told]).toEqual([1, 1]);
+    expect([fake.sent(BACKUPS).length, told]).toEqual([1, [true, false]]);
+    // The page asks by itself: it is no use of the session (ADM-1.4).
+    expect(fake.sent(`GET /api/1/orders/${order}`).every((request) => request.headers["Ornis-Background"] === "1")).toBe(true);
+  });
+
+  test("adm_1_7 case_17b an order still being handled is asked again, and a refused one says its error", async () => {
+    const path = `GET /api/1/orders/${"0".repeat(31)}1`;
+    const fake = new Fake().reply(BACKUPS, "lost").reply(path, { body: { state: "pending", task: null, problem: null } });
+    const told: boolean[] = [];
+    const outcome = new Client(fake).order("startBackup", {}, (lost) => told.push(lost));
+    await fake.pass(2 * RETRY);
+    const busy = problem(409, { code: "ORN_ADM_BUSY" }).body;
+    fake.reply(path, { body: { state: "refused", task: null, problem: busy } });
+    await fake.pass(RETRY);
+    expect(await outcome).toEqual({ kind: "problem", problem: busy });
+    expect([fake.sent(BACKUPS).length, told.at(-1)]).toEqual([1, false]);
+  });
+
+  test("adm_1_7 adm_1_8 a refusal that arrives later asks for the fresh sign-in too", async () => {
+    const refusal = problem(403, { code: "ORN_ACS_CONFIRMATION_REQUIRED" }).body;
+    const fake = new Fake().reply(BACKUPS, "lost").reply(`GET /api/1/orders/${"0".repeat(31)}1`, { body: { state: "refused", task: null, problem: refusal } });
+    expect(await new Client(fake).order("startBackup")).toEqual({ kind: "confirm" });
   });
 
   test("adm_1_7 an order that never arrived says that nothing changed", async () => {
-    const fake = new Fake().reply(BACKUPS, "lost").reply(`GET /api/1/orders/${"0".repeat(31)}1`, { body: { state: "unknown", task: null } });
+    const fake = new Fake().reply(BACKUPS, "lost").reply(`GET /api/1/orders/${"0".repeat(31)}1`, { body: { state: "unknown", task: null, problem: null } });
     expect(await new Client(fake).order("startBackup")).toEqual({ kind: "never-arrived" });
   });
 });
@@ -200,22 +228,67 @@ describe("the progress of a task", () => {
 describe("the console", () => {
   function consoleAt(fake: Fake, path = "/"): { console: Console; went: string[] } {
     const went: string[] = [];
-    const place = { go: (to: string) => went.push(`go ${to}`), leave: (to: string) => went.push(`leave ${to}`) };
+    const place = { go: (to: string) => went.push(`go ${to}`), rename: (to: string) => went.push(`rename ${to}`), leave: (to: string) => went.push(`leave ${to}`) };
     return { console: new Console(fake, place, path, ["en"], AVAILABLE), went };
   }
   const session = (over = {}): { body: unknown } => ({ body: { ...example<object>("getSession"), ...over } });
 
   test("adm_1_1 an administrator enters, a reader does not, and an auditor reads only the record", async () => {
-    const enter = async (roles: readonly string[], path = "/"): Promise<string> => {
-      const { console } = consoleAt(new Fake().reply(SESSION, session({ roles })), path);
+    const enter = async (roles: readonly string[], path = "/"): Promise<unknown> => {
+      const { console, went } = consoleAt(new Fake().reply(SESSION, session({ roles })), path);
       await console.enter();
-      return console.entrance.get().status;
+      return [console.entrance.get().status, console.page.get().name, went];
     };
-    expect(await enter(["administrator"])).toBe("in");
-    expect(await enter(["reader"])).toBe("refused");
-    expect(await enter([])).toBe("refused");
-    expect(await enter(["auditor"])).toBe("refused");
-    expect(await enter(["auditor"], "/record")).toBe("in");
+    expect(await enter(["administrator"])).toEqual(["in", "home", []]);
+    expect(await enter(["administrator", "auditor"])).toEqual(["in", "home", []]);
+    expect(await enter(["reader"])).toEqual(["refused", "home", []]);
+    expect(await enter([])).toEqual(["refused", "home", []]);
+    // Case 24: the record is their entrance, whatever the address was.
+    expect(await enter(["auditor"])).toEqual(["in", "record", ["rename /record"]]);
+    expect(await enter(["auditor"], "/services")).toEqual(["in", "record", ["rename /record"]]);
+    expect(await enter(["auditor"], "/record")).toEqual(["in", "record", []]);
+  });
+
+  test("adm_1_1 a page that is refused reads the session once, and ends in the page that says so", async () => {
+    const fake = new Fake().reply(SESSION, session()).reply(HOME, problem(403));
+    const { console } = consoleAt(fake);
+    await console.enter();
+    const feeds = [console.feed("getInstallation"), console.feed("getInstallation")];
+    await fake.pass(10 * REFRESH);
+    expect(console.entrance.get().status).toBe("refused");
+    expect([fake.sent(SESSION).length, fake.sent(HOME).length]).toEqual([2, 2]);
+    for (const feed of feeds) feed.close();
+  });
+
+  test("adm_1_1 case_24 who is only an auditor since a moment ago is taken to the record", async () => {
+    const fake = new Fake().reply(SESSION, session()).reply(HOME, problem(403));
+    const { console, went } = consoleAt(fake);
+    await console.enter();
+    fake.reply(SESSION, session({ roles: ["auditor"] }));
+    console.feed("getInstallation");
+    await fake.pass(REFRESH);
+    expect([console.entrance.get().status, console.page.get().name, went]).toEqual(["in", "record", ["rename /record"]]);
+    expect(fake.sent(SESSION)).toHaveLength(2);
+  });
+
+  test("exp_2_2 the first read of the session that fails is tried again by itself", async () => {
+    const fake = new Fake().reply(SESSION, "lost");
+    const { console } = consoleAt(fake);
+    await console.enter();
+    expect(console.entrance.get().status).toBe("failed");
+    await fake.pass(RETRY);
+    fake.reply(SESSION, session());
+    await fake.pass(RETRY);
+    expect([console.entrance.get().status, fake.sent(SESSION).length]).toEqual(["in", 3]);
+  });
+
+  test("adm_6_6 case_7i a record that changed is not reviewed: the page says so and reads it again", async () => {
+    const review = "POST /api/1/record/review";
+    const fake = new Fake().reply(review, problem(409, { code: "ORN_ADM_ORDER_REFUSED" }));
+    const { console } = consoleAt(fake, "/record");
+    await console.run({ do: "review-record", head: "a".repeat(64) });
+    expect(fake.sent(review)[0]?.body).toEqual({ head: "a".repeat(64) });
+    expect([console.trouble.get()?.happened, console.changed.get()]).toEqual(["The record changed while you were reading it", 1]);
   });
 
   test("arc_3_3 an order goes to the page of its task, and a second press sends nothing", async () => {
@@ -244,6 +317,27 @@ describe("the console", () => {
     await console.enter();
     await console.signOut();
     expect([console.entrance.get(), went]).toEqual([{ status: "out", reason: "left" }, ["leave /sign-out"]]);
+  });
+
+  test("adm_2_6 signing out covers the page at once, and is tried until the session is closed", async () => {
+    const fake = new Fake().reply(SESSION, session()).reply("DELETE /api/1/session", problem(500));
+    const { console, went } = consoleAt(fake);
+    await console.enter();
+    void console.signOut();
+    expect(console.entrance.get()).toEqual({ status: "leaving" });
+    await fake.pass(2 * RETRY);
+    expect([console.entrance.get().status, went]).toEqual(["leaving", []]);
+    fake.reply("DELETE /api/1/session", { status: 204, body: undefined });
+    await fake.pass(RETRY);
+    expect([console.entrance.get().status, went]).toEqual(["out", ["leave /sign-out"]]);
+  });
+
+  test("exp_4_4 the language without a connection says that it was lost", async () => {
+    const fake = new Fake().reply("PUT /api/1/session/language", "lost");
+    const { console } = consoleAt(fake);
+    void console.speak("es");
+    await settle();
+    expect(console.speaking.get()).toBe("lost");
   });
 
   test("exp_4_4 the language is sent to ornis, and goes back when it was not accepted", async () => {

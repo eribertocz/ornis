@@ -9,12 +9,14 @@ import { homeView } from "../../src/logic/home";
 import { pageOf, Pages, PATHS } from "../../src/logic/pages";
 import { problemView } from "../../src/logic/problem";
 import { qrPath } from "../../src/logic/qr";
-import { joinEntries, recordView } from "../../src/logic/record";
+import { waitingView } from "../../src/logic/placeholder";
+import { recordView } from "../../src/logic/record";
+import { RecordLog } from "../../src/logic/record-log";
 import { servicesView } from "../../src/logic/services";
 import { lostView, taskView } from "../../src/logic/task";
 import { themeOf } from "../../src/logic/theme";
 import { versionsView } from "../../src/logic/versions";
-import { EN, ES, EVERY, example, installation, PRESENT, task, type Mutable } from "./support";
+import { EN, ES, EVERY, example, installation, PRESENT, settle, task, type Mutable } from "./support";
 
 const PRODUCT = new Pages(AVAILABLE);
 const words = (runs: readonly { readonly text: string }[]): string => runs.map((run) => run.text).join("");
@@ -25,7 +27,7 @@ function notice(over: Partial<Notice>): Mutable<Notice> {
 
 describe("the first screen", () => {
   test("adm_2_1 says that everything works and the last backup, and asks for nothing", () => {
-    const view = homeView(installation(), PRESENT, EVERY, ES);
+    const view = homeView(installation(), false, PRESENT, EVERY, ES);
     expect([view.state, view.title, view.lead]).toEqual(["ok", "Todo funciona", "Comprobado hace 12 segundos"]);
     expect(view.figures.map((figure) => figure.value)).toEqual(["Hace 8 horas", "Mañana, 02:30", "5", "4 de 4"]);
     expect([view.head, view.solve, view.running, view.notices]).toEqual([null, null, null, []]);
@@ -35,7 +37,7 @@ describe("the first screen", () => {
     const home = installation();
     home.backups.failure = { nights: 3, cause: "folder_absent" };
     home.notices = [notice({ text: "notice.backup-failed", severity: "severe", place: "backups", count: 3 })];
-    const view = homeView(home, PRESENT, EVERY, EN);
+    const view = homeView(home, false, PRESENT, EVERY, EN);
     expect(view.title).toBe("The backup failed");
     expect(view.lead).toBe("Severe notice. The dashboards go on working normally.");
     expect(view.head?.why).toEqual(["It happened 3 nights in a row: the disk “Copias” (E:) is not connected."]);
@@ -43,18 +45,18 @@ describe("the first screen", () => {
     expect(view.head?.close).toBeNull();
     expect(view.backups.hint).toBe("Failed 3 nights in a row");
     home.backups.failure = { nights: 2, cause: "space" };
-    expect(homeView(home, PRESENT, EVERY, EN).head?.why).toEqual(["It happened 2 nights in a row.", "There was not enough room in “Copias” (E:)."]);
+    expect(homeView(home, false, PRESENT, EVERY, EN).head?.why).toEqual(["It happened 2 nights in a row.", "There was not enough room in “Copias” (E:)."]);
     home.backups.failure = { nights: 1, cause: "incomplete" };
-    expect(homeView(home, PRESENT, EVERY, EN).head?.why).toEqual(["A part of the backup did not pass its check."]);
+    expect(homeView(home, false, PRESENT, EVERY, EN).head?.why).toEqual(["A part of the backup did not pass its check."]);
   });
 
   test("adm_2_1 a severe notice while the dashboards are down does not say that they work", () => {
     const home = installation();
     const [ceyx] = home.services;
     if (ceyx !== undefined) ceyx.state = "down";
-    expect(homeView(home, PRESENT, EVERY, EN).title).toBe("One service does not answer");
+    expect(homeView(home, false, PRESENT, EVERY, EN).title).toBe("One service does not answer");
     home.notices = [notice({ text: "notice.clock-moved", severity: "severe", place: "clock" })];
-    expect(homeView(home, PRESENT, EVERY, EN).lead).toBe("Severe notice.");
+    expect(homeView(home, false, PRESENT, EVERY, EN).lead).toBe("Severe notice.");
   });
 
   test("adm_2_7 with several severe notices the first takes the head and the others follow", () => {
@@ -64,7 +66,7 @@ describe("the first screen", () => {
       notice({ notice: "b".repeat(32), text: "notice.port-taken", severity: "severe", place: "address", parameters: { port: "443" } }),
       notice({ notice: "c".repeat(32) }),
     ];
-    const view = homeView(home, PRESENT, EVERY, EN);
+    const view = homeView(home, false, PRESENT, EVERY, EN);
     expect(view.head?.title).toBe("No administrator can sign in");
     expect(view.notices.map((one) => [one.severe, one.title])).toEqual([[true, "Another program uses the port 443"], [false, "Register a second passkey"]]);
     expect(view.notices.map((one) => one.action?.label)).toEqual(["Address and devices", "Register the second passkey"]);
@@ -73,7 +75,7 @@ describe("the first screen", () => {
   test("adm_2_7 a notice of attention closes, tells its count, and may be of a later version", () => {
     const home = installation();
     home.notices = [notice({ text: "notice.no-device", place: "devices", count: 4, refusable: false }), notice({ text: "notice.of-tomorrow", place: "elsewhere" })];
-    const [first, second] = homeView(home, PRESENT, EVERY, EN).notices;
+    const [first, second] = homeView(home, false, PRESENT, EVERY, EN).notices;
     expect([first?.why, first?.close?.label]).toEqual([["It happened 4 times."], "Close the notice"]);
     expect([second?.title, second?.action?.label]).toEqual(["Needs attention", "State of the services"]);
   });
@@ -81,15 +83,66 @@ describe("the first screen", () => {
   test("arc_3_3 the first screen shows the task that runs, with the way to it", () => {
     const home = installation();
     home.task = task() as Mutable<Task>;
-    const { running } = homeView(home, PRESENT, EVERY, EN);
+    const { running } = homeView(home, false, PRESENT, EVERY, EN);
     expect([running?.title, running?.progress.step, running?.to]).toEqual(["Making a backup", "Step 3 of 5", `/tasks/${task().task}`]);
   });
 
   test("adm_2_3 a service that needs attention is told, with the word and not only the color", () => {
     const home = installation();
     for (const service of home.services.slice(0, 2)) service.state = "attention";
-    const view = homeView(home, PRESENT, EVERY, EN);
+    const view = homeView(home, false, PRESENT, EVERY, EN);
     expect([view.state, view.title, view.figures[3]?.value]).toEqual(["attention", "2 services need attention", "2 of 4"]);
+  });
+
+  test("adm_2_1 case_23 without a recent check or without the connection the page says that it does not know", () => {
+    const old = { ...PRESENT, elapsed: 120 };
+    const nothing = { ...installation(), services: [] };
+    for (const view of [homeView(installation(), true, PRESENT, EVERY, EN), homeView(installation(), false, old, EVERY, EN), homeView(nothing, false, PRESENT, EVERY, EN)]) {
+      expect([view.state, view.title, view.figures[3]?.value]).toEqual(["unknown", "We cannot see the state of Ornis now", "—"]);
+      expect(view.entries.find((entry) => entry.key === "services")?.hint).toBe("");
+      expect(JSON.stringify(view)).not.toContain("Everything works");
+    }
+    expect(homeView(installation(), true, PRESENT, EVERY, EN).lead).toBe("The last we knew was 12 seconds ago. We keep trying by ourselves.");
+    expect(homeView(installation(), false, { ...PRESENT, elapsed: 100 }, EVERY, EN).state).toBe("ok");
+  });
+
+  test("adm_2_1 case_23 a severe notice stays in sight below when the state is not known", () => {
+    const home = installation();
+    home.notices = [notice({ text: "notice.clock-moved", severity: "severe", place: "clock" })];
+    const view = homeView(home, true, PRESENT, EVERY, EN);
+    expect([view.head, view.state, view.notices.map((one) => one.severe)]).toEqual([null, "unknown", [true]]);
+  });
+
+  test("adm_2_1 a failed backup or a certificate that needs attention is never everything works", () => {
+    const failed = installation();
+    failed.backups.failure = { nights: 1, cause: "other" };
+    const certificate = { ...installation(), certificate: "attention" as const };
+    const say = (home: typeof failed): unknown => {
+      const view = homeView(home, false, PRESENT, EVERY, EN);
+      return [view.state, view.title, view.solve?.target];
+    };
+    expect(say(failed)).toEqual(["attention", "Something needs your attention", { to: PATHS.backups }]);
+    expect(say(certificate)).toEqual(["attention", "Something needs your attention", { to: PATHS.address }]);
+  });
+
+  test("adm_2_1 the first backup is of tonight only when it is", () => {
+    const home = installation();
+    home.backups.last = null;
+    expect(homeView(home, false, PRESENT, EVERY, EN).backups.hint).toBe(EN.say("home.first-tonight"));
+    home.backups.next = "2026-12-26T02:30:00-04:00";
+    expect(homeView(home, false, PRESENT, EVERY, EN).backups.hint).toBe(EN.say("home.no-backup"));
+  });
+
+  test("exp_2_2 the shape of the page while it loads holds no word", () => {
+    for (const texts of [EN, ES]) {
+      const said: string[] = [];
+      JSON.stringify(waitingView(EVERY, texts), (key, value: unknown) => {
+        if (typeof value === "string" && !["key", "to", "state", "tone", "weight", "do"].includes(key)) said.push(value);
+        return value;
+      });
+      expect(said.length).toBeGreaterThan(20);
+      expect(said.join("")).toMatch(/^\s*$/u);
+    }
   });
 });
 
@@ -110,7 +163,7 @@ describe("what exists", () => {
     if (ceyx !== undefined) ceyx.state = "down";
     const address = { ...example<Address>("getAddress"), arrived: false };
     return [
-      homeView(home, PRESENT, pages, EN), servicesView(services, PRESENT, pages, EN), addressView(address, pages, EN),
+      homeView(home, false, PRESENT, pages, EN), servicesView(services, PRESENT, pages, EN), addressView(address, pages, EN),
       backupsView(example<Backups>("getBackups"), PRESENT, pages, EN), firstDeviceView(address, NO_DEVICE_AFTER, pages, EN),
     ];
   }
@@ -123,9 +176,9 @@ describe("what exists", () => {
   });
 
   test("adm_2_2 a task that the version does not have is not shown, not even named", () => {
-    expect(homeView(installation(), PRESENT, PRODUCT, EN).entries.at(-1)?.hint).toBe("Report, uninstall");
-    expect(homeView(installation(), PRESENT, EVERY, ES).entries.at(-1)?.hint).toBe("Informe, claves, pausa, desinstalar");
-    expect(homeView(installation(), PRESENT, PRODUCT, EN).people).toBeNull();
+    expect(homeView(installation(), false, PRESENT, PRODUCT, EN).entries.at(-1)?.hint).toBe("Report, uninstall");
+    expect(homeView(installation(), false, PRESENT, EVERY, ES).entries.at(-1)?.hint).toBe("Informe, claves, pausa, desinstalar");
+    expect(homeView(installation(), false, PRESENT, PRODUCT, EN).people).toBeNull();
   });
 
   test("adm_2_5 the pages that the list has are drawn, and an unknown address is absent", () => {
@@ -157,7 +210,7 @@ describe("the services", () => {
     if (ceyx === undefined || provider === undefined) throw new Error("no services");
     provider.cause = { kind: "ended", parameters: { code: "3", meaning: "bad file" } };
     const [ended] = servicesView(services, PRESENT, EVERY, EN).down;
-    expect(ended?.happened).toBe("The sign-in does not answer since 10:12 (America/La_Paz)");
+    expect(ended?.happened).toBe("The sign-in has not answered since 10:12 (America/La_Paz)");
     expect([ended?.why, ended?.detail]).toEqual(["The other services work.", 'Detail for support: It ended with the code 3: "bad file".']);
     provider.cause = { kind: "clock", parameters: {} };
     const [clock] = servicesView(services, PRESENT, EVERY, EN).down;
@@ -172,8 +225,8 @@ describe("the services", () => {
   test("adm_2_8 both can be started again, and only Ceyx offers the restore", () => {
     const [ceyx] = servicesView(down(0), PRESENT, EVERY, EN).down;
     const [accipiter] = servicesView(down(1), PRESENT, EVERY, EN).down;
-    expect(ceyx?.happened).toBe("The dashboards do not answer since 10:12 (America/La_Paz)");
-    expect(accipiter?.happened).toBe("The data queries do not answer since 10:12 (America/La_Paz)");
+    expect(ceyx?.happened).toBe("The dashboards have not answered since 10:12 (America/La_Paz)");
+    expect(accipiter?.happened).toBe("The data queries have not answered since 10:12 (America/La_Paz)");
     expect(ceyx?.why).toBe("The other services work. It is running, but does not answer.");
     expect(labels(ceyx?.actions)).toEqual(["Start it again", "Restore a backup", "Create diagnostic report"]);
     expect(labels(accipiter?.actions)).toEqual(["Start it again", "Create diagnostic report"]);
@@ -227,7 +280,7 @@ describe("the address", () => {
     const view = openView(address({ devices: "only_this_computer", root: null }), EN);
     expect(view.hint).toContain("The internet stays closed.");
     expect(view.steps.map((step) => step.state)).toEqual(["Pending", "Pending", "Pending", "Pending"]);
-    expect(questionOf({ do: "ask-devices", network: null }, EN)?.note).toBe("For security, we will ask for your passkey.");
+    expect(questionOf({ do: "ask-devices", network: null }, EN)?.note).toBe(EN.say("console.confirmation.sign-again"));
   });
 
   test("exp_1_3 a public network changes nothing, and says each step", () => {
@@ -289,7 +342,7 @@ describe("the task", () => {
   test("arc_3_3 with the connection lost, the last thing known stays in sight", () => {
     const view = lostView(task(), PRESENT, "Oficina", EN);
     expect(view.step).toBe("Step 3 of 5: copy the dashboards");
-    expect(view.lastKnown).toBe("The last we knew, at 10:43 (America/La_Paz)");
+    expect(view.lastKnown).toBe("The last we knew: 10:43 (America/La_Paz)");
     expect(words(view.check)).toContain("the network Oficina");
     expect(words(lostView(task(), PRESENT, null, EN).check)).toContain("on your network");
   });
@@ -320,13 +373,61 @@ describe("errors, the record and the versions", () => {
       "Backup made", "Lucía Fernández went from Reader to Author", "Joaquín Vega accepted the invitation", "Tomás Quispe is an administrator", "Second passkey: “I do not want it”", "later.action",
     ]);
     expect(view.days[2]?.entries.at(-1)?.who).toBe("Rescue");
-    expect(joinEntries(page.entries, page.entries)).toHaveLength(6);
+  });
+
+  const entry = (number: number): RecordPage["entries"][number] => ({ entry: number, at: "2026-12-21T01:00:00-04:00", action: "backup", actor: "ornis", name: null, target: {} });
+  const pageOfEntries = (numbers: readonly number[], more: boolean): RecordPage => ({ ...example<RecordPage>("getRecord"), entries: numbers.map(entry), more });
+  const shownBy = (log: RecordLog): unknown => [log.state.get().entries.map((one) => one.entry), log.state.get().more];
+
+  test("adm_6_6 new entries that push others out of the page leave no gap", async () => {
+    const all = Array.from({ length: 12 }, (_, index) => 12 - index);
+    const asked: number[] = [];
+    const log = new RecordLog((before) => {
+      asked.push(before);
+      const older = all.filter((one) => one < before);
+      return Promise.resolve(pageOfEntries(older.slice(0, 3), older.length > 3));
+    });
+    log.learn(pageOfEntries([5, 4, 3], true));
+    await log.loadMore();
+    expect(shownBy(log)).toEqual([[5, 4, 3, 2, 1], false]);
+    log.learn(pageOfEntries([12, 11, 10], true));
+    expect(shownBy(log)).toEqual([[12, 11, 10], true]);
+    await settle();
+    expect(shownBy(log)).toEqual([all, false]);
+    expect(asked).toEqual([3, 10, 7]);
+  });
+
+  test("adm_6_6 a number that ornis does not have is no gap, and an answer in disorder ends", async () => {
+    const log = new RecordLog(() => Promise.resolve(pageOfEntries([9, 2, 6, 1], false)));
+    log.learn(pageOfEntries([9, 7, 7, 8], true));
+    expect(shownBy(log)).toEqual([[9, 7], true]);
+    await log.loadMore();
+    expect(shownBy(log)).toEqual([[9, 7, 2, 1], false]);
+  });
+
+  test("adm_6_6 older entries that could not be read are told, and can be asked again", async () => {
+    let page: RecordPage | null = null;
+    const log = new RecordLog(() => Promise.resolve(page));
+    log.learn(pageOfEntries([5, 4], true));
+    await log.loadMore();
+    expect(log.state.get()).toMatchObject({ failed: true, busy: false, more: true });
+    page = pageOfEntries([3], false);
+    await log.loadMore();
+    expect(log.state.get()).toMatchObject({ failed: false, more: false });
+  });
+
+  test("eng_1_15 a day that comes back has a key of its own", () => {
+    const page = pageOfEntries([3, 2, 1], false);
+    const entries = page.entries.map((one, index) => (index === 1 ? { ...one, at: "2026-12-20T01:00:00-04:00" } : one));
+    const { days } = recordView(page, entries, EN);
+    expect([days.map((day) => day.day), new Set(days.map((day) => day.key)).size]).toEqual([["2026-12-21", "2026-12-20", "2026-12-21"], 3]);
   });
 
   test("adm_2_2 an altered record says the first entry that fails, and nothing is repaired", () => {
     const page = { ...example<RecordPage>("getRecord"), altered: 57 };
     expect(recordView(page, page.entries, EN).altered?.why).toBe("The first entry that fails is 57.");
-    expect(questionOf({ do: "ask-review" }, EN)?.effects[0]).toContain("Nothing is repaired.");
+    expect(questionOf({ do: "ask-review", head: page.head }, EN)?.effects[0]).toContain("Nothing is repaired.");
+    expect(questionOf({ do: "ask-review", head: page.head }, EN)?.go.target).toEqual({ command: { do: "review-record", head: page.head } });
   });
 
   test("exp_3_2 uninstalling states its effect, and Cancel is first", () => {
