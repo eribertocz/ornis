@@ -74,3 +74,4 @@ carry it are named; the rules win over this summary.
 | 71 | One session for each issue, never used again; sessions work at the same time only when they share no file, in place of decision 45; subagents only read, at most two at a time | Maintainer | FLU-4.5, FLU-12.3, FLU-13.5 |
 | 72 | A session may download a dependency of the product that this repository pins, and read its public source, without asking each time | Maintainer | FLU-5.9 |
 | 73 | `age` is used although a crate of its build, `basic-toml`, is unmaintained (RUSTSEC-2026-0374): one exception, for that advisory alone, until `age` leaves it (#289) | Maintainer | TEC-1, ENG-1.5 |
+| 74 | The 29 screens built in #280 and the 13 new sketches are approved as the base; the product must be premium and fluid, with subtle movement | Maintainer, 2026-12-24 | EXP-7.5, EXP-7.6 |

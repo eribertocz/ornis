@@ -109,6 +109,10 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
   every client, the signing key of the bundled provider, the credential `ornis` uses on it, the secrets
   generated for each module (DLV-6.7) where the module accepts a new one, the backup signing key and
   the installation key of backups (BKP-2.6), and the DNS permission (with the guide). The recovery key has BKP-2.5.
+- **SEC-5.3.** **One action.** "Rotate keys" changes all of them at once: the person does not choose among keys. The page offers two things apart, never selected
+  beforehand: the certificate of the devices (the root), with what every device must then do, and the recovery key (BKP-2.5). Before the start it states
+  the pause (EXP-2.3) and that every person signs in again. The rotation ends every session, because a copied key may have made one. An interrupted rotation ends, after the start
+  of PRC-7.2, with every key new or every key as before, never with two parts that do not know each other; an old value is deleted only when its new one works.
 - **SEC-5.2.** Every rotation is recorded and the guide holds the steps for a suspected compromise.
 
 ## Test cases
@@ -119,3 +123,4 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | 2 | Logs, record and report after a full test run | No secret, no token, no value | SEC-2.2 |
 | 3 | Each row of SEC-3 | Its named rule has a test | SEC-3 |
 | 4 | Rotate keys, then sign in, query and restore | Everything works with the new keys; old ones refused, except to read the backups of their time (BKP-2.6) | SEC-5.1 |
+| 5 | Rotate keys with a session open in another browser; `ornis` ended by force after each step | That session is refused; all new or all as before, and everything works | SEC-5.3 |

@@ -39,6 +39,10 @@ Standard: the age file format (age-encryption.org/v1).
   `ORN_BKP_FOLDER_ABSENT` and `notice.backup-folder-absent`. `ornis` never writes elsewhere in its place, nor makes the
   folder again: another disk may have taken the letter or the place of the first. Once the disk is back, the next backup works, and
   the notice goes, without anybody starting anything again.
+- **BKP-1.8.** **Another folder, or fewer backups.** A new folder is checked as at the first start (PRC-5.2) before anything changes. The backups of the
+  earlier folder stay there: `ornis` neither moves nor deletes them, and the page says where they are. Until the new folder holds a good backup, the page
+  and the notice `notice.backup-none-in-folder` offer "Back up now". The numbers go from 1 to 31 daily and from 0 to 52 weekly. The page says how much room
+  they need, by the size of the last good backup. With fewer, it says before the confirmation (ACS-3.5) how many are deleted, and they are deleted after the next good backup (BKP-1.1).
 
 ## BKP-2 Format, encryption and signature
 
@@ -72,8 +76,11 @@ Standard: the age file format (age-encryption.org/v1).
   of `<>"|?*` or a control character, that ends in a dot or a space, that is a reserved device name of
   Windows, or that differs from another only in case. A file with more than one hard link is refused
   as a link is (PRC-5.6). A restore applies the same checks.
-- **BKP-2.6.** Rotating the backup signing key or the installation key (SEC-5.1) shows a new
-  printable sheet, confirmed as in BKP-2.2, and takes effect with the next good backup. The backups
+- **BKP-2.6.** Rotating the backup signing key (SEC-5.1) shows a printable sheet with the new check code only, because `ornis` no longer has the
+  recovery key, which stays the same. Its QR code is `ORNIS1::<fingerprint>`: read in a restore, it fills only the check code, and the person scans the earlier
+  sheet for the key; the order of the two does not matter, and the code of the sheet with the empty key wins. The code is no secret: nothing is typed to confirm it, and the console shows it again at
+  any time. The new signing key signs from the next good backup after the person says that the sheet is kept; until then the earlier key signs, and a lasting
+  notice says so (`notice.check-code-not-kept`). The new installation key counts from the next good backup, without a sheet. The backups
   made before stay valid: they open with the recovery key and are checked with the fingerprint of
   the sheet of their time, which the console names for each backup, until BKP-1.1 deletes them. The
   screen says to keep the earlier sheet until that day.
@@ -221,6 +228,9 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 12 | The same restore on a new computer | List of people shown; no service open before it is confirmed | BKP-5.6 |
 | 13 | Restore with the bundled provider broken, through the rescue | Restored with the link, the key and the fingerprint | BKP-5.2, ADM-5.3 |
 | 14 | Rotate the signing key; restore a backup made before and one made after | Each restores with the sheet of its time | BKP-2.6 |
+| 14b | Rotate the signing key and close the page; a backup; then say that the sheet is kept; another backup | Lasting notice; signed with the earlier key; signed with the new one | BKP-2.6 |
+| 14c | In a restore, scan the sheet of the check code and then the earlier sheet, and the other way round | The key of the earlier sheet and the check code of the new one, both times | BKP-2.6 |
+| 15b | Another folder; one without room; fewer backups, confirmed and cancelled | The earlier files stay, and the notice goes after a good backup; refused and nothing changed; deleted only after the next good one; none deleted | BKP-1.8 |
 | 15 | Rotate the recovery key | New key shown; old backups deleted only after the next good one | BKP-2.5 |
 | 16 | Undo a restore over a running installation | State of the archive back | BKP-5.5 |
 | 16b | Both time-stamping services without answer at the first start | `ORN_BKP_SEALS_UNREACHABLE`; the step can be skipped, with its lasting notice | BKP-4.2 |
