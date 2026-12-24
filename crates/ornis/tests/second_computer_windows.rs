@@ -15,6 +15,7 @@ use ornis_names::{
 use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 /// The program of the second computer, which the test compiles.
 const ASKER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/network/asker.rs");
@@ -46,6 +47,25 @@ fn shell(script: &str) -> String {
     said("powershell", &["-NoProfile", "-NonInteractive", "-Command", script])
 }
 
+/// Start Docker when the runner has not started it yet, and wait until it answers.
+fn docker_answers() {
+    let answers = || {
+        run("docker", &["version", "--format", "{{.Server.Version}}"])
+            .status
+            .success()
+    };
+    let started = Instant::now();
+    while !answers() {
+        let service =
+            shell("Start-Service docker -ErrorAction Continue 2>&1 | Out-String; Get-Service docker | Out-String");
+        assert!(
+            started.elapsed() < Duration::from_secs(120),
+            "Docker answers: {service}"
+        );
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
 /// The second computer, removed when the test ends.
 struct Second {
     folder: PathBuf,
@@ -69,6 +89,7 @@ impl Second {
             "rustc",
             &["--edition=2024", "-Ctarget-feature=+crt-static", "-o", &program, ASKER],
         );
+        docker_answers();
         let _earlier = run("docker", &["rm", "--force", CONTAINER]);
         let volume = format!("{}:C:\\test", second.folder.display());
         let wait = ["ping", "-t", "127.0.0.1"];
