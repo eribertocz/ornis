@@ -33,6 +33,13 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   stops when the new one lacks the administrator group. On the loopback listeners of INS-6.7 and
   ADM-5.3, the only `Host` and `Origin` accepted are `localhost` with their port, and the cookie has
   its own name.
+  The requests that a page makes by itself say so, and do not count as use.
+- **ADM-1.7.** **An order is carried out once.** The browser gives each order an identifier of 128 random bits. `ornis` keeps it with its outcome for 24 hours [Default] and, when it comes again,
+  answers that outcome and does nothing more; the same identifier with another order, or from another session, is refused with `ORN_ADM_ORDER_REFUSED`. When an answer does not arrive, the browser asks for the outcome and never
+  sends the order again by itself.
+- **ADM-1.8.** **An order that needs a fresh sign-in** (ACS-3.5). `ornis` answers `ORN_ACS_CONFIRMATION_REQUIRED` and keeps that one order with the session for 5 minutes [Default]. After the sign-in it carries out exactly
+  that order, once, and only when the person is the same, by issuer and subject, the sign-in is later than the order, and its `state` was made for that order. A second order takes the place of the one that waits.
+  Nothing of it is in an address nor in the storage of the browser. Before the person goes to the provider, the page says what will be done.
 - **ADM-1.5.** Before the console is shown inside Ceyx (ADM-1.2), this file states how that piece is
   authenticated without a token; until then, the console is served only on its own name.
 - **ADM-1.6.** **The progress of an upgrade is not lost.** Step 4 of UPG-1.10 ends the session of the console while the provider is stopped. So,
@@ -50,6 +57,12 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   "Create diagnostic report"; "Pause"; "Uninstall". A task that the installed version does not have is
   not shown, not even disabled: upgrades and "Return to the previous version" come with UPG, growing with
   GRW, and changing identity provider with IDP-6.
+- **ADM-2.5.** **No button without its place.** A row, a button or a link exists only when the page that it opens exists in that version. An address that the console
+  does not have shows `console.missing-page.title`, with the way to the section "Installation".
+- **ADM-2.6.** **The account.** The button of the account opens the name of the person, the language and "Sign out", which ends the session of the console and that of the provider.
+- **ADM-2.7.** **The button of a notice** bears the title of the page of its place. With several severe notices, the first in the order of NTC-2.1 takes the head of the page, and
+  the others follow it in the same form.
+- **ADM-2.8.** **A service that does not answer** has the button `console.service.start-again`, which starts that service and no other. "Restore a backup" is offered there only for Ceyx (ADM-5.2).
 - **ADM-2.3.** **State of a piece.** Every 30 seconds [Default] `ornis` runs its probe: green when it
   answers, yellow after one failure or when a notice of attention is open for it, red after three
   failures in a row or with a severe notice. The words beside the color are those of
@@ -152,6 +165,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | Code | Rule | Meaning |
 |---|---|---|
 | `ORN_ADM_BUSY` | ADM-7.1 | Another task holds the lock |
+| `ORN_ADM_ORDER_REFUSED` | ADM-1.7 | The identifier of an order was used for another order, or in another session |
 | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 | A change asked from another origin or host, or without the token of the session |
 | `ORN_ADM_RESCUE_EXPIRED` | ADM-5.3 | The rescue link expired |
 
@@ -182,3 +196,9 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 14 | Return from the provider with the `state` of another browser | Refused | ADM-1.4 |
 | 15 | Company provider: a person leaves the administrator group with the console open | Refused once the token ends | ADM-1.4, ACS-4.2 |
 | 16 | The browser that began an upgrade, and another, while `ornis` is replaced; the same cookie on any other page | Progress and outcome; asks to sign in; refused | ADM-1.6 |
+| 17 | "Back up now" sent twice with one identifier, the answer of the first cut; the identifier with another order, and from another session | One backup; the outcome of the first; `ORN_ADM_ORDER_REFUSED` twice | ADM-1.7 |
+| 18 | An order that needs a fresh sign-in, confirmed by its person; by another person; after 5 minutes; its return opened twice; with the `state` of another order | Carried out once; refused; refused; once; refused | ADM-1.8 |
+| 19 | A page open 31 minutes that only refreshes itself | Session ended | ADM-1.4 |
+| 20 | An unknown address; every button and link of every screen | The page of ADM-2.5; each opens a page that exists | ADM-2.5 |
+| 21 | "Sign out", then "Back" in the browser | Asks to sign in, in the provider too | ADM-2.6 |
+| 22 | Accipiter does not answer; Ceyx does not answer | Both can be started again; only Ceyx offers the restore | ADM-2.8 |

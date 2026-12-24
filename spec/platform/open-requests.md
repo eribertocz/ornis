@@ -23,7 +23,7 @@ is closed when the module publishes it in a release; the specification author re
 | OPEN-13 | Mergus | `commands.serve` for its scheduler | DLV-1.7 |
 | OPEN-14 | Accipiter | Recording every change of issuers and scope ceilings it reads | SEC-3 T27 |
 | OPEN-15 | Accipiter, Ceyx, Nucifraga | C6 1.1, `loopback_http`: accepting `http://localhost:<port>` for its own address and its issuer while it listens only on loopback, outside its development mode (DLV-6.8) | INS-2.2, DLV-12.2 |
-| OPEN-16 | Accipiter, Mergus | C6 1.1, `peer_places`: Accipiter names the key that takes the place where Mergus publishes, and Mergus lists that place in `state[]` (DLV-6.8, accipiter#348) | DLV-6.6 |
+| OPEN-16 | Accipiter, Mergus | C6 1.1, `peer_places`: Accipiter names the key that takes the place where Mergus publishes, and Mergus lists that place in `state[]` (DLV-6.8, accipiter#348). Accipiter answered in its 0.7.0: the place `gold` of `mergus`, in the key `mergus.location`, given exactly as in Mergus. It is settled once the sheet of Mergus 0.9.0 lists that place | DLV-6.6 |
 | OPEN-17 | Accipiter | C6 1.1, `issuer_keys.scope_claim`: the key with the name of the claim that carries the scopes (DLV-6.8) | ACS-1.8 |
 | OPEN-18 | Every module with the method `commands` | C6 1.1, `backup.while`: whether its backup command works while the service runs, so that a backup does not pause it (DLV-10.8) | BKP-1.4 |
 | OPEN-19 | Ceyx, Nucifraga | Sending `resource` (RFC 8707) with the address of Accipiter in the authorization request; for Ceyx, in 0.4.0 | IDP-7.5 |

@@ -36,7 +36,9 @@ the others without surprise.
 - **ENG-1.8.** Every public item is documented. No global mutable state.
 - **ENG-1.9.** A text a person reads is a key of a text catalog, never a literal in code. The
   catalog has Spanish and English, both complete; Spanish addresses the person as *usted*, as in
-  Ceyx. A new language is a new catalog file, with no change of code.
+  Ceyx. A new language is a new catalog file, with no change of code. What only the browser shows is in
+  the catalog of the console, `console/catalog/`; a text that a program also says is only in that of the
+  programs, `crates/ornis-catalog/catalog/`, and the console reads it from there when it is built.
 - **ENG-1.10.** A refactor and a behavior change never share a commit.
 - **ENG-1.11.** The installation console is a browser application served by the `ornis` program.
   Its logic is plain TypeScript in strict mode, with no `any` and no non-null assertion; Svelte
