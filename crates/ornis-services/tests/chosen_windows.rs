@@ -8,7 +8,7 @@
 
 mod support;
 
-use ornis_module::Layout;
+use ornis_module::{Layout, Service};
 use ornis_services::{Ground, Inside, ServiceManager, SystemError, WindowsGround, WindowsServices};
 use ornis_windows::{data_folder, is_in_a_local_disk, owner_of, programs_folder};
 use std::path::{Path, PathBuf};
@@ -18,6 +18,25 @@ use std::process::Command;
 fn said(program: &str, arguments: &[&str]) -> String {
     let output = Command::new(program).args(arguments).output().expect("ran");
     String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// The services of an invented installation, in this computer: only then their accounts exist.
+fn installed() -> (WindowsServices, Vec<Service>) {
+    let layout = Layout::windows(&programs_folder().expect("a folder"), &data_folder().expect("a folder"));
+    let services = support::installation_in(layout.clone()).services();
+    let manager = WindowsServices::new(layout);
+    manager.install(&services).expect("installed");
+    (manager, services)
+}
+
+/// Make the folder of the backups in `path`.
+fn make_in(path: &Path, services: &[Service], may_be_chosen: &dyn Fn(&Path) -> bool) -> Result<(), SystemError> {
+    let inside = Inside {
+        name: "ornis-backups",
+        services,
+        may_be_chosen,
+    };
+    WindowsGround.make_inside(path, &inside)
 }
 
 /// Make `link` a junction to `target`, as any person may.
@@ -34,24 +53,14 @@ fn junction(link: &Path, target: &Path) {
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_5_2_cases_22e_22g_and_22h_the_folder_of_the_backups_is_the_one_that_was_opened() {
-    let layout = Layout::windows(&programs_folder().expect("a folder"), &data_folder().expect("a folder"));
-    let services = support::installation_in(layout.clone()).services();
-    let manager = WindowsServices::new(layout);
-    manager.install(&services).expect("installed");
+    let (manager, services) = installed();
     let chosen = PathBuf::from(format!(r"C:\ornis chosen {}", std::process::id()));
     let (real, link, victim) = (chosen.join("real"), chosen.join("link"), chosen.join("victim"));
     for folder in [&real.join("inner"), &victim] {
         std::fs::create_dir_all(folder).expect("made");
     }
     junction(&link, &real);
-    let make_with = |path: &Path, may_be_chosen: &dyn Fn(&Path) -> bool| {
-        let inside = Inside {
-            name: "ornis-backups",
-            services: &services,
-            may_be_chosen,
-        };
-        WindowsGround.make_inside(path, &inside)
-    };
+    let make_with = |path: &Path, may_be_chosen: &dyn Fn(&Path) -> bool| make_in(path, &services, may_be_chosen);
     let make = |path: &Path| make_with(path, &|_| true);
     let refused = |path: &Path| assert_eq!(make(path), Err(SystemError::Taken(path.to_owned())), "{path:?}");
     refused(&link);
@@ -109,5 +118,34 @@ fn prc_5_2_cases_22e_22g_and_22h_the_folder_of_the_backups_is_the_one_that_was_o
     assert_eq!(owner_of(&victim).expect("an owner"), before);
     std::fs::remove_dir(person.join("ornis-backups")).expect("removed");
     std::fs::remove_dir_all(&chosen).expect("removed");
+    manager.remove(&services).expect("removed");
+}
+
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn prc_5_2_case_22j_a_folder_open_to_everybody_is_right_and_one_whose_list_names_ornis_is_not() {
+    let (manager, services) = installed();
+    // The second disk, where this computer has one.
+    let disks = [r"C:\", r"D:\"].map(Path::new);
+    for disk in disks.into_iter().filter(|disk| is_in_a_local_disk(disk)) {
+        let chosen = disk.join(format!("ornis open {}", std::process::id()));
+        std::fs::create_dir(&chosen).expect("made");
+        let grant = |entry: &str| {
+            let status = Command::new("icacls").arg(&chosen).args(["/grant", entry]).status();
+            assert!(status.expect("ran").success(), "{entry}");
+        };
+        // Everybody, and every account that signed in, as Windows makes the folders of a second disk.
+        grant("*S-1-1-0:(OI)(CI)(M)");
+        grant("*S-1-5-11:(OI)(CI)(M)");
+        assert_eq!(make_in(&chosen, &services, &|_| true), Ok(()), "{chosen:?}");
+        let made = chosen.join("ornis-backups");
+        let list = said("icacls", &[&made.display().to_string()]);
+        assert!(list.contains(r"NT SERVICE\ornis:"), "{list}");
+        assert!(!list.contains("Everyone") && !list.contains("Authenticated"), "{list}");
+        grant(r"NT SERVICE\ornis:(RX)");
+        let refused = make_in(&chosen, &services, &|_| true);
+        assert_eq!(refused, Err(SystemError::Taken(chosen.clone())));
+        std::fs::remove_dir_all(&chosen).expect("removed");
+    }
     manager.remove(&services).expect("removed");
 }
