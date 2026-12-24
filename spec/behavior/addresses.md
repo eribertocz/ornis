@@ -99,6 +99,12 @@ constraints (RFC 5280), mDNS (RFC 6762).
   every device must trust the new root. Without a local authority there is no root key, and the old
   key is not asked for.
 
+- **NET-2.10.** **This computer resolves its own names.** In the office door, operation 4 of the updater (PRC-5.2) writes the internal names of NET-4.1
+  in the `hosts` file of the system, each with `127.0.0.1`, between two lines that mark them as of Ornis, so that every program of the computer finds them
+  with no network and no name server, and nothing changes there when the network does. The rest of the file stays byte for byte. When another line of the file
+  gives one of those names another address, nothing is written: `ORN_NET_NAME_TAKEN`, with that address. Uninstalling removes only the lines that the updater
+  recorded, also when the marks are gone. Other devices never receive `127.0.0.1`: what is published follows NET-2.8.
+
 ## NET-3 Public authority
 
 - **NET-3.1.** With an own domain, `ornis` obtains certificates directly from a free public
@@ -149,6 +155,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
   all on 443, and INS-4.16 allows 11443 for Ceyx.
 - **NET-4.3.** Each service listens itself, with its own certificate, through the bindings its
   release sheet declares (DLV-6.6). `ornis` does not forward any request of a service (PRI-2).
+  In the office door they listen on `127.0.0.1` when only this computer uses the installation, and on `0.0.0.0` behind the rules of NET-5.1
+  when other devices do.
 - **NET-4.4.** During a pause (ADM-3), while Ceyx is stopped, `ornis` serves on Ceyx's name only a
   static maintenance page: no script, no cookie, no service worker, with a link to the console's
   name.
@@ -176,6 +184,13 @@ constraints (RFC 5280), mDNS (RFC 6762).
   host firewall in the office door, before a service listens, for the services, for port 80 of
   NET-4.5 and, where the own responder publishes the names (NET-2.1), for UDP 5353; on Windows,
   for the private and domain profiles only. Uninstalling removes it (ADM-8.1). A public IPv6 address on an interface gives a lasting notice.
+- **NET-5.9.** **The firewall also refuses.** An allow rule alone leaves a port open where another rule of the computer already opens it. So in the office door, for each TCP
+  port of NET-4.2 and for port 80 of NET-4.5, `ornis` writes two rules: allow the ranges of NET-5.1, and refuse every other address. UDP 5353 has only the first, because
+  other programs share it. The refusal exists before the service listens.
+  1. **Windows:** the refusal holds in every profile, and in the public one it refuses every address. A refusal of Windows wins over any allow rule, so it names the
+     addresses outside the ranges, never all of them, in the private and domain profiles.
+  2. **Linux:** both are in a table of nftables of its own, `inet ornis`, restored at each start of the computer before the services. Where `ufw` or `firewalld` is active, whose own
+     refusal would come after it, `ornis` also adds there the rules that allow the ranges, and removes only those that it added.
 - **NET-5.2.** Opening to the internet is a separate choice, confirmed (ACS-3.5) and recorded.
   Even then, the console, the rescue, the first start and the administration of the bundled
   provider accept only the internal ranges. With the bundled provider this choice is offered only
@@ -225,6 +240,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 2e | A leaf for `x.<installation>.local` asked of the issuing helper | Refused | NET-2.3 |
 | 2f | The router gives the computer another address, and it wakes up from sleep | Every name gives the new address within 30 seconds, and no other | NET-2.8 |
 | 2g | A computer with a virtual adapter and a VPN | Every name gives only the address of the local network | NET-2.8 |
+| 2h | This computer without a network, a Linux server without a program of mDNS, and a network whose address changes: every name asked on this computer | `127.0.0.1` | NET-2.10 |
+| 2i | A `hosts` file with other lines, without a last line end, with one of the names already there, and with the marks deleted before uninstalling | The other lines byte for byte; `ORN_NET_NAME_TAKEN` and nothing written; only the recorded lines removed | NET-2.10 |
 | 3 | Every name resolved from default Ubuntu, Fedora, Windows 11, macOS, iOS and Android clients | Resolved | NET-2.1 |
 | 4 | Leaf at two thirds of its life | Renewed | NET-2.7 |
 | 5 | 45-day public certificate | Renewed in its ARI window | NET-3.4 |
@@ -232,8 +249,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 6b | A company certificate with each cause of NET-3.6, and with two at once | Refused; the first cause named | NET-3.6 |
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
+| 8b | Another rule of the computer opens a port of NET-4.2 to everybody; Windows, nftables alone, `ufw` and `firewalld`; and Windows with its network turned public | A public address refused; an internal one answered, except in the public network | NET-5.9 |
 | 9 | Exposed; console requested from a public address | Refused | NET-5.2 |
-| 10 | Port 80 scanned, with the local authority and with a public one | `/root` answers the certificate and every other path `404`; closed outside NET-3.3 | NET-4.5 |
+| 10 | Port 80 scanned, with the local authority and with a public one | `/root` answers the certificate, `/guide` its page and every other path `404`; closed outside NET-3.3 | NET-4.5 |
 | 11 | A question for a name from another computer, Windows and Linux | Answered through the firewall | NET-5.1, NET-2.1 |
 | 12 | Search the computer and an opened backup for the root key after the first start | Only the copy sealed to the recovery key | NET-2.9 |
 | 13 | Added ranges `0.0.0.0/0`, `::/0` and `8.8.8.0/24` | `ORN_NET_RANGE_PUBLIC` | NET-5.1 |

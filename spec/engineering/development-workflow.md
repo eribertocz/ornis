@@ -97,6 +97,10 @@ file the pull request may change.
   review (FLU-8.1), not a permission GitHub enforces.
 - **FLU-5.8.** If an agent is denied a command or a tool, it stops and reports it. Nobody reaches
   the same result through another command, another tool or a program of their own.
+- **FLU-5.9.** **A pinned dependency may be downloaded** [Maintainer, decision 72]. A session and its tests may download, without asking, a file of a dependency
+  that this repository names with its exact version, address and SHA-256, and read the public source of that version. They use `gh release download`, `git clone`
+  or the package manager of the language, and check the SHA-256 before the first start; a file that differs is deleted, never started, and reported. Nothing is
+  written in that repository. This allows no other program or version, and changes no denied command: one that is denied follows FLU-5.8.
 
 ## FLU-6 Review of a pull request
 
