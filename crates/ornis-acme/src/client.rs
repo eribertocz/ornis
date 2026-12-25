@@ -117,13 +117,36 @@ impl AcmeClient {
         Ok(made)
     }
 
+    /// Read the directory again before the next request, because an address of it may have moved.
+    fn forget(&self) {
+        *self.known.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
     /// The order at `address`, as the authority has it now.
     async fn with_order(&self, account: &Account, address: &str) -> Result<Order, AcmeError> {
         let account = self.account(account).await?;
         // It comes from a file.
         own_address(&self.way.directory, address).ok_or(AcmeError::Refused)?;
         let order = account.order(address.to_owned()).await;
-        order.map_err(|error| self.way.told(&error))
+        order.map_err(|error| {
+            self.forget();
+            self.way.told(&error)
+        })
+    }
+
+    /// A new order for `name`, at the address of the directory that was read; at that of today when nothing is there.
+    async fn ordered(&self, account: &Account, name: &str, replaces: Option<&str>) -> Result<String, AcmeError> {
+        let known = self.account(account).await?;
+        let mut order = self.new_order(&known, name, replaces).await;
+        if order == Err(AcmeError::Gone) {
+            self.forget();
+            let known = self.account(account).await?;
+            order = self.new_order(&known, name, replaces).await;
+        }
+        if order.is_err() {
+            self.forget();
+        }
+        order.map_err(without_order)
     }
 
     async fn new_order(
@@ -139,7 +162,7 @@ impl AcmeClient {
             None => new,
         };
         let order = account.new_order(&new).await;
-        let order = order.map_err(|error| without_order(self.way.told(&error)))?;
+        let order = order.map_err(|error| self.way.told(&error))?;
         let own = own_address(&self.way.directory, order.url()).ok_or(AcmeError::Refused)?;
         Ok(own.as_str().to_owned())
     }
@@ -178,13 +201,12 @@ impl AcmeAuthority for AcmeClient {
 
     fn order(&self, account: &Account, name: &str, replaces: Option<&str>) -> Result<String, AcmeError> {
         block_on(async {
-            let account = self.account(account).await?;
-            let first = self.new_order(&account, name, replaces).await;
+            let first = self.ordered(account, name, replaces).await;
             match first {
                 // The member only helps the authority. One that does not know the certificate in use, because another gave it,
                 // or that was told already, answers as it likes: none of its words is about the name.
                 Err(AcmeError::Refused | AcmeError::Unreachable) if replaces.is_some() => {
-                    self.new_order(&account, name, None).await
+                    self.ordered(account, name, None).await
                 }
                 first => first,
             }

@@ -288,7 +288,7 @@ impl Server {
         let number = rest.and_then(|rest| rest.parse().ok());
         Ok(match (kind, number) {
             ("directory", _) => Self::directory(&state),
-            ("nonce", _) => plain(200, &json!({})),
+            ("nonce" | "number", _) => plain(200, &json!({})),
             ("account", _) => {
                 Self::keep_account(&mut state, &body);
                 with_header(
@@ -297,7 +297,7 @@ impl Server {
                     &format!("{HOST}/account/1"),
                 )
             }
-            ("order", None) => Self::new_order(&mut state, &payload),
+            ("order" | "other", None) => Self::new_order(&mut state, &payload),
             ("order", Some(number)) => Self::look(&mut state, number),
             ("authorization", Some(number)) => {
                 let challenge = self.challenge(&mut state, number, false);

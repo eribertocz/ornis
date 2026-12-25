@@ -133,6 +133,21 @@ impl SimulatedAuthority {
         self.state().terms = terms.map(str::to_owned);
     }
 
+    /// Forget every account: its directory answers as before, and whoever orders is told that the account does not exist.
+    pub fn forget_accounts(&self) {
+        self.state().accepted.clear();
+    }
+
+    /// End every order that is open, as after the week that an authority keeps one.
+    pub fn expire_orders(&self) {
+        let mut state = self.state();
+        let open = state
+            .orders
+            .values_mut()
+            .filter(|order| order.step != OrderStep::Issued);
+        open.for_each(|order| order.step = OrderStep::Failed);
+    }
+
     /// Give this window for every certificate.
     pub fn set_window(&self, window: Option<Window>) {
         self.state().window = window;
@@ -200,7 +215,7 @@ impl SimulatedAuthority {
     ) -> Result<T, AcmeError> {
         self.call(named, |state| {
             if !state.accepted.contains_key(&account.address) {
-                return Err(AcmeError::Refused);
+                return Err(AcmeError::Terms);
             }
             act(state.orders.get_mut(address).ok_or(AcmeError::Gone)?)
         })
@@ -228,7 +243,7 @@ impl AcmeAuthority for SimulatedAuthority {
 
     fn order(&self, account: &Account, name: &str, replaces: Option<&str>) -> Result<String, AcmeError> {
         self.call(&format!("order {name}"), |state| {
-            let accepted = state.accepted.get(&account.address).ok_or(AcmeError::Refused)?;
+            let accepted = state.accepted.get(&account.address).ok_or(AcmeError::Terms)?;
             if *accepted != state.terms {
                 return Err(AcmeError::Terms);
             }

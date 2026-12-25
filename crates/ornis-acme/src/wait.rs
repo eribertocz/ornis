@@ -9,7 +9,7 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// The seconds from 1970 to the first moment of a day, by the count of days of the civil calendar.
+/// The seconds from 1970 to the first moment of a day, by the count of days of the civil calendar; `day` is 1 or more.
 fn seconds_of(year: u64, month: u64, day: u64) -> Option<u64> {
     // The year begins in March, so that the day of a leap year is the last one.
     let (year, month) = if month > 2 {
@@ -42,9 +42,11 @@ fn date(text: &str) -> Option<SystemTime> {
         number(minute, 2)?,
         number(second, 2)?,
     );
-    let is_real = (1..=31).contains(&day) && hour < 24 && minute < 60 && second <= 60;
+    if !(1..=31).contains(&day) || hour >= 24 || minute >= 60 || second > 60 {
+        return None;
+    }
     let seconds = seconds_of(number(year, 4)?, month, day)? + hour * 3600 + minute * 60 + second;
-    is_real.then(|| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+    Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
 /// The instant until which `text`, a value of `Retry-After` that arrived at `now`, asks to wait; `None` when it is not

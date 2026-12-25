@@ -73,7 +73,7 @@ fn net_3_9_a_directory_with_an_address_of_another_host_is_refused_and_nothing_mo
 }
 
 #[test]
-fn net_3_9_the_terms_may_be_a_page_of_another_host_but_never_one_without_tls() {
+fn net_3_9_case_6l_the_terms_may_be_a_page_of_another_host_but_never_one_without_tls() {
     assert_eq!(
         Rig::new().client.terms(),
         Ok(Some("https://pages.example/terms/1".to_owned()))
@@ -100,6 +100,7 @@ fn net_3_9_the_terms_may_be_a_page_of_another_host_but_never_one_without_tls() {
     let bad = [
         "http://pages.example/terms",
         "javascript:alert(1)",
+        "data:text/html,terms",
         "",
         "https://",
         "https://a.example/\u{202e}",
@@ -336,6 +337,34 @@ fn net_3_9_3_an_order_that_the_authority_does_not_have_is_gone_with_a_body_or_wi
 }
 
 #[test]
+fn net_3_9_an_authority_that_moves_an_address_is_found_again_without_a_new_start() {
+    let gone = Answer {
+        status: 404,
+        ..Answer::default()
+    };
+    // With a document that says it, and with nothing at all, as every answer to a question for a number is.
+    let moved = ("newOrder", "/order", "/other");
+    let cases = [
+        (moved, problem(404, "malformed")),
+        (moved, gone.clone()),
+        (("newNonce", "/nonce", "/number"), gone),
+    ];
+    for ((member, before, path), answer) in cases {
+        let rig = Rig::new();
+        let account = rig.account();
+        rig.client.order(&account, NAME, None).expect("an order");
+        rig.server.set(Hostile {
+            instead: vec![(before.to_owned(), answer.clone())],
+            directory: vec![(member.to_owned(), json!(format!("{HOST}{path}")))],
+            ..Hostile::default()
+        });
+        rig.server.take_asked();
+        let order = rig.client.order(&account, NAME, None);
+        assert!(order.is_ok(), "{member}: {order:?} {:?}", rig.server.take_asked());
+    }
+}
+
+#[test]
 fn net_3_2_an_order_whose_name_can_be_proved_only_through_http_fails() {
     let rig = Rig::new();
     let account = rig.account();
@@ -497,6 +526,8 @@ fn net_3_9_what_retry_after_may_hold() {
         "soon",
         "Fri, 15 Jan 2027 09:00:00 CET",
         "Fri, 32 Jan 2027 09:00:00 GMT",
+        "Sun, 00 Mar 0000 00:00:00 GMT",
+        "Fri, 15 Jan 2027 24:00:00 GMT",
     ];
     for text in none {
         assert_eq!(wait_until(text, now), None, "{text}");
