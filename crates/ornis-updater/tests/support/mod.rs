@@ -305,7 +305,12 @@ impl World {
 
     /// The answer to `operation`.
     pub fn ask(&self, operation: &Value) -> Value {
-        let request = json!({ "version": 1, "task": TASK, "operation": operation });
+        self.ask_in(TASK, operation)
+    }
+
+    /// The answer to `operation` for the task `task`.
+    pub fn ask_in(&self, task: &str, operation: &Value) -> Value {
+        let request = json!({ "version": 1, "task": task, "operation": operation });
         self.ask_raw(request.to_string().as_bytes())
     }
 

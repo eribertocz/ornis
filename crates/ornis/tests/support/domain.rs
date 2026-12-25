@@ -93,7 +93,7 @@ impl Updater {
             .collect()
     }
 
-    fn certificate(&self, owner: &str, secret: &Value) -> Result<Value, NotPlaced<std::io::Error>> {
+    fn certificate(&self, task: &str, owner: &str, secret: &Value) -> Result<Value, NotPlaced<std::io::Error>> {
         let text = |name: &str| secret[name].as_str().unwrap_or_default().to_owned();
         let name = address().name_of(owner).unwrap_or_default();
         let (folder, console) = (self.folder(owner), self.folder("ornis"));
@@ -105,14 +105,14 @@ impl Updater {
         let every = Expected::EveryService(&address);
         let period = |from, until| json!({ "from": instant::written(from), "until": instant::written(until) });
         let accepted = match secret["kind"].as_str() {
-            Some("certificate") => place.load((&text("certificate"), &text("key")), every, &roots, now)?,
+            Some("certificate") => place.load((task, &text("certificate"), &text("key")), every, &roots, now)?,
             Some("same-certificate") => {
                 let given = Place::new(console.as_ref(), files()).in_place(&address, address.as_str());
                 let given = given.map_err(NotPlaced::Folder)?.expect("one to give");
                 place.put((&given.chain, given.expose_key()), every, &roots, now)?
             }
             Some("previous-certificate") => {
-                place.unload(&text("loaded")).map_err(NotPlaced::Folder)?;
+                place.unload(task, &text("loaded")).map_err(NotPlaced::Folder)?;
                 return Ok(json!({}));
             }
             Some("request") => {
@@ -142,7 +142,7 @@ impl Caller for Updater {
             "refused_by_others": null });
         if operation["kind"] == "write-secret" {
             let owner = operation["module"].as_str().expect("a module");
-            match self.certificate(owner, &operation["secret"]) {
+            match self.certificate(message["task"].as_str().expect("a task"), owner, &operation["secret"]) {
                 Ok(told) => {
                     let told = told.as_object().expect("an object").clone();
                     answer.as_object_mut().expect("an object").extend(told);

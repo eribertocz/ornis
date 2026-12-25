@@ -19,6 +19,8 @@ const ASKED: &str = ".asked";
 
 /// What follows the name of a file that was in use before the certificate of now was loaded.
 const BEFORE: &str = ".before";
+/// What follows the name of the certificate in the file that says which task loaded it: only that one undoes it.
+const TASK: &str = ".task";
 
 /// The secret folder of a service, as the program that writes it sees it.
 pub trait SecretFolder {
@@ -140,7 +142,7 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
     }
 
     /// End what a cut left in the middle: when the certificate and the key that are there are not a pair, the one that
-    /// waited takes their place; otherwise that one is forgotten.
+    /// waited takes their place, and when they are already that one, its authorities do; otherwise it is forgotten.
     pub fn settle(&self) -> Result<(), F::Error> {
         let mut waits = false;
         for name in self.names() {
@@ -149,9 +151,9 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
         if !waits {
             return Ok(());
         }
-        let waiting = self.pair(NEXT)?;
-        let is_there = self.pair("")?.as_ref().is_some_and(is_whole);
-        if let Some(waiting) = waiting.filter(|waiting| !is_there && is_whole(waiting)) {
+        let waiting = self.pair(NEXT)?.filter(is_whole);
+        let there = self.pair("")?.filter(is_whole);
+        if let Some(waiting) = waiting.filter(|waiting| there.as_ref().is_none_or(|there| there == waiting)) {
             let authorities = match &self.files.authorities {
                 Some(name) => self.folder.read(&format!("{name}{NEXT}"))?,
                 None => None,
@@ -194,40 +196,51 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
         Ok(accepted)
     }
 
-    /// The same as [`Self::put`], and what was in the place is kept beside it: until its task has ended, that one may
-    /// have to come back.
+    /// The same as [`Self::put`] of `chain` with `key` for the task `task`, and what was in the place is kept beside it:
+    /// until its task has ended, that one may have to come back. The same task again keeps what it kept.
     pub fn load(
         &self,
-        pair: (&str, &str),
+        (task, chain, key): (&str, &str, &str),
         expected: Expected<'_>,
         roots: &dyn TrustedRoots,
         now: SystemTime,
     ) -> Result<Accepted, NotPlaced<F::Error>> {
         self.settle().map_err(NotPlaced::Folder)?;
-        let accepted =
-            check(pair.0, pair.1, expected, roots, now).map_err(|error| NotPlaced::Folder(error.into()))??;
-        let there = self.pair("").map_err(NotPlaced::Folder)?;
-        if there.as_ref().is_none_or(|there| there.0 != accepted.chain) {
-            self.remember(there.as_ref()).map_err(NotPlaced::Folder)?;
-        }
-        self.put(pair, expected, roots, now)
+        // What does not serve changes nothing, not even what is kept.
+        check(chain, key, expected, roots, now).map_err(|error| NotPlaced::Folder(error.into()))??;
+        self.remember(task).map_err(NotPlaced::Folder)?;
+        self.put((chain, key), expected, roots, now)
     }
 
-    fn remember(&self, there: Option<&Pair>) -> Result<(), F::Error> {
-        if let Some(there) = there {
-            return self.write(there, None, BEFORE);
-        }
-        self.names()
-            .try_for_each(|name| self.folder.remove(&format!("{name}{BEFORE}")))
+    fn task_file(&self) -> String {
+        format!("{}{TASK}", self.files.certificate)
     }
 
-    /// Bring back what was in the place before the certificate `loaded`, the SHA-256 of its leaf, was loaded. When
-    /// another one is there, that one never took the place, or it is already undone: nothing changes.
-    pub fn unload(&self, loaded: &str) -> Result<(), F::Error> {
+    /// Keep what is there beside it for `task`, whose name is written last: with it, all of it is there.
+    fn remember(&self, task: &str) -> Result<(), F::Error> {
+        let file = self.task_file();
+        if self.folder.read(&file)?.as_deref() == Some(task) {
+            return Ok(());
+        }
+        // While it is replaced it is of no task.
+        self.folder.remove(&file)?;
+        match self.pair("")? {
+            Some(there) => self.write(&there, None, BEFORE)?,
+            None => self
+                .names()
+                .try_for_each(|name| self.folder.remove(&format!("{name}{BEFORE}")))?,
+        }
+        self.folder.write(&[(&file, task)])
+    }
+
+    /// Bring back what was in the place before the task `task` loaded the certificate `loaded`, the SHA-256 of its leaf.
+    /// When another one is there, or another task loaded it, that one never took the place, or it is already undone:
+    /// nothing changes.
+    pub fn unload(&self, task: &str, loaded: &str) -> Result<(), F::Error> {
         self.settle()?;
         let there = self.pair("")?;
         let is_it = there.is_some_and(|(chain, _)| crate::check::fingerprint(&chain).as_deref() == Some(loaded));
-        if !is_it {
+        if !is_it || self.folder.read(&self.task_file())?.as_deref() != Some(task) {
             return Ok(());
         }
         match self.pair(BEFORE)?.filter(is_whole) {

@@ -51,6 +51,8 @@ fn doors(configuration: &Configuration, parts: &Parts, state: &State) -> Option<
             authority: Arc::new(AcmeClient::new(directory.clone(), way, parts.clock.clone())),
             issuing: network.issuing.clone(),
             updater: office.updater.clone(),
+            roots: network.trusted.clone(),
+            clock: parts.clock.clone(),
             monotonic: parts.monotonic.clone(),
             randomness: parts.randomness.clone(),
         },

@@ -6,8 +6,8 @@
 )]
 
 use rcgen::{
-    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose,
-    PublicKeyData, date_time_ymd,
+    BasicConstraints, CertificateParams, CrlDistributionPoint, CustomExtension, DnType, ExtendedKeyUsagePurpose, IsCa,
+    Issuer, KeyPair, KeyUsagePurpose, PublicKeyData, SanType, date_time_ymd,
 };
 use rustls_pki_types::CertificateSigningRequestDer;
 use rustls_pki_types::pem::PemObject;
@@ -96,6 +96,42 @@ impl Authority {
         params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         (params.not_before, params.not_after) = (date_time_ymd(from, 1, 1), date_time_ymd(until, 1, 1));
         unix(&params.signed_by(key, &self.issuer).expect("signed").pem())
+    }
+
+    /// A leaf for `name` that is also for `other`, a name of another kind, with a new key: both in PEM.
+    pub fn leaf_and(&self, name: &str, other: SanType) -> (String, String) {
+        let key = KeyPair::generate().expect("a key");
+        let mut params = CertificateParams::new(vec![name.to_owned()]).expect("a name");
+        params.subject_alt_names.push(other);
+        params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        (params.not_before, params.not_after) = (date_time_ymd(2026, 1, 1), date_time_ymd(2028, 1, 1));
+        let made = params.signed_by(&key, &self.issuer).expect("signed");
+        (unix(&made.pem()), unix(&key.serialize_pem()))
+    }
+
+    /// A leaf for `name`, valid now, that says that its issuer and what was revoked are at `address`.
+    pub fn leaf_that_asks(&self, name: &str, address: &str) -> String {
+        /// The object identifier of the access to the authority (RFC 5280, 4.2.2.1).
+        const ACCESS: [u64; 9] = [1, 3, 6, 1, 5, 5, 7, 1, 1];
+        let of = |tag: u8, content: &[u8]| {
+            let length = u8::try_from(content.len()).expect("a short one");
+            [&[tag, length], content].concat()
+        };
+        // The certificate of the issuer (2) and the server that says whether it is revoked (1).
+        let way = |last: u8| {
+            let kind = of(0x06, &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, last]);
+            of(0x30, &[kind, of(0x86, address.as_bytes())].concat())
+        };
+        let access = of(0x30, &[way(2), way(1)].concat());
+        let mut params = CertificateParams::new(vec![name.to_owned()]).expect("a name");
+        params.custom_extensions = vec![CustomExtension::from_oid_content(&ACCESS, access)];
+        params.crl_distribution_points = vec![CrlDistributionPoint {
+            uris: vec![address.to_owned()],
+        }];
+        params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        (params.not_before, params.not_after) = (date_time_ymd(2026, 1, 1), date_time_ymd(2028, 1, 1));
+        let key = KeyPair::generate().expect("a key");
+        unix(&params.signed_by(&key, &self.issuer).expect("signed").pem())
     }
 
     /// A leaf for `names` with the public key `key`, valid now.

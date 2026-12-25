@@ -86,7 +86,7 @@ impl Updater {
                     told(there.chain, there.not_before, there.not_after)
                 }))
             }
-            _ => self.write_company(installed, name, (&address, &place), secret),
+            _ => self.write_company(installed, (task, name), (&address, &place), secret),
         }
     }
 
@@ -94,22 +94,21 @@ impl Updater {
     fn write_company(
         &self,
         installed: &Installed,
-        name: &str,
+        (task, name): (TaskIdentifier, &str),
         (address, place): (&Address, &Place<'_, OfService<'_>>),
         secret: &Secret,
     ) -> Result<Told, Refusal> {
-        let console = Owner::Ornis.as_str();
+        let (console, task) = (Owner::Ornis.as_str(), task.to_string());
         let (every, roots, now) = (Expected::EveryService(address), self.roots.as_ref(), self.clock.now());
         match secret {
             Secret::Certificate { certificate, key, .. } if name == console => Ok(accepted(place.load(
-                (certificate.text(), key.text()),
+                (&task, certificate.text(), key.text()),
                 every,
                 roots,
                 now,
             )?)),
             Secret::PreviousCertificate { loaded, .. } if name == console => {
-                place.unload(loaded)?;
-                Ok(Told::default())
+                Ok(place.unload(&task, loaded).map(|()| Told::default())?)
             }
             Secret::SameCertificate { .. } if name != console => {
                 let (folder, files) = self.folder_of_service(self.places_of(&self.installation(installed)?, console)?);

@@ -18,6 +18,8 @@ use support::{FixedSource, World};
 
 const ADDRESS: &str = "ornis.example.com";
 const BOTH: [&str; 2] = [ADDRESS, "*.ornis.example.com"];
+/// A second load is another task: each brings back what was there before it.
+const OTHER_TASK: &str = "123456789abcdef0123456789abcdef0";
 const NAME: &str = "data.ornis.example.com";
 
 const FAULTS: [SystemFault; 4] = [
@@ -108,10 +110,10 @@ fn net_3_6_and_prc_5_7_one_certificate_of_the_company_serves_every_service() {
     // Undone, the one before comes back; undone for another one, nothing changes.
     let undo = |loaded: &str| {
         let secret = json!({ "kind": "previous-certificate", "address": ADDRESS, "loaded": loaded });
-        world.ask(&write("ornis", secret))["outcome"].clone()
+        world.ask_in(OTHER_TASK, &write("ornis", secret))["outcome"].clone()
     };
     let second = root.leaf(&BOTH);
-    world.ask(&loaded(&second));
+    world.ask_in(OTHER_TASK, &loaded(&second));
     let mark = ornis_certificates::fingerprint(&second.0).expect("a certificate");
     assert_eq!(
         (undo("00"), pairs(&world)[1].0.clone()),

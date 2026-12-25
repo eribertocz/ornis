@@ -237,18 +237,77 @@ fn net_3_6_and_arc_4_4_a_loaded_certificate_is_undone_from_any_point_and_only_th
         let every = Expected::EveryService(&address);
         let before = there(folder).map(|there| there.chain);
         folder.cut_at.set(Some(folder.changes.get() + call));
-        let load = || place(folder).load((&second.0, &second.1), every, &roots, now());
+        let load = || place(folder).load(("task", &second.0, &second.1), every, &roots, now());
         let _may_be_cut = load();
         folder.work_again();
+        // Another task undoes nothing of this one.
+        let of_this = there(folder).map(|there| there.chain);
+        place(folder).unload("another", &mark(&second)).expect("nothing");
+        assert_eq!(there(folder).map(|there| there.chain), of_this);
         // One that never took the place, and one that is not the one of the task, change nothing.
         let now_there = there(folder).map(|there| there.chain);
-        place(folder).unload("00").expect("nothing");
+        place(folder).unload("task", "00").expect("nothing");
         assert_eq!(there(folder).map(|there| there.chain), now_there);
         for _ in 0..2 {
-            place(folder).unload(&mark(&second)).expect("undone");
+            place(folder).unload("task", &mark(&second)).expect("undone");
             assert_eq!(there(folder).map(|there| there.chain), before, "{call}");
         }
-        load().expect("loaded again");
+        place(folder)
+            .load(("another", &second.0, &second.1), every, &roots, now())
+            .expect("loaded again");
         assert_eq!(there(folder).map(|there| there.chain).as_ref(), Some(&second.0));
+    }
+}
+
+#[test]
+fn exp_3_3_the_same_certificate_loaded_twice_is_undone_to_itself() {
+    let mark = |pair: &(String, String)| ornis_certificates::fingerprint(&pair.0).expect("a certificate");
+    let (world, second) = world();
+    let (folder, roots, address) = (&world.folder, world.roots(), address());
+    let load = |task: &str| {
+        let every = Expected::EveryService(&address);
+        place(folder).load((task, &second.0, &second.1), every, &roots, now())
+    };
+    let chain = || there(folder).expect("a pair").chain;
+    load("first").expect("loaded");
+    load("second").expect("loaded again");
+    place(folder).unload("second", &mark(&second)).expect("undone");
+    assert_eq!(chain(), second.0, "it was there before the second task");
+    // The first one ended: it undoes nothing any longer.
+    place(folder).unload("first", &mark(&second)).expect("nothing");
+    assert_eq!(chain(), second.0);
+}
+
+#[test]
+fn net_3_6_and_arc_4_4_after_a_cut_the_authorities_are_those_of_the_certificate_that_is_there() {
+    let both = ["ornis.example.com", "*.ornis.example.com"];
+    for call in 0.. {
+        assert!(call < 30, "it never ends");
+        let (first, second) = (Authority::root("First root"), Authority::root("Second root"));
+        let roots = KnownRoots::new([first.der.clone(), second.der.clone()]);
+        let (folder, address) = (Folder::default(), address());
+        let put = |root: &Authority| {
+            let (chain, key) = root.leaf(&both);
+            let every = Expected::EveryService(&address);
+            place(&folder)
+                .put((&chain, &key), every, &roots, now())
+                .map(|put| put.chain)
+        };
+        let old = put(&first).expect("it serves");
+        folder.cut_at.set(Some(folder.changes.get() + call));
+        let done = put(&second);
+        folder.work_again();
+        // The next start of the updater does only this: nobody puts the certificate again.
+        place(&folder).settle().expect("settled");
+        let of = if there(&folder).expect("a pair").chain == old {
+            &first
+        } else {
+            &second
+        };
+        assert_eq!(folder.files.borrow()["authorities"], of.pem, "{call}");
+        assert_eq!(names(&folder), ["authorities", "certificate", "key"], "{call}");
+        if done.is_ok() {
+            break;
+        }
     }
 }

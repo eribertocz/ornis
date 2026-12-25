@@ -95,24 +95,21 @@ pub struct Accepted {
     pub not_after: SystemTime,
 }
 
-/// The names of DNS that `leaf` is for.
-fn names_of(leaf: &x509_cert::Certificate) -> Vec<String> {
+/// Every name that `leaf` is for, of whatever kind.
+fn names_of(leaf: &x509_cert::Certificate) -> Vec<GeneralName> {
     let mut extensions = leaf.tbs_certificate().extensions().into_iter().flatten();
     let names = extensions.find(|extension| extension.extn_id == SubjectAltName::OID);
     let names = names.and_then(|names| SubjectAltName::from_der(names.extn_value.as_bytes()).ok());
-    let names = names.into_iter().flat_map(|names| names.0);
-    names
-        .filter_map(|name| match name {
-            GeneralName::DnsName(name) => Some(name.to_string()),
-            _ => None,
-        })
-        .collect()
+    names.map(|names| names.0).unwrap_or_default()
 }
 
 /// The first name of DNS that the certificate `leaf` is for.
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) fn first_name(leaf: &CertificateDer<'_>) -> Option<String> {
-    names_of(&parsed(leaf)?).into_iter().next()
+    names_of(&parsed(leaf)?).into_iter().find_map(|name| match name {
+        GeneralName::DnsName(name) => Some(name.to_string()),
+        _ => None,
+    })
 }
 
 /// Whether `certificate` signs others.
@@ -137,7 +134,9 @@ fn missing(end: &EndEntityCert<'_>, leaf: &x509_cert::Certificate, expected: Exp
         Expected::EveryService(address) => address.names().into_iter().find(|name| !is_for(name)),
         Expected::Only(name) => {
             let names = names_of(leaf);
-            let is_only = matches!(names.as_slice(), [only] if only.eq_ignore_ascii_case(name));
+            // An address or a mail name besides is another name too.
+            let is_only =
+                matches!(names.as_slice(), [GeneralName::DnsName(only)] if only.as_str().eq_ignore_ascii_case(name));
             (!is_only || !is_for(name)).then(|| name.to_owned())
         }
     }
@@ -204,6 +203,14 @@ pub fn check(
             not_after,
         })
         .ok_or(Invalid::Unreadable))
+}
+
+/// Let `roots` bring the root of `chain` to this computer, when the system brings one that a certificate needs: whoever
+/// decides afterwards finds it in the store. Whether the certificate serves is not said here.
+pub fn bring_root(chain: &str, roots: &dyn TrustedRoots, now: SystemTime) {
+    if let Some(file) = File::read(chain) {
+        let _brought = roots.path(&file.leaf, &file.others, now);
+    }
 }
 
 /// The SHA-256 of the leaf of `chain`, in hexadecimal.

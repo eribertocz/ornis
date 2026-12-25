@@ -7,8 +7,8 @@ use crate::domain::trouble::Trouble;
 use crate::network::issuing_call::{self, Ask, IssuingError, Told};
 use crate::updater_call::{self, Operation, Outcome, Secret, UpdaterError};
 use ornis_acme::{Account, AcmeAuthority, AcmeError, OrderStep};
-use ornis_certificates::Invalid;
-use ornis_clock::{Lifetime, Monotonic};
+use ornis_certificates::{Invalid, TrustedRoots, bring_root};
+use ornis_clock::{Clock, Lifetime, Monotonic};
 use ornis_local_call::Caller;
 use ornis_random::{Randomness, TaskIdentifier};
 use std::sync::Arc;
@@ -28,6 +28,10 @@ pub struct Parties {
     pub issuing: Arc<dyn Caller>,
     /// The updater, which has the keys of the services.
     pub updater: Arc<dyn Caller>,
+    /// The roots that this computer trusts, or can bring.
+    pub roots: Arc<dyn TrustedRoots>,
+    /// The clock.
+    pub clock: Arc<dyn Clock + Send + Sync>,
     /// The clock of the waits.
     pub monotonic: Arc<dyn Monotonic + Send + Sync>,
     /// The source of the identifiers of the calls.
@@ -214,6 +218,8 @@ impl Parties {
     fn install(&self, account: &Account, order: &str, service: &Service<'_>) -> Result<(), Trouble> {
         let address = service.address.to_owned();
         let certificate = self.authority.certificate(account, order)?;
+        // The updater decides only with the roots that are in the store already, and asks nobody for another.
+        bring_root(&certificate, self.roots.as_ref(), self.clock.now());
         let issued = Secret::Issued {
             address,
             certificate: certificate.clone(),

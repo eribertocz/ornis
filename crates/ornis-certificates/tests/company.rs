@@ -10,6 +10,7 @@ use ornis_certificates::{
     Accepted, Address, Expected, Invalid, KnownRoots, SystemRoots, TrustedRoots, check, installed,
 };
 use rcgen::KeyPair;
+use rcgen::SanType;
 use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject;
 use std::time::SystemTime;
@@ -167,6 +168,17 @@ fn net_3_9_case_6h_a_certificate_of_the_authority_is_for_its_one_name_and_of_its
     ] {
         assert_eq!(checked(wrong, &company, now()), missing);
     }
+    let others = [
+        SanType::IpAddress([192, 0, 2, 7].into()),
+        SanType::Rfc822Name("ana@example.com".try_into().expect("a mail name")),
+        SanType::URI("https://other.example/".try_into().expect("an address")),
+    ];
+    for other in others {
+        let (leaf, key) = company.intermediate.leaf_and(name, other.clone());
+        let file = company.file(&leaf);
+        let found = check(&file, &key, Expected::Only(name), &company.roots(), now());
+        assert_eq!(found.expect("readable roots").err(), missing.clone().err(), "{other:?}");
+    }
     assert_eq!(checked(&[name], &Company::new(), now()), Err(Invalid::Chain));
     let later = now() + std::time::Duration::from_secs(800 * 86_400);
     assert!(matches!(checked(&[name], &company, later), Err(Invalid::Dates { .. })));
@@ -201,4 +213,6 @@ fn arc_2_2_every_implementation_of_the_roots_passes_the_same_suite() {
     suite(&KnownRoots::default());
     suite(&KnownRoots::new([vec![0; 40], Authority::root("Another").der]));
     suite(&SystemRoots);
+    #[cfg(not(target_os = "macos"))]
+    suite(&ornis_certificates::StoredRoots);
 }

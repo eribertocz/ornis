@@ -7,13 +7,14 @@
     reason = "test support, not used whole by every test program; ENG-1.2 forbids them outside tests"
 )]
 
-use crate::domain::{Domain, address, locked};
+use crate::domain::{Domain, Updater, address, locked};
 use ornis::domain::{Acceptance, DomainWatch, KeptAccount, Orders, Parties, PublicCertificates, PublicDoors, Shown};
 use ornis::network::address::Address;
 use ornis::network::{Change, Look, Renewed};
 use ornis::updater_call::{Operation, Secret, ask_for};
 use ornis_acme::{Account, AcmeAuthority, AcmeError, OrderStep, SimulatedAuthority, Window};
 use ornis_authority::Validity;
+use ornis_certificates::{KnownRoots, TrustedPath, TrustedRoots};
 use ornis_clock::Clock;
 use ornis_configuration::{Configuration, HttpsAddress};
 use ornis_durable::{Disk, SimulatedDisk};
@@ -201,6 +202,26 @@ impl Caller for Helper {
     }
 }
 
+/// The roots of a system that brings a public one into its store the first time that a chain needs it.
+struct Brings {
+    root: String,
+    store: Arc<Updater>,
+}
+
+impl TrustedRoots for Brings {
+    fn path(
+        &self,
+        leaf: &CertificateDer<'_>,
+        others: &[CertificateDer<'_>],
+        now: SystemTime,
+    ) -> std::io::Result<Option<TrustedPath>> {
+        let root = CertificateDer::from_pem_slice(self.root.as_bytes()).expect("a root");
+        let roots = KnownRoots::new([root.to_vec()]);
+        *locked(&self.store.roots) = roots.clone();
+        roots.path(leaf, others, now)
+    }
+}
+
 /// The installation.
 pub struct World {
     pub domain: Domain,
@@ -230,7 +251,6 @@ impl World {
         let dns = helper.clone();
         let authority = SimulatedAuthority::new(Arc::new(domain.clock.clone()), move |name| dns.values_of(name));
         let authority = Arc::new(authority.expect("an authority"));
-        domain.trust(&CertificateDer::from_pem_slice(authority.root().as_bytes()).expect("a root"));
         Self {
             domain,
             helper,
@@ -263,6 +283,11 @@ impl World {
                 authority,
                 issuing: self.helper.clone(),
                 updater: self.domain.updater.clone(),
+                roots: Arc::new(Brings {
+                    root: self.authority.root().to_owned(),
+                    store: self.domain.updater.clone(),
+                }),
+                clock: Arc::new(self.domain.clock.clone()),
                 monotonic: Arc::new(self.domain.clock.clone()),
                 randomness: Arc::new(SystemRandomness),
             },

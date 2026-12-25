@@ -13,11 +13,12 @@ mod domain;
 mod public;
 
 use company::Authority;
-use domain::address;
+use domain::{address, locked};
 use ornis::domain::{KeptAccount, Terms};
 use ornis::network::{Change, Look};
 use ornis_acme::{AcmeError, SimulatedAuthority, SimulatedFault};
 use ornis_catalog::{Catalogs, Language};
+use ornis_certificates::KnownRoots;
 use ornis_clock::{FixedZone, Zone};
 use ornis_durable::{Fault, MemoryLog, SimulatedDisk};
 use ornis_notices::Cause;
@@ -70,6 +71,16 @@ fn net_3_1_net_3_2_every_service_gets_a_certificate_of_its_own_name_and_the_doma
     world.domain.clock.advance(HOUR);
     let _later = world.settle(&mut world.watch());
     assert_eq!(world.orders_asked(), 0);
+}
+
+#[test]
+fn arc_1_2_the_root_of_the_authority_is_brought_by_ornis_before_the_updater_decides() {
+    let world = World::new("brought");
+    // The updater, which only looks at what the store has, trusts nobody yet.
+    let store = locked(&world.domain.updater.roots).clone();
+    assert_eq!(format!("{store:?}"), format!("{:?}", KnownRoots::default()));
+    world.settle(&mut world.watch());
+    assert!(world.has_all(), "{:?}", errors(&world));
 }
 
 #[test]

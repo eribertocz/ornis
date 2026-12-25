@@ -7,6 +7,7 @@ use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::fmt;
 use std::time::SystemTime;
+use zeroize::Zeroizing;
 
 /// The most bytes of a secret or of a certificate.
 const SECRET_LIMIT: usize = 64 * 1024;
@@ -207,15 +208,15 @@ pub enum Secret {
     },
 }
 
-/// A text that is never shown (PRI-6).
+/// A text that is never shown (PRI-6), and is overwritten when it is dropped, also one that is refused.
 #[derive(Clone, Deserialize)]
-#[serde(try_from = "String")]
-pub struct SecretText(String);
+#[serde(try_from = "Zeroizing<String>")]
+pub struct SecretText(Zeroizing<String>);
 
-impl TryFrom<String> for SecretText {
+impl TryFrom<Zeroizing<String>> for SecretText {
     type Error = &'static str;
 
-    fn try_from(text: String) -> Result<Self, Self::Error> {
+    fn try_from(text: Zeroizing<String>) -> Result<Self, Self::Error> {
         if text.is_empty() || text.len() > SECRET_LIMIT || text.contains('\0') {
             // The error does not say what the text was.
             Err("not a secret")

@@ -5,7 +5,16 @@ use rustls_pki_types::CertificateDer;
 use std::io;
 use std::time::SystemTime;
 
-/// The roots that the system trusts.
+/// The roots that are in the store of the system already: nothing is asked outside of this computer, whatever the
+/// certificate says. The updater decides only with them, because it opens no connection (ARC-1.2) and the certificate may
+/// come from an `ornis` that was taken over. macOS has no updater (INS-1.7), and gives its roots only through its verifier,
+/// which asks outside: there it is [`io::ErrorKind::Unsupported`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StoredRoots;
+
+/// The roots that the system trusts, also those that it brings when a certificate needs them, as Windows does with the
+/// public ones. The verifier of the system may open the addresses that a certificate has inside: it is only for `ornis`,
+/// which has no rights.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemRoots;
 
@@ -20,7 +29,7 @@ const BUNDLES: [&str; 4] = [
 ];
 
 #[cfg(not(any(target_os = "macos", windows)))]
-impl TrustedRoots for SystemRoots {
+impl TrustedRoots for StoredRoots {
     fn path(
         &self,
         leaf: &CertificateDer<'_>,
@@ -35,6 +44,44 @@ impl TrustedRoots for SystemRoots {
         let text = found.unwrap_or(Err(io::ErrorKind::NotFound.into()))?;
         let roots = CertificateDer::pem_slice_iter(&text).filter_map(|root| Some(root.ok()?.to_vec()));
         Ok(crate::KnownRoots::new(roots).way(leaf, others, now))
+    }
+}
+
+#[cfg(windows)]
+impl TrustedRoots for StoredRoots {
+    fn path(
+        &self,
+        leaf: &CertificateDer<'_>,
+        others: &[CertificateDer<'_>],
+        now: SystemTime,
+    ) -> io::Result<Option<TrustedPath>> {
+        let roots = crate::KnownRoots::new(ornis_windows::root_certificates()?);
+        Ok(roots.way(leaf, others, now))
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl TrustedRoots for StoredRoots {
+    fn path(
+        &self,
+        _leaf: &CertificateDer<'_>,
+        _others: &[CertificateDer<'_>],
+        _now: SystemTime,
+    ) -> io::Result<Option<TrustedPath>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+impl TrustedRoots for SystemRoots {
+    /// Linux brings none: they are all in its file.
+    fn path(
+        &self,
+        leaf: &CertificateDer<'_>,
+        others: &[CertificateDer<'_>],
+        now: SystemTime,
+    ) -> io::Result<Option<TrustedPath>> {
+        StoredRoots.path(leaf, others, now)
     }
 }
 
@@ -62,8 +109,7 @@ impl TrustedRoots for SystemRoots {
         // Windows brings a public root into its store the first time that it checks a chain that needs it. What it
         // answers is not enough: it also uses the intermediates that only this computer has.
         let _brought = is_accepted(leaf, others, now);
-        let roots = crate::KnownRoots::new(ornis_windows::root_certificates()?);
-        Ok(roots.way(leaf, others, now))
+        StoredRoots.path(leaf, others, now)
     }
 }
 

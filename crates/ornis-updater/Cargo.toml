@@ -30,6 +30,7 @@ ornis-sigstore = { path = "../ornis-sigstore" }
 ornis-trust = { path = "../ornis-trust" }
 serde.workspace = true
 serde_json.workspace = true
+zeroize = { workspace = true, features = ["alloc", "serde"] }
 
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }
