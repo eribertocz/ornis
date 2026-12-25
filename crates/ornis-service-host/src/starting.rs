@@ -31,5 +31,10 @@ pub fn may_start_now(service: &Hosted, has_settled: bool) -> bool {
     } else {
         Ok(None)
     };
-    is_absent(&service.unsettled) && may_start(name, &read(&service.hold), &permission)
+    // One that is off has no settings (IDP-4.2).
+    let is_off = service
+        .settings
+        .as_ref()
+        .is_some_and(|settings| is_absent(&settings.file));
+    !is_off && is_absent(&service.unsettled) && may_start(name, &read(&service.hold), &permission)
 }

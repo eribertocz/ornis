@@ -27,6 +27,10 @@ pub enum Refusal {
     AlreadyInstalled,
     /// This service, module, key or place is not one of the installation.
     Unknown,
+    /// The bundled provider runs: its folder is renewed only while it is stopped.
+    ProviderRuns,
+    /// The bundled provider did not answer from its new folder: the old one is in use again.
+    ProviderSilent,
     /// This generated secret exists, and is never replaced (PRC-5.7).
     SecretExists,
     /// This file is damaged, missing or not from who it should (INS-1.3).
@@ -94,6 +98,8 @@ impl Refusal {
             Self::NotInstalled => (Refused, "not-installed"),
             Self::AlreadyInstalled => (Refused, "already-installed"),
             Self::Unknown => (Refused, "unknown"),
+            Self::ProviderRuns => (Refused, "provider-runs"),
+            Self::ProviderSilent => (Failed, "provider-silent"),
             Self::SecretExists => (Refused, "secret-exists"),
             Self::Unverified(_) => (Refused, "unverified"),
             Self::RowRefused => (Refused, "row-refused"),

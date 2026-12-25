@@ -4,7 +4,7 @@ use crate::address::{Host, HttpsAddress, MailServer};
 use crate::keys::Keys;
 use crate::problem::ConfigurationError;
 use crate::ranges::NetworkRange;
-use crate::values::{AddressKind, Devices, IdentityPath, InstallationName, OutsideCopy, is_identifier};
+use crate::values::{AddressKind, Devices, IdentityPath, InstallationName, MailSecurity, OutsideCopy, is_identifier};
 use ornis_catalog::Language;
 use ornis_clock::HourOfDay;
 use ornis_durable::{Disk, FileName};
@@ -21,7 +21,7 @@ const QUIET_HOUR: HourOfDay = match HourOfDay::new(2, 30) {
 };
 
 /// Every key of CFG-2, in its order.
-pub const KEYS: [&str; 24] = [
+pub const KEYS: [&str; 28] = [
     "language",
     "installation.name",
     "installation.devices",
@@ -30,6 +30,7 @@ pub const KEYS: [&str; 24] = [
     "address.dns_provider",
     "identity.path",
     "identity.issuer",
+    "identity.console_client",
     "roles.reader.group",
     "roles.author.group",
     "roles.administrator.group",
@@ -46,6 +47,9 @@ pub const KEYS: [&str; 24] = [
     "network.proxy",
     "connections.version_check",
     "mail.server",
+    "mail.security",
+    "mail.sender",
+    "mail.user",
 ];
 
 /// The installation.
@@ -75,6 +79,21 @@ pub struct Identity {
     pub path: IdentityPath,
     /// `identity.issuer`.
     pub issuer: Option<HttpsAddress>,
+    /// `identity.console_client`: the client that a company provider gave to the console (IDP-7.2).
+    pub console_client: Option<String>,
+}
+
+/// The mail server of the customer. Its password is a secret of `ornis`, never a value here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mail {
+    /// `mail.server`.
+    pub server: Option<MailServer>,
+    /// `mail.security`.
+    pub security: MailSecurity,
+    /// `mail.sender`.
+    pub sender: Option<String>,
+    /// `mail.user`; without it `ornis` signs in to no mail server.
+    pub user: Option<String>,
 }
 
 /// `roles.<role>.group`: the group of the company provider that gives each role.
@@ -112,8 +131,6 @@ pub struct Network {
     pub proxy: Option<HttpsAddress>,
     /// `connections.version_check`.
     pub version_check: bool,
-    /// `mail.server`.
-    pub mail_server: Option<MailServer>,
 }
 
 /// A valid configuration, with the defaults of CFG-2 where the file has no key.
@@ -141,6 +158,8 @@ pub struct Configuration {
     pub token_lifetime_seconds: u32,
     /// The network.
     pub network: Network,
+    /// The mail.
+    pub mail: Mail,
 }
 
 fn group(text: &str) -> Option<String> {
@@ -191,6 +210,7 @@ impl Configuration {
             security_at_night: keys.flag("upgrades.security_at_night", true),
             token_lifetime_seconds: keys.number("access.token_lifetime_seconds", 60, 300, 300),
             network: network(&mut keys),
+            mail: mail(&mut keys),
         };
         keys.finish()?;
         Ok(configuration)
@@ -223,6 +243,7 @@ fn identity(keys: &mut Keys) -> Identity {
             .text("identity.path", IdentityPath::parse)
             .unwrap_or(IdentityPath::Bundled),
         issuer: keys.text("identity.issuer", HttpsAddress::parse),
+        console_client: keys.text("identity.console_client", group),
     }
 }
 
@@ -234,6 +255,27 @@ fn network(keys: &mut Keys) -> Network {
             .unwrap_or_else(|| NetworkRange::INTERNAL.to_vec()),
         proxy: keys.text("network.proxy", HttpsAddress::parse),
         version_check: keys.flag("connections.version_check", true),
-        mail_server: keys.text("mail.server", MailServer::parse),
     }
+}
+
+fn mail(keys: &mut Keys) -> Mail {
+    Mail {
+        server: keys.text("mail.server", MailServer::parse),
+        security: keys
+            .text("mail.security", MailSecurity::parse)
+            .unwrap_or(MailSecurity::Tls),
+        sender: keys.text("mail.sender", mail_address),
+        user: keys.text("mail.user", group),
+    }
+}
+
+/// `text` when it has the form of a mail address: one `@` with something at each side, and nothing that ends a
+/// line or a name of a message.
+fn mail_address(text: &str) -> Option<String> {
+    let (local, domain) = text.split_once('@')?;
+    let is_plain = |part: &str| {
+        let refused = |letter: char| letter.is_whitespace() || letter.is_control() || "<>@,;:\"\\()".contains(letter);
+        !part.is_empty() && !part.contains(refused)
+    };
+    (is_plain(local) && is_plain(domain)).then(|| text.to_owned())
 }

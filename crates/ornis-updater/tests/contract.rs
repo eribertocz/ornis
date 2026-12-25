@@ -10,8 +10,8 @@ mod support;
 use ornis_local_call::{Caller, MESSAGE_LIMIT, simulated_line};
 use ornis_module::Hold;
 use ornis_updater::{
-    ADDRESS_FILE, AddressRecord, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, Settling, parse,
-    serve_calls,
+    ADDRESS_FILE, AddressRecord, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, RENEWAL_FILE,
+    Renewal, Settling, parse, serve_calls,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -163,8 +163,22 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
     assert_eq!(prepared["outcome"], "done");
     let opened = world.ask(&json!({ "kind": "open-for-ornis", "services": ["accipiter"] }));
     assert_eq!(opened["outcome"], "done");
+    let renewed = World::new("renewal");
+    renewed.rows.bring_the_provider();
+    renewed
+        .updater()
+        .install(task(), &FixedSource::new())
+        .expect("installed");
+    assert_eq!(
+        renewed.ask(&json!({ "kind": "provider", "on": true }))["outcome"],
+        "done"
+    );
+    // Cut the power in the middle of the renewal: its file says so.
+    renewed.power.fault_at(4, ornis_services::SystemFault::CutBefore);
+    assert_eq!(renewed.ask(&json!({ "kind": "renew-provider" }))["outcome"], "failed");
     let files = [
         ("journal-1", journal),
+        ("renewal-1", renewed.kept(RENEWAL_FILE).expect("a file")),
         ("installed-1", world.kept(INSTALLED_FILE).expect("a file")),
         ("permission-1", world.kept(PERMISSION_FILE).expect("a file")),
         ("address-1", world.kept(ADDRESS_FILE).expect("a file")),
@@ -178,6 +192,7 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
         let read = match name {
             "journal-1" => serde_json::from_str::<Journal>(&text).is_ok(),
             "installed-1" => serde_json::from_str::<Installed>(&text).is_ok(),
+            "renewal-1" => serde_json::from_str::<Renewal>(&text).is_ok(),
             "address-1" => serde_json::from_str::<AddressRecord>(&text).is_ok(),
             _ => serde_json::from_str::<Hold>(&text).is_ok(),
         };

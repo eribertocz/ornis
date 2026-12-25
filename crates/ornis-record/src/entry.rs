@@ -47,6 +47,51 @@ pub enum Action {
     /// A person joined.
     #[serde(rename = "person.joined")]
     PersonJoined,
+    /// A person was invited (ACS-6.2).
+    #[serde(rename = "person.invited")]
+    PersonInvited,
+    /// A new registration link was given to a person who exists (ACS-6.5).
+    #[serde(rename = "person.registering")]
+    PersonRegistering,
+    /// Another administrator confirmed one who registered again (ACS-6.5).
+    #[serde(rename = "person.confirmed")]
+    PersonConfirmed,
+    /// A person was deactivated.
+    #[serde(rename = "person.deactivated")]
+    PersonDeactivated,
+    /// A person was activated again.
+    #[serde(rename = "person.activated")]
+    PersonActivated,
+    /// A person was removed (ACS-6.3).
+    #[serde(rename = "person.removed")]
+    PersonRemoved,
+    /// A one-time link was used (IDP-8.3).
+    #[serde(rename = "link.used")]
+    LinkUsed,
+    /// An invitation or another link was cancelled.
+    #[serde(rename = "link.cancelled")]
+    LinkCancelled,
+    /// A person made a second passkey (IDP-4.11).
+    #[serde(rename = "passkey.added")]
+    PasskeyAdded,
+    /// A passkey was removed (ACS-6.4, IDP-4.11).
+    #[serde(rename = "passkey.removed")]
+    PasskeyRemoved,
+    /// An administrator reviewed a passkey that was not made from Ornis (IDP-4.11).
+    #[serde(rename = "passkey.reviewed")]
+    PasskeyReviewed,
+    /// An administrator reviewed who is one (ACS-3.8).
+    #[serde(rename = "administrators.reviewed")]
+    AdministratorsReviewed,
+    /// A setting changed: `item` is its key, never its value.
+    #[serde(rename = "setting.changed")]
+    SettingChanged,
+    /// The archive of a restore was deleted (BKP-5.2).
+    #[serde(rename = "archive.removed")]
+    ArchiveRemoved,
+    /// Ornis was uninstalled.
+    #[serde(rename = "uninstall")]
+    Uninstall,
     /// Another row was installed.
     #[serde(rename = "upgrade")]
     Upgrade,

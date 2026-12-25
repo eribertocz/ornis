@@ -15,4 +15,5 @@ pub mod ready;
 pub mod run;
 #[cfg(windows)]
 pub mod run_windows;
+pub mod settings;
 pub mod starting;

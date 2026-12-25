@@ -113,6 +113,34 @@ impl Ground for LinuxGround {
         Ok(())
     }
 
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), SystemError> {
+        // Only the system writes in the folder of both, and an empty one that has the name would be replaced.
+        if self.has_folder(to)? {
+            return Err(SystemError::Taken(to.to_owned()));
+        }
+        std::fs::rename(from, to)?;
+        to.parent().map_or(Ok(()), sync_names)
+    }
+
+    fn has_folder(&self, path: &Path) -> Result<bool, SystemError> {
+        match std::fs::symlink_metadata(path) {
+            Ok(found) => Ok(found.is_dir()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn bytes_in(&self, path: &Path) -> Result<u64, SystemError> {
+        Ok(crate::foreign::bytes_in(path)?)
+    }
+
+    fn remove_secret(&self, folder: &Folder, name: &str) -> Result<(), SystemError> {
+        match std::fs::remove_file(folder.path.join(name)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+            _ => sync_names(&folder.path),
+        }
+    }
+
     fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError> {
         let (user, group) = account(folder.owner.service().as_str())?;
         let place = |name: &str| folder.path.join(name);

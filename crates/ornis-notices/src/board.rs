@@ -1,7 +1,7 @@
 //! The notices that are open now, kept in `notices.json` (PRC-7.4).
 
 use crate::cause::{Cause, Severity};
-use crate::mail::Mail;
+use crate::mail::{Letter, Mail};
 use crate::person::{Addressee, Person, Viewer};
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Version, read_document, replace_document};
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,10 @@ impl std::error::Error for CannotClose {}
 pub struct Board {
     version: Version<1>,
     notices: Vec<Notice>,
+    /// The last entry of the record whose action is already among the notices (ACS-3.7), written with them in one
+    /// step: a cut neither loses one nor counts it twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    told: Option<u64>,
 }
 
 fn file() -> Result<FileName, DiskError> {
@@ -120,16 +124,38 @@ impl Board {
         self.notices.retain(|notice| !notice.cause.is_same(cause));
     }
 
+    /// The roles that differ from the record are only those of `causes` (ACS-1.10): the notices of any
+    /// other person are solved.
+    pub fn keep_only_roles_of(&mut self, causes: &[Cause]) {
+        let differs = |cause: &Cause| causes.iter().any(|other| other.is_same(cause));
+        self.notices
+            .retain(|notice| !matches!(notice.cause, Cause::RolesDiffer { .. }) || differs(&notice.cause));
+    }
+
     /// Close the notice of `cause` for `viewer`, who sees it. It stays closed while its cause
-    /// lasts.
+    /// lasts; one that only tells of something done disappears.
     pub fn close(&mut self, cause: &Cause, viewer: &Viewer) -> Result<(), CannotClose> {
         let seen = |notice: &&mut Notice| viewer.is(&notice.addressee) && notice.cause.is_same(cause);
         let notice = self.notices.iter_mut().find(seen).ok_or(CannotClose)?;
         if notice.cause.severity() == Severity::Severe {
             return Err(CannotClose);
         }
-        notice.closed = true;
+        if notice.cause.ends_when_closed() {
+            self.solved(cause);
+        } else {
+            notice.closed = true;
+        }
         Ok(())
+    }
+
+    /// The last entry of the record that was told; `None` before the first time.
+    pub const fn told(&self) -> Option<u64> {
+        self.told
+    }
+
+    /// Everything up to the entry `entry` of the record was told.
+    pub const fn tell_up_to(&mut self, entry: u64) {
+        self.told = Some(entry);
     }
 
     /// The notices that `viewer` sees (NTC-1.2), the severe ones first, then the oldest.
@@ -151,13 +177,13 @@ impl Board {
     /// Send by mail, once, each open notice of a person who can no longer sign in (NTC-1.2), and
     /// once more when it becomes severe (NTC-1.9). One that fails is tried at the next call. It is
     /// called only where a mail server is configured.
-    pub fn send(&mut self, mail: &dyn Mail, can_sign_in: impl Fn(&Person) -> bool, text: impl Fn(&Notice) -> String) {
+    pub fn send(&mut self, mail: &dyn Mail, can_sign_in: impl Fn(&Person) -> bool, letter: impl Fn(&Notice) -> Letter) {
         for notice in self.notices.iter_mut().filter(|notice| notice.is_open()) {
             let severity = Some(notice.cause.severity());
             if let Addressee::Person(person) = &notice.addressee
                 && notice.mailed < severity
                 && !can_sign_in(person)
-                && mail.send(person, &text(notice)).is_ok()
+                && mail.send(person, &letter(notice)).is_ok()
             {
                 notice.mailed = severity;
             }

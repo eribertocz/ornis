@@ -4,6 +4,7 @@
 use crate::error::SystemError;
 use crate::foreign::read_mark;
 use crate::manager::{Phase, ServiceManager, Status};
+use ornis_clock::Deadline;
 use ornis_module::{Hosted, Layout, Owner, Role, Service, ServiceName};
 use ornis_windows::{
     Ended, NEVER_STARTED, Rights, ServiceSetup, delete_service, set_up_service, start_service, stop_and_wait,
@@ -15,6 +16,11 @@ use std::time::Duration;
 /// The longest wait for the end of a service: the longest clean stop, 300 seconds (DLV-7.3), and
 /// what the service host takes after it.
 const LONGEST_STOP: Duration = Duration::from_secs(330);
+
+/// The longest time that a command that the updater runs may take: that of its unit on Linux.
+const LONGEST_COMMAND: Duration = Duration::from_secs(600);
+/// The time between two looks at it.
+const LOOK: Duration = Duration::from_millis(200);
 
 /// What the service host takes at most after the clean stop of its service.
 const STOP_MARGIN: Duration = Duration::from_secs(15);
@@ -119,6 +125,24 @@ impl ServiceManager for WindowsServices {
             return Ok(());
         }
         Ok(started?)
+    }
+
+    fn run(&self, name: &ServiceName) -> Result<(), SystemError> {
+        start_service(name.as_str(), &[])?;
+        let end = Deadline::after(LONGEST_COMMAND);
+        while end.remaining().is_some() {
+            match self.status(name)? {
+                Status {
+                    phase: Phase::Stopped, ..
+                } => return Ok(()),
+                Status {
+                    phase: Phase::Failed, ..
+                } => return Err(SystemError::Tool("command")),
+                _ => std::thread::sleep(LOOK),
+            }
+        }
+        self.stop(name)?;
+        Err(SystemError::Failed(std::io::ErrorKind::TimedOut))
     }
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {

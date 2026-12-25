@@ -35,6 +35,13 @@ pub enum Addressee {
     Role(Role),
     /// One person.
     Person(Person),
+    /// Everyone with a role but one person, which it is about (ACS-3.7, ACS-3.8).
+    Others {
+        /// The role.
+        role: Role,
+        /// Who does not see it.
+        except: Person,
+    },
 }
 
 /// The person who looks at the notices.
@@ -52,6 +59,7 @@ impl Viewer {
         match addressee {
             Addressee::Role(role) => self.roles.contains(role),
             Addressee::Person(person) => self.person == *person,
+            Addressee::Others { role, except } => self.roles.contains(role) && self.person != *except,
         }
     }
 }

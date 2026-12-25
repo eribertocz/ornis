@@ -76,7 +76,7 @@ impl Updater {
     fn place(&self, journal: &mut Journal, source: &dyn RowSource) -> Result<(), Refusal> {
         self.kept.write_journal(journal)?;
         let row = source.verified()?;
-        let sheets = row.parts.iter().filter(|part| part.owner != Owner::Ornis);
+        let sheets = row.files.parts.iter().filter(|part| part.owner != Owner::Ornis);
         let sheets = sheets.map(|part| part.sheet.clone()).collect();
         let installation = Installation::new(self.layout.clone(), sheets, self.computer_bytes);
         self.manager.check(&installation.services())?;
@@ -86,7 +86,9 @@ impl Updater {
         journal.step = Step::Programs;
         self.kept.write_journal(journal)?;
         self.ground.make(&programs_only(&self.other_folders(&installation)))?;
-        self.rows.unpack(&row.version, &row.parts)?;
+        self.rows.unpack(&row.version, &row.files)?;
+        let installation = installation.with_provider(self.rows.has_provider(&row.version).then_some(false));
+        self.manager.check(&installation.services())?;
         journal.step = Step::Services;
         self.kept.write_journal(journal)?;
         self.rows.describe(&row.version, &installation)?;
@@ -95,7 +97,7 @@ impl Updater {
         for (module, sheet) in installation.modules() {
             self.generate_missing(&installation, *module, sheet)?;
         }
-        self.kept.write_table(&row.table)?;
+        self.kept.write_table(&row.files.table)?;
         self.rows.switch(&row.version)?;
         journal.committed = true;
         Ok(self.kept.write_journal(journal)?)
@@ -136,7 +138,9 @@ impl Updater {
             Err(SystemError::Failed(ErrorKind::NotFound)) => Vec::new(),
             sheets => sheets?,
         };
-        Ok(Installation::new(self.layout.clone(), sheets, self.computer_bytes))
+        let installation = Installation::new(self.layout.clone(), sheets, self.computer_bytes);
+        // On, whatever is kept: a cut may have left its folders.
+        Ok(installation.with_provider(self.rows.has_provider(&row).then_some(true)))
     }
 
     /// Remove `installation`, with its services when it `has_services`. The programs are the last, because
@@ -235,6 +239,7 @@ impl Updater {
         self.manager.say_settled(false)?;
         self.kept.remove_permission()?;
         self.settle(source)?;
+        self.settle_provider()?;
         // The rules are in force before any service listens (NET-5.9).
         self.keep_rules()?;
         self.open_what_no_hold_names()?;

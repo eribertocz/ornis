@@ -1,0 +1,168 @@
+//! The service of the provider in memory: what it is asked, in order, and what happens when it starts.
+#![allow(
+    clippy::expect_used,
+    dead_code,
+    reason = "test support, not used whole by every test program"
+)]
+
+use ornis::identity::{ProviderAddress, ProviderHost, ProviderPhase, ProviderRun};
+use ornis::office::OfficeError;
+use ornis_identity::Secret;
+use ornis_identity::exchange::{Answer, LocalProvider, NoAnswer, Request};
+use ornis_module::Layout;
+use ornis_random::{SystemRandomness, TaskIdentifier};
+use ornis_services::SystemError;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::io::ErrorKind;
+use std::net::Ipv4Addr;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+#[derive(Default)]
+struct State {
+    is_on: bool,
+    key: Option<String>,
+    settings: Option<BTreeMap<String, String>>,
+    phase: Option<ProviderPhase>,
+    /// What each next start ends as; then it is ready.
+    starts: VecDeque<ProviderPhase>,
+    asked: Vec<String>,
+    fails: Option<&'static str>,
+}
+
+/// A service in memory. Its copies are the same.
+#[derive(Clone, Default)]
+pub struct SimulatedHost(Arc<Mutex<State>>);
+
+impl SimulatedHost {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Let the next starts end so.
+    pub fn starts(&self, phases: impl IntoIterator<Item = ProviderPhase>) {
+        self.state().starts = phases.into_iter().collect();
+    }
+
+    /// Let it be so now.
+    pub fn becomes(&self, phase: ProviderPhase) {
+        self.state().phase = Some(phase);
+    }
+
+    /// Let every call `name` fail, or none.
+    pub fn fail(&self, name: Option<&'static str>) {
+        self.state().fails = name;
+    }
+
+    /// What it was asked since the last time.
+    pub fn asked(&self) -> Vec<String> {
+        std::mem::take(&mut self.state().asked)
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.state().is_on
+    }
+
+    /// The key that it has now.
+    pub fn key(&self) -> Option<String> {
+        self.state().key.clone()
+    }
+
+    pub fn setting(&self, name: &str) -> Option<String> {
+        self.state().settings.as_ref()?.get(name).cloned()
+    }
+
+    fn call(&self, name: &str, change: impl FnOnce(&mut State)) -> Result<(), OfficeError> {
+        let mut state = self.state();
+        state.asked.push(name.to_owned());
+        if state.fails == Some(name) {
+            return Err(OfficeError::System(SystemError::Failed(ErrorKind::Other)));
+        }
+        change(&mut state);
+        Ok(())
+    }
+}
+
+impl ProviderHost for SimulatedHost {
+    fn turn(&self, _: TaskIdentifier, on: bool) -> Result<(), OfficeError> {
+        self.call(if on { "on" } else { "off" }, |state| {
+            state.is_on = on;
+            if !on {
+                (state.settings, state.key, state.phase) = (None, None, None);
+            }
+        })
+    }
+
+    fn give_leaf(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
+        self.call("leaf", |_| ())
+    }
+
+    fn give_key(&self, _: TaskIdentifier, key: Option<&Secret>) -> Result<(), OfficeError> {
+        let key = key.map(|key| key.expose().to_owned());
+        self.call(if key.is_some() { "key" } else { "no key" }, |state| state.key = key)
+    }
+
+    fn settings(&self) -> Option<BTreeMap<String, String>> {
+        self.state().settings.clone()
+    }
+
+    fn configure(&self, settings: BTreeMap<String, String>) -> Result<(), OfficeError> {
+        self.call("configure", |state| state.settings = Some(settings))
+    }
+
+    fn start(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
+        self.call("start", |state| {
+            state.phase = Some(state.starts.pop_front().unwrap_or(ProviderPhase::Ready));
+        })
+    }
+
+    fn stop(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
+        self.call("stop", |state| state.phase = Some(ProviderPhase::Stopped))
+    }
+
+    fn renew(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
+        self.call("renew", |state| {
+            state.phase = Some(state.starts.pop_front().unwrap_or(ProviderPhase::Ready));
+        })
+    }
+
+    fn phase(&self) -> ProviderPhase {
+        let state = self.state();
+        match (&state.settings, state.phase) {
+            (Some(_), Some(phase)) => phase,
+            _ => ProviderPhase::Off,
+        }
+    }
+}
+
+/// The way to it: it answers while it is ready.
+impl LocalProvider for SimulatedHost {
+    fn exchange(&self, request: &Request) -> Result<Answer, NoAnswer> {
+        assert_eq!((request.method.as_str(), request.target.as_str()), ("GET", "/healthz"));
+        let is_ready = self.phase() == ProviderPhase::Ready;
+        let answer = Answer {
+            status: 204,
+            ..Answer::default()
+        };
+        is_ready.then_some(answer).ok_or(NoAnswer::Silent)
+    }
+}
+
+pub fn address() -> ProviderAddress {
+    ProviderAddress {
+        issuer: "https://office-id.local:8443".to_owned(),
+        port: 8443,
+        listens_on: Ipv4Addr::UNSPECIFIED,
+        notified: BTreeSet::from(["office.local".to_owned()]),
+        has_own_authority: true,
+    }
+}
+
+/// `ornis` as it runs the provider of `host`.
+pub fn run(host: &SimulatedHost, address: ProviderAddress) -> ProviderRun {
+    let layout = Layout::linux(Path::new("/"));
+    let way = Arc::new(host.clone());
+    let run = ProviderRun::new(way.clone(), way, Arc::new(SystemRandomness), layout, address);
+    run.looking(Duration::from_millis(1))
+}

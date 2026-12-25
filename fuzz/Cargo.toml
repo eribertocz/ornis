@@ -12,6 +12,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 ornis = { path = "../crates/ornis" }
+ornis-access = { path = "../crates/ornis-access" }
 ornis-archive = { path = "../crates/ornis-archive" }
 ornis-authority = { path = "../crates/ornis-authority" }
 ornis-bom = { path = "../crates/ornis-bom" }
@@ -20,11 +21,15 @@ ornis-clock = { path = "../crates/ornis-clock" }
 ornis-configuration = { path = "../crates/ornis-configuration" }
 ornis-durable = { path = "../crates/ornis-durable" }
 ornis-findings = { path = "../crates/ornis-findings" }
+ornis-identity = { path = "../crates/ornis-identity" }
 ornis-image = { path = "../crates/ornis-image" }
 ornis-issuing-helper = { path = "../crates/ornis-issuing-helper" }
 ornis-local-call = { path = "../crates/ornis-local-call" }
+ornis-mail = { path = "../crates/ornis-mail" }
 ornis-module = { path = "../crates/ornis-module" }
 ornis-names = { path = "../crates/ornis-names" }
+ornis-notices = { path = "../crates/ornis-notices" }
+ornis-one-time-link = { path = "../crates/ornis-one-time-link" }
 ornis-outbound = { path = "../crates/ornis-outbound" }
 ornis-program-inspection = { path = "../crates/ornis-program-inspection" }
 ornis-random = { path = "../crates/ornis-random" }
@@ -34,6 +39,7 @@ ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
 ornis-updater = { path = "../crates/ornis-updater" }
 serde_json = "1"
 tar = { version = "0.4", default-features = false }
+tokio = { version = "1", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [workspace]
@@ -203,6 +209,48 @@ bench = false
 [[bin]]
 name = "authority_answer"
 path = "fuzz_targets/authority_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "provider_document"
+path = "fuzz_targets/provider_document.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "provider_token"
+path = "fuzz_targets/provider_token.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "provider_answer"
+path = "fuzz_targets/provider_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "link_request"
+path = "fuzz_targets/link_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kept_people"
+path = "fuzz_targets/kept_people.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mail_answer"
+path = "fuzz_targets/mail_answer.rs"
 test = false
 doc = false
 bench = false

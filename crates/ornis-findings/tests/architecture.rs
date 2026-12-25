@@ -278,9 +278,9 @@ const NETWORK_LIBRARIES: [&str; 14] = [
     "ureq",
 ];
 
-/// The crates that may: the door itself; the program `ornis-delivery`, which is not `ornis` and
-/// has its own rule (DLV-14.15); and the practical test, which leaves with #158.
-const OUTBOUND_CRATES: [&str; 3] = ["ornis-delivery", "ornis-outbound", "ornis-practical-test"];
+/// The crates that may: the door itself, and the program `ornis-delivery`, which is not `ornis` and
+/// has its own rule (DLV-14.15).
+const OUTBOUND_CRATES: [&str; 2] = ["ornis-delivery", "ornis-outbound"];
 
 /// The one name of a socket that a door of the local network uses, which opens no connection of CFG-3:
 /// `ornis-names` asks the network for its own names with a multicast question that no router forwards
@@ -400,8 +400,10 @@ fn cfg_3_1_a_library_of_the_network_in_another_manifest_is_found() {
 }
 
 /// The libraries that only their doors name (TEC-1), so that another can take their place.
-const DOORS: [(&str, &[&str]); 4] = [
+const DOORS: [(&str, &[&str]); 6] = [
     ("jiff", &["ornis-clock"]),
+    ("jsonwebtoken", &["ornis-identity"]),
+    ("lettre", &["ornis-mail"]),
     ("mdns-sd", &["ornis-names"]),
     (
         "rustix",

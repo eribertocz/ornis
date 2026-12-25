@@ -2,6 +2,7 @@
 
 use crate::kept::ServiceLog;
 use crate::ready::{remove_mark, until_ready};
+use crate::settings::environment;
 use ornis_module::Hosted;
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
 use std::os::unix::process::ExitStatusExt;
@@ -106,6 +107,7 @@ async fn run_program(service: &Hosted, log: &ServiceLog) -> std::io::Result<u8> 
     let (output, written) = std::io::pipe()?;
     let (errors, written_errors) = std::io::pipe()?;
     let mut command = Command::new(&service.program);
+    command.envs(environment(service)?);
     command.args(&service.arguments).stdin(Stdio::null());
     let mut child = command.stdout(written).stderr(written_errors).spawn()?;
     // The command holds the ends that the module writes: without this, its output would never end.

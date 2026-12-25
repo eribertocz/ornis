@@ -6,6 +6,7 @@
   "arguments": ["serve", "--config", "/etc/ornis/ceyx/ceyx.toml"],
   "probe": ["probe"],
   "commands": { "check_configuration": ["check", "--config", "/etc/ornis/ceyx/ceyx.toml"] },
+  "settings": null,
   "exit_codes": { "0": "Success", "2": "Start-up failed" },
   "after": "ornis-accipiter",
   "stop_seconds": 30,

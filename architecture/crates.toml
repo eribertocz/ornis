@@ -39,6 +39,16 @@ depends_on = []
 layer = "rules"
 depends_on = ["ornis-clock", "ornis-durable", "ornis-random"]
 
+# The rules of people, roles and administrators (ACS).
+[crates.ornis-access]
+layer = "rules"
+depends_on = ["ornis-clock", "ornis-durable", "ornis-findings"]
+
+# The one-time links (IDP-8).
+[crates.ornis-one-time-link]
+layer = "rules"
+depends_on = ["ornis-clock", "ornis-durable", "ornis-findings", "ornis-random"]
+
 # When scheduled work runs, and whether the clock moved (PRC-4).
 [crates.ornis-schedule]
 layer = "rules"
@@ -65,6 +75,17 @@ depends_on = ["ornis-durable", "ornis-findings", "ornis-release-sheet"]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-configuration", "ornis-random"]
 
+# The identity provider: the bundled one through one adapter, and the discovery of any other (IDP).
+[crates.ornis-identity]
+layer = "doors"
+depends_on = [
+    "ornis-access",
+    "ornis-clock",
+    "ornis-configuration",
+    "ornis-findings",
+    "ornis-random",
+]
+
 # The one engine of the assistants: the only crate that writes the journal, the hold and the
 # lock (ARC-2.3).
 [crates.ornis-task]
@@ -90,6 +111,7 @@ depends_on = ["ornis-clock", "ornis-windows"]
 layer = "doors"
 depends_on = [
     "ornis-archive",
+    "ornis-clock",
     "ornis-durable",
     "ornis-findings",
     "ornis-module",
@@ -97,6 +119,10 @@ depends_on = [
     "ornis-test-fixtures",
     "ornis-windows",
 ]
+
+[crates.ornis-mail]
+layer = "doors"
+depends_on = ["ornis-clock", "ornis-notices"]
 
 [crates.ornis-names]
 layer = "doors"
@@ -125,17 +151,23 @@ depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 [crates.ornis]
 layer = "programs"
 depends_on = [
+    "ornis-access",
     "ornis-authority",
     "ornis-catalog",
     "ornis-clock",
+    "ornis-compatibility",
     "ornis-configuration",
     "ornis-durable",
     "ornis-findings",
     "ornis-firewall",
+    "ornis-identity",
     "ornis-local-call",
+    "ornis-mail",
     "ornis-module",
     "ornis-names",
     "ornis-notices",
+    "ornis-one-time-link",
+    "ornis-outbound",
     "ornis-ports",
     "ornis-random",
     "ornis-record",
@@ -199,18 +231,6 @@ depends_on = [
     "ornis-sigstore",
     "ornis-test-fixtures",
     "ornis-trust",
-    "ornis-windows",
-]
-
-# The program of the practical test of 0.2.0 (PRT-2.1), removed in 0.3.0.
-[crates.ornis-practical-test]
-layer = "programs"
-depends_on = [
-    "ornis-authority",
-    "ornis-clock",
-    "ornis-firewall",
-    "ornis-names",
-    "ornis-ports",
     "ornis-windows",
 ]
 

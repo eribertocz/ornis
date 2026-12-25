@@ -70,6 +70,8 @@ pub enum Operation {
         /// The names of the modules.
         services: Vec<String>,
     },
+    /// 11: renew the folder of the bundled provider.
+    RenewProvider {},
 }
 
 /// What operation 4 needs: the updater checks each part by itself.
@@ -151,6 +153,15 @@ pub enum Secret {
         /// Whether it is made also before two thirds of the life of the one that is there have passed.
         again: bool,
     },
+    /// A secret that `ornis` gives to itself or to the bundled provider, one of a closed list of names; without
+    /// a value, the one that is there is deleted.
+    Given {
+        /// Its name.
+        key: String,
+        /// The secret.
+        #[serde(deserialize_with = "Option::deserialize")]
+        value: Option<SecretText>,
+    },
     /// The certificate of a company and its key (NET-3.6).
     Certificate {
         /// The certificate, as PEM.
@@ -205,6 +216,7 @@ impl Operation {
             Self::AllowFolder { .. } => "allow-folder",
             Self::Provider { .. } => "provider",
             Self::OpenForOrnis { .. } => "open-for-ornis",
+            Self::RenewProvider {} => "renew-provider",
         }
     }
 }

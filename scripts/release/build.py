@@ -3,7 +3,7 @@
 Usage: `python3 -I scripts/release/build.py <platform> <output directory>`.
 
 First `ornis-sigstore`, with `-trimpath` and no build identifier (TEC-5.4), then
-`ornis-delivery` and `ornis-practical-test` (PRT-2.1), with `--locked`, the build variable
+`ornis-delivery`, with `--locked`, the build variable
 `ORNIS_SIGSTORE_SHA256` set to the SHA-256 of that `ornis-sigstore`, and the paths of the machine
 remapped, so that two builds of one commit in two directories are byte-identical (CIN-1,
 `reproducible`). Every program is copied into the output directory under its name of DLV-3.6.
@@ -24,7 +24,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 SIGSTORE_DIRECTORY = pathlib.PurePosixPath("tools/ornis-sigstore")
 GO_VERSION = re.compile(r"^go (\S+)$", re.M)
 FLAG_SEPARATOR = "\x1f"
-RUST_PROGRAMS = ("ornis-delivery", "ornis-practical-test")
+RUST_PROGRAMS = ("ornis-delivery",)
 
 
 def sha256_of(path):

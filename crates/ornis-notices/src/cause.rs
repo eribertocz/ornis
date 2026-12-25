@@ -137,6 +137,42 @@ pub enum Cause {
         /// Its name, only to be shown: two persons may have the same.
         name: String,
     },
+    /// A passkey of a person was removed because it was not made from Ornis (IDP-4.11).
+    PasskeyRemoved {
+        /// The person.
+        person: Person,
+        /// Its name, only to be shown.
+        name: String,
+    },
+    /// There are so many administrators (ACS-3.3).
+    ManyAdministrators {
+        /// How many.
+        count: usize,
+    },
+    /// An administrator has not signed in for a long time (ACS-3.8).
+    AdministratorAbsent {
+        /// The administrator.
+        person: Person,
+        /// Its name, only to be shown.
+        name: String,
+    },
+    /// An administrator registered again and waits until another one confirms it (ACS-6.5).
+    AdministratorWaits {
+        /// Who waits.
+        person: Person,
+        /// Its name, only to be shown.
+        name: String,
+    },
+    /// An administrator did something that is confirmed: the last of what it did (ACS-3.7).
+    SensitiveChange {
+        /// The administrator.
+        person: Person,
+        /// Its name, only to be shown.
+        name: String,
+        /// The text of what it did, as the record shows it.
+        #[serde(with = "action_text")]
+        action: Key,
+    },
     /// Another program answers a local call of `ornis` (ARC-1.4).
     LocalCallTaken,
     /// The backup folder cannot be reached (BKP-1.7).
@@ -144,6 +180,23 @@ pub enum Cause {
         /// The folder.
         folder: String,
     },
+}
+
+/// The text of an action, kept as its key.
+mod action_text {
+    use ornis_catalog::Key;
+    use serde::de::{Deserialize, Deserializer, Error};
+    use serde::ser::Serializer;
+
+    pub(super) fn serialize<S: Serializer>(key: &Key, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(key.identifier())
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Key, D::Error> {
+        let identifier = String::deserialize(deserializer)?;
+        let key = Key::parse(&identifier).filter(|_| identifier.starts_with("console.record."));
+        key.ok_or_else(|| D::Error::custom("not the text of an action"))
+    }
 }
 
 /// The key of a cause, its severity and its place: one row of the table of NTC-2.3.
@@ -186,6 +239,11 @@ impl Cause {
             Self::BackupMissed { .. } => (Key::NOTICE_BACKUP_MISSED, Attention, "backups"),
             Self::RecordAltered { .. } => (Key::NOTICE_RECORD_ALTERED, Severe, "record"),
             Self::RolesDiffer { .. } => (Key::NOTICE_ROLES_DIFFER, Severe, "people"),
+            Self::PasskeyRemoved { .. } => (Key::NOTICE_PASSKEY_REMOVED, Severe, "people"),
+            Self::ManyAdministrators { .. } => (Key::NOTICE_MANY_ADMINISTRATORS, Attention, "people"),
+            Self::AdministratorAbsent { .. } => (Key::NOTICE_ADMINISTRATOR_ABSENT, Attention, "people"),
+            Self::AdministratorWaits { .. } => (Key::NOTICE_ADMINISTRATOR_WAITS, Severe, "people"),
+            Self::SensitiveChange { .. } => (Key::NOTICE_SENSITIVE_CHANGE, Attention, "record"),
             Self::LocalCallTaken => (Key::NOTICE_LOCAL_CALL_TAKEN, Severe, "services"),
             Self::BackupFolderAbsent { .. } => (Key::NOTICE_BACKUP_FOLDER_ABSENT, Severe, "backups"),
         }
@@ -206,10 +264,23 @@ impl Cause {
         Place(self.row().2)
     }
 
-    /// Who acts on it: the administrators, except the second passkey of a person (NTC-1.2).
+    /// Whether closing its notice solves it: it tells of something that is done, so the next one opens another notice
+    /// (ACS-3.7).
+    pub const fn ends_when_closed(&self) -> bool {
+        matches!(self, Self::SensitiveChange { .. })
+    }
+
+    /// Who acts on it: the administrators, except the second passkey of a person (NTC-1.2), and the other
+    /// administrators when it is about one of them.
     pub fn addressee(&self) -> Addressee {
         match self {
             Self::SecondPasskey { person } => Addressee::Person(person.clone()),
+            Self::AdministratorAbsent { person, .. }
+            | Self::AdministratorWaits { person, .. }
+            | Self::SensitiveChange { person, .. } => Addressee::Others {
+                role: Role::Administrator,
+                except: person.clone(),
+            },
             _ => Addressee::Role(Role::Administrator),
         }
     }
@@ -223,8 +294,13 @@ impl Cause {
             (Self::Certificate { name: one, .. }, Self::Certificate { name: two, .. }) => one == two,
             (Self::NameTaken { name: one, .. }, Self::NameTaken { name: two, .. }) => one == two,
             (Self::PortTaken { port: one, .. }, Self::PortTaken { port: two, .. }) => one == two,
-            (Self::RolesDiffer { person: one, .. }, Self::RolesDiffer { person: two, .. }) => one == two,
-            (Self::BackupMissed { .. }, Self::BackupMissed { .. })
+            (Self::RolesDiffer { person: one, .. }, Self::RolesDiffer { person: two, .. })
+            | (Self::PasskeyRemoved { person: one, .. }, Self::PasskeyRemoved { person: two, .. })
+            | (Self::AdministratorAbsent { person: one, .. }, Self::AdministratorAbsent { person: two, .. })
+            | (Self::AdministratorWaits { person: one, .. }, Self::AdministratorWaits { person: two, .. })
+            | (Self::SensitiveChange { person: one, .. }, Self::SensitiveChange { person: two, .. }) => one == two,
+            (Self::ManyAdministrators { .. }, Self::ManyAdministrators { .. })
+            | (Self::BackupMissed { .. }, Self::BackupMissed { .. })
             | (Self::PublicAddress { .. }, Self::PublicAddress { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
             _ => self == other,
@@ -235,7 +311,15 @@ impl Cause {
     pub fn message(&self, zone: &Zone) -> Message {
         let message = Message::new(self.key());
         match self {
-            Self::Certificate { name, .. } | Self::RolesDiffer { name, .. } => message.with("name", name),
+            Self::Certificate { name, .. }
+            | Self::RolesDiffer { name, .. }
+            | Self::PasskeyRemoved { name, .. }
+            | Self::AdministratorAbsent { name, .. }
+            | Self::AdministratorWaits { name, .. } => message.with("name", name),
+            Self::ManyAdministrators { count } => message.with("count", count.to_string()),
+            Self::SensitiveChange { name, action, .. } => {
+                message.with("actor", name).with_text("action", Message::new(*action))
+            }
             Self::NameTaken { name, address } => {
                 let message = message.with("name", name);
                 address

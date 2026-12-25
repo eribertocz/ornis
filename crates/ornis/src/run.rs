@@ -1,6 +1,9 @@
 //! `ornis run` (PRC-7.5): from the configuration to the stop signal.
 
 use crate::arguments::Folders;
+use crate::identity::{
+    CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, PeopleAssistants, Places,
+};
 use crate::language;
 use crate::memory_watch::MemoryWatch;
 use crate::network::address::Address;
@@ -12,14 +15,16 @@ use crate::state::{State, StateError};
 use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
 use ornis_clock::{Clock, Monotonic, ZoneSource};
-use ornis_configuration::{CONFIGURATION_FILE, Configuration};
-use ornis_durable::{Disk, Level, SystemDisk};
+use ornis_configuration::{CONFIGURATION_FILE, Configuration, IdentityPath};
+use ornis_durable::{Disk, DocumentError, Level, SystemDisk};
 use ornis_findings::Code;
 use ornis_module::ServiceName;
+use ornis_notices::Board;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError, Waiting};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 /// The program stopped cleanly.
 pub const STOPPED: u8 = 0;
@@ -48,12 +53,23 @@ pub struct Parts {
     pub network: Option<NetworkDoors>,
 }
 
-/// The assistants of this version: each comes with its own issue.
-struct NoAssistants;
+/// The assistants of this version.
+struct OwnAssistants(Option<PeopleAssistants>);
 
-impl Assistants for NoAssistants {
-    fn build(&self, _identifier: &str, _parameters: &Parameters) -> Option<Assistant> {
-        None
+impl Assistants for OwnAssistants {
+    fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
+        self.0.as_ref()?.build(identifier, parameters)
+    }
+}
+
+/// How far behind a clock is wrong (PRC-4.4).
+const LATE: Duration = Duration::from_secs(300);
+
+/// The error of the state folder that `error` is.
+const fn told(error: IdentityError) -> StateError {
+    match error {
+        IdentityError::Unusable => StateError::Unusable,
+        IdentityError::Unknown(file) => StateError::Unknown(file),
     }
 }
 
@@ -74,9 +90,20 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
     let state = state.map_err(|error| error.message(&folders.state));
     let started = state.and_then(|state| {
         let engine = engine(&state, parts, output);
-        settle(&engine, folders, parts, output).map(|()| (state, engine))
+        let unknown = |error| told(error).message(&folders.state);
+        let people = Opened::open(places(&configuration, parts, &state)).map_err(unknown)?;
+        let assistants = OwnAssistants(people.assistants());
+        settle(&engine, &assistants, folders, parts, output)?;
+        let following = people.start(&engine).map_err(unknown)?;
+        let of_company = company(&configuration, &state).map_err(unknown)?;
+        let people = People {
+            assistants,
+            following,
+            of_company,
+        };
+        Ok((state, engine, people))
     });
-    let (mut state, engine) = match started {
+    let (mut state, engine, people) = match started {
         Ok(started) => started,
         Err(message) => {
             output.error(&message);
@@ -86,9 +113,50 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
     let network = network(&configuration, parts);
-    go_on(&mut state, &engine, parts, network, output, stop).await;
+    go_on(&mut state, &engine, parts, (network, &people), output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     STOPPED
+}
+
+/// The people while the program runs.
+struct People {
+    assistants: OwnAssistants,
+    following: Option<Following>,
+    of_company: Option<CompanyAdministrators>,
+}
+
+impl People {
+    /// Whether an administrator of the company still signs in (ACS-5.3).
+    fn look_at_company(&self, board: &mut Board, now: SystemTime) {
+        if let Some(change) = self.of_company.as_ref().and_then(|company| company.look(now)) {
+            change.apply(board, now);
+        }
+    }
+}
+
+/// The administrators of a company, when the persons are those of its provider (IDP-1.1).
+fn company(configuration: &Configuration, state: &State) -> Result<Option<CompanyAdministrators>, IdentityError> {
+    if configuration.identity.path == IdentityPath::Bundled {
+        return Ok(None);
+    }
+    let opened = CompanyAdministrators::open(state.disk.clone());
+    opened.map(Some).map_err(|error| match error {
+        DocumentError::Disk(_) => IdentityError::Unusable,
+        DocumentError::Format => IdentityError::Unknown(LAST_ADMINISTRATOR_FILE),
+    })
+}
+
+/// Where the people of this installation are, when it has the office door.
+fn places(configuration: &Configuration, parts: &Parts, state: &State) -> Option<Places> {
+    Some(Places {
+        configuration: configuration.clone(),
+        office: parts.office.clone()?,
+        issuing: parts.network.as_ref()?.issuing.clone(),
+        clock: parts.clock.clone(),
+        monotonic: parts.monotonic.clone(),
+        randomness: parts.randomness.clone(),
+        state: state.disk.clone(),
+    })
 }
 
 /// The engine of the tasks of `state`.
@@ -105,8 +173,14 @@ fn engine(state: &State, parts: &Parts, output: &Output<'_>) -> Engine {
 
 /// Finish or undo the task that the last run left, before any held service (PRC-7.2). One that
 /// cannot be settled is told, and the program goes on with its services held.
-fn settle(engine: &Engine, folders: &Folders, parts: &Parts, output: &mut Output<'_>) -> Result<(), ErrorMessage> {
-    match engine.recover(&NoAssistants) {
+fn settle(
+    engine: &Engine,
+    assistants: &OwnAssistants,
+    folders: &Folders,
+    parts: &Parts,
+    output: &mut Output<'_>,
+) -> Result<(), ErrorMessage> {
+    match engine.recover(assistants) {
         Ok(_) => Ok(()),
         Err(TaskError::Unsettled { assistant }) => {
             output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
@@ -148,7 +222,7 @@ async fn go_on(
     state: &mut State,
     engine: &Engine,
     parts: &Parts,
-    network: Option<Background>,
+    (network, people): (Option<Background>, &People),
     output: &mut Output<'_>,
     stop: impl Future<Output = ()>,
 ) {
@@ -164,6 +238,18 @@ async fn go_on(
         if let Some(network) = &network {
             network.apply(&mut state.board, parts.clock.now());
         }
+        if let Some(following) = &people.following {
+            let now = parts.clock.now();
+            following
+                .changes()
+                .for_each(|change| change.apply(&mut state.board, now));
+            if let Some(catalog) = output.catalogs.of(output.language) {
+                following.tell(&mut state.board, &state.record, now, (catalog, &parts.zone.zone()));
+            }
+            let known = following.people.people().answered().max(state.memory.trusted());
+            services.clock_is_behind(known.is_some_and(|known| now + LATE < known));
+        }
+        people.look_at_company(&mut state.board, parts.clock.now());
         watch.look(state, parts.clock.as_ref(), parts.monotonic.as_ref());
         if let Some(office) = &parts.office {
             for down in services.look(&office.services, parts.clock.as_ref(), parts.monotonic.as_ref()) {
@@ -172,7 +258,7 @@ async fn go_on(
             }
         }
         // One that still waits, or that another task delays, is tried again at the next look.
-        let _waits = engine.go_on_waiting(&NoAssistants);
+        let _waits = engine.go_on_waiting(&people.assistants);
         if tokio::time::timeout(ASK_AGAIN, stop.as_mut()).await.is_ok() {
             return;
         }

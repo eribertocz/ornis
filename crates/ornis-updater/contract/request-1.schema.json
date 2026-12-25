@@ -231,6 +231,31 @@
                       "maxLength": 65536
                     }
                   }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "key",
+                    "value"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "given"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "minLength": 1,
+                      "maxLength": 65536
+                    }
+                  }
                 }
               ]
             }
@@ -291,6 +316,18 @@
               "items": {
                 "type": "string"
               }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "renew-provider"
             }
           }
         }

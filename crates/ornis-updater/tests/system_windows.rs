@@ -253,7 +253,10 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     });
     // The program that ran leaves its place at once, and is deleted at the next start under another name:
     // what is installed again meanwhile stays.
-    until("the updater ends", || !runs("ornis-updater"));
+    // It does all of it while it is still starting, so that it does not "run" yet: its end is that its service goes.
+    until("the updater ends", || {
+        view_service("ornis-updater").is_ok_and(|view| view.is_none())
+    });
     assert!(!layout.programs_parent().exists());
     assert_eq!(network(), [false; 3], "as before");
     let manager = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager";

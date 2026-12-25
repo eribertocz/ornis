@@ -158,6 +158,32 @@ impl Ground for WindowsGround {
         Ok(())
     }
 
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), SystemError> {
+        if self.has_folder(to)? {
+            return Err(SystemError::Taken(to.to_owned()));
+        }
+        Ok(rename_durably(from, to)?)
+    }
+
+    fn has_folder(&self, path: &Path) -> Result<bool, SystemError> {
+        match std::fs::symlink_metadata(path) {
+            Ok(found) => Ok(found.is_dir()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    fn bytes_in(&self, path: &Path) -> Result<u64, SystemError> {
+        Ok(crate::foreign::bytes_in(path)?)
+    }
+
+    fn remove_secret(&self, folder: &Folder, name: &str) -> Result<(), SystemError> {
+        match std::fs::remove_file(folder.path.join(name)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
     fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError> {
         let beside = |name: &str| folder.path.join(format!(".new-{name}"));
         let written = files

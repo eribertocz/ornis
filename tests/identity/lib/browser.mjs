@@ -1,11 +1,11 @@
 // Chromium with a virtual authenticator (TST-3.3) for the invented persons.
 
-import { chromium } from "../../practical-test/node_modules/playwright/index.mjs";
+import { chromium } from "../node_modules/playwright/index.mjs";
 import { pause } from "./evidence.mjs";
 
 /** Chromium that trusts the leaf of `authority` by the digest of its key. */
-export function launch(authority) {
-  return chromium.launch({ args: [`--ignore-certificate-errors-spki-list=${authority.leafDigest}`] });
+export function launch(authority, options = []) {
+  return chromium.launch({ args: [`--ignore-certificate-errors-spki-list=${authority.leafDigest}`, ...options] });
 }
 
 /** Give `page` a virtual authenticator; it counts its passkeys and the times it was asked. */
@@ -39,7 +39,11 @@ export class Device {
   /** Open `address`, or the path of the provider. An error never shows the address, which may hold a code. */
   async open(address) {
     const target = address.startsWith("/") ? `${this.provider.origin}${address}` : address;
-    await this.page.goto(target).catch(() => undefined);
+    this.failure = undefined;
+    await this.page.goto(target).catch((error) => {
+      // Only the word of the failure: the rest has the address.
+      this.failure = String(error.message).match(/net::\w+/)?.[0];
+    });
   }
 
   /** Press the first visible button named as one of `names`; that button, or `undefined`. */
@@ -80,6 +84,9 @@ export class Device {
   /** What the page says, for an error of a test: its path and its text, never its query. */
   async shown() {
     const text = await this.page.locator("body").innerText().catch(() => "");
+    if (this.failure) {
+      return this.failure;
+    }
     return `${new URL(this.page.url()).pathname.replace(/^\/lc\/.*/, "/lc/(hidden)")}: ${text.replace(/\s+/g, " ").slice(0, 300)}`;
   }
 

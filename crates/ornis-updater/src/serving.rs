@@ -85,7 +85,7 @@ impl Settling {
         self.is_over.store(keeps_nothing && is_done, Ordering::SeqCst);
         // An operation that stopped in the middle is settled by the tries of every minute: it left its
         // journal, or, at the very end, only what an updater that keeps nothing still has to remove.
-        let is_settled = matches!(own.updater.kept.journal(), Ok(None)) && (is_done || !keeps_nothing);
+        let is_settled = own.updater.kept.is_settled() && (is_done || !keeps_nothing);
         self.has_started.store(is_settled, Ordering::SeqCst);
         answer
     }

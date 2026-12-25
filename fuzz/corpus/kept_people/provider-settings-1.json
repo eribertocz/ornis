@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "settings": {
+    "APP_URL": "https://office-id.local:8443",
+    "HOST": "127.0.0.1",
+    "PORT": "8443"
+  }
+}

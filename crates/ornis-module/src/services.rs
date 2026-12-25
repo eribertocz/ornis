@@ -51,6 +51,8 @@ pub struct Service {
     /// Whether it listens on a port that Linux keeps for the system, below 1024: Ceyx on 443 (NET-4.2), and
     /// `ornis` on 80 (NET-4.5).
     pub has_low_port: bool,
+    /// How many seconds a command may take; `None` for one without a limit.
+    pub longest_seconds: Option<u16>,
 }
 
 /// The modules of one row in one computer.
@@ -59,6 +61,8 @@ pub struct Installation {
     layout: Layout,
     modules: Vec<(Module, ReleaseSheet)>,
     computer_bytes: u64,
+    /// Whether the bundled provider is on; `None` when the row does not have it.
+    provider: Option<bool>,
 }
 
 impl Installation {
@@ -77,7 +81,20 @@ impl Installation {
             layout,
             modules,
             computer_bytes,
+            provider: None,
         }
+    }
+
+    /// The same, in a row that has the bundled provider, which is on or not (IDP-4.2); `None` for a row
+    /// without it.
+    #[must_use]
+    pub fn with_provider(self, provider: Option<bool>) -> Self {
+        Self { provider, ..self }
+    }
+
+    /// Whether the bundled provider is on.
+    pub fn has_provider_on(&self) -> bool {
+        self.provider == Some(true)
     }
 
     /// The folders.
@@ -97,7 +114,7 @@ impl Installation {
             .find_map(|(known, sheet)| (*known == module).then_some(sheet))
     }
 
-    /// Every service: the updater, `ornis`, the issuing helper, the modules in the order of PRC-2.4, the tools that
+    /// Every service: the updater, `ornis`, the issuing helper, the bundled provider, the modules in the order of PRC-2.4, the tools that
     /// serve, and then the commands.
     pub fn services(&self) -> Vec<Service> {
         let mut services = vec![self.updater(), self.ornis(), self.issuing_helper()];
@@ -107,6 +124,11 @@ impl Installation {
         };
         let limits = self.limits();
         let mut after = None;
+        if self.provider.is_some() {
+            // Its account and its service come with the row; nothing starts it before it is on.
+            after = Some(Owner::Provider.service());
+            services.extend(self.provider_services());
+        }
         for (module, sheet, start) in serving(|sheet| sheet.commands().start.as_ref()) {
             let mut service = self.module(module, sheet, start, limits.get(&module).copied());
             service.hosted.after = after.replace(service.name.clone());
@@ -139,7 +161,13 @@ impl Installation {
     }
 
     /// What every service has.
-    fn hosted(&self, owner: Owner, service: ServiceName, program: PathBuf, arguments: Vec<String>) -> Hosted {
+    pub(crate) fn hosted(
+        &self,
+        owner: Owner,
+        service: ServiceName,
+        program: PathBuf,
+        arguments: Vec<String>,
+    ) -> Hosted {
         Hosted {
             version: DocumentVersion,
             service,
@@ -148,6 +176,7 @@ impl Installation {
             arguments,
             probe: None,
             commands: BTreeMap::new(),
+            settings: None,
             exit_codes: BTreeMap::new(),
             after: None,
             stop_seconds: STOP_SECONDS,
@@ -173,6 +202,7 @@ impl Installation {
             groups: Vec::new(),
             is_read: false,
             has_low_port: false,
+            longest_seconds: None,
         }
     }
 
@@ -198,10 +228,12 @@ impl Installation {
             hosted,
             groups: owners
                 .chain([Owner::IssuingHelper])
+                .chain(self.provider.map(|_| Owner::Provider))
                 .map(|owner| owner.service().to_string())
                 .collect(),
             is_read: false,
             has_low_port: true,
+            longest_seconds: None,
         }
     }
 
@@ -219,6 +251,7 @@ impl Installation {
             groups: Vec::new(),
             is_read: false,
             has_low_port: false,
+            longest_seconds: None,
         }
     }
 
@@ -279,6 +312,7 @@ impl Installation {
                 .iter()
                 .any(|place| self.reader_group(module, place.name.as_str()).is_some()),
             has_low_port: false,
+            longest_seconds: None,
         }
     }
 

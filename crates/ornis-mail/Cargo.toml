@@ -1,0 +1,22 @@
+[package]
+name = "ornis-mail"
+description = "The door of the mail (NTC-1.2, ACS-3.7, ACS-6.2): a letter through the mail server of the customer, over TLS only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lettre.workspace = true
+ornis-clock = { path = "../ornis-clock" }
+ornis-notices = { path = "../ornis-notices" }
+tokio = { workspace = true, features = ["io-util"] }
+zeroize = { workspace = true, features = ["alloc"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

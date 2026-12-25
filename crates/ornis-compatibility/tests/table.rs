@@ -138,6 +138,99 @@ fn cmp_7_2_withdrawn_members_only_on_a_withdrawn_row() {
     assert_eq!(read(&withdrawn), Err(TableError::Invalid { row: Some(1) }));
 }
 
+/// The example, whose first row has the program of its provider and the client of two modules.
+fn with_clients() -> Value {
+    let mut table = example();
+    let row = &mut table["rows"][0];
+    let platforms = row["platforms"].as_array().expect("a list").clone();
+    let file = |platform: &Value| json!({ "platform": platform, "name": "pocket-id", "sha256": "0a".repeat(32) });
+    row["bundled_provider"]["files"] = platforms.iter().map(file).collect();
+    row["clients"] = json!({
+        "nucifraga": { "redirect_paths": ["/back"], "sign_out_paths": [], "back_channel_logout_path": null,
+            "offline_access": false },
+        "ceyx": { "redirect_paths": ["/signin/return"], "sign_out_paths": ["/"],
+            "back_channel_logout_path": "/backchannel-logout", "offline_access": true },
+    });
+    table
+}
+
+#[test]
+fn idp_4_3_idp_7_10_the_program_of_the_provider_and_the_clients_are_read_and_published() {
+    let table = read(&with_clients()).expect("a valid table");
+    let row = &table.rows()[0];
+    let provider = row.set.bundled_provider.as_ref().expect("a provider");
+    let platform = row.set.platforms[0];
+    assert_eq!(provider.file(platform).expect("its program").sha256, "0a".repeat(32));
+    let ceyx = row.client(Module::Ceyx).expect("a client");
+    assert_eq!(ceyx.redirect_paths[0].as_str(), "/signin/return");
+    assert!(ceyx.offline_access);
+    assert_eq!(row.client(Module::Accipiter), None, "a module without an entry");
+    let published = ornis_compatibility::table_json(&table).expect("JSON");
+    assert_eq!(Table::read(published.as_bytes()).as_ref(), Ok(&table));
+    assert!(example()["rows"][0].get("clients").is_none() && read(&example()).is_ok());
+}
+
+/// Case 5t.
+#[test]
+fn idp_7_10_case_5t_a_path_that_leaves_the_module_refuses_the_row() {
+    let long = format!("/{}", "a".repeat(200));
+    let paths = [
+        "//other.example",
+        "/../x",
+        "/a/..",
+        "/x?y=1",
+        "/x#y",
+        "x",
+        "",
+        "https://other.example",
+        "/*",
+        "/a\\b",
+        "/a b",
+        "/%2e%2e/x",
+        "/\u{e9}",
+        long.as_str(),
+    ];
+    for path in paths {
+        for (field, value) in [
+            ("redirect_paths", json!([path])),
+            ("sign_out_paths", json!([path])),
+            ("back_channel_logout_path", json!(path)),
+        ] {
+            let mut table = with_clients();
+            table["rows"][0]["clients"]["ceyx"][field] = value;
+            assert_eq!(
+                read(&table),
+                Err(TableError::Invalid { row: Some(0) }),
+                "{field} {path}"
+            );
+        }
+    }
+    for change in [json!([]), json!(["/a", "/a"])] {
+        let mut table = with_clients();
+        table["rows"][0]["clients"]["ceyx"]["redirect_paths"] = change;
+        assert_eq!(read(&table), Err(TableError::Invalid { row: Some(0) }));
+    }
+}
+
+#[test]
+fn idp_4_3_the_program_of_the_provider_is_one_for_each_platform() {
+    let changes: [&dyn Fn(&mut Value); 5] = [
+        &|files| drop(files.as_array_mut().expect("a list").pop()),
+        &|files| files[0]["sha256"] = json!("0A".repeat(32)),
+        &|files| files[0]["name"] = json!("../pocket-id"),
+        &|files| files[0]["platform"] = json!("plan9"),
+        &|files| {
+            let again = files[0].clone();
+            files.as_array_mut().expect("a list").push(again);
+        },
+    ];
+    for (number, change) in changes.into_iter().enumerate() {
+        let mut table = with_clients();
+        change(&mut table["rows"][0]["bundled_provider"]["files"]);
+        assert_eq!(read(&table), Err(TableError::Invalid { row: Some(0) }), "{number}");
+    }
+}
+
 /// The table with a field that the reader does not know at every level: the table, a row and the
 /// bundled provider of a row; and the row that has it.
 fn with_unknown_fields() -> [(Value, Option<usize>); 3] {

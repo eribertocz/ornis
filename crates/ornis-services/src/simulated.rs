@@ -99,6 +99,8 @@ pub struct SimulatedServices {
     used: Arc<Mutex<BTreeMap<ServiceName, u64>>>,
     people: Arc<Mutex<Vec<ServiceName>>>,
     settled: Arc<AtomicBool>,
+    failing: Arc<Mutex<Vec<ServiceName>>>,
+    ran: Arc<Mutex<Vec<ServiceName>>>,
 }
 
 const STOPPED: Status = Status {
@@ -157,6 +159,25 @@ impl SimulatedServices {
         if let Some(installed) = self.services().get_mut(name) {
             installed.status = status;
         }
+    }
+
+    /// Let the service `name` end with a failure each time that it starts, or not any more.
+    pub fn fail(&self, name: &ServiceName, fails: bool) {
+        let mut failing = self.failing.lock().unwrap_or_else(PoisonError::into_inner);
+        failing.retain(|known| known != name);
+        if fails {
+            failing.push(name.clone());
+        }
+    }
+
+    fn fails(&self, name: &ServiceName) -> bool {
+        let failing = self.failing.lock().unwrap_or_else(PoisonError::into_inner);
+        failing.contains(name)
+    }
+
+    /// The commands that ran to their end since the last call, in order.
+    pub fn ran(&self) -> Vec<ServiceName> {
+        std::mem::take(&mut self.ran.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Start the computer again: nothing runs but what starts with it.
@@ -234,7 +255,23 @@ impl ServiceManager for SimulatedServices {
     }
 
     fn start(&self, name: &ServiceName) -> Result<(), SystemError> {
-        self.set(name, Phase::Running)
+        let fails = self.fails(name);
+        self.set(name, if fails { Phase::Failed } else { Phase::Running })
+    }
+
+    fn run(&self, name: &ServiceName) -> Result<(), SystemError> {
+        self.set(name, Phase::Stopped)?;
+        if self.fails(name) {
+            return Err(SystemError::Tool("command"));
+        }
+        let mut ran = self.ran.lock().unwrap_or_else(PoisonError::into_inner);
+        ran.push(name.clone());
+        Ok(())
+    }
+
+    fn is_ready(&self, service: &Hosted) -> bool {
+        self.status(&service.service)
+            .is_ok_and(|status| status.phase == Phase::Running)
     }
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {

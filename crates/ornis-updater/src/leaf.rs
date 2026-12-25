@@ -11,7 +11,7 @@ use ornis_authority::{Certificate, LeafRequest, SecretKey, Validity, renewal_due
 use ornis_clock::instant;
 use ornis_findings::Module;
 use ornis_local_call::Caller;
-use ornis_module::{Folder, Owner, SecretKind, secret_places};
+use ornis_module::{Folder, Owner, SecretKind, provider_secret, secret_places};
 use ornis_names::{InstallationName, Service, ServiceName};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,9 @@ use std::sync::Arc;
 
 /// The names of the files of the console, which has no release sheet that gives them.
 const CONSOLE: [&str; 2] = ["console.tls.certificate", "console.tls.key"];
+
+/// Those of the provider, which has none either.
+const PROVIDER: [&str; 2] = [provider_secret::CERTIFICATE, provider_secret::CERTIFICATE_KEY];
 
 /// Who signs the leaves.
 pub trait LeafIssuer: Send + Sync {
@@ -145,14 +148,18 @@ fn period_of(validity: Validity) -> Period {
 impl Updater {
     fn places_of(&self, installed: &Installed, name: &str) -> Result<Places, Refusal> {
         let installation = self.installation(installed)?;
-        if name == Owner::Ornis.as_str() {
-            let [certificate, key] = CONSOLE.map(str::to_owned);
-            return Ok(Places {
-                folder: folder_of(&installation, Owner::Ornis)?,
-                certificate,
-                key,
-                authorities: None,
-            });
+        for (owner, [certificate, key], authorities) in [
+            (Owner::Ornis, CONSOLE, None),
+            (Owner::Provider, PROVIDER, Some(provider_secret::AUTHORITIES)),
+        ] {
+            if name == owner.as_str() {
+                return Ok(Places {
+                    folder: folder_of(&installation, owner)?,
+                    certificate: certificate.to_owned(),
+                    key: key.to_owned(),
+                    authorities: authorities.map(str::to_owned),
+                });
+            }
         }
         let module = Module::ALL.into_iter().find(|module| module.as_str() == name);
         let module = module.ok_or(Refusal::Unknown)?;

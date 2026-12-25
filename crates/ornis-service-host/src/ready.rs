@@ -1,6 +1,7 @@
 //! When a service is ready (PRC-2.4): its own probe ends with 0 (DLV-8.4). The host that runs the
 //! service asks, and leaves a mark beside its logs; whoever waits looks at the mark.
 
+use crate::settings::environment;
 use ornis_clock::Deadline;
 use ornis_module::Hosted;
 use ornis_services::read_mark;
@@ -24,8 +25,11 @@ async fn is_ready(service: &Hosted) -> bool {
     let Some(probe) = &service.probe else {
         return true;
     };
+    let Ok(settings) = environment(service) else {
+        return false;
+    };
     let mut command = Command::new(&service.program);
-    command.args(probe).kill_on_drop(true);
+    command.envs(settings).args(probe).kill_on_drop(true);
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     let ended = tokio::time::timeout(PROBE_TIME, command.status()).await;
     matches!(ended, Ok(Ok(status)) if status.success())

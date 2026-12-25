@@ -279,6 +279,42 @@ fn prc_2_6_case_3b_a_service_that_does_not_answer_in_2_minutes_is_down_and_no_ot
     }
 }
 
+/// IDP-4.7: the provider has 3 minutes, `ornis` brings it back meanwhile, and a clock that went back is said.
+#[test]
+fn idp_4_7_case_5r_the_provider_has_three_minutes_and_the_clock_is_a_cause() {
+    let world = World::new("provider");
+    let provider = Owner::Provider;
+    let installation = Installation::new(Layout::linux(&world.root), Vec::new(), 1).with_provider(Some(true));
+    let services = installation.services();
+    let service = services.iter().find(|service| service.name == provider.service());
+    let service = service.expect("the provider");
+    world.manager.install(&services).expect("installed");
+    let file = Layout::linux(&world.root).hosted(&service.name);
+    std::fs::write(file, serde_json::to_vec(&service.hosted).expect("JSON")).expect("written");
+    let (mut watch, clock) = (ServiceWatch::default(), world.clock.clone());
+    let mut look = |after: u64, phase, is_behind| {
+        clock.advance(Duration::from_secs(after));
+        world.becomes(provider, phase, Some(1));
+        watch.clock_is_behind(is_behind);
+        let new = watch.look(&world.services(), &clock, &clock);
+        let cause = new.first().map(|down| (down.module.clone(), down.cause.clone()));
+        (cause, watch.is_provider_starting())
+    };
+    // One that is off is no service of this installation.
+    assert_eq!(look(0, Phase::Failed, false), (None, false));
+    let settings = &service.hosted.settings.as_ref().expect("settings").file;
+    std::fs::create_dir_all(settings.parent().expect("a folder")).expect("made");
+    std::fs::write(settings, "{}").expect("written");
+    assert_eq!(look(1000, Phase::Failed, false), (None, true));
+    assert_eq!(look(179, Phase::Starting, true), (None, true));
+    let clock = ("provider".to_owned(), DownCause::Clock);
+    assert_eq!(look(1, Phase::Failed, true), (Some(clock), false));
+    assert_eq!(look(60, Phase::Stopped, true), (None, false));
+    assert_eq!(look(60, Phase::Failed, false), (None, true));
+    let unknown = ("provider".to_owned(), DownCause::Unknown);
+    assert_eq!(look(180, Phase::Failed, false), (Some(unknown), false));
+}
+
 #[test]
 fn prc_2_6_the_text_says_the_service_since_when_the_cause_and_the_way_out() {
     let world = World::new("text");

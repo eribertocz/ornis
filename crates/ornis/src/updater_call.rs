@@ -49,11 +49,18 @@ pub enum Operation {
         /// What it is for.
         usage: Usage,
     },
+    /// Operation 9: turn the bundled provider on or off.
+    Provider {
+        /// Whether it is on.
+        on: bool,
+    },
     /// Operation 10: open held services for `ornis` only; with none, end that.
     OpenForOrnis {
         /// The names of the modules.
         services: Vec<String>,
     },
+    /// Operation 11: renew the folder of the bundled provider.
+    RenewProvider {},
 }
 
 /// What to do with a service.
@@ -99,6 +106,13 @@ pub enum Secret {
     Leaf {
         /// Whether to make it whatever is left of the one that is there.
         again: bool,
+    },
+    /// A secret of `ornis` itself or of the bundled provider, by its name; without a value, it is deleted.
+    Given {
+        /// Its name.
+        key: String,
+        /// The secret.
+        value: Option<String>,
     },
     /// The certificate of a company and its key.
     Certificate {

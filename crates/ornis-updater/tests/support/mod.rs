@@ -15,7 +15,7 @@ use ornis_findings::{Module, Version};
 use ornis_module::{Layout, Owner};
 use ornis_random::{CountingRandomness, TaskIdentifier};
 use ornis_release_sheet::SheetReader;
-use ornis_services::{Part, Power, SimulatedGround, SimulatedRows, SimulatedServices, SystemError};
+use ornis_services::{Part, Power, RowFiles, SimulatedGround, SimulatedRows, SimulatedServices, SystemError};
 use ornis_sigstore::{Request, SignerPolicy, Verdict, Verifier};
 use ornis_test_fixtures::{Release, ReleaseFiles, Signer};
 use ornis_updater::{Kept, Refusal, RowSource, SimulatedComputer, Updater, VerifiedRow};
@@ -215,8 +215,11 @@ impl FixedSource {
         };
         Self(Ok(VerifiedRow {
             version: version(ROW),
-            table: table(&files, |_| {}),
-            parts: files.iter().map(part).collect(),
+            files: RowFiles {
+                table: table(&files, |_| {}),
+                parts: files.iter().map(part).collect(),
+                provider: None,
+            },
         }))
     }
 }

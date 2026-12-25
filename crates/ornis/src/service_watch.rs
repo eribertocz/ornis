@@ -1,15 +1,17 @@
 //! The services of the installation that do not answer (PRC-2.6).
 
+use crate::identity::LONGEST_START as PROVIDER_START;
 use ornis_catalog::{Catalog, ErrorKey, ErrorMessage, Key, Message};
 use ornis_clock::{Clock, Monotonic, Zone};
 use ornis_findings::Code;
-use ornis_module::{Hosted, Layout, ServiceName};
+use ornis_module::{Hosted, Layout, Owner, ServiceName};
 use ornis_services::{Phase, ServiceManager, Status};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-/// How long a service may take to become ready.
+/// How long a service may take to become ready. The provider has more, because it may need a new folder
+/// (IDP-4.7).
 const LONGEST_START: Duration = Duration::from_secs(120);
 
 /// The last cause that a service reported.
@@ -24,6 +26,8 @@ pub enum DownCause {
     },
     /// It runs and does not answer.
     Silent,
+    /// The clock of the computer went back, and the provider does not start until it is right (IDP-4.7).
+    Clock,
     /// Nobody knows.
     Unknown,
 }
@@ -47,6 +51,7 @@ impl DownService {
                 .with("code", code.to_string())
                 .with("meaning", meaning),
             DownCause::Silent => Message::new(Key::SERVICE_DOWN_SILENT),
+            DownCause::Clock => Message::new(Key::SERVICE_DOWN_CLOCK),
             DownCause::Unknown => Message::new(Key::SERVICE_DOWN_UNKNOWN),
         };
         ErrorMessage::new(ErrorKey::SERVICE_DOWN, Some(Code::ServiceDown.as_str()))
@@ -85,6 +90,8 @@ struct Unanswered {
 pub struct ServiceWatch {
     unanswered: BTreeMap<String, Unanswered>,
     down: Vec<DownService>,
+    /// Whether the clock is behind an instant at which the provider answered, or behind the last trusted one.
+    is_clock_behind: bool,
 }
 
 impl Services {
@@ -94,7 +101,9 @@ impl Services {
         let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
         let read = entries.filter_map(|entry| {
             let hosted: Hosted = serde_json::from_slice(&std::fs::read(entry.path()).ok()?).ok()?;
-            Some((hosted.held_as.clone()?, hosted))
+            // One that is off has no settings: it is not a service of this installation (IDP-4.2).
+            let is_off = hosted.settings.as_ref().is_some_and(|settings| !settings.file.exists());
+            (!is_off).then_some((hosted.held_as.clone()?, hosted))
         });
         let mut modules: Vec<(String, Hosted)> = read.collect();
         modules.sort_by(|one, two| one.0.cmp(&two.0));
@@ -127,6 +136,17 @@ impl ServiceWatch {
         &self.down
     }
 
+    /// Say whether the clock is behind an instant that is known to have passed.
+    pub const fn clock_is_behind(&mut self, is_behind: bool) {
+        self.is_clock_behind = is_behind;
+    }
+
+    /// Whether the bundled provider is starting: the console says so meanwhile (IDP-4.7).
+    pub fn is_provider_starting(&self) -> bool {
+        let provider = Owner::Provider.as_str();
+        self.unanswered.contains_key(provider) && !self.down.iter().any(|down| down.module == provider)
+    }
+
     /// Look at every service once: those that are down now and were not at the last look.
     pub fn look(&mut self, services: &Services, clock: &dyn Clock, monotonic: &dyn Monotonic) -> Vec<DownService> {
         let mut before = std::mem::take(&mut self.unanswered);
@@ -147,12 +167,19 @@ impl ServiceWatch {
                 started: elapsed,
                 is_told: false,
             });
-            let is_late = elapsed.saturating_sub(seen.started) >= LONGEST_START;
-            if status.phase == Phase::Failed || is_late {
+            let is_provider = module == Owner::Provider.as_str();
+            let longest = if is_provider { PROVIDER_START } else { LONGEST_START };
+            let is_late = elapsed.saturating_sub(seen.started) >= longest;
+            // `ornis` itself brings the provider back after a failure, within its time.
+            if status.phase == Phase::Failed && !is_provider || is_late {
                 let down = DownService {
                     module: module.clone(),
                     since: seen.since,
-                    cause: cause_of(&hosted, status),
+                    cause: if is_provider && self.is_clock_behind {
+                        DownCause::Clock
+                    } else {
+                        cause_of(&hosted, status)
+                    },
                 };
                 if !seen.is_told {
                     seen.is_told = true;

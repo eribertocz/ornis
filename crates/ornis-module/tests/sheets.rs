@@ -7,8 +7,9 @@
 use ornis_durable::{Disk, DocumentError, FileName, SimulatedDisk, read_document};
 use ornis_findings::Module;
 use ornis_module::{
-    BindingError, Hold, Hosted, Installation, Issuer, IssuerIdentifier, Layout, Owner, Purpose, Role, SecretKind,
-    ServiceName, Values, configuration_of, folders_of, issuer_secret, may_start, memory_limits, secret_places,
+    BindingError, Hold, Hosted, Installation, Issuer, IssuerIdentifier, Layout, Owner, PROVIDER_SETTINGS,
+    ProviderSettings, Purpose, Role, SecretKind, ServiceName, Values, configuration_of, folders_of, issuer_secret,
+    may_start, memory_limits, provider_folders, secret_places,
 };
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
 use serde_json::{Value, json};
@@ -362,7 +363,7 @@ fn arc_2_5_what_the_service_host_reads_is_a_contract() {
     let example = include_str!("../contract/examples/service-1.json");
     let document: Value = serde_json::from_str(example).expect("JSON");
     let hosted: Hosted = serde_json::from_str(example).expect("the example is read");
-    let services = installation().services();
+    let services = installation().with_provider(Some(true)).services();
     let written = services
         .iter()
         .map(|service| serde_json::to_value(&service.hosted).expect("JSON"));
@@ -377,6 +378,81 @@ fn arc_2_5_what_the_service_host_reads_is_a_contract() {
         let other = example.replacen(wrong, "\"version\": 2", 1);
         assert!(serde_json::from_str::<Hosted>(&other).is_err(), "{wrong}");
     }
+}
+
+/// Case 5 of `identity-provider.md`: with the row come its account and its service, which has no settings, and no
+/// folder of it.
+#[test]
+fn idp_4_2_idp_4_3_case_5_nothing_of_the_provider_exists_until_it_is_on() {
+    let without = installation();
+    assert!(
+        without
+            .services()
+            .iter()
+            .all(|service| service.owner != Owner::Provider)
+    );
+    let off = installation().with_provider(Some(false));
+    assert_eq!(folders_of(&off), folders_of(&without));
+    let services = off.services();
+    let of_it: Vec<_> = services
+        .iter()
+        .filter(|service| service.owner == Owner::Provider)
+        .collect();
+    let names: Vec<&str> = of_it.iter().map(|service| service.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["ornis-provider", "ornis-provider-export", "ornis-provider-import"]
+    );
+    // It starts before the modules (PRC-2.4), and only `ornis` and it may read what one writes for the other.
+    let first = services
+        .iter()
+        .find(|service| service.role == Role::Module && service.owner != Owner::Provider);
+    let after = first.expect("a module").hosted.after.as_ref();
+    assert_eq!(after.map(ServiceName::as_str), Some("ornis-provider"));
+    assert!(services[1].groups.contains(&"ornis-provider".to_owned()));
+
+    let on = installation().with_provider(Some(true));
+    let folders = folders_of(&on);
+    assert_eq!(
+        folders.len(),
+        folders_of(&off).len() + provider_folders(on.layout()).len()
+    );
+    for service in of_it {
+        let settings = service.hosted.settings.as_ref().expect("settings");
+        assert!(folders.iter().any(|folder| settings.file.starts_with(&folder.path)));
+        assert_eq!(settings.names.len(), PROVIDER_SETTINGS.len(), "no name twice");
+        // What the updater gives lies in folders of the provider alone.
+        for (name, path) in &settings.own {
+            assert!(
+                service
+                    .hosted
+                    .settings
+                    .as_ref()
+                    .is_some_and(|settings| !settings.names.contains(name))
+            );
+            assert!(
+                folders
+                    .iter()
+                    .any(|folder| { folder.owner == Owner::Provider && Path::new(path).starts_with(&folder.path) })
+            );
+        }
+    }
+}
+
+#[test]
+fn arc_2_5_the_settings_of_the_provider_are_a_contract() {
+    let schema: Value =
+        serde_json::from_str(include_str!("../contract/provider-settings-1.schema.json")).expect("JSON");
+    let example = include_str!("../contract/examples/provider-settings-1.json");
+    let read: ProviderSettings = serde_json::from_str(example).expect("the example is read");
+    let written = serde_json::to_value(&read).expect("JSON");
+    assert_eq!(written, serde_json::from_str::<Value>(example).expect("JSON"));
+    assert_eq!(members(&written), members(&schema["properties"]));
+    assert!(
+        read.settings
+            .keys()
+            .all(|name| PROVIDER_SETTINGS.contains(&name.as_str()))
+    );
 }
 
 #[test]

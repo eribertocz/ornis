@@ -15,6 +15,11 @@
   },
   "properties": {
     "version": { "const": 1 },
+    "told": {
+      "description": "The last entry of the record whose action is already among the notices (ACS-3.7).",
+      "type": "integer",
+      "minimum": 0
+    },
     "notices": {
       "type": "array",
       "items": {
@@ -37,7 +42,9 @@
               "person": { "$ref": "#/$defs/person" },
               "service": { "type": "string" },
               "next": { "$ref": "#/$defs/instant" },
-              "entry": { "type": "integer", "minimum": 1 }
+              "entry": { "type": "integer", "minimum": 1 },
+              "count": { "type": "integer", "minimum": 1 },
+              "action": { "type": "string", "pattern": "^console\\.record\\.[a-z-]+$" }
             }
           },
           "addressee": {
@@ -53,6 +60,23 @@
                 "additionalProperties": false,
                 "required": ["person"],
                 "properties": { "person": { "$ref": "#/$defs/person" } }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["others"],
+                "properties": {
+                  "others": {
+                    "description": "Everyone with the role but one person, which it is about (ACS-3.7).",
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["role", "except"],
+                    "properties": {
+                      "role": { "enum": ["reader", "author", "administrator", "auditor"] },
+                      "except": { "$ref": "#/$defs/person" }
+                    }
+                  }
+                }
               }
             ]
           },

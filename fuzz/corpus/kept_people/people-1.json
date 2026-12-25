@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "issuer": "https://office-id.local:8443",
+  "people": [
+    {
+      "subject": "00000000-0000-4000-8000-000000000001",
+      "name": "Ana",
+      "user_name": "ana",
+      "mail": null,
+      "role": "administrator",
+      "standing": "active",
+      "waits": false,
+      "is_deactivated": false,
+      "is_removed": false,
+      "passkeys": [
+        {
+          "identifier": "11111111-0000-4000-8000-000000000001",
+          "issuer": "https://office-id.local:8443"
+        }
+      ],
+      "admission": null,
+      "pending": null,
+      "differs": false,
+      "added": "2027-01-15T08:00:00.000Z",
+      "signed_in": "2027-01-16T08:00:00.000Z"
+    },
+    {
+      "subject": "00000000-0000-4000-8000-000000000002",
+      "name": "Luis",
+      "user_name": "luis",
+      "mail": "luis@example.com",
+      "role": "reader-auditor",
+      "standing": "invited",
+      "waits": false,
+      "is_deactivated": false,
+      "is_removed": false,
+      "passkeys": [],
+      "admission": {
+        "since": "2027-01-15T08:05:00.000Z",
+        "until": "2027-01-15T08:10:00.000Z",
+        "passkey": null,
+        "is_over": false
+      },
+      "pending": {
+        "makes": true,
+        "closes": false,
+        "renews": false,
+        "passkeys": []
+      },
+      "differs": false,
+      "added": "2027-01-15T08:00:00.000Z",
+      "signed_in": null
+    }
+  ],
+  "readdressed_by": null,
+  "reviewed": "2027-01-15T09:00:00.000Z",
+  "wants_one_administrator": false,
+  "answered": "2027-01-16T08:10:00.000Z"
+}

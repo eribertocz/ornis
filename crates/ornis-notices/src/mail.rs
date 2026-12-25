@@ -17,15 +17,31 @@ impl fmt::Display for MailError {
 
 impl std::error::Error for MailError {}
 
+/// What a mail says. It holds no link of `ornis` but that of an invitation (ACS-6.2).
+#[derive(Clone, PartialEq, Eq)]
+pub struct Letter {
+    /// Its subject.
+    pub subject: String,
+    /// Its text.
+    pub text: String,
+}
+
+impl fmt::Debug for Letter {
+    /// Without its text, which may hold a link (IDP-8.4).
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Letter({})", self.subject)
+    }
+}
+
 /// Sends mail through the mail server of the customer.
 pub trait Mail: Send + Sync {
-    /// Send `text` to `person`.
-    fn send(&self, person: &Person, text: &str) -> Result<(), MailError>;
+    /// Send `letter` to `person`. One without an address receives none, which is an error too.
+    fn send(&self, person: &Person, letter: &Letter) -> Result<(), MailError>;
 }
 
 #[derive(Debug, Default)]
 struct Sent {
-    mail: Vec<(Person, String)>,
+    mail: Vec<(Person, Letter)>,
     fail: bool,
 }
 
@@ -37,7 +53,7 @@ pub struct MemoryMail {
 
 impl MemoryMail {
     /// Every mail sent so far.
-    pub fn sent(&self) -> Vec<(Person, String)> {
+    pub fn sent(&self) -> Vec<(Person, Letter)> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner).mail.clone()
     }
 
@@ -48,12 +64,12 @@ impl MemoryMail {
 }
 
 impl Mail for MemoryMail {
-    fn send(&self, person: &Person, text: &str) -> Result<(), MailError> {
+    fn send(&self, person: &Person, letter: &Letter) -> Result<(), MailError> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if state.fail {
             return Err(MailError);
         }
-        state.mail.push((person.clone(), text.to_owned()));
+        state.mail.push((person.clone(), letter.clone()));
         Ok(())
     }
 }

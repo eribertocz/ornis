@@ -1,10 +1,10 @@
 //! The programs on the disk (PRC-5.1, INS-1.2).
 
 use crate::error::SystemError;
-use crate::rows::{Part, Rows};
+use crate::rows::{Part, RowFiles, Rows};
 use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, read_tar_gzip, read_zip};
 use ornis_findings::{Deliverer, Version};
-use ornis_module::{Installation, Layout, System};
+use ornis_module::{Installation, Layout, Owner, System, provider_program};
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, ErrorKind, Read};
@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 
 /// The folder of the sheets of a row, beside its programs.
 const SHEETS: &str = "sheets";
+/// The table of a row, beside its programs.
+const TABLE: &str = "compatibility.json";
 
 /// The programs under the folders of a layout.
 #[derive(Clone, Debug)]
@@ -134,10 +136,34 @@ impl DiskRows {
         Self { layout }
     }
 
+    /// The sheets of the modules of the row in service, which everybody may read.
+    pub fn current_sheets(&self) -> Result<Vec<ReleaseSheet>, SystemError> {
+        sheets_in(&self.layout.current())
+    }
+
+    /// The bytes of the table of the row in service, which everybody may read; its row is that of this version.
+    pub fn current_table(&self) -> Result<Vec<u8>, SystemError> {
+        Ok(std::fs::read(self.layout.current().join(TABLE))?)
+    }
+
     /// The unfinished stable path, which then takes the place of the old one.
     fn next(&self) -> PathBuf {
         self.layout.programs().join("next")
     }
+}
+
+/// The sheets of the modules of the row whose programs are in `folder`.
+fn sheets_in(folder: &Path) -> Result<Vec<ReleaseSheet>, SystemError> {
+    let invalid = || SystemError::Failed(ErrorKind::InvalidData);
+    let reader = SheetReader::new().map_err(|_| invalid())?;
+    let mut sheets = Vec::new();
+    for entry in std::fs::read_dir(folder.join(SHEETS))? {
+        let sheet = reader.read(&std::fs::read(entry?.path())?).map_err(|_| invalid())?;
+        if matches!(sheet.module(), Deliverer::Module(_)) {
+            sheets.push(sheet);
+        }
+    }
+    Ok(sheets)
 }
 
 /// Make `link` lead to the folder `target` beside it.
@@ -158,17 +184,24 @@ fn remove_link(link: &Path) -> std::io::Result<()> {
 }
 
 impl Rows for DiskRows {
-    fn unpack(&self, row: &Version, parts: &[Part]) -> Result<(), SystemError> {
+    fn unpack(&self, row: &Version, files: &RowFiles) -> Result<(), SystemError> {
         let folder = self.layout.row(row);
         gone(std::fs::remove_dir_all(&folder))?;
         make_folder(&folder.join(SHEETS))?;
-        for part in parts {
+        for part in &files.parts {
             let own = folder.join(part.owner.as_str());
             make_folder(&own)?;
             unpack_part(part, &own)?;
             let sheet = folder.join(SHEETS).join(format!("{}.json", part.owner.as_str()));
             write_new(&sheet, &mut part.sheet_bytes.as_slice(), false)?;
         }
+        if let Some(provider) = &files.provider {
+            let own = folder.join(Owner::Provider.as_str());
+            make_folder(&own)?;
+            let program = own.join(provider_program(self.layout.system()));
+            write_new(&program, &mut File::open(provider)?, true)?;
+        }
+        write_new(&folder.join(TABLE), &mut files.table.as_slice(), false)?;
         finish_folders(&folder)?;
         Ok(sync_names(self.layout.programs())?)
     }
@@ -200,16 +233,12 @@ impl Rows for DiskRows {
     }
 
     fn sheets(&self, row: &Version) -> Result<Vec<ReleaseSheet>, SystemError> {
-        let invalid = || SystemError::Failed(ErrorKind::InvalidData);
-        let reader = SheetReader::new().map_err(|_| invalid())?;
-        let mut sheets = Vec::new();
-        for entry in std::fs::read_dir(self.layout.row(row).join(SHEETS))? {
-            let sheet = reader.read(&std::fs::read(entry?.path())?).map_err(|_| invalid())?;
-            if matches!(sheet.module(), Deliverer::Module(_)) {
-                sheets.push(sheet);
-            }
-        }
-        Ok(sheets)
+        sheets_in(&self.layout.row(row))
+    }
+
+    fn has_provider(&self, row: &Version) -> bool {
+        let folder = self.layout.row(row).join(Owner::Provider.as_str());
+        folder.join(provider_program(self.layout.system())).is_file()
     }
 
     fn remove_all(&self) -> Result<(), SystemError> {

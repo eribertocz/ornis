@@ -4,6 +4,7 @@
 use crate::arguments::{Command as Asked, parse, read};
 use crate::kept::{LogFolder, ServiceLog};
 use crate::ready::{AGAIN, LONGEST_WAIT, PROBE_TIME, mark, remove_mark, write_mark};
+use crate::settings::environment;
 use crate::starting::may_start_now;
 use ornis_clock::{Deadline, SystemClock};
 use ornis_module::{Hosted, ServiceName};
@@ -123,6 +124,8 @@ impl<'service> Probing<'service> {
             }
         } else if self.next.remaining().is_none() {
             let mut command = Command::new(&self.service.program);
+            // Without its settings it is not ready.
+            command.envs(environment(self.service).unwrap_or_default());
             command
                 .args(probe)
                 .stdin(Stdio::null())
@@ -147,6 +150,7 @@ fn run_program(service: &Hosted, running: &Running, log: &ServiceLog) -> std::io
     let (errors, written_errors) = std::io::pipe()?;
     let mut command = Command::new(&service.program);
     command
+        .envs(environment(service)?)
         .args(&service.arguments)
         .stdin(Stdio::null())
         .creation_flags(SEPARATE_GROUP);

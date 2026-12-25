@@ -1,6 +1,8 @@
 //! The folders of an installation and who may do what in each (PRC-5.4, PRC-5.9).
 
+use crate::layout::Layout;
 use crate::name::{Owner, ServiceName};
+use crate::provider::ProviderPlace;
 use crate::services::{Installation, commands};
 use ornis_findings::Module;
 use ornis_release_sheet::ReleaseSheet;
@@ -96,21 +98,48 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         of_ornis(layout.secrets(Owner::Ornis), Purpose::Secrets),
         of_ornis(layout.logs(Owner::Ornis), Purpose::Logs),
     ]);
-    folders.extend(
-        [
-            (layout.secrets(Owner::IssuingHelper), Purpose::OwnSecrets),
-            (layout.logs(Owner::IssuingHelper), Purpose::Logs),
-        ]
-        .map(|(path, purpose)| Folder {
-            owner: Owner::IssuingHelper,
-            accounts: vec![Owner::IssuingHelper.service()],
-            ..of_ornis(path, purpose)
-        }),
-    );
+    let of_the_helper = [
+        (layout.secrets(Owner::IssuingHelper), Purpose::OwnSecrets),
+        (layout.logs(Owner::IssuingHelper), Purpose::Logs),
+    ];
+    folders.extend(of_the_helper.map(|(path, purpose)| Folder {
+        owner: Owner::IssuingHelper,
+        accounts: vec![Owner::IssuingHelper.service()],
+        ..of_ornis(path, purpose)
+    }));
+    if installation.has_provider_on() {
+        folders.extend(provider_folders(installation.layout()));
+    }
     for (module, sheet) in installation.modules() {
         folders.extend(of_module(installation, *module, sheet));
     }
     folders
+}
+
+/// The folders of the bundled provider, each after the one that holds it. They exist only while it is on
+/// (IDP-4.2), the old place only during a renewal.
+pub fn provider_folders(layout: &Layout) -> Vec<Folder> {
+    let owner = Owner::Provider;
+    let place = |place| (layout.provider_place(place), Purpose::Place(None));
+    let folders = [
+        (layout.configuration(owner), Purpose::Configuration),
+        (layout.secrets(owner), Purpose::Secrets),
+        (layout.exchange(owner), Purpose::Exchange),
+        (layout.logs(owner), Purpose::Logs),
+        (layout.state(owner), Purpose::Places(false)),
+        place(ProviderPlace::Current),
+        place(ProviderPlace::New),
+    ];
+    let accounts = vec![owner.service(), owner.command("export"), owner.command("import")];
+    let folder = |(path, purpose)| Folder {
+        path,
+        owner,
+        purpose,
+        accounts: accounts.clone(),
+        readers: Vec::new(),
+        is_written: false,
+    };
+    folders.map(folder).into()
 }
 
 /// The folders of one module.

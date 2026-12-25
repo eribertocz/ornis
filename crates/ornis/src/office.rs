@@ -85,7 +85,7 @@ impl Office {
 
 /// Replace `path` by `bytes` in one step. The group of its folder, that of the module, reads it on
 /// Linux; on Windows it takes the rights of its folder.
-fn replace_shared(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn replace_shared(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let new = path.with_extension("new");
     if let Err(error) = std::fs::remove_file(&new)

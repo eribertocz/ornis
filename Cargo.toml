@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/ornis",
+    "crates/ornis-access",
     "crates/ornis-archive",
     "crates/ornis-authority",
     "crates/ornis-bom",
@@ -14,6 +15,7 @@ members = [
     "crates/ornis-durable",
     "crates/ornis-findings",
     "crates/ornis-firewall",
+    "crates/ornis-identity",
     "crates/ornis-image",
     "crates/ornis-issuing-helper",
     "crates/ornis-local-call",
@@ -21,9 +23,9 @@ members = [
     "crates/ornis-module",
     "crates/ornis-names",
     "crates/ornis-notices",
+    "crates/ornis-one-time-link",
     "crates/ornis-outbound",
     "crates/ornis-ports",
-    "crates/ornis-practical-test",
     "crates/ornis-program-inspection",
     "crates/ornis-random",
     "crates/ornis-record",
@@ -78,6 +80,8 @@ hyper-rustls = { version = "0.27", default-features = false, features = ["http1"
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 jsonschema = { version = "0.66", default-features = false }
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1"] }
 mdns-sd = { version = "0.23", default-features = false }
 object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std"] }
 oci-spec = { version = "0.10", default-features = false, features = ["image"] }

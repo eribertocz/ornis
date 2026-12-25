@@ -1,7 +1,7 @@
 //! The programs of the rows in memory, for tests.
 
 use crate::error::SystemError;
-use crate::rows::{Part, Rows};
+use crate::rows::{RowFiles, Rows};
 use crate::simulated::Power;
 use ornis_findings::Version;
 use ornis_module::{Installation, Owner};
@@ -20,6 +20,7 @@ struct Row {
 struct State {
     rows: BTreeMap<String, Row>,
     current: Option<String>,
+    has_provider: bool,
 }
 
 /// The programs in memory. Its copies are the same.
@@ -47,6 +48,11 @@ impl SimulatedRows {
         self.state().rows.keys().cloned().collect()
     }
 
+    /// Let every row bring the program of the bundled provider.
+    pub fn bring_the_provider(&self) {
+        self.state().has_provider = true;
+    }
+
     /// The row to which the stable path leads.
     pub fn current(&self) -> Option<String> {
         self.state().current.clone()
@@ -54,9 +60,14 @@ impl SimulatedRows {
 }
 
 impl Rows for SimulatedRows {
-    fn unpack(&self, row: &Version, parts: &[Part]) -> Result<(), SystemError> {
+    fn unpack(&self, row: &Version, files: &RowFiles) -> Result<(), SystemError> {
         self.power.change(|| {
-            let parts = parts.iter().map(|part| (part.owner, part.sheet.clone())).collect();
+            let parts = files
+                .parts
+                .iter()
+                .map(|part| (part.owner, part.sheet.clone()))
+                .collect();
+            self.state().has_provider |= files.provider.is_some();
             let unpacked = Row {
                 parts,
                 is_described: false,
@@ -92,6 +103,11 @@ impl Rows for SimulatedRows {
         let row = row.ok_or(SystemError::Failed(ErrorKind::NotFound))?;
         let modules = row.parts.iter().filter(|(owner, _)| *owner != Owner::Ornis);
         Ok(modules.map(|(_, sheet)| sheet.clone()).collect())
+    }
+
+    fn has_provider(&self, row: &Version) -> bool {
+        let state = self.state();
+        state.rows.contains_key(row.as_str()) && state.has_provider
     }
 
     fn remove_all(&self) -> Result<(), SystemError> {

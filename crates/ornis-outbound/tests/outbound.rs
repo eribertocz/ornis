@@ -9,17 +9,16 @@ mod support;
 use ornis_outbound::{Destination, Kind, List, NetworkFault, OtherHosts, Outbound, OutboundError};
 use ornis_outbound::{Request, SIMULATED_ADDRESS, SimulatedNetwork, proxy_accepts};
 use ornis_random::{SystemRandomness, TaskIdentifier};
-use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
-use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
-use support::{TimerClock, address, block_on, block_on_paused, configuration, endpoint, request, simulated, tls};
+use support::{
+    TimerClock, address, block_on, block_on_paused, configuration, endpoint, request, server_tls, simulated, tls,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::net::TcpListener;
-use tokio_rustls::TlsAcceptor;
 
 fn other_hosts() -> OtherHosts {
     OtherHosts {
@@ -236,35 +235,13 @@ fn arc_4_4_a_network_that_refuses_or_waits_is_an_error() {
     });
 }
 
-/// The certificate of an invented proxy: what it presents, and a door that trusts it alone.
-fn proxy_tls() -> (TlsAcceptor, Arc<ClientConfig>) {
-    let made = rcgen::generate_simple_self_signed(vec!["proxy.example.com".into()]).expect("a certificate");
-    let certificate = made.cert.der().clone();
-    let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(made.signing_key.serialize_der()));
-    let provider = || Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let server = ServerConfig::builder_with_provider(provider())
-        .with_safe_default_protocol_versions()
-        .expect("versions")
-        .with_no_client_auth()
-        .with_single_cert(vec![certificate.clone()], key)
-        .expect("a certificate and its key");
-    let mut roots = RootCertStore::empty();
-    roots.add(certificate).expect("a root");
-    let client = ClientConfig::builder_with_provider(provider())
-        .with_safe_default_protocol_versions()
-        .expect("versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    (TlsAcceptor::from(Arc::new(server)), Arc::new(client))
-}
-
 /// What a proxy that answers `head` receives, and what the door gives.
 async fn through_a_proxy(
     head: &str,
     trusted: bool,
     allowed: &Request,
 ) -> (Option<String>, Result<String, OutboundError>) {
-    let (acceptor, client) = proxy_tls();
+    let (acceptor, client) = server_tls("proxy.example.com");
     let network = SimulatedNetwork::default();
     let configuration = configuration(&format!("{PROXY}{MAIL_AND_ISSUER}"));
     let list = List::new(&configuration, other_hosts());

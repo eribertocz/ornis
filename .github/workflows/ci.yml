@@ -87,9 +87,18 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUSTFLAGS: -D warnings
           SPECIFICATION_ONLY: ${{ needs.changes.outputs.specification_only }}
+      # One of the tests of the next step follows a person with a browser (`crates/ornis/tests/identity_flow.rs`).
+      - name: Install the pinned driver and Chromium
+        if: needs.changes.outputs.code == 'true'
+        working-directory: tests/identity
+        run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
       # The tests that need an administrator: other accounts and real services (PRC-2, ARC-1.3).
       - name: Check with the rights of an administrator
         if: needs.changes.outputs.code == 'true'
+        # Twice what it takes: one that hangs fails here, and does not hold the machine.
+        timeout-minutes: 35
         # Everybody may write in the `/opt` of this runner, as in no computer of a person: the
         # installation refuses such a folder (PRC-5.9, case 19g).
         # The firewalls that a person may use are installed and never started here: their tests start them in
@@ -102,6 +111,7 @@ jobs:
           sudo rm /usr/sbin/policy-rc.d
           just system
         env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
           RUSTFLAGS: -D warnings
 
   # The report of the delivery check on the fixture of case 3 of `spec/delivery/check.md`, on
@@ -139,7 +149,8 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel, windows-2025]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # On Windows the tests with the real provider wait for each of its starts.
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -162,12 +173,20 @@ jobs:
         env:
           ORNIS_CASE_3_REPORT: ${{ runner.temp }}/case-3-report.json
           RUSTFLAGS: -D warnings
+      - name: Install the pinned driver and Chromium
+        if: runner.os == 'Windows' && !cancelled()
+        working-directory: tests/identity
+        run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
       # The tests that need an administrator, which the account of this runner is: real services with
       # their accounts (PRC-2.1, PRC-5.4, PRC-5.9). The command is that of the `system` recipe.
       - name: Test with the rights of an administrator
         if: runner.os == 'Windows' && !cancelled()
+        timeout-minutes: 25
         run: cargo test -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
         env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
           RUSTFLAGS: -D warnings
       # Case 3 of `spec/delivery/check.md`: the same fixture gives the report of Linux (DLV-14.6).
       - name: Compare the report of case 3 with Linux
@@ -210,7 +229,6 @@ jobs:
           python3 -I second/scripts/release/build.py linux-x86-64 "${RUNNER_TEMP}/second"
           cmp "${RUNNER_TEMP}/first/ornis-delivery" "${RUNNER_TEMP}/second/ornis-delivery"
           cmp "${RUNNER_TEMP}/first/ornis-sigstore" "${RUNNER_TEMP}/second/ornis-sigstore"
-          cmp "${RUNNER_TEMP}/first/ornis-practical-test" "${RUNNER_TEMP}/second/ornis-practical-test"
 
   # `glibc` (CIN-1, DLV-2.3): no Linux program needs a glibc symbol above 2.34, and every macOS
   # program runs on macOS 14. After the build on Linux passes (DEP-4.2, item 3).
@@ -251,6 +269,6 @@ jobs:
       - name: Build and check
         run: |
           python3 -I scripts/release/build.py "${PLATFORM}" "${RUNNER_TEMP}/program"
-          python3 -I scripts/release/glibc.py "${PLATFORM}" "${RUNNER_TEMP}/program/ornis-delivery" "${RUNNER_TEMP}/program/ornis-sigstore" "${RUNNER_TEMP}/program/ornis-practical-test"
+          python3 -I scripts/release/glibc.py "${PLATFORM}" "${RUNNER_TEMP}/program/ornis-delivery" "${RUNNER_TEMP}/program/ornis-sigstore"
         env:
           PLATFORM: ${{ matrix.platform }}
