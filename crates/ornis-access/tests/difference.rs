@@ -1,0 +1,204 @@
+//! The provider against the record (ACS-1.10), and the roles of a company (ACS-2.3, ACS-5).
+#![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
+
+mod support;
+
+use ornis_access::{
+    Assignment, Difference, LastAdministrator, Mapping, NotInGroup, ObservedGroup, ObservedPerson, ObservedScopes,
+    People, ProductRole, bound_in_minutes, differing_groups, differing_people,
+};
+use ornis_findings::Code;
+use std::collections::BTreeSet;
+use support::{at, installation, invited, settle, subject};
+
+fn observed(name: &str, role: Option<Assignment>) -> ObservedPerson {
+    ObservedPerson {
+        subject: subject(name),
+        is_deactivated: false,
+        is_provider_administrator: false,
+        groups: role.map(Assignment::group).into_iter().collect(),
+        scopes: role.map(|role| ObservedScopes::Text(role.scopes_claim())),
+    }
+}
+
+fn whole() -> (People, Vec<ObservedPerson>) {
+    let people = installation(&["ana"], &[("leo", Assignment::Author)]);
+    let observed = vec![
+        observed("ana", Some(Assignment::Administrator)),
+        observed("leo", Some(Assignment::Author)),
+        ObservedPerson {
+            is_deactivated: true,
+            ..observed("setup", None)
+        },
+    ];
+    (people, observed)
+}
+
+fn differences(people: &People, observed: &[ObservedPerson]) -> Vec<Difference> {
+    differing_people(people, observed, &[subject("setup")])
+}
+
+fn person(name: &str) -> Difference {
+    Difference::Person(subject(name), Some(name.to_owned()))
+}
+
+/// Case 9e, and each of the other ways to change a person outside `ornis`.
+#[test]
+fn acs_1_10_case_9e_every_change_outside_ornis_is_a_difference() {
+    let (people, right) = whole();
+    assert_eq!(differences(&people, &right), []);
+    let leo = |change: &dyn Fn(&mut ObservedPerson)| {
+        let mut observed = right.clone();
+        change(&mut observed[1]);
+        differences(&people, &observed)
+    };
+    let changes: [&dyn Fn(&mut ObservedPerson); 8] = [
+        &|one| one.groups.push("ornis-reader".to_owned()),
+        &|one| one.groups = vec!["ornis-administrator".to_owned()],
+        &|one| one.groups.clear(),
+        &|one| one.scopes = Some(ObservedScopes::Text(Assignment::Administrator.scopes_claim())),
+        &|one| one.scopes = Some(ObservedScopes::Other),
+        &|one| one.scopes = Some(ObservedScopes::Absent),
+        &|one| one.is_deactivated = true,
+        &|one| one.is_provider_administrator = true,
+    ];
+    for (number, change) in changes.iter().enumerate() {
+        assert_eq!(leo(change), [person("leo")], "change {number}");
+    }
+    // A group of another tool gives nothing and is no difference (ACS-1.6).
+    assert_eq!(leo(&|one| one.groups.push("finance-admin".to_owned())), []);
+}
+
+#[test]
+fn acs_1_10_a_person_too_many_or_too_few_is_a_difference() {
+    let (mut people, right) = whole();
+    let mut more = right.clone();
+    more.push(observed("stranger", None));
+    assert_eq!(
+        differences(&people, &more),
+        [Difference::Person(subject("stranger"), None)]
+    );
+    assert_eq!(differences(&people, &right[..1]), [person("leo")]);
+    // What the provider still has to be told is no difference; what it did not do is one.
+    people.remove(&subject("leo")).expect("removed");
+    assert_eq!(differences(&people, &right), []);
+    settle(&mut people);
+    assert_eq!(differences(&people, &right), [person("leo")]);
+}
+
+/// ACS-2.1: who is in no group reaches nothing, also as the provider says it.
+#[test]
+fn acs_2_1_an_invited_or_deactivated_person_carries_no_scope() {
+    let (mut people, mut right) = whole();
+    people
+        .invite(invited("new", Assignment::Reader), at(2))
+        .expect("an invitation");
+    right.push(observed("new", None));
+    assert_eq!(differences(&people, &right), []);
+    right[3] = observed("new", Some(Assignment::Reader));
+    assert_eq!(differences(&people, &right), [person("new")]);
+    right[3] = observed("new", None);
+    people.deactivate(&subject("leo")).expect("deactivated");
+    settle(&mut people);
+    assert_eq!(differences(&people, &right), [person("leo")]);
+    right[1].is_deactivated = true;
+    assert_eq!(differences(&people, &right), []);
+}
+
+fn group(name: &str, claim: Option<&str>, clients: &[&str]) -> ObservedGroup {
+    ObservedGroup {
+        name: name.to_owned(),
+        claims: claim
+            .map(|claim| ("ornis_scopes".to_owned(), claim.to_owned()))
+            .into_iter()
+            .collect(),
+        clients: clients.iter().map(|client| (*client).to_owned()).collect(),
+    }
+}
+
+/// The part of case 5m that the record sees.
+#[test]
+fn idp_4_8_case_5m_a_group_changed_by_hand_is_a_difference() {
+    let clients: BTreeSet<String> = ["ceyx", "ornis-console"].map(str::to_owned).into();
+    let own = |role: Assignment| group(&role.group(), Some(&role.scopes_claim()), &["ceyx", "ornis-console"]);
+    let right: Vec<_> = Assignment::ALL.into_iter().map(own).collect();
+    assert_eq!(differing_groups(&right, &clients), []);
+    let mut more = right.clone();
+    more.push(group("finance", None, &["other"]));
+    assert_eq!(differing_groups(&more, &clients), []);
+    more.push(group("outside", None, &["ceyx"]));
+    assert_eq!(
+        differing_groups(&more, &clients),
+        [Difference::Group("outside".to_owned())]
+    );
+    let reader = |changed: Option<ObservedGroup>| {
+        let groups: Vec<_> = changed.into_iter().chain(right[1..].iter().cloned()).collect();
+        differing_groups(&groups, &clients)
+    };
+    let expected = [Difference::Group("ornis-reader".to_owned())];
+    assert_eq!(reader(None), expected);
+    assert_eq!(
+        reader(Some(group(
+            "ornis-reader",
+            Some("accipiter:admin"),
+            &["ceyx", "ornis-console"]
+        ))),
+        expected
+    );
+    let scopes = Assignment::Reader.scopes_claim();
+    assert_eq!(reader(Some(group("ornis-reader", Some(&scopes), &["ceyx"]))), expected);
+}
+
+/// Cases 8 and 15.
+#[test]
+fn acs_2_3_acs_5_1_case_8_case_15_the_groups_of_a_company_give_the_roles() {
+    let mapping = Mapping::new("ornis-admins".to_owned()).with(ProductRole::Reader, "7f3a-staff".to_owned());
+    let roles = |groups: &[&str]| {
+        let groups: Vec<String> = groups.iter().map(|group| (*group).to_owned()).collect();
+        mapping.roles(Some(&groups))
+    };
+    assert_eq!(roles(&["finance-admin"]), []);
+    assert_eq!(roles(&["7f3a-staff", "x"]), [ProductRole::Reader]);
+    assert_eq!(roles(&["ornis-admins"]), [ProductRole::Administrator]);
+    assert_eq!(roles(&["Ornis-Admins", "7f3a-staff "]), [], "byte for byte");
+    assert_eq!(mapping.roles(None), [], "a token without the claim");
+    assert_eq!(mapping.group(ProductRole::Author), None);
+}
+
+/// Case 14.
+#[test]
+fn acs_5_2_case_14_who_is_not_in_the_group_is_not_the_first_administrator() {
+    let mapping = Mapping::new("ornis-admins".to_owned()).with(ProductRole::Reader, "staff".to_owned());
+    for groups in [None, Some(vec![]), Some(vec!["staff".to_owned()])] {
+        assert_eq!(
+            mapping.admits_administrator(groups.as_deref()),
+            Err(NotInGroup),
+            "{groups:?}"
+        );
+    }
+    assert_eq!(mapping.admits_administrator(Some(&["ornis-admins".to_owned()])), Ok(()));
+    assert_eq!(NotInGroup.code(), Code::NotInGroup);
+}
+
+/// Case 12.
+#[test]
+fn acs_4_2_case_12_the_bound_is_the_lifetime_of_the_token() {
+    assert_eq!(bound_in_minutes(at(0), at(3_600)), Some(60));
+    assert_eq!(bound_in_minutes(at(0), at(301)), Some(6));
+    assert_eq!(bound_in_minutes(at(0), at(1)), Some(1));
+    assert_eq!(bound_in_minutes(at(5), at(5)), None);
+    assert_eq!(bound_in_minutes(at(5), at(0)), None);
+}
+
+#[test]
+fn acs_5_3_nobody_of_the_group_for_90_days_or_an_empty_group_is_severe() {
+    let day = 24 * 60 * 60;
+    let last = LastAdministrator {
+        signed_in: at(0),
+        is_empty: false,
+    };
+    assert!(!last.is_missing(at(89 * day)));
+    assert!(last.is_missing(at(90 * day)));
+    let empty = LastAdministrator { is_empty: true, ..last };
+    assert!(empty.is_missing(at(1)));
+}

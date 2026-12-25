@@ -39,6 +39,11 @@ depends_on = []
 layer = "rules"
 depends_on = ["ornis-clock", "ornis-durable", "ornis-random"]
 
+# The rules of people, roles and administrators (ACS).
+[crates.ornis-access]
+layer = "rules"
+depends_on = ["ornis-clock", "ornis-durable", "ornis-findings"]
+
 # When scheduled work runs, and whether the clock moved (PRC-4).
 [crates.ornis-schedule]
 layer = "rules"

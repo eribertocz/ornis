@@ -1,0 +1,21 @@
+[package]
+name = "ornis-access"
+description = "The rules of people, roles and administrators (ACS), as pure functions over typed values."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-findings = { path = "../ornis-findings" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

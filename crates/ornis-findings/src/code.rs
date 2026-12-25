@@ -88,11 +88,31 @@ pub enum Code {
     RenewalFailed,
     /// An added range is not a private one (NET-5.1).
     RangePublic,
+    /// A role outside the four was asked for (ACS-1.1).
+    RoleUnknown,
+    /// The change would leave no active administrator (ACS-3.1).
+    LastAdministrator,
+    /// The action needs a fresh sign-in (ACS-3.5).
+    ConfirmationRequired,
+    /// The person is not in the group of the administrators (ACS-5.2).
+    NotInGroup,
+    /// No valid discovery document is at the address (IDP-2.1, IDP-2.3).
+    NotOidc,
+    /// The issuer of the document is not the address (IDP-2.2).
+    IssuerMismatch,
+    /// The address of the provider is not `https`, or it is refused (IDP-2.1).
+    ProviderAddressRefused,
+    /// The test sign-in of a client failed (IDP-7.2).
+    ClientFailed,
+    /// The one-time link was already used (IDP-8.2).
+    LinkUsed,
+    /// The one-time link expired, or a newer one voided it (IDP-8.2).
+    LinkExpired,
 }
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 17] = [
+    pub const PLATFORM: [Self; 27] = [
         Self::ConfigurationInvalid,
         Self::TaskRunning,
         Self::StateUnusable,
@@ -110,6 +130,16 @@ impl Code {
         Self::NameTaken,
         Self::RenewalFailed,
         Self::RangePublic,
+        Self::RoleUnknown,
+        Self::LastAdministrator,
+        Self::ConfirmationRequired,
+        Self::NotInGroup,
+        Self::NotOidc,
+        Self::IssuerMismatch,
+        Self::ProviderAddressRefused,
+        Self::ClientFailed,
+        Self::LinkUsed,
+        Self::LinkExpired,
     ];
 
     /// Every code of the delivery check, in the order of the table of `spec/delivery/check.md`.
@@ -182,6 +212,16 @@ impl Code {
             Self::NameTaken => "ORN_NET_NAME_TAKEN",
             Self::RenewalFailed => "ORN_NET_RENEWAL_FAILED",
             Self::RangePublic => "ORN_NET_RANGE_PUBLIC",
+            Self::RoleUnknown => "ORN_ACS_ROLE_UNKNOWN",
+            Self::LastAdministrator => "ORN_ACS_LAST_ADMINISTRATOR",
+            Self::ConfirmationRequired => "ORN_ACS_CONFIRMATION_REQUIRED",
+            Self::NotInGroup => "ORN_ACS_NOT_IN_GROUP",
+            Self::NotOidc => "ORN_IDP_NOT_OIDC",
+            Self::IssuerMismatch => "ORN_IDP_ISSUER_MISMATCH",
+            Self::ProviderAddressRefused => "ORN_IDP_ADDRESS_REFUSED",
+            Self::ClientFailed => "ORN_IDP_CLIENT_FAILED",
+            Self::LinkUsed => "ORN_IDP_LINK_USED",
+            Self::LinkExpired => "ORN_IDP_LINK_EXPIRED",
         }
     }
 }

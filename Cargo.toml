@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/ornis",
+    "crates/ornis-access",
     "crates/ornis-archive",
     "crates/ornis-authority",
     "crates/ornis-bom",

@@ -1867,6 +1867,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-access"
+version = "0.2.2"
+dependencies = [
+ "ornis-clock",
+ "ornis-durable",
+ "ornis-findings",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-archive"
 version = "0.2.2"
 dependencies = [
