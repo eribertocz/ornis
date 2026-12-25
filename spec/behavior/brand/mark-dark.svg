@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 4 88 88" role="img" aria-label="Ornis">
+  <defs>
+    <linearGradient id="body" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#8fc0fb"/><stop offset="1" stop-color="#4f8fe6"/></linearGradient>
+    <linearGradient id="wing" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#2e5d9e"/><stop offset="1" stop-color="#1c4f96"/></linearGradient>
+    <linearGradient id="feather" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#85b9f9"/><stop offset="1" stop-color="#7fb4f7"/></linearGradient>
+    <linearGradient id="beak" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#ff9f6a"/><stop offset="1" stop-color="#ff9158"/></linearGradient>
+  </defs>
+  <path d="M76 36C83 36.2 88 37.2 92.4 38.7C87.6 41.9 83 43 76 43Z" fill="#d9652c"/>
+  <path d="M72 28.4C80.8 28.3 89.8 31.5 95.3 38.5C95.8 39.2 95.3 39.7 94.5 39.5C88.8 37.9 83 37.3 76 37.3Z" fill="url(#beak)"/>
+  <path d="M46 12a36 36 0 0 1 0 72H12.2A2.2 2.2 0 0 1 10 81.8V48a36 36 0 0 1 36-36Z" fill="url(#body)"/>
+  <path class="wing" d="M10 81.8V72a25 25 0 0 1 25-25h23.4A1.6 1.6 0 0 1 60 48.6V59a25 25 0 0 1-25 25H12.2A2.2 2.2 0 0 1 10 81.8Z" fill="url(#wing)"/>
+  <path class="feather" d="M10 81.8V77.5a13.5 13.5 0 0 1 13.5-13.5h12.3A1.2 1.2 0 0 1 37 65.2V70.5a13.5 13.5 0 0 1-13.5 13.5H12.2A2.2 2.2 0 0 1 10 81.8Z" fill="url(#feather)"/>
+  <circle cx="62.5" cy="31.5" r="4.3" fill="#0e1116"/>
+  <circle cx="64" cy="30" r="1.25" fill="#ffffff"/>
+</svg>

@@ -99,6 +99,14 @@ other behavior file.
   4. With reduced motion asked in the system, things change in their place without moving, and no information is lost.
   5. On the reference machine, with the processor slowed 4 times to stand for a modest phone, no movement has a frame longer than 50 ms, and the page moves nothing by itself
      (a layout shift of 0.02 at most).
+- **EXP-7.7.** **The logo.** It is one bird, whose body, wing and feather are the same shape in three sizes. Its files are those of `spec/behavior/brand/`; the product embeds them
+  as they are, never drawn again, stretched, recolored nor given a shadow. A change of them follows EXP-7.4.
+  1. **Which one.** `logo-*` has the name, already as outlines, so that no typeface is needed; `mark-*` is the bird alone, from 24 px; `mark-small-*` is another drawing with less detail, below 24 px;
+     `app-icon` is the icon of the installed application and of the shortcut; `one-ink` is for paper. `light` and `dark` name the ground under it, and it changes with the theme without a reload.
+  2. **Room.** Around it stays free at least a quarter of its height. Beside text, its base is on the line of the letters.
+  3. **Sharp.** It is drawn as a vector wherever that is possible. An image made from it, for an icon of the system, is made by the build for each size in real pixels, from `mark-small-*` below 24 px.
+  4. **Movement.** On the first page that a person sees and on the end of the installation, the wing and then the feather open once from the corner of the tail, under EXP-7.6. Nowhere else does it move.
+  5. **For whoever does not see it,** it says "Ornis" once; beside the written name it says nothing.
 
 ## Test cases
 
@@ -114,3 +122,4 @@ other behavior file.
 | 8 | Image test of each approved screen | Equal to the reference of its engine (TST-4.2) | EXP-7.3 |
 | 9 | Each task that a sketch shows, walked in the sketch and in the real console | The real one has no more questions, actions or typed fields | EXP-7.5 |
 | 10 | Every movement of the console, with the processor slowed 4 times; a second press in the middle of each; reduced motion | No frame over 50 ms, only `transform` and `opacity`; the second press acts at once; nothing moves and nothing is missing | EXP-7.6 |
+| 11 | The logo at 16, 24, 32 and 180 px, in the four themes, at 1 and 2 pixels for each point; the same page read by a screen reader | The drawing of its size and ground, on whole pixels at its base; "Ornis" said once | EXP-7.7 |
