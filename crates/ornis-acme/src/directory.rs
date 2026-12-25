@@ -61,7 +61,10 @@ pub(crate) fn has_own_addresses(authority: &HttpsAddress, body: &[u8]) -> bool {
     ];
     fn is_right(authority: &HttpsAddress, value: &Value, is_address: bool) -> bool {
         match value {
-            Value::Array(values) => values.iter().all(|value| is_right(authority, value, is_address)),
+            // The library also reads an object that is written as the list of its values, which has no names to look at.
+            Value::Array(values) => values
+                .iter()
+                .all(|value| !value.is_array() && is_right(authority, value, is_address)),
             // What the authority did with a challenge names hosts of others, and nobody reads it.
             Value::Object(members) => members
                 .iter()
@@ -71,8 +74,11 @@ pub(crate) fn has_own_addresses(authority: &HttpsAddress, body: &[u8]) -> bool {
             Value::Null | Value::Bool(_) | Value::Number(_) => true,
         }
     }
-    // What is no JSON has no address: a certificate, or an answer that the library refuses.
-    serde_json::from_slice(body).map_or(true, |value| is_right(authority, &value, false))
+    match serde_json::from_slice::<Value>(body) {
+        Ok(value) => value.is_object() && is_right(authority, &value, false),
+        // Without an address only when it is no JSON for the library either, which overlooks more than this: a certificate.
+        Err(_) => !matches!(body.trim_ascii_start().first(), Some(b'{' | b'[')),
+    }
 }
 
 /// Whether `text` is the address of a page with TLS, to be shown: nothing in it ends it or hides a part.

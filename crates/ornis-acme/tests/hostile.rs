@@ -171,6 +171,35 @@ fn net_3_9_an_address_of_another_host_or_that_is_none_in_any_answer_is_refused_a
 }
 
 #[test]
+fn net_3_9_an_address_that_is_none_does_not_hide_in_an_answer_that_two_programs_read_differently() {
+    let good = |path: &str| format!("{HOST}/{path}");
+    let (nonce, account, order) = (good("nonce"), good("account"), good("order"));
+    let directory = json!({"newNonce": nonce, "newAccount": account, "newOrder": order}).to_string();
+    // Not a text, in a member that nobody reads.
+    let broken = format!(r#"{{"newNonce":"https:*/x","newAccount":"{account}","newOrder":"{order}","meta":{{"x":""#);
+    let mut broken = broken.into_bytes();
+    broken.extend(b"\xe0\xe0\"}}");
+    let hidden = [
+        broken,
+        json!(["https:*/x", account, order, null, null, null, null, {}])
+            .to_string()
+            .into_bytes(),
+    ];
+    for second in hidden {
+        let answer = |body: &[u8]| Answer {
+            status: 200,
+            headers: vec![("replay-nonce".to_owned(), "bm9uY2U".to_owned())],
+            body: body.to_vec(),
+        };
+        let rig = Rig::new();
+        // The first one is that of the check of the directory, and the second one that of the library.
+        rig.instead("/directory", &[answer(directory.as_bytes()), answer(&second)]);
+        assert_eq!(rig.client.register(None), Err(AcmeError::Refused));
+        assert_eq!(rig.server.take_asked(), ["GET /directory", "GET /directory"]);
+    }
+}
+
+#[test]
 fn net_3_9_the_account_has_its_own_key_and_no_mail_address() {
     let rig = Rig::new();
     let (first, second) = (rig.account(), rig.account());

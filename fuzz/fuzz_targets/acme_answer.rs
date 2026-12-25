@@ -66,10 +66,12 @@ fuzz_target!(|data: &[u8]| {
         Ok(account) => account,
         Err(error) => return assert!(is_right(error)),
     };
-    assert!(account.address.starts_with("https://authority.example"));
+    // The letters of a host may be of either size.
+    let is_own = |address: &str| HttpsAddress::parse(address).is_some_and(|own| own.host == directory.host);
+    assert!(is_own(&account.address));
     let order = client.order(&account, "data.ornis.example.com", Some(CHAIN));
     let order = order.unwrap_or_else(|_| "https://authority.example/order/1".to_owned());
-    assert!(order.starts_with("https://authority.example"));
+    assert!(is_own(&order));
     let _step = client.look(&account, &order);
     let _told = client.answer(&account, &order);
     let _chain = client.certificate(&account, &order);
