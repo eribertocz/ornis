@@ -60,7 +60,8 @@ pub struct PublicCertificates {
     /// What the disk has of them.
     kept: Orders,
     current: InUse,
-    troubles: BTreeMap<String, Trouble>,
+    /// Why the names that wait for somebody of this installation do. What else a name has is in its entry.
+    waiting: BTreeMap<String, Trouble>,
     active: Option<Active>,
     account: Option<KeptAccount>,
     /// While it lasts, the authority is not asked again for the terms that a person did not accept yet.
@@ -84,7 +85,7 @@ impl PublicCertificates {
             orders,
             kept,
             current: InUse::default(),
-            troubles: BTreeMap::new(),
+            waiting: BTreeMap::new(),
             active: None,
             refused_terms: None,
             put_off: BTreeSet::new(),
@@ -116,7 +117,7 @@ impl PublicCertificates {
         if !Renewal::is_to_ask(entry.renewal.as_ref(), &current.fingerprint, now) {
             return true;
         }
-        if entry.is_limited && !entry.may_ask(now) {
+        if entry.limit(now).is_some() {
             return true;
         }
         let certificate = (current.fingerprint.as_str(), current.validity);
@@ -130,31 +131,37 @@ impl PublicCertificates {
         self.orders.of_mut(name).renewal = Some(renewal);
         if let Err(AcmeError::Limit(until)) = answered {
             self.orders.all_mut().for_each(|(_, entry)| entry.limited(now, until));
+            self.active = None;
         }
         answered.is_ok()
     }
 
-    /// Whether something is asked for `name` at `now`: it has no certificate that serves, its hour came, or its order is
-    /// open.
-    fn is_due(&self, name: &str, now: SystemTime) -> bool {
+    /// Whether `name` needs an order at `now`: it has no certificate that serves, its hour came, or its order is open.
+    fn needs_one(&self, name: &str, now: SystemTime) -> bool {
         let entry = self.orders.of(name);
-        if !self.current.is_known(name) || !entry.may_ask(now) {
-            return false;
-        }
         let renews = |current: &Current| {
             let valid = current.validity.not_before <= now && now < current.validity.not_after;
-            let renewal = entry
-                .renewal
-                .as_ref()
-                .filter(|renewal| renewal.certificate == current.fingerprint);
-            !valid || renewal.is_some_and(|renewal| renewal.at <= now)
+            let has_come = |renewal: &Renewal| renewal.certificate == current.fingerprint && renewal.at <= now;
+            !valid || entry.renewal.as_ref().is_some_and(has_come)
         };
-        entry.order.is_some() || self.current.of(name).is_none_or(renews)
+        self.current.is_known(name) && (entry.order.is_some() || self.current.of(name).is_none_or(renews))
+    }
+
+    /// Whether something is asked for `name` at `now`.
+    fn is_due(&self, name: &str, now: SystemTime) -> bool {
+        self.needs_one(name, now) && self.orders.of(name).may_ask(now)
+    }
+
+    /// Why `name`, which needs an order at `now`, does not get its certificate: also when it is another name that the
+    /// authority asked to wait, and after a new start (NET-3.4).
+    fn trouble(&self, name: &str, now: SystemTime) -> Option<Trouble> {
+        let kept = self.needs_one(name, now).then(|| self.orders.of(name).cause(now));
+        kept.flatten().or_else(|| self.waiting.get(name).cloned())
     }
 
     /// What has to be true before the authority is asked for an order: a disk that takes its address, an account whose
     /// terms are still those of today, and a permission to write in the domain.
-    fn prepare(&self, changes: &mut Vec<Change>) -> Result<ornis_acme::Account, Trouble> {
+    fn prepare(&self) -> Result<ornis_acme::Account, Trouble> {
         self.orders.keep(self.doors.state.as_ref()).map_err(|_| Trouble::Here)?;
         let account = self.account.as_ref().ok_or(AcmeError::Terms)?;
         let monotonic = self.doors.parties.monotonic.as_ref();
@@ -170,13 +177,13 @@ impl PublicCertificates {
         if terms.as_deref() != account.terms() {
             return Err(AcmeError::Terms.into());
         }
-        changes.push(Change::Solved(Cause::CertificateTerms));
         Ok(account.account())
     }
 
     /// Take the trouble of `name`, whose order went no further at `now`.
     fn failed(&mut self, name: &str, trouble: Trouble, now: SystemTime, changes: &mut Vec<Change>) {
         self.active = None;
+        self.waiting.remove(name);
         let has_certificate = self.current.of(name).is_some();
         let entry = self.orders.of_mut(name);
         if trouble.ends_the_order() {
@@ -185,12 +192,13 @@ impl PublicCertificates {
         match &trouble {
             waits if waits.waits_for_us() => {
                 self.put_off.insert(name.to_owned());
+                self.waiting.insert(name.to_owned(), trouble.clone());
             }
             // The door of the authority is the same for every name.
             Trouble::Authority(AcmeError::Limit(until)) => {
                 self.orders.all_mut().for_each(|(_, entry)| entry.limited(now, *until));
             }
-            _ => entry.failed(now),
+            _ => entry.failed(now, trouble.clone()),
         }
         if trouble == Trouble::Authority(AcmeError::Terms) && self.account.is_some() {
             let monotonic = self.doors.parties.monotonic.as_ref();
@@ -204,22 +212,21 @@ impl PublicCertificates {
         if trouble == Trouble::Authority(AcmeError::Terms) && has_certificate {
             changes.push(Change::Found(Cause::CertificateTerms));
         }
-        self.troubles.insert(name.to_owned(), trouble);
     }
 
     /// The attempt for `name` that goes on, or a new one, which is prepared first.
-    fn take_up(&mut self, name: &str, changes: &mut Vec<Change>) -> (Result<ornis_acme::Account, Trouble>, Attempt) {
+    fn take_up(&mut self, name: &str) -> (Result<ornis_acme::Account, Trouble>, Attempt) {
         if let Some(active) = self.active.take().filter(|active| active.name == name) {
             let account = self.account.as_ref().map(KeptAccount::account);
             return (account.ok_or(AcmeError::Terms.into()), active.attempt);
         }
         let attempt = Attempt::begin(self.doors.parties.monotonic.as_ref());
-        (self.prepare(changes), attempt)
+        (self.prepare(), attempt)
     }
 
     /// Go on with the order of `name`, the service `owner`: whether it waits for somebody.
     fn go_on(&mut self, (owner, name): (&str, &str), now: SystemTime, changes: &mut Vec<Change>) -> bool {
-        let (account, mut attempt) = self.take_up(name, changes);
+        let (account, mut attempt) = self.take_up(name);
         let current = self.current.of(name).cloned();
         let mut entry = self.orders.of(name);
         let (orders, kept, state) = (&mut self.orders, &mut self.kept, &self.doors.state);
@@ -245,10 +252,17 @@ impl PublicCertificates {
             let _cleaned = parties.clean(&mut going);
         }
         *self.orders.of_mut(name) = entry;
+        if std::mem::take(&mut attempt.is_accepted) || went == Ok(Went::Ended) {
+            // Only an order says that the authority knows the account: its directory answers whoever asks.
+            changes.push(Change::Solved(Cause::CertificateTerms));
+        }
         match went {
             Ok(Went::Waits) => {
-                let name = name.to_owned();
-                self.active = Some(Active { name, attempt });
+                self.waiting.remove(name);
+                self.active = Some(Active {
+                    name: name.to_owned(),
+                    attempt,
+                });
                 return true;
             }
             Ok(Went::Ended) => self.succeeded((owner, name), current, now, changes),
@@ -264,7 +278,7 @@ impl PublicCertificates {
         now: SystemTime,
         changes: &mut Vec<Change>,
     ) {
-        self.troubles.remove(name);
+        self.waiting.remove(name);
         // The one in its place is read again.
         self.current.forget(name);
         self.orders.of_mut(name).succeeded(now);
@@ -289,10 +303,13 @@ impl PublicCertificates {
         }
     }
 
-    /// The notice of the certificate of `name` at `now`.
+    /// The notice of the certificate of `name` at `now`. One that needs an order that nobody asked for yet says nothing:
+    /// a notice of before the last start is not solved.
     fn notice(&self, name: &str, now: SystemTime) -> Option<Change> {
-        let has_failed = self.troubles.contains_key(name) || self.orders.of(name).failures > 0;
-        self.current.notice(name, has_failed, now)
+        let has_failed = self.trouble(name, now).is_some();
+        let notice = self.current.notice(name, has_failed, now)?;
+        let is_open = !has_failed && self.is_due(name, now) && matches!(notice, Change::Solved(_));
+        (!is_open).then_some(notice)
     }
 
     /// Look once at the services `owners`, whose certificates `ask` tells: the notices that change, and the services that
@@ -332,7 +349,8 @@ impl PublicCertificates {
         changes.extend(services.iter().filter_map(|(_, name)| self.notice(name, now)));
         // On a full disk they are only in the memory until the next change; no order goes on without its line.
         let _kept = self.orders.keep_changes(&mut self.kept, self.doors.state.as_ref());
-        self.doors.shown.set(self.troubles.clone());
+        let trouble = |(_, name): &(String, String)| Some((name.clone(), self.trouble(name, now)?));
+        self.doors.shown.set(services.iter().filter_map(trouble).collect());
         changes
     }
 

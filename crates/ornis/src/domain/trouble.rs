@@ -1,14 +1,18 @@
 //! Why a certificate of the public authority does not come, and what a person reads then.
 
+use crate::domain::optional_instant;
 use crate::domain::texts::invalid_message;
 use ornis_acme::AcmeError;
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_certificates::{Address, Invalid};
 use ornis_clock::Zone;
 use ornis_findings::Code;
+use serde::{Deserialize, Serialize};
+use std::time::SystemTime;
 
 /// Why the certificate of a name does not come.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "KeptTrouble", into = "KeptTrouble")]
 pub enum Trouble {
     /// The authority.
     Authority(AcmeError),
@@ -31,6 +35,22 @@ impl From<AcmeError> for Trouble {
 }
 
 impl Trouble {
+    /// One word for it, for `orders.json`.
+    const fn word(&self) -> &'static str {
+        match self {
+            Self::Authority(AcmeError::Unreachable) => "acme-unreachable",
+            Self::Authority(AcmeError::Refused) => "acme-refused",
+            Self::Authority(AcmeError::Gone) => "acme-gone",
+            Self::Authority(AcmeError::Terms) => "acme-terms",
+            Self::Authority(AcmeError::Limit(_)) => "acme-limit",
+            Self::DnsRefused => "dns-refused",
+            Self::NoPermission => "dns-permission",
+            Self::DnsAbsent => "dns-absent",
+            Self::Invalid(invalid) => invalid.word(),
+            Self::Here => "here",
+        }
+    }
+
     /// Whether the order of the name ended with it.
     pub const fn ends_the_order(&self) -> bool {
         matches!(
@@ -66,5 +86,64 @@ impl Trouble {
             Self::Invalid(invalid) => invalid_message(invalid, address, zone),
             Self::Here => return None,
         })
+    }
+}
+
+/// A [`Trouble`] as `orders.json` has it: one word, and what the text for a person needs besides.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KeptTrouble {
+    word: String,
+    /// The name that a certificate does not have.
+    name: Option<String>,
+    /// The first moment of a certificate that is not valid now.
+    #[serde(with = "optional_instant")]
+    from: Option<SystemTime>,
+    /// Its last one, or the end of a limit.
+    #[serde(with = "optional_instant")]
+    until: Option<SystemTime>,
+}
+
+impl From<Trouble> for KeptTrouble {
+    fn from(trouble: Trouble) -> Self {
+        let word = trouble.word().to_owned();
+        let (name, from, until) = match trouble {
+            Trouble::Authority(AcmeError::Limit(until)) => (None, None, Some(until)),
+            Trouble::Invalid(Invalid::NameMissing(name)) => (Some(name), None, None),
+            Trouble::Invalid(Invalid::Dates { not_before, not_after }) => (None, Some(not_before), Some(not_after)),
+            _ => (None, None, None),
+        };
+        Self {
+            word,
+            name,
+            from,
+            until,
+        }
+    }
+}
+
+impl TryFrom<KeptTrouble> for Trouble {
+    type Error = &'static str;
+
+    fn try_from(kept: KeptTrouble) -> Result<Self, Self::Error> {
+        let dates = kept.from.zip(kept.until);
+        let mut all = [
+            Self::Authority(AcmeError::Unreachable),
+            Self::Authority(AcmeError::Refused),
+            Self::Authority(AcmeError::Gone),
+            Self::Authority(AcmeError::Terms),
+            Self::DnsRefused,
+            Self::NoPermission,
+            Self::DnsAbsent,
+            Self::Here,
+            Self::Invalid(Invalid::Unreadable),
+            Self::Invalid(Invalid::OtherKey),
+            Self::Invalid(Invalid::Chain),
+        ]
+        .into_iter()
+        .chain(kept.until.map(|until| Self::Authority(AcmeError::Limit(until))))
+        .chain(kept.name.map(|name| Self::Invalid(Invalid::NameMissing(name))))
+        .chain(dates.map(|(not_before, not_after)| Self::Invalid(Invalid::Dates { not_before, not_after })));
+        all.find(|trouble| trouble.word() == kept.word).ok_or("not a trouble")
     }
 }

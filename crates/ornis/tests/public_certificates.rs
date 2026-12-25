@@ -26,6 +26,7 @@ use ornis_random::SystemRandomness;
 use ornis_record::{Actor, Record};
 use ornis_task::{Assistant, Assistants, Engine, Parameters, Waiting};
 use public::{Altered, DAY, Dns, HOUR, SERVICES, World, directory, found, renewed};
+use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -81,6 +82,27 @@ fn arc_1_2_the_root_of_the_authority_is_brought_by_ornis_before_the_updater_deci
     assert_eq!(format!("{store:?}"), format!("{:?}", KnownRoots::default()));
     world.settle(&mut world.watch());
     assert!(world.has_all(), "{:?}", errors(&world));
+}
+
+#[test]
+fn net_3_3_with_a_public_authority_a_name_is_proved_only_in_the_dns_and_port_80_stays_closed() {
+    let world = World::new("closed");
+    let mut watch = world.watch();
+    world.helper.set_dns(Dns::Hides);
+    watch.look();
+    // The order goes on, and its proof is a record and nothing that this computer serves.
+    assert_eq!(world.helper.records().len(), 1);
+    let operations = world.domain.updater.operations();
+    let prepared: Vec<_> = operations
+        .iter()
+        .filter(|operation| operation["kind"] == "prepare-address")
+        .collect();
+    assert_eq!(prepared.len(), 1, "{prepared:?}");
+    assert_eq!(prepared[0]["ports"], json!([443, 8443, 9443, 10443, 7443]));
+    assert_eq!(
+        (&prepared[0]["root"], &prepared[0]["exposed"]),
+        (&json!(null), &json!(false))
+    );
 }
 
 #[test]
@@ -345,11 +367,19 @@ fn net_3_9_1_case_6m_an_authority_that_forgets_the_account_waits_for_a_person_an
     let mut watch = world.watch();
     world.settle_and_tell(&mut watch);
     world.domain.clock.advance(61 * DAY);
-    // So it answers whoever has no account there.
-    world.authority.set_fault(Some(SimulatedFault::Every(AcmeError::Terms)));
-    let changes = world.settle(&mut watch);
-    assert!(found(&changes).contains(&&Cause::CertificateTerms), "{changes:?}");
-    world.authority.set_fault(None);
+    // Its directory answers as before, and an order says that the account does not exist.
+    world.authority.forget_accounts();
+    for hour in 0..5 {
+        let changes = world.settle(&mut watch);
+        assert!(
+            hour > 0 || found(&changes).contains(&&Cause::CertificateTerms),
+            "{changes:?}"
+        );
+        // The notice does not close while nobody accepted the terms again.
+        let solved = Change::Solved(Cause::CertificateTerms);
+        assert!(!changes.contains(&solved), "hour {hour}: {changes:?}");
+        world.domain.clock.advance(HOUR + Duration::from_secs(1));
+    }
     let kept = || KeptAccount::read(&world.secrets, &directory()).expect("readable");
     let key = kept().expect("an account").account().key;
     let zone = Arc::new(FixedZone(Zone::named("UTC").expect("a zone")));

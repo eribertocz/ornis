@@ -1,6 +1,8 @@
 //! What is left of each order between two starts (PRC-7.13): `orders.json`, in the state folder.
 
-use ornis_acme::LONGEST_WAIT;
+use crate::domain::optional_instant;
+use crate::domain::trouble::Trouble;
+use ornis_acme::{AcmeError, LONGEST_WAIT};
 use ornis_durable::{Disk, DocumentError, FileName, Version, read_document, replace_document};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -14,24 +16,6 @@ const FIRST_RETRY: Duration = Duration::from_secs(60 * 60);
 const LONGEST_RETRY: Duration = Duration::from_secs(24 * 60 * 60);
 /// The least that is waited, whatever the authority says.
 const SHORTEST_WAIT: Duration = Duration::from_secs(60);
-
-/// An instant that a document may not have.
-mod optional_instant {
-    use ornis_clock::instant::{read, written};
-    use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-    use std::time::SystemTime;
-
-    #[allow(clippy::ref_option, reason = "serde gives a reference to the field")]
-    pub fn serialize<S: Serializer>(instant: &Option<SystemTime>, serializer: S) -> Result<S::Ok, S::Error> {
-        instant.map(written).serialize(serializer)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<SystemTime>, D::Error> {
-        let text: Option<String> = Option::deserialize(deserializer)?;
-        let read = |text: String| read(&text).ok_or_else(|| de::Error::custom("not an instant"));
-        text.map(read).transpose()
-    }
-}
 
 /// The window that the authority gave for a certificate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,37 +57,56 @@ pub struct Entry {
     pub renewal: Option<Renewal>,
     /// How many times in a row its order failed.
     pub failures: u32,
-    /// Nothing is asked for it before this instant.
+    /// Why, the last time.
+    pub cause: Option<Trouble>,
+    /// Nothing is asked for it before this instant, which `ornis` chose.
     #[serde(with = "optional_instant")]
     pub not_before: Option<SystemTime>,
-    /// Whether the authority said that instant: a person does not shorten it.
-    pub is_limited: bool,
+    /// Nor before this one, which the authority said: a person does not shorten it.
+    #[serde(with = "optional_instant")]
+    pub limited_until: Option<SystemTime>,
     /// Whether its service may not know yet that it has a new certificate: it is told again after a cut (DLV-6.6).
     pub is_new: bool,
 }
 
+/// Whether `instant` is still to come at `now`. One that is further away than `longest`, the most that anybody could have
+/// said, is that of a clock that was wrong.
+fn is_ahead(instant: Option<SystemTime>, longest: Duration, now: SystemTime) -> bool {
+    instant.is_some_and(|instant| now < instant && instant <= now + longest)
+}
+
 impl Entry {
-    /// Whether something may be asked for it at `now`. An instant that is further away than anybody could have said is
-    /// that of a clock that was wrong.
+    /// Whether something may be asked for it at `now`.
     pub fn may_ask(&self, now: SystemTime) -> bool {
-        let longest = if self.is_limited { LONGEST_WAIT } else { LONGEST_RETRY };
-        self.not_before
-            .is_none_or(|instant| instant <= now || instant > now + longest)
+        !is_ahead(self.not_before, LONGEST_RETRY, now) && self.limit(now).is_none()
     }
 
-    /// Its order failed at `now`: after 1 hour, and then after twice the time before, at most once a day.
-    pub fn failed(&mut self, now: SystemTime) {
+    /// Until when the authority said to wait, when that is after `now`.
+    pub fn limit(&self, now: SystemTime) -> Option<SystemTime> {
+        self.limited_until
+            .filter(|_| is_ahead(self.limited_until, LONGEST_WAIT, now))
+    }
+
+    /// Why its new certificate does not come, at `now` and when it needs one: until when the authority said to wait, or
+    /// what its last order had. The day after a certificate is none.
+    pub fn cause(&self, now: SystemTime) -> Option<Trouble> {
+        let limit = self.limit(now).map(|until| AcmeError::Limit(until).into());
+        limit.or_else(|| self.cause.clone())
+    }
+
+    /// Its order failed at `now` because of `cause`: after 1 hour, and then after twice the time before, at most once a
+    /// day.
+    pub fn failed(&mut self, now: SystemTime, cause: Trouble) {
         self.failures = self.failures.saturating_add(1);
         let doubled = 2u32.saturating_pow(self.failures - 1);
         self.not_before = Some(now + FIRST_RETRY.saturating_mul(doubled).min(LONGEST_RETRY));
-        self.is_limited = false;
+        self.cause = Some(cause);
     }
 
     /// The authority asked at `now` to wait until `until`.
     pub fn limited(&mut self, now: SystemTime, until: SystemTime) {
-        let before = self.not_before.filter(|_| !self.may_ask(now)).unwrap_or(now);
-        self.not_before = Some(until.max(now + SHORTEST_WAIT).max(before));
-        self.is_limited = true;
+        let before = self.limit(now).unwrap_or(now);
+        self.limited_until = Some(until.max(now + SHORTEST_WAIT).max(before));
     }
 
     /// Its certificate came at `now`. Whatever window the authority gives for it, no other is asked for
@@ -112,16 +115,15 @@ impl Entry {
         *self = Self {
             value: self.value.take(),
             not_before: Some(now + LONGEST_RETRY),
+            limited_until: self.limited_until,
             is_new: true,
             ..Self::default()
         };
     }
 
     /// A person asks to try now: what the authority said stays.
-    pub fn again(&mut self) {
-        if !self.is_limited {
-            self.not_before = None;
-        }
+    pub const fn again(&mut self) {
+        self.not_before = None;
     }
 }
 

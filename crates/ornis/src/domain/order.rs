@@ -71,6 +71,8 @@ pub struct Attempt {
     ends: Lifetime,
     record: Option<Record>,
     is_answered: bool,
+    /// Whether the authority accepted a new order, until it is told.
+    pub is_accepted: bool,
     /// Whether the order that was kept was gone, and a new one was asked.
     was_gone: bool,
 }
@@ -82,6 +84,7 @@ impl Attempt {
             ends: Lifetime::starting_now(monotonic, LONGEST_ATTEMPT),
             record: None,
             is_answered: false,
+            is_accepted: false,
             was_gone: false,
         }
     }
@@ -199,7 +202,11 @@ impl Parties {
         let service = &going.service;
         let order = match &going.entry.order {
             Some(order) => order.clone(),
-            None => self.authority.order(account, service.name, service.current)?,
+            None => {
+                let order = self.authority.order(account, service.name, service.current)?;
+                going.attempt.is_accepted = true;
+                order
+            }
         };
         going.entry.order = Some(order.clone());
         going.keep()?;
@@ -235,7 +242,9 @@ impl Parties {
     fn step(&self, account: &Account, going: &mut Going<'_>) -> Result<Option<Went>, Trouble> {
         let order = self.order(account, going)?;
         let step = self.authority.look(account, &order);
-        if step == Err(AcmeError::Gone) && !going.attempt.was_gone {
+        // One that ended before this attempt did anything with it did so while the computer was off.
+        let is_old = !going.attempt.is_answered && step == Ok(OrderStep::Failed);
+        if (is_old || step == Err(AcmeError::Gone)) && !going.attempt.was_gone {
             going.attempt.was_gone = true;
             going.entry.order = None;
             return Ok(None);

@@ -89,6 +89,10 @@ impl Helper {
             "address": "ornis.example.com", "key_name": "ornis-key", "algorithm": "hmac-sha256" }));
     }
 
+    pub fn forbid(&self) {
+        locked(&self.0).permission = None;
+    }
+
     pub fn permission(&self) -> Option<Value> {
         locked(&self.0).permission.clone()
     }

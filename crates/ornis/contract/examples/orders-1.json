@@ -6,8 +6,14 @@
       "value": "kSbfqxrMXAbvBMc4lEaV7bRv0HeSmgS0zGUqzJ3xHF0",
       "renewal": null,
       "failures": 1,
+      "cause": {
+        "word": "dns-absent",
+        "name": null,
+        "from": null,
+        "until": null
+      },
       "not_before": "2027-01-15T09:00:00.000Z",
-      "is_limited": false,
+      "limited_until": "2027-01-15T11:30:00.000Z",
       "is_new": false
     },
     "ornis.example.com": {
@@ -23,8 +29,9 @@
         "ask_again": "2027-01-15T14:00:00.000Z"
       },
       "failures": 0,
+      "cause": null,
       "not_before": "2027-01-16T08:00:00.000Z",
-      "is_limited": false,
+      "limited_until": null,
       "is_new": true
     }
   }

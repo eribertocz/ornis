@@ -3,7 +3,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use ornis::domain::{KeptAccount, ORDERS_FILE, Orders};
+use ornis::domain::{KeptAccount, ORDERS_FILE, Orders, Trouble};
 use ornis_configuration::HttpsAddress;
 use ornis_durable::{Disk, FileName, SimulatedDisk};
 use ornis_module::own_secret::ACME_ACCOUNT;
@@ -21,8 +21,10 @@ fuzz_target!(|data: &[u8]| {
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
         for (_, entry) in orders.all_mut() {
             let _may = entry.may_ask(now);
-            entry.failed(now);
-            assert!(!entry.may_ask(now) && entry.may_ask(now + Duration::from_secs(24 * 60 * 60)));
+            entry.failed(now, Trouble::DnsAbsent);
+            assert!(!entry.may_ask(now));
+            let limit = entry.limit(now).unwrap_or(now);
+            assert!(entry.may_ask(limit.max(now + Duration::from_secs(24 * 60 * 60))));
         }
     }
     let directory = HttpsAddress::parse("https://authority.example/directory").expect("an address");

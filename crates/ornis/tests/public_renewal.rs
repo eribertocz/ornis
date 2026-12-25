@@ -9,14 +9,18 @@ mod domain;
 #[path = "support/public.rs"]
 mod public;
 
-use ornis::domain::{Entry, Orders, Renewal, renewal_of};
+use domain::address;
+use ornis::domain::{Entry, Orders, Renewal, Trouble, renewal_of};
 use ornis::network::{Change, Look};
 use ornis_acme::{AcmeError, SimulatedFault, Window};
 use ornis_authority::Validity;
+use ornis_catalog::ErrorMessage;
+use ornis_certificates::Invalid;
+use ornis_clock::Zone;
 use ornis_notices::{Cause, CertificateLevel};
 use ornis_random::{CountingRandomness, FailingRandomness, SystemRandomness};
-use public::{DAY, HOUR, SERVICES, World, found, renewed};
-use std::collections::BTreeSet;
+use public::{DAY, Dns, HOUR, SERVICES, World, found, renewed};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
 
 const NAME: &str = "data.ornis.example.com";
@@ -266,15 +270,144 @@ fn dlv_6_6_a_program_that_ends_before_it_tells_a_service_tells_it_at_its_next_st
 }
 
 #[test]
-fn net_3_9_4_a_limit_never_shortens_a_longer_wait() {
+fn net_3_9_4_the_wait_of_ornis_and_that_of_the_authority_are_two_and_a_person_ends_only_the_first() {
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
     let mut entry = Entry::default();
-    (0..5).for_each(|_| entry.failed(now));
+    (0..5).for_each(|_| entry.failed(now, Trouble::DnsAbsent));
     entry.limited(now, now + HOUR);
     assert!(!entry.may_ask(now + HOUR * 15) && entry.may_ask(now + HOUR * 16));
+    // A short limit does not make the long wait one that nobody shortens.
+    entry.again();
+    assert!(!entry.may_ask(now + HOUR / 2) && entry.may_ask(now + HOUR));
     entry.limited(now, now + DAY * 3);
+    entry.limited(now, now + HOUR);
     entry.again();
     assert!(!entry.may_ask(now + DAY * 2) && entry.may_ask(now + DAY * 3));
+}
+
+fn limited(world: &World, wait: Duration) {
+    let limit = AcmeError::Limit(world.now() + wait);
+    world.authority.set_fault(Some(SimulatedFault::Every(limit)));
+}
+
+/// The names whose certificate has the notice `level` in `changes`, and those whose notice is solved.
+fn noticed(changes: &[Change], level: CertificateLevel) -> [BTreeSet<&str>; 2] {
+    let (mut told, mut solved) = (BTreeSet::new(), BTreeSet::new());
+    for change in changes {
+        match change {
+            Change::Found(Cause::Certificate { name, level: found }) if *found == level => told.insert(name.as_str()),
+            Change::Solved(Cause::Certificate { name, .. }) => solved.insert(name.as_str()),
+            _ => false,
+        };
+    }
+    [told, solved]
+}
+
+/// The code of what the console says of each name.
+fn codes(world: &World) -> BTreeMap<String, Option<String>> {
+    let errors = world.shown.errors(&address(), &Zone::named("UTC").expect("a zone"));
+    let code = |error: &ErrorMessage| error.code().map(str::to_owned);
+    errors.iter().map(|(name, error)| (name.clone(), code(error))).collect()
+}
+
+/// Every name with the code `code`.
+fn all_with(code: &str) -> BTreeMap<String, Option<String>> {
+    SERVICES
+        .map(|(_, name)| (name.to_owned(), Some(code.to_owned())))
+        .into()
+}
+
+#[test]
+fn net_3_4_and_ntc_1_4_while_the_authority_says_to_wait_every_name_has_its_notice_also_after_a_new_start() {
+    let names = BTreeSet::from(SERVICES.map(|(_, name)| name));
+    // The question of the window answers with a limit from the first day, or it is an order that does.
+    for (test, wait) in [("limited-window", DAY), ("limited-order", DAY * 31)] {
+        let world = of_45_days(test, None);
+        let mut watch = world.watch();
+        for _ in 0..29 {
+            if wait == DAY {
+                limited(&world, DAY * 2);
+            }
+            assert!(found(&world.settle(&mut watch)).is_empty(), "nothing is due: {test}");
+            assert!(codes(&world).is_empty(), "{test}");
+            world.domain.clock.advance(DAY);
+        }
+        world.domain.clock.advance(DAY * 2);
+        for (days, level) in [(8, CertificateLevel::LastThird), (0, CertificateLevel::Ending)] {
+            limited(&world, DAY * 3);
+            assert_eq!(
+                noticed(&world.settle(&mut watch), level),
+                [names.clone(), BTreeSet::new()],
+                "{test}"
+            );
+            assert_eq!(codes(&world), all_with("ORN_NET_ACME_LIMIT"), "{test}");
+            // A new start does not take the notice away, nor its cause.
+            watch = world.watch();
+            assert_eq!(
+                noticed(&watch.look(), level),
+                [names.clone(), BTreeSet::new()],
+                "{test}"
+            );
+            assert_eq!(codes(&world), all_with("ORN_NET_ACME_LIMIT"), "{test}");
+            world.domain.clock.advance(DAY * days);
+        }
+        world.authority.set_fault(None);
+        world.domain.clock.advance(DAY * 4);
+        let ended = world.settle(&mut watch);
+        assert_eq!(
+            noticed(&ended, CertificateLevel::Ending),
+            [BTreeSet::new(), names.clone()],
+            "{test}"
+        );
+        assert!(codes(&world).is_empty(), "{test}");
+    }
+}
+
+#[test]
+fn net_3_4_and_ntc_1_4_a_new_start_solves_no_notice_of_a_name_that_was_not_renewed() {
+    let names = BTreeSet::from(SERVICES.map(|(_, name)| name));
+    let world = of_45_days("severe", None);
+    world.domain.clock.advance(DAY * 40);
+    world
+        .authority
+        .set_fault(Some(SimulatedFault::Every(AcmeError::Unreachable)));
+    let level = CertificateLevel::Ending;
+    assert_eq!(
+        noticed(&world.settle(&mut world.watch()), level),
+        [names.clone(), BTreeSet::new()]
+    );
+    // Within its hour nothing is asked, and the reason is the same.
+    assert_eq!(noticed(&world.watch().look(), level), [names, BTreeSet::new()]);
+    assert_eq!(codes(&world), all_with("ORN_NET_ACME_UNREACHABLE"));
+}
+
+#[test]
+fn net_3_4_and_ntc_1_4_a_name_whose_turn_did_not_come_yet_solves_no_notice() {
+    let world = of_45_days("turn", None);
+    world.domain.clock.advance(DAY * 40);
+    world.helper.forbid();
+    let level = CertificateLevel::Ending;
+    assert_eq!(noticed(&world.settle(&mut world.watch()), level)[0].len(), 3);
+    // After a new start one name waits for its DNS, and nobody asked for the others yet.
+    world.helper.permit();
+    world.helper.set_dns(Dns::Hides);
+    assert_eq!(
+        noticed(&world.watch().look(), level),
+        [BTreeSet::new(), BTreeSet::new()]
+    );
+}
+
+#[test]
+fn net_3_9_3_an_order_that_ended_while_the_computer_was_off_is_asked_again_at_once() {
+    let world = World::new("expired");
+    world.helper.set_dns(Dns::Hides);
+    world.watch().look();
+    world.helper.set_dns(Dns::Works);
+    world.helper.restart();
+    world.authority.expire_orders();
+    world.domain.clock.advance(DAY * 8);
+    world.settle(&mut world.watch());
+    assert!(world.has_all(), "{:?}", codes(&world));
 }
 
 #[test]
@@ -354,4 +487,39 @@ fn net_3_10_an_authority_that_does_not_answer_about_the_window_leaves_what_it_sa
     assert_eq!((kept.at, kept.window), (said.at, said.window));
     assert!(kept.ask_again > world.now());
     watch.look();
+}
+
+#[test]
+fn prc_7_13_the_cause_of_a_failure_is_kept_whole() {
+    let at = |seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds);
+    let invalid = [
+        Invalid::Unreadable,
+        Invalid::OtherKey,
+        Invalid::NameMissing(NAME.to_owned()),
+        Invalid::Dates {
+            not_before: at(0),
+            not_after: at(60),
+        },
+        Invalid::Chain,
+    ];
+    let authority = [
+        AcmeError::Unreachable,
+        AcmeError::Refused,
+        AcmeError::Terms,
+        AcmeError::Limit(at(60)),
+        AcmeError::Gone,
+    ];
+    let here = [
+        Trouble::DnsRefused,
+        Trouble::NoPermission,
+        Trouble::DnsAbsent,
+        Trouble::Here,
+    ];
+    let all = invalid.map(Trouble::Invalid).into_iter();
+    for trouble in all.chain(authority.map(Trouble::Authority)).chain(here) {
+        let kept = serde_json::to_string(&trouble).expect("JSON");
+        assert_eq!(serde_json::from_str::<Trouble>(&kept).expect("the same"), trouble);
+    }
+    let unknown = r#"{"word":"acme-limit","name":null,"from":null,"until":null}"#;
+    assert!(serde_json::from_str::<Trouble>(unknown).is_err());
 }

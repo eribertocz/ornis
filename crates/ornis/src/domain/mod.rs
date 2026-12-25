@@ -6,6 +6,7 @@ mod account;
 mod company;
 mod in_use;
 mod installed;
+mod optional_instant;
 mod order;
 mod orders;
 mod permission;

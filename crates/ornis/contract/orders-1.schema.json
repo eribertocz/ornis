@@ -23,8 +23,9 @@
           "value",
           "renewal",
           "failures",
+          "cause",
           "not_before",
-          "is_limited",
+          "limited_until",
           "is_new"
         ],
         "properties": {
@@ -104,16 +105,78 @@
             "type": "integer",
             "minimum": 0
           },
+          "cause": {
+            "description": "Why, the last time.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "word",
+                  "name",
+                  "from",
+                  "until"
+                ],
+                "properties": {
+                  "word": {
+                    "enum": [
+                      "acme-unreachable",
+                      "acme-refused",
+                      "acme-gone",
+                      "acme-terms",
+                      "acme-limit",
+                      "dns-refused",
+                      "dns-permission",
+                      "dns-absent",
+                      "here",
+                      "certificate-unreadable",
+                      "certificate-other-key",
+                      "certificate-name-missing",
+                      "certificate-dates",
+                      "certificate-chain"
+                    ]
+                  },
+                  "name": {
+                    "description": "The name that a certificate does not have.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "from": {
+                    "description": "The first moment of a certificate that is not valid now.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "until": {
+                    "description": "Its last one, or the end of a limit.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
           "not_before": {
-            "description": "Nothing is asked for it before this instant.",
+            "description": "Nothing is asked for it before this instant, which ornis chose.",
             "type": [
               "string",
               "null"
             ]
           },
-          "is_limited": {
-            "description": "Whether the authority said that instant.",
-            "type": "boolean"
+          "limited_until": {
+            "description": "Nor before this one, which the authority said.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "is_new": {
             "description": "Whether its service may not know yet that it has a new certificate.",
