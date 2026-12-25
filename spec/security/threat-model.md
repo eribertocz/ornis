@@ -61,7 +61,7 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T24 | Rescue abused from the network | Loopback listener, host administrator only, 15 minutes, recorded and notified (ADM-5.3) |
 | T25 | Data sent out without consent | Closed list of connections (CFG-3) |
 | T26 | Another user of the computer reads secrets | One account per service; explicit permissions (PRC-5.4) |
-| T27 | `ornis` compromised | Unprivileged; cannot write programs (PRC-5.1); the updater verifies its own copy (PRC-5.5); keys behind helpers (PRC-5.3); changes it writes are recorded by the modules where they publish it |
+| T27 | `ornis` compromised | Unprivileged; cannot write programs (PRC-5.1); the updater verifies its own copy (PRC-5.5); keys behind helpers (PRC-5.3); changes it writes are recorded by the modules where they publish it. It cannot uninstall (PRC-5.2). What it can still do is SEC-4.12 |
 | T28 | Downgrade or freeze through an old table or row | Only later rows; highest table kept by `ornis` and by the updater (UPG-1.1, UPG-2.2, PRC-5.5). The only ways back are the row the updater recorded and the row of a verified backup (PRC-5.2). Freeze: SEC-4.8 |
 | T29 | Stale Sigstore trust | TUF metadata carried with every release (DLV-14.10) |
 | T30 | Image swapped in a registry or in the engine | No registry; the digest is read from the engine after loading (INS-4.1, INS-4.8) |
@@ -75,6 +75,9 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T38 | A stolen phone or key | One passkey removed (ACS-6.4) |
 | T39 | A person deceived into approving the sign-in of someone else | No sign-in from another device and no device code flow (IDP-4.7, IDP-7.4) |
 | T40 | The administration of the bundled provider taken by the first visitor, or by an assistant that acts for a person | Its first page never opens; no person holds it (IDP-4.9, IDP-4.10) |
+| T41 | A release published again under the same version after its admission | The row holds the digest of each release sheet (CMP-1.5) |
+| T42 | A module taken over after its installation | Its own account and limits (PRC-5.4, PRC-6); a token with only the scopes that its client asks for (ACS-1.11); set apart without a way back by itself (PRC-9), from 0.4.0. Before it, an administrator stops the service or pauses Ornis |
+| T43 | `ornis` taken over deletes the installation | The updater accepts "uninstall" only from an administrator of the computer (PRC-5.2) |
 
 ## SEC-4 Accepted risks and out of scope
 
@@ -98,6 +101,11 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
   what that administrator did is a local record that an administrator of the computer can remove.
 - **SEC-4.11.** Whoever controls `ornis`, or is an administrator of the bundled provider, can give any
   person any role. ACS-1.10 finds it within a day; it does not prevent it.
+- **SEC-4.12.** **What whoever controls `ornis` can still do**, within the closed operations: stop the services of the modules, change their configuration, their issuer and their secrets, open the installation to the
+  internet, delete the backups that `ornis` writes, make a new local authority that this computer and its modules trust (PRC-5.3), and write its own record again with a chain that is right. The proof against it
+  is outside: the stamps and the outside copy of the seals (BKP-4), a second copy of the backups on a disk that the computer does not keep connected, and the logs of the updater and of the helpers, which `ornis` cannot write.
+- **SEC-4.13.** **A module may open connections to any address.** Mergus and Accipiter read the sources of the customer, and `ornis` does not know which they are, so it closes none. A customer that needs it closes them in
+  its own firewall, and the guide says which ones `ornis` itself uses (CFG-3).
 - **SEC-4.10.** In the trial door, every service and every other program served on `localhost`
   receives the cookies of the others, because browsers do not separate them by port. The trial is
   for one person and invented or copied data; its page says so.

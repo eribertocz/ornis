@@ -91,6 +91,17 @@
             "$ref": "#/$defs/version"
           }
         },
+        "sheets": {
+          "type": "object",
+          "description": "The SHA-256 of the release sheet of each module (CMP-1.5); from 0.3.0",
+          "propertyNames": {
+            "$ref": "#/$defs/module"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
         "not_included": {
           "type": "array",
           "uniqueItems": true,
@@ -280,6 +291,23 @@
               },
               "offline_access": {
                 "type": "boolean"
+              },
+              "scopes": {
+                "type": "array",
+                "description": "The scopes of Accipiter that the client asks for (ACS-1.11)",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "accipiter:discover",
+                    "accipiter:query",
+                    "accipiter:export",
+                    "accipiter:background",
+                    "accipiter:operate",
+                    "accipiter:admin",
+                    "accipiter:audit"
+                  ]
+                }
               }
             }
           }
