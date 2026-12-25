@@ -242,7 +242,7 @@ DLV-8).
 | What | Linux | Windows |
 |---|---|---|
 | Programs | `/opt/ornis/programs/<row>/<module>/`; the stable path is `/opt/ornis/programs/current` | `C:\Program Files\Ornis\programs\<row>\<module>\`; `current` beside the rows |
-| Configuration (`{configuration}`) | `/etc/ornis/<module>/<module>.toml` | `C:\ProgramData\Ornis\configuration\<module>\<module>.toml` |
+| Configuration (`{configuration}`), `<module>.toml` unless the row names it (`configuration_names`) | `/etc/ornis/<module>/<module>.toml` | `C:\ProgramData\Ornis\configuration\<module>\<module>.toml` |
 | `{destination}` and `{source}` of a command | `/var/lib/ornis/exchange/<module>/` | `C:\ProgramData\Ornis\exchange\<module>\` |
 | State | `/var/lib/ornis/state/<module>/<place>/`; that of `ornis`, `/var/lib/ornis/state/ornis/` | `C:\ProgramData\Ornis\state\`, the same |
 | Secrets | `/var/lib/ornis/secrets/<module>/` | `C:\ProgramData\Ornis\secrets\<module>\` |
