@@ -3,6 +3,7 @@
 
 use ornis::identity::{ClientPaths, ProviderInUse, Reached, issuer_of, notified_hosts, plan_of, roles_of};
 use ornis_access::{Mapping, ProductRole};
+use ornis_configuration::{Configuration, IdentityPath};
 use ornis_findings::Module;
 use ornis_identity::{CONSOLE_CLIENT, Secret};
 use ornis_module::{Installation, IssuerIdentifier, Layout, Values, configuration_of};
@@ -159,6 +160,25 @@ fn acs_1_6_acs_2_3_case_8_a_group_of_the_company_that_was_not_chosen_is_nowhere(
     let mapping = Mapping::new("g".to_owned()).with(ProductRole::Reader, "g".to_owned());
     let twice = ProviderInUse::Company { mapping, clients };
     assert_eq!(roles_of(&installation, Module::Ceyx, &twice)["g"], "Administrator");
+}
+
+/// The default path is the bundled provider (INS-6.4).
+#[test]
+fn idp_1_1_idp_1_2_the_bundled_provider_is_the_default_path() {
+    let path = |text: &str| {
+        Configuration::parse(text.as_bytes())
+            .expect("a configuration")
+            .identity
+            .path
+    };
+    assert_eq!(path(""), IdentityPath::Bundled);
+    for (word, expected) in [
+        ("bundled", IdentityPath::Bundled),
+        ("company", IdentityPath::Company),
+        ("bridge", IdentityPath::Bridge),
+    ] {
+        assert_eq!(path(&format!("identity.path = \"{word}\"")), expected);
+    }
 }
 
 /// The same keys with one provider and with the other: no module knows which one it is.

@@ -13,6 +13,7 @@ use ornis_findings::Code;
 use ornis_identity::{IdentityProvider, ProviderError, ProviderFault, Secret, Voided};
 use ornis_notices::{Addressee, Cause, Person, Role, Viewer};
 use ornis_one_time_link::LinkError;
+use ornis_record::{Action, Actor};
 use std::sync::Arc;
 use std::time::Duration;
 use support::{ISSUER, Running, SOURCE, World, code_of, subject};
@@ -296,7 +297,7 @@ fn acs_3_1_acs_3_5_what_is_refused_changes_nothing() {
 
 /// Case 11 of `console.md`: an administrator that was lowered, here outside `ornis`, changes nothing more.
 #[test]
-fn adm_1_4_case_11_the_role_is_read_from_the_provider_before_each_change() {
+fn adm_1_4_idp_3_3_case_11_the_role_is_read_from_the_provider_before_each_change() {
     let (world, running) = World::with(&["ana", "leo"], &[("mia", Assignment::Reader)]);
     let mia = subject("mia");
     world.provider.set_active(&subject("leo"), false).expect("outside");
@@ -453,6 +454,34 @@ fn idp_8_4_eng_1_15_no_link_code_or_cookie_is_written_outside_the_secret_folder(
     assert!(!(world.written() + &shown).contains(code.expose()));
     assert_eq!(world.provider.void_code(&code), Ok(Voided::NotTaken));
     assert_eq!(running.person(invitation.subject.as_str()).standing, Standing::Active);
+}
+
+/// Case 6: the record says who, whom, what was and what is, in their identities and never in a name.
+#[test]
+fn acs_3_7_acs_6_1_case_6_every_change_says_who_whom_the_old_and_the_new() {
+    let (_world, running) = World::with(&["ana"], &[("leo", Assignment::Reader)]);
+    let leo = subject("leo");
+    let name = running.confirmed("ana", ConfirmedAction::NameAdministrator);
+    let named = running.people.change_role(&name, &leo, Assignment::Administrator);
+    named.expect("named");
+    let record = running.engine.record.lock().expect("no panic");
+    let entries = record.read(1, 1_000).expect("readable");
+    let entry = entries
+        .iter()
+        .rev()
+        .find(|entry| entry.action.known() == Some(Action::RoleChanged))
+        .expect("recorded");
+    let person = |subject: &str| (ISSUER.to_owned(), subject.to_owned());
+    let actor = match &entry.actor {
+        Actor::Person { issuer, subject } => (issuer.clone(), subject.clone()),
+        Actor::Program(_) => panic!("a person did it"),
+    };
+    assert_eq!(actor, person("ana"));
+    let target = serde_json::to_value(&entry.target).expect("JSON");
+    let expected = serde_json::json!({
+        "issuer": ISSUER, "subject": "leo", "old": "reader", "new": "administrator", "outcome": "done",
+    });
+    assert_eq!(target, expected);
 }
 
 /// `login-codes.json` is a contract (ARC-2.5): the example is read, and what is written has its members.

@@ -165,6 +165,8 @@ impl Office {
         self.hands.ask("device", device, &Value::Null);
         let used = self.people.use_link(link, HOME).expect("used");
         let page = used.page.expect("for a person").expect("a page");
+        // The page where a passkey is made is of the provider (IDP-3.1).
+        assert!(page.expose().starts_with(&self.provider.issuer()));
         let enrolled = self.hands.ask("enroll", device, &json!({ "address": page.expose() }));
         assert_eq!(enrolled["made"], true, "{enrolled}");
         assert_eq!(self.people.progress(used.cookie.expose()), Ok(Progress::Done));
@@ -229,7 +231,7 @@ fn groups(identity: Option<Identity>) -> Vec<String> {
 
 #[test]
 #[ignore = "downloads and starts the real provider and Chromium: the job identity runs it"]
-fn acs_6_6_acs_4_1_acs_6_4_idp_4_11_from_the_invitation_to_the_end() {
+fn acs_6_6_acs_4_1_acs_6_4_idp_3_1_idp_4_11_from_the_invitation_to_the_end() {
     let (office, ana) = Office::new();
     office.register_first(&ana);
     let signed_in = office.sign_in("ana", false).expect("signed in");

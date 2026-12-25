@@ -94,6 +94,23 @@ fn idp_8_1_case_11_a_link_in_the_address_is_refused() {
     }
 }
 
+/// Case 10c: a program that opens a link to look at it asks for the page, which holds nothing of the link: only what
+/// the button sends uses it.
+#[test]
+fn idp_8_6_case_10c_looking_at_the_page_uses_nothing() {
+    let world = World::new();
+    let mut links = world.start();
+    let link = links.make(Purpose::Invitation, Some("ana")).expect("a link");
+    let body = format!("{{\"link\":\"{}\"}}", link.expose());
+    for _ in 0..10 {
+        // A browser never sends the fragment, and a program that opens an address sends no body.
+        assert!(posted("GET", None, b"").is_err() && posted("HEAD", None, b"").is_err());
+        assert!(posted("GET", None, body.as_bytes()).is_err());
+    }
+    let sent = posted("POST", None, body.as_bytes()).expect("the button");
+    links.redeem(&sent, from("192.0.2.1")).expect("it still works");
+}
+
 /// Case 10: opened twice, and by two at the same instant.
 #[test]
 fn idp_8_2_case_10_a_link_is_used_once() {

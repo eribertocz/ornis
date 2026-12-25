@@ -383,7 +383,7 @@ fn arc_2_5_what_the_service_host_reads_is_a_contract() {
 /// Case 5 of `identity-provider.md`: with the row come its account and its service, which has no settings, and no
 /// folder of it.
 #[test]
-fn idp_4_2_case_5_nothing_of_the_provider_exists_until_it_is_on() {
+fn idp_4_2_idp_4_3_case_5_nothing_of_the_provider_exists_until_it_is_on() {
     let without = installation();
     assert!(
         without
