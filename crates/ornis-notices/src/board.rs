@@ -120,6 +120,14 @@ impl Board {
         self.notices.retain(|notice| !notice.cause.is_same(cause));
     }
 
+    /// The roles that differ from the record are only those of `causes` (ACS-1.10): the notices of any
+    /// other person are solved.
+    pub fn keep_only_roles_of(&mut self, causes: &[Cause]) {
+        let differs = |cause: &Cause| causes.iter().any(|other| other.is_same(cause));
+        self.notices
+            .retain(|notice| !matches!(notice.cause, Cause::RolesDiffer { .. }) || differs(&notice.cause));
+    }
+
     /// Close the notice of `cause` for `viewer`, who sees it. It stays closed while its cause
     /// lasts.
     pub fn close(&mut self, cause: &Cause, viewer: &Viewer) -> Result<(), CannotClose> {

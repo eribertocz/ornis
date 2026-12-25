@@ -93,6 +93,7 @@ fn acs_2_1_an_invited_or_deactivated_person_carries_no_scope() {
     people
         .invite(invited("new", Assignment::Reader), at(2))
         .expect("an invitation");
+    settle(&mut people);
     right.push(observed("new", None));
     assert_eq!(differences(&people, &right), []);
     right[3] = observed("new", Some(Assignment::Reader));

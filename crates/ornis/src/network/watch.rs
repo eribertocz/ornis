@@ -58,6 +58,10 @@ pub enum Change {
     Found(Cause),
     /// Its cause is solved.
     Solved(Cause),
+    /// Its cause happened once more.
+    Happened(Cause),
+    /// These are all the differences between the provider and the record (ACS-1.10).
+    OnlyRolesOf(Vec<Cause>),
 }
 
 impl Change {
@@ -66,6 +70,17 @@ impl Change {
         match self {
             Self::Found(cause) => board.found(cause, now),
             Self::Solved(cause) => board.solved(&cause),
+            Self::Happened(cause) => {
+                // The person is told too, not only those who act on it (IDP-4.11).
+                if let Cause::PasskeyRemoved { person, .. } = &cause {
+                    board.happened_for(person.clone(), cause.clone(), now);
+                }
+                board.happened(cause, 1, now);
+            }
+            Self::OnlyRolesOf(causes) => {
+                board.keep_only_roles_of(&causes);
+                causes.into_iter().for_each(|cause| board.found(cause, now));
+            }
         }
     }
 }

@@ -8,7 +8,9 @@
     "action": {
       "description": "Those that this version writes. A reader keeps any other key, 1 to 64 characters among a to z, 0 to 9, . and _, of a later version (ADM-6.8).",
       "enum": [
-        "role.changed", "person.joined", "upgrade", "backup", "restore", "rescue", "exposure.changed",
+        "role.changed", "person.joined", "person.invited", "person.registering", "person.deactivated",
+        "person.activated", "person.removed", "link.used", "link.cancelled", "passkey.removed", "passkey.reviewed",
+        "upgrade", "backup", "restore", "rescue", "exposure.changed",
         "key.rotated", "choice.not_wanted", "task.settled", "record.reviewed"
       ]
     },

@@ -88,6 +88,8 @@ pub struct Admission {
     pub until: SystemTime,
     /// The passkey that it admitted.
     pub passkey: Option<String>,
+    /// Whether the sessions that its code opened were ended already, because the time of the code ended.
+    pub is_over: bool,
 }
 
 /// What the provider still has to be told about a person. It stays until the provider has done all of
@@ -95,6 +97,8 @@ pub struct Admission {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pending {
+    /// It has to be made first: the provider does not have it yet.
+    pub makes: bool,
     /// The person leaves its group and its sessions end before it has another one.
     pub closes: bool,
     /// Every session ends with a notice to each module, although the group stays (ACS-4.1, 2).
@@ -111,6 +115,8 @@ pub struct Person {
     pub subject: Subject,
     /// Its name, only to be shown.
     pub name: String,
+    /// Its user name in the provider, which `ornis` made from its name (ACS-6.6).
+    pub user_name: String,
     /// Its mail address, only to write to it.
     pub mail: Option<String>,
     /// Its roles.

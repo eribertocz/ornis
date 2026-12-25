@@ -22,6 +22,7 @@ ornis-local-call = { path = "../ornis-local-call" }
 ornis-module = { path = "../ornis-module" }
 ornis-names = { path = "../ornis-names" }
 ornis-notices = { path = "../ornis-notices" }
+ornis-one-time-link = { path = "../ornis-one-time-link" }
 ornis-outbound = { path = "../ornis-outbound" }
 ornis-ports = { path = "../ornis-ports" }
 ornis-random = { path = "../ornis-random" }
@@ -33,6 +34,7 @@ rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["signal"] }
+zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }

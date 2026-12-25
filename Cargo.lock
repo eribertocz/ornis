@@ -1855,6 +1855,7 @@ dependencies = [
  "ornis-module",
  "ornis-names",
  "ornis-notices",
+ "ornis-one-time-link",
  "ornis-outbound",
  "ornis-ports",
  "ornis-random",
@@ -1868,6 +1869,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

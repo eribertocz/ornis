@@ -29,6 +29,7 @@ pub fn invited(name: &str, role: Assignment) -> Invited {
     Invited {
         subject: subject(name),
         name: name.to_owned(),
+        user_name: name.to_owned(),
         mail: None,
         role,
     }
@@ -57,7 +58,7 @@ pub fn installation(administrators: &[&str], others: &[(&str, Assignment)]) -> P
     let mut people = People::at(ISSUER);
     for name in administrators {
         people
-            .add_administrator(subject(name), (*name).to_owned(), at(0))
+            .add_administrator(invited(name, Assignment::Administrator), at(0))
             .expect("an administrator");
         register(&mut people, name, at(1));
         // The first one keeps its role alone; the others are named by hand here.

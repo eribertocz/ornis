@@ -85,6 +85,7 @@ fn acs_3_4_nothing_in_the_document_tells_one_administrator_from_another() {
         (person.subject, person.name) = (subject("x"), "x".to_owned());
         // What only its own passkey tells.
         (person.passkeys, person.admission) = (Vec::new(), None);
+        person.user_name = "x".to_owned();
         person
     };
     assert_eq!(person(&people, "ana"), person(&people, "leo"));

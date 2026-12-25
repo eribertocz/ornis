@@ -61,6 +61,9 @@ keys! {
     NOTICE_BACKUP_MISSED = "notice.backup-missed";
     NOTICE_RECORD_ALTERED = "notice.record-altered";
     NOTICE_ROLES_DIFFER = "notice.roles-differ";
+    NOTICE_PASSKEY_REMOVED = "notice.passkey-removed";
+    SERVICE_DOWN_CLOCK = "error.service-down.cause.clock";
+    SERVICE_PROVIDER_STARTING = "service.provider-starting";
     NOTICE_LOCAL_CALL_TAKEN = "notice.local-call-taken";
     NOTICE_BACKUP_FOLDER_ABSENT = "notice.backup-folder-absent";
 }
@@ -80,6 +83,7 @@ keys! {
     STATE_UNKNOWN = "error.state.unknown";
     ALREADY_RUNNING = "error.already-running";
     SERVICE_DOWN = "error.service-down";
+    PASSKEY_NOT_CREATED = "error.passkey-not-created";
     INSTALL_UNVERIFIED = "error.install.unverified";
     INSTALL_FOLDER_TAKEN = "error.install.folder-taken";
     INSTALL_PORT_IN_USE = "error.install.port-in-use";

@@ -159,6 +159,7 @@ depends_on = [
     "ornis-module",
     "ornis-names",
     "ornis-notices",
+    "ornis-one-time-link",
     "ornis-outbound",
     "ornis-ports",
     "ornis-random",

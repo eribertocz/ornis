@@ -58,13 +58,18 @@ fn idp_4_5_case_5o_without_a_passkey_the_role_is_back_only_with_another_one() {
             .open_registration(&subject(name), at(3), at(303))
             .expect("its link");
         settle(&mut people);
-        people.code_ended(&subject(name));
+        people.end_codes(at(302));
+        assert_eq!(people.unsettled().count(), 0, "{name}: its code still lives");
+        people.end_codes(at(303));
         let person = people.person(&subject(name)).expect("a person");
         assert!(
             person.pending.as_ref().is_some_and(|pending| pending.closes),
             "{name}: its sessions end"
         );
         assert_eq!(person.group(), None);
+        settle(&mut people);
+        people.end_codes(at(304));
+        assert_eq!(people.unsettled().count(), 0, "{name}: once");
         people.close_registration(&subject(name));
     }
     let standing = |name: &str| people.person(&subject(name)).expect("a person").standing;
@@ -137,11 +142,25 @@ fn idp_4_11_a_registration_admits_none_made_before_nor_after_it() {
     assert!(!seen(&mut people, "leo", &[("leo-key", 1), ("early", 398)], 401).was_admitted);
     settle(&mut people);
     people.open_registration(&leo, at(400), at(700)).expect("its link");
-    assert!(!seen(&mut people, "leo", &[("leo-key", 1), ("late", 699)], 701).was_admitted);
+    assert!(!seen(&mut people, "leo", &[("leo-key", 1), ("late", 701)], 702).was_admitted);
     settle(&mut people);
+    people.open_registration(&leo, at(702), at(790)).expect("its link");
+    let seen_late = seen(&mut people, "leo", &[("leo-key", 1), ("in-time", 790)], 5_000);
+    assert!(
+        seen_late.was_admitted,
+        "made in time, and seen when ornis started again"
+    );
     people.open_registration(&leo, at(800), at(1100)).expect("its link");
     people.extend_registration(&leo, at(1300)).expect("tried again");
-    assert!(seen(&mut people, "leo", &[("leo-key", 1), ("new", 1200)], 1201).was_admitted);
+    assert!(
+        seen(
+            &mut people,
+            "leo",
+            &[("leo-key", 1), ("in-time", 790), ("new", 1200)],
+            1201
+        )
+        .was_admitted
+    );
 }
 
 #[test]

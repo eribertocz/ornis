@@ -106,6 +106,13 @@ fn every_cause() -> Vec<Cause> {
         Cause::BackupMissed { next: now() },
         Cause::RecordAltered { entry: 7 },
         roles_differ("person-2"),
+        Cause::PasskeyRemoved {
+            person: Person {
+                issuer: "https://id.example.com".into(),
+                subject: "person-2".into(),
+            },
+            name: "Ana".into(),
+        },
         Cause::LocalCallTaken,
         Cause::BackupFolderAbsent {
             folder: "/backups".into(),
@@ -139,7 +146,7 @@ fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
             (cause.key().identifier().to_owned(), (severity.to_owned(), place))
         })
         .collect();
-    assert_eq!(written.len(), 31);
+    assert_eq!(written.len(), 32);
     for (key, row) in written {
         assert_eq!(specified.get(&key), Some(&row), "{key}");
     }
@@ -357,9 +364,9 @@ fn ntc_1_7_the_severe_notices_are_shown_to_anyone_when_nobody_can_sign_in() {
     }
     assert!(board.without_sign_in(true).is_empty());
     let shown = board.without_sign_in(false);
-    // Fourteen rows are severe; both levels of a disk, and of a certificate, are one notice, now
+    // Fifteen rows are severe; both levels of a disk, and of a certificate, are one notice, now
     // of attention.
-    assert_eq!(shown.len(), 12);
+    assert_eq!(shown.len(), 13);
     assert!(shown.iter().all(|notice| notice.cause.severity() == Severity::Severe));
 }
 

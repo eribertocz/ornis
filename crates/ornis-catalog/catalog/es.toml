@@ -72,3 +72,8 @@
 "notice.no-address" = "Esta computadora no está conectada a una red, así que los demás dispositivos no pueden llegar a Ornis. Conéctela a su red."
 "notice.names-not-published" = "Los demás dispositivos no pueden encontrar Ornis por su nombre ahora. Seguimos intentándolo solos."
 "notice.public-address" = "Esta computadora tiene una dirección pública en internet ({address}). Ornis solo acepta su red interna. Compruebe que el firewall siga encendido."
+"notice.passkey-removed" = "Se quitó una llave de acceso de {name} porque no se creó desde Ornis. Si {name} no la creó, alguien usó una sesión abierta: averigüe con {name} quién usa sus dispositivos."
+"error.service-down.cause.clock" = "El reloj de esta computadora se atrasó. Ponga la fecha y la hora correctas y el servicio arrancará solo."
+"service.provider-starting" = "El inicio de sesión se está poniendo en marcha. Después de un corte de luz puede tardar dos minutos."
+"error.passkey-not-created.happened" = "La llave de acceso no se creó."
+"error.passkey-not-created.next" = "Inténtelo de nuevo y acepte cuando el dispositivo pregunte."

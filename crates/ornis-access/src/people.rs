@@ -2,7 +2,7 @@
 //! an administrator asks for. A change is decided here whole; what the provider has to be told of it stays
 //! in the document until it is done.
 
-use crate::person::{LONGEST_NAME, Person, Standing, Subject, optional_instant};
+use crate::person::{LONGEST_NAME, Pending, Person, Standing, Subject, optional_instant};
 use crate::role::{Assignment, ProductRole};
 use ornis_durable::Version;
 use ornis_findings::Code;
@@ -60,6 +60,8 @@ pub struct Invited {
     pub subject: Subject,
     /// Its name.
     pub name: String,
+    /// Its user name.
+    pub user_name: String,
     /// Its mail address, if it was given.
     pub mail: Option<String>,
     /// Its role.
@@ -148,15 +150,9 @@ impl People {
     }
 
     /// Add the first administrator (INS-6.5), or the one of a rescue (ADM-5.3).
-    pub fn add_administrator(&mut self, subject: Subject, name: String, now: SystemTime) -> Result<(), Refused> {
+    pub fn add_administrator(&mut self, invited: Invited, now: SystemTime) -> Result<(), Refused> {
         let role = Assignment::Administrator;
-        let invited = Invited {
-            subject,
-            name,
-            mail: None,
-            role,
-        };
-        self.add(invited, now)
+        self.add(Invited { role, ..invited }, now)
     }
 
     fn add(&mut self, invited: Invited, now: SystemTime) -> Result<(), Refused> {
@@ -164,9 +160,14 @@ impl People {
             return Err(Refused::Subject);
         }
         let name = valid_name(&invited.name).ok_or(Refused::Name)?;
+        let pending = Pending {
+            makes: true,
+            ..Pending::default()
+        };
         self.people.push(Person {
             subject: invited.subject,
             name,
+            user_name: invited.user_name,
             mail: invited.mail,
             role: invited.role,
             standing: Standing::Invited,
@@ -175,7 +176,7 @@ impl People {
             is_removed: false,
             passkeys: Vec::new(),
             admission: None,
-            pending: None,
+            pending: Some(pending),
             added: now,
             signed_in: None,
         });
@@ -253,6 +254,18 @@ impl People {
         let found = self.people.iter_mut().find(|person| person.subject == told.subject);
         if let Some(person) = found.filter(|person| *person == told) {
             person.pending = None;
+        }
+    }
+
+    /// Put `person` in the place of what is remembered of it, or add it; `None` forgets a person that was
+    /// never told to the provider. It is how a task does and undoes one change (ARC-2.3).
+    pub fn put(&mut self, subject: &Subject, person: Option<Person>) {
+        let position = self.people.iter().position(|known| known.subject == *subject);
+        match (position, person) {
+            (Some(position), Some(person)) => self.people[position] = person,
+            (Some(position), None) => drop(self.people.remove(position)),
+            (None, Some(person)) => self.people.push(person),
+            (None, None) => {}
         }
     }
 

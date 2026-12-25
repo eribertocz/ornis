@@ -137,6 +137,13 @@ pub enum Cause {
         /// Its name, only to be shown: two persons may have the same.
         name: String,
     },
+    /// A passkey of a person was removed because it was not made from Ornis (IDP-4.11).
+    PasskeyRemoved {
+        /// The person.
+        person: Person,
+        /// Its name, only to be shown.
+        name: String,
+    },
     /// Another program answers a local call of `ornis` (ARC-1.4).
     LocalCallTaken,
     /// The backup folder cannot be reached (BKP-1.7).
@@ -186,6 +193,7 @@ impl Cause {
             Self::BackupMissed { .. } => (Key::NOTICE_BACKUP_MISSED, Attention, "backups"),
             Self::RecordAltered { .. } => (Key::NOTICE_RECORD_ALTERED, Severe, "record"),
             Self::RolesDiffer { .. } => (Key::NOTICE_ROLES_DIFFER, Severe, "people"),
+            Self::PasskeyRemoved { .. } => (Key::NOTICE_PASSKEY_REMOVED, Severe, "people"),
             Self::LocalCallTaken => (Key::NOTICE_LOCAL_CALL_TAKEN, Severe, "services"),
             Self::BackupFolderAbsent { .. } => (Key::NOTICE_BACKUP_FOLDER_ABSENT, Severe, "backups"),
         }
@@ -223,7 +231,8 @@ impl Cause {
             (Self::Certificate { name: one, .. }, Self::Certificate { name: two, .. }) => one == two,
             (Self::NameTaken { name: one, .. }, Self::NameTaken { name: two, .. }) => one == two,
             (Self::PortTaken { port: one, .. }, Self::PortTaken { port: two, .. }) => one == two,
-            (Self::RolesDiffer { person: one, .. }, Self::RolesDiffer { person: two, .. }) => one == two,
+            (Self::RolesDiffer { person: one, .. }, Self::RolesDiffer { person: two, .. })
+            | (Self::PasskeyRemoved { person: one, .. }, Self::PasskeyRemoved { person: two, .. }) => one == two,
             (Self::BackupMissed { .. }, Self::BackupMissed { .. })
             | (Self::PublicAddress { .. }, Self::PublicAddress { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
@@ -235,7 +244,9 @@ impl Cause {
     pub fn message(&self, zone: &Zone) -> Message {
         let message = Message::new(self.key());
         match self {
-            Self::Certificate { name, .. } | Self::RolesDiffer { name, .. } => message.with("name", name),
+            Self::Certificate { name, .. } | Self::RolesDiffer { name, .. } | Self::PasskeyRemoved { name, .. } => {
+                message.with("name", name)
+            }
             Self::NameTaken { name, address } => {
                 let message = message.with("name", name);
                 address

@@ -44,6 +44,7 @@ impl People {
         let person = self.person_mut(subject)?;
         let admission = person.admission.as_mut().ok_or(Refused::Person)?;
         admission.until = admission.until.max(until);
+        admission.is_over = false;
         Ok(())
     }
 
@@ -77,12 +78,22 @@ impl People {
         }
     }
 
-    /// The login code of `subject` ended without a passkey: what it opened ends (IDP-4.5). The link goes on.
-    pub fn code_ended(&mut self, subject: &Subject) {
-        if let Ok(person) = self.person_mut(subject)
-            && person.standing != Standing::Active
+    /// End what the login codes opened whose time ended at `now` without a passkey (IDP-4.5). Their links go
+    /// on.
+    pub fn end_codes(&mut self, now: SystemTime) {
+        for person in self
+            .people
+            .iter_mut()
+            .filter(|person| person.standing != Standing::Active)
         {
-            person.owes().closes = true;
+            let ends = |admission: &&mut Admission| {
+                !admission.is_over && admission.passkey.is_none() && admission.until <= now
+            };
+            let ended = person.admission.as_mut().filter(ends);
+            if let Some(admission) = ended {
+                admission.is_over = true;
+                person.owes().closes = true;
+            }
         }
     }
 
@@ -105,7 +116,7 @@ impl People {
             .collect();
         match unknown.as_slice() {
             [] => Seen::default(),
-            [one] if admits(person, one, now) => {
+            [one] if admits(person, one) => {
                 let keeps = others == 0 || readdressed_by.as_ref() == Some(subject);
                 admit(person, &one.identifier, issuer, keeps, now);
                 Seen {
@@ -115,7 +126,7 @@ impl People {
             }
             found => Seen {
                 was_admitted: false,
-                unknown: refuse(person, found, now),
+                unknown: refuse(person, found),
             },
         }
     }
@@ -148,15 +159,16 @@ const fn admission(since: SystemTime, until: SystemTime) -> Admission {
         since,
         until,
         passkey: None,
+        is_over: false,
     }
 }
 
-/// Whether the open registration of `person` admits `passkey`: only the first one, made while it is
-/// open. The provider tells the instant to the second.
-fn admits(person: &Person, passkey: &ObservedPasskey, now: SystemTime) -> bool {
+/// Whether the registration of `person` admits `passkey`: only the first one, made while it was open, also
+/// when `ornis` sees it later. The provider tells the instant to the second.
+fn admits(person: &Person, passkey: &ObservedPasskey) -> bool {
     person.admission.as_ref().is_some_and(|admission| {
         let after = passkey.created + Duration::from_secs(1) > admission.since;
-        admission.passkey.is_none() && after && passkey.created <= admission.until && now <= admission.until
+        admission.passkey.is_none() && after && passkey.created <= admission.until
     })
 }
 
@@ -182,9 +194,10 @@ fn admit(person: &mut Person, identifier: &str, issuer: String, keeps: bool, now
 
 /// Remove `found`, and with them the passkey that the same registration already admitted: nobody can say
 /// which of the two is of the person. Its link is void.
-fn refuse(person: &mut Person, found: &[&ObservedPasskey], now: SystemTime) -> usize {
+fn refuse(person: &mut Person, found: &[&ObservedPasskey]) -> usize {
     let mut identifiers: Vec<String> = found.iter().map(|passkey| passkey.identifier.clone()).collect();
-    let admission = person.admission.take().filter(|admission| now <= admission.until);
+    let during = |admission: &Admission| found.iter().any(|passkey| passkey.created <= admission.until);
+    let admission = person.admission.take().filter(during);
     if let Some(admitted) = admission.and_then(|admission| admission.passkey) {
         person.passkeys.retain(|passkey| passkey.identifier != admitted);
         if person.passkeys.is_empty() {

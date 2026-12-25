@@ -71,3 +71,8 @@
 "notice.no-address" = "This computer is not connected to a network, so the other devices cannot reach Ornis. Connect it to your network."
 "notice.names-not-published" = "The other devices cannot find Ornis by its name now. We keep trying by ourselves."
 "notice.public-address" = "This computer has a public address on the internet ({address}). Ornis accepts only your internal network. Check that the firewall stays on."
+"notice.passkey-removed" = "A passkey of {name} was removed because it was not made from Ornis. If {name} did not make it, somebody used an open session: check with {name} who uses its devices."
+"error.service-down.cause.clock" = "The clock of this computer went back. Set the right date and time, and the service starts by itself."
+"service.provider-starting" = "The sign-in is starting. After a power cut it can take two minutes."
+"error.passkey-not-created.happened" = "The passkey was not created."
+"error.passkey-not-created.next" = "Try again and accept when the device asks."
