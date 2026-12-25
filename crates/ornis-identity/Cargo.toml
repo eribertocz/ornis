@@ -10,6 +10,14 @@ publish.workspace = true
 
 [dependencies]
 aws-lc-rs.workspace = true
+ornis-access = { path = "../ornis-access" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-configuration = { path = "../ornis-configuration" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-random = { path = "../ornis-random" }
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
 
 [lints]
 workspace = true

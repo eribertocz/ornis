@@ -74,18 +74,34 @@ impl Request {
 pub struct Answer {
     /// The status code.
     pub status: u16,
-    /// The `Location` header, if any.
-    pub location: Option<String>,
+    /// The headers, their names in lower case. One whose value is not text is left out.
+    pub headers: Vec<(String, String)>,
     /// The body.
     pub body: Vec<u8>,
 }
 
+impl Answer {
+    /// The value of the first header `name`, written in lower case.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let found = self.headers.iter().find(|(known, _)| known == name);
+        found.map(|(_, value)| value.as_str())
+    }
+}
+
 /// The whole of an incoming body.
-pub async fn collect(mut body: Incoming) -> io::Result<Vec<u8>> {
+pub async fn collect(body: Incoming) -> io::Result<Vec<u8>> {
+    collect_at_most(body, usize::MAX).await
+}
+
+/// The whole of an incoming body of at most `limit` bytes: what is more is never read.
+async fn collect_at_most(mut body: Incoming, limit: usize) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     while let Some(frame) = std::future::poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
         let frame = frame.map_err(io::Error::other)?;
         if let Ok(data) = frame.into_data() {
+            if data.len() > limit - bytes.len() {
+                return Err(io::Error::from(io::ErrorKind::FileTooLarge));
+            }
             bytes.extend_from_slice(&data);
         }
     }
@@ -97,10 +113,21 @@ pub async fn exchange<S>(stream: S, host: &str, request: &Request) -> io::Result
 where
     S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
 {
-    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-        .await
-        .map_err(io::Error::other)?;
-    let _connection = tokio::spawn(connection);
+    exchange_at_most(stream, host, request, usize::MAX).await
+}
+
+/// [`exchange`], with an answer whose body has at most `limit` bytes, and whose head has at most
+/// [`MOST_HEADERS`] headers in [`LONGEST_HEAD`] bytes.
+pub(crate) async fn exchange_at_most<S>(stream: S, host: &str, request: &Request, limit: usize) -> io::Result<Answer>
+where
+    S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
+{
+    let mut builder = hyper::client::conn::http1::Builder::new();
+    builder.max_headers(MOST_HEADERS).max_buf_size(LONGEST_HEAD);
+    let handshake = builder.handshake(TokioIo::new(stream));
+    let (mut sender, connection) = handshake.await.map_err(io::Error::other)?;
+    // The connection ends with this call, whatever the other end does.
+    let connection = Ending(tokio::spawn(connection));
     let mut builder = hyper::Request::builder()
         .method(request.method.as_str())
         .uri(request.target.as_str())
@@ -108,16 +135,28 @@ where
     for (name, value) in &request.headers {
         builder = builder.header(name.as_str(), value.as_str());
     }
-    let built = builder
-        .body(Whole::new(request.body.clone()))
-        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    let built = builder.body(Whole::new(request.body.clone()));
+    let built = built.map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
     let response = sender.send_request(built).await.map_err(io::Error::other)?;
     let status = response.status().as_u16();
-    let location = response
-        .headers()
-        .get("location")
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
-    let body = collect(response.into_body()).await?;
-    Ok(Answer { status, location, body })
+    let headers = response.headers().iter();
+    let headers = headers.filter_map(|(name, value)| Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned())));
+    let headers = headers.collect();
+    let body = collect_at_most(response.into_body(), limit).await?;
+    drop(connection);
+    Ok(Answer { status, headers, body })
+}
+
+/// The most headers of an answer.
+const MOST_HEADERS: usize = 100;
+/// The most bytes of the head of an answer.
+const LONGEST_HEAD: usize = 64 * 1024;
+
+/// The task of a connection, ended when it is dropped.
+struct Ending<T>(tokio::task::JoinHandle<T>);
+
+impl<T> Drop for Ending<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }

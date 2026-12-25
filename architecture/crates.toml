@@ -73,7 +73,13 @@ depends_on = ["ornis-clock", "ornis-configuration", "ornis-random"]
 # The identity provider: the bundled one through one adapter, and the discovery of any other (IDP).
 [crates.ornis-identity]
 layer = "doors"
-depends_on = []
+depends_on = [
+    "ornis-access",
+    "ornis-clock",
+    "ornis-configuration",
+    "ornis-findings",
+    "ornis-random",
+]
 
 # The one engine of the assistants: the only crate that writes the journal, the hold and the
 # lock (ARC-2.3).
@@ -135,6 +141,7 @@ depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 [crates.ornis]
 layer = "programs"
 depends_on = [
+    "ornis-access",
     "ornis-authority",
     "ornis-catalog",
     "ornis-clock",
@@ -142,10 +149,12 @@ depends_on = [
     "ornis-durable",
     "ornis-findings",
     "ornis-firewall",
+    "ornis-identity",
     "ornis-local-call",
     "ornis-module",
     "ornis-names",
     "ornis-notices",
+    "ornis-outbound",
     "ornis-ports",
     "ornis-random",
     "ornis-record",

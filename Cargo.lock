@@ -1842,6 +1842,7 @@ dependencies = [
 name = "ornis"
 version = "0.2.2"
 dependencies = [
+ "ornis-access",
  "ornis-authority",
  "ornis-catalog",
  "ornis-clock",
@@ -1849,10 +1850,12 @@ dependencies = [
  "ornis-durable",
  "ornis-findings",
  "ornis-firewall",
+ "ornis-identity",
  "ornis-local-call",
  "ornis-module",
  "ornis-names",
  "ornis-notices",
+ "ornis-outbound",
  "ornis-ports",
  "ornis-random",
  "ornis-record",
@@ -1861,6 +1864,7 @@ dependencies = [
  "ornis-services",
  "ornis-task",
  "ornis-windows",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",
@@ -2025,6 +2029,14 @@ name = "ornis-identity"
 version = "0.2.2"
 dependencies = [
  "aws-lc-rs",
+ "ornis-access",
+ "ornis-clock",
+ "ornis-configuration",
+ "ornis-findings",
+ "ornis-random",
+ "serde",
+ "serde_json",
+ "zeroize",
 ]
 
 [[package]]

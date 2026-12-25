@@ -9,14 +9,16 @@
 #![forbid(unsafe_code)]
 
 mod door;
+mod exchange;
 pub mod http;
 mod list;
 mod network;
 mod proxy;
 
 pub use door::{AddressCondition, Opening, Outbound, OutboundError};
+pub use exchange::{Exchange, ExchangeError, Limits, secure};
 pub use list::{Destination, Endpoint, Kind, List, OtherHosts, Request};
 pub use network::{
-    Connecting, Network, NetworkFault, Resolving, SIMULATED_ADDRESS, SimulatedNetwork, Stream, system_tls,
+    Connecting, Network, NetworkFault, Resolving, SIMULATED_ADDRESS, SimulatedNetwork, Stream, system_tls, tls_of_roots,
 };
 pub use proxy::proxy_accepts;

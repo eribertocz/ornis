@@ -1,6 +1,7 @@
 //! The network behind the door: that of the system, private to this crate, and one for tests.
 
-use rustls::ClientConfig;
+use rustls::pki_types::CertificateDer;
+use rustls::{ClientConfig, RootCertStore};
 use rustls_platform_verifier::BuilderVerifierExt;
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{Error, ErrorKind};
@@ -60,6 +61,17 @@ pub fn system_tls() -> Result<Arc<ClientConfig>, rustls::Error> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let builder = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions()?;
     Ok(Arc::new(builder.with_platform_verifier()?.with_no_client_auth()))
+}
+
+/// The TLS that trusts only these roots, each a certificate in DER: that of the local authority (NET-2.3).
+pub fn tls_of_roots(roots: &[Vec<u8>]) -> Result<Arc<ClientConfig>, rustls::Error> {
+    let mut store = RootCertStore::empty();
+    for root in roots {
+        store.add(CertificateDer::from(root.clone()))?;
+    }
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let builder = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions()?;
+    Ok(Arc::new(builder.with_root_certificates(store).with_no_client_auth()))
 }
 
 /// What a simulated network does with a connection.

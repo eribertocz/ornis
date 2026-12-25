@@ -202,7 +202,7 @@ impl ornis_practical_test::connection::CandidateApi for FakeCandidate {
         let (status, body) = self.answer(request);
         Ok(ornis_practical_test::http::Answer {
             status,
-            location: None,
+            headers: Vec::new(),
             body: body.to_string().into_bytes(),
         })
     }

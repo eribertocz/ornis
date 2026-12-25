@@ -1,4 +1,26 @@
 //! The door to the identity provider of an installation (IDP).
+//!
+//! The bundled provider is reached only through two interfaces: [`IdentityProvider`], what `ornis` asks while
+//! the installation works, and [`Preparation`], what it writes at the first start, a rotation and a restore
+//! (IDP-4.4). Pocket ID implements both, and so does one in memory for the tests; one suite passes on both
+//! (ARC-2.2). No module and no rule knows which provider it is (PRI-4).
 #![forbid(unsafe_code)]
 
+mod door;
 pub mod encoding;
+pub mod exchange;
+mod plan;
+mod pocket_id;
+mod secret;
+mod settings;
+mod simulated;
+
+pub use door::{Account, Answered, Event, EventKind, IdentityProvider, NewAccount, Preparation, ProviderError, Voided};
+pub use plan::{
+    ADMINISTRATION_CLIENT, ADMINISTRATION_PERMISSIONS, CONSOLE_CLIENT, Client, Interface, Plan, SETUP_PERSON,
+    TOKEN_MINUTES, console_client,
+};
+pub use pocket_id::{PocketId, PocketIdPreparation, Way};
+pub use secret::Secret;
+pub use settings::{RELEASE, Settings, declared, undecided};
+pub use simulated::{ProviderFault, SimulatedProvider};

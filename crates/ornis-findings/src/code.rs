@@ -212,6 +212,13 @@ impl Code {
             Self::NameTaken => "ORN_NET_NAME_TAKEN",
             Self::RenewalFailed => "ORN_NET_RENEWAL_FAILED",
             Self::RangePublic => "ORN_NET_RANGE_PUBLIC",
+            _ => self.of_people(),
+        }
+    }
+
+    /// The text of a code of people, roles and the identity provider.
+    const fn of_people(self) -> &'static str {
+        match self {
             Self::RoleUnknown => "ORN_ACS_ROLE_UNKNOWN",
             Self::LastAdministrator => "ORN_ACS_LAST_ADMINISTRATOR",
             Self::ConfirmationRequired => "ORN_ACS_CONFIRMATION_REQUIRED",
@@ -222,6 +229,7 @@ impl Code {
             Self::ClientFailed => "ORN_IDP_CLIENT_FAILED",
             Self::LinkUsed => "ORN_IDP_LINK_USED",
             Self::LinkExpired => "ORN_IDP_LINK_EXPIRED",
+            _ => "",
         }
     }
 }

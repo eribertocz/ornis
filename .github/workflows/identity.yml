@@ -2,7 +2,8 @@ name: identity
 
 # The evidence on the bundled identity provider (IDP-4, ACS-1, ACS-3, ACS-4, ACS-6): on Linux and
 # Windows it downloads the pinned program, checks its SHA-256, starts it on the loopback and drives
-# it with Chromium and a virtual authenticator (`tests/identity/`). Each test states what the
+# it with Chromium and a virtual authenticator (`tests/identity/`), and with the door that `ornis` itself uses
+# (`crates/ornis/tests/identity_real.rs`). Each test states what the
 # program does today, so a release that changes it fails here. The clock of the machine is set by
 # one file, which runs last.
 
@@ -10,6 +11,12 @@ on:
   pull_request:
     paths:
       - ".github/workflows/identity.yml"
+      - "crates/ornis/src/identity/**"
+      - "crates/ornis/tests/identity_real.rs"
+      - "crates/ornis-access/**"
+      - "crates/ornis-identity/**"
+      - "crates/ornis-one-time-link/**"
+      - "crates/ornis-outbound/**"
       - "spec/platform/practical-test.json"
       - "tests/identity/**"
   schedule:
@@ -44,6 +51,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
       - name: Install the pinned driver and Chromium
         working-directory: tests/practical-test
         run: |
@@ -55,6 +64,11 @@ jobs:
           fi
       - name: Download the pinned program and check its digest
         run: node --input-type=module -e 'await (await import("./tests/identity/lib/program.mjs")).program()'
+      # The door that `ornis` uses, with the suite that the one in memory passes too (ARC-2.2).
+      - name: Try the door of ornis on it
+        run: cargo test -p ornis --test identity_real --locked -- --ignored
+        env:
+          RUSTFLAGS: -D warnings
       # Three files at once, because on Windows most of the time is the wait of each start. The load
       # and the cuts measure the program, so they run alone.
       - name: Ask the provider

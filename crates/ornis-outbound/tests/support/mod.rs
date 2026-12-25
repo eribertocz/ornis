@@ -8,10 +8,12 @@
 use ornis_clock::Monotonic;
 use ornis_configuration::{Configuration, Host};
 use ornis_outbound::{Destination, Endpoint, List, OtherHosts, Outbound, Request, SimulatedNetwork, system_tls};
-use rustls::ClientConfig;
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::{ClientConfig, RootCertStore, ServerConfig};
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio_rustls::TlsAcceptor;
 
 /// The clock of the timers of `tokio`, which a test may stop and move.
 pub struct TimerClock(tokio::time::Instant);
@@ -83,4 +85,26 @@ pub fn block_on_paused<T>(test: impl Future<Output = T>) -> T {
 
 pub fn address(text: &str) -> IpAddr {
     text.parse().expect("an address")
+}
+
+/// The certificate of an invented server `name`: what it presents, and a door that trusts it alone.
+pub fn server_tls(name: &str) -> (TlsAcceptor, Arc<ClientConfig>) {
+    let made = rcgen::generate_simple_self_signed(vec![name.to_owned()]).expect("a certificate");
+    let certificate = made.cert.der().clone();
+    let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(made.signing_key.serialize_der()));
+    let provider = || Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let server = ServerConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .expect("versions")
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.clone()], key)
+        .expect("a certificate and its key");
+    let mut roots = RootCertStore::empty();
+    roots.add(certificate).expect("a root");
+    let client = ClientConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .expect("versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    (TlsAcceptor::from(Arc::new(server)), Arc::new(client))
 }

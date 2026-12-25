@@ -156,7 +156,7 @@ fn assert_test_client(runtime: &tokio::runtime::Runtime, ports: Ports, root: &Ce
         .block_on(exchange(config, address, "office.local", &Request::get("/")))
         .expect("the test client answers over TLS with its leaf");
     assert_eq!(answer.status, 302);
-    let location = answer.location.expect("a redirect");
+    let location = answer.header("location").expect("a redirect").to_owned();
     assert!(location.starts_with(&format!(
         "https://office-id.local:{}/authorize?response_type=code",
         ports.candidate

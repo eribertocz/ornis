@@ -66,9 +66,9 @@ impl Download {
                 .next()
                 .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
             let answer = exchange(Arc::clone(&self.config), address, host, &Request::get(path)).await?;
-            match (answer.status, answer.location) {
+            match (answer.status, answer.header("location")) {
                 (200, _) => return Ok(answer.body),
-                (301 | 302 | 303 | 307 | 308, Some(location)) => current = location,
+                (301 | 302 | 303 | 307 | 308, Some(location)) => current = location.to_owned(),
                 _ => return Err(io::Error::other("unexpected answer")),
             }
         }
