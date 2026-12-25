@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The settings of the bundled provider that ornis gives to ornis-service-host, version 1 (IDP-4.7)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "settings"],
+  "properties": {
+    "version": { "const": 1 },
+    "settings": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

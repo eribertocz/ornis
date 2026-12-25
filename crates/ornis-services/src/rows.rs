@@ -34,6 +34,9 @@ pub trait Rows: Send + Sync {
     /// The sheets of the modules of `row`, as they were installed.
     fn sheets(&self, row: &Version) -> Result<Vec<ReleaseSheet>, SystemError>;
 
+    /// Whether `row` brings the program of the bundled provider (IDP-4.2).
+    fn has_provider(&self, row: &Version) -> bool;
+
     /// Delete the programs of every row and the stable path. A program that runs and that the system
     /// does not let go is deleted at the next start of the computer.
     fn remove_all(&self) -> Result<(), SystemError>;

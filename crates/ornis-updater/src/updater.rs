@@ -86,15 +86,14 @@ impl Updater {
 
     fn operate(&self, task: TaskIdentifier, operation: &Operation) -> Result<Told, Refusal> {
         // Until its own operation is settled, the programs may be half replaced (PRC-5.5).
-        if self.kept.journal()?.is_some() {
+        if self.kept.journal()?.is_some() || self.kept.renewal()?.is_some() {
             return Err(Refusal::Unsettled);
         }
         let installed = self.kept.installed()?.ok_or(Refusal::NotInstalled)?;
         let done = match operation {
-            Operation::ApplyRow { .. }
-            | Operation::ReturnRow {}
-            | Operation::RestoreRow {}
-            | Operation::Provider { .. } => Err(Refusal::NotInThisVersion),
+            Operation::ApplyRow { .. } | Operation::ReturnRow {} | Operation::RestoreRow {} => {
+                Err(Refusal::NotInThisVersion)
+            }
             Operation::PrepareAddress(address) => {
                 self.prepare(task, address)?;
                 return Ok(Told {
@@ -115,6 +114,8 @@ impl Updater {
             }
             Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
             Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
+            Operation::Provider { on } => self.turn_provider(&installed, *on),
+            Operation::RenewProvider {} => self.renew_provider(&installed, task),
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
         };
         done.map(|()| Told::default())
@@ -124,7 +125,13 @@ impl Updater {
     pub(crate) fn installation(&self, installed: &Installed) -> Result<Installation, Refusal> {
         let row = Version::parse(&installed.row).ok_or(Refusal::NotInstalled)?;
         let sheets = self.rows.sheets(&row)?;
-        Ok(Installation::new(self.layout.clone(), sheets, self.computer_bytes))
+        let installation = Installation::new(self.layout.clone(), sheets, self.computer_bytes);
+        Ok(installation.with_provider(self.has_provider(installed).then_some(installed.provider)))
+    }
+
+    /// Whether the installed row brings the bundled provider.
+    pub(crate) fn has_provider(&self, installed: &Installed) -> bool {
+        Version::parse(&installed.row).is_some_and(|row| self.rows.has_provider(&row))
     }
 
     /// Operation 6: only a service that the updater itself wrote, and never its own (PRC-2.5).

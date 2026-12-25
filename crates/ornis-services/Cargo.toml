@@ -20,6 +20,7 @@ serde_json.workspace = true
 rustix.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+ornis-clock = { path = "../ornis-clock" }
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]

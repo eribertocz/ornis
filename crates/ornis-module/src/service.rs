@@ -5,11 +5,23 @@
 use crate::name::ServiceName;
 use ornis_durable::Version;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 /// The version of the document.
 pub const HOSTED_VERSION: u32 = 1;
+
+/// The settings that a service receives as environment variables at each start (IDP-4.7).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HostedSettings {
+    /// The file that `ornis` writes. The service does not start without it.
+    pub file: PathBuf,
+    /// The names that the file may have: with any other the service does not start.
+    pub names: BTreeSet<String>,
+    /// The ones that the updater gives, whatever the file says.
+    pub own: BTreeMap<String, String>,
+}
 
 /// The document of one service. It holds no secret: every account may read it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +42,8 @@ pub struct Hosted {
     /// The arguments of the commands that the same account may run in place of the service while it
     /// is stopped, each by its name (PRC-1.1).
     pub commands: BTreeMap<String, Vec<String>>,
+    /// Its settings, for one that takes them as environment variables; `null` for any other.
+    pub settings: Option<HostedSettings>,
     /// The meaning of each exit code of the program, from its release sheet (DLV-7.6).
     pub exit_codes: BTreeMap<u8, String>,
     /// The service that must be ready, stopped or held before this one starts (PRC-2.4).

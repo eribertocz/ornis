@@ -226,6 +226,12 @@ impl ServiceManager for Systemd {
         systemctl(&["start", "--no-block", &file(name)]).map(drop)
     }
 
+    fn run(&self, name: &ServiceName) -> Result<(), SystemError> {
+        // The unit of a command counts as started once it has ended, and has its limit of time.
+        let _none_failed = systemctl(&["reset-failed", &file(name)]);
+        systemctl(&["start", &file(name)]).map(drop)
+    }
+
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
         systemctl(&["stop", &file(name)]).map(drop)
     }

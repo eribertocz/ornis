@@ -8,7 +8,7 @@ use crate::updater::Updater;
 use ornis_findings::Module;
 use ornis_module::{
     Folder, Installation, IssuerIdentifier, Owner, Purpose, SecretKind, SecretPlace, folders_of, issuer_secret,
-    secret_places,
+    provider_secret, secret_places,
 };
 use ornis_release_sheet::ReleaseSheet;
 
@@ -22,6 +22,9 @@ impl Updater {
     /// Write what `secret` says for the module `name`.
     pub(crate) fn write_secret(&self, installed: &Installed, name: &str, secret: &Secret) -> Result<(), Refusal> {
         let installation = self.installation(installed)?;
+        if name == Owner::Provider.as_str() {
+            return self.write_preparation_key(&installation, secret);
+        }
         let module = Module::ALL.into_iter().find(|module| module.as_str() == name);
         let module = module.ok_or(Refusal::Unknown)?;
         let sheet = installation.sheet(module).ok_or(Refusal::Unknown)?;
@@ -58,16 +61,36 @@ impl Updater {
                 Ok(self.ground.write_secrets(&folder, &files)?)
             }
             // It has its own way, because it answers more than the others.
-            Secret::Leaf { .. } => Err(Refusal::Unknown),
+            Secret::Leaf { .. } | Secret::Preparation { .. } => Err(Refusal::Unknown),
         }
     }
 
-    /// Make the secret of `place`: so many random bytes, in hexadecimal (DLV-6.7).
+    /// The one secret of the provider that `ornis` gives and takes away (IDP-4.4).
+    fn write_preparation_key(&self, installation: &Installation, secret: &Secret) -> Result<(), Refusal> {
+        let Secret::Preparation { value } = secret else {
+            return Err(Refusal::Unknown);
+        };
+        let (folder, name) = (
+            folder_of(installation, Owner::Provider)?,
+            provider_secret::PREPARATION_KEY,
+        );
+        let written = match value {
+            Some(value) => self.ground.write_secrets(&folder, &[(name, value.bytes())]),
+            None => self.ground.remove_secret(&folder, name),
+        };
+        Ok(written?)
+    }
+
     fn generate(&self, folder: &Folder, place: &SecretPlace, bytes: u8) -> Result<(), Refusal> {
+        self.make_secret(folder, &place.key, bytes)
+    }
+
+    /// Make the secret `name` of `folder`: so many random bytes, in hexadecimal (DLV-6.7).
+    pub(crate) fn make_secret(&self, folder: &Folder, name: &str, bytes: u8) -> Result<(), Refusal> {
         let mut random = vec![0; usize::from(bytes)];
         self.randomness.fill(&mut random)?;
         let text: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
-        Ok(self.ground.write_secrets(folder, &[(&place.key, text.as_bytes())])?)
+        Ok(self.ground.write_secrets(folder, &[(name, text.as_bytes())])?)
     }
 
     /// Make every generated secret of `sheet` that does not exist yet.

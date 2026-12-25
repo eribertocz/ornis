@@ -28,6 +28,19 @@ pub trait Ground: Send + Sync {
     /// and one that does not exist is already deleted.
     fn remove(&self, folders: &[Folder]) -> Result<(), SystemError>;
 
+    /// Give the folder `from` the name `to` beside it, which nothing has, whole and on the disk when it
+    /// returns.
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), SystemError>;
+
+    /// Whether the folder `path` exists.
+    fn has_folder(&self, path: &Path) -> Result<bool, SystemError>;
+
+    /// The bytes of the files under the folder `path`; no link in it is followed.
+    fn bytes_in(&self, path: &Path) -> Result<u64, SystemError>;
+
+    /// Delete the secret file `name` of the secret folder `folder`. One that does not exist is deleted.
+    fn remove_secret(&self, folder: &Folder, name: &str) -> Result<(), SystemError>;
+
     /// Write secret files, each a name and its content, in the secret folder `folder`: all of them whole
     /// beside the old ones, with their owner and their permissions, and only then in their places
     /// (PRC-5.7).

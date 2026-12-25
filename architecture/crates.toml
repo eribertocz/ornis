@@ -111,6 +111,7 @@ depends_on = ["ornis-clock", "ornis-windows"]
 layer = "doors"
 depends_on = [
     "ornis-archive",
+    "ornis-clock",
     "ornis-durable",
     "ornis-findings",
     "ornis-module",

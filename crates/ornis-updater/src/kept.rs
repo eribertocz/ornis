@@ -14,6 +14,8 @@ pub const INSTALLED_FILE: &str = "installed.json";
 pub const JOURNAL_FILE: &str = "journal.json";
 /// The services opened for `ornis` only (PRC-7.8).
 pub const PERMISSION_FILE: &str = "permission.json";
+/// The renewal of the provider that is not settled.
+pub const RENEWAL_FILE: &str = "renewal.json";
 /// The highest table that it verified (PRC-5.8, 3).
 pub const TABLE_FILE: &str = "compatibility.json";
 
@@ -96,6 +98,19 @@ pub struct Journal {
     pub committed: bool,
 }
 
+/// The document of `renewal.json`: the renewal of the folder of the provider that is not settled (PRC-5.2,
+/// operation 11). It is apart from the journal, which keeps every service from starting.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Renewal {
+    /// The version of the document.
+    pub version: Version<1>,
+    /// The identifier of the task.
+    pub task: String,
+    /// Whether the provider answered from its new folder: before that it is undone, after that it is finished.
+    pub committed: bool,
+}
+
 /// The folder of the updater.
 #[derive(Clone)]
 pub struct Kept {
@@ -147,6 +162,26 @@ impl Kept {
     /// The operation is settled.
     pub fn remove_journal(&self) -> Result<(), DocumentError> {
         self.remove(JOURNAL_FILE)
+    }
+
+    /// The renewal of the provider that is not settled.
+    pub fn renewal(&self) -> Result<Option<Renewal>, DocumentError> {
+        self.read(RENEWAL_FILE)
+    }
+
+    /// Keep how far it is.
+    pub fn write_renewal(&self, renewal: &Renewal) -> Result<(), DocumentError> {
+        self.write(RENEWAL_FILE, renewal)
+    }
+
+    /// It is settled.
+    pub fn remove_renewal(&self) -> Result<(), DocumentError> {
+        self.remove(RENEWAL_FILE)
+    }
+
+    /// Whether no operation is left in the middle. What cannot be read counts as one.
+    pub fn is_settled(&self) -> bool {
+        matches!((self.journal(), self.renewal()), (Ok(None), Ok(None)))
     }
 
     /// Open the services of `permission` for `ornis` only.

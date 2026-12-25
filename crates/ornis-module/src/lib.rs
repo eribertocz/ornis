@@ -12,16 +12,20 @@ mod hold;
 mod layout;
 mod memory;
 mod name;
+mod provider;
 mod secrets;
 mod service;
 mod services;
 
 pub use bindings::{BindingError, Issuer, Values, configuration_of};
-pub use folders::{Folder, Purpose, folders_of};
+pub use folders::{Folder, Purpose, folders_of, provider_folders};
 pub use hold::{Hold, may_start};
 pub use layout::{Layout, System};
 pub use memory::memory_limits;
 pub use name::{NameError, Owner, ServiceName};
+pub use provider::{
+    PROVIDER_PROGRAM, PROVIDER_SETTINGS, ProviderPlace, ProviderSettings, provider_program, provider_secret,
+};
 pub use secrets::{IssuerIdentifier, SecretKind, SecretPlace, issuer_secret, secret_places};
-pub use service::{HOSTED_VERSION, Hosted};
+pub use service::{HOSTED_VERSION, Hosted, HostedSettings};
 pub use services::{Installation, Role, Service};

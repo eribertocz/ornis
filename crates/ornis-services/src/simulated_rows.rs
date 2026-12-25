@@ -20,6 +20,7 @@ struct Row {
 struct State {
     rows: BTreeMap<String, Row>,
     current: Option<String>,
+    has_provider: bool,
 }
 
 /// The programs in memory. Its copies are the same.
@@ -45,6 +46,11 @@ impl SimulatedRows {
     /// The versions of the rows whose programs are there.
     pub fn rows(&self) -> Vec<String> {
         self.state().rows.keys().cloned().collect()
+    }
+
+    /// Let every row bring the program of the bundled provider.
+    pub fn bring_the_provider(&self) {
+        self.state().has_provider = true;
     }
 
     /// The row to which the stable path leads.
@@ -92,6 +98,11 @@ impl Rows for SimulatedRows {
         let row = row.ok_or(SystemError::Failed(ErrorKind::NotFound))?;
         let modules = row.parts.iter().filter(|(owner, _)| *owner != Owner::Ornis);
         Ok(modules.map(|(_, sheet)| sheet.clone()).collect())
+    }
+
+    fn has_provider(&self, row: &Version) -> bool {
+        let state = self.state();
+        state.rows.contains_key(row.as_str()) && state.has_provider
     }
 
     fn remove_all(&self) -> Result<(), SystemError> {

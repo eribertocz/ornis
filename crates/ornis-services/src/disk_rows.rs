@@ -4,7 +4,7 @@ use crate::error::SystemError;
 use crate::rows::{Part, Rows};
 use ornis_archive::{ArchiveError, Entry, EntryKind, Limits, read_tar_gzip, read_zip};
 use ornis_findings::{Deliverer, Version};
-use ornis_module::{Installation, Layout, System};
+use ornis_module::{Installation, Layout, Owner, System, provider_program};
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, ErrorKind, Read};
@@ -210,6 +210,11 @@ impl Rows for DiskRows {
             }
         }
         Ok(sheets)
+    }
+
+    fn has_provider(&self, row: &Version) -> bool {
+        let folder = self.layout.row(row).join(Owner::Provider.as_str());
+        folder.join(provider_program(self.layout.system())).is_file()
     }
 
     fn remove_all(&self) -> Result<(), SystemError> {

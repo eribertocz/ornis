@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "renewal.json, version 1 (PRC-5.2, operation 11; PRC-5.8)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "task", "committed"],
+  "properties": {
+    "version": { "const": 1 },
+    "task": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "committed": { "type": "boolean" }
+  }
+}

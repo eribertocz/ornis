@@ -94,9 +94,12 @@ const NEEDS_A_PERSON: [&str; 4] = [
 /// The texts of the test: nobody receives a code with them.
 const TEST: &str = "ornis-test-of-the-client-of-this-installation";
 
-/// Try the sign-in of `client` whose identifier in `provider` is `identifier`, without a person: the provider sends
-/// a browser back only to an address that it knows, and says there that a person is missing. Then its secret
-/// is tried with a code that never was.
+/// Sends a request to the host of an address.
+type Ask<'a> = &'a dyn Fn(&HttpsAddress, &Request) -> Result<Answer, ClientFailed>;
+
+/// Try the sign-in of the client whose identifier in `provider` is `identifier`, without a person: the provider
+/// sends a browser back only to an address that it knows, and says there that a person is missing. Then its
+/// secret is tried with a code that never was.
 pub fn test_client(
     network: &dyn AnyProvider,
     provider: &Discovered,
@@ -104,10 +107,18 @@ pub fn test_client(
     returns: &str,
     condition: &(dyn Fn(IpAddr) -> bool + Sync),
 ) -> Result<(), ClientFailed> {
-    let asked = |address: &HttpsAddress, request: &Request| -> Result<Answer, ClientFailed> {
+    let ask = |address: &HttpsAddress, request: &Request| {
         let answer = network.exchange(address, condition, request);
         answer.map_err(|_: NoAnswer| ClientFailed::Unreachable)
     };
+    test_address(&ask, provider, identifier, returns)?;
+    secret.map_or(Ok(()), |secret| {
+        test_secret(&ask, provider, (identifier, secret), returns)
+    })
+}
+
+/// Whether `provider` knows the client `identifier` with the address `returns`.
+fn test_address(ask: Ask<'_>, provider: &Discovered, identifier: &str, returns: &str) -> Result<(), ClientFailed> {
     let (page, own_query) = provider
         .authorization
         .split_once('?')
@@ -130,24 +141,30 @@ pub fn test_client(
         target: format!("{}?{own_query}{separator}{query}", path_of(&page)),
         ..Request::default()
     };
-    if !comes_back(&asked(&page, &request)?, returns) {
-        return Err(ClientFailed::Unknown);
-    }
-    let Some(secret) = secret else { return Ok(()) };
+    let answer = ask(&page, &request)?;
+    comes_back(&answer, returns).then_some(()).ok_or(ClientFailed::Unknown)
+}
+
+/// Whether `provider` takes the secret of the client.
+fn test_secret(
+    ask: Ask<'_>,
+    provider: &Discovered,
+    (identifier, secret): (&str, &Secret),
+    returns: &str,
+) -> Result<(), ClientFailed> {
     let fields = [
         ("grant_type", "authorization_code"),
         ("code", TEST),
         ("redirect_uri", returns),
         ("code_verifier", TEST),
     ];
-    let mut request = posted(&provider.token, &fields);
     // The form that every provider takes (RFC 6749, 2.3.1).
     let pair = format!("{}:{}", percent_encode(identifier), percent_encode(secret.expose()));
-    request = request.header(
+    let request = posted(&provider.token, &fields).header(
         "authorization",
         &format!("Basic {}", crate::encoding::base64(pair.as_bytes())),
     );
-    let answer = asked(&provider.token, &request)?;
+    let answer = ask(&provider.token, &request)?;
     let error = serde_json::from_slice::<serde_json::Value>(&answer.body).ok();
     let error = error.and_then(|body| body.get("error")?.as_str().map(str::to_owned));
     match (answer.status, error.as_deref()) {

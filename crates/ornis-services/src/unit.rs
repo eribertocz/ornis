@@ -162,9 +162,11 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
     }
     let mask = if service.is_read { "0027" } else { "0077" };
     let stop = service.hosted.stop_seconds + STOP_MARGIN;
-    // A command has no limit: what the unit starts is all that it does.
+    // A command has no limit but its own: what the unit starts is all that it does.
     let start = match service.role {
-        Role::Command => "infinity".to_owned(),
+        Role::Command => service
+            .longest_seconds
+            .map_or("infinity".to_owned(), |seconds| seconds.to_string()),
         _ => START_SECONDS.to_string(),
     };
     text += &format!("TimeoutStartSec={start}\nTimeoutStopSec={stop}\nKillMode=mixed\n");

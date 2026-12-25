@@ -51,6 +51,18 @@ pub trait ServiceManager: Send + Sync {
     /// failure.
     fn start(&self, name: &ServiceName) -> Result<(), SystemError>;
 
+    /// Run the service `name` of a command to its end, which its own limit of time brings when it never
+    /// ends. One that ends with a failure is an error.
+    fn run(&self, name: &ServiceName) -> Result<(), SystemError>;
+
+    /// Whether `service` runs and its probe ended with 0 (PRC-2.4).
+    fn is_ready(&self, service: &Hosted) -> bool {
+        let runs = self
+            .status(&service.service)
+            .is_ok_and(|status| status.phase == Phase::Running);
+        runs && (service.probe.is_none() || service.ready_mark().exists())
+    }
+
     /// Stop a service, and wait until it has ended.
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError>;
 

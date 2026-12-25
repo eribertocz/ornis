@@ -107,7 +107,6 @@ fn prc_5_2_case_12_nothing_outside_the_list_nor_of_a_later_version() {
         json!({ "kind": "apply-row", "row": "0.1.0" }),
         json!({ "kind": "return-row" }),
         json!({ "kind": "restore-row" }),
-        json!({ "kind": "provider", "on": true }),
     ] {
         assert_eq!(told(&world, &operation), refused("not-in-this-version"), "{operation}");
     }

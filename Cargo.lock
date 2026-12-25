@@ -2283,6 +2283,7 @@ name = "ornis-services"
 version = "0.2.2"
 dependencies = [
  "ornis-archive",
+ "ornis-clock",
  "ornis-durable",
  "ornis-findings",
  "ornis-module",

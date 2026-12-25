@@ -179,6 +179,42 @@ fn prc_7_3_a_held_service_is_told_and_one_that_no_task_holds_starts() {
     assert_eq!(world.code("may-start"), Some(0));
 }
 
+/// The settings of IDP-4.7: the ones of the file, and never a name that the updater did not allow.
+#[test]
+fn idp_4_7_the_settings_of_the_file_reach_the_program_and_no_other_name_does() {
+    let world = World::new("settings");
+    let script = r#"echo "{\"message\":\"$PORT $DB_CONNECTION_STRING\"}""#;
+    let settings = json!({
+        "file": world.path("settings"), "names": ["PORT", "DB_CONNECTION_STRING"],
+        "own": { "DB_CONNECTION_STRING": "of-the-updater" },
+    });
+    world.describe(script, |service| {
+        service["settings"] = settings;
+        service["probe"] = json!(["-c", "test \"$PORT\" = 8443"]);
+    });
+    // One that is off has no file, and never starts (IDP-4.2, case 5).
+    assert_eq!(world.code("may-start"), Some(1));
+    assert_eq!(world.code("run"), Some(127));
+    let write = |settings: Value| world.write("settings", &json!({ "version": 1, "settings": settings }).to_string());
+    write(json!({ "PORT": "8443", "DB_CONNECTION_STRING": "of-ornis" }));
+    assert_eq!(world.code("may-start"), Some(0));
+    assert_eq!(world.code("run"), Some(0));
+    assert!(world.log().contains("8443 of-the-updater"), "{}", world.log());
+    for (name, value) in [("LD_PRELOAD", "/tmp/other.so"), ("PATH", "/tmp"), ("PORT", "1\u{0}")] {
+        write(json!({ name: value }));
+        assert_eq!(world.code("run"), Some(127), "{name}");
+    }
+    for wrong in [
+        "",
+        "{}",
+        r#"{"version":2,"settings":{}}"#,
+        r#"{"version":1,"settings":{},"more":1}"#,
+    ] {
+        world.write("settings", wrong);
+        assert_eq!(world.code("run"), Some(127), "{wrong}");
+    }
+}
+
 #[test]
 fn prc_2_4_a_service_is_ready_only_once_its_probe_ends_with_0() {
     let world = World::new("ready");

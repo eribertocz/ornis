@@ -137,5 +137,8 @@
       "kind": "open-for-ornis",
       "services": []
     }
-  }
+  },
+  {"version": 1, "task": "000102030405060708090a0b0c0d0e0f", "operation": {"kind": "renew-provider"}},
+  {"version": 1, "task": "000102030405060708090a0b0c0d0e0f", "operation": {"kind": "write-secret", "module": "provider", "secret": {"kind": "preparation", "value": "an-invented-key-of-a-preparation"}}},
+  {"version": 1, "task": "000102030405060708090a0b0c0d0e0f", "operation": {"kind": "write-secret", "module": "provider", "secret": {"kind": "preparation", "value": null}}}
 ]

@@ -16,6 +16,7 @@ struct State {
     secrets: BTreeMap<PathBuf, (Owner, Vec<u8>)>,
     inside: Vec<PathBuf>,
     filled: Vec<PathBuf>,
+    held: BTreeMap<PathBuf, String>,
     spellings: BTreeMap<PathBuf, PathBuf>,
 }
 
@@ -47,6 +48,16 @@ impl SimulatedGround {
     /// Let the folder `path` of the system hold a file that is not of the installation.
     pub fn fill(&self, path: impl Into<PathBuf>) {
         self.state().filled.push(path.into());
+    }
+
+    /// Let the folder `path` of an installation hold `text`, which follows it wherever it goes.
+    pub fn hold(&self, path: impl Into<PathBuf>, text: &str) {
+        self.state().held.insert(path.into(), text.to_owned());
+    }
+
+    /// What the folder `path` holds.
+    pub fn held(&self, path: &Path) -> Option<String> {
+        self.state().held.get(path).cloned()
     }
 
     /// Let `path` be another spelling of the folder `real`.
@@ -118,12 +129,46 @@ impl Ground for SimulatedGround {
             self.power.change(|| {
                 let mut state = self.state();
                 state.folders.remove(&folder.path);
+                state.held.retain(|path, _| !path.starts_with(&folder.path));
                 state.filled.retain(|path| !path.starts_with(&folder.path));
                 state.secrets.retain(|path, _| !path.starts_with(&folder.path));
                 Ok(())
             })?;
         }
         Ok(())
+    }
+
+    fn rename(&self, from: &Path, to: &Path) -> Result<(), SystemError> {
+        self.power.change(|| {
+            let mut state = self.state();
+            if state.folders.contains_key(to) {
+                return Err(SystemError::Failed(ErrorKind::AlreadyExists));
+            }
+            let mut folder = state
+                .folders
+                .remove(from)
+                .ok_or(SystemError::Failed(ErrorKind::NotFound))?;
+            folder.path = to.to_owned();
+            state.folders.insert(to.to_owned(), folder);
+            let held = state.held.remove(from);
+            held.map(|held| state.held.insert(to.to_owned(), held));
+            Ok(())
+        })
+    }
+
+    fn has_folder(&self, path: &Path) -> Result<bool, SystemError> {
+        Ok(self.state().folders.contains_key(path))
+    }
+
+    fn bytes_in(&self, path: &Path) -> Result<u64, SystemError> {
+        Ok(self.state().held.get(path).map_or(0, |held| held.len() as u64))
+    }
+
+    fn remove_secret(&self, folder: &Folder, name: &str) -> Result<(), SystemError> {
+        self.power.change(|| {
+            self.state().secrets.remove(&folder.path.join(name));
+            Ok(())
+        })
     }
 
     fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError> {
