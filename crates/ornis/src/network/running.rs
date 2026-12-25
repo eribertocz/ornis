@@ -42,11 +42,12 @@ fn watch(configuration: &Configuration, parts: &Parts, own: Option<&OwnDomain>) 
     let (clock, randomness) = (parts.clock.clone(), parts.randomness.clone());
     // Without a thread nothing of the network is watched; the services go on.
     if let Some(address) = Address::of_domain(configuration) {
-        let domain = own?.address.clone()?;
-        let mut watch = DomainWatch::new((address, domain), office, doors.ports, clock, randomness);
-        if let Some(public) = own.and_then(OwnDomain::certificates) {
-            watch = watch.with_public(public);
-        }
+        let own = own?;
+        let watch = DomainWatch::new((address, own.address.clone()?), office, doors.ports, clock, randomness);
+        let watch = match own.certificates() {
+            Some(public) => watch.with_public(public),
+            None => watch.with_told(own.told()),
+        };
         return start(watch).ok();
     }
     let address = Address::of(configuration)?;

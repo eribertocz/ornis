@@ -2,6 +2,7 @@
 //! service and its notices.
 
 use crate::domain::public::PublicCertificates;
+use crate::domain::told::ToldOfCompany;
 use crate::network::address::{self, Address, AddressError};
 use crate::network::{Change, Look, Renewed, owners_of, ports_taken};
 use crate::office::Office;
@@ -40,6 +41,8 @@ pub struct DomainWatch {
     /// Operation 4 as it ended (NET-5.9).
     prepared: Option<Operation>,
     is_undone: bool,
+    /// Which services were told of the certificate of the company.
+    told: Option<ToldOfCompany>,
     /// The certificates of the public authority; none when the company brings its own.
     public: Option<PublicCertificates>,
     /// The certificate of the company that the console has.
@@ -67,6 +70,7 @@ impl DomainWatch {
             prepared: None,
             is_undone: false,
             public: None,
+            told: None,
             company: None,
             compare: None,
         }
@@ -76,6 +80,14 @@ impl DomainWatch {
     pub fn with_public(self, public: PublicCertificates) -> Self {
         Self {
             public: Some(public),
+            ..self
+        }
+    }
+
+    /// The same, with what the last start told the services of the certificate of a company.
+    pub fn with_told(self, told: ToldOfCompany) -> Self {
+        Self {
+            told: Some(told),
             ..self
         }
     }
@@ -124,23 +136,27 @@ impl DomainWatch {
         };
         let mut is_done = true;
         for owner in owners.iter().filter(|owner| *owner != console && there.chain.is_some()) {
-            if self.domain.name_of(owner).is_none() {
+            let Some(name) = self.domain.name_of(owner) else {
+                continue;
+            };
+            let before = self.ask(owner, Secret::InPlace { address: address() }, changes);
+            let end = before.as_ref().and_then(|before| before.certificate);
+            let renewed = Change::Renewed(Renewed {
+                owner: owner.clone(),
+                before: end.map(|period| Validity::from(period).not_after),
+            });
+            if before.is_some_and(|before| before.chain == there.chain) {
+                if self.told.as_mut().is_some_and(|told| told.is_to_tell(&name)) {
+                    changes.push(renewed);
+                }
                 continue;
             }
-            let before = self.ask(owner, Secret::InPlace { address: address() }, changes);
-            if before.as_ref().is_some_and(|before| before.chain == there.chain) {
-                continue;
+            if let Some(told) = &mut self.told {
+                told.begin(&name);
             }
             let given = self.ask(owner, Secret::SameCertificate { address: address() }, changes);
             is_done &= given.is_some();
-            changes.extend(given.map(|_| {
-                Change::Renewed(Renewed {
-                    owner: owner.clone(),
-                    before: before
-                        .and_then(|before| before.certificate)
-                        .map(|period| Validity::from(period).not_after),
-                })
-            }));
+            changes.extend(given.map(|_| renewed));
         }
         self.company = there.certificate.map(Validity::from);
         // One that a service did not take is tried again at the next look.

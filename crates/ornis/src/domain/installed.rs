@@ -8,6 +8,7 @@ use crate::domain::permission::{DomainPermission, PERMISSION_TASK};
 use crate::domain::public::{PublicCertificates, PublicDoors};
 use crate::domain::shown::Shown;
 use crate::domain::terms::{TERMS_TASK, Terms};
+use crate::domain::told::ToldOfCompany;
 use crate::domain::transport::AuthorityWay;
 use crate::identity::OwnSecrets;
 use crate::run::Parts;
@@ -32,8 +33,10 @@ pub struct OwnDomain {
     pub terms: Terms,
     /// What the console shows of the certificates of the public authority.
     pub shown: Shown,
-    /// The certificates of the public authority, when this installation has them.
-    public: Option<(PublicDoors, Orders)>,
+    /// Whether the certificates come from the public authority.
+    is_public: bool,
+    doors: PublicDoors,
+    orders: Orders,
 }
 
 /// The doors of the public authority of `configuration`; `None` without the office door.
@@ -89,7 +92,9 @@ impl OwnDomain {
             },
             address,
             shown: doors.shown.clone(),
-            public: (kind == AddressKind::Domain).then(|| (doors, state.orders.clone())),
+            is_public: kind == AddressKind::Domain,
+            doors,
+            orders: state.orders.clone(),
         })
     }
 
@@ -105,7 +110,17 @@ impl OwnDomain {
 
     /// The certificates of the public authority, for the watch.
     pub fn certificates(&self) -> Option<PublicCertificates> {
-        let (doors, orders) = self.public.clone()?;
-        Some(PublicCertificates::new(doors, self.address.clone()?, orders))
+        let address = self.address.clone().filter(|_| self.is_public)?;
+        Some(PublicCertificates::new(
+            self.doors.clone(),
+            address,
+            self.orders.clone(),
+        ))
+    }
+
+    /// Which services the last start told of the certificate of a company, for the watch.
+    pub fn told(&self) -> ToldOfCompany {
+        let monotonic = self.doors.parties.monotonic.clone();
+        ToldOfCompany::new(self.doors.state.clone(), self.orders.clone(), monotonic)
     }
 }

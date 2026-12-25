@@ -11,7 +11,7 @@ mod domain;
 
 use company::Authority;
 use domain::{ADDRESS, BOTH, Domain, address, locked};
-use ornis::domain::{COMPANY_TASK, Company, DomainWatch, Restarts, certificate_level};
+use ornis::domain::{COMPANY_TASK, Company, DomainWatch, Orders, Restarts, ToldOfCompany, certificate_level};
 use ornis::network::address::Address;
 use ornis::network::{Change, Look, Renewed};
 use ornis::state::State;
@@ -288,6 +288,29 @@ fn net_3_6_every_service_has_the_one_certificate_and_a_new_one_reaches_them_all(
         }
         assert_eq!(renewed(watch.look()), []);
     }
+}
+
+#[test]
+fn dlv_6_6_a_company_certificate_that_a_cut_left_untold_is_told_at_the_next_start_and_then_no_more() {
+    let world = Loading::new("untold");
+    world.load(&world.root.leaf(&BOTH)).expect("loaded");
+    let state: Arc<dyn Disk> = Arc::new(SimulatedDisk::new());
+    let start = || {
+        let orders = Orders::read(state.as_ref()).expect("the orders");
+        let clock = Arc::new(world.domain.clock.clone());
+        world
+            .watch()
+            .with_told(ToldOfCompany::new(state.clone(), orders, clock))
+    };
+    assert_eq!(renewed(start().look()).len(), 2);
+    // The program ended here: the next one tells both again, for the quiet hour.
+    let mut watch = start();
+    let again = renewed(watch.look());
+    let ends: Vec<_> = again.iter().map(|renewed| renewed.before).collect();
+    assert_eq!(ends, [Some(company_end()); 2]);
+    world.domain.clock.advance(Duration::from_secs(3601));
+    assert_eq!(renewed(watch.look()), []);
+    assert_eq!(renewed(start().look()), [], "it was surely done");
 }
 
 #[test]

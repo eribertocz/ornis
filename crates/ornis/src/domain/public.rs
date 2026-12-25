@@ -7,6 +7,7 @@ use crate::domain::order::{Attempt, Going, Parties, Service, Went};
 use crate::domain::orders::{Entry, Orders, Renewal};
 use crate::domain::renewal::{renewal_of, renewal_without_answer};
 use crate::domain::shown::Shown;
+use crate::domain::told::Told;
 use crate::domain::trouble::Trouble;
 use crate::network::issuing_call::Ask;
 use crate::network::{Change, Renewed};
@@ -27,9 +28,6 @@ const PAUSE: Duration = Duration::from_secs(5);
 const LONGEST_LOOK: Duration = Duration::from_secs(60);
 /// How often the authority is asked for its terms while a person did not accept them.
 const TERMS_AGAIN: Duration = Duration::from_secs(60 * 60);
-
-/// The rest of `ornis` looks every minute at what this one tells: after so long it did what it had to do, or never will.
-const SURELY_TOLD: Duration = Duration::from_secs(5 * 60);
 
 /// The order that goes on.
 struct Active {
@@ -67,8 +65,7 @@ pub struct PublicCertificates {
     account: Option<KeptAccount>,
     /// While it lasts, the authority is not asked again for the terms that a person did not accept yet.
     refused_terms: Option<Lifetime>,
-    /// The services that were told of their new certificate, until the rest of `ornis` surely acted on it.
-    told: BTreeMap<String, Lifetime>,
+    told: Told,
     /// The names that wait for somebody of this installation until the next look.
     put_off: BTreeSet<String>,
 }
@@ -81,6 +78,7 @@ impl PublicCertificates {
         let account = KeptAccount::read(doors.secrets.as_ref(), &doors.directory);
         Self {
             account: account.ok().flatten(),
+            told: Told::new(doors.parties.monotonic.clone()),
             doors,
             address,
             orders,
@@ -89,7 +87,6 @@ impl PublicCertificates {
             troubles: BTreeMap::new(),
             active: None,
             refused_terms: None,
-            told: BTreeMap::new(),
             put_off: BTreeSet::new(),
         }
     }
@@ -276,30 +273,18 @@ impl PublicCertificates {
 
     /// Tell that the service `owner` has a new certificate for `name`, after one that ended at `before`.
     fn tell(&mut self, (owner, name): (&str, &str), before: Option<SystemTime>, changes: &mut Vec<Change>) {
-        let monotonic = self.doors.parties.monotonic.as_ref();
-        self.told
-            .insert(name.to_owned(), Lifetime::starting_now(monotonic, SURELY_TOLD));
+        self.told.tell(name);
         let owner = owner.to_owned();
         changes.push(Change::Renewed(Renewed { owner, before }));
     }
 
     /// Tell again what this program may have ended without doing.
     fn tell_again(&mut self, services: &[(String, String)], changes: &mut Vec<Change>) {
-        let monotonic = self.doors.parties.monotonic.clone();
         for (owner, name) in services {
-            if !self.orders.of(name).is_new {
-                continue;
-            }
-            let Some(current) = self.current.of(name) else { continue };
-            let end = current.validity.not_after;
-            match self.told.get(name) {
+            let end = self.current.of(name).map(|current| current.validity.not_after);
+            if end.is_some() && self.told.is_to_tell(name, self.orders.of_mut(name)) {
                 // At the quiet hour, when it needs a restart: nobody knows which one it shows.
-                None => self.tell((owner, name), Some(end), changes),
-                Some(told) if told.remaining(monotonic.as_ref()).is_none() => {
-                    self.orders.of_mut(name).is_new = false;
-                    self.told.remove(name);
-                }
-                Some(_) => {}
+                self.tell((owner, name), end, changes);
             }
         }
     }
