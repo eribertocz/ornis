@@ -1,0 +1,11 @@
+220 a
+250-a
+250 STARTTLS
+220 go
+250-a
+250 AUTH PLAIN
+250 ok
+250 ok
+354 go
+250 kept
+221 bye

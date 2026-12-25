@@ -20,7 +20,7 @@ mod sign_in;
 mod simulated;
 
 pub use clients::{ClientFailed, Required, checklist, test_client};
-pub use discovery::{Discovered, Document, NotRecognized, OtherWay, is_allowed, recognize};
+pub use discovery::{Discovered, Document, NotRecognized, OtherWay, bundled, is_allowed, recognize};
 pub use door::{Account, Answered, Event, EventKind, IdentityProvider, NewAccount, Preparation, ProviderError, Voided};
 pub use keys::{Expected, Identity, Keys, TokenRefused};
 pub use plan::{

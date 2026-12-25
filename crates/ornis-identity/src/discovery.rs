@@ -1,7 +1,7 @@
 //! Recognizing a provider at the address that a person wrote (IDP-2): OpenID Connect Discovery and the keys
 //! that it names, and nothing else.
 
-use crate::exchange::{Answer, AnyProvider, NoAnswer, Request};
+use crate::exchange::{Answer, AnyProvider, LocalProvider, NoAnswer, Request};
 use crate::keys::Keys;
 use ornis_configuration::HttpsAddress;
 use ornis_findings::Code;
@@ -139,28 +139,55 @@ pub fn is_allowed(address: IpAddr) -> bool {
     }
 }
 
-/// Get `path` of the host of `address`, which has to answer 200.
-fn get(provider: &dyn AnyProvider, address: &HttpsAddress, path: &str) -> Result<Vec<u8>, NotRecognized> {
-    let request = Request {
-        method: "GET".to_owned(),
-        target: path.to_owned(),
-        ..Request::default()
-    }
-    .header("accept", "application/json");
-    match provider.exchange(address, &is_allowed, &request) {
+/// Reads one address: the document, and then the keys that it names.
+type Get<'a> = &'a dyn Fn(&HttpsAddress, &str) -> Result<Answer, NoAnswer>;
+
+/// What `path` of the host of `address` answers, which has to be 200.
+fn get(read: Get<'_>, address: &HttpsAddress, path: &str) -> Result<Vec<u8>, NotRecognized> {
+    match read(address, path) {
         Ok(Answer { status: 200, body, .. }) => Ok(body),
         Err(NoAnswer::AddressRefused) => Err(NotRecognized::AddressRefused),
         Ok(_) | Err(NoAnswer::Silent | NoAnswer::TooLong) => Err(NotRecognized::NotOidc),
     }
 }
 
+fn asked(path: &str) -> Request {
+    Request {
+        method: "GET".to_owned(),
+        target: path.to_owned(),
+        ..Request::default()
+    }
+    .header("accept", "application/json")
+}
+
 /// Look at the provider whose address a person wrote as `text`. No credential is sent, no redirect is
 /// followed, and nothing but its document and its keys is read (IDP-2.1).
 pub fn recognize(provider: &dyn AnyProvider, text: &str) -> Result<Discovered, NotRecognized> {
+    let read = |address: &HttpsAddress, path: &str| provider.exchange(address, &is_allowed, &asked(path));
+    discover(&read, text)
+}
+
+/// The bundled provider, whose issuer is `issuer`, as the console signs persons in with it (IDP-7.1). It is on
+/// this computer, and nothing that its document names is anywhere else.
+pub fn bundled(provider: &dyn LocalProvider, issuer: &str) -> Result<Discovered, NotRecognized> {
+    let own = HttpsAddress::parse(issuer).ok_or(NotRecognized::AddressRefused)?;
+    let is_own = |address: &HttpsAddress| (&address.host, address.port) == (&own.host, own.port);
+    let read = |address: &HttpsAddress, path: &str| {
+        if is_own(address) {
+            provider.exchange(&asked(path))
+        } else {
+            Err(NoAnswer::AddressRefused)
+        }
+    };
+    let found = discover(&read, issuer)?;
+    is_own(&found.token).then_some(found).ok_or(NotRecognized::NotOidc)
+}
+
+fn discover(read: Get<'_>, text: &str) -> Result<Discovered, NotRecognized> {
     let text = text.trim();
     let address = HttpsAddress::parse(text).ok_or(NotRecognized::AddressRefused)?;
     let base = address.path.strip_suffix('/').unwrap_or(&address.path);
-    let bytes = get(provider, &address, &format!("{base}{DOCUMENT}"))?;
+    let bytes = get(read, &address, &format!("{base}{DOCUMENT}"))?;
     let document = Document::read(&bytes).ok_or(NotRecognized::NotOidc)?;
     // Byte for byte, one final `/` apart (IDP-2.2).
     let without_end = |address: &str| address.strip_suffix('/').unwrap_or(address).to_owned();
@@ -169,7 +196,7 @@ pub fn recognize(provider: &dyn AnyProvider, text: &str) -> Result<Discovered, N
     }
     let endpoint = |address: &str| HttpsAddress::parse(address).ok_or(NotRecognized::NotOidc);
     let (token, keys_at) = (endpoint(&document.token_endpoint)?, endpoint(&document.jwks_uri)?);
-    let keys = Keys::read(&get(provider, &keys_at, &path_of(&keys_at))?).ok_or(NotRecognized::NotOidc)?;
+    let keys = Keys::read(&get(read, &keys_at, &path_of(&keys_at))?).ok_or(NotRecognized::NotOidc)?;
     Ok(Discovered {
         issuer: document.issuer,
         authorization: document.authorization_endpoint,

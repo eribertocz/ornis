@@ -2,8 +2,8 @@ name: identity
 
 # The evidence on the bundled identity provider (IDP-4, ACS-1, ACS-3, ACS-4, ACS-6): on Linux and
 # Windows it downloads the pinned program, checks its SHA-256, starts it on the loopback and drives
-# it with Chromium and a virtual authenticator (`tests/identity/`), and with the door that `ornis` itself uses
-# (`crates/ornis/tests/identity_real.rs`). Each test states what the
+# it with Chromium and a virtual authenticator (`tests/identity/`), with the door that `ornis` itself uses
+# (`crates/ornis/tests/identity_real.rs`) and with both together (`identity_flow.rs`). Each test states what the
 # program does today, so a release that changes it fails here. The clock of the machine is set by
 # one file, which runs last.
 
@@ -12,6 +12,7 @@ on:
     paths:
       - ".github/workflows/identity.yml"
       - "crates/ornis/src/identity/**"
+      - "crates/ornis/tests/identity_flow.rs"
       - "crates/ornis/tests/identity_real.rs"
       - "crates/ornis-access/**"
       - "crates/ornis-identity/**"
@@ -67,6 +68,11 @@ jobs:
       # The door that `ornis` uses, with the suite that the one in memory passes too (ARC-2.2).
       - name: Try the door of ornis on it
         run: cargo test -p ornis --test identity_real --locked -- --ignored
+        env:
+          RUSTFLAGS: -D warnings
+      # Invite, sign in, change a role, remove one passkey, deactivate and end sessions, with the code of `ornis`.
+      - name: Follow the people of ornis with Chromium
+        run: cargo test -p ornis --test identity_flow --locked -- --ignored
         env:
           RUSTFLAGS: -D warnings
       # Three files at once, because on Windows most of the time is the wait of each start. The load
