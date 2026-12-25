@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "values": [
+    {
+      "record": "_acme-challenge.data.ornis.example.com.acme.example.net",
+      "value": "LPJNul-wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"
+    }
+  ]
+}

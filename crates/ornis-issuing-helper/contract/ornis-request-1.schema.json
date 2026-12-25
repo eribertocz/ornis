@@ -113,6 +113,142 @@
               "type": "string"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "describe-permission"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "permission"
+          ],
+          "properties": {
+            "kind": {
+              "const": "permit"
+            },
+            "permission": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "server",
+                "zone",
+                "address",
+                "key_name",
+                "algorithm",
+                "key"
+              ],
+              "properties": {
+                "server": {
+                  "type": "string"
+                },
+                "zone": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "key_name": {
+                  "type": "string"
+                },
+                "algorithm": {
+                  "enum": [
+                    "hmac-sha256",
+                    "hmac-sha512"
+                  ]
+                },
+                "key": {
+                  "description": "In base64.",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "undo-permit"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "add-challenge"
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "has-challenge"
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "remove-challenge"
+            },
+            "name": {
+              "type": "string"
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$"
+            }
+          }
         }
       ]
     }

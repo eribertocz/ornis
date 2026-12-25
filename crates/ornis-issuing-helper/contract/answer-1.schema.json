@@ -62,6 +62,43 @@
         "string",
         "null"
       ]
+    },
+    "permission": {
+      "description": "The permission of the domain, without its key, when it was asked and there is one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "server",
+        "zone",
+        "address",
+        "key_name",
+        "algorithm"
+      ],
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "zone": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "key_name": {
+          "type": "string"
+        },
+        "algorithm": {
+          "type": "string"
+        }
+      }
+    },
+    "is_there": {
+      "description": "Whether the DNS server answers the value that was asked.",
+      "type": "boolean"
     }
   }
 }

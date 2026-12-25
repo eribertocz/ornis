@@ -10,8 +10,12 @@ mod schema;
 use ornis_authority::{Certificate, LeafRequest, RecoveryKey, SealedKey};
 use ornis_clock::{Clock, FixedClock};
 use ornis_durable::{Disk, Fault, FileName, MemoryLog, SimulatedDisk};
-use ornis_issuing_helper::{AUTHORITY_FILE, Asker, Helper, Kept, KeptAuthority, ROOT_KEY_PREFIX};
+use ornis_issuing_helper::{
+    AUTHORITY_FILE, Asker, CHALLENGES_FILE, Challenges, Domain, Helper, Kept, KeptAuthority, KeptPermission,
+    PERMISSION_FILE, ROOT_KEY_PREFIX, SimulatedDns,
+};
 use ornis_names::{InstallationName, Service, ServiceName};
+use ornis_random::CountingRandomness;
 use schema::is_valid;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -79,7 +83,9 @@ impl World {
     /// The helper, as each start of its program makes it.
     fn helper(&self) -> Helper {
         let kept = Kept::new(Arc::new(self.disk.clone()));
-        Helper::new(kept, Arc::new(clock()), Arc::new(self.log.clone()))
+        let dns = Arc::new(SimulatedDns::default());
+        let domain = Domain::new(kept.clone(), dns, Arc::new(CountingRandomness::starting_at(0)));
+        Helper::new(kept, domain, Arc::new(clock()), Arc::new(self.log.clone()))
     }
 
     fn raw(&self, asker: Asker, message: &[u8]) -> Value {
@@ -150,6 +156,8 @@ fn prc_5_3_the_updater_gets_a_leaf_of_the_installation_and_ornis_none() {
         json!({ "kind": "create-again", "installation": "office" }),
         seal(RECOVERY),
         json!({ "kind": "renew-intermediate", "recovery": RECOVERY.trim() }),
+        json!({ "kind": "describe-permission" }),
+        json!({ "kind": "undo-permit" }),
     ] {
         assert_eq!(world.raw(Asker::Updater, &message(&operation)), refused("invalid"));
     }
@@ -461,6 +469,15 @@ fn arc_1_3_both_calls_and_the_document_have_the_form_of_their_schemas() {
         contract("examples/authority-1.json"),
     );
     assert!(is_valid(&schema, &example) && serde_json::from_value::<KeptAuthority>(example).is_ok());
+    for (file, name) in [(PERMISSION_FILE, "dns-permission"), (CHALLENGES_FILE, "challenges")] {
+        let example = contract(&format!("examples/{name}-1.json"));
+        assert!(
+            is_valid(&contract(&format!("{name}-1.schema.json")), &example),
+            "{file}"
+        );
+    }
+    assert!(serde_json::from_value::<KeptPermission>(contract("examples/dns-permission-1.json")).is_ok());
+    assert!(serde_json::from_value::<Challenges>(contract("examples/challenges-1.json")).is_ok());
     let written = serde_json::to_value(World::sealed().authority()).expect("JSON");
     assert!(is_valid(&schema, &written));
     assert!(clock().now() > std::time::SystemTime::UNIX_EPOCH);

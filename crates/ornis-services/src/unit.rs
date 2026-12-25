@@ -55,12 +55,13 @@ RuntimeDirectory=ornis-updater
 RuntimeDirectoryMode=0755
 ";
 
-/// What the issuing helper has too: no network (ARC-1.2), the folder of its calls, and no way for the memory
-/// that holds a key to reach the disk (NET-2.9). It has nothing to finish, so the signal of a stop ends it.
+/// What the issuing helper has too: the folder of its calls, and no way for the memory that holds a key to reach the
+/// disk (NET-2.9). Its one connection is to the DNS server of the customer (ARC-1.2), which nobody knows when the unit
+/// is written, so the list of its own door closes every other (CFG-3.4). It accepts none, and has nothing to finish, so
+/// the signal of a stop ends it.
 const ISSUING: &str = "\
-PrivateNetwork=yes
-RestrictAddressFamilies=AF_UNIX
-IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SocketBindDeny=any
 ProtectHome=yes
 MemoryDenyWriteExecute=yes
 LimitCORE=0

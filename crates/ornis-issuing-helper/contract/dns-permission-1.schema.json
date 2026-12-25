@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "dns-permission.json, version 1 (NET-3.8, PRC-7.13)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task",
+    "permission",
+    "before",
+    "trying"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "description": "The task that gave the one in use; empty for one that came back.",
+      "type": "string"
+    },
+    "permission": {
+      "description": "The one in use.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "server",
+            "zone",
+            "address",
+            "key_name",
+            "algorithm",
+            "key"
+          ],
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "zone": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "key_name": {
+              "type": "string"
+            },
+            "algorithm": {
+              "enum": [
+                "hmac-sha256",
+                "hmac-sha512"
+              ]
+            },
+            "key": {
+              "description": "In base64.",
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "before": {
+      "description": "The one that it replaced, until this one is used.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "server",
+            "zone",
+            "address",
+            "key_name",
+            "algorithm",
+            "key"
+          ],
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "zone": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "key_name": {
+              "type": "string"
+            },
+            "algorithm": {
+              "enum": [
+                "hmac-sha256",
+                "hmac-sha512"
+              ]
+            },
+            "key": {
+              "description": "In base64.",
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "trying": {
+      "description": "The one that is tried now.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "server",
+            "zone",
+            "address",
+            "key_name",
+            "algorithm",
+            "key"
+          ],
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "zone": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "key_name": {
+              "type": "string"
+            },
+            "algorithm": {
+              "enum": [
+                "hmac-sha256",
+                "hmac-sha512"
+              ]
+            },
+            "key": {
+              "description": "In base64.",
+              "type": "string"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
