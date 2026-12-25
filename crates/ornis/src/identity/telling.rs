@@ -100,15 +100,7 @@ impl Telling<'_> {
             return Ok(self.provider.end_sessions(subject)?);
         }
         if owed.renews || account.is_deactivated {
-            if !account.is_deactivated {
-                self.provider.set_active(subject, false)?;
-            }
-            // A refresh token of before would work again with the person (ACS-4.1, 3).
-            self.provider.end_sessions(subject)?;
-            if asleep {
-                self.provider.set_groups(subject, &others)?;
-            }
-            self.provider.set_active(subject, true)?;
+            self.wake(person, &account, asleep)?;
         }
         if asleep {
             asleep = self.void_codes(person)?;
@@ -121,6 +113,21 @@ impl Telling<'_> {
         self.provider
             .set_groups(subject, &[others, own.into_iter().collect()].concat())?;
         self.check(person)
+    }
+
+    /// Deactivate `person`, unless it already is, and activate it again: only that gives every module a
+    /// notice (ACS-4.1, 2). `asleep` says that one of its codes works again with it, so it wakes in no group.
+    fn wake(&self, person: &Person, account: &Account, asleep: bool) -> Result<(), NotTold> {
+        let subject = &person.subject;
+        if !account.is_deactivated {
+            self.provider.set_active(subject, false)?;
+        }
+        // A refresh token of before would work again with the person (ACS-4.1, 3).
+        self.provider.end_sessions(subject)?;
+        if asleep {
+            self.provider.set_groups(subject, &foreign(account))?;
+        }
+        Ok(self.provider.set_active(subject, true)?)
     }
 
     /// Void every code of `person`; whether one is left that works only once the person is activated.

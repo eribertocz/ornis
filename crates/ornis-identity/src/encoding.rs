@@ -22,6 +22,15 @@ pub fn base64url(bytes: &[u8]) -> String {
     text
 }
 
+/// `bytes` in base64 with its padding (RFC 4648, section 4), as a header of HTTP has it.
+pub fn base64(bytes: &[u8]) -> String {
+    let mut text = base64url(bytes).replace('-', "+").replace('_', "/");
+    while !text.len().is_multiple_of(4) {
+        text.push('=');
+    }
+    text
+}
+
 /// The bytes of a base64url text without padding; `None` for any other text.
 pub fn from_base64url(text: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(text.len() * 3 / 4);

@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 aws-lc-rs.workspace = true
+jsonwebtoken.workspace = true
 ornis-access = { path = "../ornis-access" }
 ornis-clock = { path = "../ornis-clock" }
 ornis-configuration = { path = "../ornis-configuration" }
