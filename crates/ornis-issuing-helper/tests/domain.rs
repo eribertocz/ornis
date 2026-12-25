@@ -10,11 +10,14 @@ mod schema;
 
 use ornis_clock::FixedClock;
 use ornis_durable::{Disk, Fault, MemoryLog, SimulatedDisk};
-use ornis_issuing_helper::{Asker, CHALLENGES_FILE, DnsFault, Domain, Helper, Kept, PERMISSION_FILE, SimulatedDns};
+use ornis_issuing_helper::{
+    Asker, CHALLENGES_FILE, Checked, DnsError, DnsFault, DnsServer, Domain, Helper, Kept, PERMISSION_FILE, SimulatedDns,
+};
 use ornis_random::SystemRandomness;
 use schema::is_valid;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const TASK: &str = "000102030405060708090a0b0c0d0e0f";
@@ -35,8 +38,12 @@ struct World {
 }
 
 fn helper(disk: &SimulatedDisk, dns: &SimulatedDns, log: &MemoryLog) -> Helper {
+    helper_with(disk, Arc::new(dns.clone()), log)
+}
+
+fn helper_with(disk: &SimulatedDisk, dns: Arc<dyn DnsServer>, log: &MemoryLog) -> Helper {
     let kept = Kept::new(Arc::new(disk.clone()));
-    let domain = Domain::new(kept.clone(), Arc::new(dns.clone()), Arc::new(SystemRandomness));
+    let domain = Domain::new(kept.clone(), dns, Arc::new(SystemRandomness));
     let clock = Arc::new(FixedClock::at_unix_seconds(1_800_000_000));
     Helper::new(kept, domain.waiting(Duration::ZERO), clock, Arc::new(log.clone()))
 }
@@ -254,6 +261,125 @@ fn net_3_8_the_key_of_before_goes_once_the_new_one_is_used() {
     assert!(has_old());
     assert_eq!(world.ask(&challenge("add-challenge", NAME, VALUE)), "done");
     assert!(!has_old());
+}
+
+/// Two servers: one record that is in the first is not in the second.
+struct Both {
+    first: SimulatedDns,
+    second: SimulatedDns,
+}
+
+impl Both {
+    fn of(&self, permission: &Checked) -> &SimulatedDns {
+        let is_first = permission.server.to_string() == "ns1.example.com:53";
+        if is_first { &self.first } else { &self.second }
+    }
+}
+
+impl DnsServer for Both {
+    fn add(&self, permission: &Checked, record: &str, value: &str) -> Result<(), DnsError> {
+        self.of(permission).add(permission, record, value)
+    }
+
+    fn has(&self, permission: &Checked, record: &str, value: &str) -> Result<bool, DnsError> {
+        self.of(permission).has(permission, record, value)
+    }
+
+    fn remove(&self, permission: &Checked, record: &str, value: &str) -> Result<(), DnsError> {
+        self.of(permission).remove(permission, record, value)
+    }
+}
+
+#[test]
+fn net_3_7_3_a_value_is_deleted_from_the_server_that_has_it_also_after_another_permission() {
+    let mut world = World::permitted();
+    let second = SimulatedDns::default();
+    let both = || {
+        Arc::new(Both {
+            first: world.dns.clone(),
+            second: second.clone(),
+        })
+    };
+    let helpers = [
+        helper_with(&world.disk, both(), &world.log),
+        helper_with(&world.disk, both(), &world.log),
+    ];
+    let [helper, after] = helpers;
+    world.helper = helper;
+    assert_eq!(world.ask(&challenge("add-challenge", NAME, VALUE)), "done");
+    // The first server does not answer while the administrator gives another one, of the same zone, which is used.
+    world.dns.be_silent(true);
+    let mut permission = permit("example.com", OTHER_KEY);
+    permission["permission"]["server"] = json!("ns2.example.com:53");
+    assert_eq!(world.ask(&permission), "done");
+    let other = "0".repeat(43);
+    assert_eq!(world.ask(&challenge("add-challenge", NAME, &other)), "done");
+    world.helper.sweep();
+    assert_eq!(
+        (world.dns.records().len(), world.values()),
+        (1, 2),
+        "it is not forgotten"
+    );
+    // Also after a new start; and once that server answers, the value and the key that deletes it are gone.
+    world.helper = after;
+    world.helper.sweep();
+    assert_eq!(world.values(), 1, "nobody uses that of the second any longer");
+    assert_eq!(world.ask(&challenge("add-challenge", NAME, &other)), "done");
+    let has_old = |world: &World| world.file(PERMISSION_FILE).expect("a file").to_string().contains(KEY);
+    assert!(has_old(&world));
+    world.dns.be_silent(false);
+    world.helper.sweep();
+    assert_eq!((world.dns.records().len(), world.values()), (0, 1));
+    assert_eq!(second.records().len(), 1);
+    assert!(!has_old(&world));
+}
+
+/// A server that answers nothing until the test ends.
+struct Late(Mutex<Receiver<()>>);
+
+impl DnsServer for Late {
+    fn add(&self, _: &Checked, _: &str, _: &str) -> Result<(), DnsError> {
+        let _ended = self.0.lock().expect("no panic").recv();
+        Err(DnsError::Unreachable)
+    }
+
+    fn has(&self, _: &Checked, _: &str, _: &str) -> Result<bool, DnsError> {
+        Err(DnsError::Unreachable)
+    }
+
+    fn remove(&self, _: &Checked, _: &str, _: &str) -> Result<(), DnsError> {
+        Err(DnsError::Unreachable)
+    }
+}
+
+#[test]
+fn net_2_7_a_dns_server_that_answers_late_delays_no_leaf() {
+    let (end, wait) = channel();
+    let (disk, log) = (SimulatedDisk::new(), MemoryLog::default());
+    let helper = Arc::new(helper_with(&disk, Arc::new(Late(Mutex::new(wait))), &log));
+    let ask = |asker, operation: Value| {
+        let helper = helper.clone();
+        let (answered, answer) = channel();
+        std::thread::spawn(move || {
+            let message = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
+            let _sent = answered.send(helper.answer(asker, message.as_bytes()));
+        });
+        answer
+    };
+    let permitted = ask(Asker::Ornis, permit("example.com", KEY));
+    // It has the domain once it wrote down what it tries.
+    let is_trying = || {
+        let name = ornis_durable::FileName::new(CHALLENGES_FILE).expect("a name");
+        disk.read(&name).expect("readable").is_some()
+    };
+    while !is_trying() {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let leaf = ask(Asker::Updater, json!({ "kind": "sign", "request": "none" }));
+    let leaf = leaf.recv_timeout(Duration::from_secs(20));
+    assert!(leaf.is_ok(), "the leaf waits for the domain");
+    drop(end);
+    assert!(permitted.recv().is_ok());
 }
 
 #[test]

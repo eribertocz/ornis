@@ -11,7 +11,7 @@ mod server;
 mod the_suite;
 
 use ornis_clock::SystemClock;
-use ornis_issuing_helper::{DnsError, DnsServer, SignedDns, SimulatedDns};
+use ornis_issuing_helper::{DnsError, DnsServer, SignedDns, SimulatedDns, reads_an_answer};
 use ornis_random::SystemRandomness;
 use server::{KEY, Manner, Server};
 use std::sync::Arc;
@@ -91,4 +91,22 @@ fn net_3_8_and_eng_1_15_the_key_never_leaves_in_a_question() {
     let questions = server.questions.lock().expect("no panic").concat();
     let is_in = |text: &[u8]| questions.windows(text.len()).any(|window| window == text);
     assert!(is_in(FIRST.as_bytes()) && !is_in(KEY) && !is_in(&GOOD_KEY.as_bytes()[..12]));
+}
+
+#[test]
+fn arc_4_3_what_the_fuzz_target_reads_is_what_a_real_answer_goes_through() {
+    let corpus = |name: &str| {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fuzz/corpus/dns_answer");
+        std::fs::read(format!("{folder}/{name}")).expect("a file of the corpus")
+    };
+    // Signed with the key of the target as the answer to its question, and the same with one byte changed.
+    let whole = corpus("answered.bin");
+    assert_eq!(reads_an_answer(&whole), (true, 1));
+    let mut changed = whole.clone();
+    changed[whole.len() / 2] ^= 1;
+    assert!(!reads_an_answer(&changed).0);
+    assert_eq!(reads_an_answer(&corpus("one.bin")), (false, 1));
+    // Numbers that together are too great, and a signature of 1970: the library would count beyond a number.
+    assert!(!reads_an_answer(&corpus("counts.bin")).0);
+    assert_eq!(reads_an_answer(&corpus("time-zero.bin")), (false, 1));
 }

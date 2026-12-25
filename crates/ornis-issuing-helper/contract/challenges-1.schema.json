@@ -18,10 +18,20 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "server",
+          "zone",
           "record",
           "value"
         ],
         "properties": {
+          "server": {
+            "description": "The server that has it, with its port.",
+            "type": "string"
+          },
+          "zone": {
+            "description": "The zone of the record there.",
+            "type": "string"
+          },
           "record": {
             "type": "string"
           },

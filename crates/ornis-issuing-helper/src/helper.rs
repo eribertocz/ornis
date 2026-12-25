@@ -208,8 +208,11 @@ impl Helper {
         *last = Some(swept);
     }
 
-    /// Do `operation`, when it is one of the domain.
+    /// Do `operation`, when it is one of the domain. No other waits for the domain, which a server that answers late holds.
     fn of_domain(&self, task: TaskIdentifier, operation: &Ask) -> Option<Result<Answer, Refusal>> {
+        if !operation.is_of_domain() {
+            return None;
+        }
         let mut domain = self.domain.lock().unwrap_or_else(PoisonError::into_inner);
         let mut answer = Answer::done(None, None);
         let done = match operation {

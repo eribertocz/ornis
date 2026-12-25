@@ -79,20 +79,43 @@ fn signer(permission: &Checked) -> Result<TSigner, DnsError> {
         DnsKeyAlgorithm::HmacSha512 => TsigAlgorithm::HmacSha512,
     };
     let key_name = name(permission.key_name.as_str())?;
+    // The library takes a copy and frees it without overwriting it: nothing that it offers reaches that copy. It lives
+    // for one exchange; every other one of this program is wiped (PRC-5.7).
     TSigner::new(permission.key.to_vec(), algorithm, key_name, FUDGE).map_err(unwritable)
+}
+
+/// Whether the library may look for the signature of `bytes`, which anybody may have written: it adds the numbers of two
+/// lists, supposes that only one signature is there, and counts back from its time, before or without a check.
+fn may_be_signed(bytes: &[u8]) -> bool {
+    let number = |at: usize| Some(u16::from_be_bytes([*bytes.get(at)?, *bytes.get(at + 1)?]));
+    let fits = number(6).zip(number(8)).and_then(|(one, other)| one.checked_add(other));
+    let message = Message::from_vec(bytes).ok().filter(|_| fits.is_some());
+    let signature = message.as_ref().and_then(Message::signature);
+    signature.is_some_and(|signature| signature.data.time >= u64::from(signature.data.fudge))
 }
 
 /// The answer `bytes` to the question `identifier`, when its signature is that of the server.
 fn read(bytes: &[u8], identifier: u16, op_code: OpCode, verifier: &mut TSigVerifier) -> Result<Message, DnsError> {
+    if !may_be_signed(bytes) {
+        return Err(DnsError::Refused);
+    }
     let answer = verifier.verify(bytes).map_err(|_| DnsError::Refused)?.into_message();
     let head = &answer.metadata;
     let is_it = head.id == identifier && head.message_type == MessageType::Response && head.op_code == op_code;
     is_it.then_some(answer).ok_or(DnsError::Refused)
 }
 
-/// Whether `bytes`, the answer of a server to a question that a test signed, holds a value: for the fuzz target.
-pub fn reads_an_answer(bytes: &[u8]) -> bool {
-    Message::from_vec(bytes).is_ok_and(|message| values(&message).count() > 0)
+/// Read `bytes`, on any of them, as the answer to a question that was signed: for the fuzz target. Whether it is one, or
+/// how many values it has once nobody asks who signed it.
+pub fn reads_an_answer(bytes: &[u8]) -> (bool, usize) {
+    let question = || {
+        let key = TSigner::new(vec![1; 32], TsigAlgorithm::HmacSha256, name("key").ok()?, FUDGE).ok()?;
+        let mut question = Message::new(1, MessageType::Query, OpCode::Query);
+        question.finalize(&key, 1_800_000_000).ok()?
+    };
+    let is_one = question().is_some_and(|mut verifier| read(bytes, 1, OpCode::Query, &mut verifier).is_ok());
+    let count = Message::from_vec(bytes).map_or(0, |message| values(&message).count());
+    (is_one, count)
 }
 
 /// The values of the TXT records of `answer`, each joined as one text.

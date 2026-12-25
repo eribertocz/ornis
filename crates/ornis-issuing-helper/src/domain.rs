@@ -26,6 +26,9 @@ const TRIAL_PAUSE: Duration = Duration::from_secs(1);
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Value {
+    /// The server that has it, and its zone there: no other one deletes it.
+    server: String,
+    zone: String,
     record: String,
     value: String,
 }
@@ -46,6 +49,8 @@ pub struct Domain {
     trial_pause: Duration,
     /// Whether the permission was tried since this start: the file may come from a backup (PRC-7.13).
     is_tried: bool,
+    /// Whether it wrote a value since this start.
+    is_used: bool,
     /// The values of the orders that go on now: any other is a leftover.
     in_use: BTreeSet<Value>,
 }
@@ -60,6 +65,23 @@ impl From<DnsError> for Refusal {
 fn is_value(value: &str) -> bool {
     let is_letter = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
     value.len() == VALUE_LETTERS && value.bytes().all(is_letter)
+}
+
+impl Value {
+    /// `value` at `record`, as `permission` writes it.
+    fn new(permission: &Checked, record: String, value: String) -> Self {
+        Self {
+            server: permission.server.to_string(),
+            zone: permission.zone.as_str().to_owned(),
+            record,
+            value,
+        }
+    }
+
+    /// Whether `permission` reaches it, with whatever key.
+    fn is_of(&self, permission: &Checked) -> bool {
+        self.server == permission.server.to_string() && self.zone == permission.zone.as_str()
+    }
 }
 
 /// The record of the name `name` of a service, as `permission` lets it be written.
@@ -79,6 +101,7 @@ impl Domain {
             randomness,
             trial_pause: TRIAL_PAUSE,
             is_tried: false,
+            is_used: false,
             in_use: BTreeSet::new(),
         }
     }
@@ -137,7 +160,7 @@ impl Domain {
             before: there.permission,
             ..KeptPermission::default()
         })?;
-        self.is_tried = true;
+        (self.is_tried, self.is_used) = (true, false);
         Ok(())
     }
 
@@ -149,6 +172,7 @@ impl Domain {
             return Ok(());
         }
         self.is_tried = false;
+        self.in_use.clear();
         self.keep(&KeptPermission {
             permission: kept.before,
             trying: kept.trying,
@@ -159,10 +183,7 @@ impl Domain {
     /// Add, read and delete a record of its own (NET-3.8).
     fn try_out(&self, permission: &Checked) -> Result<(), Refusal> {
         let record = record_of(permission, permission.address.as_str())?;
-        let own = Value {
-            record,
-            value: self.random_value()?,
-        };
+        let own = Value::new(permission, record, self.random_value()?);
         self.write_down(&own)?;
         let added = self.dns.add(permission, &own.record, &own.value);
         if added == Err(DnsError::Refused) {
@@ -234,10 +255,8 @@ impl Domain {
         if !is_value(value) {
             return Err(Refusal::Record);
         }
-        Ok(Value {
-            record: record_of(permission, name)?,
-            value: value.to_owned(),
-        })
+        let record = record_of(permission, name)?;
+        Ok(Value::new(permission, record, value.to_owned()))
     }
 
     /// Add the value of a challenge to the record of `name`.
@@ -251,12 +270,25 @@ impl Domain {
         self.write_down(&value)?;
         self.in_use.insert(value.clone());
         self.dns.add(&permission, &value.record, &value.value)?;
-        // It is in use: the task that gave it ended, and the key of before is needed no more.
+        self.is_used = true;
+        self.forget_before()
+    }
+
+    /// Forget the key of before once the new one is in use, because the task that gave it ended. While a value is left that
+    /// only that key deletes, it stays.
+    fn forget_before(&self) -> Result<(), Refusal> {
         let kept = self.permission()?;
-        if kept.before.is_some() {
-            self.keep(&KeptPermission { before: None, ..kept })?;
+        let Some(before) = kept.before.as_ref().filter(|_| self.is_used) else {
+            return Ok(());
+        };
+        let left = self.challenges()?.values;
+        let (before, now) = (before.checked(), kept.permission.as_ref().and_then(Permission::checked));
+        let is_of =
+            |value: &Value, permission: &Option<Checked>| permission.as_ref().is_some_and(|one| value.is_of(one));
+        if left.iter().any(|value| is_of(value, &before) && !is_of(value, &now)) {
+            return Ok(());
         }
-        Ok(())
+        self.keep(&KeptPermission { before: None, ..kept })
     }
 
     /// Whether the server itself answers that value.
@@ -286,30 +318,24 @@ impl Domain {
         if left.is_empty() && kept.trying.is_none() {
             return Ok(false);
         }
-        let both = [&kept.permission, &kept.trying].into_iter().flatten();
-        let both: Vec<Checked> = both.filter_map(Permission::checked).collect();
+        let all = [&kept.permission, &kept.trying, &kept.before].into_iter().flatten();
+        let all: Vec<Checked> = all.filter_map(Permission::checked).collect();
         let mut done = Ok(());
         for value in &left {
-            done = done.and(self.sweep_one(&both, value));
+            done = done.and(self.sweep_one(&all, value));
         }
         done?;
         if kept.trying.is_some() {
             self.keep(&KeptPermission { trying: None, ..kept })?;
         }
+        self.forget_before()?;
         Ok(true)
     }
 
     /// Delete `value` with the first of `permissions` that can.
     fn sweep_one(&self, permissions: &[Checked], value: &Value) -> Result<(), Refusal> {
-        let is_reached = |permission: &&Checked| {
-            let zone = permission.zone.as_str();
-            value
-                .record
-                .strip_suffix(zone)
-                .is_some_and(|before| before.is_empty() || before.ends_with('.'))
-        };
         let mut done = None;
-        for permission in permissions.iter().filter(is_reached) {
+        for permission in permissions.iter().filter(|permission| value.is_of(permission)) {
             done = Some(self.delete(permission, value));
             if done == Some(Ok(())) {
                 break;

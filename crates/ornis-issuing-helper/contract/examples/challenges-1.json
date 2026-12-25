@@ -2,6 +2,8 @@
   "version": 1,
   "values": [
     {
+      "server": "ns1.example.net:53",
+      "zone": "acme.example.net",
       "record": "_acme-challenge.data.ornis.example.com.acme.example.net",
       "value": "LPJNul-wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"
     }

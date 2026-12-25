@@ -122,6 +122,19 @@ impl Ask {
         }
     }
 
+    /// Whether it is one of the permission of the domain, and not of the local authority.
+    pub const fn is_of_domain(&self) -> bool {
+        matches!(
+            self,
+            Self::DescribePermission {}
+                | Self::Permit { .. }
+                | Self::UndoPermit {}
+                | Self::AddChallenge { .. }
+                | Self::HasChallenge { .. }
+                | Self::RemoveChallenge { .. }
+        )
+    }
+
     /// Whether `asker` may ask it. The updater learns which root there is from here, and not from `ornis`, which
     /// may have been taken over (PRC-5.2, operation 4).
     pub fn is_of(&self, asker: Asker) -> bool {
