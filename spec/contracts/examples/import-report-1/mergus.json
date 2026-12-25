@@ -1,0 +1,48 @@
+{
+  "format": "1.0",
+  "module": "mergus",
+  "from_version": "0.12.0",
+  "bytes_needed": 734003200,
+  "contents": [
+    {
+      "name": {
+        "en": "Models",
+        "es": "Modelos"
+      },
+      "count": 48
+    },
+    {
+      "name": {
+        "en": "Tables",
+        "es": "Tablas"
+      },
+      "count": 61
+    },
+    {
+      "name": {
+        "en": "Runs in the history",
+        "es": "Ejecuciones en el historial"
+      },
+      "count": 1204
+    }
+  ],
+  "missing_secrets": [
+    "example_source_password",
+    "pii_key"
+  ],
+  "not_taken": [
+    "gold.location",
+    "raw.location"
+  ],
+  "problems": [
+    {
+      "code": "EXAMPLE-1",
+      "blocks": false,
+      "subject": "example_files",
+      "message": {
+        "en": "This source reads a folder of the earlier computer. Correct it before you turn the project on.",
+        "es": "Esta fuente lee una carpeta del equipo anterior. Corrígela antes de activar el proyecto."
+      }
+    }
+  ]
+}

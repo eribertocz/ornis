@@ -227,6 +227,25 @@ beyond its release sheet and its published configuration reference.
 
   The note explains and proves nothing, because whoever can write there can write one. A module shows it beside the gap that it found, and never lets it stand
   for the signature of DLV-10.9 or make a gap less severe.
+- **DLV-10.11.** **Work made with the module alone.** From C6 1.3, a module that a person can also use without `ornis` MAY declare
+  `commands.describe_import` and `commands.import`, both or none, so that whoever used it alone brings that work to an installation. `{archive}` is the file that
+  the module alone made, and `{key_file}` the file with the key that opens it. They are not a restore: `ornis` never made that file and does not read it.
+  1. Both run while the module is stopped, with its account, no network and nothing but `{configuration}`, the two files, the places of the module and the system's
+     temporary directory, which they empty of theirs. Neither runs code that the archive brings.
+  2. `describe_import` changes nothing. It prints one JSON object valid against `contracts/schemas/import-report-1.schema.json` and exits 0 also when the report has
+     problems that block; with a key that does not open the file, or a file that it cannot read, it prints nothing and exits with a listed code.
+  3. `import` prints nothing on standard output. It exits 0 only when everything is in its place and checked. It refuses with a listed code, and changes nothing, when
+     the report would have a problem that blocks. The module alone says whether its state is empty; one that is not is such a problem, and nothing is ever mixed.
+  4. It prepares everything aside and puts it in its place at the end. Run again after an interruption with the same file, it completes. After any other end than 0
+     the module starts as it did before. `{archive}` is never changed.
+  5. An archive made by a newer version than the module is a problem that blocks. An older one is brought to the state of the module by `import` itself, from each version that
+     the documentation of the module names.
+  6. The configuration that `ornis` wrote stays: every place, address, port and reference to a secret keeps the value of `{configuration}`, and the report names each value
+     of the archive that is not taken. What the archive needs and does not hold, as a place outside of it, is a problem that blocks, with its name.
+  7. What arrives is paused: until a person turns it on in the module, it starts no work by itself and connects to no source. Before that, the module asks there for the
+     secrets that are missing and tells the person to stop the work of the installation that it comes from.
+  8. The key is the only line of `{key_file}`, which only the account of the module reads. The module reads it once, does not copy it, and shows it nowhere, in no
+     error either. `ornis` deletes the file when the command ends, however it ends, and keeps no key.
 
 ## DLV-11 Upgrade
 
