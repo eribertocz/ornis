@@ -153,10 +153,12 @@ pub enum Secret {
         /// Whether it is made also before two thirds of the life of the one that is there have passed.
         again: bool,
     },
-    /// The administration key of the bundled provider in a preparation (IDP-4.4); without one, the one that is
-    /// there is deleted.
-    Preparation {
-        /// The key.
+    /// A secret that `ornis` gives to itself or to the bundled provider, one of a closed list of names; without
+    /// a value, the one that is there is deleted.
+    Given {
+        /// Its name.
+        key: String,
+        /// The secret.
         #[serde(deserialize_with = "Option::deserialize")]
         value: Option<SecretText>,
     },

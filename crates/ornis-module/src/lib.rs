@@ -24,7 +24,7 @@ pub use layout::{Layout, System};
 pub use memory::memory_limits;
 pub use name::{NameError, Owner, ServiceName};
 pub use provider::{
-    PROVIDER_PROGRAM, PROVIDER_SETTINGS, ProviderPlace, ProviderSettings, provider_program, provider_secret,
+    PROVIDER_PROGRAM, PROVIDER_SETTINGS, ProviderPlace, ProviderSettings, own_secret, provider_program, provider_secret,
 };
 pub use secrets::{IssuerIdentifier, SecretKind, SecretPlace, issuer_secret, secret_places};
 pub use service::{HOSTED_VERSION, Hosted, HostedSettings};

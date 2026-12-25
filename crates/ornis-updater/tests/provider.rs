@@ -4,7 +4,7 @@
 
 mod support;
 
-use ornis_module::{Owner, ProviderPlace, provider_folders, provider_secret};
+use ornis_module::{Owner, ProviderPlace, own_secret, provider_folders, provider_secret};
 use ornis_services::{Phase, ServiceManager, Status, SystemFault};
 use ornis_updater::RENEWAL_FILE;
 use serde_json::{Value, json};
@@ -65,8 +65,7 @@ fn idp_4_2_case_5_a_provider_that_is_off_has_its_program_its_account_and_nothing
     );
     assert_eq!(world.kept("installed.json").expect("a file")["provider"], false);
     // Its secrets, its leaf and its folder are of nobody.
-    let secret =
-        json!({ "kind": "write-secret", "module": "provider", "secret": { "kind": "preparation", "value": "k" } });
+    let secret = json!({ "kind": "write-secret", "module": "provider", "secret": { "kind": "given", "key": provider_secret::PREPARATION_KEY, "value": "k" } });
     assert_eq!(world.ask(&secret)["reason"], "unknown");
     assert_eq!(renew(&world)["reason"], "unknown");
 
@@ -104,7 +103,7 @@ fn idp_4_2_a_row_without_the_provider_never_has_it_on() {
 fn idp_4_4_the_key_of_a_preparation_is_written_and_taken_away_and_never_answered() {
     let world = on("key");
     let ask = |value: Value| {
-        let secret = json!({ "kind": "preparation", "value": value });
+        let secret = json!({ "kind": "given", "key": provider_secret::PREPARATION_KEY, "value": value });
         world.ask(&json!({ "kind": "write-secret", "module": "provider", "secret": secret }))
     };
     let place = world.layout().provider_secret(provider_secret::PREPARATION_KEY);
@@ -120,7 +119,22 @@ fn idp_4_4_the_key_of_a_preparation_is_written_and_taken_away_and_never_answered
     let generated = json!({ "kind": "generated", "key": provider_secret::ENCRYPTION_KEY });
     let answer = world.ask(&json!({ "kind": "write-secret", "module": "provider", "secret": generated }));
     assert_eq!(answer["reason"], "unknown");
-    let module = json!({ "kind": "preparation", "value": "k" });
+    let own = |key: &str| {
+        let secret = json!({ "kind": "given", "key": key, "value": "v" });
+        world.ask(&json!({ "kind": "write-secret", "module": "ornis", "secret": secret }))
+    };
+    for key in own_secret::ALL {
+        assert_eq!(own(key)["outcome"], "done");
+    }
+    for key in [
+        "console.tls.key",
+        "../provider/provider.encryption-key",
+        provider_secret::PREPARATION_KEY,
+        "",
+    ] {
+        assert_eq!(own(key)["reason"], "unknown", "{key}");
+    }
+    let module = json!({ "kind": "given", "key": provider_secret::PREPARATION_KEY, "value": "k" });
     let answer = world.ask(&json!({ "kind": "write-secret", "module": "accipiter", "secret": module }));
     assert_eq!(answer["reason"], "unknown");
 }

@@ -29,6 +29,19 @@ pub mod provider_secret {
     pub const AUTHORITIES: &str = "provider.tls.authorities";
 }
 
+/// The names of the secret files of `ornis` that it gives itself: the updater writes them, because `ornis` writes
+/// in no secret folder (PRC-5.7).
+pub mod own_secret {
+    /// That of its client in the bundled provider (IDP-4.8).
+    pub const PROVIDER_CLIENT: &str = "provider-client-secret";
+    /// The login codes that nobody used nor voided yet (IDP-8.5).
+    pub const LOGIN_CODES: &str = "login-codes.json";
+    /// The password of the mail server (CFG-2).
+    pub const MAIL_PASSWORD: &str = "mail-password";
+    /// Every one.
+    pub const ALL: [&str; 3] = [PROVIDER_CLIENT, LOGIN_CODES, MAIL_PASSWORD];
+}
+
 /// The places of its state: the one in use, the one that a renewal fills, and the one that it takes away
 /// (PRC-5.2, operation 11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

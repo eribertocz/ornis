@@ -2,13 +2,13 @@
 //! installed row declares and never in one that `ornis` gives.
 
 use crate::kept::Installed;
-use crate::message::Secret;
+use crate::message::{Secret, SecretText};
 use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_findings::Module;
 use ornis_module::{
     Folder, Installation, IssuerIdentifier, Owner, Purpose, SecretKind, SecretPlace, folders_of, issuer_secret,
-    provider_secret, secret_places,
+    own_secret, provider_secret, secret_places,
 };
 use ornis_release_sheet::ReleaseSheet;
 
@@ -22,8 +22,8 @@ impl Updater {
     /// Write what `secret` says for the module `name`.
     pub(crate) fn write_secret(&self, installed: &Installed, name: &str, secret: &Secret) -> Result<(), Refusal> {
         let installation = self.installation(installed)?;
-        if name == Owner::Provider.as_str() {
-            return self.write_preparation_key(&installation, secret);
+        if let Secret::Given { key, value } = secret {
+            return self.write_given(&installation, (name, key), value.as_ref());
         }
         let module = Module::ALL.into_iter().find(|module| module.as_str() == name);
         let module = module.ok_or(Refusal::Unknown)?;
@@ -61,22 +61,28 @@ impl Updater {
                 Ok(self.ground.write_secrets(&folder, &files)?)
             }
             // It has its own way, because it answers more than the others.
-            Secret::Leaf { .. } | Secret::Preparation { .. } => Err(Refusal::Unknown),
+            Secret::Leaf { .. } | Secret::Given { .. } => Err(Refusal::Unknown),
         }
     }
 
-    /// The one secret of the provider that `ornis` gives and takes away (IDP-4.4).
-    fn write_preparation_key(&self, installation: &Installation, secret: &Secret) -> Result<(), Refusal> {
-        let Secret::Preparation { value } = secret else {
-            return Err(Refusal::Unknown);
-        };
-        let (folder, name) = (
-            folder_of(installation, Owner::Provider)?,
-            provider_secret::PREPARATION_KEY,
-        );
+    /// Write the secret `key` of `owner`, or delete it without a `value`.
+    fn write_given(
+        &self,
+        installation: &Installation,
+        (owner, key): (&str, &str),
+        value: Option<&SecretText>,
+    ) -> Result<(), Refusal> {
+        let known = [
+            (Owner::Ornis, &own_secret::ALL[..]),
+            (Owner::Provider, &[provider_secret::PREPARATION_KEY]),
+        ];
+        let known = known
+            .into_iter()
+            .find(|(known, keys)| known.as_str() == owner && keys.contains(&key));
+        let folder = folder_of(installation, known.ok_or(Refusal::Unknown)?.0)?;
         let written = match value {
-            Some(value) => self.ground.write_secrets(&folder, &[(name, value.bytes())]),
-            None => self.ground.remove_secret(&folder, name),
+            Some(value) => self.ground.write_secrets(&folder, &[(key, value.bytes())]),
+            None => self.ground.remove_secret(&folder, key),
         };
         Ok(written?)
     }

@@ -237,11 +237,15 @@
                   "additionalProperties": false,
                   "required": [
                     "kind",
+                    "key",
                     "value"
                   ],
                   "properties": {
                     "kind": {
-                      "const": "preparation"
+                      "const": "given"
+                    },
+                    "key": {
+                      "type": "string"
                     },
                     "value": {
                       "type": [

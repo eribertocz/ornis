@@ -8,7 +8,7 @@ use ornis_durable::Version;
 use ornis_findings::Code;
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// The file of the people.
 pub const PEOPLE_FILE: &str = "people.json";
@@ -84,6 +84,9 @@ pub struct People {
     pub(crate) reviewed: Option<SystemTime>,
     /// Whether a second administrator was marked "Not wanted" (ACS-3.3).
     pub(crate) wants_one_administrator: bool,
+    /// The last instant at which the provider was seen to answer: a clock behind it is wrong (IDP-4.7).
+    #[serde(with = "optional_instant")]
+    pub(crate) answered: Option<SystemTime>,
 }
 
 impl People {
@@ -96,6 +99,21 @@ impl People {
             readdressed_by: None,
             reviewed: None,
             wants_one_administrator: false,
+            answered: None,
+        }
+    }
+
+    /// The last instant at which the provider was seen to answer.
+    pub const fn answered(&self) -> Option<SystemTime> {
+        self.answered
+    }
+
+    /// The provider answered at `now`. It is remembered to within `within`, so that the file is not written each
+    /// time.
+    pub fn provider_answered(&mut self, now: SystemTime, within: Duration) {
+        let is_near = |last: SystemTime| now >= last && now < last + within;
+        if !self.answered.is_some_and(is_near) {
+            self.answered = Some(now);
         }
     }
 

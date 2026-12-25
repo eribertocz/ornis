@@ -107,9 +107,11 @@ pub enum Secret {
         /// Whether to make it whatever is left of the one that is there.
         again: bool,
     },
-    /// The administration key of the bundled provider in a preparation; without one, it is deleted.
-    Preparation {
-        /// The key.
+    /// A secret of `ornis` itself or of the bundled provider, by its name; without a value, it is deleted.
+    Given {
+        /// Its name.
+        key: String,
+        /// The secret.
         value: Option<String>,
     },
     /// The certificate of a company and its key.
