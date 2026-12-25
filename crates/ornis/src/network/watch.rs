@@ -71,10 +71,6 @@ impl Change {
             Self::Found(cause) => board.found(cause, now),
             Self::Solved(cause) => board.solved(&cause),
             Self::Happened(cause) => {
-                // The person is told too, not only those who act on it (IDP-4.11).
-                if let Cause::PasskeyRemoved { person, .. } = &cause {
-                    board.happened_for(person.clone(), cause.clone(), now);
-                }
                 board.happened(cause, 1, now);
             }
             Self::OnlyRolesOf(causes) => {

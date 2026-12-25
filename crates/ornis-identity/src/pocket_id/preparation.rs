@@ -78,7 +78,7 @@ impl PocketIdPreparation {
     }
 
     /// Have the person that closes the page of the first administrator, deactivated and alone.
-    fn close(&self) -> Answered<()> {
+    fn have_setup_person(&self) -> Answered<()> {
         let users: Vec<User> = self.every(USERS)?;
         match users.into_iter().find(|user| user.username == SETUP_PERSON) {
             Some(user) if user.disabled && !user.is_admin && user.user_groups.is_empty() => Ok(()),
@@ -276,9 +276,13 @@ impl PocketIdPreparation {
 }
 
 impl Preparation for PocketIdPreparation {
+    fn close(&self) -> Answered<()> {
+        self.have_setup_person()
+    }
+
     fn prepare(&self, plan: &Plan) -> Answered<()> {
         // First, because until then the first visitor would own the provider (IDP-4.10).
-        self.close()?;
+        self.have_setup_person()?;
         let groups = self.groups()?;
         let policy = self.policy()?;
         let interfaces = self.interfaces(plan)?;

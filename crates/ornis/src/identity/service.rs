@@ -123,8 +123,18 @@ impl Shared {
         let Some(person) = self.file.person(subject).filter(|person| person.pending.is_some()) else {
             return Ok(());
         };
-        self.telling(|telling| telling.tell(&person))?;
-        Ok(self.file.change(|people| people.settled(&person))?)
+        let told = self.telling(|telling| telling.tell(&person));
+        if told.is_err_and(NotTold::is_of_the_person) {
+            // From now on it is a difference that administrators read (ACS-1.10).
+            self.file.change(|people| people.differs(subject, true))?;
+        }
+        told?;
+        // It may just have been marked: what was told is the same.
+        let told = Person {
+            differs: self.file.person(subject).is_some_and(|person| person.differs),
+            ..person
+        };
+        Ok(self.file.change(|people| people.settled(&told))?)
     }
 
     /// Void `code` (IDP-8.5).

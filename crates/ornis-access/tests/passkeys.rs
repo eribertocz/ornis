@@ -220,7 +220,7 @@ fn acs_3_5_case_4_a_sign_in_of_six_minutes_ago_confirms_nothing() {
     }
     assert_eq!(ConfirmationRequired.code(), Code::ConfirmationRequired);
     let actions: BTreeSet<_> = ConfirmedAction::ALL.into_iter().collect();
-    assert_eq!(actions.len(), 17);
+    assert_eq!(actions.len(), 20);
 }
 
 /// Cases 5b and 5c: only a new sign-in with the passkey, after the order, of the same person.

@@ -128,3 +128,5 @@
 "error.address-refused.next" = "Escriba una que empiece por https:// y que no sea de esta computadora."
 "error.client-failed.happened" = "La prueba de inicio de sesión de {service} falló."
 "error.client-failed.next" = "Compare cada valor de la lista con su proveedor e inténtelo de nuevo."
+"mail.passkey-added" = "Se agregó una llave de acceso nueva a su cuenta de Ornis. Cuándo: {time}. Si no fue usted, avise enseguida a quien administra Ornis."
+"console.record.passkey-added" = "Segunda llave de acceso registrada"

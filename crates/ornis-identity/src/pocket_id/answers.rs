@@ -16,6 +16,7 @@ pub struct User {
     pub is_admin: bool,
     pub disabled: bool,
     pub user_groups: Vec<GroupName>,
+    pub custom_claims: Vec<Claim>,
 }
 
 /// A group of a person.
@@ -108,6 +109,7 @@ impl User {
             user_name: self.username,
             is_deactivated: self.disabled,
             is_provider_administrator: self.is_admin,
+            has_own_scopes: self.custom_claims.iter().any(|claim| claim.key == SCOPES_CLAIM),
             groups: self.user_groups.into_iter().map(|group| group.name).collect(),
         })
     }

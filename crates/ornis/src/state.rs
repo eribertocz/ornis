@@ -1,5 +1,6 @@
 //! The state folder (PRC-7.4): what `ornis` remembers between two starts.
 
+use crate::identity::LAST_ADMINISTRATOR_FILE;
 use ornis_access::PEOPLE_FILE;
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::Clock;
@@ -17,10 +18,11 @@ use std::sync::{Arc, Mutex};
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// Every file of the state folder (PRC-7.4).
-const FILES: [&str; 11] = [
+const FILES: [&str; 12] = [
     HEAD_FILE,
     HOLD_FILE,
     JOURNAL_FILE,
+    LAST_ADMINISTRATOR_FILE,
     LINKS_FILE,
     LOCK_FILE,
     NOTICES_FILE,
@@ -107,6 +109,11 @@ impl State {
         if let Some(entry) = examination.altered {
             board.found(Cause::RecordAltered { entry }, clock.now());
             board.keep(disk.as_ref()).map_err(of_document(NOTICES_FILE))?;
+        }
+        if board.told().is_none() {
+            // From here on, what the record says is told (ACS-3.7). On a full disk it is kept with the first notice.
+            board.tell_up_to(record.head().0);
+            let _kept = board.keep(disk.as_ref());
         }
         Ok(Self {
             disk,

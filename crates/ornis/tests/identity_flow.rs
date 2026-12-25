@@ -11,7 +11,7 @@ use ornis::identity::{
 };
 use ornis_access::{Assignment, ConfirmedAction, Invited, People, Person, Subject};
 use ornis_clock::{SystemClock, SystemMonotonic};
-use ornis_durable::{Disk, MemoryLog, SimulatedDisk};
+use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk};
 use ornis_identity::exchange::{LocalProvider, Request};
 use ornis_identity::{
     Attempt, CONSOLE_CLIENT, Identity, IdentityProvider, Plan, Preparation, RelyingParty, Secret, bundled,
@@ -315,8 +315,14 @@ fn acs_6_6_acs_4_1_acs_6_4_idp_3_1_idp_4_11_from_the_invitation_to_the_end() {
         .hands
         .ask("add-passkey", "luis-phone", &json!({ "address": page }));
     assert_eq!(made, true, "the provider lets whoever has a session make one");
-    let changes = office.watch.borrow_mut().look();
-    assert!(!changes.is_empty(), "somebody is told");
+    office.watch.borrow_mut().look();
+    let record = FileName::new("record.jsonl").expect("a name");
+    let record = office.state.read(&record).expect("readable").expect("a record");
+    let record = String::from_utf8(record).expect("text");
+    assert!(
+        record.contains(r#""action":"passkey.removed","actor":"ornis""#),
+        "the notices are made from it"
+    );
     assert!(office.person(&luis).passkeys.is_empty());
     assert!(!office.hands.has_session("luis-phone"));
     assert!(

@@ -1,10 +1,11 @@
 //! What a person does with its link, and what `ornis` sees of its passkeys (IDP-4.5, IDP-4.11, IDP-8.5, ACS-6.6).
 
 use crate::identity::codes::CODE_LENGTH;
+use crate::identity::confirming::Confirmed;
 use crate::identity::service::{PeopleError, PeopleService};
-use ornis_access::{Seen, Standing, Subject};
+use ornis_access::{ConfirmedAction, People, Seen, Standing, Subject};
 use ornis_identity::ProviderError;
-use ornis_one_time_link::{Cookie, Kept, LinkError};
+use ornis_one_time_link::{Cookie, Kept, LinkError, Phase};
 use ornis_record::{Action, Actor, Target, TargetMember};
 use std::fmt;
 use std::net::IpAddr;
@@ -70,7 +71,7 @@ impl PeopleService {
 
     fn open_registration(&self, subject: &Subject) -> Result<ProviderPage, PeopleError> {
         let now = self.shared.clock.now();
-        let opened = |people: &mut ornis_access::People| people.open_registration(subject, now, now + CODE_LENGTH);
+        let opened = |people: &mut People| people.open_registration(subject, now, now + CODE_LENGTH);
         self.shared.file.change(opened)??;
         self.new_page(subject)
     }
@@ -80,8 +81,9 @@ impl PeopleService {
         let _turn = self.turn();
         let link = self.links().of_browser(cookie)?;
         let subject = subject_of(&link).ok_or(LinkError::Expired)?;
-        // The passkey may already exist, made with the code before.
+        // The passkey may already exist, made with the code before; and a cut may have come before its link was finished.
         self.look_at(&subject)?;
+        self.finish_registered(&subject)?;
         self.links().of_browser(cookie)?;
         let now = self.shared.clock.now();
         self.shared.file.change(|people| {
@@ -97,6 +99,8 @@ impl PeopleService {
             return Err(told_error(error));
         }
         self.void_codes_of(subject)?;
+        // Somebody else may have used the code of before: its session would have the role with the next passkey.
+        self.shared.provider.end_sessions(subject)?;
         let ends = self.shared.clock.now() + CODE_LENGTH;
         let code = self.shared.provider.login_code(subject, CODE_LENGTH)?;
         self.codes().add(subject, &code, ends)?;
@@ -137,9 +141,12 @@ impl PeopleService {
         }
     }
 
-    /// The page of the provider where `subject`, signed in, makes its second passkey (ADM-5.1).
-    pub fn second_passkey(&self, subject: &Subject) -> Result<String, PeopleError> {
+    /// The page of the provider where whoever confirmed it with a fresh sign-in makes its second passkey (ADM-5.1): with
+    /// only an open session somebody else could make one that `ornis` takes as known (IDP-4.11).
+    pub fn second_passkey(&self, confirmed: &Confirmed) -> Result<String, PeopleError> {
         let _turn = self.turn();
+        let subject = confirmed.by();
+        confirmed.spend(ConfirmedAction::AddPasskey, Some(subject))?;
         self.look_at(subject)?;
         let now = self.shared.clock.now();
         self.shared
@@ -157,26 +164,32 @@ impl PeopleService {
         }
         let observed = self.shared.provider.passkeys(subject)?;
         let now = self.shared.clock.now();
-        let seen = self
-            .shared
-            .file
-            .change(|people| people.passkeys_seen(subject, &observed, now))?;
+        // What is found is in the record before anything changes: the notices are made from it, so that whoever looked,
+        // and whatever is cut, nobody misses one.
+        let mut people = self.people();
+        let seen = people.passkeys_seen(subject, &observed, now);
         if seen.unknown > 0 {
-            self.links().void(subject.as_str())?;
             let count = seen.unknown.to_string();
             let target = self.target(subject).with(TargetMember::Item, count);
             self.record(Actor::ORNIS, Action::PasskeyRemoved, target)?;
         }
-        if seen.was_admitted {
-            let link = self.links().of(subject.as_str()).cloned();
-            if let Some(link) = link {
-                self.links().finish(&link.digest)?;
-            }
-            if before.standing == Standing::Invited {
-                let target = self.target(subject).with(TargetMember::Role, before.role.key());
-                self.record(self.actor(subject), Action::PersonJoined, target)?;
-            }
+        let admitted = match before.standing {
+            _ if !seen.was_admitted => None,
+            Standing::Invited => Some((Action::PersonJoined, TargetMember::Role, before.role.key().to_owned())),
+            Standing::Active => Some((Action::PasskeyAdded, TargetMember::Item, admitted_by(&people, subject))),
+            Standing::Registering => None,
+        };
+        if let Some((action, member, value)) = admitted {
+            let target = self.target(subject).with(member, value);
+            self.record(self.actor(subject), action, target)?;
         }
+        self.shared
+            .file
+            .change(|people| people.passkeys_seen(subject, &observed, now))?;
+        if seen.unknown > 0 {
+            self.links().void(subject.as_str())?;
+        }
+        self.finish_registered(subject)?;
         // What fails now is told by the watch, which goes on until it is done.
         let _left = self.shared.tell(subject);
         Ok(seen)
@@ -199,11 +212,33 @@ impl PeopleService {
         Ok(())
     }
 
+    /// Finish the link with which `subject` registered. A cut between its passkey and this leaves it alive, for somebody who
+    /// is already in its group: it is done again at each look.
+    pub(super) fn finish_registered(&self, subject: &Subject) -> Result<(), PeopleError> {
+        let person = self.person(subject)?;
+        let has_registered = person.standing == Standing::Active
+            && person
+                .admission
+                .as_ref()
+                .is_some_and(|admission| admission.passkey.is_some());
+        let link = self.links().of(subject.as_str()).cloned();
+        match link.filter(|link| has_registered && matches!(link.phase, Phase::Used { .. })) {
+            Some(link) => Ok(self.links().finish(&link.digest)?),
+            None => Ok(()),
+        }
+    }
+
     /// The registration of `subject` ends: a new link takes its place, or its time ended.
     pub(super) fn close_registration(&self, subject: &Subject) -> Result<(), PeopleError> {
         self.shared.file.change(|people| people.close_registration(subject))?;
         self.shared.tell(subject).map_err(told_error)
     }
+}
+
+/// The identifier of the passkey that the open registration of `subject` admitted.
+fn admitted_by(people: &People, subject: &Subject) -> String {
+    let admission = people.person(subject).and_then(|person| person.admission.clone());
+    admission.and_then(|admission| admission.passkey).unwrap_or_default()
 }
 
 /// The person that a link is for.

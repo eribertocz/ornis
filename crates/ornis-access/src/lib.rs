@@ -18,7 +18,7 @@ mod user_name;
 pub use company::{LastAdministrator, Mapping, NOBODY_AFTER, NotInGroup, bound_in_minutes};
 pub use confirmation::{ConfirmationRequired, ConfirmedAction, FRESH, FreshSignIn, Provider, confirms};
 pub use difference::{
-    Difference, ObservedGroup, ObservedPerson, ObservedScopes, agrees, differing_groups, differing_people,
+    Difference, ObservedGroup, ObservedPerson, ObservedScopes, agrees, differing_groups, differing_people, may_enter,
 };
 pub use passkeys::{ObservedPasskey, Seen};
 pub use people::{Invited, PEOPLE_FILE, People, Refused};

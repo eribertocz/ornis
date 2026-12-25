@@ -7,7 +7,8 @@
 )]
 
 use ornis::identity::{
-    Asker, Codes, Confirmed, Invitation, PeopleAssistants, PeopleFile, PeopleService, PeopleWatch, Registering, Shared,
+    Asker, Codes, Confirmed, Invitation, News, PeopleAssistants, PeopleFile, PeopleService, PeopleWatch, Registering,
+    Shared, tell,
 };
 use ornis_access::{Assignment, ConfirmedAction, FreshSignIn, Invited, Person, Subject};
 use ornis_clock::{Clock, ManualClock};
@@ -40,6 +41,8 @@ pub struct Running {
     pub watch: PeopleWatch,
     pub board: Board,
     pub engine: Engine,
+    /// What was told since the start.
+    pub news: Vec<News>,
     clock: ManualClock,
 }
 
@@ -106,6 +109,7 @@ impl World {
             watch,
             board: Board::default(),
             engine,
+            news: Vec::new(),
             clock: self.clock.clone(),
         }
     }
@@ -203,6 +207,10 @@ impl Running {
         for change in self.watch.look() {
             change.apply(&mut self.board, self.clock.now());
         }
+        // What the record says, as `ornis run` tells it.
+        let people = self.people.people();
+        self.news
+            .extend(tell(&mut self.board, &self.engine.record, &people, self.clock.now()));
     }
 
     pub fn person(&self, name: &str) -> Person {
@@ -234,6 +242,14 @@ impl Running {
         };
         self.people
             .confirm((action, Some(&subject(on))), &subject(name), &sign_in, now)
+    }
+
+    /// The page of the second passkey of `name`, which confirmed it.
+    pub fn second_passkey(&self, name: &str) -> String {
+        let confirmed = self
+            .confirmation(name, ConfirmedAction::AddPasskey, name)
+            .expect("confirmed");
+        self.people.second_passkey(&confirmed).expect("its page")
     }
 
     pub fn invite(&self, name: &str, role: Assignment) -> Invitation {

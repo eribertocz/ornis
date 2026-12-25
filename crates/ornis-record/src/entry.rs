@@ -71,6 +71,9 @@ pub enum Action {
     /// An invitation or another link was cancelled.
     #[serde(rename = "link.cancelled")]
     LinkCancelled,
+    /// A person made a second passkey (IDP-4.11).
+    #[serde(rename = "passkey.added")]
+    PasskeyAdded,
     /// A passkey was removed (ACS-6.4, IDP-4.11).
     #[serde(rename = "passkey.removed")]
     PasskeyRemoved,

@@ -52,6 +52,8 @@ pub struct Account {
     pub is_deactivated: bool,
     /// Whether it administers the provider (IDP-4.9).
     pub is_provider_administrator: bool,
+    /// Whether it has a claim of scopes of its own, which hides that of its group (ACS-1.9).
+    pub has_own_scopes: bool,
     /// The names of its groups.
     pub groups: Vec<String>,
 }
@@ -158,6 +160,9 @@ pub trait IdentityProvider: Send + Sync {
 /// The bundled provider in a preparation (IDP-4.4): it answers only this computer, and its administration
 /// key lives as long as the preparation.
 pub trait Preparation: Send + Sync {
+    /// Close the page of the first administrator alone, with the person that does it (IDP-4.10).
+    fn close(&self) -> Answered<()>;
+
     /// Close the page of the first administrator, and then write the groups, the interfaces and the clients
     /// of `plan`. It may be run again, also after a cut: it finds what is there and brings the same end.
     fn prepare(&self, plan: &Plan) -> Answered<()>;

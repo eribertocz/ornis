@@ -82,27 +82,71 @@ fn idp_4_7_case_5p_another_port_is_chosen_when_it_does_not_start() {
     assert_eq!(run.look(task()), Err(RunError::Silent));
 }
 
-/// Case 5q: ended by force, it has a new folder, once for each start of `ornis`.
+/// Case 5q: ended by force, it has a new folder, once for each start of `ornis`; and it is started again whatever happens,
+/// because it starts by itself once the time of its last run passed.
 #[test]
-fn idp_4_7_case_5q_case_5r_its_folder_is_renewed_once() {
+fn idp_4_7_case_5q_case_5r_its_folder_is_renewed_once_and_it_is_always_started() {
     let host = SimulatedHost::default();
     let run = started(&host);
     host.becomes(ProviderPhase::Locked);
     assert_eq!(run.look(task()), Ok(true));
     assert_eq!(host.asked(), ["stop", "renew"]);
     host.becomes(ProviderPhase::Locked);
-    assert_eq!(run.look(task()), Ok(false), "never twice");
-    assert!(host.asked().is_empty());
+    host.starts([ProviderPhase::Locked]);
+    assert_eq!(run.look(task()), Ok(false), "its time did not pass yet");
+    assert_eq!(run.look(task()), Ok(true));
+    assert_eq!(host.asked(), ["start", "start"], "never a second folder");
+    host.starts([ProviderPhase::Locked, ProviderPhase::Locked]);
+    assert_eq!(run.restart(task(), false), Ok(()), "a task waits for it too");
+    assert_eq!(host.asked(), ["stop", "configure", "start", "start", "start"]);
     // Another start of `ornis` may try again. While a task starts it, it is the same.
     let run = self::run(&host, address());
     host.starts([ProviderPhase::Locked]);
     assert_eq!(run.restart(task(), false), Ok(()));
     assert_eq!(host.asked(), ["stop", "configure", "start", "stop", "renew"]);
-    // An updater that did not do it leaves it as it is, and says so.
+    // An updater that did not do it, on a full disk for example, does not leave it stopped.
     let run = self::run(&host, address());
     host.becomes(ProviderPhase::Locked);
     host.fail(Some("renew"));
-    assert!(matches!(run.look(task()), Err(RunError::Office(_))));
+    assert_eq!(run.look(task()), Ok(true));
+    assert_eq!(host.asked(), ["stop", "renew", "start"]);
+}
+
+/// Case 5g: a page of the first administrator that is open is closed before anybody else reaches it, whatever fails.
+#[test]
+fn idp_4_10_case_5g_an_open_page_is_closed_at_once_or_the_provider_stays_stopped() {
+    let host = SimulatedHost::default();
+    let run = started(&host);
+    let seen = Mutex::new(Vec::new());
+    let close = |key: Secret| {
+        let is_own = host.key().as_deref() == Some(key.expose());
+        let place = host.setting("HOST").expect("a setting");
+        seen.lock().expect("no panic").push((is_own, place));
+        Ok(())
+    };
+    assert_eq!(run.close(task(), &close), Ok(()));
+    assert_eq!(*seen.lock().expect("no panic"), [(true, "127.0.0.1".to_owned())]);
+    assert_eq!(host.asked()[..2], ["stop", "key"], "stopped before anything else");
+    assert_eq!((host.key(), host.setting("HOST").as_deref()), (None, Some("0.0.0.0")));
+    assert!(!run.is_in_preparation());
+    for fails in ["key", "configure", "start", "no key"] {
+        host.fail(Some(fails));
+        assert!(run.close(task(), &close).is_err(), "{fails}");
+        host.fail(None);
+        assert_eq!(
+            ornis::identity::ProviderHost::phase(&host),
+            ProviderPhase::Stopped,
+            "{fails}"
+        );
+    }
+    let refuses = |_: Secret| Err(ProviderError::Refused(500));
+    assert_eq!(
+        run.close(task(), &refuses),
+        Err(RunError::Provider(ProviderError::Refused(500)))
+    );
+    assert_eq!(ornis::identity::ProviderHost::phase(&host), ProviderPhase::Stopped);
+    assert!(run.is_in_preparation(), "the next look, or the next start, closes it");
+    assert_eq!(run.look(task()), Ok(false), "and nothing else opens it");
 }
 
 #[test]
@@ -131,6 +175,10 @@ struct Prepared {
 }
 
 impl Preparation for Prepared {
+    fn close(&self) -> Answered<()> {
+        self.provider.close()
+    }
+
     fn prepare(&self, plan: &Plan) -> Answered<()> {
         let is_right = self.host.key().as_deref() == Some(self.key.expose());
         let is_closed = self.host.setting("HOST").as_deref() == Some("127.0.0.1");

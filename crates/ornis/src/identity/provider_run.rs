@@ -5,7 +5,7 @@ use crate::identity::provider_host::{ProviderHost, ProviderPhase};
 use crate::office::OfficeError;
 use ornis_clock::Deadline;
 use ornis_identity::exchange::{LocalProvider, Request};
-use ornis_identity::{ProviderError, Settings};
+use ornis_identity::{ProviderError, Secret, Settings};
 use ornis_module::{Layout, PROVIDER_SETTINGS, ProviderPlace, provider_secret};
 use ornis_random::{Randomness, RandomnessError, TaskIdentifier};
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,6 +21,9 @@ pub const LONGEST_START: Duration = Duration::from_secs(180);
 const LOOK: Duration = Duration::from_millis(500);
 /// How often it is started with another port of its own before it counts as down.
 const TRIES: usize = 4;
+/// How long it waits between two starts of a provider that waits for the end of its last run: it starts by itself 90 seconds
+/// after that.
+const AGAIN: Duration = Duration::from_secs(10);
 /// Where the port of its own is drawn: below those that Linux and Windows give to any program that connects.
 const OWN_PORTS: std::ops::Range<u16> = 20_000..32_768;
 /// Its setting that is there only in a preparation.
@@ -97,6 +100,7 @@ pub struct ProviderRun {
     look: Duration,
     /// Who starts it now: a task, or the look of every minute.
     turn: Mutex<()>,
+    again: Duration,
     /// Whether its folder was renewed since this program started: it is, at most once.
     was_renewed: AtomicBool,
 }
@@ -117,6 +121,7 @@ impl ProviderRun {
             layout,
             address,
             look: LOOK,
+            again: AGAIN,
             turn: Mutex::new(()),
             was_renewed: AtomicBool::new(false),
         }
@@ -126,6 +131,7 @@ impl ProviderRun {
     #[must_use]
     pub const fn looking(mut self, look: Duration) -> Self {
         self.look = look;
+        self.again = look;
         self
     }
 
@@ -200,7 +206,13 @@ impl ProviderRun {
         while end.remaining().is_some() {
             match self.host.phase() {
                 ProviderPhase::Ready if self.answers() => return Ok(true),
-                ProviderPhase::Locked if !self.renew(task)? => return Err(RunError::Silent),
+                ProviderPhase::Locked => {
+                    self.unlock(task)?;
+                    // A new folder may take longer than a start.
+                    if self.host.phase() == ProviderPhase::Ready && self.answers() {
+                        return Ok(true);
+                    }
+                }
                 ProviderPhase::Off | ProviderPhase::Stopped => return Ok(false),
                 _ => std::thread::sleep(self.look),
             }
@@ -219,14 +231,53 @@ impl ProviderRun {
         answer.is_ok_and(|answer| (200..300).contains(&answer.status))
     }
 
-    /// Give it a new folder, unless that was already done since this program started.
-    fn renew(&self, task: TaskIdentifier) -> Result<bool, RunError> {
-        if self.was_renewed.swap(true, Ordering::SeqCst) {
-            return Ok(false);
+    /// Bring back one that waits for the end of its last run: with a new folder, once since this program started, and
+    /// otherwise with a plain start, which works once that time passed. One whose renewal failed is started too: it was
+    /// stopped for it.
+    fn unlock(&self, task: TaskIdentifier) -> Result<(), RunError> {
+        if !self.was_renewed.swap(true, Ordering::SeqCst) {
+            self.host.stop(task)?;
+            if self.host.renew(task).is_ok() {
+                return Ok(());
+            }
         }
+        std::thread::sleep(self.again);
+        Ok(self.host.start(task)?)
+    }
+
+    /// Stop it at once and give it to `close`, which closes its page of the first administrator, while it answers only this
+    /// computer; then it answers everybody again (IDP-4.10). When any of it fails it stays stopped.
+    pub fn close(
+        &self,
+        task: TaskIdentifier,
+        close: &dyn Fn(Secret) -> Result<(), ProviderError>,
+    ) -> Result<(), RunError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         self.host.stop(task)?;
-        self.host.renew(task)?;
-        Ok(true)
+        let closed = self.close_stopped(task, close);
+        if closed.is_err() {
+            self.host.stop(task)?;
+        }
+        closed
+    }
+
+    fn close_stopped(
+        &self,
+        task: TaskIdentifier,
+        close: &dyn Fn(Secret) -> Result<(), ProviderError>,
+    ) -> Result<(), RunError> {
+        let key = Secret::draw(self.randomness.as_ref())?;
+        self.host.give_key(task, Some(&key))?;
+        self.start_again(task, true)?;
+        close(key)?;
+        self.host.give_key(task, None)?;
+        self.start_again(task, false)
+    }
+
+    /// Whether its last start was one of a preparation, which nobody ends any more: a cut left it.
+    pub fn is_in_preparation(&self) -> bool {
+        let settings = self.host.settings();
+        settings.is_some_and(|settings| settings.contains_key(PREPARATION_KEY))
     }
 
     /// Look at it once, and do what brings it back. Whether it answers. One that a task starts, or that a
@@ -247,7 +298,10 @@ impl ProviderRun {
                 }
                 Ok(self.answers())
             }
-            ProviderPhase::Locked => Ok(self.renew(task)? && self.answers()),
+            ProviderPhase::Locked => {
+                self.unlock(task)?;
+                Ok(self.answers())
+            }
             // The service manager gave up: another port of its own may be all that it needs.
             ProviderPhase::Stopped => self.start_again(task, false).map(|()| true),
             ProviderPhase::Off | ProviderPhase::Starting => Ok(false),

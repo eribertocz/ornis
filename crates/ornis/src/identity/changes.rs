@@ -1,69 +1,16 @@
 //! What an administrator changes in "People and roles" (ACS-6.1).
 
 use crate::identity::assistant::{PERSON_TASK, PersonChange};
+use crate::identity::confirming::Asker;
 use crate::identity::service::{PeopleError, PeopleService, Shared};
 use ornis_access::{
-    Assignment, ConfirmationRequired, ConfirmedAction, FreshSignIn, Invited, People, Person, ProductRole, Provider,
-    Refused, Standing, Subject, confirms, user_name,
+    Assignment, ConfirmedAction, Invited, People, Person, ProductRole, Refused, Standing, Subject, user_name,
 };
 use ornis_one_time_link::{Link, Purpose};
 use ornis_random::Randomness;
 use ornis_record::{Action, Actor, Target, TargetMember};
 use ornis_task::{Assistant, Assistants, Parameters};
 use std::fmt::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::SystemTime;
-
-/// An action that its administrator confirmed with a fresh sign-in (ACS-3.5). Only
-/// [`PeopleService::confirm`] makes one, for one action on one person, and it is good for one use: whoever has only
-/// the session of the administrator does nothing else with it.
-#[derive(Debug)]
-pub struct Confirmed {
-    action: ConfirmedAction,
-    on: Option<Subject>,
-    by: Subject,
-    was_used: AtomicBool,
-}
-
-impl Confirmed {
-    /// Who confirmed it.
-    pub const fn by(&self) -> &Subject {
-        &self.by
-    }
-
-    /// Use it for `action` on the person `on`; an action on nobody has none.
-    pub fn spend(&self, action: ConfirmedAction, on: Option<&Subject>) -> Result<(), ConfirmationRequired> {
-        let is_this = self.action == action && self.on.as_ref() == on;
-        let is_new = is_this && !self.was_used.swap(true, Ordering::AcqRel);
-        is_new.then_some(()).ok_or(ConfirmationRequired)
-    }
-}
-
-/// Who asks for a change: an administrator, with a confirmation for what needs one.
-#[derive(Debug)]
-pub enum Asker {
-    /// It is signed in.
-    SignedIn(Subject),
-    /// It confirmed this very action.
-    Confirmed(Confirmed),
-}
-
-impl Asker {
-    const fn subject(&self) -> &Subject {
-        match self {
-            Self::SignedIn(subject) => subject,
-            Self::Confirmed(confirmed) => &confirmed.by,
-        }
-    }
-
-    /// Refuse it without a confirmation of `action` on `subject`.
-    fn confirmed(&self, action: ConfirmedAction, subject: &Subject) -> Result<(), ConfirmationRequired> {
-        match self {
-            Self::SignedIn(_) => Err(ConfirmationRequired),
-            Self::Confirmed(confirmed) => confirmed.spend(action, Some(subject)),
-        }
-    }
-}
 
 /// An invitation that was just made. Its link is shown now and never again.
 #[derive(Debug)]
@@ -105,31 +52,6 @@ fn draw_subject(randomness: &dyn Randomness) -> Result<Subject, PeopleError> {
 }
 
 impl PeopleService {
-    /// Take `sign_in` as the confirmation of `action` on the person `on`, which `person` asked for at `asked`. Its passkeys are
-    /// looked at first: with one that `ornis` does not know it confirms nothing, and that one is removed.
-    pub fn confirm(
-        &self,
-        (action, on): (ConfirmedAction, Option<&Subject>),
-        person: &Subject,
-        sign_in: &FreshSignIn,
-        asked: SystemTime,
-    ) -> Result<Confirmed, PeopleError> {
-        let _turn = self.turn();
-        let unknown = self.look_at(person)?.unknown > 0;
-        let people = self.people();
-        let owes = people.person(person).is_none_or(|person| person.pending.is_some());
-        let identity = (people.issuer(), person.as_str());
-        let now = self.shared.clock.now();
-        confirms(Provider::Bundled, sign_in, identity, asked, now, unknown || owes)?;
-        self.require_administrator(person)?;
-        Ok(Confirmed {
-            action,
-            on: on.cloned(),
-            by: person.clone(),
-            was_used: AtomicBool::new(false),
-        })
-    }
-
     /// Do `change` of `subject` as a task of `actor`, recorded as `action` on `target`.
     pub(super) fn change(
         &self,
@@ -255,6 +177,9 @@ impl PeopleService {
             _ => {}
         }
         self.require_administrator(asker.subject())?;
+        if is_administrator(old) && !is_administrator(role) {
+            self.look_at_the_others(subject)?;
+        }
         let target = self
             .target(subject)
             .with(TargetMember::Old, old.key())
@@ -284,6 +209,8 @@ impl PeopleService {
     fn allow_closing(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         if self.person(subject)?.role.holds(ProductRole::Administrator) {
             asker.confirmed(ConfirmedAction::RemoveAdministrator, subject)?;
+            self.require_administrator(asker.subject())?;
+            return self.look_at_the_others(subject);
         }
         self.require_administrator(asker.subject())
     }
@@ -303,7 +230,7 @@ impl PeopleService {
     pub fn activate(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();
         if self.person(subject)?.role.holds(ProductRole::Administrator) {
-            asker.confirmed(ConfirmedAction::NameAdministrator, subject)?;
+            asker.confirmed(ConfirmedAction::ActivateAdministrator, subject)?;
         }
         self.require_administrator(asker.subject())?;
         let entry = (Action::PersonActivated, self.target_with_role(subject)?);
@@ -346,13 +273,44 @@ impl PeopleService {
         Ok(self.shared.file.change(People::want_one_administrator)?)
     }
 
-    /// Remove the lost passkey `passkey` of `subject` and end its sessions (ACS-6.4).
-    pub fn remove_passkey(&self, asker: &Asker, subject: &Subject, passkey: &str) -> Result<(), PeopleError> {
+    /// The notice of a passkey that was not made from Ornis was read, and `asker` found out whose it was (IDP-4.11).
+    pub fn review_passkey(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();
         self.require_administrator(asker.subject())?;
+        self.person(subject)?;
+        self.record(
+            self.actor(asker.subject()),
+            Action::PasskeyReviewed,
+            self.target(subject),
+        )
+    }
+
+    /// Ask the provider for the passkeys of every active administrator but `subject`, before one is taken away: a person
+    /// may have removed its own (ACS-3.1).
+    fn look_at_the_others(&self, subject: &Subject) -> Result<(), PeopleError> {
+        let people = self.people();
+        let others = people.present().filter(|person| person.subject != *subject);
+        for other in others.filter(|person| person.is_active_administrator(people.issuer())) {
+            self.look_at(&other.subject)?;
+        }
+        Ok(())
+    }
+
+    /// Remove the lost passkey `passkey` of `subject` and end its sessions (ACS-6.4). That of an administrator is
+    /// confirmed.
+    pub fn remove_passkey(&self, asker: &Asker, subject: &Subject, passkey: &str) -> Result<(), PeopleError> {
+        let _turn = self.turn();
+        let is_of_administrator = self.person(subject)?.role.holds(ProductRole::Administrator);
+        if is_of_administrator {
+            asker.confirmed(ConfirmedAction::RemovePasskey, subject)?;
+        }
+        self.require_administrator(asker.subject())?;
+        if is_of_administrator {
+            self.look_at_the_others(subject)?;
+        }
         let entry = (
             Action::PasskeyRemoved,
-            self.target(subject).with(TargetMember::Item, passkey),
+            self.target_with_role(subject)?.with(TargetMember::Item, passkey),
         );
         self.change(self.actor(asker.subject()), subject, entry, |people| {
             people.remove_passkey(subject, passkey)

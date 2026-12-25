@@ -167,11 +167,19 @@ impl SimulatedProvider {
         self.state().told.iter().filter(|known| *known == subject).count()
     }
 
-    /// Change a person outside `ornis`: add it to `group`, or raise it to an administrator of the provider.
+    /// Change a person outside `ornis`: add it to `group`, and give or take the mark of administrator of
+    /// the provider.
     pub fn change_outside(&self, subject: &Subject, group: Option<&str>, is_administrator: bool) {
         if let Ok(person) = self.state().someone(subject) {
             person.groups.extend(group.map(str::to_owned));
-            person.is_administrator |= is_administrator;
+            person.is_administrator = is_administrator;
+        }
+    }
+
+    /// Write a claim of scopes on a person outside `ornis`, or take it away.
+    pub fn claim_outside(&self, subject: &Subject, claim: Option<String>) {
+        if let Ok(person) = self.state().someone(subject) {
+            person.claim = claim;
         }
     }
 

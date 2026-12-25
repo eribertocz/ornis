@@ -12,6 +12,8 @@ pub(super) struct Someone {
     pub user_name: String,
     pub is_deactivated: bool,
     pub is_administrator: bool,
+    /// The claim of scopes that somebody wrote on it.
+    pub claim: Option<String>,
     pub groups: BTreeSet<String>,
     pub passkeys: Vec<ObservedPasskey>,
     pub sessions: Vec<String>,
@@ -63,6 +65,8 @@ impl State {
             .filter(|(name, _)| name == SCOPES_CLAIM)
             .map(|(_, value)| value.as_str())
             .collect();
+        // One of the person hides those of its groups.
+        let claims = person.claim.as_deref().map_or(claims, |own| BTreeSet::from([own]));
         let enters = person
             .groups
             .iter()

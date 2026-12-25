@@ -3,8 +3,8 @@
 use crate::identity::connection::client_identifiers;
 use crate::identity::provider_way::ProviderOfThisComputer;
 use crate::identity::{
-    Codes, OfficeProvider, Outbox, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService, PeopleWatch,
-    ProviderAddress, ProviderRun, Shared, client_secret, letters, tell_sensitive,
+    Codes, MakePreparation, OfficeProvider, Outbox, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService,
+    PeopleWatch, ProviderAddress, ProviderRun, Shared, client_secret, letters, tell,
 };
 use crate::mail_way::{MailWay, mail_of};
 use crate::network::Change;
@@ -19,7 +19,7 @@ use ornis_configuration::{Configuration, Host, IdentityPath};
 use ornis_durable::{Disk, DocumentError, SystemDisk};
 use ornis_findings::Version;
 use ornis_identity::exchange::{Answer, LocalProvider, NoAnswer, Request};
-use ornis_identity::{PocketId, Way};
+use ornis_identity::{PocketId, PocketIdPreparation, Preparation, Way};
 use ornis_local_call::Caller;
 use ornis_mail::Addresses;
 use ornis_module::{Installation, Owner};
@@ -29,7 +29,6 @@ use ornis_one_time_link::Links;
 use ornis_outbound::{Endpoint, List, OtherHosts, Outbound, system_tls, tls_of_roots};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::Record;
-use ornis_schedule::ASK_AGAIN;
 use ornis_services::DiskRows;
 use ornis_task::Engine;
 use std::collections::BTreeSet;
@@ -68,6 +67,9 @@ pub struct Places {
     pub state: Arc<dyn Disk>,
 }
 
+/// What the people and their tasks share, the provider as a service, and the provider in a preparation.
+type Provided = (Shared, Arc<ProviderRun>, MakePreparation);
+
 /// The mails of the people, when a mail server is configured.
 type Mails = Option<Sender<Vec<(Person, Letter)>>>;
 
@@ -77,6 +79,10 @@ pub struct Installed {
     pub people: Arc<PeopleService>,
     /// The provider as a service.
     pub run: Arc<ProviderRun>,
+    /// The provider in a preparation, with the key of the run.
+    preparation: MakePreparation,
+    /// Whether its page of the first administrator still has to be closed.
+    must_close: bool,
     watch: PeopleWatch,
     mails: Mails,
     randomness: Arc<dyn Randomness + Send + Sync>,
@@ -147,7 +153,7 @@ fn of_document(file: &'static str) -> impl Fn(DocumentError) -> IdentityError {
 impl Places {
     /// What the people and their tasks share, with the service of the provider; `None` when this installation
     /// does not use the bundled one (IDP-1.1), or has no name yet.
-    fn shared(&self) -> Result<Option<(Shared, Arc<ProviderRun>)>, IdentityError> {
+    fn shared(&self) -> Result<Option<Provided>, IdentityError> {
         let address = Address::of(&self.configuration);
         let address = address.filter(|_| self.configuration.identity.path == IdentityPath::Bundled);
         let Some(address) = address else { return Ok(None) };
@@ -188,8 +194,12 @@ impl Places {
             has_own_authority: true,
         };
         let host = Arc::new(OfficeProvider::new(self.office.clone()));
+        let (issuer, prepared) = (address.issuer.clone(), way.clone());
         let run = ProviderRun::new(host, way, self.randomness.clone(), layout.clone(), address);
-        Ok(Some((shared, Arc::new(run))))
+        let preparation = Arc::new(move |key| {
+            Box::new(PocketIdPreparation::new(Way::new(prepared.clone(), &issuer), key)) as Box<dyn Preparation>
+        });
+        Ok(Some((shared, Arc::new(run), preparation)))
     }
 
     /// The mails to `people`. Without a server nobody receives one, and the console shows the last entries (NTC-1.1).
@@ -205,7 +215,7 @@ impl Places {
     }
 
     /// The same, whose tasks `engine` runs.
-    fn installed(&self, engine: Engine, (shared, run): (Shared, Arc<ProviderRun>)) -> Result<Installed, IdentityError> {
+    fn installed(&self, engine: Engine, (shared, run, preparation): Provided) -> Result<Installed, IdentityError> {
         let (clock, monotonic, randomness) = (self.clock.clone(), self.monotonic.clone(), self.randomness.clone());
         let links = Links::open(self.state.clone(), clock, monotonic.clone(), randomness.clone());
         let links = links.map_err(of_document(ornis_one_time_link::LINKS_FILE))?;
@@ -220,7 +230,10 @@ impl Places {
         let mails = self.mails(&people);
         Ok(Installed {
             people,
+            // A cut left it in a preparation that no task goes on with: only this computer reaches it.
+            must_close: run.is_in_preparation(),
             run,
+            preparation,
             watch,
             mails,
             randomness,
@@ -230,7 +243,7 @@ impl Places {
 
 /// The people as the disk has them, before the tasks that a cut left are settled.
 #[derive(Default)]
-pub struct Opened(Option<(Places, Shared, Arc<ProviderRun>)>);
+pub struct Opened(Option<(Places, Provided)>);
 
 impl Opened {
     /// The people of `places`; nobody without an office door, or with another provider than the bundled one.
@@ -239,22 +252,22 @@ impl Opened {
             return Ok(Self::default());
         };
         let shared = places.shared()?;
-        Ok(Self(shared.map(|(shared, run)| (places, shared, run))))
+        Ok(Self(shared.map(|provided| (places, provided))))
     }
 
     /// The assistants of the people, which build again a task that a cut left.
     pub fn assistants(&self) -> Option<PeopleAssistants> {
-        let (_, shared, _) = self.0.as_ref()?;
+        let (_, (shared, ..)) = self.0.as_ref()?;
         Some(PeopleAssistants(shared.clone()))
     }
 
     /// Follow the people and their provider from now on, with the tasks that `engine` runs. Without a thread
     /// nobody follows them, and the services go on.
     pub fn start(self, engine: &Engine) -> Result<Option<Following>, IdentityError> {
-        let Some((places, shared, run)) = self.0 else {
+        let Some((places, provided)) = self.0 else {
             return Ok(None);
         };
-        Ok(places.installed(engine.clone(), (shared, run))?.start().ok())
+        Ok(places.installed(engine.clone(), provided)?.start().ok())
     }
 }
 
@@ -274,7 +287,13 @@ impl Installed {
             return Vec::new();
         };
         // One that does not answer is said by the watch of the services (PRC-2.6).
-        if self.run.look(task) == Ok(true) {
+        if self.keep_closed(task) && self.run.look(task) == Ok(true) {
+            // Asked at each start and every minute: it is stopped at once, before anything else is asked of it.
+            let is_closed = self.people.shared().provider.is_closed();
+            self.must_close = is_closed == Ok(false);
+            if !self.keep_closed(task) {
+                return self.watch.look();
+            }
             let shared = self.people.shared();
             let now = shared.clock.now();
             // On a full disk it is written later.
@@ -285,6 +304,17 @@ impl Installed {
         self.watch.look()
     }
 
+    /// Close the page of the first administrator when it has to be (IDP-4.10); whether nothing is left to close. Until then
+    /// the provider answers nobody, and it is tried again at each look.
+    fn keep_closed(&mut self, task: TaskIdentifier) -> bool {
+        if self.must_close {
+            let preparation = self.preparation.clone();
+            let closed = self.run.close(task, &move |key| preparation(key).close());
+            self.must_close = closed.is_err();
+        }
+        !self.must_close
+    }
+
     /// Look every minute in a thread of its own, for as long as the result is kept.
     pub fn start(mut self) -> std::io::Result<Following> {
         let (changes, received) = channel();
@@ -292,7 +322,7 @@ impl Installed {
         let (people, mails) = (self.people.clone(), self.mails.take());
         let go_on = move || {
             while changes.send(self.look()).is_ok() {
-                if ended.recv_timeout(ASK_AGAIN) != Err(RecvTimeoutError::Timeout) {
+                if ended.recv_timeout(self.watch.next_look()) != Err(RecvTimeoutError::Timeout) {
                     return;
                 }
             }
@@ -317,11 +347,11 @@ pub struct Following {
 }
 
 impl Following {
-    /// Tell the others what an administrator did, from `record`: in `board`, and by mail with the words of `catalog`
-    /// (ACS-3.7).
+    /// Tell what `record` has since the last time: in `board`, and by mail with the words of `catalog`
+    /// (ACS-3.7, IDP-4.11).
     pub fn tell(&self, board: &mut Board, record: &Mutex<Record>, now: SystemTime, (catalog, zone): (&Catalog, &Zone)) {
         let people = self.people.people();
-        let done = tell_sensitive(board, record, &people, now);
+        let done = tell(board, record, &people, now);
         if let Some(mails) = &self.mails {
             let letters = done.iter().flat_map(|done| letters(done, &people, catalog, zone));
             // Its thread goes on for as long as this one.

@@ -413,7 +413,7 @@ fn acs_6_4_case_18_a_lost_device_is_closed_and_the_other_one_works() {
         .identifier
         .clone();
     assert!(world.provider.sign_in(&leo, &first));
-    let page = running.people.second_passkey(&leo).expect("its page");
+    let page = running.second_passkey("leo");
     assert_eq!(page, format!("{ISSUER}/signup/add-passkey"));
     let second = world.provider.add_passkey(&leo).expect("its second passkey");
     world.clock.advance(MINUTE);

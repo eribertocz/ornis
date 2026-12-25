@@ -39,6 +39,7 @@
           "passkeys",
           "admission",
           "pending",
+          "differs",
           "added",
           "signed_in"
         ],
@@ -169,6 +170,10 @@
                 }
               }
             }
+          },
+          "differs": {
+            "description": "Whether the provider says something else of it, also when it was told (ACS-1.10).",
+            "type": "boolean"
           },
           "added": {
             "description": "An instant in RFC 3339 and UTC.",

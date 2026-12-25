@@ -1,7 +1,7 @@
 //! The errors of the people and of a provider as a person reads them (EXP-4.1).
 
 use crate::identity::service::PeopleError;
-use ornis_access::{NotInGroup, People, Refused};
+use ornis_access::{NotInGroup, People, Refused, UnknownRole};
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_findings::Code;
 use ornis_identity::{ClientFailed, NotRecognized};
@@ -20,7 +20,6 @@ impl PeopleError {
                 let last = present.find(|person| person.is_active_administrator(people.issuer()))?;
                 error(ErrorKey::LAST_ADMINISTRATOR, Code::LastAdministrator).with("name", &last.name)
             }
-            Self::Refused(Refused::Role) => error(ErrorKey::ROLE_UNKNOWN, Code::RoleUnknown),
             Self::Confirmation(_) => error(ErrorKey::CONFIRMATION_REQUIRED, Code::ConfirmationRequired),
             Self::Link(LinkError::Used) => error(ErrorKey::LINK_USED, Code::LinkUsed),
             Self::Link(LinkError::Expired | LinkError::Misplaced) => error(ErrorKey::LINK_EXPIRED, Code::LinkExpired),
@@ -28,6 +27,11 @@ impl PeopleError {
         };
         Some(message)
     }
+}
+
+/// The text of a role that does not exist.
+pub fn role_unknown(refused: UnknownRole) -> ErrorMessage {
+    error(ErrorKey::ROLE_UNKNOWN, refused.code())
 }
 
 /// The text of an account that is not in the group of the administrators (ACS-5.2).

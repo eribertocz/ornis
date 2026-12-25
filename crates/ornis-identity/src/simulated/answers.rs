@@ -12,7 +12,8 @@ use std::time::{Duration, SystemTime};
 
 impl IdentityProvider for SimulatedProvider {
     fn is_closed(&self) -> Answered<bool> {
-        self.call(|state, _| Ok(!state.people.is_empty()))
+        let is_setup = |person: &Someone| person.user_name == SETUP_PERSON && person.is_deactivated;
+        self.call(|state, _| Ok(state.people.values().any(is_setup)))
     }
 
     fn accounts(&self) -> Answered<Vec<Account>> {
@@ -175,12 +176,13 @@ fn account(subject: &Subject, person: &Someone) -> Account {
         user_name: person.user_name.clone(),
         is_deactivated: person.is_deactivated,
         is_provider_administrator: person.is_administrator,
+        has_own_scopes: person.claim.is_some(),
         groups: person.groups.iter().cloned().collect(),
     }
 }
 
 impl Preparation for SimulatedProvider {
-    fn prepare(&self, plan: &Plan) -> Answered<()> {
+    fn close(&self) -> Answered<()> {
         let setup = Subject::try_from(SETUP_PERSON.to_owned()).map_err(|_| ProviderError::Unintelligible)?;
         self.call(|state, _| {
             let person = Someone {
@@ -190,7 +192,11 @@ impl Preparation for SimulatedProvider {
             };
             state.people.insert(setup, person);
             Ok(())
-        })?;
+        })
+    }
+
+    fn prepare(&self, plan: &Plan) -> Answered<()> {
+        self.close()?;
         for assignment in Assignment::ALL {
             self.call(|state, _| {
                 let group = ObservedGroup {

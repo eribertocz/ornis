@@ -10,7 +10,7 @@ pub const FRESH: Duration = Duration::from_secs(300);
 /// A token tells its instants to the second.
 const SECOND: Duration = Duration::from_secs(1);
 
-/// The actions that are confirmed, each a notice to every administrator too (ACS-3.7).
+/// The actions that are confirmed, each told to the other administrators (ACS-3.7), and that of a second passkey to its person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ConfirmedAction {
     /// Name an administrator.
@@ -43,6 +43,12 @@ pub enum ConfirmedAction {
     TurnOffSecurityAtNight,
     /// Give a new registration link.
     GiveRegistrationLink,
+    /// Remove a passkey of an administrator.
+    RemovePasskey,
+    /// Activate an administrator again.
+    ActivateAdministrator,
+    /// Make a second passkey of oneself, whatever its role (IDP-4.11).
+    AddPasskey,
     /// Rotate the keys.
     RotateKeys,
     /// Uninstall.
@@ -51,7 +57,7 @@ pub enum ConfirmedAction {
 
 impl ConfirmedAction {
     /// Every one of them.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 20] = [
         Self::NameAdministrator,
         Self::LowerAdministrator,
         Self::RemoveAdministrator,
@@ -67,6 +73,9 @@ impl ConfirmedAction {
         Self::ChangeMailServer,
         Self::TurnOffSecurityAtNight,
         Self::GiveRegistrationLink,
+        Self::RemovePasskey,
+        Self::ActivateAdministrator,
+        Self::AddPasskey,
         Self::RotateKeys,
         Self::Uninstall,
     ];

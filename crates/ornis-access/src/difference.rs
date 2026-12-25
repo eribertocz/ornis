@@ -14,6 +14,8 @@ pub struct ObservedPerson {
     pub is_deactivated: bool,
     /// Whether it administers the provider (IDP-4.9).
     pub is_provider_administrator: bool,
+    /// Whether somebody wrote a claim of scopes on it, which hides that of its group.
+    pub has_own_scopes: bool,
     /// The names of its groups.
     pub groups: Vec<String>,
     /// What its access token would carry, once it was read; `None` when no client would give it one.
@@ -53,7 +55,8 @@ pub enum Difference {
 
 /// Whether what the provider says of a person is exactly what the record of `person` asks.
 pub fn agrees(person: &Person, observed: &ObservedPerson) -> bool {
-    if observed.is_provider_administrator || observed.is_deactivated != person.is_deactivated {
+    let has_more = observed.is_provider_administrator || observed.has_own_scopes;
+    if has_more || observed.is_deactivated != person.is_deactivated {
         return false;
     }
     if person.is_deactivated {
@@ -74,14 +77,34 @@ pub fn agrees(person: &Person, observed: &ObservedPerson) -> bool {
     own == group.into_iter().collect::<Vec<_>>() && scopes
 }
 
+/// Whether a person of whom the provider says `observed` may enter a group of `ornis`: without the mark of administrator, and
+/// with no claim but that of its group. Otherwise it would have more than its role (ACS-1.10, IDP-4.9).
+pub fn may_enter(observed: &ObservedPerson) -> bool {
+    let own: Vec<Assignment> = observed
+        .groups
+        .iter()
+        .filter_map(|name| Assignment::of_group(name))
+        .collect();
+    let has_right_claim = match (own.as_slice(), &observed.scopes) {
+        ([], scopes) => matches!(scopes, None | Some(ObservedScopes::Absent)),
+        ([group], Some(ObservedScopes::Text(scopes))) => *scopes == group.scopes_claim(),
+        ([_], _) => false,
+        // Two groups give no claim that says something: both are replaced.
+        _ => true,
+    };
+    !observed.is_provider_administrator && !observed.has_own_scopes && has_right_claim
+}
+
 /// Everybody whom the provider and the record see differently. `ignored` are the accounts of the
 /// provider that are no persons (IDP-4.10). A person whom the provider still has to be told something of is
-/// left out: the difference is known.
+/// left out, unless it was told and still differs.
 pub fn differing_people(people: &People, observed: &[ObservedPerson], ignored: &[Subject]) -> Vec<Difference> {
     let mut differences = Vec::new();
-    for person in people.present().filter(|person| person.pending.is_none()) {
+    let is_looked_at = |person: &&Person| person.pending.is_none() || person.differs;
+    for person in people.present().filter(is_looked_at) {
         let found = observed.iter().find(|observed| observed.subject == person.subject);
-        if !found.is_some_and(|observed| agrees(person, observed)) {
+        let differs = person.pending.is_some() || !found.is_some_and(|observed| agrees(person, observed));
+        if differs {
             differences.push(Difference::Person(person.subject.clone(), Some(person.name.clone())));
         }
     }

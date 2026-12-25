@@ -57,6 +57,21 @@ fn acs_3_1_case_3_an_administrator_without_a_passkey_is_not_active() {
     assert_eq!(people.deactivate(&subject("ana")), Err(Refused::LastAdministrator));
 }
 
+/// A registration that a deactivation ended: with another passkey the person is as before, once activated.
+#[test]
+fn idp_4_5_acs_3_1_who_was_deactivated_during_a_registration_is_not_left_between() {
+    let mut people = installation(&["ana"], &[("leo", Assignment::Author)]);
+    let leo = subject("leo");
+    people
+        .open_registration(&leo, at(10), at(310))
+        .expect("another passkey");
+    settle(&mut people);
+    people.deactivate(&leo).expect("deactivated");
+    settle(&mut people);
+    people.activate(&leo).expect("activated");
+    assert_eq!(people.person(&leo).expect("leo").group(), Some(Assignment::Author));
+}
+
 /// Case 7: more than five.
 #[test]
 fn acs_3_3_case_7_one_and_more_than_five_administrators_ask_for_an_action() {
@@ -257,6 +272,41 @@ fn acs_6_6_case_17e_ornis_makes_the_user_name() {
             && !name.ends_with('.')
     };
     assert!(form(user_name(&format!("{} b", "a".repeat(31)), |_| false)));
+}
+
+#[test]
+fn acs_6_2_a_mail_address_that_no_provider_takes_is_refused() {
+    let with = |mail: &str| {
+        let person = Invited {
+            mail: Some(mail.to_owned()),
+            ..invited("leo", Assignment::Reader)
+        };
+        installation(&["ana"], &[]).invite(person, at(2))
+    };
+    for mail in ["leo@example.com", "leo.o'neil+ornis@mail.example.co"] {
+        assert_eq!(with(mail), Ok(()), "{mail}");
+    }
+    let long = format!("{}@example.com", "a".repeat(65));
+    let wrong = [
+        "",
+        "leo",
+        "leo@",
+        "@example.com",
+        "leo@example",
+        "a@b@example.com",
+        "leo @example.com",
+        ".leo@example.com",
+        "leo..x@example.com",
+        "leo@-a.com",
+        "leo@example..com",
+        "<leo@example.com>",
+        "leo@example.com\r\nBcc: x@y.com",
+        "le\u{f3}@example.com",
+        long.as_str(),
+    ];
+    for mail in wrong {
+        assert_eq!(with(mail), Err(Refused::Mail), "{mail:?}");
+    }
 }
 
 #[test]

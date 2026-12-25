@@ -31,7 +31,7 @@ fn world(old: Assignment) -> (World, Running) {
         let asker = running.confirmed("ana", ConfirmedAction::NameAdministrator, "leo");
         running.people.change_role(&asker, &leo, old).expect("named");
     }
-    running.people.second_passkey(&leo).expect("its page");
+    running.second_passkey("leo");
     let own = world.provider.passkeys(&leo).expect("its passkeys")[0]
         .identifier
         .clone();

@@ -88,6 +88,8 @@ keys! {
     RECORD_PERSON_REMOVED = "console.record.person-removed";
     RECORD_LINK_USED = "console.record.link-used";
     RECORD_LINK_CANCELLED = "console.record.link-cancelled";
+    MAIL_PASSKEY_ADDED = "mail.passkey-added";
+    RECORD_PASSKEY_ADDED = "console.record.passkey-added";
     RECORD_PASSKEY_REMOVED = "console.record.passkey-removed";
     RECORD_PASSKEY_REVIEWED = "console.record.passkey-reviewed";
     RECORD_ADMINISTRATORS_REVIEWED = "console.record.administrators-reviewed";

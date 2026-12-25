@@ -5,7 +5,8 @@
 mod support;
 
 use ornis::identity::{
-    Asker, Outbox, PeopleError, client_failed, letters, not_in_group, not_recognized, tell_sensitive, text_of,
+    Asker, Outbox, PeopleError, client_failed, letters, not_in_group, not_recognized, role_unknown, tell as news,
+    text_of,
 };
 use ornis_access::{Assignment, ConfirmedAction, Mapping, Refused};
 use ornis_catalog::{Catalog, Catalogs, Language};
@@ -47,7 +48,7 @@ fn english() -> Catalog {
 /// Look at the record as `ornis run` does, and send the mails to `mail`.
 fn tell(world: &World, running: &mut Running, mail: &MemoryMail) {
     let people = running.people.people();
-    let done = tell_sensitive(&mut running.board, &running.engine.record, &people, world.clock.now());
+    let done = news(&mut running.board, &running.engine.record, &people, world.clock.now());
     let zone = Zone::named("America/Bogota").expect("a zone");
     let mut outbox = Outbox::new(Box::new(mail.clone()));
     outbox.add(done.iter().flat_map(|done| letters(done, &people, &english(), &zone)));
@@ -307,7 +308,9 @@ fn exp_4_1_every_error_of_the_people_says_what_to_do() {
         "{last}"
     );
     let texts = [
-        line(PeopleError::Refused(Refused::Role)),
+        Assignment::of_key("owner")
+            .err()
+            .map(|refused| english().render_error(&role_unknown(refused)).line()),
         line(PeopleError::Confirmation(ornis_access::ConfirmationRequired)),
         line(PeopleError::Link(LinkError::Used)),
         line(PeopleError::Link(LinkError::Expired)),
@@ -341,6 +344,8 @@ fn exp_4_1_every_error_of_the_people_says_what_to_do() {
         );
     }
     assert_eq!(line(PeopleError::NotAllowed), None);
+    // No screen offers it: it is a defect of who calls, and not an unknown role.
+    assert_eq!(line(PeopleError::Refused(Refused::Role)), None);
     let shown: BTreeSet<&str> = [Action::RoleChanged, Action::PersonRemoved, Action::SettingChanged]
         .into_iter()
         .filter_map(|action| text_of(action).map(|key| key.identifier()))

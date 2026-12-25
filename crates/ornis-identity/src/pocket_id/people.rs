@@ -171,10 +171,15 @@ fn cookies(answer: &Answer) -> Secret {
 impl IdentityProvider for PocketId {
     fn is_closed(&self) -> Answered<bool> {
         match self.way.call(Caller::Nobody, "GET", SETUP, None) {
-            Err(ProviderError::Missing) => Ok(true),
-            Ok(_) => Ok(false),
-            Err(error) => Err(error),
+            Err(ProviderError::Missing) => {}
+            Ok(_) => return Ok(false),
+            Err(error) => return Err(error),
         }
+        // Without its person it would open with the last of the others.
+        let is_setup = |user: &User| user.username == SETUP_PERSON && user.disabled && !user.is_admin;
+        let query = format!("&search={SETUP_PERSON}");
+        let found: Vec<User> = self.every(super::USERS, &query, |page: &[User]| page.iter().any(is_setup))?;
+        Ok(found.iter().any(is_setup))
     }
 
     fn accounts(&self) -> Answered<Vec<Account>> {

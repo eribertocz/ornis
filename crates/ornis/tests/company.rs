@@ -2,12 +2,15 @@
 //! hostile here.
 #![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
 
-use ornis::identity::ProviderElsewhere;
+use ornis::identity::{CompanyAdministrators, ProviderElsewhere};
+use ornis::network::Change;
 use ornis_clock::SystemMonotonic;
 use ornis_configuration::Configuration;
+use ornis_durable::SimulatedDisk;
 use ornis_findings::Code;
 use ornis_identity::exchange::Answer;
 use ornis_identity::{Discovered, NotRecognized, recognize};
+use ornis_notices::Cause;
 use ornis_outbound::{Connecting, List, Network, Outbound, Resolving, Stream, system_tls, tls_of_roots};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ClientConfig, ServerConfig, ServerConnection, StreamOwned};
@@ -15,6 +18,7 @@ use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
 
 const NAME: &str = "login.example.com";
 const ISSUER: &str = "https://login.example.com";
@@ -177,4 +181,25 @@ fn eng_1_15_an_answer_is_not_written() {
         body: b"hidden".to_vec(),
     };
     assert!(!format!("{answer:?}").contains("hidden"));
+}
+
+/// The company path: `ornis` knows only that nobody of the group signed in here for a long time.
+#[test]
+fn acs_5_3_nobody_of_the_company_who_signs_in_is_a_severe_notice() {
+    const DAY: Duration = Duration::from_secs(86_400);
+    let begins = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let disk = Arc::new(SimulatedDisk::new());
+    let open = || CompanyAdministrators::open(disk.clone()).expect("the file");
+    let is_severe = |after: u32| match open().look(begins + DAY * after) {
+        Some(Change::Found(Cause::NoAdministrator)) => Some(true),
+        Some(Change::Solved(Cause::NoAdministrator)) => Some(false),
+        _ => None,
+    };
+    assert_eq!(is_severe(400), None, "nobody signed in yet: nothing is known");
+    open().signed_in(begins).expect("kept");
+    assert_eq!([89, 90, 91].map(is_severe), [Some(false), Some(true), Some(true)]);
+    open().group_is_empty(begins + DAY).expect("kept");
+    assert_eq!(is_severe(2), Some(true));
+    open().signed_in(begins + DAY * 3).expect("kept");
+    assert_eq!(is_severe(4), Some(false));
 }

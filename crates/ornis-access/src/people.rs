@@ -24,6 +24,8 @@ pub enum Refused {
     Person,
     /// The name is empty, too long or not a text.
     Name,
+    /// The mail address is not one.
+    Mail,
     /// The subject was already used (ACS-1.3).
     Subject,
 }
@@ -33,8 +35,7 @@ impl Refused {
     pub const fn code(self) -> Option<Code> {
         match self {
             Self::LastAdministrator => Some(Code::LastAdministrator),
-            Self::Role => Some(Code::RoleUnknown),
-            Self::Person | Self::Name | Self::Subject => None,
+            Self::Role | Self::Person | Self::Name | Self::Mail | Self::Subject => None,
         }
     }
 }
@@ -46,6 +47,7 @@ impl fmt::Display for Refused {
             Self::Role => "the role cannot be given to this person",
             Self::Person => "the change does not apply to this person",
             Self::Name => "the name is not valid",
+            Self::Mail => "the mail address is not valid",
             Self::Subject => "the subject was already used",
         })
     }
@@ -183,6 +185,9 @@ impl People {
             return Err(Refused::Subject);
         }
         let name = valid_name(&invited.name).ok_or(Refused::Name)?;
+        if !invited.mail.as_deref().is_none_or(is_mail_address) {
+            return Err(Refused::Mail);
+        }
         let pending = Pending {
             makes: true,
             ..Pending::default()
@@ -200,6 +205,7 @@ impl People {
             passkeys: Vec::new(),
             admission: None,
             pending: Some(pending),
+            differs: false,
             added: now,
             signed_in: None,
         });
@@ -244,6 +250,10 @@ impl People {
             }
             person.admission = None;
             person.owes().closes = true;
+            // Its registration ended with it: with another passkey it is as it was before.
+            if person.standing == Standing::Registering && !person.passkeys.is_empty() {
+                person.standing = Standing::Active;
+            }
             Ok(())
         })
     }
@@ -277,6 +287,15 @@ impl People {
         let found = self.people.iter_mut().find(|person| person.subject == told.subject);
         if let Some(person) = found.filter(|person| *person == told) {
             person.pending = None;
+            person.differs = false;
+        }
+    }
+
+    /// Whether the provider says something else of `subject` than this record, also when it was told.
+    pub fn differs(&mut self, subject: &Subject, differs: bool) {
+        let found = self.people.iter_mut().find(|person| person.subject == *subject);
+        if let Some(person) = found {
+            person.differs = differs;
         }
     }
 
@@ -312,6 +331,28 @@ impl People {
         self.issuer = issuer.into();
         self.readdressed_by = Some(by);
     }
+}
+
+/// Whether `text` is a mail address that every provider takes: one `@`, letters, digits and the usual signs before it,
+/// and the name of a host after it.
+fn is_mail_address(text: &str) -> bool {
+    let Some((local, host)) = text.split_once('@') else {
+        return false;
+    };
+    let is_sign = |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~.".contains(&byte);
+    let is_whole =
+        |text: &str| !text.is_empty() && !text.starts_with('.') && !text.ends_with('.') && !text.contains("..");
+    let is_label = |label: &str| {
+        let is_known = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
+        label.len() <= 63 && !label.starts_with('-') && !label.ends_with('-') && label.bytes().all(is_known)
+    };
+    text.len() <= 254
+        && local.len() <= 64
+        && is_whole(local)
+        && local.bytes().all(is_sign)
+        && is_whole(host)
+        && host.contains('.')
+        && host.split('.').all(is_label)
 }
 
 /// The name `text` without the spaces around it, when it is one.

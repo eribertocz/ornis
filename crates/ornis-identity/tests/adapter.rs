@@ -65,7 +65,8 @@ fn subject() -> Subject {
     "a/../../clients?x=1#y".to_owned().try_into().expect("a subject")
 }
 
-const USER: &str = r#"{"id":"one","username":"one","isAdmin":false,"disabled":false,"userGroups":[]}"#;
+const USER: &str =
+    r#"{"id":"one","username":"one","isAdmin":false,"disabled":false,"customClaims": [], "userGroups":[]}"#;
 
 #[test]
 fn idp_4_4_a_busy_provider_is_asked_again_and_then_nothing_is_known() {

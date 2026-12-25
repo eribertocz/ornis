@@ -135,6 +135,9 @@ pub struct Person {
     pub admission: Option<Admission>,
     /// What the provider still has to be told.
     pub pending: Option<Pending>,
+    /// Whether the provider says something else of it than this record: a severe notice for as long as it lasts
+    /// (ACS-1.10).
+    pub differs: bool,
     /// When it was added.
     #[serde(with = "ornis_clock::instant")]
     pub added: SystemTime,
@@ -150,9 +153,10 @@ impl Person {
     }
 
     /// Whether it is an active administrator at `issuer` (ACS-3.1): not deactivated, with a passkey that
-    /// works there.
+    /// works there. One that the provider could not be brought to is out of its group, so it counts for nobody.
     pub fn is_active_administrator(&self, issuer: &str) -> bool {
         self.holds(ProductRole::Administrator)
+            && !(self.differs && self.pending.is_some())
             && self.standing != Standing::Invited
             && self.passkeys.iter().any(|passkey| passkey.issuer == issuer)
     }

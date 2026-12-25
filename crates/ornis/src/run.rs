@@ -1,7 +1,9 @@
 //! `ornis run` (PRC-7.5): from the configuration to the stop signal.
 
 use crate::arguments::Folders;
-use crate::identity::{Following, IdentityError, Opened, PeopleAssistants, Places};
+use crate::identity::{
+    CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, PeopleAssistants, Places,
+};
 use crate::language;
 use crate::memory_watch::MemoryWatch;
 use crate::network::address::Address;
@@ -13,15 +15,16 @@ use crate::state::{State, StateError};
 use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
 use ornis_clock::{Clock, Monotonic, ZoneSource};
-use ornis_configuration::{CONFIGURATION_FILE, Configuration};
-use ornis_durable::{Disk, Level, SystemDisk};
+use ornis_configuration::{CONFIGURATION_FILE, Configuration, IdentityPath};
+use ornis_durable::{Disk, DocumentError, Level, SystemDisk};
 use ornis_findings::Code;
 use ornis_module::ServiceName;
+use ornis_notices::Board;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError, Waiting};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// The program stopped cleanly.
 pub const STOPPED: u8 = 0;
@@ -92,7 +95,13 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
         let assistants = OwnAssistants(people.assistants());
         settle(&engine, &assistants, folders, parts, output)?;
         let following = people.start(&engine).map_err(unknown)?;
-        Ok((state, engine, People { assistants, following }))
+        let of_company = company(&configuration, &state).map_err(unknown)?;
+        let people = People {
+            assistants,
+            following,
+            of_company,
+        };
+        Ok((state, engine, people))
     });
     let (mut state, engine, people) = match started {
         Ok(started) => started,
@@ -113,6 +122,28 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
 struct People {
     assistants: OwnAssistants,
     following: Option<Following>,
+    of_company: Option<CompanyAdministrators>,
+}
+
+impl People {
+    /// Whether an administrator of the company still signs in (ACS-5.3).
+    fn look_at_company(&self, board: &mut Board, now: SystemTime) {
+        if let Some(change) = self.of_company.as_ref().and_then(|company| company.look(now)) {
+            change.apply(board, now);
+        }
+    }
+}
+
+/// The administrators of a company, when the persons are those of its provider (IDP-1.1).
+fn company(configuration: &Configuration, state: &State) -> Result<Option<CompanyAdministrators>, IdentityError> {
+    if configuration.identity.path == IdentityPath::Bundled {
+        return Ok(None);
+    }
+    let opened = CompanyAdministrators::open(state.disk.clone());
+    opened.map(Some).map_err(|error| match error {
+        DocumentError::Disk(_) => IdentityError::Unusable,
+        DocumentError::Format => IdentityError::Unknown(LAST_ADMINISTRATOR_FILE),
+    })
 }
 
 /// Where the people of this installation are, when it has the office door.
@@ -218,6 +249,7 @@ async fn go_on(
             let known = following.people.people().answered().max(state.memory.trusted());
             services.clock_is_behind(known.is_some_and(|known| now + LATE < known));
         }
+        people.look_at_company(&mut state.board, parts.clock.now());
         watch.look(state, parts.clock.as_ref(), parts.monotonic.as_ref());
         if let Some(office) = &parts.office {
             for down in services.look(&office.services, parts.clock.as_ref(), parts.monotonic.as_ref()) {

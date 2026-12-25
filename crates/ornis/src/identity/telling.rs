@@ -2,7 +2,7 @@
 //! that a cut or a failure at any call leaves the person with no right more than before nor than after.
 
 use crate::identity::codes::{Codes, OpenCode};
-use ornis_access::{Assignment, ObservedPerson, Person, agrees};
+use ornis_access::{Assignment, ObservedPerson, Person, Subject, agrees, may_enter};
 use ornis_clock::Clock;
 use ornis_durable::DiskError;
 use ornis_identity::{Account, CONSOLE_CLIENT, IdentityProvider, NewAccount, ProviderError, Voided};
@@ -18,6 +18,17 @@ pub enum NotTold {
     Disk(DiskError),
     /// It did every call, and what it says of the person is not that (ACS-1.10).
     Differs,
+}
+
+impl NotTold {
+    /// Whether it is about the person, and not about a provider or a disk that does not answer now.
+    pub const fn is_of_the_person(self) -> bool {
+        match self {
+            Self::Provider(error) => !matches!(error, ProviderError::Unreachable),
+            Self::Disk(_) => false,
+            Self::Differs => true,
+        }
+    }
 }
 
 impl fmt::Display for NotTold {
@@ -64,31 +75,63 @@ fn foreign(account: &Account) -> Vec<String> {
 }
 
 impl Telling<'_> {
-    /// Bring the provider to what the record says of `person`.
+    /// Bring the provider to what the record says of `person`. One that cannot be brought to it leaves its group: it would
+    /// have there what nobody gave it (ACS-1.10).
     pub fn tell(&mut self, person: &Person) -> Result<(), NotTold> {
+        let told = self.tell_all(person);
+        if told.is_err_and(NotTold::is_of_the_person) && !person.is_removed {
+            // What fails here too is tried again with the rest.
+            let _left = self.leave(person);
+        }
+        told
+    }
+
+    /// Take `person` out of every group of `ornis`, and end its sessions, if it is in one.
+    fn leave(&self, person: &Person) -> Result<(), NotTold> {
+        let account = self.provider.account(&person.subject)?;
+        let account = account.filter(|account| account.groups.iter().any(|name| Assignment::of_group(name).is_some()));
+        if let Some(account) = account {
+            self.provider.set_groups(&person.subject, &foreign(&account))?;
+            self.provider.end_sessions(&person.subject)?;
+        }
+        Ok(())
+    }
+
+    /// Whether what the provider says of `person` now lets it enter a group.
+    fn may_enter(&self, person: &Person) -> Result<(), NotTold> {
+        let observed = observe(self.provider, person.subject.clone(), None)?.ok_or(ProviderError::Missing)?;
+        may_enter(&observed).then_some(()).ok_or(NotTold::Differs)
+    }
+
+    /// Remove `subject`: with the person every code of it ends.
+    fn remove(&mut self, subject: &Subject) -> Result<(), NotTold> {
+        self.provider.remove(subject)?;
+        for code in self.codes.of(subject) {
+            self.codes.forget(&code.code)?;
+        }
+        Ok(())
+    }
+
+    fn tell_all(&mut self, person: &Person) -> Result<(), NotTold> {
         let subject = &person.subject;
         let owed = person.pending.clone().unwrap_or_default();
         if person.is_removed {
-            // With the person every code of it ends.
-            self.provider.remove(subject)?;
-            for code in self.codes.of(subject) {
-                self.codes.forget(&code.code)?;
-            }
-            return Ok(());
+            return self.remove(subject);
         }
         if owed.makes {
-            self.provider.create(&NewAccount {
-                subject: subject.clone(),
-                user_name: person.user_name.clone(),
-                name: person.name.clone(),
-                mail: person.mail.clone(),
-            })?;
+            self.provider.create(&new_account(person))?;
         }
         let account = self.provider.account(subject)?.ok_or(ProviderError::Missing)?;
         for passkey in &owed.passkeys {
             self.provider.remove_passkey(subject, passkey)?;
         }
         let others = foreign(&account);
+        let is_out = others.len() == account.groups.len() && !account.is_deactivated && !person.is_deactivated;
+        if person.differs && is_out {
+            // It was told before: until the provider agrees nothing more is done, nor its sessions ended each minute.
+            self.void_codes(person)?;
+            self.may_enter(person)?;
+        }
         if owed.closes || (owed.renews && account.is_deactivated) {
             self.provider.set_groups(subject, &others)?;
             self.provider.end_sessions(subject)?;
@@ -110,6 +153,9 @@ impl Telling<'_> {
             return Err(NotTold::Differs);
         }
         let own = person.group().map(Assignment::group);
+        if own.is_some() {
+            self.may_enter(person)?;
+        }
         self.provider
             .set_groups(subject, &[others, own.into_iter().collect()].concat())?;
         self.check(person)
@@ -160,11 +206,21 @@ impl Telling<'_> {
     }
 }
 
+/// The account of `person`, which the provider does not have yet.
+fn new_account(person: &Person) -> NewAccount {
+    NewAccount {
+        subject: person.subject.clone(),
+        user_name: person.user_name.clone(),
+        name: person.name.clone(),
+        mail: person.mail.clone(),
+    }
+}
+
 /// What the provider says of a person now, with the claims of the token that it would receive. `known` is its
 /// account, when it was just read.
 pub fn observe(
     provider: &dyn IdentityProvider,
-    subject: ornis_access::Subject,
+    subject: Subject,
     known: Option<Account>,
 ) -> Result<Option<ObservedPerson>, ProviderError> {
     let account = match known {
@@ -177,6 +233,7 @@ pub fn observe(
         subject,
         is_deactivated: account.is_deactivated,
         is_provider_administrator: account.is_provider_administrator,
+        has_own_scopes: account.has_own_scopes,
         groups: account.groups,
         scopes,
     }))

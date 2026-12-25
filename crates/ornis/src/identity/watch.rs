@@ -1,13 +1,15 @@
 //! What time changes of the people: links and codes that end, passkeys that nobody expected, what the provider
 //! was not told yet, and the check of the provider against the record.
 
+use crate::identity::codes::VOIDED_BEFORE;
 use crate::identity::service::{PeopleError, PeopleService};
 use crate::identity::telling::{NotTold, observe};
 use crate::network::Change;
-use ornis_access::{Asked, Difference, ObservedPerson, People, Subject, differing_groups, differing_people};
+use ornis_access::{Asked, Difference, ObservedPerson, People, Standing, Subject, differing_groups, differing_people};
 use ornis_clock::{Lifetime, Monotonic};
 use ornis_identity::{EventKind, ProviderError, Voided};
 use ornis_notices::{Cause, Person as Told};
+use ornis_schedule::ASK_AGAIN;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -65,9 +67,8 @@ impl PeopleWatch {
         // The time ends links and codes also while the provider is silent.
         let _links = self.end_links();
         let _codes = self.end_codes();
-        if let Ok(found) = self.look_at_passkeys() {
-            changes.extend(found);
-        }
+        // What is found is in the record, which the notices are made from.
+        let _passkeys = self.look_at_passkeys();
         let _told = self.tell_everybody();
         let is_due = self
             .next_check
@@ -78,6 +79,18 @@ impl PeopleWatch {
         }
         changes.extend(asked(&self.service.people(), self.service.shared.clock.now()));
         changes
+    }
+
+    /// How long until the next look: a minute, or until a code has to be voided, 30 seconds before its end (IDP-8.5).
+    pub fn next_look(&self) -> Duration {
+        let now = self.service.shared.clock.now();
+        let codes = self.service.codes().all();
+        let due = codes
+            .iter()
+            .filter_map(|code| code.expires.checked_sub(VOIDED_BEFORE)?.duration_since(now).ok());
+        // One second later, so that it is due then. One that is overdue is tried again at the next look.
+        let soonest = due.map(|left| left + Duration::from_secs(1)).min();
+        soonest.unwrap_or(ASK_AGAIN).min(ASK_AGAIN)
     }
 
     /// Ask for the check of everybody at the next look, as after each start.
@@ -93,13 +106,15 @@ impl PeopleWatch {
         let now = self.service.shared.clock.now();
         let people = self.service.people();
         for person in people.present() {
-            let is_open = person
-                .admission
-                .as_ref()
-                .is_some_and(|admission| now <= admission.until);
+            self.service.finish_registered(&person.subject)?;
+            let Some(admission) = &person.admission else { continue };
+            // Who is not in its group yet registers through a link: with the link its registration ends, also when only the
+            // clock ended it (IDP-8.2). The time of a second passkey ends by itself, and when the clock goes back.
+            let is_open = person.standing == Standing::Active && (admission.since..=admission.until).contains(&now);
             let has_link = self.service.links().of(person.subject.as_str()).is_some();
-            if person.admission.is_some() && !is_open && !has_link {
+            if !is_open && !has_link {
                 self.service.look_at(&person.subject)?;
+                self.service.void_codes_of(&person.subject)?;
                 self.service.close_registration(&person.subject)?;
             }
         }
@@ -130,11 +145,13 @@ impl PeopleWatch {
     }
 
     /// Look at the passkeys of everybody at the first look, and then of whoever the log names (IDP-4.11).
-    fn look_at_passkeys(&mut self) -> Result<Vec<Change>, PeopleError> {
+    fn look_at_passkeys(&mut self) -> Result<(), PeopleError> {
         let _turn = self.service.turn();
         let service = &self.service;
         let now = service.shared.clock.now();
-        let subjects: BTreeSet<Subject> = match self.read_until {
+        // When the clock went back, the log has instants that are later than now: everybody is looked at.
+        let since = self.read_until.filter(|since| *since <= now);
+        let subjects: BTreeSet<Subject> = match since {
             None => service
                 .people()
                 .present()
@@ -145,25 +162,19 @@ impl PeopleWatch {
                 events.into_iter().map(|event| event.subject).collect()
             }
         };
-        let mut changes = Vec::new();
+        let mut left = Ok(());
         for subject in subjects {
-            // One that is of nobody is found by the check.
-            let Some(person) = service.people().person(&subject).cloned() else {
-                continue;
-            };
-            let seen = match service.look_at(&subject) {
-                Err(PeopleError::Provider(ProviderError::Missing)) => continue,
-                seen => seen?,
-            };
-            if seen.unknown > 0 {
-                let person = told(&service.people(), &subject, &person.name);
-                changes.push(Change::Happened(Cause::PasskeyRemoved {
-                    person: person.0,
-                    name: person.1,
-                }));
+            // One that is of nobody is found by the check, and one person that fails does not hide the next.
+            match service.look_at(&subject) {
+                Err(
+                    PeopleError::NotAllowed | PeopleError::Refused(_) | PeopleError::Provider(ProviderError::Missing),
+                )
+                | Ok(_) => {}
+                Err(error) => left = Err(error),
             }
         }
-        let since = self.read_until.unwrap_or(now);
+        left?;
+        let since = since.unwrap_or(now);
         let signed = service.shared.provider.events(EventKind::SignedIn, since)?;
         service.shared.file.change(|people| {
             for event in &signed {
@@ -171,7 +182,7 @@ impl PeopleWatch {
             }
         })?;
         self.read_until = Some(now.checked_sub(OVERLAP).unwrap_or(now));
-        Ok(changes)
+        Ok(())
     }
 
     /// Tell the provider what it was not told, person by person, until it does not answer.
@@ -187,14 +198,15 @@ impl PeopleWatch {
                     return Err(ProviderError::Unreachable.into());
                 }
                 Err(NotTold::Disk(error)) => return Err(error.into()),
-                // One person that the provider refuses does not stop the others: the check tells it.
+                // One person that the provider refuses does not stop the others: it is a difference from now on.
                 Ok(()) | Err(NotTold::Provider(_) | NotTold::Differs) => {}
             }
         }
         Ok(())
     }
 
-    /// Compare everybody and every group with the record (ACS-1.10, IDP-4.8, IDP-4.9). Nothing is changed.
+    /// Compare everybody and every group with the record (ACS-1.10, IDP-4.8, IDP-4.9). Nothing is changed, but a passkey that
+    /// `ornis` does not know is removed (IDP-4.11).
     fn check(&self) -> Result<Vec<Change>, PeopleError> {
         let provider = self.service.shared.provider.as_ref();
         if !provider.is_closed()? {
@@ -203,18 +215,25 @@ impl PeopleWatch {
         let mut observed: Vec<ObservedPerson> = Vec::new();
         for account in provider.accounts()? {
             let subject = account.subject.clone();
-            observed.extend(observe(provider, subject, Some(account))?);
+            observed.extend(observe(provider, subject.clone(), Some(account))?);
+            if self.service.people().person(&subject).is_some() {
+                let _turn = self.service.turn();
+                self.service.look_at(&subject)?;
+            }
             std::thread::sleep(self.check_pause);
         }
         let groups = provider.groups()?;
         // What the people are is read after what the provider said: a change between both is no difference.
         let _turn = self.service.turn();
-        let people = self.service.people();
+        let mut people = self.service.people();
         let mut differences = differing_people(&people, &observed, &[]);
         differences.retain(|difference| match difference {
             Difference::Person(subject, _) => self.differs_still(&people, subject),
             Difference::Group(_) => true,
         });
+        let of_people = |people: &mut People| mark(people, &differences);
+        self.service.shared.file.change(of_people)?;
+        mark(&mut people, &differences);
         differences.extend(differing_groups(&groups, &self.clients));
         let causes: Vec<Cause> = differences
             .iter()
@@ -237,6 +256,23 @@ impl PeopleWatch {
             // It was seen different once, and nobody can say now that it is not.
             Err(_) => true,
         }
+    }
+}
+
+/// Remember who differs in `people`, so that the notice of each lasts for as long as that (ACS-1.10). Whoever is still told
+/// something is marked by that.
+fn mark(people: &mut People, differences: &[Difference]) {
+    let differs = |subject: &Subject| {
+        let mut found = differences.iter();
+        found.any(|difference| matches!(difference, Difference::Person(other, _) if other == subject))
+    };
+    let known: Vec<Subject> = people
+        .everybody()
+        .filter(|person| person.pending.is_none())
+        .map(|person| person.subject.clone())
+        .collect();
+    for subject in known {
+        people.differs(&subject, differs(&subject));
     }
 }
 
@@ -287,8 +323,15 @@ fn asked(people: &People, now: SystemTime) -> Vec<Change> {
     for person in people.everybody() {
         let of = |ask: fn(Subject) -> Asked| asked.contains(&ask(person.subject.clone()));
         let (told, name) = told(people, &person.subject, &person.name);
-        let (absent, waits) = (told.clone(), told.clone());
+        let (absent, waits, differs) = (told.clone(), told.clone(), told.clone());
         changes.extend([
+            change(
+                person.differs,
+                Cause::RolesDiffer {
+                    person: differs,
+                    name: name.clone(),
+                },
+            ),
             change(of(Asked::SecondPasskey), Cause::SecondPasskey { person: told }),
             change(
                 of(Asked::AbsentAdministrator),

@@ -127,3 +127,5 @@
 "error.address-refused.next" = "Write one that begins with https:// and is not of this computer."
 "error.client-failed.happened" = "The test sign-in of {service} failed."
 "error.client-failed.next" = "Compare each value of the list with your provider, and try again."
+"mail.passkey-added" = "A new passkey was added to your account of Ornis. When: {time}. If it was not you, tell whoever manages Ornis at once."
+"console.record.passkey-added" = "Second passkey registered"

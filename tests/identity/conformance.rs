@@ -58,6 +58,7 @@ fn person(number: u32) -> NewAccount {
 /// Everything that a preparation leaves (IDP-4.4, IDP-4.10), twice.
 pub fn a_preparation_can_run_again(preparation: &dyn Preparation, plan: &Plan) {
     for run in 1..=2 {
+        assert_eq!(preparation.close(), Ok(()), "run {run}");
         assert_eq!(preparation.prepare(plan), Ok(()), "run {run}");
     }
 }

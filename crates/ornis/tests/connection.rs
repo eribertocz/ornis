@@ -149,12 +149,18 @@ fn acs_1_4_acs_1_5_case_9_case_9c_the_ceiling_follows_what_the_module_declares()
     }
 }
 
-/// Case 5j of `identity-provider.md`.
+/// Case 5j of `identity-provider.md`. C6 has no field for introspection, so a module could only be told of it with a key
+/// that nobody asked for: the entry has exactly those that its sheet declares.
 #[test]
 fn idp_7_6_case_5j_no_module_is_told_to_ask_about_a_token() {
-    for module in [Module::Accipiter, Module::Ceyx] {
-        let text = written(&installation(true), module, &ProviderInUse::Bundled).to_string();
-        assert!(!text.contains("introspect"), "{text}");
+    for (module, keys) in [
+        (Module::Accipiter, &["claim", "id", "issuer", "most"][..]),
+        (Module::Ceyx, &["client", "groups", "id", "issuer"][..]),
+    ] {
+        let file = written(&installation(true), module, &ProviderInUse::Bundled);
+        let entry = file["who"][0].as_table().expect("an entry");
+        let found: Vec<&str> = entry.keys().map(String::as_str).collect();
+        assert_eq!(found, keys, "{module:?}");
     }
 }
 

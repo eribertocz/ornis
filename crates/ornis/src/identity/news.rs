@@ -1,4 +1,4 @@
-//! What an administrator did and the others have to know (ACS-3.7): read from the record, which has it before anything
+//! What somebody did and others have to know (ACS-3.7, IDP-4.11): read from the record, which has it before anything
 //! else happens, so that neither a cut nor a stop hides it.
 
 use ornis_access::{Assignment, People, ProductRole, Subject};
@@ -21,6 +21,7 @@ pub const fn text_of(action: Action) -> Option<Key> {
         Action::PersonRemoved => Key::RECORD_PERSON_REMOVED,
         Action::LinkUsed => Key::RECORD_LINK_USED,
         Action::LinkCancelled => Key::RECORD_LINK_CANCELLED,
+        Action::PasskeyAdded => Key::RECORD_PASSKEY_ADDED,
         Action::PasskeyRemoved => Key::RECORD_PASSKEY_REMOVED,
         Action::PasskeyReviewed => Key::RECORD_PASSKEY_REVIEWED,
         Action::AdministratorsReviewed => Key::RECORD_ADMINISTRATORS_REVIEWED,
@@ -78,6 +79,7 @@ impl Sensitive {
             | Action::PersonInvited
             | Action::PersonDeactivated
             | Action::PersonActivated
+            | Action::PasskeyRemoved
             | Action::PersonRemoved => is_of_administrator(entry),
             _ => false,
         };
@@ -85,22 +87,77 @@ impl Sensitive {
         if !is_confirmed || target.outcome() == Some(Outcome::Undone) {
             return None;
         }
-        let concerned = target
-            .get(TargetMember::Issuer)
-            .zip(target.get(TargetMember::Subject))
-            .map(|(issuer, subject)| Person {
-                issuer: issuer.to_owned(),
-                subject: subject.to_owned(),
-            });
         Some(Self {
             actor: Person {
                 issuer: issuer.clone(),
                 subject: subject.clone(),
             },
             action: text_of(action)?,
-            concerned,
+            concerned: concerned(entry),
             instant: entry.instant,
         })
+    }
+}
+
+/// The person whom `entry` concerns.
+fn concerned(entry: &Entry) -> Option<Person> {
+    let target = &entry.target.known;
+    let person = target
+        .get(TargetMember::Issuer)
+        .zip(target.get(TargetMember::Subject))?;
+    Some(Person {
+        issuer: person.0.to_owned(),
+        subject: person.1.to_owned(),
+    })
+}
+
+/// What an entry of the record tells somebody.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum News {
+    /// An administrator did an action that is confirmed.
+    Sensitive(Sensitive),
+    /// `ornis` removed a passkey of this person that was not made from Ornis.
+    PasskeyRemoved(Person),
+    /// An administrator reviewed that.
+    PasskeyReviewed(Person),
+    /// This person made a second passkey, then.
+    PasskeyAdded(Person, SystemTime),
+}
+
+impl News {
+    /// What `entry` tells, if anything.
+    pub fn of(entry: &Entry) -> Option<Self> {
+        match entry.action.known()? {
+            Action::PasskeyRemoved if entry.actor == Actor::ORNIS => concerned(entry).map(Self::PasskeyRemoved),
+            Action::PasskeyReviewed => concerned(entry).map(Self::PasskeyReviewed),
+            Action::PasskeyAdded => concerned(entry).map(|person| Self::PasskeyAdded(person, entry.instant)),
+            _ => Sensitive::of(entry).map(Self::Sensitive),
+        }
+    }
+
+    /// Change `board` with it.
+    fn apply(&self, board: &mut Board, people: &People, now: SystemTime) {
+        let removed = |person: &Person| Cause::PasskeyRemoved {
+            person: person.clone(),
+            name: name_of(people, person),
+        };
+        match self {
+            Self::Sensitive(done) if has_another(people, &done.actor) => {
+                let cause = Cause::SensitiveChange {
+                    person: done.actor.clone(),
+                    name: name_of(people, &done.actor),
+                    action: done.action,
+                };
+                board.happened(cause, 1, now);
+            }
+            Self::PasskeyRemoved(person) => {
+                // The person is told too, not only those who act on it (IDP-4.11).
+                board.happened_for(person.clone(), removed(person), now);
+                board.happened(removed(person), 1, now);
+            }
+            Self::PasskeyReviewed(person) => board.solved(&removed(person)),
+            Self::Sensitive(_) | Self::PasskeyAdded(..) => {}
+        }
     }
 }
 
@@ -129,10 +186,9 @@ fn administrators(people: &People) -> Vec<Person> {
     active.collect()
 }
 
-/// Put in `board` what administrators did since the last entry that was told, a notice for the others, and give it for
-/// the mails. The first time nothing is told: what was done before is no news. When the record cannot be read it is
+/// Put in `board` what the record has since the last entry that was told, and give it for the mails. The first time nothing is told: what was done before is no news. When the record cannot be read it is
 /// tried again.
-pub fn tell(board: &mut Board, record: &Mutex<Record>, people: &People, now: SystemTime) -> Vec<Sensitive> {
+pub fn tell(board: &mut Board, record: &Mutex<Record>, people: &People, now: SystemTime) -> Vec<News> {
     let record = record.lock().unwrap_or_else(PoisonError::into_inner);
     let (last, _) = record.head();
     // A record that a restore brought has fewer entries than were told.
@@ -147,24 +203,34 @@ pub fn tell(board: &mut Board, record: &Mutex<Record>, people: &People, now: Sys
         return Vec::new();
     };
     drop(record);
-    let done: Vec<Sensitive> = entries.iter().filter_map(Sensitive::of).collect();
-    for sensitive in &done {
-        if has_another(people, &sensitive.actor) {
-            let cause = Cause::SensitiveChange {
-                person: sensitive.actor.clone(),
-                name: name_of(people, &sensitive.actor),
-                action: sensitive.action,
-            };
-            board.happened(cause, 1, now);
-        }
-    }
+    let news: Vec<News> = entries.iter().filter_map(News::of).collect();
+    news.iter().for_each(|one| one.apply(board, people, now));
     board.tell_up_to(last);
-    done
+    news
 }
 
-/// The mails of `sensitive`, one for each administrator, whoever did it too, and one for the person whom it concerns. None
-/// holds a link.
-pub fn letters(sensitive: &Sensitive, people: &People, catalog: &Catalog, zone: &Zone) -> Vec<(Person, Letter)> {
+/// The mails of `news`. None holds a link.
+pub fn letters(news: &News, people: &People, catalog: &Catalog, zone: &Zone) -> Vec<(Person, Letter)> {
+    match news {
+        News::Sensitive(done) => of_sensitive(done, people, catalog, zone),
+        News::PasskeyAdded(person, instant) => {
+            let text = Message::new(Key::MAIL_PASSKEY_ADDED).with("time", zone.written(*instant));
+            vec![(person.clone(), letter(catalog, &text))]
+        }
+        News::PasskeyRemoved(_) | News::PasskeyReviewed(_) => Vec::new(),
+    }
+}
+
+/// The letter with `text`, about a change.
+fn letter(catalog: &Catalog, text: &Message) -> Letter {
+    Letter {
+        subject: catalog.render(&Message::new(Key::MAIL_ACTION_SUBJECT)),
+        text: catalog.render(text),
+    }
+}
+
+/// The mails of `sensitive`: one for each administrator, whoever did it too, and one for the person whom it concerns.
+fn of_sensitive(sensitive: &Sensitive, people: &People, catalog: &Catalog, zone: &Zone) -> Vec<(Person, Letter)> {
     let mut receivers = administrators(people);
     receivers.extend(sensitive.concerned.clone());
     receivers.sort();
@@ -177,9 +243,6 @@ pub fn letters(sensitive: &Sensitive, people: &People, catalog: &Catalog, zone: 
         .with_text("action", Message::new(sensitive.action))
         .with("actor", name_of(people, &sensitive.actor))
         .with("time", zone.written(sensitive.instant));
-    let letter = Letter {
-        subject: catalog.render(&Message::new(Key::MAIL_ACTION_SUBJECT)),
-        text: catalog.render(&message),
-    };
+    let letter = letter(catalog, &message);
     receivers.into_iter().map(|person| (person, letter.clone())).collect()
 }

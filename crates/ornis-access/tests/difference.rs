@@ -5,7 +5,7 @@ mod support;
 
 use ornis_access::{
     Assignment, Difference, LastAdministrator, Mapping, NotInGroup, ObservedGroup, ObservedPerson, ObservedScopes,
-    People, ProductRole, bound_in_minutes, differing_groups, differing_people,
+    People, ProductRole, bound_in_minutes, differing_groups, differing_people, may_enter,
 };
 use ornis_findings::Code;
 use std::collections::BTreeSet;
@@ -16,6 +16,7 @@ fn observed(name: &str, role: Option<Assignment>) -> ObservedPerson {
         subject: subject(name),
         is_deactivated: false,
         is_provider_administrator: false,
+        has_own_scopes: false,
         groups: role.map(Assignment::group).into_iter().collect(),
         scopes: role.map(|role| ObservedScopes::Text(role.scopes_claim())),
     }
@@ -42,6 +43,36 @@ fn person(name: &str) -> Difference {
     Difference::Person(subject(name), Some(name.to_owned()))
 }
 
+/// Case 9f: told, and it still differs. It is a difference until the provider agrees, and nobody counts on it.
+#[test]
+fn acs_1_10_acs_3_1_case_9f_what_cannot_be_corrected_is_a_difference_too() {
+    let (mut people, right) = whole();
+    let leo = subject("leo");
+    people.change_role(&leo, Assignment::Reader).expect("changed");
+    assert_eq!(differences(&people, &right), [], "it is being told");
+    people.differs(&leo, true);
+    let mut out = right.clone();
+    out[1].groups.clear();
+    out[1].has_own_scopes = true;
+    out[1].scopes = None;
+    assert_eq!(differences(&people, &out), [person("leo")]);
+    assert!(!may_enter(&out[1]));
+    out[1].has_own_scopes = false;
+    assert!(may_enter(&out[1]));
+    out[1].is_provider_administrator = true;
+    assert!(!may_enter(&out[1]));
+    assert!(may_enter(&right[1]));
+    // Told at last.
+    settle(&mut people);
+    assert!(!people.person(&leo).expect("leo").differs);
+
+    let mut two = installation(&["ana", "leo"], &[]);
+    two.tell_again(&leo).expect("told again");
+    two.differs(&leo, true);
+    assert_eq!(two.active_administrators(), 1, "it is in no group");
+    assert!(two.change_role(&subject("ana"), Assignment::Reader).is_err());
+}
+
 /// Case 9e, and each of the other ways to change a person outside `ornis`.
 #[test]
 fn acs_1_10_idp_4_9_case_9e_every_change_outside_ornis_is_a_difference() {
@@ -52,7 +83,7 @@ fn acs_1_10_idp_4_9_case_9e_every_change_outside_ornis_is_a_difference() {
         change(&mut observed[1]);
         differences(&people, &observed)
     };
-    let changes: [&dyn Fn(&mut ObservedPerson); 8] = [
+    let changes: [&dyn Fn(&mut ObservedPerson); 9] = [
         &|one| one.groups.push("ornis-reader".to_owned()),
         &|one| one.groups = vec!["ornis-administrator".to_owned()],
         &|one| one.groups.clear(),
@@ -61,6 +92,7 @@ fn acs_1_10_idp_4_9_case_9e_every_change_outside_ornis_is_a_difference() {
         &|one| one.scopes = Some(ObservedScopes::Absent),
         &|one| one.is_deactivated = true,
         &|one| one.is_provider_administrator = true,
+        &|one| one.has_own_scopes = true,
     ];
     for (number, change) in changes.iter().enumerate() {
         assert_eq!(leo(change), [person("leo")], "change {number}");
