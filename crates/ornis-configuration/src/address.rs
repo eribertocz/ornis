@@ -103,6 +103,62 @@ impl HttpsAddress {
     }
 }
 
+impl HttpsAddress {
+    /// The public authority that `ornis` uses when the file names none (NET-3.1).
+    pub(crate) fn public_authority() -> Self {
+        const HOST: &str = "acme-v02.api.letsencrypt.org";
+        const PATH: &str = "/directory";
+        Self {
+            host: Host::Name(HOST.to_owned()),
+            port: 443,
+            path: PATH.to_owned(),
+            written: format!("https://{HOST}{PATH}"),
+        }
+    }
+}
+
+/// The DNS server of the customer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DnsServer {
+    /// The host.
+    pub host: Host,
+    /// The port, 53 when the file gives none.
+    pub port: u16,
+}
+
+impl DnsServer {
+    /// The server `text`, `host` or `host:port`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (host, port) = host_and_port(text, 53)?;
+        Some(Self { host, port })
+    }
+}
+
+impl fmt::Display for DnsServer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}:{}", self.host, self.port)
+    }
+}
+
+/// A name of DNS that is not that of a host, such as a zone or a key: its labels may also have `_`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DnsName(String);
+
+impl DnsName {
+    /// The name `text`, in lower case.
+    pub fn parse(text: &str) -> Option<Self> {
+        let allowed = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
+        let label = |label: &str| (1..=63).contains(&label.len()) && label.bytes().all(allowed);
+        let is_name = text.len() <= 253 && text.split('.').all(label);
+        is_name.then(|| Self(text.to_ascii_lowercase()))
+    }
+
+    /// The name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// The mail server of the customer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MailServer {

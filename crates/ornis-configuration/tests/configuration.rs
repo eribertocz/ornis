@@ -83,6 +83,22 @@ fn values(key: &str) -> (Vec<String>, Vec<&'static str>) {
             &["'https://proxy.example.com:3128'"],
             &["'https://user:hidden@proxy.example.com'", "'proxy:3128'"],
         ),
+        "address.acme_directory" => (
+            &[
+                "'https://acme.example.com/directory'",
+                "'https://acme.example.com:14000/dir'",
+            ],
+            &["'http://acme.example.com/directory'", "'acme.example.com'"],
+        ),
+        "address.dns_server" => (
+            &["'ns1.example.com'", "'10.0.0.5:5353'", "'[::1]:53'"],
+            &["'tcp://ns1'", "'ns1:0'", "'ns1:x'", "'::1'"],
+        ),
+        "address.dns_zone" | "address.dns_key_name" => (
+            &["'acme.example.com'", "'_acme-challenge.example.com'", "'ornis-key'"],
+            &["''", "'a..b'", "'example.com.'", "'a b'", "'*.example.com'"],
+        ),
+        "address.dns_key_algorithm" => (&["'hmac-sha256'", "'hmac-sha512'"], &["'hmac-md5'", "'sha256'"]),
         "mail.server" => (
             &["'mail.example.com'", "'10.0.0.5:587'", "'[::1]:465'"],
             &["'smtps://mail'", "'mail:x'", "'user@mail'", "'::1'"],
@@ -152,7 +168,17 @@ fn cfg_1_1_the_keys_are_those_of_the_specification() {
     let added: Vec<&str> = KEYS.into_iter().filter(|key| later.contains(key)).collect();
     assert_eq!(
         added,
-        ["identity.console_client", "mail.security", "mail.sender", "mail.user"]
+        [
+            "address.acme_directory",
+            "address.dns_server",
+            "address.dns_zone",
+            "address.dns_key_name",
+            "address.dns_key_algorithm",
+            "identity.console_client",
+            "mail.security",
+            "mail.sender",
+            "mail.user"
+        ]
     );
     let roles = ["reader", "author", "administrator", "auditor"];
     let specified: Vec<String> = keys
@@ -175,6 +201,15 @@ fn cfg_1_1_an_empty_file_means_every_default() {
             (None, Devices::ThisComputer)
         );
         assert_eq!(configuration.address.kind, AddressKind::Internal);
+        assert_eq!(
+            configuration.address.acme_directory.as_str(),
+            "https://acme-v02.api.letsencrypt.org/directory"
+        );
+        assert_eq!(
+            HttpsAddress::parse("https://acme-v02.api.letsencrypt.org/directory"),
+            Some(configuration.address.acme_directory)
+        );
+        assert_eq!(configuration.address.dns_key_algorithm.as_str(), "hmac-sha256");
         assert_eq!(configuration.identity.path, IdentityPath::Bundled);
         assert_eq!(
             (configuration.backup.daily_kept, configuration.backup.weekly_kept),

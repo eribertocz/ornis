@@ -59,6 +59,17 @@ pub enum Cause {
         /// How near its end is.
         level: CertificateLevel,
     },
+    /// The certificate of the company should be replaced by a new one, which only a person can bring (NET-3.6): one
+    /// cause, whose level changes.
+    CompanyCertificate {
+        /// How near its end is.
+        level: CertificateLevel,
+        /// When it ends.
+        #[serde(with = "ornis_clock::instant")]
+        end: SystemTime,
+    },
+    /// The public authority has new terms, and no certificate is renewed until a person accepts them (NET-3.9).
+    CertificateTerms,
     /// The installed row was withdrawn.
     RowWithdrawn,
     /// Another device uses `name`.
@@ -214,6 +225,11 @@ impl Cause {
                 CertificateLevel::Ending => (Key::NOTICE_CERTIFICATE_ENDING, Severe, "address"),
                 CertificateLevel::LastThird => (Key::NOTICE_CERTIFICATE_LAST_THIRD, Attention, "address"),
             },
+            Self::CompanyCertificate { level, .. } => match level {
+                CertificateLevel::Ending => (Key::NOTICE_CERTIFICATE_COMPANY_ENDING, Severe, "address"),
+                CertificateLevel::LastThird => (Key::NOTICE_CERTIFICATE_COMPANY, Attention, "address"),
+            },
+            Self::CertificateTerms => (Key::NOTICE_CERTIFICATE_TERMS, Attention, "address"),
             Self::RowWithdrawn => (Key::NOTICE_ROW_WITHDRAWN, Severe, "versions"),
             Self::NameTaken { address: None, .. } => (Key::NOTICE_NAME_TAKEN, Severe, "address"),
             Self::NameTaken { .. } => (Key::NOTICE_NAME_TAKEN_BY, Severe, "address"),
@@ -300,6 +316,7 @@ impl Cause {
             | (Self::AdministratorWaits { person: one, .. }, Self::AdministratorWaits { person: two, .. })
             | (Self::SensitiveChange { person: one, .. }, Self::SensitiveChange { person: two, .. }) => one == two,
             (Self::ManyAdministrators { .. }, Self::ManyAdministrators { .. })
+            | (Self::CompanyCertificate { .. }, Self::CompanyCertificate { .. })
             | (Self::BackupMissed { .. }, Self::BackupMissed { .. })
             | (Self::PublicAddress { .. }, Self::PublicAddress { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
@@ -335,6 +352,7 @@ impl Cause {
             Self::PublicAddress { address } => message.with("address", address),
             Self::DiskRoom { folder, .. } | Self::BackupFolderAbsent { folder } => message.with("folder", folder),
             Self::MemoryNearLimit { service } => message.with("service", service),
+            Self::CompanyCertificate { end, .. } => message.with("date", zone.local(*end).0.to_string()),
             Self::BackupMissed { next } => message.with("time", zone.written(*next)),
             Self::RecordAltered { entry } => message.with("entry", entry.to_string()),
             _ => message,

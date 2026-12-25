@@ -1,10 +1,12 @@
 //! The keys of CFG-2: the one schema of `ornis.toml` and of the answers file.
 
-use crate::address::{Host, HttpsAddress, MailServer};
+use crate::address::{DnsName, DnsServer, Host, HttpsAddress, MailServer};
 use crate::keys::Keys;
 use crate::problem::ConfigurationError;
 use crate::ranges::NetworkRange;
-use crate::values::{AddressKind, Devices, IdentityPath, InstallationName, MailSecurity, OutsideCopy, is_identifier};
+use crate::values::{
+    AddressKind, Devices, DnsKeyAlgorithm, IdentityPath, InstallationName, MailSecurity, OutsideCopy, is_identifier,
+};
 use ornis_catalog::Language;
 use ornis_clock::HourOfDay;
 use ornis_durable::{Disk, FileName};
@@ -21,13 +23,18 @@ const QUIET_HOUR: HourOfDay = match HourOfDay::new(2, 30) {
 };
 
 /// Every key of CFG-2, in its order.
-pub const KEYS: [&str; 28] = [
+pub const KEYS: [&str; 33] = [
     "language",
     "installation.name",
     "installation.devices",
     "address.kind",
     "address.domain",
     "address.dns_provider",
+    "address.acme_directory",
+    "address.dns_server",
+    "address.dns_zone",
+    "address.dns_key_name",
+    "address.dns_key_algorithm",
     "identity.path",
     "identity.issuer",
     "identity.console_client",
@@ -70,6 +77,16 @@ pub struct Address {
     pub domain: Option<Host>,
     /// `address.dns_provider`: `rfc2136` or the key of a guide.
     pub dns_provider: Option<String>,
+    /// `address.acme_directory`: the public authority (NET-3.1).
+    pub acme_directory: HttpsAddress,
+    /// `address.dns_server`: where the challenge records are written (NET-3.7).
+    pub dns_server: Option<DnsServer>,
+    /// `address.dns_zone`: the zone of those records.
+    pub dns_zone: Option<DnsName>,
+    /// `address.dns_key_name`. The key itself is only in the issuing helper (NET-3.8).
+    pub dns_key_name: Option<DnsName>,
+    /// `address.dns_key_algorithm`.
+    pub dns_key_algorithm: DnsKeyAlgorithm,
 }
 
 /// The identities.
@@ -234,6 +251,15 @@ fn address(keys: &mut Keys) -> Address {
             .unwrap_or(AddressKind::Internal),
         domain: keys.text("address.domain", Host::name),
         dns_provider: keys.text("address.dns_provider", provider),
+        acme_directory: keys
+            .text("address.acme_directory", HttpsAddress::parse)
+            .unwrap_or_else(HttpsAddress::public_authority),
+        dns_server: keys.text("address.dns_server", DnsServer::parse),
+        dns_zone: keys.text("address.dns_zone", DnsName::parse),
+        dns_key_name: keys.text("address.dns_key_name", DnsName::parse),
+        dns_key_algorithm: keys
+            .text("address.dns_key_algorithm", DnsKeyAlgorithm::parse)
+            .unwrap_or(DnsKeyAlgorithm::HmacSha256),
     }
 }
 
