@@ -38,12 +38,12 @@ notices through it. Until Ceyx offers it, the console of `ornis` shows them.
   no administrator able to sign in, a certificate ending in less than 7 days, a withdrawn row, a
   name taken, a port taken, almost no disk room, the clock moved, an altered record (ADM-6.5), a
   local call taken by another program (ARC-1.4), the backup folder absent (BKP-1.7), roles that
-  differ from the record (ACS-1.10), a passkey not made from Ornis (IDP-4.11), an upgrade that failed at night (UPG-3.2), an engine that is
+  differ from the record (ACS-1.10), a passkey not made from Ornis (IDP-4.11), an administrator who waits for a confirmation (ACS-6.5), an upgrade that failed at night (UPG-3.2), an engine that is
   not supported (INS-4.2)). It shows a band on the home screen of whoever must act.
 - **NTC-2.2.** `attention`: an action is recommended (second passkey, second administrator, outside
   copy of the seals, a certificate in its last third, low backup room, low disk room (PRC-8.2),
   no device arrived yet (INS-5.5), no check of versions for 14 days, memory near the limit, an
-  upgrade available, the review of administrators, a backup missed (PRC-4.2), a Compose file changed by hand (INS-4.10)).
+  upgrade available, the review of administrators, more than five of them (ACS-3.3), one who does not sign in (ACS-3.8), what another administrator did (ACS-3.7), a backup missed (PRC-4.2), a Compose file changed by hand (INS-4.10)).
 - **NTC-2.3.** The texts and the places are those of [`../reference/texts.md`](../reference/texts.md).
 
 ## Test cases

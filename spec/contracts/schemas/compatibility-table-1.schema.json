@@ -123,6 +123,32 @@
                 "signer": {
                   "type": "string",
                   "minLength": 1
+                },
+                "files": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "platform",
+                      "name",
+                      "sha256"
+                    ],
+                    "properties": {
+                      "platform": {
+                        "$ref": "#/$defs/platform"
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -203,6 +229,58 @@
                 "supported",
                 "restore_only"
               ]
+            }
+          }
+        },
+        "clients": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/module"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "redirect_paths",
+              "sign_out_paths",
+              "back_channel_logout_path",
+              "offline_access"
+            ],
+            "properties": {
+              "redirect_paths": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9._~/-]*$"
+                },
+                "minItems": 1
+              },
+              "sign_out_paths": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9._~/-]*$"
+                }
+              },
+              "back_channel_logout_path": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^/(?!/)(?!.*\\.\\.)[A-Za-z0-9._~/-]*$"
+                  }
+                ]
+              },
+              "offline_access": {
+                "type": "boolean"
+              }
             }
           }
         }
