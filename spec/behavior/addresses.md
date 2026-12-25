@@ -116,7 +116,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
   the assistant. No service of the maintainer takes part.
 - **NET-3.2.** For an installation inside the internal network, the challenge is DNS-01. The guide
   recommends delegating `_acme-challenge.<name>` by CNAME to a zone used only for that, so the key
-  `ornis` holds can change nothing else, and publishing CAA records. RFC 2136 is supported first;
+  `ornis` holds can change nothing else, and publishing CAA records with the authority, the account and `dns-01` as the only way. RFC 2136 is supported first;
   other providers through the guide. The guide says that every public certificate names its hosts
   in public logs.
 - **NET-3.3.** Only when the installation is open to the internet (NET-5.2) may HTTP-01 or
@@ -128,7 +128,28 @@ constraints (RFC 5280), mDNS (RFC 6762).
   intermediates, and one PEM file with its PKCS #8 key, not encrypted. `ornis` refuses it with
   `ORN_NET_CERTIFICATE_INVALID`, naming the first cause in this order: unreadable, key of another
   certificate, a name of NET-4.1 missing, not valid today, chain incomplete. The key goes to the
-  updater (PRC-5.7). `ornis` cannot renew it: the notices are those of NET-3.4, and both ask for a new file.
+  updater (PRC-5.7). `ornis` cannot renew it: the notices come at the times of NET-3.4, as `notice.certificate-company` and `notice.certificate-company-ending`, and both ask for a new file.
+  The chain is complete when the leaf reaches, through the certificates of the file, a root that this computer trusts. A name with `*` serves for one label, and only
+  the first. One certificate serves every service, and a new one is checked in the same way before it takes the place of the one in use.
+- **NET-3.7.** **The record.** For each name of NET-4.1 under `<address>`, the challenge is one TXT record. When `_acme-challenge.<name>` is inside `address.dns_zone`, the record has that name. Otherwise
+  the challenge is delegated, and the record is `_acme-challenge.<name>.<address.dns_zone>`: the guide and the assistant give the CNAME line of each name, ready to copy. A name longer than 253 bytes
+  is refused before anything is asked.
+  1. Every update has TSIG and goes by TCP to `address.dns_server`; an answer without a valid signature is a refusal. An update adds one value and never replaces those that it did not write.
+  2. The record is ready when `address.dns_server` itself answers it. `ornis` asks every 5 seconds for at most 2 minutes [Default], and only then tells the authority. Otherwise it is `ORN_NET_DNS_NOT_UPDATED`, and the authority is told nothing.
+  3. Each value is deleted when its order ends, well or badly. The helper writes it down before it adds it, so a power cut leaves none for longer than the next start.
+- **NET-3.8.** **The permission.** `ornis` gives the key of the DNS permission to the issuing helper once, with the server, the zone, the name and the algorithm of the key, and `<address>`, and keeps no copy of the key. The helper
+  tries it with a record of its own, which it adds, reads and deletes, before it takes the place of the one before. From then on it takes from `ornis` only a name of NET-4.1 and a value of 43 characters of base64url: it builds
+  the name of the record itself, and refuses everything else (PRC-5.3).
+- **NET-3.9.** **The authority.** Every address that the ACME directory gives is `https` and of the same host as `address.acme_directory`; another is refused as `ORN_NET_ACME_REFUSED`.
+  1. **Account.** The account has a key of its own and no mail address. The terms are shown with their address, and are accepted by an administrator, once for each address of the terms; the record keeps it. When the authority asks for new terms, a renewal
+     waits for a person and says so with the notice of NET-3.4.
+  2. **One certificate for each service,** with only its name. The request comes from the updater (PRC-5.7). What the authority returns is checked before it is used, as in NET-3.6 but against the public roots of this computer, and has to be of that request.
+     Otherwise it is `ORN_NET_CERTIFICATE_INVALID` and the one in use stays.
+  3. **An order is kept** in its file before the challenge is written, so after a cut the same order goes on, and no new one is asked while it is alive.
+  4. **When it fails.** A failed order is tried again after 1 hour, and then after twice the time before, at most once a day. When the authority says until when to wait, nothing is asked before that instant. In the first start a person sees the error at once, and
+     "Try again" asks for a new order, at most 3 times in an hour: the public authorities close the door for longer to whoever goes on.
+- **NET-3.10.** **Renewal by window.** `ornis` asks the authority for the window of each certificate every 6 hours, or when it says, and takes one instant at random inside it. A window that is already past means now. When the authority offers none, or its answer
+  is not valid, NET-3.4 gives the instant. The new certificate says which one it replaces. A computer that slept through the instant renews when it wakes up.
 - **NET-3.5.** The guide warns to turn on the automatic renewal of the domain itself.
 
 ## NET-4 Names and ports
@@ -257,6 +278,15 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 5 | 45-day public certificate | Renewed in its ARI window | NET-3.4 |
 | 6 | Own domain, internal network | DNS-01 only; nothing listens on the internet | NET-3.2 |
 | 6b | A company certificate with each cause of NET-3.6, and with two at once | Refused; the first cause named | NET-3.6 |
+| 6c | A company certificate `*.example.com` for `data.ornis.example.com`, and one whose root this computer does not trust | Refused: a name missing; chain incomplete | NET-3.6 |
+| 6d | The zone of the domain itself, and a zone of its own with the CNAME lines | One TXT at the name that each case gives; no other record changes | NET-3.7 |
+| 6e | The DNS server refuses, does not sign, answers late, or accepts and never shows the record | `ORN_NET_DNS_NOT_UPDATED` in at most 2 minutes; the authority was asked for no check | NET-3.7 |
+| 6f | A power cut after each step of an order | The same order ends; no TXT value of `ornis` is left | NET-3.7, NET-3.9 |
+| 6g | The issuing helper asked by `ornis` for a record of another name, another type, a value of another form or another zone; a key that the server refuses | Refused, nothing sent; the key of before stays | NET-3.8 |
+| 6h | A directory with an address of another host or of `http`; a certificate of another key, of another name, of another root and already ended | Refused; the one in use stays | NET-3.9 |
+| 6i | The authority without an answer, with a refusal, with a limit until an instant, and with new terms | Its code and its text; nothing asked before the instant; a person asked to accept | NET-3.9 |
+| 6j | A window in the past, one without sense, none, and a computer asleep during its instant | Renewed now; at two thirds; at two thirds; when it wakes up | NET-3.10 |
+| 6k | Every file, log and record searched for the key of the DNS permission after it is given, and after an order | Only in the folder of the issuing helper | NET-3.8 |
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
 | 8b | Another rule of the computer opens a port of NET-4.2 to everybody; Windows, nftables alone, `ufw` and `firewalld`; and Windows with its network turned public | A public address refused; an internal one answered, except in the public network | NET-5.9 |
