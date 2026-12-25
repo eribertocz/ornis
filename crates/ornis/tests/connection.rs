@@ -1,0 +1,216 @@
+//! What each module and the provider receive so that persons sign in, with invented modules (ACS-1, IDP-7).
+#![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
+
+use ornis::identity::{ClientPaths, ProviderInUse, Reached, issuer_of, notified_hosts, plan_of, roles_of};
+use ornis_access::{Mapping, ProductRole};
+use ornis_findings::Module;
+use ornis_identity::{CONSOLE_CLIENT, Secret};
+use ornis_module::{Installation, IssuerIdentifier, Layout, Values, configuration_of};
+use ornis_release_sheet::{ReleaseSheet, SheetReader};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::Path;
+
+const SERVICE: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/service-1-1.json");
+const CONSOLE: &str = "https://office.local:8443";
+const PAGES: &str = "https://ceyx.office.local";
+const TOKENS: &str = "https://accipiter.office.local:8444";
+
+/// An invented module named `module`, with these bindings.
+fn sheet(module: &str, bindings: &Value) -> ReleaseSheet {
+    let mut sheet: Value = serde_json::from_str(&SERVICE.replace("accipiter", module)).expect("JSON");
+    for (key, value) in bindings.as_object().expect("an object") {
+        sheet["configuration"]["bindings"][key] = value.clone();
+    }
+    sheet["accepts"] = json!([]);
+    let bytes = serde_json::to_vec(&sheet).expect("JSON");
+    SheetReader::new()
+        .expect("a schema")
+        .read(&bytes)
+        .expect("a valid sheet")
+}
+
+/// One module that shows pages and one that takes the tokens of their persons. `reads_the_claim` says that the
+/// second one declares the binding of ACS-1.8.
+fn installation(reads_the_claim: bool) -> Installation {
+    let mut keys = json!({ "client_id": null, "client_secret": null, "groups_claim": null, "scope_ceiling": "most" });
+    if reads_the_claim {
+        keys["scope_claim"] = json!("claim");
+    }
+    let tokens = json!({
+        "issuer_keys": keys, "issuers": "who", "peers": {}, "peer_places": [], "role_mapping": null,
+    });
+    let pages = json!({
+        "issuer_keys": { "client_id": "client", "client_secret": null, "groups_claim": "groups", "scope_ceiling": null },
+        "issuers": "who", "peers": { "accipiter": "source" }, "peer_places": [],
+        "role_mapping": { "key": "map", "roles": ["Reader", "Author", "Administrator"] },
+    });
+    let sheets = vec![sheet("accipiter", &tokens), sheet("ceyx", &pages)];
+    Installation::new(Layout::linux(Path::new("/")), sheets, 16 << 30)
+}
+
+fn reached() -> HashMap<Module, Reached> {
+    let paths = ClientPaths {
+        returns: vec!["/back".to_owned()],
+        sign_out_returns: vec!["/".to_owned()],
+        sign_out_notice: Some("/ended".to_owned()),
+    };
+    let of = |address: &str, paths: ClientPaths| Reached {
+        address: address.to_owned(),
+        paths,
+        secret: Some(Secret::new("a-secret-that-nobody-asked-for")),
+    };
+    HashMap::from([
+        (Module::Accipiter, of(TOKENS, ClientPaths::default())),
+        (Module::Ceyx, of(PAGES, paths)),
+    ])
+}
+
+/// The configuration that `ornis` writes in `module` for `provider`, as TOML.
+fn written(installation: &Installation, module: Module, provider: &ProviderInUse) -> toml::Table {
+    let identifier = IssuerIdentifier::new("people").expect("an identifier");
+    let issuer = issuer_of(installation, module, (&identifier, "https://id.office.local"), provider);
+    let values = Values {
+        listen_address: "0.0.0.0".to_owned(),
+        listen_port: 443,
+        public_url: PAGES.to_owned(),
+        issuers: issuer.into_iter().collect(),
+        roles: roles_of(installation, module, provider),
+        peers: HashMap::new(),
+        language: "en".to_owned(),
+    };
+    let text = configuration_of(installation, module, &values)
+        .expect("written")
+        .expect("a configuration");
+    text.parse().expect("TOML")
+}
+
+fn company() -> ProviderInUse {
+    let mapping = Mapping::new("g-1".to_owned()).with(ProductRole::Reader, "g-2".to_owned());
+    ProviderInUse::Company {
+        mapping: mapping.with(ProductRole::Auditor, "g-3".to_owned()),
+        clients: HashMap::from([(Module::Ceyx, "pages-of-the-office".to_owned())]),
+    }
+}
+
+/// Cases 9 and 9c of `access.md`.
+#[test]
+fn acs_1_4_acs_1_5_case_9_case_9c_the_ceiling_follows_what_the_module_declares() {
+    let full = ["discover", "query", "export", "background", "operate", "admin", "audit"];
+    for (reads, scopes) in [(true, &full[..]), (false, &full[..3])] {
+        let file = written(&installation(reads), Module::Accipiter, &ProviderInUse::Bundled);
+        let entry = &file["who"][0];
+        let expected: Vec<toml::Value> = scopes.iter().map(|scope| format!("accipiter:{scope}").into()).collect();
+        assert_eq!(entry["most"], toml::Value::Array(expected));
+        assert_eq!(
+            entry.get("claim").and_then(toml::Value::as_str),
+            reads.then_some("ornis_scopes")
+        );
+        // The roles of the model belong to whoever writes the model.
+        assert!(!file.to_string().contains("roles_map") && !file.to_string().contains("roles_allow"));
+    }
+}
+
+/// Case 5j of `identity-provider.md`.
+#[test]
+fn idp_7_6_case_5j_no_module_is_told_to_ask_about_a_token() {
+    for module in [Module::Accipiter, Module::Ceyx] {
+        let text = written(&installation(true), module, &ProviderInUse::Bundled).to_string();
+        assert!(!text.contains("introspect"), "{text}");
+    }
+}
+
+#[test]
+fn acs_1_4_acs_1_7_acs_1_9_every_group_of_ornis_has_its_role_and_an_auditor_has_none() {
+    let file = written(&installation(true), Module::Ceyx, &ProviderInUse::Bundled);
+    let roles = file["map"].as_table().expect("a table");
+    let expected = [
+        ("ornis-administrator", "Administrator"),
+        ("ornis-administrator-auditor", "Administrator"),
+        ("ornis-author", "Author"),
+        ("ornis-author-auditor", "Author"),
+        ("ornis-reader", "Reader"),
+        ("ornis-reader-auditor", "Reader"),
+    ];
+    let found: Vec<(&str, &str)> = roles
+        .iter()
+        .map(|(group, role)| (group.as_str(), role.as_str().expect("text")))
+        .collect();
+    assert_eq!(found, expected);
+    assert_eq!(file["who"][0]["client"].as_str(), Some("ceyx"));
+}
+
+/// Case 8 of `access.md`.
+#[test]
+fn acs_1_6_acs_2_3_case_8_a_group_of_the_company_that_was_not_chosen_is_nowhere() {
+    let installation = installation(true);
+    let file = written(&installation, Module::Ceyx, &company());
+    let roles = file["map"].as_table().expect("a table");
+    assert_eq!(roles.len(), 2, "that of the auditors has no role there");
+    assert_eq!(
+        (roles["g-1"].as_str(), roles["g-2"].as_str()),
+        (Some("Administrator"), Some("Reader"))
+    );
+    assert!(!file.to_string().contains("ornis-") && !file.to_string().contains("finance-admin"));
+    // One group with two roles gives the stronger one.
+    let ProviderInUse::Company { clients, .. } = company() else {
+        unreachable!("a company")
+    };
+    let mapping = Mapping::new("g".to_owned()).with(ProductRole::Reader, "g".to_owned());
+    let twice = ProviderInUse::Company { mapping, clients };
+    assert_eq!(roles_of(&installation, Module::Ceyx, &twice)["g"], "Administrator");
+}
+
+/// The same keys with one provider and with the other: no module knows which one it is.
+#[test]
+fn idp_1_3_idp_7_3_the_modules_receive_one_format() {
+    let installation = installation(false);
+    for module in [Module::Accipiter, Module::Ceyx] {
+        let keys = |provider| {
+            let file = written(&installation, module, provider);
+            let entry = file["who"][0].as_table().expect("a table").clone();
+            entry.keys().cloned().collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&ProviderInUse::Bundled), keys(&company()));
+    }
+    let file = written(&installation, Module::Ceyx, &company());
+    assert_eq!(file["who"][0]["client"].as_str(), Some("pages-of-the-office"));
+    // A module whose client the company did not make yet has no way to sign in, and no wrong one.
+    let ProviderInUse::Company { mapping, .. } = company() else {
+        unreachable!("a company")
+    };
+    let clients = HashMap::new();
+    let missing = ProviderInUse::Company { mapping, clients };
+    assert!(
+        written(&installation, Module::Ceyx, &missing)["who"]
+            .as_array()
+            .is_some_and(Vec::is_empty)
+    );
+}
+
+#[test]
+fn idp_7_1_idp_7_5_idp_7_8_the_plan_has_a_client_for_each_module_where_persons_sign_in() {
+    let plan = plan_of(&installation(true), &reached(), CONSOLE, Secret::new("kept"));
+    let [console, pages] = &plan.clients[..] else {
+        panic!("{:?}", plan.clients)
+    };
+    assert_eq!(console.identifier, CONSOLE_CLIENT);
+    assert_eq!(console.returns, [format!("{CONSOLE}/signed-in")]);
+    assert_eq!(pages.identifier, "ceyx");
+    assert_eq!(pages.returns, [format!("{PAGES}/back")]);
+    assert_eq!(pages.sign_out_returns, [format!("{PAGES}/")]);
+    assert_eq!(pages.sign_out_notice, Some(format!("{PAGES}/ended")));
+    // The module takes no secret, so its client is a public one.
+    assert_eq!(pages.secret, None);
+    assert_eq!(pages.interface.as_deref(), Some(TOKENS));
+    let resources: Vec<&str> = plan
+        .interfaces
+        .iter()
+        .map(|interface| interface.resource.as_str())
+        .collect();
+    assert_eq!(resources, [TOKENS]);
+    assert_eq!(
+        notified_hosts(&plan).into_iter().collect::<Vec<_>>(),
+        ["ceyx.office.local"]
+    );
+}

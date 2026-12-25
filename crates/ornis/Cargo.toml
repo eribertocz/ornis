@@ -27,6 +27,7 @@ ornis-outbound = { path = "../ornis-outbound" }
 ornis-ports = { path = "../ornis-ports" }
 ornis-random = { path = "../ornis-random" }
 ornis-record = { path = "../ornis-record" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
 ornis-schedule = { path = "../ornis-schedule" }
 ornis-services = { path = "../ornis-services" }
 ornis-task = { path = "../ornis-task" }
@@ -40,8 +41,8 @@ zeroize.workspace = true
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
-ornis-release-sheet = { path = "../ornis-release-sheet" }
 rcgen.workspace = true
+toml.workspace = true
 tokio = { workspace = true, features = ["net", "test-util"] }
 
 [lints]
