@@ -124,7 +124,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   ACS-1.10 includes the mark, and one that appears is the severe notice of that rule.
 - **IDP-4.10.** **Its first-administrator page never opens.** The provider gives its own administration to the first visitor while it has no person.
   So a preparation creates first the person `ornis-setup`, deactivated, with no group, passkey or address, and the provider answers outside loopback only
-  after `GET /api/signup/setup` answers 404. `ornis` asks it at each start and every minute [Default]. If the page is ever open, or that person is missing, the provider is stopped at once and prepared again before it answers anybody. `ornis` never shows, counts, changes or removes that person, and creates it again when it is missing.
+  after `GET /api/signup/setup` answers 404. `ornis` asks it at each start and every minute [Default]. If the page is ever open, or that person is missing, the provider is stopped at once, that person is created again while only this computer reaches it, and then it answers again. If any of it fails it stays stopped, and it is tried at the next look. `ornis` never shows, counts, changes or removes that person, and creates it again when it is missing.
 
 - **IDP-4.11.** **Every passkey is known.** The provider lets whoever holds an open session add a passkey, without asking for the one that exists. So `ornis` keeps the identifier
   of each passkey that was made through one of its links or its page of the second passkey, and each of those admits exactly one. Every minute [Default], from the log of the provider, before each confirmation

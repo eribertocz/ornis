@@ -315,15 +315,17 @@ DLV-8).
   or undoes the task, as the journal allows, then shows the outcome in the console and records it
   (ADM-6). A task that can be neither finished nor undone keeps its hold, and `ornis` goes on
   running, so that the console shows `task.unsettled`; it is also an error line of the log.
-- **PRC-7.12.** **Files of the people**, contracts as those of PRC-7.4, with the bundled provider only. Their schemas are beside the code.
+- **PRC-7.12.** **Files of the people**, contracts as those of PRC-7.4, the first three with the bundled provider only. Their schemas are beside the code.
   1. In the state folder, `people.json`: the issuer, and for each person its subject, name, mail address, role, how far it came, whether it is deactivated, removed or waits for a
      confirmation (ACS-6.5), the passkeys that `ornis` knows with the issuer of each, what the provider still has to be told, and its last sign-in; and the last review (ACS-3.8). It is
      what the rules call the role that the record keeps.
   2. In the state folder, `links.json`: for each link (IDP-8), its SHA-256, what it is for, its person, its two lengths, how it ended, and the SHA-256 of the cookie of the browser that used it. Neither a link nor
      a cookie is ever in it.
   3. In the secret folder of `ornis`, `provider-client-secret` (IDP-4.8) and `login-codes.json`, with only the codes that are neither used nor voided (IDP-8.5).
+  4. In the state folder, and only on the paths `company` and `bridge`, `last-administrator.json`, `{"version":1,"signed_in":"<instant>" or null,"is_empty":<true or false>}`: the last sign-in of a member of the group of
+     administrators, and whether the provider says that the group is empty (ACS-5.3).
   A change is on the disk before the provider is told of it, and a task that a cut left is finished from these files. When one is damaged, `ornis` guesses nothing (`ORN_PRC_STATE_UNKNOWN`): nobody receives a role, and
-  the way out is a restore. The four are in every backup, and IDP-8.8 holds after a restore.
+  the way out is a restore. All are in every backup, and IDP-8.8 holds after a restore.
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
   `ornis` writes a durable hold; also before it undoes such a step. The unit of systemd and `ornis-service-host` check it, so a held
   service does not start, neither by itself after a power cut nor by hand, except as PRC-7.8 allows. In the server door
