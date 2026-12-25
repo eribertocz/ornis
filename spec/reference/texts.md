@@ -87,6 +87,28 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.issuer-mismatch.next` | | "Write the address exactly as your provider gives it." | "Escriba la dirección exactamente como la da su proveedor." |
 | `error.address-refused.happened` | `ORN_IDP_ADDRESS_REFUSED` | "That address cannot be used to sign in." | "Esa dirección no se puede usar para entrar." |
 | `error.address-refused.next` | | "Write one that begins with https:// and is not of this computer." | "Escriba una que empiece por https:// y que no sea de esta computadora." |
+| `error.acme.unreachable.happened` | `ORN_NET_ACME_UNREACHABLE` | "The service that gives the certificates does not answer." | "El servicio que entrega los certificados no responde." |
+| `error.acme.unreachable.next` | | "Check that this computer has internet, and try again. If you already have a certificate, it stays in use." | "Compruebe que esta computadora tenga internet e inténtelo de nuevo. Si ya tiene un certificado, sigue en uso." |
+| `error.acme.refused.happened` | `ORN_NET_ACME_REFUSED` | "The service that gives the certificates did not accept the address {name}." | "El servicio que entrega los certificados no aceptó la dirección {name}." |
+| `error.acme.refused.next` | | "Check that the domain is written correctly and belongs to your organization. The guide shows the lines that it needs." | "Compruebe que el dominio esté bien escrito y sea de su organización. La guía muestra las líneas que necesita." |
+| `error.acme.terms.happened` | `ORN_NET_ACME_REFUSED` | "The service that gives the certificates has new terms." | "El servicio que entrega los certificados tiene condiciones nuevas." |
+| `error.acme.terms.next` | | "Read them and accept them, so that the certificates go on being renewed." | "Léalas y acéptelas para que los certificados se sigan renovando." |
+| `error.acme.limit.happened` | `ORN_NET_ACME_LIMIT` | "The service that gives the certificates asks to wait until {time}." | "El servicio que entrega los certificados pide esperar hasta {time}." |
+| `error.acme.limit.next` | | "You do not need to do anything: Ornis tries again by itself at that time." | "No tiene que hacer nada: Ornis lo intenta de nuevo solo a esa hora." |
+| `error.dns.refused.happened` | `ORN_NET_DNS_NOT_UPDATED` | "The server of your domain did not accept the change." | "El servidor de su dominio no aceptó el cambio." |
+| `error.dns.refused.next` | | "Check the name of the key, the key and the zone with whoever manages the domain." | "Compruebe el nombre de la clave, la clave y la zona con quien administra el dominio." |
+| `error.dns.absent.happened` | `ORN_NET_DNS_NOT_UPDATED` | "The change does not appear in your domain yet." | "El cambio todavía no aparece en su dominio." |
+| `error.dns.absent.next` | | "Wait a few minutes and try again. If it happens again, check the lines of the guide." | "Espere unos minutos e inténtelo de nuevo. Si vuelve a pasar, compruebe las líneas de la guía." |
+| `error.certificate.unreadable.happened` | `ORN_NET_CERTIFICATE_INVALID` | "The certificate or its key cannot be read. Nothing changed." | "No se puede leer el certificado o su clave. Nada cambió." |
+| `error.certificate.unreadable.next` | | "Ask for both in PEM files, with the key not encrypted." | "Pídalos en archivos PEM, con la clave sin cifrar." |
+| `error.certificate.other-key.happened` | `ORN_NET_CERTIFICATE_INVALID` | "The key is not the one of this certificate. Nothing changed." | "La clave no es la de este certificado. Nada cambió." |
+| `error.certificate.other-key.next` | | "Choose the key that was made together with this certificate." | "Elija la clave que se creó junto con este certificado." |
+| `error.certificate.name-missing.happened` | `ORN_NET_CERTIFICATE_INVALID` | "The certificate does not include the address {name}. Nothing changed." | "El certificado no incluye la dirección {name}. Nada cambió." |
+| `error.certificate.name-missing.next` | | "Ask for one that includes all these addresses: {names}." | "Pida uno que incluya todas estas direcciones: {names}." |
+| `error.certificate.dates.happened` | `ORN_NET_CERTIFICATE_INVALID` | "The certificate is valid only from {start} to {end}. Nothing changed." | "El certificado solo es válido del {start} al {end}. Nada cambió." |
+| `error.certificate.dates.next` | | "Check the date of this computer. If it is right, ask for a new certificate." | "Compruebe la fecha de esta computadora. Si es correcta, pida un certificado nuevo." |
+| `error.certificate.chain.happened` | `ORN_NET_CERTIFICATE_INVALID` | "The certificate is missing the ones that prove who issued it. Nothing changed." | "Al certificado le faltan los que demuestran quién lo emitió. Nada cambió." |
+| `error.certificate.chain.next` | | "Ask for the file with the intermediate certificates included. This computer must also trust that issuer." | "Pida el archivo con los certificados intermedios incluidos. Esta computadora también debe confiar en ese emisor." |
 | `error.client-failed.happened` | `ORN_IDP_CLIENT_FAILED` | "The test sign-in of {service} failed." | "La prueba de inicio de sesión de {service} falló." |
 | `error.client-failed.next` | | "Compare each value of the list with your provider, and try again." | "Compare cada valor de la lista con su proveedor e inténtelo de nuevo." |
 | `mail.action.subject` | | "Ornis: a change that you should know" | "Ornis: un cambio que conviene que conozca" |
@@ -162,6 +184,7 @@ notice, with the same cause (NTC-1.8).
 | `notice.rescue-used` | severe | `people` | "The rescue was used on this installation." | "Se usó el rescate en esta instalación." |
 | `notice.no-administrator` | severe | `people` | "No administrator can sign in." | "Ningún administrador puede iniciar sesión." |
 | `notice.certificate-ending` | severe | `address` | "The certificate of {name} ends in less than 7 days." | "El certificado de {name} termina en menos de 7 días." |
+| `notice.certificate-company-ending` | severe | `address` | "The certificate of your organization ends on {date}. Load a new one now, or Ornis will stop opening." | "El certificado de su organización termina el {date}. Cargue uno nuevo ahora, o Ornis dejará de abrirse." |
 | `notice.row-withdrawn` | severe | `versions` | "The installed version was withdrawn." | "La versión instalada fue retirada." |
 | `notice.name-taken` | severe | `address` | "Another device uses the name {name}." | "Otro dispositivo usa el nombre {name}." |
 | `notice.name-taken-by` | severe | `address` | "Another device, {address}, uses the name {name}." | "Otro dispositivo, {address}, usa el nombre {name}." |
@@ -173,6 +196,8 @@ notice, with the same cause (NTC-1.8).
 | `notice.second-administrator` | attention | `people` | "Name a second administrator." | "Nombre a un segundo administrador." |
 | `notice.outside-copy` | attention | `seals` | "Choose an outside copy of the seals." | "Elija una copia externa de los sellos." |
 | `notice.certificate-last-third` | attention | `address` | "The certificate of {name} was not renewed yet." | "El certificado de {name} todavía no se renovó." |
+| `notice.certificate-company` | attention | `address` | "The certificate of your organization ends on {date}. Ask for a new one and load it here." | "El certificado de su organización termina el {date}. Pida uno nuevo y cárguelo aquí." |
+| `notice.certificate-terms` | attention | `address` | "Accept the new terms so that the certificates go on being renewed." | "Acepte las condiciones nuevas para que los certificados se sigan renovando." |
 | `notice.no-address` | attention | `address` | "This computer is not connected to a network, so the other devices cannot reach Ornis. Connect it to your network." | "Esta computadora no está conectada a una red, así que los demás dispositivos no pueden llegar a Ornis. Conéctela a su red." |
 | `notice.names-not-published` | attention | `address` | "The other devices cannot find Ornis by its name now. We keep trying by ourselves." | "Los demás dispositivos no pueden encontrar Ornis por su nombre ahora. Seguimos intentándolo solos." |
 | `notice.public-address` | attention | `address` | "This computer has a public address on the internet ({address}). Ornis accepts only your internal network. Check that the firewall stays on." | "Esta computadora tiene una dirección pública en internet ({address}). Ornis solo acepta su red interna. Compruebe que el firewall siga encendido." |
@@ -264,6 +289,9 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.record.restore` | "Backup restored" | "Copia de seguridad restaurada" |
 | `console.record.rescue` | "The rescue was used" | "Se usó el rescate" |
 | `console.record.exposure-changed` | "Access from other devices changed" | "Cambió el acceso desde otros dispositivos" |
+| `console.record.certificate-loaded` | "Certificate of the organization loaded" | "Certificado de la organización cargado" |
+| `console.record.domain-permission` | "Permission of the domain changed" | "Permiso del dominio cambiado" |
+| `console.record.terms-accepted` | "Terms of the certificates accepted" | "Condiciones de los certificados aceptadas" |
 | `console.record.key-rotated` | "Internal keys changed" | "Claves internas cambiadas" |
 | `console.record.not-wanted` | "Marked as not wanted: {item}" | "Marcado como no deseado: {item}" |
 | `console.record.task-settled` | "An interrupted task was settled" | "Se resolvió una tarea interrumpida" |

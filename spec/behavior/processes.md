@@ -174,7 +174,7 @@ DLV-8).
   running one, and the new one takes over only after it answers its own probe (UPG-1.7).
 - **PRC-5.3.** **Issuing helper.** The intermediate key of the local authority and the key of the
   DNS permission are readable only by one helper account, which signs leaf certificates for the
-  names of NET-4.1 and updates the challenge records, and nothing else. It records the label
+  names of NET-4.1 and updates the challenge records (NET-3.7, NET-3.8), and nothing else. It records the label
   `<installation>` when it creates the authority, and refuses another until the authority is made again.
   It has two calls, each open to one account (ARC-1.3): `ornis` asks for the authority, its sealing, a new intermediate and the challenge records; only the updater
   asks for a leaf (PRC-5.7), and which root there is, so an `ornis` that was taken over gets no certificate for a key of its own from the authority that the devices trust.
@@ -326,6 +326,11 @@ DLV-8).
      administrators, and whether the provider says that the group is empty (ACS-5.3).
   A change is on the disk before the provider is told of it, and a task that a cut left is finished from these files. When one is damaged, `ornis` guesses nothing (`ORN_PRC_STATE_UNKNOWN`): nobody receives a role, and
   the way out is a restore. All are in every backup, and IDP-8.8 holds after a restore.
+- **PRC-7.13.** **Files of an own domain**, contracts as those of PRC-7.4. Their schemas are beside the code.
+  1. In the secret folder of `ornis`, `acme-account.json`: the directory, the address of the account, its key, the address of the terms accepted, who accepted them and when.
+  2. In the state folder, `orders.json`: for each name, its open order, the window and the instant of its renewal, how many times it failed and the instant before which nothing is asked.
+  3. In the folder of the issuing helper, `dns-permission.json` (NET-3.8) and `challenges.json`, the values that it added and did not delete yet.
+  The first two are in every backup. The permission is in the backup too, encrypted (SEC-2.3), and after a restore it is tried before it is used.
 - **PRC-7.3.** **Hold.** Before the first step that touches the state or the programs of a service,
   `ornis` writes a durable hold; also before it undoes such a step. The unit of systemd and `ornis-service-host` check it, so a held
   service does not start, neither by itself after a power cut nor by hand, except as PRC-7.8 allows. In the server door

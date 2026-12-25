@@ -40,6 +40,7 @@ workflows; this file names what is approved and for what.
 | Tray | tray-icon | MIT/Apache-2.0 |
 | Console tests | Playwright (official container for image tests), axe-core, Vitest | Apache-2.0; axe-core MPL-2.0 (test only) |
 | Fuzzing | cargo-fuzz with libfuzzer-sys | MIT/Apache-2.0 |
+| Tests of the certificates | Pebble, an ACME authority for tests, and BIND 9, a DNS server: only in tests, never shipped, each with its exact version, address and SHA-256 in `tests/acme/` [Maintainer, decision 77] | MPL-2.0 (test only) |
 | Packages | MSI: msitools `wixl` (build tool, LGPL-2.1, not shipped) [To verify: service install support]; PKG: `pkgbuild` and `productbuild`; DEB: cargo-deb; RPM: cargo-generate-rpm | — |
 | Release | GitHub Actions, `actions/attest-build-provenance`, Sigstore | — |
 | Sigstore verifier | Go, stable, for the one program `ornis-sigstore` (TEC-5); sigstore-go and its module graph, pinned in `go.sum`; govulncheck; go-licenses to check TEC-4.1 | BSD-3-Clause (Go); Apache-2.0 (sigstore-go) |
