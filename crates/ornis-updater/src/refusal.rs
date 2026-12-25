@@ -1,11 +1,10 @@
 //! Why an operation did not end.
 
-use crate::checks::OldSystem;
 use crate::message::{Answer, Outcome};
 use ornis_durable::DocumentError;
 use ornis_findings::Code;
 use ornis_random::RandomnessError;
-use ornis_services::SystemError;
+use ornis_services::{OldSystem, SystemError};
 use std::fmt;
 use std::net::IpAddr;
 use std::path::PathBuf;

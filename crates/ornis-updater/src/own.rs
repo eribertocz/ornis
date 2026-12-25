@@ -1,6 +1,5 @@
 //! The updater of this computer, on the systems with the office door (INS-1.7).
 
-use crate::checks::ThisComputer;
 use crate::kept::Kept;
 use crate::leaf::HelperIssuer;
 use crate::network::NetworkDoors;
@@ -9,7 +8,7 @@ use ornis_clock::SystemClock;
 use ornis_durable::{Log, SystemDisk};
 use ornis_module::Layout;
 use ornis_random::SystemRandomness;
-use ornis_services::DiskRows;
+use ornis_services::{DiskRows, ThisComputer};
 use std::sync::Arc;
 
 /// The bytes of memory of this computer; 0 when they are not known, so that each service has twice what

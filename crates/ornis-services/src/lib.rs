@@ -10,6 +10,8 @@
 //! [`read_foreign`] reads a file of an account with fewer rights, which could be anything.
 #![forbid(unsafe_code)]
 
+mod chosen;
+mod computer;
 mod disk_rows;
 mod error;
 mod foreign;
@@ -39,6 +41,8 @@ mod windows_ground;
 #[cfg(windows)]
 mod windows_services;
 
+pub use chosen::{is_in_a_disk, may_be_chosen};
+pub use computer::{Computer, OldSystem, SimulatedComputer, ThisComputer};
 pub use disk_rows::DiskRows;
 pub use error::SystemError;
 pub use foreign::{FOREIGN_LIMIT, open_foreign, read_foreign, read_mark};
