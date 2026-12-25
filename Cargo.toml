@@ -23,6 +23,7 @@ members = [
     "crates/ornis-module",
     "crates/ornis-names",
     "crates/ornis-notices",
+    "crates/ornis-one-time-link",
     "crates/ornis-outbound",
     "crates/ornis-ports",
     "crates/ornis-practical-test",

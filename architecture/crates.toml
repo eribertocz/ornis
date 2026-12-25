@@ -44,6 +44,11 @@ depends_on = ["ornis-clock", "ornis-durable", "ornis-random"]
 layer = "rules"
 depends_on = ["ornis-clock", "ornis-durable", "ornis-findings"]
 
+# The one-time links (IDP-8).
+[crates.ornis-one-time-link]
+layer = "rules"
+depends_on = ["ornis-clock", "ornis-durable", "ornis-findings", "ornis-random"]
+
 # When scheduled work runs, and whether the clock moved (PRC-4).
 [crates.ornis-schedule]
 layer = "rules"

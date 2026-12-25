@@ -1,0 +1,22 @@
+[package]
+name = "ornis-one-time-link"
+description = "The one-time links of ornis: made, used once, and ended by two clocks (IDP-8)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-random = { path = "../ornis-random" }
+serde.workspace = true
+serde_json.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
