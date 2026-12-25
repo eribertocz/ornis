@@ -62,7 +62,7 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
 - **ACS-1.10.** **Checked.** After each change, at each start and once a day, `ornis` reads from the provider, for
   each person, its groups and the claims that its access token would carry. A difference with the
   record is a severe notice, `notice.roles-differ`, which names the person; `ornis` corrects it only when an
-  administrator confirms.
+  administrator confirms. What `ornis` could not correct, or told the provider and still differs, is a difference too: the person then leaves its group until it agrees, and the notice stays.
 - **ACS-1.5.** `ornis` MUST NOT write the roles of the semantic model (Accipiter `roles_map`,
   `roles_allow`, IDN-7): they belong to whoever authors the model (PRI-2).
 - **ACS-1.6.** A group of the provider that is not in the mapping MUST NOT grant any right in
@@ -89,7 +89,8 @@ ACS-5 applies instead.
 
 - **ACS-3.1.** **Never zero.** A change that would leave no active administrator MUST be refused
   with `ORN_ACS_LAST_ADMINISTRATOR`, whose text says to name another administrator first. An
-  administrator is **active** when it is not deactivated and has at least one registered passkey.
+  administrator is **active** when it is not deactivated and has at least one registered passkey. Before a change that takes one away, `ornis` asks the provider for
+  the passkeys of those who remain, because a person may have removed its own.
 - **ACS-3.2.** **One change at a time.** Every change of a role and every assistant takes the
   installation lock (ADM-7); the check of ACS-3.1 and the change are one atomic step under it.
 - **ACS-3.3.** **How many.** One is enough. With more than one person in the installation, the
@@ -103,7 +104,7 @@ ACS-5 applies instead.
   the identity provider; restore a backup; delete the archive of a restore; open the installation to
   the internet; add an internal range; change or turn off the outside copy of the seals; change the
   backup folder or keep fewer backups; change the mail server; turn off the security rows at night;
-  give a new registration link; rotate keys; uninstall. `ornis`, as the relying party of the console (IDP-7),
+  give a new registration link; remove a passkey of an administrator; activate an administrator; rotate keys; uninstall. `ornis`, as the relying party of the console (IDP-7),
   asks the provider with `max_age=0` and accepts only a token whose `auth_time` is at most 300
   seconds old [Default] and, where the provider emits `amr`, a value of passkey or multi-factor
   sign-in. Otherwise it refuses with `ORN_ACS_CONFIRMATION_REQUIRED`.
@@ -228,6 +229,9 @@ ACS-5 applies instead.
 | 9c | An Accipiter whose sheet has no `scope_claim` | Ceiling of Reader; an administrator is refused its operations in Accipiter | ACS-1.8 |
 | 9d | Each role, alone and with Auditor; then lowered and renewed | The exact scopes of the table; the lower ones at the first renewal | ACS-1.9 |
 | 9e | A second group added, a claim written on a person, and a claim changed, each outside `ornis` | Severe notice within a day; nothing changed without a confirmation | ACS-1.10 |
+| 9f | A claim, and the mark of administrator of the provider, written by hand on a person; then its role changed, and "correct" confirmed | Each time the person is in no group of `ornis`, and the severe notice stays until the provider agrees | ACS-1.10, IDP-4.9 |
+| 3b | Two administrators; one removed its only passkey in the provider; the other lowers itself | `ORN_ACS_LAST_ADMINISTRATOR` | ACS-3.1 |
+| 18b | A stolen session removes the passkey of another administrator | `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 |
 | 10 | Lower an Author to Reader, bundled provider | Refresh token revoked; Author actions refused in Ceyx after renewal, at most 300 s | ACS-4.1 |
 | 10b | Administrator lowered to Reader: one that stays signed in, and one that does not; and with a cut after each step | A notice to Ceyx each time; never a right more than those of Reader; finished at the next start | ACS-4.1 |
 | 10c | A person deactivated with `ornis` ended by force, then activated | No refresh token of before works | ACS-4.1 |

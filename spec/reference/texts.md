@@ -92,6 +92,7 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `mail.action.subject` | | "Ornis: a change that you should know" | "Ornis: un cambio que conviene que conozca" |
 | `mail.action` | | "{action}. Who: {actor}. When: {time}. If you did not expect it, ask {actor} in person or by phone." | "{action}. Quién: {actor}. Cuándo: {time}. Si no lo esperaba, pregunte a {actor} en persona o por teléfono." |
 | `mail.action.person` | | "{action}: {person}. Who: {actor}. When: {time}. If you did not expect it, ask {actor} in person or by phone." | "{action}: {person}. Quién: {actor}. Cuándo: {time}. Si no lo esperaba, pregunte a {actor} en persona o por teléfono." |
+| `mail.passkey-added` | | "A new passkey was added to your account of Ornis. When: {time}. If it was not you, tell whoever manages Ornis at once." | "Se agregó una llave de acceso nueva a su cuenta de Ornis. Cuándo: {time}. Si no fue usted, avise enseguida a quien administra Ornis." |
 | `mail.invitation.subject` | | "Your invitation to Ornis" | "Su invitación a Ornis" |
 | `state.works` | | "Works" | "Funciona" |
 | `state.attention` | | "Needs attention" | "Requiere atención" |
@@ -302,6 +303,7 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.record.person-removed` | "Person removed" | "Persona quitada" |
 | `console.record.link-used` | "One-time link used" | "Enlace de un solo uso utilizado" |
 | `console.record.link-cancelled` | "One-time link cancelled" | "Enlace de un solo uso cancelado" |
+| `console.record.passkey-added` | "Second passkey registered" | "Segunda llave de acceso registrada" |
 | `console.record.passkey-removed` | "Passkey removed" | "Llave de acceso quitada" |
 | `console.record.passkey-reviewed` | "Removed passkey reviewed" | "Llave de acceso quitada, revisada" |
 | `console.record.administrators-reviewed` | "Administrators reviewed" | "Administradores revisados" |

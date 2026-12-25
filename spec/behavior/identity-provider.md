@@ -124,12 +124,14 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   ACS-1.10 includes the mark, and one that appears is the severe notice of that rule.
 - **IDP-4.10.** **Its first-administrator page never opens.** The provider gives its own administration to the first visitor while it has no person.
   So a preparation creates first the person `ornis-setup`, deactivated, with no group, passkey or address, and the provider answers outside loopback only
-  after `GET /api/signup/setup` answers 404. `ornis` never shows, counts, changes or removes that person, and creates it again when it is missing.
+  after `GET /api/signup/setup` answers 404. `ornis` asks it at each start and every minute [Default]. If the page is ever open, or that person is missing, the provider is stopped at once and prepared again before it answers anybody. `ornis` never shows, counts, changes or removes that person, and creates it again when it is missing.
 
 - **IDP-4.11.** **Every passkey is known.** The provider lets whoever holds an open session add a passkey, without asking for the one that exists. So `ornis` keeps the identifier
   of each passkey that was made through one of its links or its page of the second passkey, and each of those admits exactly one. Every minute [Default], from the log of the provider, before each confirmation
   (ACS-3.5) and in the check of ACS-1.10, it looks for others. One that it does not know is removed at once, whoever its person is, the sessions of that person end, its open link is void, and administrators and
   that person receive `notice.passkey-removed`, solved when an administrator marks it as reviewed, which is an entry of the record. When two appear for one link, both are removed.
+  The page of the second passkey opens only after a confirmation as that of ACS-3.5, made by the person whose passkey it will be, whatever its role: with only an open session, somebody else could make a passkey that `ornis`
+  takes as known. That person receives a mail (`mail.passkey-added`) where a mail server is configured, and the record has the entry `passkey.added`.
   The passkeys that `ornis` knows are never touched, so nobody is left outside. A restore brings the list and the provider of the same instant.
 
 ## IDP-5 Practical test of the bundled provider
@@ -241,7 +243,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-8.2.** A link is redeemed once, atomically. It expires when either its instant of expiry by
   the system clock or its length by a monotonic clock is reached, whichever comes first, so a
   restart or a sleep never lengthens it. When the system clock goes back more than 5 minutes
-  (PRC-4.4), every open link is void. A used link
+  (PRC-4.4), every open link is void, with its login code and the registration that it opened. A used link
   answers `ORN_IDP_LINK_USED`; an expired one, or one that a newer link voided, `ORN_IDP_LINK_EXPIRED`.
 - **IDP-8.3.** Redemption attempts are limited to 10 per minute per source [Default]. Every
   redemption is recorded (ADM-6), never with the link.
@@ -250,7 +252,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   bundled provider, `ornis` then asks it for a login code of at most 5 minutes and sends the browser to the
   provider's own page. That second address is the one exception to IDP-8.1, and `ornis` never logs
   it. The code has 6 characters; it is accepted because it lives 5 minutes, is used once, each address may try 5 times, and it gives no role (IDP-4.5). The use of a link starts a session bound to that browser: until the passkey exists or the link expires, it asks for another
-  code with "Try again", and voids the one before. The provider cannot void a code, so `ornis` voids it by using it itself and ending the
+  code with "Try again", and voids the one before; before the new code is given, every session of the person ends, because somebody else may have used the first one. The provider cannot void a code, so `ornis` voids it by using it itself and ending the
   session that this opens: 30 seconds before its end, when the passkey exists, and when the person is deactivated or changes its role. A code that ended without being used works again when the clock is put back,
   so none is left so. Until it is used or voided, `ornis` keeps it in its secret folder (PRC-5.7), and voids it at its next start, or when the clock goes back (IDP-8.2), if it could not before. After that, or in another browser, the person receives a new link from an administrator.
 - **IDP-8.6.** **Used only by a person.** Opening the page of a link uses nothing: it shows what the link is for and one button, and only the
@@ -295,6 +297,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 5g | The page of the first administrator, from another computer, at each step of the first start, of a restore and of a rescue; the person `ornis-setup` removed by hand | Never available; created again | IDP-4.10 |
 | 5m | The client `ornis-administration` changes which groups may use a client, a claim or a group; a group outside those of `ornis` allowed by hand | Refused; severe notice of ACS-1.10 | IDP-4.8 |
 | 5n | A passkey made on the own page of the provider; two made during one link; the same one after a restore | Removed within a minute and noticed; both removed and the link void; the known ones still work | IDP-4.11 |
+| 5u | An open session of a person, without its passkey, asks for the page of the second passkey | `ORN_ACS_CONFIRMATION_REQUIRED`; no passkey admitted | IDP-4.11 |
+| 5v | An unknown passkey found by the look of a minute, by a confirmation, by "Try again" and by the daily check | The notice each time | IDP-4.11 |
 | 5o | The code of an invitation used, and no passkey made; the same with a person who had a role and another passkey | No module opens; after 5 minutes no session is left; the role is back | IDP-4.5 |
 | 5q | The provider ended by force with the clock a year ahead, and the clock then corrected; the same with 10 minutes; `ornis` ended by force at each step of the new start | It starts in a new folder, with the same persons, subjects, passkeys and sessions; the folder of before is in use until then, and no copy is left | IDP-4.7 |
 | 5r | The new start fails too, with the clock behind | The cause is the clock, with what to do | IDP-4.7 |
@@ -311,6 +315,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | 10 | Link opened twice; second at the same instant | One redemption | IDP-8.2 |
 | 10b | A link opened, and the registration left for 6 minutes | The code of the provider is refused; "Try again" works in that browser, and in no other | IDP-8.5 |
 | 10d | The first of two codes of one person used after the second was made; a code used after the passkey exists; and after the person is deactivated and activated | Refused each time | IDP-8.5 |
+| 10h | The first code used by somebody else, who stays signed in; the person presses "Try again" and makes its passkey | That session is closed before the second code; it never has a role | IDP-8.5 |
+| 10i | A link used, and the clock put back 10 minutes before the passkey is made; a cut just after the passkey is admitted, and "Try again" in that browser | Code and registration void at once; no code is given to who already registered | IDP-8.2, IDP-8.5 |
 | 10e | A code left unused until its end, `ornis` stopped by force before it voids it, and the clock put back 10 minutes | Voided at the next start; refused | IDP-8.5 |
 | 10c | The page of a link opened ten times by a program that runs its scripts, then by the person | The person's use works | IDP-8.6 |
 | 10f | A backup made with an open invitation, the link used, and the backup restored | `ORN_IDP_LINK_EXPIRED`; the invitation offers a new one | IDP-8.8 |
