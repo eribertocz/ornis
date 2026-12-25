@@ -222,7 +222,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-7.7.** **Claims travel with `openid`.** Pocket ID adds a claim only when the request has a scope to which its claim policy ties it, and a
   module asks only for the scopes that it needs. So the policy of each client ties to `openid` the claim `groups`, in the ID token, and the claim
   `ornis_scopes`, in the access token (ACS-1.8), taken from the claim that the group carries for that client (ACS-1.11).
-  `groups` goes in the access token too, so that whoever authors the model can take its roles from it (ACS-1.5); `ornis` configures nothing with it there. Without the first, Ceyx refuses everybody with `CYX_SIGN_NO_ROLE`. [Verified with Ceyx at `9baeeae0`, 2026-12-23]
+  `groups` goes in the access token too, so that whoever authors the model can take its roles from it (ACS-1.5); `ornis` configures nothing with it there. Without `groups` in the ID token, Ceyx refuses everybody with `CYX_SIGN_NO_ROLE`. [Verified with Ceyx at `9baeeae0`, 2026-12-23]
 - **IDP-7.8.** **Sign-out notice.** When a module publishes an address for the back-channel sign-out of OpenID Connect, its client has it, so the session of a person who
   signs out, is deactivated or loses its group ends in the module at once and not at the next renewal. `OUTBOUND_ALLOWED_HOSTS_BACKCHANNEL_LOGOUT` lists the exact
   names of those addresses and nothing else, and the provider trusts the authority of their certificates. A notice that does not arrive leaves the bound of ACS-4.1.
