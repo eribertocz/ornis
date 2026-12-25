@@ -41,7 +41,7 @@ start up to the first sign-in of the first administrator. One program serves the
   uncompressed tar, attached to the release and signed as DLV-4.2, that holds regular files only:
   1. `row.json` and its `row.json.sigstore.json`, so that a person loads one file and nothing else;
   2. `ornis/`, `provider/` and one folder for each module: every file with its published name, beside its `.sigstore.json`, with the release sheet
-     and the checksums of its release; for the provider, what verifies it is that of IDP-4.3. `ornis/` also has the compatibility table;
+     and the checksums of its release; for the provider, its program alone, which the table verifies (IDP-4.3). `ornis/` also has the compatibility table;
   3. `trust/`, the chain of UPG-2.5.
 
   `row.json` is `{"package":1,"ornis":"<version>","door":"<door>","platform":"<platform>","part":1,"parts":1,"files":[{"path":"<path>","bytes":<n>,"sha256":"<sha256>"}]}`,

@@ -65,6 +65,9 @@ admission and its code is recorded.
 | 3 | Runs the cases of `delivery/runtime.md` on every required platform | `ORN_CMP_RUNTIME_FAILED`, naming the case and the platform |
 | 4 | Upgrades from the release of the same module in the latest current row, runs its example, compares | `ORN_CMP_UPGRADE_FAILED` |
 
+- **CMP-3.2.** **The bundled provider** is admitted when: the attestation that its authors published for the release (`signer`: their workflow at the tag of that version) is valid and names each SHA-256 of
+  `bundled_provider.files`; its settings are those that IDP-4.7 knows; and the conformance suite of its door passes with those same files on every platform of the row. The pull request that writes the row
+  records the attestation, with the numeric identifiers of its repository and of its owner. The runner of DLV-14.12 is not asked of it: that rule is for the modules of the platform.
 - **CMP-3.1.** Admission is per release: once admitted, a release stays admitted for its C6
   version. A release is admitted again only under a new major version of C6.
 
@@ -153,7 +156,8 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | `rows[].platforms` | list of platform identifiers | The platforms where CMP-4 passed with every door that INS-1.7 gives them |
 | `rows[].modules` | object, module name → version | The releases of the row |
 | `rows[].not_included` | list of module names | CMP-1.3 |
-| `rows[].bundled_provider` | `{name, version, signer}` or `null` | The bundled provider of the row, `null` before IDP-5 passes |
+| `rows[].bundled_provider` | `{name, version, signer, files}` or `null` | The bundled provider of the row, `null` before IDP-5 passes. `files` is a list of `{platform, name, sha256}`, one for each platform of the row; a row with a provider and without them is not installed (IDP-4.3) |
+| `rows[].clients` | object, module name → `{redirect_paths, sign_out_paths, back_channel_logout_path, offline_access}` | The addresses of the client of each module that signs persons in (IDP-7.10); from 0.3.0 |
 | `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
 | `rows[].summary` | `{es, en}`, plain text, at most 600 characters each | What the row brings, for UPG-1.2 |
 | `rows[].pause_minutes` | integer | Twice the longest pause of the candidate run (CMP-4.4), rounded up, so that a slower computer does not pass it [Default] |

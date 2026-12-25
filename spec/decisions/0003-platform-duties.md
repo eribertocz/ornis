@@ -75,3 +75,4 @@ carry it are named; the rules win over this summary.
 | 72 | A session may download a dependency of the product that this repository pins, and read its public source, without asking each time | Maintainer | FLU-5.9 |
 | 73 | `age` is used although a crate of its build, `basic-toml`, is unmaintained (RUSTSEC-2026-0374): one exception, for that advisory alone, until `age` leaves it (#289) | Maintainer | TEC-1, ENG-1.5 |
 | 74 | The 29 screens built in #280 and the 13 new sketches are approved as the base; the product must be premium and fluid, with subtle movement | Maintainer, 2026-12-24 | EXP-7.5, EXP-7.6 |
+| 75 | The bundled provider is accepted by the SHA-256 that the signed table of `ornis` states, and what its authors signed is verified when the row is written: they publish one attestation of the release, made on their own runner, and not a bundle beside each file (#322). In force with the maintainer's merge | Specification author | IDP-4.3, CMP-3.2 |
