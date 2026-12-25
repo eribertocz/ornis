@@ -1881,6 +1881,7 @@ dependencies = [
  "ornis-services",
  "ornis-task",
  "ornis-windows",
+ "rcgen",
  "rustls",
  "serde",
  "serde_json",

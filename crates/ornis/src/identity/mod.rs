@@ -4,6 +4,7 @@
 mod assistant;
 mod changes;
 mod codes;
+mod company_way;
 mod people_file;
 mod provider_way;
 mod registration;
@@ -13,6 +14,7 @@ mod watch;
 
 pub use changes::{Asker, Confirmed, Invitation, PeopleAssistants};
 pub use codes::{CODE_LENGTH, CODES_FILE, Codes, OpenCode, VOIDED_BEFORE};
+pub use company_way::{MakeDoor, ProviderElsewhere};
 pub use people_file::PeopleFile;
 pub use provider_way::ProviderOfThisComputer;
 pub use registration::{Progress, ProviderPage, Registering};
