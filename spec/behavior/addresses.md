@@ -288,6 +288,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 6h | A directory with an address of another host or of `http`; a certificate of another key, of another name, of another root and already ended | Refused; the one in use stays | NET-3.9 |
 | 6i | The authority without an answer, with a refusal, with a limit until an instant, and with new terms | Its code and its text; nothing asked before the instant; a person asked to accept | NET-3.9 |
 | 6j | A window in the past, one without sense, none, and a computer asleep during its instant | Renewed now; at two thirds; at two thirds; when it wakes up | NET-3.10 |
+| 6l | Terms at a page of another host, at `http`, at `data:` and at `https://known.example@other.example/` | Shown and never asked for; the other three refused | NET-3.9 |
+| 6m | An authority that forgets the account; one whose window is always in the past, after a certificate was given | A person accepts again, same key; no order by itself for a day, and one of an administrator goes on | NET-3.9, NET-3.10 |
 | 6k | Every file, log and record searched for the key of the DNS permission after it is given, and after an order | Only in the folder of the issuing helper | NET-3.8 |
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
