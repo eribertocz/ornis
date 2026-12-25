@@ -120,6 +120,10 @@ depends_on = [
     "ornis-windows",
 ]
 
+[crates.ornis-mail]
+layer = "doors"
+depends_on = ["ornis-notices"]
+
 [crates.ornis-names]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]
@@ -157,6 +161,7 @@ depends_on = [
     "ornis-firewall",
     "ornis-identity",
     "ornis-local-call",
+    "ornis-mail",
     "ornis-module",
     "ornis-names",
     "ornis-notices",

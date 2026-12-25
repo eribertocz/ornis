@@ -131,7 +131,7 @@ impl List {
         other
             .identity_provider
             .extend(configuration.identity.issuer.iter().map(Endpoint::of));
-        let mail_server = network.mail_server.iter().map(|server| Endpoint {
+        let mail_server = configuration.mail.server.iter().map(|server| Endpoint {
             host: server.host.clone(),
             port: server.port,
         });

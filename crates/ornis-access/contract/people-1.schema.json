@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "people.json",
+  "description": "The people of the bundled provider as ornis remembers them (ACS-1.10).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "issuer",
+    "people",
+    "readdressed_by",
+    "reviewed",
+    "wants_one_administrator",
+    "answered"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "issuer": {
+      "description": "The issuer that gave the subjects.",
+      "type": "string"
+    },
+    "people": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "name",
+          "user_name",
+          "mail",
+          "role",
+          "standing",
+          "waits",
+          "is_deactivated",
+          "is_removed",
+          "passkeys",
+          "admission",
+          "pending",
+          "added",
+          "signed_in"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "mail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "enum": [
+              "reader",
+              "author",
+              "administrator",
+              "auditor",
+              "reader-auditor",
+              "author-auditor",
+              "administrator-auditor"
+            ]
+          },
+          "standing": {
+            "enum": [
+              "invited",
+              "active",
+              "registering"
+            ]
+          },
+          "waits": {
+            "description": "Whether another administrator has to confirm it (ACS-6.5).",
+            "type": "boolean"
+          },
+          "is_deactivated": {
+            "type": "boolean"
+          },
+          "is_removed": {
+            "type": "boolean"
+          },
+          "passkeys": {
+            "description": "The passkeys that ornis knows (IDP-4.11).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "identifier",
+                "issuer"
+              ],
+              "properties": {
+                "identifier": {
+                  "type": "string"
+                },
+                "issuer": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "admission": {
+            "description": "The one passkey that may come now.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "since",
+              "until",
+              "passkey",
+              "is_over"
+            ],
+            "properties": {
+              "since": {
+                "type": "string"
+              },
+              "until": {
+                "type": "string"
+              },
+              "passkey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "is_over": {
+                "type": "boolean"
+              }
+            }
+          },
+          "pending": {
+            "description": "What the provider still has to be told (ACS-4.1).",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "makes",
+              "closes",
+              "renews",
+              "passkeys"
+            ],
+            "properties": {
+              "makes": {
+                "type": "boolean"
+              },
+              "closes": {
+                "type": "boolean"
+              },
+              "renews": {
+                "type": "boolean"
+              },
+              "passkeys": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "added": {
+            "description": "An instant in RFC 3339 and UTC.",
+            "type": "string"
+          },
+          "signed_in": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "readdressed_by": {
+      "description": "Who confirmed the last change of address (ACS-6.5).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "reviewed": {
+      "description": "The last review of the administrators (ACS-3.8).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "wants_one_administrator": {
+      "type": "boolean"
+    },
+    "answered": {
+      "description": "The last instant at which the provider was seen to answer (IDP-4.7).",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

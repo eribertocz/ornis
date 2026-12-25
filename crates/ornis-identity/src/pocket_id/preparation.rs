@@ -251,7 +251,7 @@ impl PocketIdPreparation {
     }
 
     /// One client of the installation (IDP-7.4), that only `groups` may use from its first instant.
-    fn module(&self, client: &Client, policy: &str, groups: &[String]) -> Answered<()> {
+    fn module(&self, (client, minutes): (&Client, u64), policy: &str, groups: &[String]) -> Answered<()> {
         let fields = json!({
             "name": client.identifier,
             "callbackURLs": client.returns,
@@ -262,7 +262,7 @@ impl PocketIdPreparation {
             "skipConsent": true,
             "deviceCodeEnabled": false,
             "isGroupRestricted": true,
-            "accessTokenDurationMinutes": TOKEN_MINUTES,
+            "accessTokenDurationMinutes": minutes,
             "claimMappingPolicyId": policy,
         });
         self.client(&client.identifier, &fields)?;
@@ -283,7 +283,7 @@ impl Preparation for PocketIdPreparation {
         let policy = self.policy()?;
         let interfaces = self.interfaces(plan)?;
         for client in &plan.clients {
-            self.module(client, &policy, &groups)?;
+            self.module((client, plan.token_minutes), &policy, &groups)?;
             let Some(address) = &client.interface else { continue };
             let asked = plan.interfaces.iter().find(|interface| interface.resource == *address);
             let known = interfaces.iter().find(|interface| interface.resource == *address);

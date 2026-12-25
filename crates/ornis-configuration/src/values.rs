@@ -56,6 +56,16 @@ words! {
 }
 
 words! {
+    /// How the connection to the mail server is secured (ACS-6.2). There is no other way.
+    MailSecurity {
+        /// TLS from the first byte.
+        Tls = "tls",
+        /// TLS that SMTP asks for first; a server that does not offer it receives nothing.
+        StartTls = "starttls",
+    }
+}
+
+words! {
     /// The outside copy of the seals (BKP-4).
     OutsideCopy {
         /// A folder.

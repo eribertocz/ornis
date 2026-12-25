@@ -29,6 +29,7 @@ pub fn plan(administration_secret: Secret) -> Plan {
     };
     Plan {
         administration_secret,
+        token_minutes: 4,
         interfaces: vec![Interface {
             name: "Accipiter".to_owned(),
             resource: accipiter,

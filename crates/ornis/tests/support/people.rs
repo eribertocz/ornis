@@ -59,6 +59,7 @@ impl World {
         };
         let plan = Plan {
             administration_secret: Secret::new("an-invented-secret"),
+            token_minutes: 5,
             interfaces: Vec::new(),
             clients: vec![ceyx, console],
         };

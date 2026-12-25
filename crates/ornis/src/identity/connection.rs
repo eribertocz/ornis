@@ -3,7 +3,7 @@
 
 use ornis_access::{GROUPS_CLAIM, Mapping, ProductRole, SCOPES_CLAIM, Scope, role_mapping, scope_ceiling};
 use ornis_findings::Module;
-use ornis_identity::{CONSOLE_CLIENT, Client, Interface, Plan, Secret, console_client};
+use ornis_identity::{CONSOLE_CLIENT, Client, Interface, Plan, Secret, console_client, token_minutes};
 use ornis_module::{Installation, Issuer, IssuerIdentifier};
 use ornis_release_sheet::{Bindings, ReleaseSheet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -152,6 +152,7 @@ pub fn plan_of(
     reached: &HashMap<Module, Reached>,
     console: &str,
     administration_secret: Secret,
+    token_lifetime_seconds: u32,
 ) -> Plan {
     let modules = installation.modules().iter().map(|(module, _)| *module);
     let clients = modules.filter_map(|module| client_of(installation, module, reached));
@@ -165,6 +166,7 @@ pub fn plan_of(
     });
     Plan {
         administration_secret,
+        token_minutes: token_minutes(token_lifetime_seconds),
         interfaces: interfaces.collect(),
         clients: std::iter::once(console_client(console)).chain(clients).collect(),
     }

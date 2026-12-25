@@ -1,7 +1,7 @@
 //! The notices that are open now, kept in `notices.json` (PRC-7.4).
 
 use crate::cause::{Cause, Severity};
-use crate::mail::Mail;
+use crate::mail::{Letter, Mail};
 use crate::person::{Addressee, Person, Viewer};
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Version, read_document, replace_document};
 use serde::{Deserialize, Serialize};
@@ -159,13 +159,13 @@ impl Board {
     /// Send by mail, once, each open notice of a person who can no longer sign in (NTC-1.2), and
     /// once more when it becomes severe (NTC-1.9). One that fails is tried at the next call. It is
     /// called only where a mail server is configured.
-    pub fn send(&mut self, mail: &dyn Mail, can_sign_in: impl Fn(&Person) -> bool, text: impl Fn(&Notice) -> String) {
+    pub fn send(&mut self, mail: &dyn Mail, can_sign_in: impl Fn(&Person) -> bool, letter: impl Fn(&Notice) -> Letter) {
         for notice in self.notices.iter_mut().filter(|notice| notice.is_open()) {
             let severity = Some(notice.cause.severity());
             if let Addressee::Person(person) = &notice.addressee
                 && notice.mailed < severity
                 && !can_sign_in(person)
-                && mail.send(person, &text(notice)).is_ok()
+                && mail.send(person, &letter(notice)).is_ok()
             {
                 notice.mailed = severity;
             }

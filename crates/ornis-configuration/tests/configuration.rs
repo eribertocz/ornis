@@ -87,6 +87,19 @@ fn values(key: &str) -> (Vec<String>, Vec<&'static str>) {
             &["'mail.example.com'", "'10.0.0.5:587'", "'[::1]:465'"],
             &["'smtps://mail'", "'mail:x'", "'user@mail'", "'::1'"],
         ),
+        "mail.security" => (&["'tls'", "'starttls'"], &["'none'", "'plain'", "true"]),
+        "mail.sender" => (
+            &["'ornis@example.com'", "'a.b+c@mail.example.com'"],
+            &[
+                "'ornis'",
+                "'@example.com'",
+                "'ornis@'",
+                "'a@b@c'",
+                "'Ornis <ornis@example.com>'",
+                "\"a@example.com\\r\\nBcc: b@example.com\"",
+                "''",
+            ],
+        ),
         "backup.folder" => (&[], &["'relative'", "''"]),
         _ => (&["'group-1'", "'A group, with \u{e1}'"], &["''", "' '", "7"]),
     };
@@ -128,14 +141,19 @@ fn cfg_1_1_and_cfg_1_3_each_key_takes_its_form_and_names_itself_otherwise() {
 fn cfg_1_1_the_keys_are_those_of_the_specification() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/reference/configuration.md");
     let text = std::fs::read_to_string(path).expect("the specification is readable");
-    let table = text
-        .split("| Key | Type | Default | Rule |")
-        .nth(1)
-        .expect("the table of the keys");
-    let table = table.split("\n\n").next().expect("its rows");
-    let keys = table
-        .lines()
-        .filter_map(|line| line.strip_prefix("| `")?.split('`').next());
+    let mut tables = text.split("| Key | Type | Default | Rule |").skip(1).map(|table| {
+        let rows = table.split("\n\n").next().expect("its rows").lines();
+        let keys = rows.filter_map(|line| line.strip_prefix("| `")?.split('`').next());
+        keys.collect::<Vec<_>>()
+    });
+    let keys = tables.next().expect("the table of the keys").into_iter();
+    // Those that an issue adds with what uses them.
+    let later = tables.next().expect("the table of the keys that come later");
+    let added: Vec<&str> = KEYS.into_iter().filter(|key| later.contains(key)).collect();
+    assert_eq!(
+        added,
+        ["identity.console_client", "mail.security", "mail.sender", "mail.user"]
+    );
     let roles = ["reader", "author", "administrator", "auditor"];
     let specified: Vec<String> = keys
         .flat_map(|key| match key.split_once("<role>") {
@@ -143,7 +161,8 @@ fn cfg_1_1_the_keys_are_those_of_the_specification() {
             None => vec![key.to_owned()],
         })
         .collect();
-    assert_eq!(specified, KEYS);
+    let first: Vec<&str> = KEYS.into_iter().filter(|key| !added.contains(key)).collect();
+    assert_eq!(specified, first);
 }
 
 #[test]
@@ -208,7 +227,7 @@ fn cfg_1_1_the_values_of_a_whole_file_are_read() {
     );
     assert_eq!(configuration.roles.auditor.as_deref(), Some("g-1"));
     assert_eq!(configuration.outside_copy, Some(OutsideCopy::Timestamp));
-    let mail = configuration.network.mail_server.expect("a server");
+    let mail = configuration.mail.server.expect("a server");
     assert_eq!((mail.host.to_string(), mail.port), ("mail.example.com".to_owned(), 465));
 }
 

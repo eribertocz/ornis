@@ -8,7 +8,7 @@ use ornis_catalog::{Catalogs, Key, Language};
 use ornis_clock::{Clock, FixedClock, Zone, instant};
 use ornis_durable::{Disk, FileName, Room, SimulatedDisk};
 use ornis_notices::{
-    Board, CannotClose, Cause, CertificateLevel, DiskLevel, Mail, MailError, MemoryMail, NOTICES_FILE,
+    Board, CannotClose, Cause, CertificateLevel, DiskLevel, Letter, Mail, MailError, MemoryMail, NOTICES_FILE,
 };
 use ornis_notices::{Person, Role, Severity, Viewer, disk_level};
 use std::collections::BTreeMap;
@@ -370,9 +370,16 @@ fn ntc_1_7_the_severe_notices_are_shown_to_anyone_when_nobody_can_sign_in() {
     assert!(shown.iter().all(|notice| notice.cause.severity() == Severity::Severe));
 }
 
+fn letter(text: &str) -> Letter {
+    Letter {
+        subject: "Ornis".to_owned(),
+        text: text.to_owned(),
+    }
+}
+
 /// What every implementation of the door of mail keeps.
 fn mail_conformance(mail: &dyn Mail) {
-    assert_eq!(mail.send(&person("person-1"), "A text."), Ok(()));
+    assert_eq!(mail.send(&person("person-1"), &letter("A text.")), Ok(()));
 }
 
 #[test]
@@ -389,15 +396,15 @@ fn ntc_1_2_case_5_a_person_who_can_no_longer_sign_in_is_told_by_mail_once() {
     let mail = MemoryMail::default();
     let send = |board: &mut Board| {
         let can_sign_in = |one: &Person| *one != person("removed");
-        board.send(&mail, can_sign_in, |notice| notice.cause.key().identifier().to_owned());
+        board.send(&mail, can_sign_in, |notice| letter(notice.cause.key().identifier()));
     };
     mail.fail(true);
-    assert_eq!(mail.send(&person("removed"), "x"), Err(MailError));
+    assert_eq!(mail.send(&person("removed"), &letter("x")), Err(MailError));
     send(&mut board);
     mail.fail(false);
     send(&mut board);
     send(&mut board);
-    assert_eq!(mail.sent(), [(person("removed"), "notice.no-administrator".to_owned())]);
+    assert_eq!(mail.sent(), [(person("removed"), letter("notice.no-administrator"))]);
 }
 
 #[test]
@@ -429,7 +436,7 @@ fn ntc_1_9_case_1d_a_closed_notice_that_was_severe_is_closed_again() {
 #[test]
 fn ntc_1_9_case_1e_a_notice_is_mailed_once_more_when_it_becomes_severe() {
     use DiskLevel::{AlmostFull, Low};
-    let keys = |mail: &MemoryMail| -> Vec<String> { mail.sent().into_iter().map(|(_, text)| text).collect() };
+    let keys = |mail: &MemoryMail| -> Vec<String> { mail.sent().into_iter().map(|(_, letter)| letter.text).collect() };
     let (low, full) = ("notice.disk-low", "notice.disk-almost-full");
     for (levels, close, expected) in [
         (&[Low, AlmostFull, Low, AlmostFull][..], false, vec![low, full]),
@@ -442,7 +449,7 @@ fn ntc_1_9_case_1e_a_notice_is_mailed_once_more_when_it_becomes_severe() {
         for level in levels {
             board.happened_for(person("removed"), disk(*level), now());
             for _ in 0..2 {
-                board.send(&mail, |_| false, |notice| notice.cause.key().identifier().to_owned());
+                board.send(&mail, |_| false, |notice| letter(notice.cause.key().identifier()));
             }
             if close && *level == Low {
                 board.close(&disk(Low), &viewer("removed", &[])).expect("closed");

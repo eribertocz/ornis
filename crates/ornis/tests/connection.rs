@@ -190,7 +190,8 @@ fn idp_1_3_idp_7_3_the_modules_receive_one_format() {
 
 #[test]
 fn idp_7_1_idp_7_5_idp_7_8_the_plan_has_a_client_for_each_module_where_persons_sign_in() {
-    let plan = plan_of(&installation(true), &reached(), CONSOLE, Secret::new("kept"));
+    let plan = plan_of(&installation(true), &reached(), CONSOLE, Secret::new("kept"), 299);
+    assert_eq!(plan.token_minutes, 4, "never longer than was asked");
     let [console, pages] = &plan.clients[..] else {
         panic!("{:?}", plan.clients)
     };

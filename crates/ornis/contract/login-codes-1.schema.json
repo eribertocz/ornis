@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "login-codes.json",
+  "description": "The login codes of the bundled provider that nobody used nor voided yet, in the secret folder of ornis (IDP-8.5).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "codes"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "codes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "code",
+          "expires"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "expires": {
+            "description": "An instant in RFC 3339 and UTC.",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

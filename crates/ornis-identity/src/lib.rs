@@ -25,7 +25,7 @@ pub use door::{Account, Answered, Event, EventKind, IdentityProvider, NewAccount
 pub use keys::{Expected, Identity, Keys, TokenRefused};
 pub use plan::{
     ADMINISTRATION_CLIENT, ADMINISTRATION_PERMISSIONS, CONSOLE_CLIENT, Client, Interface, Plan, SETUP_PERSON,
-    TOKEN_MINUTES, console_client,
+    TOKEN_MINUTES, console_client, token_minutes,
 };
 pub use pocket_id::{PocketId, PocketIdPreparation, SecretSource, Way};
 pub use secret::Secret;

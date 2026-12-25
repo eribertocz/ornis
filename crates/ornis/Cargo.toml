@@ -19,6 +19,7 @@ ornis-findings = { path = "../ornis-findings" }
 ornis-firewall = { path = "../ornis-firewall" }
 ornis-identity = { path = "../ornis-identity" }
 ornis-local-call = { path = "../ornis-local-call" }
+ornis-mail = { path = "../ornis-mail" }
 ornis-module = { path = "../ornis-module" }
 ornis-names = { path = "../ornis-names" }
 ornis-notices = { path = "../ornis-notices" }

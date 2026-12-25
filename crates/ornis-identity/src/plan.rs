@@ -18,8 +18,14 @@ pub const ADMINISTRATION_PERMISSIONS: [&str; 5] = [
     "groups:read",
     "audit-logs:read",
 ];
-/// The minutes that an access token lives (ACS-4.1).
+/// The most minutes that an access token lives (ACS-4.1).
 pub const TOKEN_MINUTES: u64 = 5;
+
+/// The minutes that an access token lives, for a lifetime of so many seconds (`access.token_lifetime_seconds`):
+/// the provider counts whole minutes, and one never lives longer than was asked.
+pub fn token_minutes(seconds: u32) -> u64 {
+    (u64::from(seconds) / 60).clamp(1, TOKEN_MINUTES)
+}
 
 /// A module that receives tokens of the persons (IDP-7.5).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +61,8 @@ pub struct Plan {
     /// The secret of [`ADMINISTRATION_CLIENT`], already kept: a cut never leaves a client whose secret
     /// nobody has.
     pub administration_secret: Secret,
+    /// The minutes that an access token lives.
+    pub token_minutes: u64,
     /// The interfaces.
     pub interfaces: Vec<Interface>,
     /// The clients, that of the console among them.

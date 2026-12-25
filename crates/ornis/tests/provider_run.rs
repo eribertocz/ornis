@@ -209,6 +209,7 @@ impl World {
             provider: Arc::new(self.provider.clone()),
             plan: Arc::new(|secret| Plan {
                 administration_secret: secret,
+                token_minutes: 5,
                 interfaces: Vec::new(),
                 clients: vec![console_client("https://office-admin.local:7443")],
             }),
