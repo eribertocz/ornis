@@ -23,9 +23,9 @@ Accipiter); it adds the one thing no module can state alone: that the whole work
   passes, IDP-5), and the C6 version under which they were admitted.
 - **CMP-1.2.** Every row is one release of `ornis`, and the version of `ornis` identifies the
   row. The installer of that release installs exactly that set.
-- **CMP-1.3.** A row that the installer offers MUST include Mergus, Accipiter and Ceyx. It
-  includes the Menura program and Nucifraga when each has an admitted release that fits the row
-  (CMP-2). A row states which modules it does not include. A row without one of the three is
+- **CMP-1.3.** A row that the installer offers MUST include Mergus, the Menura program, without which Mergus does not publish
+  data for Accipiter, Accipiter and Ceyx. It includes Nucifraga when it has an admitted release that fits the row
+  (CMP-2). A row states which modules it does not include. A row without one of the four is
   `ORN_CMP_ROW_INCOMPLETE`. [Default]
 - **CMP-1.5.** **A row names files, not only versions.** From 0.3.0, for each module it holds the SHA-256 of its release sheet, `sheets`, whose `files` holds that of every file of the release (DLV-5.4). The
   updater compares it with the sheet that it was given, before it reads anything else of that module, and another one is refused as a file that is not verified (INS-1.3), whoever signed it: a tag
@@ -164,6 +164,7 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | `rows[].sheets` | object, module name → SHA-256 | The release sheet of each module of `modules`, with the same names (CMP-1.5); from 0.3.0 |
 | `rows[].not_included` | list of module names | CMP-1.3 |
 | `rows[].bundled_provider` | `{name, version, signer, files}` or `null` | The bundled provider of the row, `null` before IDP-5 passes. `files` is a list of `{platform, name, sha256}`, one for each platform of the row; a row with a provider and without them is not installed (IDP-4.3) |
+| `rows[].configuration_names` | object, module name → file name; optional | The name of the configuration file of a module that finds it by its name, as `project.toml` of Mergus (PRC-5.9); one that is absent uses `<module>.toml` |
 | `rows[].clients` | object, module name → `{redirect_paths, sign_out_paths, back_channel_logout_path, offline_access, scopes}` | The addresses of the client of each module that signs persons in (IDP-7.10), and the scopes that it asks for (ACS-1.11); the writer refuses a client without `scopes`, and a reader gives it none; from 0.3.0 |
 | `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
 | `rows[].summary` | `{es, en}`, plain text, at most 600 characters each | What the row brings, for UPG-1.2 |
@@ -181,7 +182,7 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | `ORN_CMP_NOT_FITTING` | A release is outside another's accepted range | CMP-2.1 |
 | `ORN_CMP_CONTRACT_ABSENT` | An accepted contract is not provided | CMP-2.3 |
 | `ORN_CMP_PLACE_ABSENT` | A place read by another module is not in the sheet of its owner | CMP-2.4 |
-| `ORN_CMP_ROW_INCOMPLETE` | A row lacks Mergus, Accipiter or Ceyx | CMP-1.3 |
+| `ORN_CMP_ROW_INCOMPLETE` | A row lacks Mergus, Menura, Accipiter or Ceyx | CMP-1.3 |
 | `ORN_CMP_INSTALL_FAILED` | The release does not install from its archive | CMP-3 |
 | `ORN_CMP_RUNTIME_FAILED` | A case of `delivery/runtime.md` fails | CMP-3 |
 | `ORN_CMP_UPGRADE_FAILED` | The upgrade from the current row loses or changes something | CMP-3 |
@@ -194,7 +195,7 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | 2 | Accipiter accepts a Mergus contract `manifest` the Mergus release does not provide | `ORN_CMP_CONTRACT_ABSENT` | CMP-2.3 |
 | 2b | Accipiter reads a place `published` that the Mergus release does not list | `ORN_CMP_PLACE_ABSENT` | CMP-2.4 |
 | 3 | Ceyx accepts a Nucifraga range; the row does not include Nucifraga | Fits | CMP-2.2 |
-| 4 | A row without Accipiter | `ORN_CMP_ROW_INCOMPLETE` | CMP-1.3 |
+| 4 | A row without Accipiter, and one without Menura | `ORN_CMP_ROW_INCOMPLETE` | CMP-1.3 |
 | 5 | A row that changes only Ceyx `0.2.0` to `0.2.1` | `ornis` patch version | CMP-1.4 |
 | 6 | A release that fails the runtime case 4 on `windows-x86-64` only | Not admitted; the code names the case and the platform | CMP-3 |
 | 7 | A high-severity advisory on a component of a `superseded` row, fixed in a later row | The row becomes `withdrawn` with `move_to` | CMP-5.1 |

@@ -59,10 +59,11 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
   1. The row states the scopes that each client asks for (`rows[].clients.<module>.scopes`). For Ceyx 0.4.0: `accipiter:discover` and `accipiter:query`.
   2. **Bundled provider.** Each group of `ornis` carries one claim for each client, with the scopes that are both of its role and of that client, and the claim policy of the client
      gives it under the name `ornis_scopes`. A client whose scopes are none of the role gets no claim, and Accipiter gives it no scope.
-  3. **The ceiling** of an issuer is the union of the scopes that the clients of the row ask for, on every path, and never the seven because a role may have them.
+  3. **The ceiling** of an issuer is the union of the scopes that the clients of the row ask for, with that of `ornis-models` (FIG-2.2) for the bundled issuer, on every path, and never the seven because a role may have them.
   4. **Company provider.** `ornis` cannot see whether the provider grants a scope to a person or to everyone who uses a client. So `accipiter:operate`, `accipiter:admin` and `accipiter:audit`
-     are never in the ceiling of its issuer, and the guide says how to allow the clients only to the groups of ACS-2.3.
-  5. A client for administering Accipiter enters with its own line in the row, and only then its scopes enter the ceiling, of the bundled issuer only.
+     are never in the ceiling of its issuer, except as FIG-2.8 says once Accipiter limits them by client, and the guide says how to allow the clients only to the groups of ACS-2.3.
+  5. The client `ornis-models` is of `ornis`, not of a module: only `ornis` holds its secret, for one act of one administrator (FIG-2.3). Any other client for administering Accipiter enters
+     with its own line in the row, and only then its scopes enter the ceiling.
 - **ACS-1.9.** **One group per person.** In the bundled provider a person is in exactly one group of
   `ornis`, because two values of the claim give a list, which Accipiter refuses. Auditor with another role
   is a group of its own, `ornis-reader-auditor`, `ornis-author-auditor` or `ornis-administrator-auditor`, with
@@ -114,7 +115,7 @@ ACS-5 applies instead.
   the identity provider; restore a backup; delete the archive of a restore; open the installation to
   the internet; add an internal range; change or turn off the outside copy of the seals; change the
   backup folder or keep fewer backups; change the mail server; turn off the security rows at night;
-  give a new registration link; remove a passkey of an administrator; activate an administrator; rotate keys; uninstall. `ornis`, as the relying party of the console (IDP-7),
+  give a new registration link; remove a passkey of an administrator; activate an administrator; rotate keys; use a semantic model (FIG-2); uninstall. `ornis`, as the relying party of the console (IDP-7),
   asks the provider with `max_age=0` and accepts only a token whose `auth_time` is at most 300
   seconds old [Default] and, where the provider emits `amr`, a value of passkey or multi-factor
   sign-in. Otherwise it refuses with `ORN_ACS_CONFIRMATION_REQUIRED`.

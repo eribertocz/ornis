@@ -207,6 +207,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 | Ceyx | of the row (IDP-7.10) | Authorization code with PKCE; refresh with offline access (M10) |
 | Nucifraga | of the row (IDP-7.10) | Authorization code with PKCE |
 | Console of `ornis` | `https://<console name>:<port>/signed-in` (NET-4.1, NET-4.2) | Authorization code with PKCE; `max_age=0` for ACS-3.5 |
+| `ornis-models` | `https://<console name>:<port>/model/signed-in` | Authorization code with PKCE, `max_age=0`, no refresh; only for using a semantic model (FIG-2.2) |
 
 - **IDP-7.2.** With the bundled provider, `ornis` registers them itself. With a company provider,
   the assistant shows a checklist with every value to create and verifies each client by a test

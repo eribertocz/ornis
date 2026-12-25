@@ -16,7 +16,7 @@ other behavior file.
 - **EXP-1.1.** Every task of an administrator MUST be reachable in at most 3 clicks from the
   first screen of the console.
 - **EXP-1.2.** A task MUST NOT need a terminal, except: starting the trial door (INS-2), the
-  server door (INS-4), and the rescue (ADM-5.3), whose audience has one.
+  server door (INS-4), the rescue (ADM-5.3) and running a tool (FIG-3), whose audience has one.
 - **EXP-1.3.** Every assistant MUST check its preconditions by itself before it changes
   anything, and MUST state each unmet one with the exact step that fixes it.
 - **EXP-1.4.** Every question of an assistant MUST have a recommended answer already selected, except a free text,

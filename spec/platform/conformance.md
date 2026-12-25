@@ -44,6 +44,21 @@ that fails it is not published (CMP-4.2).
 - **XMC-2.5.** **Time does not break it.** After an upgrade, its undo, a later return, a restore and a move between doors, the same questions
   have the same answers, the audit chain is whole, and a receipt signed before still verifies.
 
+## XMC-3 The chain, from the first version
+
+C2 needs the installer and arrives with 0.4.0. The chain needs neither, and proves long before that the published programs understand each other.
+
+- **XMC-3.1.** **One figure from the data to the receipt.** One job on Linux x86-64 takes the published files, checks them with `ornis-delivery`, and with those programs alone: Mergus publishes its example
+  with the Menura of the set; Accipiter reads it, with a provider that the test starts; the model of the example is registered and activated by the published interface; a question is asked; the answer is the
+  figure that the example states, and its receipt verifies with `accipiter receipt verify`. The same question by a person without a role is refused, and with one byte of the result changed the receipt does not verify.
+- **XMC-3.2.** **To the screen.** From the first published Ceyx that shows figures, the job goes on: a dashboard of its example is opened in a browser and shows that figure. Until then the job says
+  that this step is missing, and never that it passed.
+- **XMC-3.3.** **Which set.** The current row or, before the first one, the row being prepared, on every change of the table and before a release; and every day the newest published release of each module,
+  even when no row names them. The day's run also checks how their sheets fit (CMP-2).
+- **XMC-3.4.** **A break is told the same day.** A failure of the day's run opens one issue labelled `cross-module`, which names the two modules, their versions and the step, and is not opened again while it is open. The specification
+  author takes it to the module (FLU-8.1). Nothing is retried (TST-1.3), and a step is never removed to have it pass.
+- **XMC-3.5.** The rules XMC-1.2, XMC-1.3 and XMC-1.4 apply. The chain never replaces the joint test of the real installer (TST-5) nor C2.
+
 ## Fields and codes
 
 | Field | Type | Meaning |
@@ -65,7 +80,7 @@ that fails it is not published (CMP-4.2).
 
 ## Test cases
 
-Cases 1 to 13 are those of C2; the case 14 tests C2 itself. "Channel" is each way in the row to ask for a figure: Ceyx, the published
+Cases 1 to 13 are those of C2; the case 14 tests C2 itself; 15 to 17 are those of the chain. "Channel" is each way in the row to ask for a figure: Ceyx, the published
 interface of Accipiter and, when the row includes it, Nucifraga.
 
 | # | Case | Expected | Rule |
@@ -83,4 +98,7 @@ interface of Accipiter and, when the row includes it, Nucifraga.
 | 11 | Backup in the office door and restore in the server door, and the reverse, with a company certificate and the same address | Same answers, whole chain | XMC-2.5 |
 | 12 | The same path in Spanish and in English | Every screen and error in that language | XMC-2.1 |
 | 13 | The expected figure of case 1 changed on purpose | `ORN_CMP_CONFORMANCE_FAILED`; the row is not published | XMC-1.5 |
+| 15 | The chain with the row being prepared | The figure stated, a receipt that verifies; the refusal; the changed byte found | XMC-3.1 |
+| 16 | A set whose Mergus writes a manifest that its Accipiter does not read | The job fails and names both, by the fit of the sheets and by the program | XMC-3.3, XMC-3.4 |
+| 17 | The day's run fails twice for one cause | One issue | XMC-3.4 |
 | 14 | The result of a run in which one case did not run | Valid against the schema, with every case, and that one `failed` | XMC-1.6 |
