@@ -116,6 +116,61 @@ fn net_3_9_an_order_at_another_host_is_refused_and_never_opened() {
 }
 
 #[test]
+fn net_3_9_an_address_of_another_host_or_that_is_none_in_any_answer_is_refused_and_never_opened() {
+    // The library that reads the answers stops the program at an address that is none.
+    let bad = [
+        "https://other.example/x",
+        "http://authority.example/x",
+        "https://authority.example/%zz\u{7f}",
+        "x",
+        "",
+    ];
+    let bad = bad
+        .into_iter()
+        .chain(["https://authority.example/a b", "https://authority.example:99999/x"]);
+    for address in bad {
+        let order = json!({"status": "pending", "identifiers": [{"type": "dns", "value": NAME}],
+            "authorizations": [format!("{HOST}/authorization/0")], "finalize": format!("{HOST}/finalize/0")});
+        let change = |member: &str, value: serde_json::Value| {
+            let mut order = order.clone();
+            order[member] = value;
+            order
+        };
+        let orders = [
+            change("authorizations", json!([address])),
+            change("finalize", json!(address)),
+            change("certificate", json!(address)),
+        ];
+        for order in orders {
+            let rig = Rig::new();
+            let account = rig.account();
+            let address_of_order = rig.client.order(&account, NAME, None).expect("an order");
+            let body = order.to_string().into_bytes();
+            let headers = vec![("replay-nonce".to_owned(), "bm9uY2U".to_owned())];
+            rig.instead(
+                "/order",
+                &[Answer {
+                    status: 200,
+                    headers,
+                    body,
+                }],
+            );
+            rig.server.take_asked();
+            let looked = rig.client.look(&account, &address_of_order);
+            assert_eq!(looked, Err(AcmeError::Refused), "{order}");
+            assert!(
+                rig.server.take_asked().iter().all(|asked| !asked.contains("/x")),
+                "{order}"
+            );
+        }
+        // The same in the file of the orders.
+        let rig = Rig::new();
+        let account = rig.account();
+        assert_eq!(rig.client.look(&account, address), Err(AcmeError::Refused), "{address}");
+    }
+}
+
+#[test]
 fn net_3_9_the_account_has_its_own_key_and_no_mail_address() {
     let rig = Rig::new();
     let (first, second) = (rig.account(), rig.account());

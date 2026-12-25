@@ -2,7 +2,7 @@
 //! library passes through [`Guarded`], which sends none to another host and tells what the library hides.
 
 use crate::authority::{Account, AcmeAuthority, AcmeError, OrderStep, Window};
-use crate::directory::{Directory, own_address};
+use crate::directory::{Directory, has_own_addresses, own_address};
 use crate::exchange::{Answer, Request, Transport};
 use crate::mark::identifier;
 use crate::wait::wait_until;
@@ -51,6 +51,11 @@ impl Guarded {
         answer.headers.retain(|(name, _)| name != "retry-after");
         if answer.status >= 500 || (300..400).contains(&answer.status) {
             return Err(AcmeError::Unreachable);
+        }
+        let location = answer.header("location");
+        let is_own = location.is_none_or(|address| own_address(&self.directory, address).is_some());
+        if !is_own || !has_own_addresses(&self.directory, &answer.body) {
+            return Err(AcmeError::Refused);
         }
         Ok(answer)
     }
@@ -210,6 +215,8 @@ impl AcmeClient {
     /// The order at `address`, as the authority has it now.
     async fn with_order(&self, account: &Account, address: &str) -> Result<Order, AcmeError> {
         let account = self.account(account).await?;
+        // It comes from a file.
+        own_address(&self.way.directory, address).ok_or(AcmeError::Refused)?;
         let order = account.order(address.to_owned()).await;
         order.map_err(|error| self.way.told(&error))
     }

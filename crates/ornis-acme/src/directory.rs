@@ -3,6 +3,7 @@
 use crate::AcmeError;
 use ornis_configuration::HttpsAddress;
 use serde::Deserialize;
+use serde_json::Value;
 
 /// What a directory holds that `ornis` reads.
 #[derive(Debug, Deserialize)]
@@ -34,10 +35,44 @@ pub struct Directory {
     pub renewal: Option<HttpsAddress>,
 }
 
-/// The address `text`, when it is `https` and of the same host and port as `authority` (NET-3.9).
+/// The address `text`, when it is `https` and of the same host and port as `authority` (NET-3.9), and one that a request
+/// can be made for.
 pub(crate) fn own_address(authority: &HttpsAddress, text: &str) -> Option<HttpsAddress> {
-    let address = HttpsAddress::parse(text)?;
+    let address = HttpsAddress::parse(text).filter(|_| text.parse::<http::Uri>().is_ok())?;
     ((&address.host, address.port) == (&authority.host, authority.port)).then_some(address)
+}
+
+/// Whether every address that `body`, an answer of `authority`, gives to be asked is its own. The library makes a request
+/// of whatever it reads there, and stops the program when it cannot.
+pub(crate) fn has_own_addresses(authority: &HttpsAddress, body: &[u8]) -> bool {
+    /// The members of RFC 8555 whose value is an address, or a list of them.
+    const MEMBERS: [&str; 11] = [
+        "authorizations",
+        "certificate",
+        "finalize",
+        "keyChange",
+        "newAccount",
+        "newAuthz",
+        "newNonce",
+        "newOrder",
+        "renewalInfo",
+        "revokeCert",
+        "url",
+    ];
+    fn is_right(authority: &HttpsAddress, value: &Value, is_address: bool) -> bool {
+        match value {
+            Value::Array(values) => values.iter().all(|value| is_right(authority, value, is_address)),
+            // What the authority did with a challenge names hosts of others, and nobody reads it.
+            Value::Object(members) => members
+                .iter()
+                .filter(|(name, _)| !matches!(name.as_str(), "validationRecord" | "error"))
+                .all(|(name, value)| is_right(authority, value, MEMBERS.contains(&name.as_str()))),
+            Value::String(text) => !is_address || own_address(authority, text).is_some(),
+            Value::Null | Value::Bool(_) | Value::Number(_) => true,
+        }
+    }
+    // What is no JSON has no address: a certificate, or an answer that the library refuses.
+    serde_json::from_slice(body).map_or(true, |value| is_right(authority, &value, false))
 }
 
 /// Whether `text` is the address of a page with TLS, to be shown: nothing in it ends it or hides a part.
