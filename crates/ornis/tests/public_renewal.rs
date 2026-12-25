@@ -54,7 +54,7 @@ fn net_3_4_a_certificate_of_45_days_is_renewed_in_its_window() {
     // Each service has an instant of its own.
     let at = instants.into_iter().min().expect("an instant");
     assert!(at >= first + DAY * 20 - HOUR && at <= first + DAY * 22 + HOUR, "{at:?}");
-    let mut asked = 0;
+    let (mut asked, mut hours) = (0, 0);
     while world.now() + HOUR < at {
         assert!(renewed(&world.settle(&mut watch)).is_empty());
         asked += world
@@ -64,12 +64,13 @@ fn net_3_4_a_certificate_of_45_days_is_renewed_in_its_window() {
             .filter(|call| *call == "window")
             .count();
         world.domain.clock.advance(HOUR);
+        hours += 1;
     }
     // Every 6 hours for each of the three.
-    let days = usize::try_from(at.duration_since(first).expect("later").as_secs() / 86_400).expect("a number");
+    let times = hours / 6;
     assert!(
-        asked >= 3 * 4 * days && asked <= 3 * 4 * (days + 1) + 3,
-        "{asked} in {days} days"
+        asked >= 3 * (times - 1) && asked <= 3 * (times + 1),
+        "{asked} in {hours} hours"
     );
     world.domain.clock.advance(DAY * 3);
     let changes = world.settle(&mut watch);
