@@ -5,10 +5,10 @@
     reason = "a test module: a failed expectation is a failed test, and each test file uses a part"
 )]
 
+pub mod network;
 pub mod schema;
 pub mod staging;
 
-use ornis_clock::FixedClock;
 use ornis_compatibility::{Project, identity};
 use ornis_durable::{Disk, DiskError, FileName, Lock, MemoryLog, SimulatedDisk, Sync};
 use ornis_findings::{Module, Version};
@@ -18,7 +18,7 @@ use ornis_release_sheet::SheetReader;
 use ornis_services::{Part, Power, SimulatedGround, SimulatedRows, SimulatedServices, SystemError};
 use ornis_sigstore::{Request, SignerPolicy, Verdict, Verifier};
 use ornis_test_fixtures::{Release, ReleaseFiles, Signer};
-use ornis_updater::{Kept, Refusal, RowSource, SimulatedNetwork, Updater, VerifiedRow};
+use ornis_updater::{Kept, Refusal, RowSource, SimulatedComputer, Updater, VerifiedRow};
 use serde_json::{Value, json};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -237,7 +237,8 @@ pub struct World {
     pub manager: SimulatedServices,
     pub ground: SimulatedGround,
     pub rows: SimulatedRows,
-    pub network: SimulatedNetwork,
+    pub network: network::Network,
+    pub computer: Arc<SimulatedComputer>,
     pub log: MemoryLog,
     /// The root of the folders: only the hold of `ornis` is really there.
     pub root: PathBuf,
@@ -257,7 +258,8 @@ impl World {
             manager: SimulatedServices::new(power.clone()),
             ground: SimulatedGround::new(power.clone()),
             rows: SimulatedRows::new(power.clone()),
-            network: SimulatedNetwork::new(power.clone()),
+            network: network::Network::new(&power),
+            computer: Arc::default(),
             log: MemoryLog::default(),
             power,
             root,
@@ -283,9 +285,11 @@ impl World {
             manager: Arc::new(self.manager.clone()),
             ground: Arc::new(self.ground.clone()),
             rows: Arc::new(self.rows.clone()),
-            network: Arc::new(self.network.clone()),
+            network: self.network.doors(),
+            computer: self.computer.clone(),
+            issuer: Arc::new(self.network.clone()),
             randomness: Arc::new(CountingRandomness::starting_at(0)),
-            clock: Arc::new(FixedClock::at_unix_seconds(1_800_000_000)),
+            clock: Arc::new(self.network.clock.clone()),
             log: Arc::new(self.log.clone()),
             computer_bytes: 8 << 30,
         }
@@ -334,6 +338,7 @@ impl World {
             && self.ground.secrets().is_empty()
             && self.rows.rows().is_empty()
             && self.rows.current().is_none()
+            && self.network.is_bare()
             // A copy that a cut left unfinished is no file of the updater: the next write replaces it.
             && self.kept_files().iter().all(|name| name.ends_with(".new"))
     }

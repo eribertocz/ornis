@@ -6,10 +6,13 @@
 //! Its operations with steps have a journal, so that a power cut leaves nothing half done (PRC-5.5).
 #![forbid(unsafe_code)]
 
+mod address;
+mod checks;
 mod chosen;
 mod computer;
 mod installing;
 mod kept;
+mod leaf;
 mod message;
 mod network;
 mod opening;
@@ -27,14 +30,18 @@ mod serving;
 mod staged;
 mod updater;
 
+pub use address::{AddressRecord, Asked, Rule};
+pub use checks::{Computer, NEEDED_BYTES, OldSystem, SimulatedComputer, ThisComputer};
 pub use chosen::{is_in_a_disk, may_be_chosen};
 pub use computer::{layout_here, platform_here, verifier_here};
 pub use installing::COPIES;
 pub use kept::{
-    INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE, Step, TABLE_FILE, Task, Trust,
+    ADDRESS_FILE, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE, Step, TABLE_FILE, Task,
+    Trust,
 };
-pub use message::{Action, Address, Answer, Operation, Outcome, Request, Secret, SecretText, Usage, parse};
-pub use network::{Network, NetworkError, NoNetwork, SimulatedNetwork};
+pub use leaf::{HelperAnswer, HelperIssuer, LeafIssuer};
+pub use message::{Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Usage, parse};
+pub use network::NetworkDoors;
 #[cfg(any(target_os = "linux", windows))]
 pub use own::updater_here;
 #[cfg(not(any(target_os = "linux", windows)))]

@@ -44,6 +44,12 @@ impl MulticastQuestion {
         pause: Duration::from_secs(1),
         limit: Duration::from_secs(10),
     };
+
+    /// The same question, for names that were published a while ago: they answer at once.
+    pub const SOON: Self = Self {
+        limit: Duration::from_secs(3),
+        ..Self::NETWORK
+    };
 }
 
 /// What one answer of the device `sender` proves, when `address` is that of this computer.

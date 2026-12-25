@@ -107,6 +107,12 @@ pub trait Disk: Send + std::marker::Sync {
     /// use [`replace`](crate::replace).
     fn write(&self, name: &FileName, bytes: &[u8]) -> Result<(), DiskError>;
 
+    /// Write zeros over every byte that a file has, in its own place: it is never cut, because then the system
+    /// could write somewhere else and leave the old bytes on the disk. A disk that cannot do it says so.
+    fn overwrite(&self, _name: &FileName) -> Result<(), DiskError> {
+        Err(std::io::Error::from(ErrorKind::Unsupported).into())
+    }
+
     /// Add `bytes` at the end of a file, created when it does not exist.
     fn append(&self, name: &FileName, bytes: &[u8], sync: Sync) -> Result<(), DiskError>;
 

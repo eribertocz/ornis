@@ -13,7 +13,7 @@ use ornis_module::{
 use ornis_release_sheet::ReleaseSheet;
 
 /// The secret folder of `owner`.
-fn folder_of(installation: &Installation, owner: Owner) -> Result<Folder, Refusal> {
+pub(crate) fn folder_of(installation: &Installation, owner: Owner) -> Result<Folder, Refusal> {
     let is_it = |folder: &Folder| folder.owner == owner && folder.purpose == Purpose::Secrets;
     folders_of(installation).into_iter().find(is_it).ok_or(Refusal::Unknown)
 }
@@ -57,6 +57,8 @@ impl Updater {
                 ];
                 Ok(self.ground.write_secrets(&folder, &files)?)
             }
+            // It has its own way, because it answers more than the others.
+            Secret::Leaf { .. } => Err(Refusal::Unknown),
         }
     }
 

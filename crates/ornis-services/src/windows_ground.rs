@@ -76,7 +76,7 @@ fn allowed(folder: &Folder) -> Vec<(String, Allowed)> {
         .concat(),
         Purpose::Logs if folder.accounts == [ServiceName::ornis()] => ornis(Allowed::Write),
         Purpose::Logs => [own(Allowed::Write), ornis(Allowed::Read)].concat(),
-        Purpose::Exchange => own(Allowed::Write),
+        Purpose::Exchange | Purpose::OwnSecrets => own(Allowed::Write),
     }
 }
 
@@ -180,6 +180,15 @@ impl Ground for WindowsGround {
             Ok(found) => Ok(found.is_file()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
             Err(error) => Err(error.into()),
+        }
+    }
+
+    fn read_secret(&self, path: &Path) -> Result<Option<Vec<u8>>, SystemError> {
+        // Only the system writes in that folder: what is there is a file of its own.
+        if self.has_secret(path)? {
+            Ok(Some(std::fs::read(path)?))
+        } else {
+            Ok(None)
         }
     }
 

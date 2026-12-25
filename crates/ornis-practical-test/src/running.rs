@@ -68,7 +68,7 @@ pub fn end_start(process: u32) {
     }
     #[cfg(windows)]
     {
-        let Some(taskkill) = crate::system_programs::system_program(crate::system_programs::TASKKILL) else {
+        let Some(taskkill) = ornis_firewall::system_program(ornis_firewall::TASKKILL) else {
             return;
         };
         let _ended = std::process::Command::new(taskkill)

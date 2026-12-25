@@ -7,7 +7,8 @@ use ornis_durable::{Log, StreamLog};
 use ornis_findings::Version;
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_updater::{
-    COPIES, Leftovers, Refusal, Settling, StagedRow, Updater, layout_here, platform_here, updater_here, verifier_here,
+    COPIES, Leftovers, NEEDED_BYTES, Refusal, Settling, StagedRow, Updater, layout_here, platform_here, updater_here,
+    verifier_here,
 };
 use std::io::Write;
 use std::path::PathBuf;
@@ -74,6 +75,11 @@ fn language() -> Language {
     locale.map_or(Language::ENGLISH, |locale| Language::of_locale(&locale))
 }
 
+/// `bytes` as a person reads them, rounded down.
+fn gigabytes(bytes: u64) -> String {
+    format!("{} GB", bytes / 1_000_000_000)
+}
+
 /// Tell the person what stopped the installation, when it has a text.
 fn tell(refusal: &Refusal) {
     let code = refusal.code().map(ornis_findings::Code::as_str);
@@ -82,6 +88,18 @@ fn tell(refusal: &Refusal) {
         Refusal::FolderTaken(folder) => {
             ErrorMessage::new(ErrorKey::INSTALL_FOLDER_TAKEN, code).with("folder", folder.display().to_string())
         }
+        Refusal::PortInUse(port, Some(program)) => ErrorMessage::new(ErrorKey::INSTALL_PORT_IN_USE, code)
+            .with("port", port.to_string())
+            .with("program", program),
+        Refusal::PortInUse(port, None) => {
+            ErrorMessage::new(ErrorKey::INSTALL_PORT_IN_USE_UNKNOWN, code).with("port", port.to_string())
+        }
+        Refusal::Space(free) => ErrorMessage::new(ErrorKey::INSTALL_SPACE, code)
+            .with("needed", gigabytes(NEEDED_BYTES))
+            .with("free", gigabytes(*free)),
+        Refusal::SystemVersion(old) => ErrorMessage::new(ErrorKey::INSTALL_SYSTEM_VERSION, code)
+            .with("needed", &old.needed)
+            .with("found", &old.found),
         _ => return,
     };
     if let Ok(catalogs) = Catalogs::read()

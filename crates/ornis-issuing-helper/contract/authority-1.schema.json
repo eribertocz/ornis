@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "authority.json of ornis-issuing-helper, version 1 (PRC-5.3, NET-2.9)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "installation",
+    "root",
+    "intermediate",
+    "intermediate_key",
+    "sealed_root_key"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "installation": {
+      "type": "string"
+    },
+    "root": {
+      "type": "string"
+    },
+    "intermediate": {
+      "type": "string"
+    },
+    "intermediate_key": {
+      "type": "string"
+    },
+    "sealed_root_key": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

@@ -56,8 +56,9 @@ jobs:
   check:
     needs: changes
     runs-on: ubuntu-24.04
-    # The fuzz targets alone take a minute each and their build, one after the other (TST-2).
-    timeout-minutes: 60
+    # The fuzz targets alone take a minute each and their build, one after the other (TST-2), and the tests
+    # with a second computer wait for real programs: near an hour in all.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
@@ -91,8 +92,14 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         # Everybody may write in the `/opt` of this runner, as in no computer of a person: the
         # installation refuses such a folder (PRC-5.9, case 19g).
+        # The firewalls that a person may use are installed and never started here: their tests start them in
+        # a computer of their own (`tests/network/computers.rs`).
         run: |
           sudo chmod 755 /opt
+          printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
+          sudo chmod 755 /usr/sbin/policy-rc.d
+          sudo apt-get install -y -qq avahi-daemon dbus firewalld nftables ufw
+          sudo rm /usr/sbin/policy-rc.d
           just system
         env:
           RUSTFLAGS: -D warnings
@@ -159,7 +166,7 @@ jobs:
       # their accounts (PRC-2.1, PRC-5.4, PRC-5.9). The command is that of the `system` recipe.
       - name: Test with the rights of an administrator
         if: runner.os == 'Windows' && !cancelled()
-        run: cargo test -p ornis-local-call -p ornis-services -p ornis-service-host -p ornis-updater --locked --no-fail-fast -- --ignored --test-threads=1
+        run: cargo test -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
         env:
           RUSTFLAGS: -D warnings
       # Case 3 of `spec/delivery/check.md`: the same fixture gives the report of Linux (DLV-14.6).

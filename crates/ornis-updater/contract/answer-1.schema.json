@@ -7,7 +7,10 @@
     "version",
     "outcome",
     "reason",
-    "code"
+    "code",
+    "address",
+    "certificate",
+    "refused_by_others"
   ],
   "properties": {
     "version": {
@@ -27,13 +30,21 @@
         "folder-taken",
         "invalid",
         "kept",
+        "name-taken",
+        "no-address",
         "not-in-this-version",
         "not-installed",
         "not-on-this-system",
+        "not-signed",
+        "port-in-use",
         "randomness",
+        "range-public",
+        "root-refused",
         "row-refused",
         "secret-exists",
+        "space",
         "system",
+        "system-version",
         "unknown",
         "unsettled",
         "unverified",
@@ -43,6 +54,41 @@
     "code": {
       "type": [
         "string",
+        "null"
+      ]
+    },
+    "address": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "certificate": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "until"
+          ],
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "until": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "refused_by_others": {
+      "type": [
+        "boolean",
         "null"
       ]
     }

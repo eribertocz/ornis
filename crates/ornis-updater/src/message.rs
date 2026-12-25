@@ -82,8 +82,11 @@ pub struct Address {
     pub root: Option<String>,
     /// The ranges of the devices that may arrive.
     pub ranges: Vec<String>,
-    /// The ports that they reach.
+    /// The ports that they reach: those of NET-4.2 and NET-4.5, and 5353 for the names of other
+    /// devices. Without any, and without a root, everything of the address is removed.
     pub ports: Vec<u16>,
+    /// Whether the installation is open to the internet (NET-5.2).
+    pub exposed: bool,
 }
 
 /// What operation 6 does.
@@ -141,6 +144,12 @@ pub enum Secret {
         issuer: String,
         /// The secret.
         value: SecretText,
+    },
+    /// A leaf of the local authority, whose key the updater makes (NET-2.7). The module `ornis` is the
+    /// console.
+    Leaf {
+        /// Whether it is made also before two thirds of the life of the one that is there have passed.
+        again: bool,
     },
     /// The certificate of a company and its key (NET-3.6).
     Certificate {
@@ -223,6 +232,15 @@ pub enum Outcome {
     Failed,
 }
 
+/// From when until when a certificate is valid.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Period {
+    /// The first moment, in UTC.
+    pub from: String,
+    /// The last one.
+    pub until: String,
+}
+
 /// The answer to every message.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Answer {
@@ -233,6 +251,22 @@ pub struct Answer {
     pub reason: Option<&'static str>,
     /// The code of the registry, when it has one.
     pub code: Option<&'static str>,
+    /// The address that has a name of the installation, with `ORN_NET_NAME_TAKEN`.
+    pub address: Option<String>,
+    /// How long the leaf lasts, for an operation about one.
+    pub certificate: Option<Period>,
+    /// After an address was prepared, whether rules that a person wrote refuse the devices that it lets in (INS-5.2);
+    /// none where nobody can say it.
+    pub refused_by_others: Option<bool>,
+}
+
+/// What an operation that was done tells besides.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Told {
+    /// That of [`Answer::certificate`].
+    pub certificate: Option<Period>,
+    /// That of [`Answer::refused_by_others`].
+    pub refused_by_others: Option<bool>,
 }
 
 impl Answer {
@@ -243,6 +277,9 @@ impl Answer {
             outcome,
             reason,
             code,
+            address: None,
+            certificate: None,
+            refused_by_others: None,
         }
     }
 

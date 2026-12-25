@@ -66,7 +66,8 @@
             "installation",
             "root",
             "ranges",
-            "ports"
+            "ports",
+            "exposed"
           ],
           "properties": {
             "kind": {
@@ -94,6 +95,9 @@
                 "minimum": 0,
                 "maximum": 65535
               }
+            },
+            "exposed": {
+              "type": "boolean"
             }
           }
         },
@@ -185,6 +189,22 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 65536
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "again"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "leaf"
+                    },
+                    "again": {
+                      "type": "boolean"
                     }
                   }
                 },

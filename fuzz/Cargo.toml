@@ -11,7 +11,9 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+ornis = { path = "../crates/ornis" }
 ornis-archive = { path = "../crates/ornis-archive" }
+ornis-authority = { path = "../crates/ornis-authority" }
 ornis-bom = { path = "../crates/ornis-bom" }
 ornis-compatibility = { path = "../crates/ornis-compatibility" }
 ornis-clock = { path = "../crates/ornis-clock" }
@@ -19,8 +21,10 @@ ornis-configuration = { path = "../crates/ornis-configuration" }
 ornis-durable = { path = "../crates/ornis-durable" }
 ornis-findings = { path = "../crates/ornis-findings" }
 ornis-image = { path = "../crates/ornis-image" }
+ornis-issuing-helper = { path = "../crates/ornis-issuing-helper" }
 ornis-local-call = { path = "../crates/ornis-local-call" }
 ornis-module = { path = "../crates/ornis-module" }
+ornis-names = { path = "../crates/ornis-names" }
 ornis-outbound = { path = "../crates/ornis-outbound" }
 ornis-program-inspection = { path = "../crates/ornis-program-inspection" }
 ornis-random = { path = "../crates/ornis-random" }
@@ -136,6 +140,69 @@ bench = false
 [[bin]]
 name = "updater_call"
 path = "fuzz_targets/updater_call.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "name_answer"
+path = "fuzz_targets/name_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "certificate_request"
+path = "fuzz_targets/certificate_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "local_root"
+path = "fuzz_targets/local_root.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "issuing_call"
+path = "fuzz_targets/issuing_call.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "root_request"
+path = "fuzz_targets/root_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hosts_file"
+path = "fuzz_targets/hosts_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "recovery_text"
+path = "fuzz_targets/recovery_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "helper_answer"
+path = "fuzz_targets/helper_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "authority_answer"
+path = "fuzz_targets/authority_answer.rs"
 test = false
 doc = false
 bench = false

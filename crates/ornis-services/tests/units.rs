@@ -53,7 +53,14 @@ fn prc_5_4_and_arc_2_4_no_unit_has_a_text_of_a_sheet_and_every_one_is_closed() {
         }
         if service.name.as_str() != "ornis-updater" {
             assert_eq!(values(&unit, "ProtectSystem"), ["strict"]);
-            assert_eq!(values(&unit, "CapabilityBoundingSet"), [""]);
+            // Only a port that Linux keeps for the system needs one: 80 of `ornis` (NET-4.5).
+            let low = if service.name.as_str() == "ornis" {
+                "CAP_NET_BIND_SERVICE"
+            } else {
+                ""
+            };
+            assert_eq!(values(&unit, "CapabilityBoundingSet"), [low]);
+            assert_eq!(values(&unit, "AmbientCapabilities"), [low]);
             assert_eq!(values(&unit, "User"), [service.owner.service().as_str()]);
         }
         let run = format!("{HOST} run /opt/ornis/programs/current/services/{}.json", service.name);
@@ -114,11 +121,39 @@ fn prc_5_5_the_updater_settles_before_ornis_starts_and_opens_no_connection() {
     let updater = unit_of("ornis-updater");
     let program = "/opt/ornis/programs/current/ornis/ornis-updater";
     assert_eq!(values(&updater, "ExecStartPre"), [format!("-{program} settle")]);
-    assert_eq!(values(&updater, "RestrictAddressFamilies"), ["AF_UNIX"]);
+    // It writes the firewall through `netlink`, and can make no socket of the internet (ARC-1.2, case 11).
+    assert_eq!(values(&updater, "RestrictAddressFamilies"), ["AF_UNIX AF_NETLINK"]);
+    assert_eq!(values(&updater, "IPAddressDeny"), ["any"]);
+    // Its rules come after those that a firewall of a person loads (NET-5.9).
+    let after = "nftables.service ufw.service firewalld.service";
+    assert_eq!(values(&updater, "After"), [after]);
     let ornis = unit_of("ornis");
     assert_eq!(values(&ornis, "After"), ["ornis-updater.service"]);
     // Its console shows a failure of the updater, so it starts all the same.
     assert_eq!(values(&ornis, "Requires"), Vec::<&str>::new());
+}
+
+#[test]
+fn prc_5_3_and_arc_1_2_case_11_the_issuing_helper_has_no_network_and_its_memory_never_reaches_the_disk() {
+    let unit = unit_of("ornis-issuing-helper");
+    for (key, value) in [
+        ("User", "ornis-issuing-helper"),
+        ("PrivateNetwork", "yes"),
+        ("RestrictAddressFamilies", "AF_UNIX"),
+        ("IPAddressDeny", "any"),
+        ("LimitCORE", "0"),
+        ("MemorySwapMax", "0"),
+        ("RuntimeDirectory", "ornis-issuing-helper"),
+        ("RuntimeDirectoryMode", "0750"),
+        ("UMask", "0077"),
+    ] {
+        assert_eq!(values(&unit, key), [value], "{key}");
+    }
+    let writes = [
+        "-/var/lib/ornis/secrets/issuing-helper",
+        "-/var/log/ornis/issuing-helper",
+    ];
+    assert_eq!(values(&unit, "ReadWritePaths"), writes);
 }
 
 /// The exposure that `systemd-analyze` gives to `unit`, in tenths, or `None` without that program.

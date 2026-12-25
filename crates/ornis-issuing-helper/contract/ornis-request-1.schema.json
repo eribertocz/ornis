@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A local call of ornis to ornis-issuing-helper, version 1 (ARC-1.3, PRC-5.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task",
+    "operation"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "operation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "describe"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "installation"
+          ],
+          "properties": {
+            "kind": {
+              "const": "create"
+            },
+            "installation": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "installation"
+          ],
+          "properties": {
+            "kind": {
+              "const": "create-again"
+            },
+            "installation": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "recipient"
+          ],
+          "properties": {
+            "kind": {
+              "const": "seal"
+            },
+            "recipient": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "recovery",
+            "recipient"
+          ],
+          "properties": {
+            "kind": {
+              "const": "seal-again"
+            },
+            "recovery": {
+              "type": "string"
+            },
+            "recipient": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "recovery"
+          ],
+          "properties": {
+            "kind": {
+              "const": "renew-intermediate"
+            },
+            "recovery": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

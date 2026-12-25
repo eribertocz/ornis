@@ -50,6 +50,8 @@ fn goes_on_alone(world: &World) -> bool {
 
 /// Start the updater as the computer does, and once more: the second changes nothing.
 fn start(world: &World, when: &str) {
+    // What a firewall keeps only in memory is gone.
+    world.network.firewall.start_again();
     for _ in 0..2 {
         let started = world.updater().start(&FixedSource::new());
         assert_eq!(started, Ok(()), "{when}");
@@ -155,14 +157,14 @@ fn prc_7_8_case_17e_a_cut_at_every_call_never_leaves_a_held_service_open() {
     at_every_call("open", held, open, |world, when| {
         // Whenever the permission is there, the firewall is already closed.
         if world.kept(PERMISSION_FILE).is_some() {
-            assert_eq!(world.network.names_closed(), ["accipiter"], "{when}");
+            assert_eq!(world.network.arrives(9443), Some(false), "{when}");
         }
         start(world, when);
         assert_eq!(world.kept(PERMISSION_FILE), None, "{when}: held again");
         // The task ended, and the power was cut before `ornis` said so: every device arrives.
         world.hold(&[]);
         start(world, when);
-        assert_eq!(world.network.names_closed(), Vec::<String>::new(), "{when}");
+        assert_ne!(world.network.arrives(9443), Some(false), "{when}");
     });
 }
 
@@ -175,7 +177,7 @@ fn prc_7_8_case_17e_a_hold_that_cannot_be_read_keeps_the_service_closed() {
     for damaged in ["", "{", "{\"version\":2}"] {
         std::fs::write(&hold, damaged).expect("written");
         start(&world, damaged);
-        assert_eq!(world.network.names_closed(), ["accipiter"], "{damaged}");
+        assert_eq!(world.network.arrives(9443), Some(false), "{damaged}");
     }
 }
 

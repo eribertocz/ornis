@@ -4,8 +4,8 @@
 use std::io;
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_MULTI_SZ, REG_OPTION_VOLATILE, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW,
-    RegOpenKeyExW, RegSetKeyValueW,
+    HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_MULTI_SZ, REG_OPTION_VOLATILE, RRF_RT_REG_DWORD, RegCloseKey,
+    RegCreateKeyExW, RegDeleteKeyW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
 };
 
 /// The text as a wide string with its final zero.
@@ -41,6 +41,30 @@ pub fn set_service_environment(service: &str, variables: &[String]) -> io::Resul
     } else {
         Err(io::Error::from_raw_os_error(i32::try_from(status).unwrap_or(i32::MAX)))
     }
+}
+
+/// Whether Smart App Control is on (INS-5.1), or `None` where Windows has none. It is only read here.
+pub fn smart_app_control() -> Option<bool> {
+    let (key, value) = (
+        wide(r"SYSTEM\CurrentControlSet\Control\CI\Policy"),
+        wide("VerifiedAndReputablePolicyState"),
+    );
+    let (mut state, mut bytes) = (0u32, size_of::<u32>() as u32);
+    // SAFETY: both names are zero-terminated texts; `state` has the four bytes that `bytes` says, and only a
+    // number of that size is asked for.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut state).cast(),
+            &mut bytes,
+        )
+    };
+    // 0 is off, 1 is on, and 2 is a time of trial in which it stops nothing.
+    (status == ERROR_SUCCESS).then_some(state == 1)
 }
 
 /// The key that says that the updater has settled since the computer started (PRC-7.8). It is only in the

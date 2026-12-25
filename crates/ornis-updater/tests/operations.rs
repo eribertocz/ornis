@@ -14,6 +14,16 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use support::{FixedSource, ROW, TASK, World, files, table, task};
 
+/// The modules whose ports are closed to other computers.
+fn closed_of(world: &World) -> Vec<String> {
+    let record = world.kept(ornis_updater::ADDRESS_FILE).unwrap_or_default();
+    let closed = record["closed"].as_array().cloned().unwrap_or_default();
+    closed
+        .iter()
+        .map(|name| name.as_str().expect("a name").to_owned())
+        .collect()
+}
+
 const ACCIPITER: Owner = Owner::Module(Module::Accipiter);
 
 /// The outcome and the reason of `operation`.
@@ -110,19 +120,6 @@ fn prc_5_2_case_12_nothing_outside_the_list_nor_of_a_later_version() {
     let empty = World::new("list-empty");
     let start = json!({ "kind": "service", "service": "ornis-ceyx", "action": "start" });
     assert_eq!(told(&empty, &start), refused("not-installed"));
-}
-
-#[test]
-fn prc_5_2_operation_4_goes_through_the_network() {
-    let world = World::installed("address");
-    let address = |ports: &[u16]| {
-        json!({ "kind": "prepare-address", "installation": "office", "root": null,
-                "ranges": ["192.168.1.0/24"], "ports": ports })
-    };
-    assert_eq!(told(&world, &address(&[])), refused("unknown"));
-    assert_eq!(world.network.prepared(), None);
-    assert_eq!(told(&world, &address(&[443])), done());
-    assert_eq!(world.network.prepared().expect("an address").installation, "office");
 }
 
 #[test]
@@ -373,7 +370,7 @@ fn prc_5_2_case_22e_the_names_of_windows_are_compared_without_their_case() {
 fn prc_7_8_a_held_service_is_opened_only_behind_the_firewall_and_closed_to_others_until_the_hold_ends() {
     let world = World::installed("open");
     let open = |services: &[&str]| told(&world, &json!({ "kind": "open-for-ornis", "services": services }));
-    let closed = || world.network.names_closed();
+    let closed = || closed_of(&world);
     world.hold(&["accipiter"]);
     assert_eq!(open(&["accipiter"]), done());
     let permission = world.kept(PERMISSION_FILE).expect("a permission");
@@ -397,15 +394,16 @@ fn prc_7_8_a_held_service_is_opened_only_behind_the_firewall_and_closed_to_other
 }
 
 #[test]
-fn prc_7_8_without_a_firewall_nothing_is_opened() {
+fn prc_7_8_when_the_firewall_fails_nothing_is_opened() {
     let world = World::installed("no-firewall");
-    let mut updater = world.updater();
-    updater.network = std::sync::Arc::new(ornis_updater::NoNetwork);
-    let request =
-        json!({ "version": 1, "task": TASK, "operation": { "kind": "open-for-ornis", "services": ["accipiter"] } });
-    let answer: Value = serde_json::from_slice(&updater.answer(request.to_string().as_bytes())).expect("JSON");
-    assert_eq!(answer["reason"], "not-in-this-version");
-    assert_eq!(world.kept(PERMISSION_FILE), None);
+    // The record of what will be made is the first call, and the firewall the second.
+    for call in 0..3 {
+        world.power.fault_at(call, ornis_services::SystemFault::Fail);
+        let open = json!({ "kind": "open-for-ornis", "services": ["accipiter"] });
+        assert_eq!(world.ask(&open)["outcome"], "failed", "{call}");
+        assert_eq!(world.kept(PERMISSION_FILE), None, "{call}");
+        world.power.start_again();
+    }
 }
 
 #[test]

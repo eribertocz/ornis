@@ -9,6 +9,8 @@ use std::fmt;
 pub enum Owner {
     /// `ornis` itself.
     Ornis,
+    /// The issuing helper (PRC-5.3).
+    IssuingHelper,
     /// The bundled provider.
     Provider,
     /// A module.
@@ -20,6 +22,7 @@ impl Owner {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Ornis => "ornis",
+            Self::IssuingHelper => "issuing-helper",
             Self::Provider => "provider",
             Self::Module(module) => module.as_str(),
         }

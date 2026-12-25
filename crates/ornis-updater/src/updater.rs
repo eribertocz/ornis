@@ -1,8 +1,10 @@
 //! The updater: what it holds, and which operation does what (PRC-5.2).
 
+use crate::checks::Computer;
 use crate::kept::{Installed, Kept};
-use crate::message::{Action, Address, Answer, Operation, Outcome, Request, parse};
-use crate::network::{Network, NetworkError};
+use crate::leaf::LeafIssuer;
+use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
+use crate::network::NetworkDoors;
 use crate::refusal::Refusal;
 use ornis_catalog::{LogKey, log_message};
 use ornis_clock::{Clock, instant};
@@ -25,8 +27,12 @@ pub struct Updater {
     pub ground: Arc<dyn Ground>,
     /// The programs.
     pub rows: Arc<dyn Rows>,
-    /// The firewall and the root.
-    pub network: Arc<dyn Network>,
+    /// The firewall, the trust, the names of this computer and its ports.
+    pub network: NetworkDoors,
+    /// What phase 1 reads of the computer.
+    pub computer: Arc<dyn Computer>,
+    /// Who signs the leaves.
+    pub issuer: Arc<dyn LeafIssuer>,
     /// The source of the generated secrets.
     pub randomness: Arc<dyn Randomness + Send + Sync>,
     /// The clock of the lines.
@@ -35,16 +41,6 @@ pub struct Updater {
     pub log: Arc<dyn Log>,
     /// The bytes of memory of the computer (PRC-6.1).
     pub computer_bytes: u64,
-}
-
-impl From<NetworkError> for Refusal {
-    fn from(error: NetworkError) -> Self {
-        match error {
-            NetworkError::NotInThisVersion => Self::NotInThisVersion,
-            NetworkError::Refused => Self::Unknown,
-            NetworkError::System(error) => Self::System(error),
-        }
-    }
 }
 
 impl Updater {
@@ -60,11 +56,16 @@ impl Updater {
             return (Refusal::Invalid.answer().written(), false);
         };
         let done = self.operate(task, &operation);
+        let (done, told) = match done {
+            Ok(told) => (Ok(()), told),
+            Err(refusal) => (Err(refusal), Told::default()),
+        };
         self.say(Some(task), operation.name(), &done);
-        let answer = match &done {
+        let mut answer = match &done {
             Ok(()) => Answer::new(Outcome::Done, None, None),
             Err(refusal) => refusal.answer(),
         };
+        (answer.certificate, answer.refused_by_others) = (told.certificate, told.refused_by_others);
         (answer.written(), done.is_ok())
     }
 
@@ -83,29 +84,40 @@ impl Updater {
         });
     }
 
-    fn operate(&self, task: TaskIdentifier, operation: &Operation) -> Result<(), Refusal> {
+    fn operate(&self, task: TaskIdentifier, operation: &Operation) -> Result<Told, Refusal> {
         // Until its own operation is settled, the programs may be half replaced (PRC-5.5).
         if self.kept.journal()?.is_some() {
             return Err(Refusal::Unsettled);
         }
         let installed = self.kept.installed()?.ok_or(Refusal::NotInstalled)?;
-        match operation {
+        let done = match operation {
             Operation::ApplyRow { .. }
             | Operation::ReturnRow {}
             | Operation::RestoreRow {}
             | Operation::Provider { .. } => Err(Refusal::NotInThisVersion),
-            Operation::PrepareAddress(address) => self.prepare(address),
+            Operation::PrepareAddress(address) => {
+                self.prepare(task, address)?;
+                return Ok(Told {
+                    refused_by_others: self.others_refuse(),
+                    ..Told::default()
+                });
+            }
             Operation::Uninstall {} => self.uninstall(&task.to_string()),
             Operation::Service { service, action } => self.act(&installed, service, *action),
+            Operation::WriteSecret {
+                module,
+                secret: Secret::Leaf { again },
+            } => {
+                return Ok(Told {
+                    certificate: Some(self.write_leaf(&installed, task, module, *again)?),
+                    ..Told::default()
+                });
+            }
             Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
             Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
-        }
-    }
-
-    /// Operation 4.
-    fn prepare(&self, address: &Address) -> Result<(), Refusal> {
-        Ok(self.network.prepare(address)?)
+        };
+        done.map(|()| Told::default())
     }
 
     /// The installation of the installed row, from the sheets that were verified with it.

@@ -27,31 +27,52 @@ SystemCallErrorNumber=EPERM
 /// What a unit without the rights of the system has too.
 const UNPRIVILEGED: &str = "\
 ProtectSystem=strict
-CapabilityBoundingSet=
-AmbientCapabilities=
 ProtectProc=invisible
 ProcSubset=pid
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 ";
 
-/// What the updater has: the rights to make accounts and folders and to give them their owner, and no
-/// connection but those inside the computer (ARC-1.2). It writes where a person chooses to keep the
+/// The one capability of a service with a port that Linux keeps for the system.
+const LOW_PORT: &str = "CAP_NET_BIND_SERVICE";
+
+/// What the updater has: the rights to make accounts and folders, to give them their owner and to change the
+/// firewall, and no connection (ARC-1.2): it sees the network of the computer, whose rules it writes, but
+/// can make no socket of the internet. It writes where a person chooses to keep the
 /// backups, so only the programs of the system are closed to it: the units and the accounts are in
 /// `/etc`, which `full` closes even when it is named as one to write.
 const PRIVILEGED: &str = "\
-CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID CAP_NET_ADMIN
 ProtectSystem=yes
+ReadWritePaths=-/usr/local/share/ca-certificates
 ProtectProc=invisible
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 IPAddressDeny=any
-PrivateNetwork=yes
 MemoryDenyWriteExecute=yes
 SystemCallFilter=@system-service
 SystemCallFilter=~@resources
 RuntimeDirectory=ornis-updater
 RuntimeDirectoryMode=0755
 ";
+
+/// What the issuing helper has too: no network (ARC-1.2), the folder of its calls, and no way for the memory
+/// that holds a key to reach the disk (NET-2.9). It has nothing to finish, so the signal of a stop ends it.
+const ISSUING: &str = "\
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectHome=yes
+MemoryDenyWriteExecute=yes
+LimitCORE=0
+MemorySwapMax=0
+SuccessExitStatus=143
+RuntimeDirectory=ornis-issuing-helper
+RuntimeDirectoryMode=0750
+";
+
+/// What gives the sockets of the issuing helper its own group, after [`UNPRIVILEGED`] took the call away. Without the
+/// capability, that is all that the call can do.
+const OWN_SOCKETS: &str = "SystemCallFilter=@chown\n";
 
 /// How a unit that starts with the computer is started again after a failure (PRC-2.1).
 const AGAIN: &str = "\
@@ -80,13 +101,17 @@ pub fn unit(service: &Service, host: &Path, layout: &Layout) -> String {
     if !after.is_empty() && service.role != Role::Command {
         unit += &format!("Wants={}.service\nAfter={}\n", ServiceName::updater(), after.join(" "));
     }
+    if service.role == Role::Updater {
+        // What these load at the start would take the place of its rules (NET-5.9).
+        unit += "After=nftables.service ufw.service firewalld.service\n";
+    }
     if service.role != Role::Command {
         unit += "StartLimitIntervalSec=120\nStartLimitBurst=5\n";
     }
     unit += "\n[Service]\n";
     unit += &match service.role {
         Role::Updater => updater(service, layout),
-        Role::Ornis | Role::Module | Role::Command => hosted(service, host, layout),
+        Role::Ornis | Role::IssuingHelper | Role::Module | Role::Command => hosted(service, host, layout),
     };
     unit += CLOSED;
     for folder in writable(service) {
@@ -155,7 +180,18 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
         Role::Command => "PrivateNetwork=yes\nRestrictAddressFamilies=AF_UNIX\nProtectHome=yes\n",
         // A folder that a person chooses for the backups may be in a home (PRC-5.2, operation 8).
         Role::Ornis => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\nProtectHome=tmpfs\n",
+        Role::IssuingHelper => ISSUING,
         _ => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nProtectHome=yes\n",
     };
-    text + UNPRIVILEGED
+    let capability = if service.has_low_port { LOW_PORT } else { "" };
+    text += &format!("CapabilityBoundingSet={capability}\nAmbientCapabilities={capability}\n");
+    text + UNPRIVILEGED + sockets(service.role)
+}
+
+/// [`OWN_SOCKETS`] for the one role that needs it.
+fn sockets(role: Role) -> &'static str {
+    match role {
+        Role::IssuingHelper => OWN_SOCKETS,
+        _ => "",
+    }
 }

@@ -72,11 +72,27 @@ pub enum Code {
     InstallUnverified,
     /// A folder of the installation was already there and is not of the system (PRC-5.9).
     InstallFolderTaken,
+    /// A port of the installation is taken by another program (INS-5.1, INS-5.6).
+    PortInUse,
+    /// There is not enough free space to install (INS-5.1).
+    InstallSpace,
+    /// The operating system is older than the reference (INS-5.1).
+    SystemVersion,
+    /// A name does not resolve to this computer (INS-5.2).
+    NameUnresolved,
+    /// The network of Windows is public (INS-5.2).
+    NetworkPublic,
+    /// Another device, or another line of the `hosts` file, has a name of the installation (NET-2.2).
+    NameTaken,
+    /// A certificate could not be renewed (NET-2.7).
+    RenewalFailed,
+    /// An added range is not a private one (NET-5.1).
+    RangePublic,
 }
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 9] = [
+    pub const PLATFORM: [Self; 17] = [
         Self::ConfigurationInvalid,
         Self::TaskRunning,
         Self::StateUnusable,
@@ -86,6 +102,14 @@ impl Code {
         Self::FolderRefused,
         Self::InstallUnverified,
         Self::InstallFolderTaken,
+        Self::PortInUse,
+        Self::InstallSpace,
+        Self::SystemVersion,
+        Self::NameUnresolved,
+        Self::NetworkPublic,
+        Self::NameTaken,
+        Self::RenewalFailed,
+        Self::RangePublic,
     ];
 
     /// Every code of the delivery check, in the order of the table of `spec/delivery/check.md`.
@@ -150,6 +174,14 @@ impl Code {
             Self::FolderRefused => "ORN_PRC_FOLDER_REFUSED",
             Self::InstallUnverified => "ORN_INS_UNVERIFIED",
             Self::InstallFolderTaken => "ORN_INS_FOLDER_TAKEN",
+            Self::PortInUse => "ORN_INS_PORT_IN_USE",
+            Self::InstallSpace => "ORN_INS_SPACE",
+            Self::SystemVersion => "ORN_INS_SYSTEM_VERSION",
+            Self::NameUnresolved => "ORN_INS_NAME_UNRESOLVED",
+            Self::NetworkPublic => "ORN_INS_NETWORK_PUBLIC",
+            Self::NameTaken => "ORN_NET_NAME_TAKEN",
+            Self::RenewalFailed => "ORN_NET_RENEWAL_FAILED",
+            Self::RangePublic => "ORN_NET_RANGE_PUBLIC",
         }
     }
 }

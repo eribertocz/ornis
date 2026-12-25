@@ -3,6 +3,7 @@
 
 use ornis::arguments::{Command, Folders, USAGE, parse};
 use ornis::language;
+use ornis::network::NetworkDoors;
 use ornis::office::Office;
 use ornis::output::Output;
 use ornis::run::{FAILED, Parts, STOPPED, WRONG_ARGUMENTS, run};
@@ -14,7 +15,13 @@ use ornis_catalog::Catalogs;
 use ornis_clock::{SystemClock, SystemMonotonic, SystemZone};
 use ornis_durable::{Disk, StreamLog, SystemDisk, SystemRoom};
 #[cfg(any(target_os = "linux", windows))]
+use ornis_local_call::{CallError, Caller};
+#[cfg(any(target_os = "linux", windows))]
 use ornis_module::{Layout, Owner};
+#[cfg(target_os = "linux")]
+use ornis_names::Service;
+#[cfg(any(target_os = "linux", windows))]
+use ornis_names::{InstallationName, Publisher, ResponderQuestion, SystemInterfaces, SystemResponders};
 use ornis_random::SystemRandomness;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -43,6 +50,71 @@ fn state_folder(folder: &Path) -> Arc<dyn Disk> {
     #[cfg(windows)]
     let disk = ornis_services::ReadableDisk::new(disk, ornis_task::HOLD_FILE);
     Arc::new(disk)
+}
+
+/// What publishes the names of an installation on this computer.
+#[cfg(any(target_os = "linux", windows))]
+fn publisher(installation: &InstallationName) -> Publisher {
+    Publisher::new(installation, Box::new(SystemResponders), Box::new(ResponderQuestion))
+}
+
+/// The doors of the network of this computer.
+#[cfg(target_os = "linux")]
+fn network_here() -> NetworkDoors {
+    let own = Service::ALL.map(|service| match service.owner() {
+        "ornis" => "ornis".to_owned(),
+        owner => format!("ornis-{owner}"),
+    });
+    NetworkDoors {
+        issuing: Arc::new(IssuingHelper),
+        interfaces: Arc::new(SystemInterfaces),
+        publisher: Arc::new(publisher),
+        has_own_responder: Arc::new(SystemResponders::needs_own),
+        ports: Arc::new(ornis_ports::LinuxPorts::new(own.to_vec())),
+        root: NetworkDoors::ROOT,
+    }
+}
+
+/// The doors of the network of this computer.
+#[cfg(windows)]
+fn network_here() -> NetworkDoors {
+    let programs = ornis_windows::programs_folder().unwrap_or_default();
+    NetworkDoors {
+        issuing: Arc::new(IssuingHelper),
+        interfaces: Arc::new(SystemInterfaces),
+        publisher: Arc::new(publisher),
+        has_own_responder: Arc::new(SystemResponders::needs_own),
+        ports: Arc::new(ornis_ports::WindowsPorts::new(programs)),
+        root: NetworkDoors::ROOT,
+    }
+}
+
+/// The way to the issuing helper, whose account is asked at each call: it exists once it is installed.
+#[cfg(any(target_os = "linux", windows))]
+struct IssuingHelper;
+
+#[cfg(target_os = "linux")]
+impl Caller for IssuingHelper {
+    fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
+        let layout = Layout::linux(Path::new("/"));
+        let account = ornis_services::account(Owner::IssuingHelper.service().to_string().as_str());
+        let account = account.map_err(|_| CallError::Absent)?;
+        ornis_local_call::SocketCaller::new(layout.issuing_call(true), account.0).call(message)
+    }
+}
+
+#[cfg(windows)]
+impl Caller for IssuingHelper {
+    fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
+        let (programs, data) = (ornis_windows::programs_folder(), ornis_windows::data_folder());
+        let (Ok(programs), Ok(data)) = (programs, data) else {
+            return Err(CallError::Absent);
+        };
+        let layout = Layout::windows(&programs, &data);
+        let account = ornis_windows::sid_of_account(&format!(r"NT SERVICE\{}", Owner::IssuingHelper.service()));
+        let account = account.map_err(|_| CallError::Absent)?;
+        ornis_local_call::PipeCaller::new(layout.issuing_call(true).display().to_string(), account).call(message)
+    }
 }
 
 /// The office door, when `folders` are those of this computer (PRC-5.9). An `ornis` that a person runs
@@ -91,6 +163,14 @@ fn office_here(_folders: &Folders) -> Option<Office> {
     None
 }
 
+/// The doors of the network, with the office door alone (INS-1.7).
+fn network_with(office: Option<&Office>) -> Option<NetworkDoors> {
+    #[cfg(any(target_os = "linux", windows))]
+    return office.map(|_| network_here());
+    #[cfg(not(any(target_os = "linux", windows)))]
+    office.and(None)
+}
+
 /// `run` on this system; [`FAILED`] when its parts cannot be made.
 fn run_here(folders: &Folders) -> u8 {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -98,6 +178,7 @@ fn run_here(folders: &Folders) -> u8 {
         return FAILED;
     };
     let clock = Arc::new(SystemClock);
+    let office = office_here(folders);
     let parts = Parts {
         state: state_folder(&folders.state),
         clock: clock.clone(),
@@ -105,7 +186,8 @@ fn run_here(folders: &Folders) -> u8 {
         zone: Arc::new(SystemZone),
         randomness: Arc::new(SystemRandomness),
         watched: watched(folders),
-        office: office_here(folders),
+        network: network_with(office.as_ref()),
+        office,
     };
     let mut errors = std::io::stderr();
     let terminal = errors.is_terminal();

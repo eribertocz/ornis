@@ -172,6 +172,13 @@ impl Disk for SystemDisk {
         self.sync_names()
     }
 
+    fn overwrite(&self, name: &FileName) -> Result<(), DiskError> {
+        let mut file = open(OpenOptions::new().write(true), &self.path(name))?;
+        let length = file.metadata()?.len();
+        std::io::copy(&mut std::io::repeat(0).take(length), &mut file)?;
+        Ok((self.flush)(&file)?)
+    }
+
     fn append(&self, name: &FileName, bytes: &[u8], sync: Sync) -> Result<(), DiskError> {
         let path = self.path(name);
         let existing = found(open(writing().append(true), &path))?;

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The answer of ornis-issuing-helper, version 1 (ARC-1.3)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "outcome",
+    "reason",
+    "authority",
+    "chain"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "outcome": {
+      "enum": [
+        "done",
+        "refused",
+        "failed"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "authority": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "installation",
+            "root",
+            "sealed"
+          ],
+          "properties": {
+            "installation": {
+              "type": "string"
+            },
+            "root": {
+              "type": "string"
+            },
+            "sealed": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "chain": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}

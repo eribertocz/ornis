@@ -3,6 +3,8 @@
 use crate::arguments::Folders;
 use crate::language;
 use crate::memory_watch::MemoryWatch;
+use crate::network::address::Address;
+use crate::network::{Background, NetworkDoors, NetworkWatch};
 use crate::office::{Office, is_unsettled};
 use crate::output::Output;
 use crate::service_watch::ServiceWatch;
@@ -42,6 +44,8 @@ pub struct Parts {
     pub watched: Vec<WatchedFolder>,
     /// The office door, when this installation has it.
     pub office: Option<Office>,
+    /// The doors of its network.
+    pub network: Option<NetworkDoors>,
 }
 
 /// The assistants of this version: each comes with its own issue.
@@ -81,7 +85,8 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
     };
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
-    go_on(&mut state, &engine, parts, output, stop).await;
+    let network = network(&configuration, parts);
+    go_on(&mut state, &engine, parts, network, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     STOPPED
 }
@@ -128,11 +133,22 @@ fn tell_unsettled(parts: &Parts, output: &mut Output<'_>) {
     }
 }
 
+/// The watch of the address of `configuration`, when it has one of its own in the office door.
+fn network(configuration: &Configuration, parts: &Parts) -> Option<Background> {
+    let (address, office) = (Address::of(configuration)?, parts.office.clone()?);
+    let (clock, monotonic) = (parts.clock.clone(), parts.monotonic.clone());
+    let doors = parts.network.clone()?;
+    let watch = NetworkWatch::new(address, office, doors, clock, monotonic, parts.randomness.clone());
+    // Without a thread nothing of the network is watched; the services go on.
+    watch.start().ok()
+}
+
 /// Look every minute until `stop` ends, and go on with the task that waits (PRC-8.5).
 async fn go_on(
     state: &mut State,
     engine: &Engine,
     parts: &Parts,
+    network: Option<Background>,
     output: &mut Output<'_>,
     stop: impl Future<Output = ()>,
 ) {
@@ -144,6 +160,9 @@ async fn go_on(
             // Before the watch of the disks, which keeps the notices when they changed.
             let (clock, monotonic) = (parts.clock.as_ref(), parts.monotonic.as_ref());
             memory.look(&office.services, &mut state.board, clock, monotonic);
+        }
+        if let Some(network) = &network {
+            network.apply(&mut state.board, parts.clock.now());
         }
         watch.look(state, parts.clock.as_ref(), parts.monotonic.as_ref());
         if let Some(office) = &parts.office {

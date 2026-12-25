@@ -1,6 +1,6 @@
 //! The leaf certificates of the services (NET-2.3, NET-2.7).
 
-use crate::authority::new_key;
+use crate::wiped::WipedKey;
 use crate::{AuthorityError, Certificate, Intermediate, SecretKey, Validity};
 use ornis_clock::Clock;
 use ornis_names::ServiceName;
@@ -73,7 +73,7 @@ impl Intermediate {
             .clone();
         let validity = Validity::starting_before(clock.now(), LEAF_LIFE);
         let params = leaf_params(&name, validity)?;
-        let key = new_key()?;
+        let key = WipedKey::new()?;
         let signed = params
             .signed_by(&key, &self.issuer)
             .map_err(|_| AuthorityError::Signing)?;
@@ -89,7 +89,7 @@ impl Intermediate {
 }
 
 /// The parameters of the leaf of `name`.
-fn leaf_params(name: &ServiceName, validity: Validity) -> Result<CertificateParams, AuthorityError> {
+pub(crate) fn leaf_params(name: &ServiceName, validity: Validity) -> Result<CertificateParams, AuthorityError> {
     let mut params = CertificateParams::new(vec![name.host()]).map_err(|_| AuthorityError::Signing)?;
     let mut subject = DistinguishedName::new();
     subject.push(DnType::CommonName, name.host());

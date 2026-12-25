@@ -102,6 +102,21 @@ depends_on = [
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-macos", "ornis-windows"]
 
+# The firewall of the computer and the category of its network (NET-5.1, INS-5.2).
+[crates.ornis-firewall]
+layer = "doors"
+depends_on = ["ornis-configuration", "ornis-windows"]
+
+# The trust of the computer in the root of the local authority (NET-2.5).
+[crates.ornis-trust]
+layer = "doors"
+depends_on = ["ornis-windows"]
+
+# The ports of the installation and the programs that hold them (INS-5.1, INS-5.6).
+[crates.ornis-ports]
+layer = "doors"
+depends_on = ["ornis-windows"]
+
 [crates.ornis-authority]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
@@ -110,14 +125,18 @@ depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 [crates.ornis]
 layer = "programs"
 depends_on = [
+    "ornis-authority",
     "ornis-catalog",
     "ornis-clock",
     "ornis-configuration",
     "ornis-durable",
     "ornis-findings",
+    "ornis-firewall",
     "ornis-local-call",
     "ornis-module",
+    "ornis-names",
     "ornis-notices",
+    "ornis-ports",
     "ornis-random",
     "ornis-record",
     "ornis-release-sheet",
@@ -141,31 +160,59 @@ depends_on = [
     "ornis-windows",
 ]
 
+# The one program that holds the intermediate key of the local authority (PRC-5.3).
+[crates.ornis-issuing-helper]
+layer = "programs"
+depends_on = [
+    "ornis-authority",
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-durable",
+    "ornis-local-call",
+    "ornis-module",
+    "ornis-names",
+    "ornis-random",
+    "ornis-services",
+    "ornis-windows",
+]
+
 # The small privileged service with a closed list of operations (PRC-5.2).
 [crates.ornis-updater]
 layer = "programs"
 depends_on = [
+    "ornis-authority",
     "ornis-catalog",
     "ornis-clock",
     "ornis-compatibility",
     "ornis-delivery-check",
     "ornis-durable",
     "ornis-findings",
+    "ornis-firewall",
     "ornis-local-call",
     "ornis-module",
+    "ornis-names",
+    "ornis-ports",
     "ornis-random",
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-services",
     "ornis-sigstore",
     "ornis-test-fixtures",
+    "ornis-trust",
     "ornis-windows",
 ]
 
 # The program of the practical test of 0.2.0 (PRT-2.1), removed in 0.3.0.
 [crates.ornis-practical-test]
 layer = "programs"
-depends_on = ["ornis-authority", "ornis-clock", "ornis-names", "ornis-windows"]
+depends_on = [
+    "ornis-authority",
+    "ornis-clock",
+    "ornis-firewall",
+    "ornis-names",
+    "ornis-ports",
+    "ornis-windows",
+]
 
 [crates.ornis-sigstore]
 layer = "delivery"

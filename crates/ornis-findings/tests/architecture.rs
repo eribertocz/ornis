@@ -279,9 +279,19 @@ const NETWORK_LIBRARIES: [&str; 14] = [
 ];
 
 /// The crates that may: the door itself; the program `ornis-delivery`, which is not `ornis` and
-/// has its own rule (DLV-14.15); and the practical test, which leaves with #158. The names of the
-/// local network are not a connection: `ornis-names` uses no call of the list.
+/// has its own rule (DLV-14.15); and the practical test, which leaves with #158.
 const OUTBOUND_CRATES: [&str; 3] = ["ornis-delivery", "ornis-outbound", "ornis-practical-test"];
+
+/// The one name of a socket that a door of the local network uses, which opens no connection of CFG-3:
+/// `ornis-names` asks the network for its own names with a multicast question that no router forwards
+/// (NET-2.1), and `ornis-ports` only looks whether a port of this computer is free (INS-5.1), with the
+/// feature `net` of `tokio`. Any other name of the lists is refused to both, as to every crate.
+const LOCAL_SOCKETS: [(&str, &str); 2] = [("ornis-names", "UdpSocket"), ("ornis-ports", "TcpSocket")];
+
+/// Whether `name` in the crate `package` is the socket of a door of the local network.
+fn is_local_socket(package: &str, name: &str) -> bool {
+    LOCAL_SOCKETS.contains(&(package, name)) || (package, name) == ("ornis-ports", "tokio")
+}
 
 /// The Rust files of the program of `package`, with their contents: every one of its folder but
 /// those of its tests, `build.rs` included, and any other that its manifest names.
@@ -347,9 +357,13 @@ fn cfg_3_1_and_exp_6_1_only_the_door_opens_outbound_connections() {
         if OUTBOUND_CRATES.contains(&name) {
             continue;
         }
-        assert_eq!(network_libraries(&package), Vec::<String>::new(), "{name}");
+        let mut libraries = network_libraries(&package);
+        libraries.retain(|library| !is_local_socket(name, library));
+        assert_eq!(libraries, Vec::<String>::new(), "{name}");
         for (path, text) in code_of(&package) {
-            assert_eq!(outbound_names(&text), Vec::<&str>::new(), "{}", path.display());
+            let mut names = outbound_names(&text);
+            names.retain(|found| !is_local_socket(name, found));
+            assert_eq!(names, Vec::<&str>::new(), "{}", path.display());
         }
     }
     let door = sources(&root().join("crates/ornis-outbound/src"));
@@ -484,5 +498,33 @@ fn eng_1_2_and_eng_1_8_the_workspace_lints_forbid_unsafe_and_require_documentati
     assert_eq!(lints["rust"]["missing_docs"].as_str(), Some("warn"));
     for lint in ["unwrap_used", "expect_used", "panic"] {
         assert_eq!(lints["clippy"][lint].as_str(), Some("deny"), "{lint}");
+    }
+}
+
+/// The programs with more rights than `ornis`, which one person must be able to review whole (ARC-1.2).
+const PRIVILEGED: [&str; 2] = ["ornis-updater", "ornis-issuing-helper"];
+/// The most lines of its own code that each may have [Default].
+const PRIVILEGED_LINES: usize = 2_500;
+
+/// The lines of the code `text`: neither blank, nor a comment, nor of its tests, which end each file.
+fn own_lines(text: &str) -> usize {
+    let code = text.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
+    let is_code = |line: &&str| !line.is_empty() && !line.starts_with("//");
+    code.lines().map(str::trim).filter(is_code).count()
+}
+
+#[test]
+fn arc_1_2_a_program_with_more_rights_is_small_enough_to_be_reviewed_whole() {
+    let example = "//! Text.\n\nfn a() {\n    // Why.\n    b();\n}\n#[cfg(test)]\nmod tests {\n    fn c() {}\n}\n";
+    assert_eq!(own_lines(example), 3);
+    for package in packages() {
+        let name = package["name"].as_str().expect("a name");
+        if PRIVILEGED.contains(&name) {
+            let folder = Path::new(package["manifest_path"].as_str().expect("a path")).with_file_name("src");
+            let files = std::fs::read_dir(folder).expect("readable").flatten();
+            let texts = files.map(|file| std::fs::read_to_string(file.path()).expect("one level of files"));
+            let lines: usize = texts.map(|text| own_lines(&text)).sum();
+            assert!(lines > 0 && lines <= PRIVILEGED_LINES, "{name} has {lines} lines");
+        }
     }
 }

@@ -39,7 +39,12 @@ keys! {
     NOTICE_CERTIFICATE_ENDING = "notice.certificate-ending";
     NOTICE_ROW_WITHDRAWN = "notice.row-withdrawn";
     NOTICE_NAME_TAKEN = "notice.name-taken";
+    NOTICE_NAME_TAKEN_BY = "notice.name-taken-by";
     NOTICE_PORT_TAKEN = "notice.port-taken";
+    NOTICE_PORT_TAKEN_BY = "notice.port-taken-by";
+    NOTICE_NO_ADDRESS = "notice.no-address";
+    NOTICE_NAMES_NOT_PUBLISHED = "notice.names-not-published";
+    NOTICE_PUBLIC_ADDRESS = "notice.public-address";
     NOTICE_DISK_ALMOST_FULL = "notice.disk-almost-full";
     NOTICE_CLOCK_MOVED = "notice.clock-moved";
     NOTICE_SECOND_PASSKEY = "notice.second-passkey";
@@ -77,6 +82,10 @@ keys! {
     SERVICE_DOWN = "error.service-down";
     INSTALL_UNVERIFIED = "error.install.unverified";
     INSTALL_FOLDER_TAKEN = "error.install.folder-taken";
+    INSTALL_PORT_IN_USE = "error.install.port-in-use";
+    INSTALL_PORT_IN_USE_UNKNOWN = "error.install.port-in-use-unknown";
+    INSTALL_SPACE = "error.install.space";
+    INSTALL_SYSTEM_VERSION = "error.install.system-version";
     FOLDER_REFUSED = "error.folder-refused";
 }
 

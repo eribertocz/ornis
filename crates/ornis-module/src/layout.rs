@@ -22,6 +22,7 @@ pub struct Layout {
     data: PathBuf,
     logs: PathBuf,
     call: PathBuf,
+    issuing_calls: [PathBuf; 2],
 }
 
 impl Layout {
@@ -34,6 +35,7 @@ impl Layout {
             data: root.join("var/lib/ornis"),
             logs: root.join("var/log/ornis"),
             call: root.join("run/ornis-updater/call"),
+            issuing_calls: ["ornis", "updater"].map(|asker| root.join("run/ornis-issuing-helper").join(asker)),
         }
     }
 
@@ -48,6 +50,10 @@ impl Layout {
             logs: data.join("logs"),
             data,
             call: PathBuf::from(r"\\.\pipe\ornis-updater"),
+            issuing_calls: [
+                r"\\.\pipe\ornis-issuing-helper-ornis".into(),
+                r"\\.\pipe\ornis-issuing-helper-updater".into(),
+            ],
         }
     }
 
@@ -163,5 +169,11 @@ impl Layout {
     /// The address of the local call of the updater: a socket on Linux, a pipe on Windows.
     pub fn call(&self) -> &Path {
         &self.call
+    }
+
+    /// The address of a local call of the issuing helper (PRC-5.9): that of `ornis`, or else that of the
+    /// updater.
+    pub fn issuing_call(&self, is_of_ornis: bool) -> &Path {
+        &self.issuing_calls[usize::from(!is_of_ornis)]
     }
 }

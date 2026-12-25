@@ -1,0 +1,3 @@
+GET /root HTTP/1.1
+Host: office.local
+

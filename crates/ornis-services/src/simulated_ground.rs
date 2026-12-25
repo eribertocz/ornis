@@ -69,6 +69,13 @@ impl SimulatedGround {
         self.state().secrets.clone()
     }
 
+    /// Let the secret file `path`, which is there, hold `bytes`, as what a cut or a person left.
+    pub fn put_secret(&self, path: &Path, bytes: &[u8]) {
+        if let Some((_, content)) = self.state().secrets.get_mut(path) {
+            *content = bytes.to_vec();
+        }
+    }
+
     /// The folders made inside those of a person.
     pub fn inside(&self) -> Vec<PathBuf> {
         self.state().inside.clone()
@@ -141,6 +148,10 @@ impl Ground for SimulatedGround {
 
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError> {
         Ok(self.state().secrets.contains_key(path))
+    }
+
+    fn read_secret(&self, path: &Path) -> Result<Option<Vec<u8>>, SystemError> {
+        Ok(self.state().secrets.get(path).map(|(_, bytes)| bytes.clone()))
     }
 
     fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {

@@ -1,6 +1,7 @@
 //! What the updater keeps, in a folder that only it writes (PRC-5.8, PRC-7.8). Each file is replaced
 //! whole, and is on the disk when the call returns.
 
+use crate::address::AddressRecord;
 use ornis_durable::{Disk, DocumentError, FileName, Version, read_document, replace, replace_document};
 use ornis_module::Hold;
 use serde::de::DeserializeOwned;
@@ -15,6 +16,9 @@ pub const JOURNAL_FILE: &str = "journal.json";
 pub const PERMISSION_FILE: &str = "permission.json";
 /// The highest table that it verified (PRC-5.8, 3).
 pub const TABLE_FILE: &str = "compatibility.json";
+
+/// What was done to the network (PRC-5.8, 4).
+pub const ADDRESS_FILE: &str = "address.json";
 
 /// The versions of the trust material that it used last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,6 +157,21 @@ impl Kept {
     /// End that.
     pub fn remove_permission(&self) -> Result<(), DocumentError> {
         self.remove(PERMISSION_FILE)
+    }
+
+    /// What was done to the network.
+    pub fn address(&self) -> Result<Option<AddressRecord>, DocumentError> {
+        self.read(ADDRESS_FILE)
+    }
+
+    /// Keep what is done to the network, before it is done.
+    pub fn write_address(&self, address: &AddressRecord) -> Result<(), DocumentError> {
+        self.write(ADDRESS_FILE, address)
+    }
+
+    /// Nothing of the network is left.
+    pub fn remove_address(&self) -> Result<(), DocumentError> {
+        self.remove(ADDRESS_FILE)
     }
 
     /// The exact bytes of the highest table that it verified.

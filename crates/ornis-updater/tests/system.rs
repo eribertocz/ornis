@@ -8,11 +8,16 @@
 
 mod support;
 
+use ornis_authority::Certificate;
 use ornis_durable::MemoryLog;
 use ornis_local_call::{Caller, SocketCaller};
-use ornis_module::Layout;
-use ornis_updater::{COPIES, StagedRow, Updater, layout_here, platform_here, updater_here};
+use ornis_module::{Layout, Owner};
+use ornis_names::{Interfaces, MulticastQuestion, NameQuestion, Proof, SystemInterfaces, own_address};
+use ornis_ports::SimulatedPorts;
+use ornis_updater::{COPIES, SimulatedComputer, StagedRow, Updater, layout_here, platform_here, updater_here};
 use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -23,6 +28,12 @@ use support::{ROW, TASK, TestVerifier, files, table, task, version};
 
 /// What the client program reads: the message that it sends.
 const MESSAGE: &str = "ORNIS_TEST_MESSAGE";
+/// The variables with the call that it uses, and the account that receives it.
+const SOCKET: &str = "ORNIS_TEST_SOCKET";
+const RECEIVER: &str = "ORNIS_TEST_RECEIVER";
+/// The call of `ornis` to the updater, and to the issuing helper.
+const UPDATER: &str = "/run/ornis-updater/call";
+const HELPER: &str = "/run/ornis-issuing-helper/ornis";
 /// Where the test puts itself, so that every account can run it.
 const CLIENT: &str = "/srv/ornis-test-client";
 /// The invented service: it is ready at once, and stops when it is asked to.
@@ -52,31 +63,43 @@ fn call_as_this_account() {
     let Ok(message) = std::env::var(MESSAGE) else {
         return;
     };
-    let answer = SocketCaller::new("/run/ornis-updater/call", 0).call(message.as_bytes());
+    let socket = std::env::var(SOCKET).expect("a call");
+    let receiver = std::env::var(RECEIVER).expect("an account").parse().expect("a number");
+    let answer = SocketCaller::new(socket, receiver).call(message.as_bytes());
     let answer = answer.map(|answer| String::from_utf8(answer).expect("text"));
     let mut output = std::io::stdout();
-    std::io::Write::write_all(&mut output, format!("\nANSWER {answer:?}\n").as_bytes()).expect("written");
+    output
+        .write_all(format!("\nANSWER {answer:?}\n").as_bytes())
+        .expect("written");
 }
 
-/// A command of the account `name`, with its own group only.
+/// A command of the account `name`, with its own group only; that of `ornis`, also with the group that its unit
+/// gives it to reach the issuing helper.
 fn as_account(name: &str) -> Command {
     let mut command = Command::new("setpriv");
-    command.args([
-        format!("--reuid={name}"),
-        format!("--regid={name}"),
-        "--clear-groups".into(),
-    ]);
+    let groups = if name == "ornis" {
+        "--groups=ornis-issuing-helper"
+    } else {
+        "--clear-groups"
+    };
+    command.args([format!("--reuid={name}"), format!("--regid={name}"), groups.into()]);
     command.current_dir("/");
     command
 }
 
-/// The answer to `operation` when the account `name` asks, or `None` when it is not even heard.
+/// The answer of the updater to `operation` when the account `name` asks, or `None` when it is not even heard.
 fn call_as(name: &str, operation: &Value) -> Option<Value> {
+    call(name, UPDATER, 0, operation)
+}
+
+/// The answer to `operation` of what listens on `socket` as the account `receiver`.
+fn call(name: &str, socket: &str, receiver: u32, operation: &Value) -> Option<Value> {
     let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
     let mut command = as_account(name);
     command
         .arg(CLIENT)
         .args(["--ignored", "--exact", "--nocapture", "call_as_this_account"]);
+    command.env(SOCKET, socket).env(RECEIVER, receiver.to_string());
     let output = command.env(MESSAGE, request).output().expect("ran");
     let text = String::from_utf8(output.stdout).expect("text");
     let answer = text
@@ -107,7 +130,10 @@ fn updater() -> (Updater, Staged) {
     let files = files();
     let staged = Staged::new("system", &files, &table(&files, |_| {}));
     let layout = layout_here().expect("folders");
-    let updater = updater_here(layout, Arc::new(MemoryLog::default())).expect("an office door");
+    let mut updater = updater_here(layout, Arc::new(MemoryLog::default())).expect("an office door");
+    // What the runner has, its free space and its programs on the ports, is not what is tried here.
+    updater.computer = Arc::new(SimulatedComputer::default());
+    updater.network.ports = Arc::new(SimulatedPorts::default());
     (updater, staged)
 }
 
@@ -125,7 +151,7 @@ fn install(layout: &Layout) {
     // The programs of the fixtures are invented bytes: the real ones, and a script, take their place.
     let current = layout.current();
     let own = Path::new(env!("CARGO_BIN_EXE_ornis-updater"));
-    for name in ["ornis-updater", "ornis-service-host", "ornis"] {
+    for name in ["ornis-updater", "ornis-service-host", "ornis-issuing-helper", "ornis"] {
         let from = if name == "ornis-updater" {
             own.to_owned()
         } else {
@@ -200,6 +226,113 @@ fn ornis_is_killed_and_comes_back() {
     assert!(systemctl(&["is-active", "ornis-accipiter"]));
 }
 
+/// What the firewall, the names and the trust of this computer have of the installation `office`.
+fn network() -> [bool; 3] {
+    let tables = run("nft", &["list", "tables"]);
+    let tables = String::from_utf8(tables.stdout).expect("text");
+    let hosts = std::fs::read_to_string("/etc/hosts").expect("readable");
+    let roots = std::fs::read("/etc/ssl/certs/ca-certificates.crt").expect("readable");
+    let own = std::fs::read_dir("/usr/local/share/ca-certificates").expect("readable");
+    let own = own
+        .flatten()
+        .filter(|file| file.file_name().to_string_lossy().contains("ornis"));
+    let mut texts = own.filter_map(|file| std::fs::read(file.path()).ok());
+    let is_trusted = texts.any(|text| roots.windows(text.len()).any(|part| part == text));
+    [
+        tables.contains("inet ornis"),
+        hosts.contains("office-admin.local"),
+        is_trusted,
+    ]
+}
+
+/// The address that the real issuing helper and the real updater prepare for the account of `ornis`
+/// (PRC-5.2 and PRC-5.3): the authority, the trust, the firewall and the names, and then the leaves.
+fn the_address_is_prepared(layout: &Layout) -> Certificate {
+    assert_eq!(network(), [false; 3]);
+    assert!(systemctl(&["start", "ornis-issuing-helper"]));
+    until("the call of the helper", || Path::new(HELPER).exists());
+    let account = std::fs::metadata(HELPER).expect("readable").uid();
+    assert_ne!(account, 0);
+    let create = json!({ "kind": "create", "installation": "office" });
+    for stranger in ["ornis-accipiter", "65534"] {
+        assert_eq!(call(stranger, HELPER, account, &create), None, "{stranger}");
+    }
+    let made = call("ornis", HELPER, account, &create).expect("answered");
+    let root = &made["authority"]["root"];
+    assert_eq!(made["outcome"], "done", "{made}");
+    // `ornis` gets no leaf, neither there nor by the call of the updater (PRC-5.3).
+    let sign = json!({ "kind": "sign", "request": "x" });
+    assert_ne!(
+        call("ornis", HELPER, account, &sign).expect("answered")["outcome"],
+        "done"
+    );
+    assert_eq!(call("ornis", "/run/ornis-issuing-helper/updater", account, &sign), None);
+
+    let ports = json!([80, 443, 7443, 8443, 9443, 10443]);
+    let prepare = json!({ "kind": "prepare-address", "installation": "office", "root": root,
+                          "ranges": ["10.0.0.0/8"], "ports": ports, "exposed": false });
+    for _ in 0..2 {
+        let prepared = call_as("ornis", &prepare).expect("answered");
+        assert_eq!(prepared["outcome"], "done", "{prepared}");
+        assert_eq!(network(), [true; 3]);
+    }
+    for owner in ["accipiter", "ornis"] {
+        let secret = json!({ "kind": "leaf", "again": false });
+        let leaf = json!({ "kind": "write-secret", "module": owner, "secret": secret });
+        let answer = call_as("ornis", &leaf).expect("answered");
+        assert_eq!(answer["outcome"], "done", "{owner}: {answer}");
+        assert!(answer["certificate"]["until"].is_string());
+    }
+    let own = layout.data().join("secrets/issuing-helper");
+    for name in ["ornis", "ornis-accipiter", "65534"] {
+        assert!(!can_read(name, &own.join("authority.json")), "{name}");
+    }
+    let settings = "installation.name = \"office\"\ninstallation.devices = \"other_devices\"\n";
+    std::fs::write("/etc/ornis/ornis/ornis.toml", settings).expect("written");
+    Certificate::from_pem(root.as_str().expect("a root")).expect("a root")
+}
+
+/// The real `ornis`, with the rights of its unit alone, serves the root on port 80 and publishes the names
+/// (NET-4.5, NET-2.1).
+fn ornis_serves_its_address(layout: &Layout, root: &Certificate) {
+    let answer = || {
+        let mut connection = TcpStream::connect(("127.0.0.1", 80)).ok()?;
+        connection.write_all(b"GET /root HTTP/1.1\r\n\r\n").ok()?;
+        let mut answer = Vec::new();
+        connection.read_to_end(&mut answer).ok()?;
+        Some(answer)
+    };
+    until("the root is served", || {
+        answer().is_some_and(|answer| answer.ends_with(root.der()))
+    });
+    // A computer without a network has no name to publish.
+    if let Some(own) = own_address(&SystemInterfaces.list().expect("listed")) {
+        let proof = || MulticastQuestion::SOON.prove("office-admin.local", own.address.into());
+        until("the names are published", || proof() == Proof::Answered);
+    }
+    // With the rights of its unit it tells its own ports from those of others (INS-5.6), which it looks at every
+    // minute: this test has one, and its own port 80 has no notice.
+    let notices = layout.state(Owner::Ornis).join("notices.json");
+    let read = || std::fs::read_to_string(&notices).unwrap_or_default();
+    // Which program it is, only the system may see; its service, everybody.
+    let groups = std::fs::read_to_string("/proc/self/cgroup").expect("readable");
+    let service = groups.lines().find_map(|line| {
+        let parts = line.rsplit(['/', ':']);
+        parts.filter_map(|part| part.strip_suffix(".service")).next()
+    });
+    let mut cause = json!({ "kind": "port-taken", "port": 7443 });
+    if let Some(service) = service.filter(|name| !name.starts_with("user@")) {
+        cause["program"] = json!(service);
+    }
+    let (cause, started) = (cause.to_string(), Instant::now());
+    while !read().contains(&cause) {
+        assert!(started.elapsed() < Duration::from_secs(90), "{}", read());
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let notices: Value = serde_json::from_str(&read()).expect("JSON");
+    assert_eq!(notices.to_string().matches("port-taken").count(), 1, "{notices}");
+}
+
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the_updater() {
@@ -235,6 +368,8 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     }
     assert!(systemctl(&["is-active", "ornis-accipiter"]));
 
+    let root = the_address_is_prepared(&layout);
+
     // Case 9: each account reads its own secrets and no other; `ornis` reads none that it sent.
     let secret = json!({ "kind": "client", "issuer": "bundled", "value": "of a client" });
     assert_eq!(
@@ -255,13 +390,23 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
             assert_eq!(can_read(name, &path), reads, "{name} {}", path.display());
         }
     }
-    assert_eq!(secrets, 2);
+    // A generated one, that of the client, and the leaf with its key.
+    assert!(secrets >= 4, "{secrets}");
+    let another = TcpListener::bind(("127.0.0.1", 7443)).expect("a free port");
     ornis_is_killed_and_comes_back();
-    // Without a firewall, nothing is opened for `ornis` only.
-    assert_eq!(
-        outcome(&json!({ "kind": "open-for-ornis", "services": ["accipiter"] })),
-        "refused"
-    );
+    ornis_serves_its_address(&layout, &root);
+    drop(another);
+    // Its port is closed to every other computer and opened again (PRC-7.8).
+    for services in [json!(["accipiter"]), json!([])] {
+        let open = json!({ "kind": "open-for-ornis", "services": services });
+        assert_eq!(outcome(&open), "done", "{services}");
+        let rules = run("nft", &["list", "table", "inet", "ornis"]);
+        let rules = String::from_utf8(rules.stdout).expect("text");
+        let others = rules
+            .lines()
+            .filter(|line| line.contains("9443") && line.contains("10.0.0.0/8"));
+        assert_eq!(others.count(), usize::from(services == json!([])), "{rules}");
+    }
 
     // Case 26: the power goes in the middle of an operation, and the next start ends it. The journal
     // of the uninstallation is what its first step leaves.
@@ -270,6 +415,7 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     assert!(systemctl(&["kill", "--signal=KILL", "ornis-updater"]));
     std::fs::write(layout.updater().join("journal.json"), journal.to_string()).expect("written");
     until("everything is removed", has_nothing_of_ornis);
+    assert_eq!(network(), [false; 3], "as before");
 
     // Installed again, and removed by its operation 5.
     install(&layout);

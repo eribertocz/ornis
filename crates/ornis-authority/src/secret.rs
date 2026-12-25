@@ -5,13 +5,28 @@ use std::fmt;
 use std::io::Write;
 use std::path::Path;
 
-/// A private key in PKCS #8 PEM. Its `Debug` form never shows the key.
+/// A private key in PKCS #8 PEM. Its `Debug` form never shows the key, and its memory is overwritten when
+/// it is dropped.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SecretKey(String);
+
+impl Drop for SecretKey {
+    fn drop(&mut self) {
+        let mut bytes = std::mem::take(&mut self.0).into_bytes();
+        bytes.fill(0);
+        // Without a reader the compiler may leave out what nobody sees.
+        std::hint::black_box(&bytes);
+    }
+}
 
 impl SecretKey {
     /// The key `pem`.
     pub(crate) const fn new(pem: String) -> Self {
+        Self(pem)
+    }
+
+    /// The key that the text `pem` holds, given back by the place that keeps it.
+    pub const fn from_pem(pem: String) -> Self {
         Self(pem)
     }
 
