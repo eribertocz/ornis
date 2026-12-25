@@ -81,11 +81,15 @@ pub(crate) fn has_own_addresses(authority: &HttpsAddress, body: &[u8]) -> bool {
     }
 }
 
-/// Whether `text` is the address of a page with TLS, to be shown: nothing in it ends it or hides a part.
+/// Whether `text` is the address of a page with TLS, to be shown: nothing in it ends it or hides a part. A user before the
+/// host is refused, because a person reads the first name and the browser opens the second.
 fn is_page(text: &str) -> bool {
     const MOST_BYTES: usize = 1_024;
     text.len() <= MOST_BYTES
-        && text.strip_prefix("https://").is_some_and(|rest| !rest.is_empty())
+        && text.strip_prefix("https://").is_some_and(|rest| {
+            let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+            !host.is_empty() && !host.contains('@')
+        })
         && text
             .bytes()
             .all(|byte| byte.is_ascii_graphic() && !b"\"'<>\\`".contains(&byte))

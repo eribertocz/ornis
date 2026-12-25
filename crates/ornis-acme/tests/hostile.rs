@@ -86,6 +86,16 @@ fn net_3_9_the_terms_may_be_a_page_of_another_host_but_never_one_without_tls() {
     };
     let page = "https://pages.example/terms?version=2#all";
     assert_eq!(rig(page).client.terms(), Ok(Some(page.to_owned())));
+    let mail = "https://pages.example/@terms";
+    assert_eq!(rig(mail).client.terms(), Ok(Some(mail.to_owned())));
+    for user in [
+        "https://known.example@other.example/",
+        "https://a:b@other.example",
+        "https://a@other.example?x",
+        "https:///x",
+    ] {
+        assert_eq!(rig(user).client.terms(), Err(AcmeError::Refused), "{user}");
+    }
     let long = format!("https://pages.example/{}", "a".repeat(1_100));
     let bad = [
         "http://pages.example/terms",
