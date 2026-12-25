@@ -1,0 +1,1 @@
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}

@@ -1,5 +1,5 @@
 //! The two calls of the issuing helper, whose callers it never trusts (PRC-5.3): a request belongs to one of them only,
-//! and a recovery key inside is never shown.
+//! and neither a recovery key nor that of the domain is ever shown.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -16,6 +16,13 @@ fuzz_target!(|data: &[u8]| {
         assert!(!matches!(request.operation, Ask::Sign { .. }));
         if let Ask::SealAgain { recovery, .. } | Ask::RenewIntermediate { recovery } = &request.operation {
             assert_eq!(format!("{recovery:?}"), "Typed");
+        }
+        if let Ask::Permit { permission } = &request.operation {
+            // Neither the key of the domain: its form is checked before it is used.
+            let shown = format!("{permission:?}");
+            let key = permission.key.text();
+            assert!(key.len() < 16 || !shown.contains(key));
+            let _checked = permission.checked();
         }
     }
 });

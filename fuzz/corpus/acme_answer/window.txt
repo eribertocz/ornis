@@ -1,0 +1,7 @@
+200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+21600
+{"suggestedWindow": {"start": "2027-02-01T00:00:00Z", "end": "2027-02-03T00:00:00Z"}}

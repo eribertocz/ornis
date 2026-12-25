@@ -1,0 +1,7 @@
+200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}429
+
+Fri, 15 Jan 2027 09:00:00 GMT
+{"type": "urn:ietf:params:acme:error:rateLimited", "status": 429}

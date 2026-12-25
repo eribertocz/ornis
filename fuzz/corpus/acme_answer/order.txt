@@ -1,0 +1,34 @@
+200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+201
+https://authority.example/a/1
+
+{"status": "valid"}200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+201
+https://authority.example/o/1
+
+{"status": "pending", "identifiers": [{"type": "dns", "value": "data.ornis.example.com"}], "authorizations": ["https://authority.example/z/1"], "finalize": "https://authority.example/f/1"}200
+
+
+200
+
+
+{"status": "pending", "identifiers": [{"type": "dns", "value": "data.ornis.example.com"}], "authorizations": ["https://authority.example/z/1"], "finalize": "https://authority.example/f/1"}200
+
+
+{"identifier": {"type": "dns", "value": "data.ornis.example.com"}, "status": "pending", "challenges": [{"type": "dns-01", "url": "https://authority.example/c/1", "token": "a-token-that-is-long-enough", "status": "pending"}]}
