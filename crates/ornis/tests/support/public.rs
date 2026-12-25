@@ -257,7 +257,7 @@ impl World {
         self.domain.clock.now()
     }
 
-    pub fn doors(&self, authority: Arc<dyn AcmeAuthority>) -> PublicDoors {
+    pub fn doors(&self, directory: HttpsAddress, authority: Arc<dyn AcmeAuthority>) -> PublicDoors {
         PublicDoors {
             parties: Parties {
                 authority,
@@ -266,7 +266,7 @@ impl World {
                 monotonic: Arc::new(self.domain.clock.clone()),
                 randomness: Arc::new(SystemRandomness),
             },
-            directory: directory(),
+            directory,
             secrets: Arc::new(self.secrets.clone()),
             state: Arc::new(self.state.clone()),
             clock: Arc::new(self.domain.clock.clone()),
@@ -280,6 +280,11 @@ impl World {
     }
 
     pub fn watch_with(&self, authority: Arc<dyn AcmeAuthority>) -> DomainWatch {
+        self.watch_at(directory(), authority)
+    }
+
+    /// The watch of an installation whose authority is at `directory`.
+    pub fn watch_at(&self, directory: HttpsAddress, authority: Arc<dyn AcmeAuthority>) -> DomainWatch {
         let configuration = Configuration::parse(
             "[installation]\nname = \"tejidos\"\ndevices = \"other_devices\"\n[address]\nkind = \"domain\"\ndomain = \
              \"ornis.example.com\"\n"
@@ -288,7 +293,7 @@ impl World {
         let configuration = configuration.expect("a configuration");
         let of_domain = Address::of_domain(&configuration).expect("an address");
         let orders = Orders::read(&self.state).expect("the orders");
-        let certificates = PublicCertificates::new(self.doors(authority), address(), orders);
+        let certificates = PublicCertificates::new(self.doors(directory, authority), address(), orders);
         DomainWatch::new(
             (of_domain, address()),
             self.domain.office(),

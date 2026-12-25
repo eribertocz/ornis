@@ -84,7 +84,18 @@ fn net_3_9_the_terms_may_be_a_page_of_another_host_but_never_one_without_tls() {
             ..Hostile::default()
         })
     };
-    for terms in ["http://pages.example/terms", "javascript:alert(1)", ""] {
+    let page = "https://pages.example/terms?version=2#all";
+    assert_eq!(rig(page).client.terms(), Ok(Some(page.to_owned())));
+    let long = format!("https://pages.example/{}", "a".repeat(1_100));
+    let bad = [
+        "http://pages.example/terms",
+        "javascript:alert(1)",
+        "",
+        "https://",
+        "https://a.example/\u{202e}",
+        &long,
+    ];
+    for terms in bad {
         assert_eq!(rig(terms).client.terms(), Err(AcmeError::Refused), "{terms}");
     }
 }

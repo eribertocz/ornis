@@ -34,5 +34,9 @@ ornis-services = { path = "../ornis-services" }
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }
 
+[dev-dependencies]
+ornis-acme = { path = "../ornis-acme" }
+rcgen.workspace = true
+
 [lints]
 workspace = true

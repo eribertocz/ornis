@@ -2356,6 +2356,7 @@ name = "ornis-issuing-helper"
 version = "0.2.2"
 dependencies = [
  "hickory-proto",
+ "ornis-acme",
  "ornis-authority",
  "ornis-catalog",
  "ornis-certificates",
@@ -2369,6 +2370,7 @@ dependencies = [
  "ornis-random",
  "ornis-services",
  "ornis-windows",
+ "rcgen",
  "serde",
  "serde_json",
  "tokio",

@@ -205,9 +205,11 @@ depends_on = [
 ]
 
 # The one program that holds the intermediate key of the local authority (PRC-5.3).
+# `ornis-acme` is only of its tests against Pebble and BIND 9 (`tests/acme/`).
 [crates.ornis-issuing-helper]
 layer = "programs"
 depends_on = [
+    "ornis-acme",
     "ornis-authority",
     "ornis-catalog",
     "ornis-certificates",

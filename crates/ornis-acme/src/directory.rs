@@ -40,6 +40,16 @@ pub(crate) fn own_address(authority: &HttpsAddress, text: &str) -> Option<HttpsA
     ((&address.host, address.port) == (&authority.host, authority.port)).then_some(address)
 }
 
+/// Whether `text` is the address of a page with TLS, to be shown: nothing in it ends it or hides a part.
+fn is_page(text: &str) -> bool {
+    const MOST_BYTES: usize = 1_024;
+    text.len() <= MOST_BYTES
+        && text.strip_prefix("https://").is_some_and(|rest| !rest.is_empty())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && !b"\"'<>\\`".contains(&byte))
+}
+
 impl Directory {
     /// The directory that `bytes` holds, that of `authority`. One with an address of another host, or without TLS, is
     /// refused whole: nothing is asked of it.
@@ -55,10 +65,8 @@ impl Directory {
         let mut all = asked.into_iter().chain(others.into_iter().flatten());
         // The terms are a page for a person, often of another host of the authority.
         let terms = document.meta.terms_of_service.clone();
-        let is_page = terms
-            .as_deref()
-            .is_none_or(|terms| HttpsAddress::parse(terms).is_some());
-        if !is_page || !all.all(|address| own_address(authority, address).is_some()) {
+        let is_shown = terms.as_deref().is_none_or(is_page);
+        if !is_shown || !all.all(|address| own_address(authority, address).is_some()) {
             return Err(AcmeError::Refused);
         }
         let renewal = document
