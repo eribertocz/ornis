@@ -1,6 +1,5 @@
 //! The updater as a service of Windows: its pipe, its log and the tries of every minute.
 
-use crate::computer::layout_here;
 use crate::serving::{Settling, serve_calls};
 use crate::staged::Leftovers;
 use crate::updater::Updater;
@@ -8,6 +7,7 @@ use ornis_clock::Deadline;
 use ornis_durable::{KeptLogs, Log, LogLine, SystemDisk};
 use ornis_local_call::PipeReceiver;
 use ornis_module::Layout;
+use ornis_services::layout_here;
 use ornis_windows::{Running, sid_of_account};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
