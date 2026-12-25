@@ -89,7 +89,7 @@ fn idp_4_2_case_5_a_provider_that_is_off_has_its_program_its_account_and_nothing
 }
 
 #[test]
-fn idp_4_2_a_row_without_the_provider_never_has_it_on() {
+fn idp_4_2_idp_4_6_the_provider_is_that_of_the_row_and_none_without_it() {
     let world = World::installed("without");
     let answer = world.ask(&json!({ "kind": "provider", "on": true }));
     assert_eq!(

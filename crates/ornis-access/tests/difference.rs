@@ -44,7 +44,7 @@ fn person(name: &str) -> Difference {
 
 /// Case 9e, and each of the other ways to change a person outside `ornis`.
 #[test]
-fn acs_1_10_case_9e_every_change_outside_ornis_is_a_difference() {
+fn acs_1_10_idp_4_9_case_9e_every_change_outside_ornis_is_a_difference() {
     let (people, right) = whole();
     assert_eq!(differences(&people, &right), []);
     let leo = |change: &dyn Fn(&mut ObservedPerson)| {

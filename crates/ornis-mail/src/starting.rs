@@ -22,10 +22,11 @@ async fn answer(connection: &mut dyn Connection, code: &str) -> std::io::Result<
         if heard.len() > LONGEST_ANSWER {
             return Err(ErrorKind::FileTooLarge.into());
         }
-        let text = std::str::from_utf8(&heard).map_err(|_| wrong())?;
-        let Some(whole) = text.strip_suffix("\r\n") else {
+        // A letter may come in two parts, so only whole lines are read as text.
+        let Some(whole) = heard.strip_suffix(b"\r\n") else {
             continue;
         };
+        let whole = std::str::from_utf8(whole).map_err(|_| wrong())?;
         let lines: Vec<String> = whole.split("\r\n").map(str::to_owned).collect();
         let is_last = |line: &String| line.as_bytes().get(3) != Some(&b'-');
         match lines.iter().position(is_last) {
