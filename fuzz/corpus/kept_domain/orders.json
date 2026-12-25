@@ -7,7 +7,8 @@
       "renewal": null,
       "failures": 1,
       "not_before": "2027-01-15T09:00:00.000Z",
-      "is_limited": false
+      "is_limited": false,
+      "is_new": false
     },
     "ornis.example.com": {
       "order": null,
@@ -23,7 +24,8 @@
       },
       "failures": 0,
       "not_before": "2027-01-16T08:00:00.000Z",
-      "is_limited": false
+      "is_limited": false,
+      "is_new": true
     }
   }
 }

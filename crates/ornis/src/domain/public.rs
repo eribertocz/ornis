@@ -8,7 +8,6 @@ use crate::domain::orders::{Entry, Orders, Renewal};
 use crate::domain::renewal::{renewal_of, renewal_without_answer};
 use crate::domain::shown::Shown;
 use crate::domain::trouble::Trouble;
-use crate::domain::watch::certificate_level;
 use crate::network::issuing_call::Ask;
 use crate::network::{Change, Renewed};
 use ornis_acme::AcmeError;
@@ -16,7 +15,7 @@ use ornis_certificates::Address;
 use ornis_clock::{Clock, Lifetime};
 use ornis_configuration::HttpsAddress;
 use ornis_durable::Disk;
-use ornis_notices::{Cause, CertificateLevel};
+use ornis_notices::Cause;
 use ornis_schedule::ASK_AGAIN;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -28,6 +27,9 @@ const PAUSE: Duration = Duration::from_secs(5);
 const LONGEST_LOOK: Duration = Duration::from_secs(60);
 /// How often the authority is asked for its terms while a person did not accept them.
 const TERMS_AGAIN: Duration = Duration::from_secs(60 * 60);
+
+/// The rest of `ornis` looks every minute at what this one tells: after so long it did what it had to do, or never will.
+const SURELY_TOLD: Duration = Duration::from_secs(5 * 60);
 
 /// The order that goes on.
 struct Active {
@@ -65,6 +67,8 @@ pub struct PublicCertificates {
     account: Option<KeptAccount>,
     /// While it lasts, the authority is not asked again for the terms that a person did not accept yet.
     refused_terms: Option<Lifetime>,
+    /// The services that were told of their new certificate, until the rest of `ornis` surely acted on it.
+    told: BTreeMap<String, Lifetime>,
     /// The names that wait for somebody of this installation until the next look.
     put_off: BTreeSet<String>,
 }
@@ -85,6 +89,7 @@ impl PublicCertificates {
             troubles: BTreeMap::new(),
             active: None,
             refused_terms: None,
+            told: BTreeMap::new(),
             put_off: BTreeSet::new(),
         }
     }
@@ -223,7 +228,7 @@ impl PublicCertificates {
         let (orders, kept, state) = (&mut self.orders, &mut self.kept, &self.doors.state);
         let mut keep = |entry: &Entry| {
             *orders.of_mut(name) = entry.clone();
-            keep_changed(orders, kept, state.as_ref())
+            orders.keep_changes(kept, state.as_ref()).map_err(|_| Trouble::Here)
         };
         let mut going = Going {
             service: Service {
@@ -266,25 +271,43 @@ impl PublicCertificates {
         // The one in its place is read again.
         self.current.forget(name);
         self.orders.of_mut(name).succeeded(now);
-        changes.push(Change::Renewed(Renewed {
-            owner: owner.to_owned(),
-            before: before.map(|before| before.validity.not_after),
-        }));
+        self.tell((owner, name), before.map(|before| before.validity.not_after), changes);
     }
 
-    /// The notices of the certificate of `name` at `now` (NET-3.4): only a renewal that failed has one.
+    /// Tell that the service `owner` has a new certificate for `name`, after one that ended at `before`.
+    fn tell(&mut self, (owner, name): (&str, &str), before: Option<SystemTime>, changes: &mut Vec<Change>) {
+        let monotonic = self.doors.parties.monotonic.as_ref();
+        self.told
+            .insert(name.to_owned(), Lifetime::starting_now(monotonic, SURELY_TOLD));
+        let owner = owner.to_owned();
+        changes.push(Change::Renewed(Renewed { owner, before }));
+    }
+
+    /// Tell again what this program may have ended without doing.
+    fn tell_again(&mut self, services: &[(String, String)], changes: &mut Vec<Change>) {
+        let monotonic = self.doors.parties.monotonic.clone();
+        for (owner, name) in services {
+            if !self.orders.of(name).is_new {
+                continue;
+            }
+            let Some(current) = self.current.of(name) else { continue };
+            let end = current.validity.not_after;
+            match self.told.get(name) {
+                // At the quiet hour, when it needs a restart: nobody knows which one it shows.
+                None => self.tell((owner, name), Some(end), changes),
+                Some(told) if told.remaining(monotonic.as_ref()).is_none() => {
+                    self.orders.of_mut(name).is_new = false;
+                    self.told.remove(name);
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
+    /// The notice of the certificate of `name` at `now`.
     fn notice(&self, name: &str, now: SystemTime) -> Option<Change> {
-        let current = self.current.of(name)?;
-        let cause = |level| Cause::Certificate {
-            name: name.to_owned(),
-            level,
-        };
         let has_failed = self.troubles.contains_key(name) || self.orders.of(name).failures > 0;
-        let level = certificate_level(current.validity, now).filter(|_| has_failed);
-        Some(level.map_or_else(
-            || Change::Solved(cause(CertificateLevel::LastThird)),
-            |level| Change::Found(cause(level)),
-        ))
+        self.current.notice(name, has_failed, now)
     }
 
     /// Look once at the services `owners`, whose certificates `ask` tells: the notices that change, and the services that
@@ -295,6 +318,7 @@ impl PublicCertificates {
         self.put_off.clear();
         self.read_account(&mut changes);
         if self.doors.shown.take_again() {
+            self.refused_terms = None;
             self.orders.all_mut().for_each(|(_, entry)| entry.again());
         }
         let named = |owner: &String| Some((owner.clone(), self.address.name_of(owner)?));
@@ -306,6 +330,7 @@ impl PublicCertificates {
         for (owner, name) in &services {
             self.current.read(owner, name, ask);
         }
+        self.tell_again(&services, &mut changes);
         // An authority that does not answer is asked for no other window until the next look.
         let _all = services.iter().all(|(_, name)| self.plan(name, now));
         let ends = Lifetime::starting_now(self.doors.parties.monotonic.as_ref(), LONGEST_LOOK);
@@ -321,7 +346,7 @@ impl PublicCertificates {
         self.sweep(&services, now);
         changes.extend(services.iter().filter_map(|(_, name)| self.notice(name, now)));
         // On a full disk they are only in the memory until the next change; no order goes on without its line.
-        let _kept = keep_changed(&self.orders, &mut self.kept, self.doors.state.as_ref());
+        let _kept = self.orders.keep_changes(&mut self.kept, self.doors.state.as_ref());
         self.doors.shown.set(self.troubles.clone());
         changes
     }
@@ -369,13 +394,4 @@ impl PublicCertificates {
             let _removed = self.doors.parties.helper(&Ask::RemoveChallenge { name, value });
         }
     }
-}
-
-/// Write `orders` when they are not those `kept`.
-fn keep_changed(orders: &Orders, kept: &mut Orders, state: &dyn Disk) -> Result<(), Trouble> {
-    if orders != kept {
-        orders.keep(state).map_err(|_| Trouble::Here)?;
-        kept.clone_from(orders);
-    }
-    Ok(())
 }

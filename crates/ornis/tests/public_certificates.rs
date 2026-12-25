@@ -350,7 +350,7 @@ fn net_3_9_2_a_certificate_that_is_not_of_the_request_is_refused_and_the_one_in_
         ("garbage", "cannot be read"),
     ] {
         let world = World::new("forged");
-        world.settle(&mut world.watch());
+        world.settle_and_tell(&mut world.watch());
         let before: Vec<_> = SERVICES.iter().map(|(owner, _)| world.chain(owner)).collect();
         world.domain.clock.advance(61 * DAY);
         let (signer, stranger) = (world.authority.clone(), other(&world).expect("an authority"));

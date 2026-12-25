@@ -9,7 +9,7 @@ mod domain;
 #[path = "support/public.rs"]
 mod public;
 
-use ornis::domain::{Orders, Renewal, renewal_of};
+use ornis::domain::{Entry, Orders, Renewal, renewal_of};
 use ornis::network::{Change, Look};
 use ornis_acme::{AcmeError, SimulatedFault, Window};
 use ornis_authority::Validity;
@@ -37,7 +37,7 @@ fn of_45_days(test: &str, window: Option<(u32, u32)>) -> World {
         end: now + DAY * end,
         ask_again: None,
     }));
-    world.settle(&mut world.watch());
+    world.settle_and_tell(&mut world.watch());
     assert!(world.has_all());
     world.authority.take_calls();
     world
@@ -200,7 +200,7 @@ fn net_3_10_a_computer_that_slept_through_the_instant_renews_when_it_wakes_up() 
     let mut watch = world.watch();
     world.settle(&mut watch);
     world.domain.clock.advance(DAY * 40);
-    assert_eq!(renewed(&world.settle(&mut watch)).len(), 3);
+    assert_eq!(renewed(&world.settle_and_tell(&mut watch)).len(), 3);
     // Also when the certificate ended meanwhile.
     world.domain.clock.advance(DAY * 80);
     assert_eq!(renewed(&world.settle(&mut world.watch())).len(), 3);
@@ -220,6 +220,42 @@ fn net_3_10_the_clock_of_a_computer_that_was_wrong_closes_no_door() {
         renewal.at < right + DAY * 45 && renewal.ask_again <= world.now() + DAY,
         "{renewal:?}"
     );
+}
+
+#[test]
+fn dlv_6_6_a_program_that_ends_before_it_tells_a_service_tells_it_at_its_next_start_and_then_no_more() {
+    let world = World::new("untold");
+    assert_eq!(renewed(&world.settle(&mut world.watch())).len(), 3);
+    // It ends here, and nobody read what it told.
+    let mut watch = world.watch();
+    let again = world.settle(&mut watch);
+    let ends: Vec<_> = renewed(&again).into_iter().map(|renewed| renewed.before).collect();
+    let own = SERVICES.map(|(owner, _)| Some(world.validity(owner).not_after));
+    assert!(
+        own.iter().all(|end| ends.contains(end)),
+        "a restart waits for the quiet hour: {ends:?}"
+    );
+    assert_eq!(ends.len(), 3);
+    for _ in 0..10 {
+        world.domain.clock.advance(Duration::from_secs(60));
+        assert!(renewed(&world.settle(&mut watch)).is_empty());
+    }
+    assert!(
+        renewed(&world.settle(&mut world.watch())).is_empty(),
+        "it was surely done"
+    );
+}
+
+#[test]
+fn net_3_9_4_a_limit_never_shortens_a_longer_wait() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let mut entry = Entry::default();
+    (0..5).for_each(|_| entry.failed(now));
+    entry.limited(now, now + HOUR);
+    assert!(!entry.may_ask(now + HOUR * 15) && entry.may_ask(now + HOUR * 16));
+    entry.limited(now, now + DAY * 3);
+    entry.again();
+    assert!(!entry.may_ask(now + DAY * 2) && entry.may_ask(now + DAY * 3));
 }
 
 #[test]

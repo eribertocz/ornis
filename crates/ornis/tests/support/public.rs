@@ -317,6 +317,14 @@ impl World {
         panic!("it never ends");
     }
 
+    /// The same, and go on until every service was surely told of its new certificate (DLV-6.6).
+    pub fn settle_and_tell(&self, watch: &mut DomainWatch) -> Vec<Change> {
+        let changes = self.settle(watch);
+        self.domain.clock.advance(Duration::from_secs(6 * 60));
+        self.settle(watch);
+        changes
+    }
+
     pub fn chain(&self, owner: &str) -> Option<String> {
         self.domain.updater.chain(owner)
     }

@@ -24,7 +24,8 @@
           "renewal",
           "failures",
           "not_before",
-          "is_limited"
+          "is_limited",
+          "is_new"
         ],
         "properties": {
           "order": {
@@ -112,6 +113,10 @@
           },
           "is_limited": {
             "description": "Whether the authority said that instant.",
+            "type": "boolean"
+          },
+          "is_new": {
+            "description": "Whether its service may not know yet that it has a new certificate.",
             "type": "boolean"
           }
         }

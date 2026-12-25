@@ -78,6 +78,8 @@ pub struct Entry {
     pub not_before: Option<SystemTime>,
     /// Whether the authority said that instant: a person does not shorten it.
     pub is_limited: bool,
+    /// Whether its service may not know yet that it has a new certificate: it is told again after a cut (DLV-6.6).
+    pub is_new: bool,
 }
 
 impl Entry {
@@ -99,7 +101,8 @@ impl Entry {
 
     /// The authority asked at `now` to wait until `until`.
     pub fn limited(&mut self, now: SystemTime, until: SystemTime) {
-        self.not_before = Some(until.max(now + SHORTEST_WAIT));
+        let before = self.not_before.filter(|_| !self.may_ask(now)).unwrap_or(now);
+        self.not_before = Some(until.max(now + SHORTEST_WAIT).max(before));
         self.is_limited = true;
     }
 
@@ -109,6 +112,7 @@ impl Entry {
         *self = Self {
             value: self.value.take(),
             not_before: Some(now + LONGEST_RETRY),
+            is_new: true,
             ..Self::default()
         };
     }
@@ -142,6 +146,15 @@ impl Orders {
     /// Keep them in the state folder.
     pub fn keep(&self, state: &dyn Disk) -> Result<(), DocumentError> {
         replace_document(state, &file()?, self)
+    }
+
+    /// Keep them when they are not those that the disk has, `kept`.
+    pub fn keep_changes(&self, kept: &mut Self, state: &dyn Disk) -> Result<(), DocumentError> {
+        if self != kept {
+            self.keep(state)?;
+            kept.clone_from(self);
+        }
+        Ok(())
     }
 
     /// What is kept of `name`.

@@ -1,11 +1,14 @@
 //! The certificates that the services have now, as the updater told them.
 
+use crate::domain::watch::certificate_level;
+use crate::network::Change;
 use crate::updater_call::Answer;
 use ornis_authority::Validity;
 use ornis_certificates::fingerprint;
 use ornis_clock::{Lifetime, Monotonic};
+use ornis_notices::{Cause, CertificateLevel};
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// The certificate that a service has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,6 +70,20 @@ impl InUse {
     /// The one that `name` has.
     pub fn of(&self, name: &str) -> Option<&Current> {
         self.known.get(name)?.as_ref()
+    }
+
+    /// The notice of the certificate of `name` at `now` (NET-3.4): only one whose renewal `has_failed` has any.
+    pub fn notice(&self, name: &str, has_failed: bool, now: SystemTime) -> Option<Change> {
+        let current = self.of(name)?;
+        let cause = |level| Cause::Certificate {
+            name: name.to_owned(),
+            level,
+        };
+        let level = certificate_level(current.validity, now).filter(|_| has_failed);
+        Some(level.map_or_else(
+            || Change::Solved(cause(CertificateLevel::LastThird)),
+            |level| Change::Found(cause(level)),
+        ))
     }
 
     /// Ask again for that of `name`.
