@@ -143,6 +143,11 @@ depends_on = ["ornis-windows"]
 layer = "doors"
 depends_on = ["ornis-windows"]
 
+# The certificates that `ornis` does not sign, and the roots that this computer trusts (NET-3.6, NET-3.9).
+[crates.ornis-certificates]
+layer = "doors"
+depends_on = ["ornis-windows"]
+
 [crates.ornis-authority]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]

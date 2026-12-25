@@ -1,0 +1,27 @@
+[package]
+name = "ornis-certificates"
+description = "The certificates that ornis does not sign itself: the names under an own domain, the check of a certificate before it is used, and the roots that this computer trusts (NET-3.6, NET-3.9)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rustls.workspace = true
+rustls-pki-types.workspace = true
+rustls-webpki.workspace = true
+x509-cert = { workspace = true, features = ["pem"] }
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+rustls-platform-verifier.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
+[dev-dependencies]
+rcgen.workspace = true
+
+[lints]
+workspace = true

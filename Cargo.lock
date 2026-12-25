@@ -612,6 +612,7 @@ dependencies = [
  "const-oid",
  "der_derive",
  "flagset",
+ "pem-rfc7468",
  "zeroize",
 ]
 
@@ -2082,6 +2083,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-certificates"
+version = "0.2.2"
+dependencies = [
+ "ornis-windows",
+ "rcgen",
+ "rustls",
+ "rustls-pki-types",
+ "rustls-platform-verifier",
+ "rustls-webpki",
+ "x509-cert",
+]
+
+[[package]]
 name = "ornis-clock"
 version = "0.2.2"
 dependencies = [
@@ -2575,6 +2589,15 @@ checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
 dependencies = [
  "base64 0.23.1",
  "serde_core",
+]
+
+[[package]]
+name = "pem-rfc7468"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a6305423e0e7738146434843d1694d621cce767262b2a86910beab705e4493d9"
+dependencies = [
+ "base64ct",
 ]
 
 [[package]]

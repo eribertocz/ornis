@@ -48,6 +48,7 @@ allow = [
     "ornis-authority",
     "ornis-bom",
     "ornis-catalog",
+    "ornis-certificates",
     "ornis-clock",
     "ornis-compatibility",
     "ornis-configuration",
