@@ -102,6 +102,25 @@ fn net_3_10_a_window_in_the_past_means_now_and_never_more_than_once_a_day() {
 }
 
 #[test]
+fn net_3_10_case_6m_during_the_day_after_a_certificate_only_an_administrator_asks_for_another() {
+    let world = of_45_days("day", None);
+    let now = world.now();
+    world.authority.set_window(Some(Window {
+        start: now - DAY * 3,
+        end: now - DAY,
+        ask_again: None,
+    }));
+    let mut watch = world.watch();
+    world.domain.clock.advance(HOUR * 7);
+    assert!(renewed(&world.settle_and_tell(&mut watch)).is_empty());
+    assert!(world.shown.try_again(world.now(), None));
+    assert_eq!(renewed(&world.settle_and_tell(&mut watch)).len(), 3);
+    // That one begins the day again.
+    world.domain.clock.advance(HOUR * 7);
+    assert!(renewed(&world.settle(&mut watch)).is_empty());
+}
+
+#[test]
 fn net_3_10_without_a_window_or_with_one_without_sense_two_thirds_of_the_life_decide() {
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
     let validity = Validity {

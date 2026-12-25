@@ -14,14 +14,18 @@ mod public;
 
 use company::Authority;
 use domain::address;
+use ornis::domain::{KeptAccount, Terms};
 use ornis::network::{Change, Look};
 use ornis_acme::{AcmeError, SimulatedAuthority, SimulatedFault};
 use ornis_catalog::{Catalogs, Language};
-use ornis_clock::Zone;
-use ornis_durable::Fault;
+use ornis_clock::{FixedZone, Zone};
+use ornis_durable::{Fault, MemoryLog, SimulatedDisk};
 use ornis_notices::Cause;
-use public::{Altered, DAY, Dns, HOUR, SERVICES, World, found, renewed};
-use std::sync::Arc;
+use ornis_random::SystemRandomness;
+use ornis_record::{Actor, Record};
+use ornis_task::{Assistant, Assistants, Engine, Parameters, Waiting};
+use public::{Altered, DAY, Dns, HOUR, SERVICES, World, directory, found, renewed};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const FIRST: &str = "data.ornis.example.com";
@@ -322,6 +326,57 @@ fn net_3_9_1_new_terms_wait_for_a_person_with_a_notice_and_the_certificates_in_u
     );
     assert_eq!(renewed(&changes).len(), 3);
     assert!(errors(&world).is_empty());
+}
+
+#[test]
+fn net_3_9_1_case_6m_an_authority_that_forgets_the_account_waits_for_a_person_and_the_account_keeps_its_key() {
+    let world = World::new("forgotten");
+    let mut watch = world.watch();
+    world.settle_and_tell(&mut watch);
+    world.domain.clock.advance(61 * DAY);
+    // So it answers whoever has no account there.
+    world.authority.set_fault(Some(SimulatedFault::Every(AcmeError::Terms)));
+    let changes = world.settle(&mut watch);
+    assert!(found(&changes).contains(&&Cause::CertificateTerms), "{changes:?}");
+    world.authority.set_fault(None);
+    let kept = || KeptAccount::read(&world.secrets, &directory()).expect("readable");
+    let key = kept().expect("an account").account().key;
+    let zone = Arc::new(FixedZone(Zone::named("UTC").expect("a zone")));
+    let terms = Terms {
+        authority: world.authority.clone(),
+        directory: directory(),
+        address: Some(address()),
+        secrets: Arc::new(world.secrets.clone()),
+        clock: Arc::new(world.domain.clock.clone()),
+        zone,
+    };
+    world.domain.clock.advance(Duration::from_secs(1));
+    let today = terms.of_today().expect("the terms");
+    accept(&terms, today);
+    assert_eq!(kept().expect("an account").account().key, key);
+    assert_eq!(renewed(&world.settle(&mut watch)).len(), 3);
+}
+
+/// The task with which an administrator accepts `today`.
+fn accept(terms: &Terms, today: Option<String>) {
+    struct Nobody;
+    impl Assistants for Nobody {
+        fn build(&self, _: &str, _: &Parameters) -> Option<Assistant> {
+            None
+        }
+    }
+    let disk = Arc::new(SimulatedDisk::new());
+    let (record, _) = Record::open(disk.clone()).expect("a record");
+    let engine = Engine {
+        disk,
+        clock: terms.clock.clone(),
+        randomness: Arc::new(SystemRandomness),
+        log: Arc::new(MemoryLog::default()),
+        record: Arc::new(Mutex::new(record)),
+        waiting: Waiting::default(),
+    };
+    let assistant = terms.assistant(today, Actor::ORNIS);
+    engine.run(&Nobody, &assistant, Actor::ORNIS).expect("accepted");
 }
 
 #[test]
