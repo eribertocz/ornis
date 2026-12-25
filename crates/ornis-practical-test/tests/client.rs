@@ -1,9 +1,8 @@
 //! The test client (PRT-3.4) and the root pages (PRT-4.1).
 #![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
 
-use ornis_practical_test::oidc::{
-    CLIENT_ID, SCOPES, authorization_address, base64url, code_challenge, form, from_base64url, query_value,
-};
+use ornis_identity::encoding::{base64url, code_challenge, query_value};
+use ornis_practical_test::oidc::{CLIENT_ID, SCOPES, authorization_address};
 use ornis_practical_test::result_page::SignIn;
 use ornis_practical_test::test_client::Endpoints;
 use serde_json::json;
@@ -41,19 +40,6 @@ fn prt_3_4_the_sign_in_asks_for_a_code_with_pkce_s256_max_age_0_and_the_scopes()
     }
     assert_eq!(query_value(query, "code_challenge"), Some(code_challenge("verifier-1")));
     assert_eq!(SCOPES, "openid profile groups offline_access");
-}
-
-#[test]
-fn prt_3_4_the_code_challenge_is_the_s256_of_rfc_7636() {
-    assert_eq!(
-        code_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
-        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
-    );
-    assert_eq!(
-        from_base64url(&base64url(b"any bytes \x00\xff")),
-        Some(b"any bytes \x00\xff".to_vec())
-    );
-    assert_eq!(form(&[("a b", "c&d")]), "a%20b=c%26d");
 }
 
 #[test]

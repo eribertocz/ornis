@@ -9,12 +9,14 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hyper.workspace = true
+hyper-util.workspace = true
 ornis-clock = { path = "../ornis-clock" }
 ornis-configuration = { path = "../ornis-configuration" }
 ornis-random = { path = "../ornis-random" }
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
-tokio = { workspace = true, features = ["io-util", "net"] }
+tokio = { workspace = true, features = ["io-util", "net", "rt"] }
 tokio-rustls.workspace = true
 
 [dev-dependencies]

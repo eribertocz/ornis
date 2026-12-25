@@ -19,7 +19,9 @@ hyper-util.workspace = true
 ornis-authority = { path = "../ornis-authority" }
 ornis-clock = { path = "../ornis-clock" }
 ornis-firewall = { path = "../ornis-firewall" }
+ornis-identity = { path = "../ornis-identity" }
 ornis-names = { path = "../ornis-names" }
+ornis-outbound = { path = "../ornis-outbound" }
 ornis-ports = { path = "../ornis-ports" }
 rustls.workspace = true
 rustls-pki-types.workspace = true

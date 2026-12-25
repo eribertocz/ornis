@@ -4,11 +4,12 @@
 
 use crate::connection::LocalCandidate;
 use crate::http::Request;
-use crate::oidc::{CLIENT_ID, authorization_address, form, query_value, random_text};
+use crate::oidc::{CLIENT_ID, authorization_address, random_text};
 use crate::provider::DISCOVERY;
 use crate::randomness::Randomness;
 use crate::result_page::SignIn;
 use crate::server::{Answering, Handler, Response, answer, redirect};
+use ornis_identity::encoding::{form, query_value};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io;

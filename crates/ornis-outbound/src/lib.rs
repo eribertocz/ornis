@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod door;
+pub mod http;
 mod list;
 mod network;
 mod proxy;

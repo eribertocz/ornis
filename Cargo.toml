@@ -14,6 +14,7 @@ members = [
     "crates/ornis-durable",
     "crates/ornis-findings",
     "crates/ornis-firewall",
+    "crates/ornis-identity",
     "crates/ornis-image",
     "crates/ornis-issuing-helper",
     "crates/ornis-local-call",

@@ -2010,6 +2010,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-identity"
+version = "0.2.2"
+dependencies = [
+ "aws-lc-rs",
+]
+
+[[package]]
 name = "ornis-image"
 version = "0.2.2"
 dependencies = [
@@ -2093,6 +2100,8 @@ dependencies = [
 name = "ornis-outbound"
 version = "0.2.2"
 dependencies = [
+ "hyper",
+ "hyper-util",
  "ornis-clock",
  "ornis-configuration",
  "ornis-random",
@@ -2121,7 +2130,9 @@ dependencies = [
  "ornis-authority",
  "ornis-clock",
  "ornis-firewall",
+ "ornis-identity",
  "ornis-names",
+ "ornis-outbound",
  "ornis-ports",
  "ornis-windows",
  "rustls",
