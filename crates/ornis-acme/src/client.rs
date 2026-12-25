@@ -18,7 +18,7 @@ use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateSigningRequestDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use zeroize::Zeroizing;
 
 /// The way to the authority `directory`, as the library uses it.
@@ -92,6 +92,11 @@ impl Guarded {
             _ => AcmeError::Refused,
         }
     }
+}
+
+/// The instant so many `seconds` after 1970; before it, 1970. Windows knows no date before 1601 and stops at one.
+fn instant(seconds: i64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(u64::try_from(seconds).unwrap_or(0))
 }
 
 /// `error` where no order was named: a page that is not there is none of an authority.
@@ -376,7 +381,10 @@ impl AcmeAuthority for AcmeClient {
             let read = serde_json::from_slice::<RenewalInfo>(&answer.body).ok();
             Ok(read.and_then(|read| {
                 let window = read.suggested_window;
-                let (start, end) = (window.start.into(), window.end.into());
+                let (start, end) = (
+                    instant(window.start.unix_timestamp()),
+                    instant(window.end.unix_timestamp()),
+                );
                 let ask_again = wait.and_then(|until| until.duration_since(now).ok());
                 (start < end).then_some(Window { start, end, ask_again })
             }))

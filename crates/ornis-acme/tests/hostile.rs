@@ -402,6 +402,12 @@ fn net_3_10_the_window_and_when_it_is_asked_again_are_read() {
         let told = rig.client.window(&current);
         assert_eq!(told, Ok(None), "{}", String::from_utf8_lossy(&answer.body));
     }
+    // One that begins before a system knows dates is only in the past.
+    rig.instead("/renewal", &[document("0001-01-01T00:00:00Z", "2027-01-01T00:00:00Z")]);
+    let window = rig.client.window(&current).expect("an answer").expect("a window");
+    assert_eq!(window.start, SystemTime::UNIX_EPOCH);
+    rig.instead("/renewal", &[document("0001-01-01T00:00:00Z", "0002-01-01T00:00:00Z")]);
+    assert_eq!(rig.client.window(&current), Ok(None));
     rig.instead("/renewal", &[with_header(good, "retry-after", "99999999999999999999")]);
     let window = rig.client.window(&current).expect("an answer").expect("a window");
     assert_eq!(window.ask_again, Some(LONGEST_WAIT));

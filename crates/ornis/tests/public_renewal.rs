@@ -135,7 +135,7 @@ fn net_3_10_without_a_window_or_with_one_without_sense_two_thirds_of_the_life_de
         &SystemRandomness,
     );
     assert!(long.at >= now + DAY * 44 && long.at <= now + DAY * 45);
-    let old = SystemTime::UNIX_EPOCH - Duration::from_secs(300_000_000_000);
+    let old = SystemTime::UNIX_EPOCH;
     let past = renewal_of(("mark", validity), window(old, old + DAY), None, now, &SystemRandomness);
     assert_eq!(past.at, now);
     // A source of randomness that fails renews at two thirds.

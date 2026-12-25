@@ -52,6 +52,11 @@ pub struct Authority {
     issuer: Issuer<'static, KeyPair>,
 }
 
+/// `pem` with the ends of line that `ornis` writes: the library ends them as the system does.
+pub fn unix(pem: &str) -> String {
+    pem.replace("\r\n", "\n")
+}
+
 fn authority_params(name: &str) -> CertificateParams {
     let mut params = CertificateParams::new(Vec::new()).expect("parameters");
     params.distinguished_name.push(DnType::CommonName, name);
@@ -67,7 +72,7 @@ impl Authority {
         let (params, key) = (authority_params(name), KeyPair::generate().expect("a key"));
         let made = params.self_signed(&key).expect("signed");
         Self {
-            pem: made.pem(),
+            pem: unix(&made.pem()),
             der: made.der().to_vec(),
             issuer: Issuer::new(params, key),
         }
@@ -78,7 +83,7 @@ impl Authority {
         let (params, key) = (authority_params(name), KeyPair::generate().expect("a key"));
         let made = params.signed_by(&key, &self.issuer).expect("signed");
         Self {
-            pem: made.pem(),
+            pem: unix(&made.pem()),
             der: made.der().to_vec(),
             issuer: Issuer::new(params, key),
         }
@@ -90,7 +95,7 @@ impl Authority {
         let mut params = CertificateParams::new(names).expect("names");
         params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         (params.not_before, params.not_after) = (date_time_ymd(from, 1, 1), date_time_ymd(until, 1, 1));
-        params.signed_by(key, &self.issuer).expect("signed").pem()
+        unix(&params.signed_by(key, &self.issuer).expect("signed").pem())
     }
 
     /// A leaf for `names` with the public key `key`, valid now.
@@ -101,6 +106,6 @@ impl Authority {
     /// A leaf for `names` with a new key, valid now: both in PEM.
     pub fn leaf(&self, names: &[&str]) -> (String, String) {
         let key = KeyPair::generate().expect("a key");
-        (self.leaf_with(names, &key, (2026, 2028)), key.serialize_pem())
+        (self.leaf_with(names, &key, (2026, 2028)), unix(&key.serialize_pem()))
     }
 }
