@@ -349,19 +349,6 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `uninstall.last-step.why` | "It is done there so that nobody can delete Ornis from another place." | "Se hace allí para que nadie pueda borrar Ornis desde otro lugar." |
 | `uninstall.on-computer.backup` | "The last good backup is of {moment}, in {folder}. It is kept." | "La última copia de seguridad correcta es de {moment}, en {folder}. Se conserva." |
 | `uninstall.on-computer.no-backup` | "There is no backup. If you go on, the data of Ornis is lost." | "No hay ninguna copia de seguridad. Si continúa, los datos de Ornis se pierden." |
-| `apart.action` | "Set apart" | "Apartar" |
-| `apart.confirm.title` | "Set {service} apart?" | "¿Apartar {service}?" |
-| `apart.confirm.body` | "It stops now and does not start again until you bring it back. Its permissions are withdrawn. Nothing is deleted." | "Se detiene ahora y no vuelve a iniciarse hasta que usted lo traiga de vuelta. Se le retiran sus permisos. No se borra nada." |
-| `apart.confirm.boards` | "Meanwhile, nobody can see dashboards." | "Mientras tanto, nadie podrá ver los tableros." |
-| `apart.home` | "{service} is set apart" | "{service} está apartado" |
-| `apart.company-client` | "In your identity provider, disable the client {client}." | "En su proveedor de identidad, desactive el cliente {client}." |
-| `apart.return` | "Bring it back" | "Traerlo de vuelta" |
-| `apart.return.same` | "It is the same version that you set apart: nothing in it has changed." | "Es la misma versión que usted apartó: nada en ella ha cambiado." |
-| `page.apart.title` | "The dashboards are stopped for safety" | "Los tableros están detenidos por seguridad" |
-| `console.record.module-apart` | "Service set apart" | "Servicio apartado" |
-| `console.record.module-returned` | "Service brought back" | "Servicio traído de vuelta" |
-| `error.module-apart.happened` | "{service} is set apart." | "{service} está apartado." |
-| `error.module-apart.next` | "Bring it back first, from its page in the console." | "Primero tráigalo de vuelta, desde su página en la consola." |
 
 ## Log messages
 

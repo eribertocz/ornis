@@ -171,7 +171,6 @@ DLV-8).
      probe from the new one; if it does not answer, or a step fails, the old folder goes back. Its journal finishes or undoes this after a cut (PRC-5.5), so there is always one
      whole folder in use. Without room for the copy it changes nothing and says so.
 
-  12. **Set a module apart**, and bring it back (PRC-9), from 0.4.0.
 
   A row also brings the updater and the helpers: the updater installs their new version beside the
   running one, and the new one takes over only after it answers its own probe (UPG-1.7).
@@ -286,10 +285,8 @@ DLV-8).
 | Server | The engine's memory limit (cgroup v2) |
 | Trial | None |
 
-- **PRC-6.2.** **Processes and threads.** Each service of a module has at most 1 024 processes and threads together on Linux (`TasksMax`) and 128 processes on Windows (its job object) [Default], so that one that
-  fails or is hostile does not leave the computer without them. The joint test measures the most that each module uses, and a limit is at least twice that.
-- **PRC-6.3.** **Ports.** On Linux the unit of a service lets it listen only on the ports that `ornis` gave it (`SocketBindDeny=any` and one `SocketBindAllow` for each). A module that needs another says so
-  in its sheet or does not listen. On Windows the refusal of NET-5.9 is what closes any other port to the network.
+- **PRC-6.2.** **Processes and threads.** In the office door (in the server door, INS-4.9), each service of a module has at most 1 024 processes and threads together on Linux (`TasksMax`) and 128 processes on Windows (its job object) [Default], so that one that
+  fails or is hostile does not leave the computer without them. The joint test measures the most that each module uses, and a limit is at least twice that; if it is not, the row does not pass.
 
 ## PRC-7 Interrupted tasks
 
@@ -381,21 +378,6 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
   entry of the record alone is not enough. Until then the hold is there or stays. `ornis` tries again every minute by itself, with no
   restart and before any other task, after a lack of room and after any other failure of the disk, until neither the journal nor the hold is
   left; meanwhile the console shows what is missing.
-
-## PRC-9 A module set apart
-
-- **PRC-9.1.** **It does not run, and stays so.** The updater writes `apart.json`, `{"version":1,"modules":[{"module":"<module>","sheet":"<sha256>","since":"<instant>"}]}`, in its own folder, with the digest of CMP-1.5 of
-  the installed release, and then stops every service of the module. The unit, `ornis-service-host`, the backup helper and the engine helper read it beside `hold.json` (PRC-7.3): no service nor command of that module starts, by itself,
-  by hand, by a task or after the computer starts again. A file that cannot be read keeps every module that is not `ornis` stopped.
-- **PRC-9.2.** **What it knew stops working.** `ornis` disables its client in the bundled provider, ends the sessions and the refresh tokens that it gave, and removes the module from the callers that the other modules accept
-  (`machine_clients`, `agent_clients`). An access token that it kept ends in at most 360 seconds (ACS-4.1). With a company provider the page shows which client to disable, and waits for nobody.
-- **PRC-9.3.** **It does not come back by another way.** An installation again of the same row, an upgrade, a return and a restore keep `apart.json`: a module whose release has the same digest stays apart. With
-  another digest it stays apart too, until an administrator brings it back (ADM-9.4).
-- **PRC-9.4.** **Nothing is lost.** Its programs, configuration, state and logs stay as they are, closed to every other account, as evidence; its logs are not deleted by age while it is apart. A backup holds its places and
-  says that it is apart; a module that is backed up by its own command is copied with its service stopped or, when its sheet does not allow that, named as missing.
-- **PRC-9.5.** **Bringing it back** gives it a new client secret, a new key and certificate, and new values of the secrets of DLV-6.7 that it accepts changing, all before its first start. Then the updater removes it from `apart.json`.
-- **PRC-9.6.** **The others go on.** They are not stopped: each one says what it lacks (PRC-2.4). What an apart module already published stays readable, and the page says so when another one reads it (`peer_places`).
-- **PRC-9.7.** Each part is a step of a task with its journal (PRC-7): the first is PRC-9.1, so a cut, or a provider that does not answer, never leaves the module running.
 
 ## Fields and codes
 
@@ -496,9 +478,4 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 30 | An order in every door; one that never ends; one that prints 1 MB; a power cut during it | Done; `ORN_PRC_ORDER_FAILED` after 2 minutes and repeated; the same; no file left after the next start | PRC-1.6 |
 | 31 | During an order, another user of the computer lists programs and folders; then the logs and a backup are searched | No person found | PRC-1.6 |
 | 40 | The issuing helper stopped, started or restarted by `ornis`, on each system | Refused each time; leaves are still signed | PRC-5.2 |
-| 41 | A module that starts processes without end; one that listens on a port that it was not given | At its limit, the other services answer; refused on Linux | PRC-6.2, PRC-6.3 |
-| 42 | A module apart: started by hand, by a task, after the computer starts again, after the same row is installed again, after a return and after a restore | Never runs | PRC-9.1, PRC-9.3 |
-| 43 | The client secret, a refresh token and an access token of that module, used from outside after it is set apart | Refused; refused; refused after at most 360 seconds | PRC-9.2 |
-| 44 | Set apart with the provider stopped, and with a power cut after each step | The module is stopped from the first step; the rest ends when the provider answers | PRC-9.7 |
-| 45 | `apart.json` damaged | `ornis` runs and says so; no module starts | PRC-9.1 |
-| 46 | A module brought back | The old client secret and certificate key are in no place that is used; it works | PRC-9.5 |
+| 41 | A module that starts processes without end, on each system | At its limit; the other services answer | PRC-6.2 |

@@ -27,7 +27,7 @@ Accipiter); it adds the one thing no module can state alone: that the whole work
   includes the Menura program and Nucifraga when each has an admitted release that fits the row
   (CMP-2). A row states which modules it does not include. A row without one of the three is
   `ORN_CMP_ROW_INCOMPLETE`. [Default]
-- **CMP-1.5.** **A row names files, not only versions.** For each module it holds the SHA-256 of its release sheet, `sheets`, whose `files` holds that of every file of the release (DLV-5.4). The
+- **CMP-1.5.** **A row names files, not only versions.** From 0.3.0, for each module it holds the SHA-256 of its release sheet, `sheets`, whose `files` holds that of every file of the release (DLV-5.4). The
   updater compares it with the sheet that it was given, before it reads anything else of that module, and another one is refused as a file that is not verified (INS-1.3), whoever signed it: a tag
   that was moved and signed again after the admission would give files that nobody tested.
 - **CMP-1.4.** The version of `ornis` follows the change from the previous row [Default]:
@@ -164,7 +164,7 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | `rows[].sheets` | object, module name → SHA-256 | The release sheet of each module of `modules`, with the same names (CMP-1.5); from 0.3.0 |
 | `rows[].not_included` | list of module names | CMP-1.3 |
 | `rows[].bundled_provider` | `{name, version, signer, files}` or `null` | The bundled provider of the row, `null` before IDP-5 passes. `files` is a list of `{platform, name, sha256}`, one for each platform of the row; a row with a provider and without them is not installed (IDP-4.3) |
-| `rows[].clients` | object, module name → `{redirect_paths, sign_out_paths, back_channel_logout_path, offline_access, scopes}` | The addresses of the client of each module that signs persons in (IDP-7.10), and the scopes that it asks for (ACS-1.11); from 0.3.0 |
+| `rows[].clients` | object, module name → `{redirect_paths, sign_out_paths, back_channel_logout_path, offline_access, scopes}` | The addresses of the client of each module that signs persons in (IDP-7.10), and the scopes that it asks for (ACS-1.11); the writer refuses a client without `scopes`, and a reader gives it none; from 0.3.0 |
 | `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
 | `rows[].summary` | `{es, en}`, plain text, at most 600 characters each | What the row brings, for UPG-1.2 |
 | `rows[].pause_minutes` | integer | Twice the longest pause of the candidate run (CMP-4.4), rounded up, so that a slower computer does not pass it [Default] |

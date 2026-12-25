@@ -143,28 +143,18 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   backup and then shows `uninstall.last-step`, with the one step of that system: on Windows, "Ornis" in the installed apps; on Linux, `sudo ornis uninstall`. Whoever does it is an administrator of that
   computer, and the updater checks it (PRC-5.2, operation 5): so neither a stolen session nor an `ornis` that was taken over deletes an installation.
 - **ADM-8.3.** **Begun on the computer.** That step works also without the console, for an installation whose console does not open. It first says when the last good backup was made and where it is, or that there is
-  none, and asks once. Removing the package with the tool of the system, without that step, removes programs, services and registrations, and keeps the configuration, the secrets and the state,
-  so that nothing is lost by mistake.
+  none, and asks once. On Windows, the entry of the installed apps does that step, elevated and with its question. Where the package is removed without
+  a person who answers, by `apt`, by `dnf` or silently on Windows, a complete installation refuses it, changes nothing and says the command of that step, so that nothing is lost by mistake nor left in halves.
 
 | Item | Result |
 |---|---|
 | Programs, service registrations, service accounts, the updater | Removed |
 | The root of the local authority in the trust stores of the computer | Removed |
-| Configuration, secrets, module state, provider state, logs | Removed after a last backup |
+| Configuration, secrets, module state, provider state, logs | Removed; the last backup is made when it begins in the console |
 | Backups and the record | Kept, in the backup folder |
 
 - **ADM-8.2.** The last screen tells the person to remove the authority from every other device,
   with the guide.
-
-## ADM-9 A module set apart
-
-- **ADM-9.1.** When a module may have been taken over, or its release has a fault without a fix, an administrator **sets it apart** from the page of that piece, confirmed (ACS-3.5). The page first says, with
-  `apart.confirm`, what stops working for the persons, and that nothing is deleted. What it does is PRC-9.
-- **ADM-9.2.** While a module is apart, the head of the console is `apart.home`, never "Everything works"; its page offers "Bring it back" and nothing that starts it; and Ceyx's name shows the page of NET-4.4 with
-  `page.apart.title` when Ceyx or Accipiter is the one apart.
-- **ADM-9.3.** **When the row is withdrawn** (UPG-2.3) and no later row fixes the fault, the notice offers this step for the module that the advisory names.
-- **ADM-9.4.** **Bringing it back** is confirmed (ACS-3.5). With another release of the module it is offered as soon as the row is installed. With the same release, the page says first that nothing in it changed.
-- **ADM-9.5.** Setting apart and bringing back are recorded, with the module and the SHA-256 of its release sheet.
 
 ## Fields and codes
 
@@ -176,7 +166,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | `entry` | integer | 1, 2, 3, … without gaps |
 | `instant` | RFC 3339, UTC, milliseconds | When it was written |
 | `actor` | `{issuer, subject}`, `"ornis"`, `"rescue"` or `"installer"` (INS-3.9) | Who |
-| `action` | text key | `role.changed`, `person.invited`, `person.joined` (the first passkey of an invitation), `person.registering` (a new link for who exists, ACS-6.5), `person.confirmed` (ACS-6.5), `person.deactivated`, `person.activated`, `person.removed`, `link.used`, `link.cancelled`, `passkey.added` (a second one), `passkey.removed`, `passkey.reviewed` (IDP-4.11), `administrators.reviewed` (ACS-3.8), `setting.changed` (`item` is the key of the configuration, never its value), `archive.removed` (BKP-5.2), `uninstall`, `upgrade`, `returned` (UPG-1.9, with `old` and `new`), `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `certificate.loaded`, `domain.permission`, `terms.accepted` (an own domain, NET-3: `item` is the SHA-256 of the certificate of the service, the zone, and the address of the terms; never anything of the key), `module.apart`, `module.returned` (ADM-9.5, with the digest in `item` and the module in `new`), `paused`, `resumed` (PRC-3.2), `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
+| `action` | text key | `role.changed`, `person.invited`, `person.joined` (the first passkey of an invitation), `person.registering` (a new link for who exists, ACS-6.5), `person.confirmed` (ACS-6.5), `person.deactivated`, `person.activated`, `person.removed`, `link.used`, `link.cancelled`, `passkey.added` (a second one), `passkey.removed`, `passkey.reviewed` (IDP-4.11), `administrators.reviewed` (ACS-3.8), `setting.changed` (`item` is the key of the configuration, never its value), `archive.removed` (BKP-5.2), `uninstall`, `upgrade`, `returned` (UPG-1.9, with `old` and `new`), `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `certificate.loaded`, `domain.permission`, `terms.accepted` (an own domain, NET-3: `item` is the SHA-256 of the certificate of the service, the zone, and the address of the terms; never anything of the key), `paused`, `resumed` (PRC-3.2), `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
 | `target` | object | What it changed: identifiers only, each a string, among `issuer`, `subject`, `role`, `old`, `new`, `item` (a service, key, backup or choice), `row`, `before` (ADM-6.6), `since` (the instant that a restore or an undo goes back to, BKP-5.2 and UPG-1.21) and `outcome` (`done`, `finished` or `undone`); any other member is refused when it is written |
 | `task` | text | The identifier of ARC-4.1: 128 random bits as 32 lower-case hexadecimal digits, also the field `task` of a log line |
 | `previous` | 64 lower-case hexadecimal digits | SHA-256 of the exact bytes of the previous entry, without its line end |
@@ -187,7 +177,6 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | `ORN_ADM_BUSY` | ADM-7.1 | Another task holds the lock |
 | `ORN_ADM_ORDER_REFUSED` | ADM-1.7, ADM-6.6 | The identifier of an order was used for another order, or in another session; a review of a record that changed since it was seen |
 | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 | A change asked from another origin or host, or without the token of the session |
-| `ORN_ADM_MODULE_APART` | ADM-9.2, PRC-9.1 | An order to start, back up with its own command or configure a module that is apart |
 | `ORN_ADM_RESCUE_EXPIRED` | ADM-5.3 | The rescue link expired |
 
 ## Test cases
@@ -212,7 +201,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 8 | Upgrade while a backup runs | `ORN_ADM_BUSY` | ADM-7.1 |
 | 9 | Uninstall | Items as the table; authority gone from the system store | ADM-8.1 |
 | 9b | "uninstall" sent to the updater by the account of `ornis`, on each system; the last step done by a person who is not administrator of the computer | Refused, nothing removed; refused | ADM-8.1, PRC-5.2 |
-| 9c | The last step without the console, with a backup of yesterday and with none; the package removed with the tool of the system, then installed again | Says which, and asks once; the data is there and the installation goes on | ADM-8.3 |
+| 9c | The last step without the console, with a backup of yesterday and with none; the package removed by `apt`, by `dnf` and silently on Windows | Says which, and asks once; refused with the command, and everything works | ADM-8.3 |
 | 10 | A change asked from the page of another service of the same domain, and with another `Host` | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 |
 | 11 | An administrator lowered while its console is open | Its next change is refused | ADM-1.4 |
 | 12 | Rescue link after 15 minutes; `ornis rescue` run by a person who is not administrator of the computer | `ORN_ADM_RESCUE_EXPIRED`; refused | ADM-5.3 |
@@ -228,6 +217,4 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 21 | "Sign out", then "Back" in the browser | Asks to sign in, in the provider too | ADM-2.6 |
 | 23 | No service in the answer; a check of 3 minutes ago; the last backup failed and no notice; the connection cut; a page that loads for a minute, in every theme | Never "Everything works", nor any invented state | ADM-2.1 |
 | 24 | An auditor signs in; a person without a role; an administrator lowered while a page reads | The record; the page that says so; at most one more read of the session | ADM-1.1 |
-| 25 | Accipiter set apart: the console, a query from Ceyx, and the record | `apart.home`; the page of `page.apart.title`; one entry with the module and the digest | ADM-9.2, ADM-9.5 |
-| 26 | Brought back without a fresh sign-in; with one, and the same release | `ORN_ACS_CONFIRMATION_REQUIRED`; says that nothing changed, then works | ADM-9.4 |
 | 22 | Accipiter does not answer; Ceyx does not answer | Both can be started again; only Ceyx offers the restore | ADM-2.8 |

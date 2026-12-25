@@ -74,8 +74,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   unprivileged account (PRC-1). Its state is part of every backup (BKP-1.3).
 - **IDP-4.4.** `ornis` talks to it only through one adapter with one implementation, which uses
   its published administration interface with the narrowest permission it offers. Clients, their permissions and the claims
-  that reach a token are written only in a **preparation**, at the first start, a rotation and a
-  restore: the provider answers only on loopback, with an administration key made for that run and
+  that reach a token are written only in a **preparation**, at the first start, a rotation, a
+  restore, and an upgrade or a return between rows whose `clients` differ: the provider answers only on loopback, with an administration key made for that run and
   deleted when it ends. Every other call uses the client of IDP-4.8. Brand and settings are those of IDP-4.7. PRI-4 holds
   for every module: no module depends on the bundled provider.
 - **IDP-4.5.** It offers no password sign-in: passkeys only. A login code of the provider opens a session by itself, so nobody receives a role by one:
