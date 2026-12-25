@@ -1,6 +1,7 @@
 //! Why an operation did not end.
 
 use crate::message::{Answer, Outcome};
+use ornis_certificates::{Invalid, NotPlaced};
 use ornis_durable::DocumentError;
 use ornis_findings::Code;
 use ornis_random::RandomnessError;
@@ -56,6 +57,8 @@ pub enum Refusal {
     PortInUse(u16, Option<String>),
     /// The issuing helper did not sign a leaf: this word of its answer says why.
     NotSigned(String),
+    /// This certificate does not serve, for this first cause (NET-3.6, NET-3.9).
+    Certificate(Invalid),
     /// The service manager, a folder or a program failed.
     System(SystemError),
     /// What the updater keeps could not be read or written.
@@ -76,6 +79,21 @@ impl From<SystemError> for Refusal {
 impl From<DocumentError> for Refusal {
     fn from(error: DocumentError) -> Self {
         Self::Kept(error)
+    }
+}
+
+impl From<std::io::Error> for Refusal {
+    fn from(error: std::io::Error) -> Self {
+        Self::System(error.into())
+    }
+}
+
+impl From<NotPlaced<Self>> for Refusal {
+    fn from(not_placed: NotPlaced<Self>) -> Self {
+        match not_placed {
+            NotPlaced::Invalid(invalid) => Self::Certificate(invalid),
+            NotPlaced::Folder(refusal) => refusal,
+        }
     }
 }
 
@@ -112,6 +130,7 @@ impl Refusal {
             Self::SystemVersion(_) => (Refused, "system-version"),
             Self::Space(_) => (Refused, "space"),
             Self::NotSigned(_) => (Failed, "not-signed"),
+            Self::Certificate(invalid) => (Refused, invalid.word()),
             Self::System(_) => (Failed, "system"),
             Self::Kept(_) => (Failed, "kept"),
             Self::Randomness => (Failed, "randomness"),
@@ -130,6 +149,7 @@ impl Refusal {
             Self::SystemVersion(_) => Some(Code::SystemVersion),
             Self::Space(_) => Some(Code::InstallSpace),
             Self::NotSigned(_) => Some(Code::RenewalFailed),
+            Self::Certificate(_) => Some(Code::CertificateInvalid),
             _ => None,
         }
     }

@@ -1,0 +1,226 @@
+//! The files of a certificate through every cut and every failure (NET-3.6, NET-3.9, ARC-4.4).
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+mod support;
+
+use ornis_certificates::{Address, Expected, Files, InPlace, Invalid, KnownRoots, NotPlaced, Place, SecretFolder};
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::io::{Error, ErrorKind};
+use support::{Authority, Requested, now};
+
+const NAME: &str = "data.ornis.example.com";
+
+/// A folder in memory whose changes, one for each file, stop at a chosen one: from there on nothing is written, as after
+/// a cut, or only that one fails.
+#[derive(Default)]
+struct Folder {
+    files: RefCell<BTreeMap<String, String>>,
+    changes: Cell<usize>,
+    cut_at: Cell<Option<usize>>,
+    fail_at: Cell<Option<usize>>,
+}
+
+impl Folder {
+    fn change(&self, change: impl FnOnce(&mut BTreeMap<String, String>)) -> Result<(), Error> {
+        let at = self.changes.replace(self.changes.get() + 1);
+        if self.cut_at.get().is_some_and(|cut| at >= cut) || self.fail_at.get() == Some(at) {
+            return Err(Error::from(ErrorKind::Other));
+        }
+        change(&mut self.files.borrow_mut());
+        Ok(())
+    }
+
+    fn work_again(&self) {
+        (self.cut_at.set(None), self.fail_at.set(None)).0
+    }
+}
+
+impl SecretFolder for Folder {
+    type Error = Error;
+
+    fn read(&self, name: &str) -> Result<Option<String>, Error> {
+        Ok(self.files.borrow().get(name).cloned())
+    }
+
+    fn write(&self, files: &[(&str, &str)]) -> Result<(), Error> {
+        files.iter().try_for_each(|(name, text)| {
+            self.change(|files| {
+                files.insert((*name).to_owned(), (*text).to_owned());
+            })
+        })
+    }
+
+    fn remove(&self, name: &str) -> Result<(), Error> {
+        self.change(|files| {
+            files.remove(name);
+        })
+    }
+}
+
+fn place(folder: &Folder) -> Place<'_, Folder> {
+    let name = |name: &str| name.to_owned();
+    let files = Files {
+        certificate: name("certificate"),
+        key: name("key"),
+        authorities: Some(name("authorities")),
+    };
+    Place::new(folder, files)
+}
+
+fn address() -> Address {
+    Address::parse("ornis.example.com").expect("an address")
+}
+
+fn there(folder: &Folder) -> Option<InPlace> {
+    place(folder).in_place(&address(), NAME).expect("a folder that works")
+}
+
+fn names(folder: &Folder) -> Vec<String> {
+    folder.files.borrow().keys().cloned().collect()
+}
+
+struct World {
+    root: Authority,
+    folder: Folder,
+    /// The certificate that is in use.
+    before: String,
+}
+
+/// A service with a certificate for every name, and another company certificate to load.
+fn world() -> (World, (String, String)) {
+    let root = Authority::root("Example root");
+    let both = ["ornis.example.com", "*.ornis.example.com"];
+    let (first, second) = (root.leaf(&both), root.leaf(&both));
+    let folder = Folder::default();
+    let world = World {
+        root,
+        folder,
+        before: first.0.clone(),
+    };
+    world.put(&first).expect("it serves");
+    (world, second)
+}
+
+impl World {
+    fn roots(&self) -> KnownRoots {
+        KnownRoots::new([self.root.der.clone()])
+    }
+
+    fn put(&self, (chain, key): &(String, String)) -> Result<(), NotPlaced<Error>> {
+        let address = address();
+        let every = Expected::EveryService(&address);
+        let put = place(&self.folder).put((chain, key), every, &self.roots(), now());
+        put.map(drop)
+    }
+}
+
+#[test]
+fn net_3_6_and_arc_4_4_a_cut_or_a_failure_at_every_file_leaves_a_pair_that_works() {
+    for is_cut in [true, false] {
+        for call in 0.. {
+            assert!(call < 30, "it never ends");
+            let (world, second) = world();
+            let folder = &world.folder;
+            let at = Some(folder.changes.get() + call);
+            if is_cut { &folder.cut_at } else { &folder.fail_at }.set(at);
+            let done = world.put(&second);
+            folder.work_again();
+            let found = there(folder).expect("a pair that works").chain;
+            assert!(found == world.before || found == second.0, "{call}");
+            assert_eq!(names(folder), ["authorities", "certificate", "key"], "{call}");
+            if done.is_ok() {
+                assert_eq!(found, second.0);
+                break;
+            }
+            world.put(&second).expect("the same again");
+            assert_eq!(there(folder).expect("a pair").chain, second.0);
+        }
+    }
+}
+
+#[test]
+fn net_3_6_what_does_not_serve_changes_nothing_and_the_same_again_writes_nothing() {
+    let (world, second) = world();
+    let (files, changes) = (world.folder.files.borrow().clone(), world.folder.changes.get());
+    let refused = world.put(&(second.0, "no key".to_owned()));
+    assert!(matches!(refused, Err(NotPlaced::Invalid(Invalid::Unreadable))));
+    let same = (files["certificate"].clone(), files["key"].clone());
+    world.put(&same).expect("it serves");
+    assert_eq!(
+        (world.folder.files.borrow().clone(), world.folder.changes.get()),
+        (files, changes)
+    );
+    // A certificate that is of another key, or for another name, is not there.
+    let other = world.root.leaf(&[NAME]);
+    world.folder.write(&[("key", &other.1)]).expect("written");
+    assert_eq!(there(&world.folder), None);
+}
+
+/// Sign the request `pem` for `names`, as an authority would.
+fn sign(root: &Authority, request: &str, names: &[&str]) -> String {
+    root.sign(names, &Requested::of(request))
+}
+
+#[test]
+fn net_3_9_case_6h_the_key_of_a_request_is_one_until_its_certificate_is_there() {
+    let world = World {
+        root: Authority::root("Example root"),
+        folder: Folder::default(),
+        before: String::new(),
+    };
+    let (folder, roots) = (&world.folder, world.roots());
+    let request = |folder: &Folder| place(folder).request(NAME).expect("a request");
+    let issued = |chain: &str| place(folder).issued(chain, NAME, &roots, now());
+    let first = request(folder);
+    assert!(!first.contains("PRIVATE"));
+    // Of a stranger: another key, another name, and before there is any request.
+    let stranger = world.root.leaf(&[NAME]).0;
+    assert!(matches!(issued(&stranger), Err(NotPlaced::Invalid(Invalid::OtherKey))));
+    let wrong = sign(&world.root, &first, &["id.ornis.example.com"]);
+    assert!(matches!(
+        issued(&wrong),
+        Err(NotPlaced::Invalid(Invalid::NameMissing(_)))
+    ));
+    let unknown = sign(&Authority::root("Another"), &first, &[NAME]);
+    assert!(matches!(issued(&unknown), Err(NotPlaced::Invalid(Invalid::Chain))));
+    assert_eq!(there(folder), None);
+    // Asked again, the request is of the same key.
+    assert_eq!(Requested::of(&request(folder)), Requested::of(&first));
+    issued(&sign(&world.root, &first, &[NAME])).expect("of the first request");
+    assert_eq!(names(folder), ["authorities", "certificate", "key"]);
+    // After a cut the same certificate is given once more, and changes nothing.
+    let files = folder.files.borrow().clone();
+    issued(&files["certificate"]).expect("the same");
+    assert_eq!(*folder.files.borrow(), files);
+    // The next one has another key.
+    let old = there(folder).expect("a pair").expose_key().to_owned();
+    issued(&sign(&world.root, &request(folder), &[NAME])).expect("of the second request");
+    assert_ne!(there(folder).expect("a pair").expose_key(), old);
+}
+
+#[test]
+fn net_3_9_and_arc_4_4_a_cut_at_every_file_of_a_renewal_ends_with_the_same_order() {
+    for call in 0.. {
+        assert!(call < 30, "it never ends");
+        let (world, _) = world();
+        let (folder, roots) = (&world.folder, world.roots());
+        folder.cut_at.set(Some(folder.changes.get() + call));
+        let renew = || {
+            let request = place(folder).request(NAME).map_err(NotPlaced::Folder)?;
+            place(folder).issued(&sign(&world.root, &request, &[NAME]), NAME, &roots, now())
+        };
+        let done = renew();
+        folder.work_again();
+        assert!(there(folder).is_some(), "{call}: a pair that works");
+        if done.is_ok() {
+            break;
+        }
+        let after = renew().expect("the same order goes on");
+        assert_eq!(there(folder).expect("a pair").chain, after.chain, "{call}");
+        assert_eq!(names(folder), ["authorities", "certificate", "key"], "{call}");
+    }
+}

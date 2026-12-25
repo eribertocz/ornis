@@ -4,6 +4,7 @@ use crate::kept::Kept;
 use crate::leaf::HelperIssuer;
 use crate::network::NetworkDoors;
 use crate::updater::Updater;
+use ornis_certificates::SystemRoots;
 use ornis_clock::SystemClock;
 use ornis_durable::{Log, SystemDisk};
 use ornis_module::Layout;
@@ -89,6 +90,7 @@ pub fn updater_here(layout: Layout, log: Arc<dyn Log>) -> Option<Updater> {
         network: network_here(&layout),
         computer: Arc::new(ThisComputer::new(layout.clone())),
         issuer: Arc::new(HelperIssuer::new(issuing_helper(&layout))),
+        roots: Arc::new(SystemRoots),
         randomness: Arc::new(SystemRandomness),
         clock: Arc::new(SystemClock),
         log,

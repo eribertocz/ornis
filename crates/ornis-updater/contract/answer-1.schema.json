@@ -10,6 +10,8 @@
     "code",
     "address",
     "certificate",
+    "chain",
+    "request",
     "refused_by_others"
   ],
   "properties": {
@@ -26,6 +28,11 @@
     "reason": {
       "enum": [
         "already-installed",
+        "certificate-chain",
+        "certificate-dates",
+        "certificate-name-missing",
+        "certificate-other-key",
+        "certificate-unreadable",
         "folder-refused",
         "folder-taken",
         "invalid",
@@ -37,6 +44,8 @@
         "not-on-this-system",
         "not-signed",
         "port-in-use",
+        "provider-runs",
+        "provider-silent",
         "randomness",
         "range-public",
         "root-refused",
@@ -84,6 +93,20 @@
             }
           }
         }
+      ]
+    },
+    "chain": {
+      "description": "The certificate with its intermediates, in PEM: never its key.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "request": {
+      "description": "The request to carry to a public authority, in PEM.",
+      "type": [
+        "string",
+        "null"
       ]
     },
     "refused_by_others": {

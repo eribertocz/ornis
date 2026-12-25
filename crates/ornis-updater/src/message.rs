@@ -1,10 +1,12 @@
 //! The local call that the updater answers (ARC-1.3): its closed list of operations (PRC-5.2). The
 //! schemas are in `contract/`. An unknown version, operation or field is refused.
 
+use ornis_clock::instant;
 use ornis_durable::Version;
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::fmt;
+use std::time::SystemTime;
 
 /// The most bytes of a secret or of a certificate.
 const SECRET_LIMIT: usize = 64 * 1024;
@@ -101,6 +103,8 @@ pub enum Action {
     Stop,
     /// Both.
     Restart,
+    /// Let it read its certificate again without an end (DLV-6.6).
+    Reload,
 }
 
 /// What a folder of a person is for (PRC-5.2, operation 8).
@@ -162,13 +166,45 @@ pub enum Secret {
         #[serde(deserialize_with = "Option::deserialize")]
         value: Option<SecretText>,
     },
-    /// The certificate of a company and its key (NET-3.6).
+    /// The certificate of a company and its key (NET-3.6), in the place of the console, from which every other service
+    /// has it.
     Certificate {
+        /// The address of the installation, which the certificate has to be for.
+        address: String,
         /// The certificate, as PEM.
         certificate: SecretText,
         /// Its key, as PEM.
         key: SecretText,
     },
+    /// The certificate of the company that the console has, for this module too.
+    SameCertificate {
+        /// The address of the installation.
+        address: String,
+    },
+    /// The request for a certificate of a public authority, whose key the updater makes (NET-3.9).
+    Request {
+        /// The address of the installation.
+        address: String,
+    },
+    /// What the authority answered to that request.
+    Issued {
+        /// The address of the installation.
+        address: String,
+        /// The certificate, as PEM.
+        certificate: String,
+    },
+    /// Nothing is written: which certificate is there.
+    InPlace {
+        /// The address of the installation.
+        address: String,
+    },
+}
+
+impl Secret {
+    /// Whether it is about the certificate of a service, whose answer says more than the others.
+    pub(crate) const fn is_of_a_certificate(&self) -> bool {
+        !matches!(self, Self::Generated { .. } | Self::Client { .. } | Self::Given { .. })
+    }
 }
 
 /// A text that is never shown (PRI-6).
@@ -190,6 +226,11 @@ impl TryFrom<String> for SecretText {
 }
 
 impl SecretText {
+    /// The text, only to be read as a certificate or a key.
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+
     /// The bytes, only to be written in their place.
     pub fn bytes(&self) -> &[u8] {
         self.0.as_bytes()
@@ -253,6 +294,16 @@ pub struct Period {
     pub until: String,
 }
 
+impl Period {
+    /// From `from` until `until`.
+    pub fn new(from: SystemTime, until: SystemTime) -> Self {
+        Self {
+            from: instant::written(from),
+            until: instant::written(until),
+        }
+    }
+}
+
 /// The answer to every message.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Answer {
@@ -265,8 +316,12 @@ pub struct Answer {
     pub code: Option<&'static str>,
     /// The address that has a name of the installation, with `ORN_NET_NAME_TAKEN`.
     pub address: Option<String>,
-    /// How long the leaf lasts, for an operation about one.
+    /// How long the certificate lasts, for an operation about one.
     pub certificate: Option<Period>,
+    /// That certificate with its intermediates, in PEM, when it is of a company or of a public authority.
+    pub chain: Option<String>,
+    /// The request to carry to a public authority, in PEM.
+    pub request: Option<String>,
     /// After an address was prepared, whether rules that a person wrote refuse the devices that it lets in (INS-5.2);
     /// none where nobody can say it.
     pub refused_by_others: Option<bool>,
@@ -277,6 +332,10 @@ pub struct Answer {
 pub(crate) struct Told {
     /// That of [`Answer::certificate`].
     pub certificate: Option<Period>,
+    /// That of [`Answer::chain`].
+    pub chain: Option<String>,
+    /// That of [`Answer::request`].
+    pub request: Option<String>,
     /// That of [`Answer::refused_by_others`].
     pub refused_by_others: Option<bool>,
 }
@@ -291,6 +350,8 @@ impl Answer {
             code,
             address: None,
             certificate: None,
+            chain: None,
+            request: None,
             refused_by_others: None,
         }
     }

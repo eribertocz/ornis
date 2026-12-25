@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod address;
+mod certificate;
 mod checks;
 mod chosen;
 mod computer;

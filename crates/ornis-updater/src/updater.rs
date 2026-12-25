@@ -2,10 +2,11 @@
 
 use crate::kept::{Installed, Kept};
 use crate::leaf::LeafIssuer;
-use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
+use crate::message::{Action, Answer, Operation, Outcome, Request, Told, parse};
 use crate::network::NetworkDoors;
 use crate::refusal::Refusal;
 use ornis_catalog::{LogKey, log_message};
+use ornis_certificates::TrustedRoots;
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
 use ornis_findings::Version;
@@ -32,6 +33,8 @@ pub struct Updater {
     pub computer: Arc<dyn Computer>,
     /// Who signs the leaves.
     pub issuer: Arc<dyn LeafIssuer>,
+    /// The roots that this computer trusts, for the certificates that `ornis` does not sign.
+    pub roots: Arc<dyn TrustedRoots>,
     /// The source of the generated secrets.
     pub randomness: Arc<dyn Randomness + Send + Sync>,
     /// The clock of the lines.
@@ -65,6 +68,7 @@ impl Updater {
             Err(refusal) => refusal.answer(),
         };
         (answer.certificate, answer.refused_by_others) = (told.certificate, told.refused_by_others);
+        (answer.chain, answer.request) = (told.chain, told.request);
         (answer.written(), done.is_ok())
     }
 
@@ -102,14 +106,8 @@ impl Updater {
             }
             Operation::Uninstall {} => self.uninstall(&task.to_string()),
             Operation::Service { service, action } => self.act(&installed, service, *action),
-            Operation::WriteSecret {
-                module,
-                secret: Secret::Leaf { again },
-            } => {
-                return Ok(Told {
-                    certificate: Some(self.write_leaf(&installed, task, module, *again)?),
-                    ..Told::default()
-                });
+            Operation::WriteSecret { module, secret } if secret.is_of_a_certificate() => {
+                return self.write_certificate(&installed, task, module, secret);
             }
             Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
             Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
@@ -142,6 +140,9 @@ impl Updater {
         let services = self.installation(installed)?.services();
         let known = |service: &&Service| service.name.as_str() == name && service.role != Role::Updater;
         let service = services.iter().find(known).ok_or(Refusal::Unknown)?;
+        if action == Action::Reload {
+            return Ok(self.manager.reload(&service.name)?);
+        }
         if matches!(action, Action::Stop | Action::Restart) {
             self.manager.stop(&service.name)?;
         }

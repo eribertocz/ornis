@@ -186,6 +186,15 @@ pub fn check(
         .ok_or(Invalid::Unreadable))
 }
 
+/// Whether `key` is that of the leaf of `chain`, whoever it is for and whenever it is valid.
+pub(crate) fn is_of_key(chain: &str, key: &str) -> bool {
+    let file = File::read(chain);
+    let of_leaf = file
+        .as_ref()
+        .and_then(|file| Some(EndEntityCert::try_from(&file.leaf).ok()?.subject_public_key_info()));
+    of_leaf.is_some_and(|public| Some(public) == public_key(key))
+}
+
 /// The period of the certificate `chain` that is already in its place with `key`: `None` when both are not a pair, or it
 /// is not for `expected`. Whether it is still valid, or still trusted, is not asked: it serves until another one comes.
 pub fn installed(chain: &str, key: &str, expected: Expected<'_>) -> Option<(SystemTime, SystemTime)> {

@@ -2093,6 +2093,7 @@ dependencies = [
  "rustls-platform-verifier",
  "rustls-webpki",
  "x509-cert",
+ "zeroize",
 ]
 
 [[package]]
@@ -2477,6 +2478,7 @@ version = "0.2.2"
 dependencies = [
  "ornis-authority",
  "ornis-catalog",
+ "ornis-certificates",
  "ornis-clock",
  "ornis-compatibility",
  "ornis-delivery-check",
@@ -2495,8 +2497,11 @@ dependencies = [
  "ornis-test-fixtures",
  "ornis-trust",
  "ornis-windows",
+ "rcgen",
+ "rustls-pki-types",
  "serde",
  "serde_json",
+ "x509-cert",
 ]
 
 [[package]]

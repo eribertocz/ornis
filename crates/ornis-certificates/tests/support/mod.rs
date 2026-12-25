@@ -7,15 +7,42 @@
 
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose,
-    date_time_ymd,
+    PublicKeyData, date_time_ymd,
 };
+use rustls_pki_types::CertificateSigningRequestDer;
+use rustls_pki_types::pem::PemObject;
 use std::time::{Duration, SystemTime};
+use x509_cert::der::Decode;
 
 /// The moment of the tests: 15 January 2027.
 pub const NOW: u64 = 1_800_000_000;
 
 pub fn now() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(NOW)
+}
+
+/// The public key of a request, one of P-256.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Requested(Vec<u8>);
+
+impl Requested {
+    /// That of the request `pem`.
+    pub fn of(pem: &str) -> Self {
+        let der = CertificateSigningRequestDer::from_pem_slice(pem.as_bytes()).expect("a request");
+        let request = x509_cert::request::CertReq::from_der(&der).expect("a request");
+        let key = &request.info.public_key.subject_public_key;
+        Self(key.as_bytes().expect("a key").to_vec())
+    }
+}
+
+impl PublicKeyData for Requested {
+    fn der_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    fn algorithm(&self) -> &'static rcgen::SignatureAlgorithm {
+        &rcgen::PKCS_ECDSA_P256_SHA256
+    }
 }
 
 /// An authority: its certificate and what it signs with.
@@ -58,12 +85,17 @@ impl Authority {
     }
 
     /// A leaf for `names` with `key`, valid from the year `from` to the year `until`.
-    pub fn leaf_with(&self, names: &[&str], key: &KeyPair, (from, until): (i32, i32)) -> String {
+    pub fn leaf_with(&self, names: &[&str], key: &impl PublicKeyData, (from, until): (i32, i32)) -> String {
         let names = names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
         let mut params = CertificateParams::new(names).expect("names");
         params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         (params.not_before, params.not_after) = (date_time_ymd(from, 1, 1), date_time_ymd(until, 1, 1));
         params.signed_by(key, &self.issuer).expect("signed").pem()
+    }
+
+    /// A leaf for `names` with the public key `key`, valid now.
+    pub fn sign(&self, names: &[&str], key: &impl PublicKeyData) -> String {
+        self.leaf_with(names, key, (2026, 2028))
     }
 
     /// A leaf for `names` with a new key, valid now: both in PEM.

@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 ornis-authority = { path = "../ornis-authority" }
 ornis-catalog = { path = "../ornis-catalog" }
+ornis-certificates = { path = "../ornis-certificates" }
 ornis-clock = { path = "../ornis-clock" }
 ornis-compatibility = { path = "../ornis-compatibility" }
 ornis-delivery-check = { path = "../ornis-delivery-check" }
@@ -35,6 +36,9 @@ ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
 ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+rcgen.workspace = true
+rustls-pki-types.workspace = true
+x509-cert.workspace = true
 
 [lints]
 workspace = true

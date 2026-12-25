@@ -240,6 +240,7 @@ impl Updater {
         self.kept.remove_permission()?;
         self.settle(source)?;
         self.settle_provider()?;
+        self.settle_certificates()?;
         // The rules are in force before any service listens (NET-5.9).
         self.keep_rules()?;
         self.open_what_no_hold_names()?;
