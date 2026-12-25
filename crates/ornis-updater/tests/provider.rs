@@ -150,6 +150,8 @@ fn net_2_7_the_provider_has_its_leaf_and_the_authorities_that_it_trusts() {
     assert_eq!(answer["outcome"], "done");
     let secrets = world.ground.secrets();
     let content = |name| secrets[&world.layout().provider_secret(name)].1.clone();
+    // The fixture has the line ends of its system, and what is written those of every one (DLV-2).
+    let root = root.replace("\r\n", "\n");
     assert_eq!(content(provider_secret::AUTHORITIES), root.as_bytes());
     assert!(!content(provider_secret::CERTIFICATE).is_empty() && !content(provider_secret::CERTIFICATE_KEY).is_empty());
 }
