@@ -163,7 +163,7 @@ fn idp_4_7_the_service_of_the_provider_says_what_it_is_doing() {
 
 /// The people of an installation of the office door: who has them, and a file that nobody can read.
 #[test]
-fn idp_1_1_prc_7_6_the_people_are_those_of_the_bundled_provider_alone() {
+fn idp_1_1_prc_7_6_prc_7_12_case_17j_the_people_are_those_of_the_bundled_provider_alone() {
     let root = folder("people-opened");
     let layout = Layout::linux(&root);
     let office = Office {
@@ -198,12 +198,17 @@ fn idp_1_1_prc_7_6_the_people_are_those_of_the_bundled_provider_alone() {
     }
     assert!(Opened::open(None).is_ok_and(|opened| opened.assistants().is_none()));
     let name = FileName::new("people.json").expect("a name");
-    state.write(&name, b"{\"version\":2}").expect("written");
-    let opened = open(callers::FOR_OTHERS).err();
-    assert_eq!(opened, Some(IdentityError::Unknown("people.json")));
-    assert_eq!(
-        state.read(&name).expect("readable").as_deref(),
-        Some(&b"{\"version\":2}"[..])
-    );
+    let example = include_str!("../../ornis-access/contract/examples/people-1.json");
+    let other_role = example.replacen("administrator", "owner", 1);
+    // Of another version, cut short, and with a person of a role that does not exist.
+    for damaged in ["{\"version\":2}", &example[..example.len() / 2], other_role.as_str()] {
+        state.write(&name, damaged.as_bytes()).expect("written");
+        let opened = open(callers::FOR_OTHERS).err();
+        assert_eq!(opened, Some(IdentityError::Unknown("people.json")));
+        assert_eq!(
+            state.read(&name).expect("readable").as_deref(),
+            Some(damaged.as_bytes())
+        );
+    }
     std::fs::remove_dir_all(root).expect("removed");
 }

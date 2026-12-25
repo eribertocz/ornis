@@ -399,6 +399,27 @@ fn idp_8_1_without_randomness_there_is_no_link() {
     );
 }
 
+/// Case 10g: neither a link that never was nor one that is forgotten says more than an expired one.
+#[test]
+fn idp_8_9_case_10g_a_link_is_remembered_for_thirty_days() {
+    let world = World::new();
+    let mut links = world.start_with(&world.clock);
+    let link = links.make(Purpose::Registration, Some("ana")).expect("a link");
+    links.redeem(link.expose(), from("192.0.2.1")).expect("used");
+    world.clock.advance(DAY * 29);
+    links.look().expect("a look");
+    assert_eq!(links.all().len(), 1);
+    world.clock.advance(DAY * 2);
+    let never = "0123456789abcdef0123456789abcdef";
+    for text in [link.expose(), never] {
+        assert_eq!(
+            links.redeem(text, from("192.0.2.1")).expect_err("no"),
+            LinkError::Expired
+        );
+    }
+    assert!(links.all().is_empty());
+}
+
 /// The document is a contract (ARC-2.5): the example is read, and what is written has the members of the schema.
 #[test]
 fn arc_2_5_the_document_is_that_of_its_schema() {

@@ -182,6 +182,23 @@ impl PeopleService {
         Ok(seen)
     }
 
+    /// After a restore, before the provider answers outside loopback (IDP-8.8): every link of before is void, and so is every
+    /// login code that the restored folder holds. Until it is done, the provider stays closed.
+    pub fn end_what_was_open(&self) -> Result<(), PeopleError> {
+        let _turn = self.turn();
+        self.links().void_all()?;
+        let codes = self.codes().all();
+        for code in codes {
+            self.shared.void(&code).map_err(told_error)?;
+        }
+        for person in self.people().present() {
+            if person.admission.is_some() {
+                self.close_registration(&person.subject)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The registration of `subject` ends: a new link takes its place, or its time ended.
     pub(super) fn close_registration(&self, subject: &Subject) -> Result<(), PeopleError> {
         self.shared.file.change(|people| people.close_registration(subject))?;

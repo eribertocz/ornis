@@ -28,17 +28,31 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 const CONSOLE: &str = "https://office-admin.local:7443";
 const HOME: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+
+/// The longest time of one order: the waits of `hands.mjs` end long before. A browser that hangs fails here.
+const LONGEST_ORDER: Duration = Duration::from_secs(180);
+
+/// The lines of `output`, read in a thread of its own so that whoever waits for one does not wait for ever.
+fn lines_of(output: ChildStdout) -> Receiver<String> {
+    let (sender, receiver) = channel();
+    std::thread::spawn(move || {
+        let lines = BufReader::new(output).lines().map_while(Result::ok);
+        lines.for_each(|line| drop(sender.send(line)));
+    });
+    receiver
+}
 
 /// The browsers.
 struct Hands {
     child: Child,
     asks: RefCell<ChildStdin>,
-    answers: RefCell<BufReader<ChildStdout>>,
+    answers: Receiver<String>,
 }
 
 impl Hands {
@@ -54,7 +68,7 @@ impl Hands {
             .expect("node");
         Self {
             asks: RefCell::new(child.stdin.take().expect("its input")),
-            answers: RefCell::new(BufReader::new(child.stdout.take().expect("its output"))),
+            answers: lines_of(child.stdout.take().expect("its output")),
             child,
         }
     }
@@ -66,8 +80,14 @@ impl Hands {
             order[name] = value.clone();
         }
         writeln!(self.asks.borrow_mut(), "{order}").expect("written");
-        let mut line = String::new();
-        self.answers.borrow_mut().read_line(&mut line).expect("an answer");
+        // The order may hold a login code: only its name is told.
+        let order = &order["do"];
+        let line = self.answers.recv_timeout(LONGEST_ORDER);
+        assert!(
+            line.is_ok(),
+            "the browser did not answer the order {order} of {device}: {line:?}"
+        );
+        let line = line.expect("just seen");
         let answer: Value = serde_json::from_str(&line).expect("JSON");
         assert!(answer.get("failed").is_none(), "the browser: {answer}");
         answer["ok"].clone()

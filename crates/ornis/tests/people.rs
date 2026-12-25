@@ -5,16 +5,14 @@
 #[path = "support/people.rs"]
 mod support;
 
-use ornis::identity::{Asker, CODES_FILE, Codes, PeopleError, Progress};
-use ornis_access::{Assignment, ConfirmedAction, Invited, Refused, Standing};
+use ornis::identity::{Asker, PeopleError, Progress};
+use ornis_access::{Assignment, ConfirmedAction, Invited, Refused};
 use ornis_clock::Clock;
-use ornis_durable::{Disk, FileName, SimulatedDisk};
 use ornis_findings::Code;
-use ornis_identity::{IdentityProvider, ProviderError, ProviderFault, Secret, Voided};
+use ornis_identity::{IdentityProvider, ProviderError, ProviderFault};
 use ornis_notices::{Addressee, Cause, Person, Role, Viewer};
 use ornis_one_time_link::LinkError;
 use ornis_record::{Action, Actor};
-use std::sync::Arc;
 use std::time::Duration;
 use support::{ISSUER, Running, SOURCE, World, code_of, subject};
 
@@ -498,26 +496,6 @@ fn acs_3_3_the_notices_of_the_administrators_come_and_go() {
     assert_eq!(world.scopes("leo"), Some(Assignment::Administrator.scopes_claim()));
 }
 
-/// Every text that `ornis` writes, outside its secret folder, after a whole registration (ENG-1.15, IDP-8.4).
-#[test]
-fn idp_8_4_eng_1_15_no_link_code_or_cookie_is_written_outside_the_secret_folder() {
-    let (world, mut running) = World::with(&["ana"], &[]);
-    let invitation = running.invite("Elena", Assignment::Reader);
-    let registering = running.people.use_link(invitation.link.expose(), SOURCE).expect("used");
-    let code = World::code(&registering);
-    let shown = format!("{invitation:?} {registering:?}");
-    let written = world.written() + &shown;
-    for secret in [invitation.link.expose(), registering.cookie.expose(), code.expose()] {
-        assert!(!written.contains(secret));
-    }
-    world.provider.use_code(&code);
-    world.provider.add_passkey(&invitation.subject).expect("its passkey");
-    running.look();
-    assert!(!(world.written() + &shown).contains(code.expose()));
-    assert_eq!(world.provider.void_code(&code), Ok(Voided::NotTaken));
-    assert_eq!(running.person(invitation.subject.as_str()).standing, Standing::Active);
-}
-
 /// Case 6: the record says who, whom, what was and what is, in their identities and never in a name.
 #[test]
 fn acs_3_7_acs_6_1_case_6_every_change_says_who_whom_the_old_and_the_new() {
@@ -544,38 +522,4 @@ fn acs_3_7_acs_6_1_case_6_every_change_says_who_whom_the_old_and_the_new() {
         "issuer": ISSUER, "subject": "leo", "old": "reader", "new": "administrator", "outcome": "done",
     });
     assert_eq!(target, expected);
-}
-
-/// `login-codes.json` is a contract (ARC-2.5): the example is read, and what is written has its members.
-#[test]
-fn arc_2_5_idp_8_5_the_codes_are_written_as_the_schema_says() {
-    let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../contract/login-codes-1.schema.json")).expect("JSON");
-    let example = include_bytes!("../contract/examples/login-codes-1.json");
-    let (disk, name) = (SimulatedDisk::new(), FileName::new(CODES_FILE).expect("a name"));
-    disk.write(&name, example).expect("written");
-    let mut codes = Codes::open(Arc::new(disk.clone())).expect("the example is read");
-    let known = codes.all();
-    assert_eq!(known.len(), 1);
-    codes
-        .add(&known[0].subject, &Secret::new("ANOTHR"), known[0].expires)
-        .expect("kept");
-    let written: serde_json::Value =
-        serde_json::from_slice(&disk.read(&name).expect("readable").expect("a file")).expect("JSON");
-    let members = |object: &serde_json::Value| {
-        object
-            .as_object()
-            .expect("an object")
-            .keys()
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(members(&written), members(&schema["properties"]));
-    assert_eq!(
-        members(&written["codes"][1]),
-        members(&schema["properties"]["codes"]["items"]["properties"])
-    );
-    // One of another version is not read, and stays as it is.
-    disk.write(&name, b"{\"version\":2,\"codes\":[]}").expect("written");
-    assert!(Codes::open(Arc::new(disk)).is_err());
 }

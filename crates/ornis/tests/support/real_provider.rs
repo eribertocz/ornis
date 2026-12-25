@@ -22,6 +22,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// The longest time that the provider takes to stop.
+const LONGEST_STOP: Duration = Duration::from_secs(60);
+
 /// The program, downloaded once and never used before its SHA-256 is the pinned one.
 pub fn program() -> PathBuf {
     let script = "const { program } = await import(process.argv[1]); process.stdout.write(await program());";
@@ -179,7 +182,15 @@ impl RealProvider {
         {
             let _ended = child.kill();
         }
-        child.wait().expect("it ends");
+        let limit = Deadline::after(LONGEST_STOP);
+        while child.try_wait().expect("a process").is_none() {
+            let is_in_time = limit.remaining().is_some();
+            if !is_in_time {
+                let _ended = child.kill();
+            }
+            assert!(is_in_time, "the provider did not stop when it was asked");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 
     /// The way to it, through the real door of the outbound connections.

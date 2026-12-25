@@ -161,7 +161,8 @@ impl Links {
             }
         }
         document.forget(now);
-        let is_needed = !ended.is_empty() || document.links.iter().any(Kept::is_alive);
+        let forgets = document.links.len() < self.document.links.len();
+        let is_needed = forgets || !ended.is_empty() || document.links.iter().any(Kept::is_alive);
         document.seen = now;
         self.looked = self.monotonic.elapsed();
         if is_needed {
@@ -294,6 +295,11 @@ impl Links {
             |kept| kept.subject.as_deref() == Some(subject),
             |kept| kept.phase = Phase::Ended,
         )
+    }
+
+    /// Void every link that is alive: after a restore, one that was used since the backup would be open again (IDP-8.8).
+    pub fn void_all(&mut self) -> Result<(), LinkError> {
+        self.change(|_| true, |kept| kept.phase = Phase::Ended)
     }
 
     /// Change every link that is alive and `is_meant`; nothing is written when there is none.
