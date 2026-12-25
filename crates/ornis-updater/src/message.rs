@@ -323,8 +323,20 @@ pub struct Answer {
     pub code: Option<&'static str>,
     /// The address that has a name of the installation, with `ORN_NET_NAME_TAKEN`.
     pub address: Option<String>,
+    /// What an operation that was done tells besides.
+    #[serde(flatten)]
+    pub told: Told,
+}
+
+/// What an operation that was done tells besides.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Told {
     /// How long the certificate lasts, for an operation about one.
     pub certificate: Option<Period>,
+    /// Whether this operation made it, so that its service has to read it; only for a leaf.
+    pub is_new: bool,
+    /// How long the one lasted that it replaced.
+    pub before: Option<Period>,
     /// That certificate with its intermediates, in PEM, when it is of a company or of a public authority.
     pub chain: Option<String>,
     /// The request to carry to a public authority, in PEM.
@@ -334,32 +346,16 @@ pub struct Answer {
     pub refused_by_others: Option<bool>,
 }
 
-/// What an operation that was done tells besides.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Told {
-    /// That of [`Answer::certificate`].
-    pub certificate: Option<Period>,
-    /// That of [`Answer::chain`].
-    pub chain: Option<String>,
-    /// That of [`Answer::request`].
-    pub request: Option<String>,
-    /// That of [`Answer::refused_by_others`].
-    pub refused_by_others: Option<bool>,
-}
-
 impl Answer {
     /// The answer of an operation that ended.
-    pub const fn new(outcome: Outcome, reason: Option<&'static str>, code: Option<&'static str>) -> Self {
+    pub const fn new(outcome: Outcome, reason: Option<&'static str>, code: Option<&'static str>, told: Told) -> Self {
         Self {
             version: Version,
             outcome,
             reason,
             code,
             address: None,
-            certificate: None,
-            chain: None,
-            request: None,
-            refused_by_others: None,
+            told,
         }
     }
 

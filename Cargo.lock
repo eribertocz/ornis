@@ -1993,6 +1993,7 @@ dependencies = [
  "ornis-access",
  "ornis-authority",
  "ornis-catalog",
+ "ornis-certificates",
  "ornis-clock",
  "ornis-compatibility",
  "ornis-configuration",
@@ -2017,10 +2018,12 @@ dependencies = [
  "ornis-windows",
  "rcgen",
  "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
+ "x509-cert",
  "zeroize",
 ]
 

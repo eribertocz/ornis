@@ -41,7 +41,9 @@ pub use kept::{
     TABLE_FILE, Task, Trust,
 };
 pub use leaf::{HelperAnswer, HelperIssuer, LeafIssuer};
-pub use message::{Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Usage, parse};
+pub use message::{
+    Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Told, Usage, parse,
+};
 pub use network::NetworkDoors;
 pub use ornis_services::{
     Computer, OldSystem, SimulatedComputer, ThisComputer, is_in_a_disk, layout_here, may_be_chosen,

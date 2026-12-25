@@ -392,6 +392,9 @@ fn prc_5_7_and_net_2_7_case_4_a_leaf_is_made_once_and_renewed_at_two_thirds_of_i
         String::from_utf8(bytes).expect("text")
     };
     let answer = world.ask(&leaf("accipiter", false));
+    assert_eq!((&answer["is_new"], &answer["before"]), (&json!(true), &Value::Null));
+    let first = answer["certificate"].clone();
+    assert_eq!(world.ask(&leaf("accipiter", false))["is_new"], false);
     assert_eq!(
         answer["certificate"],
         json!({ "from": "2027-01-15T07:55:00.000Z", "until": "2027-02-14T07:55:00.000Z" })
@@ -411,7 +414,8 @@ fn prc_5_7_and_net_2_7_case_4_a_leaf_is_made_once_and_renewed_at_two_thirds_of_i
     }
     assert_ne!(file("server.tls.key"), key, "a new key each time");
     let before = file("server.tls.certificate");
-    world.ask(&leaf("accipiter", true));
+    let again = world.ask(&leaf("accipiter", true));
+    assert!(again["is_new"] == true && again["before"].is_object() && first.is_object());
     assert_ne!(file("server.tls.certificate"), before);
     // The helper never received a key, and the log and the answers have none.
     let requests = world.network.requests.lock().expect("a list").concat();

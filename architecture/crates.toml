@@ -159,6 +159,7 @@ depends_on = [
     "ornis-access",
     "ornis-authority",
     "ornis-catalog",
+    "ornis-certificates",
     "ornis-clock",
     "ornis-compatibility",
     "ornis-configuration",

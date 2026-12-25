@@ -3,7 +3,7 @@
 
 use crate::layout::{Layout, System};
 use crate::name::Owner;
-use crate::service::HostedSettings;
+use crate::service::{HostedSettings, NewCertificate};
 use crate::services::{Installation, Role, Service};
 use ornis_durable::Version;
 use serde::{Deserialize, Serialize};
@@ -38,8 +38,10 @@ pub mod own_secret {
     pub const LOGIN_CODES: &str = "login-codes.json";
     /// The password of the mail server (CFG-2).
     pub const MAIL_PASSWORD: &str = "mail-password";
+    /// The account in the public authority, with its key (PRC-7.13).
+    pub const ACME_ACCOUNT: &str = "acme-account.json";
     /// Every one.
-    pub const ALL: [&str; 3] = [PROVIDER_CLIENT, LOGIN_CODES, MAIL_PASSWORD];
+    pub const ALL: [&str; 4] = [PROVIDER_CLIENT, LOGIN_CODES, MAIL_PASSWORD, ACME_ACCOUNT];
 }
 
 /// The places of its state: the one in use, the one that a renewal fills, and the one that it takes away
@@ -197,6 +199,8 @@ impl Installation {
         let mut service = self.provider_with(ProviderPlace::Current, Vec::new());
         service.hosted.held_as = Some(owner.as_str().to_owned());
         service.hosted.probe = Some(vec!["healthcheck".to_owned()]);
+        // It reads its certificate only when it starts.
+        service.hosted.new_certificate = Some(NewCertificate::Restart);
         let command = |name: &str, place, arguments: &[&str]| {
             let arguments = arguments.iter().map(|argument| (*argument).to_owned());
             let mut command = self.provider_with(place, arguments.chain([file.clone()]).collect());

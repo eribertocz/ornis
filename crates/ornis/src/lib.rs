@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod arguments;
+pub mod domain;
 pub mod identity;
 pub mod language;
 pub mod mail_way;

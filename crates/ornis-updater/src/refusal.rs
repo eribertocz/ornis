@@ -1,6 +1,6 @@
 //! Why an operation did not end.
 
-use crate::message::{Answer, Outcome};
+use crate::message::{Answer, Outcome, Told};
 use ornis_certificates::{Invalid, NotPlaced};
 use ornis_durable::DocumentError;
 use ornis_findings::Code;
@@ -158,7 +158,7 @@ impl Refusal {
     /// of the line that has a name.
     pub fn answer(&self) -> Answer {
         let (outcome, reason) = self.told();
-        let mut answer = Answer::new(outcome, Some(reason), self.code().map(Code::as_str));
+        let mut answer = Answer::new(outcome, Some(reason), self.code().map(Code::as_str), Told::default());
         if let Self::NameTaken(address) = self {
             answer.address = Some(address.to_string());
         }

@@ -10,6 +10,7 @@ use ornis_certificates::{Accepted, Address, Expected, Files, Invalid, NAMES, Pla
 use ornis_module::{Folder, Owner};
 use ornis_random::TaskIdentifier;
 use ornis_services::Ground;
+use std::time::SystemTime;
 
 /// The secret folder of a service.
 struct OfService<'updater> {
@@ -35,13 +36,18 @@ impl SecretFolder for OfService<'_> {
     }
 }
 
-/// What is told of the certificate `accepted`.
-fn told(accepted: Accepted) -> Told {
+/// What is told of the certificate `chain`, from the moment `from` until `until`.
+fn told(chain: String, from: SystemTime, until: SystemTime) -> Told {
     Told {
-        certificate: Some(Period::new(accepted.not_before, accepted.not_after)),
-        chain: Some(accepted.chain),
+        certificate: Some(Period::new(from, until)),
+        chain: Some(chain),
         ..Told::default()
     }
+}
+
+/// What is told of one that was accepted.
+fn accepted(accepted: Accepted) -> Told {
+    told(accepted.chain, accepted.not_before, accepted.not_after)
 }
 
 impl Updater {
@@ -61,10 +67,7 @@ impl Updater {
         | Secret::InPlace { address }) = secret
         else {
             let again = matches!(secret, Secret::Leaf { again: true });
-            return Ok(Told {
-                certificate: Some(self.write_leaf(installed, task, name, again)?),
-                ..Told::default()
-            });
+            return self.write_leaf(installed, task, name, again);
         };
         let address = Address::parse(address).ok_or(Refusal::Unknown)?;
         let host = address.name_of(name).ok_or(Refusal::Unknown)?;
@@ -76,14 +79,13 @@ impl Updater {
                 request: Some(place.request(&host)?),
                 ..Told::default()
             }),
-            Secret::Issued { certificate, .. } => Ok(told(place.issued(certificate, &host, roots, now)?)),
-            Secret::InPlace { .. } => Ok(place
-                .in_place(&address, &host)?
-                .map_or_else(Told::default, |found| Told {
-                    certificate: Some(Period::new(found.not_before, found.not_after)),
-                    chain: Some(found.chain),
-                    ..Told::default()
-                })),
+            Secret::Issued { certificate, .. } => Ok(accepted(place.issued(certificate, &host, roots, now)?)),
+            Secret::InPlace { .. } => {
+                let there = place.in_place(&address, &host)?;
+                Ok(there.map_or_else(Told::default, |there| {
+                    told(there.chain, there.not_before, there.not_after)
+                }))
+            }
             _ => self.write_company(installed, name, (&address, &place), secret),
         }
     }
@@ -99,9 +101,12 @@ impl Updater {
         let console = Owner::Ornis.as_str();
         let (every, roots, now) = (Expected::EveryService(address), self.roots.as_ref(), self.clock.now());
         match secret {
-            Secret::Certificate { certificate, key, .. } if name == console => {
-                Ok(told(place.load((certificate.text(), key.text()), every, roots, now)?))
-            }
+            Secret::Certificate { certificate, key, .. } if name == console => Ok(accepted(place.load(
+                (certificate.text(), key.text()),
+                every,
+                roots,
+                now,
+            )?)),
             Secret::PreviousCertificate { loaded, .. } if name == console => {
                 place.unload(loaded)?;
                 Ok(Told::default())
@@ -110,7 +115,7 @@ impl Updater {
                 let (folder, files) = self.folder_of_service(self.places_of(installed, console)?);
                 let given = Place::new(&folder, files).in_place(address, address.as_str())?;
                 let given = given.ok_or(Refusal::Certificate(Invalid::Unreadable))?;
-                Ok(told(place.put(
+                Ok(accepted(place.put(
                     (&given.chain, given.expose_key()),
                     every,
                     roots,

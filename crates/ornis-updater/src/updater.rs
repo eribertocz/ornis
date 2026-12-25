@@ -58,17 +58,14 @@ impl Updater {
             return (Refusal::Invalid.answer().written(), false);
         };
         let done = self.operate(task, &operation);
-        let (done, told) = match done {
-            Ok(told) => (Ok(()), told),
-            Err(refusal) => (Err(refusal), Told::default()),
+        let (done, answer) = match done {
+            Ok(told) => (Ok(()), Answer::new(Outcome::Done, None, None, told)),
+            Err(refusal) => {
+                let answer = refusal.answer();
+                (Err(refusal), answer)
+            }
         };
         self.say(Some(task), operation.name(), &done);
-        let mut answer = match &done {
-            Ok(()) => Answer::new(Outcome::Done, None, None),
-            Err(refusal) => refusal.answer(),
-        };
-        (answer.certificate, answer.refused_by_others) = (told.certificate, told.refused_by_others);
-        (answer.chain, answer.request) = (told.chain, told.request);
         (answer.written(), done.is_ok())
     }
 

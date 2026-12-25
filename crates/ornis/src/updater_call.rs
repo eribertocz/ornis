@@ -8,6 +8,7 @@ use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::SystemTime;
+use zeroize::{Zeroize, Zeroizing};
 
 /// What `ornis` asks for in this version, in the words of the schema.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -73,6 +74,8 @@ pub enum Action {
     Stop,
     /// Both.
     Restart,
+    /// Let it read its certificate again without an end, on Linux alone.
+    Reload,
 }
 
 /// What a folder is for.
@@ -114,13 +117,53 @@ pub enum Secret {
         /// The secret.
         value: Option<String>,
     },
-    /// The certificate of a company and its key.
+    /// The certificate of a company and its key, for the console.
     Certificate {
+        /// The address of the installation.
+        address: String,
         /// The certificate, as PEM.
         certificate: String,
         /// Its key, as PEM.
         key: String,
     },
+    /// Undo that, when the certificate that is there is the one `loaded`.
+    PreviousCertificate {
+        /// The address of the installation.
+        address: String,
+        /// The SHA-256 of its leaf, in hexadecimal.
+        loaded: String,
+    },
+    /// The certificate of the company that the console has, for this module too.
+    SameCertificate {
+        /// The address of the installation.
+        address: String,
+    },
+    /// The request for a certificate of a public authority, whose key the updater makes.
+    Request {
+        /// The address of the installation.
+        address: String,
+    },
+    /// What the authority answered to that request.
+    Issued {
+        /// The address of the installation.
+        address: String,
+        /// The certificate, as PEM.
+        certificate: String,
+    },
+    /// Which certificate is there.
+    InPlace {
+        /// The address of the installation.
+        address: String,
+    },
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        // The key of a company passes through here once, and no copy of it is kept (PRC-5.7).
+        if let Self::Certificate { key, .. } = self {
+            key.zeroize();
+        }
+    }
 }
 
 impl fmt::Debug for Operation {
@@ -168,8 +211,17 @@ pub struct Answer {
     pub code: Option<String>,
     /// The address of the device or the range that was refused, when it has one.
     pub address: Option<String>,
-    /// The period of the certificate that is there, after a leaf was asked.
+    /// The period of the certificate that is there, after one was asked.
     pub certificate: Option<Period>,
+    /// Whether it is a leaf that this operation made.
+    #[serde(default)]
+    pub is_new: bool,
+    /// The period of the one that it replaced.
+    pub before: Option<Period>,
+    /// That certificate with its intermediates, in PEM, when the installation did not sign it.
+    pub chain: Option<String>,
+    /// The request to carry to a public authority, in PEM.
+    pub request: Option<String>,
     /// After an address was prepared, whether rules that a person wrote refuse the other devices (INS-5.2).
     pub refused_by_others: Option<bool>,
 }
@@ -201,7 +253,7 @@ pub enum UpdaterError {
     /// The answer is not one of this version.
     Answer,
     /// The updater refused it, or it failed.
-    Refused(Answer),
+    Refused(Box<Answer>),
 }
 
 impl From<CallError> for UpdaterError {
@@ -222,12 +274,12 @@ pub fn ask_for(caller: &dyn Caller, task: TaskIdentifier, operation: &Operation)
         task: task.to_string(),
         operation,
     };
-    let message = serde_json::to_vec(&request).map_err(|_| UpdaterError::Answer)?;
+    let message = Zeroizing::new(serde_json::to_vec(&request).map_err(|_| UpdaterError::Answer)?);
     let answer = caller.call(&message)?;
     let answer: Answer = serde_json::from_slice(&answer).map_err(|_| UpdaterError::Answer)?;
     match answer.outcome {
         Outcome::Done => Ok(answer),
-        Outcome::Refused | Outcome::Failed => Err(UpdaterError::Refused(answer)),
+        Outcome::Refused | Outcome::Failed => Err(UpdaterError::Refused(Box::new(answer))),
     }
 }
 

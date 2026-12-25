@@ -3,7 +3,7 @@
 
 use crate::address::AddressRecord;
 use crate::kept::Installed;
-use crate::message::Period;
+use crate::message::{Period, Told};
 use crate::refusal::Refusal;
 use crate::secrets::folder_of;
 use crate::updater::Updater;
@@ -226,7 +226,7 @@ impl Updater {
         task: TaskIdentifier,
         name: &str,
         again: bool,
-    ) -> Result<Period, Refusal> {
+    ) -> Result<Told, Refusal> {
         let places = self.places_of(installed, name)?;
         let service = Service::of_owner(name).ok_or(Refusal::Unknown)?;
         let record = self.address()?;
@@ -237,7 +237,10 @@ impl Updater {
         );
         let there = self.kept_leaf(&places, &name, &root)?;
         if let Some(there) = there.filter(|there| !again && self.clock.now() < renewal_due(*there)) {
-            return Ok(period_of(there));
+            return Ok(Told {
+                certificate: Some(period_of(there)),
+                ..Told::default()
+            });
         }
         let asked = LeafRequest::new(&name).map_err(|_| not_signed("key"))?;
         let chain = self.issuer.sign(task, &asked.request)?;
@@ -252,6 +255,11 @@ impl Updater {
             files.push((authorities, root.pem().as_bytes()));
         }
         self.ground.write_secrets(&places.folder, &files)?;
-        Ok(period_of(leaf))
+        Ok(Told {
+            certificate: Some(period_of(leaf)),
+            is_new: true,
+            before: there.map(period_of),
+            ..Told::default()
+        })
     }
 }

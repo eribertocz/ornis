@@ -9,6 +9,7 @@
   "settings": null,
   "exit_codes": { "0": "Success", "2": "Start-up failed" },
   "after": "ornis-accipiter",
+  "new_certificate": "signal",
   "stop_seconds": 30,
   "memory_bytes": 1073741824,
   "hold": "/var/lib/ornis/state/ornis/hold.json",

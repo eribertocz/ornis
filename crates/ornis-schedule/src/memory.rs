@@ -147,6 +147,16 @@ impl Memory {
         remembered
     }
 
+    /// Whether `work` is remembered. Work that is asked for once, such as a restart, is remembered only until it ran.
+    pub fn knows(&self, work: &Work) -> bool {
+        self.work.contains_key(work.identifier)
+    }
+
+    /// Forget `work`, which was asked for once and ran.
+    pub fn forget(&mut self, work: &Work) {
+        self.work.remove(work.identifier);
+    }
+
     /// `work` started at `now`: it does not run again on this local date.
     pub fn ran(&mut self, work: &Work, now: SystemTime, quiet: QuietTime<'_>) {
         let last_run = LastRun {

@@ -23,6 +23,16 @@ pub struct HostedSettings {
     pub own: BTreeMap<String, String>,
 }
 
+/// How a service takes a new certificate (DLV-6.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum NewCertificate {
+    /// With a signal, and no connection in progress ends.
+    Signal,
+    /// Only when it starts.
+    Restart,
+}
+
 /// The document of one service. It holds no secret: every account may read it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,6 +58,8 @@ pub struct Hosted {
     pub exit_codes: BTreeMap<u8, String>,
     /// The service that must be ready, stopped or held before this one starts (PRC-2.4).
     pub after: Option<ServiceName>,
+    /// How it takes a new certificate; `null` for one that has none.
+    pub new_certificate: Option<NewCertificate>,
     /// The seconds that a clean stop may take (DLV-7.3).
     pub stop_seconds: u16,
     /// The memory limit, in bytes (PRC-6.1).
@@ -73,6 +85,7 @@ impl Hosted {
         self.held_as = None;
         self.probe = None;
         self.after = None;
+        self.new_certificate = None;
     }
 
     /// The file that exists while the service runs and is ready. It holds the number of the process

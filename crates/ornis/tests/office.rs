@@ -84,6 +84,7 @@ fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
         service(Action::Start),
         service(Action::Stop),
         service(Action::Restart),
+        service(Action::Reload),
         secret(Secret::Generated { key: text("a.b") }),
         secret(Secret::Leaf { again: true }),
         Operation::PrepareAddress {
@@ -98,8 +99,26 @@ fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
             value: text("x"),
         }),
         secret(Secret::Certificate {
+            address: text("ornis.example.com"),
             certificate: text("x"),
             key: text("y"),
+        }),
+        secret(Secret::PreviousCertificate {
+            address: text("ornis.example.com"),
+            loaded: "0".repeat(64),
+        }),
+        secret(Secret::SameCertificate {
+            address: text("ornis.example.com"),
+        }),
+        secret(Secret::Request {
+            address: text("ornis.example.com"),
+        }),
+        secret(Secret::Issued {
+            address: text("ornis.example.com"),
+            certificate: text("x"),
+        }),
+        secret(Secret::InPlace {
+            address: text("ornis.example.com"),
         }),
         Operation::AllowFolder {
             folder: text("/mnt"),

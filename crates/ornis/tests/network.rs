@@ -183,6 +183,7 @@ impl Invented {
             publisher: Arc::new(publisher),
             has_own_responder: Arc::new(|| true),
             ports: Arc::new(self.ports.clone()),
+            trusted: Arc::new(ornis_certificates::KnownRoots::default()),
             root: (Ipv4Addr::LOCALHOST, 0).into(),
         }
     }
@@ -394,7 +395,7 @@ fn net_5_9_case_8e_nothing_is_open_without_the_rules_of_the_firewall() {
 #[test]
 fn net_5_9_case_8e_the_watch_of_the_program_undoes_its_address() {
     let invented = Invented::new();
-    let background = invented.watch(FOR_OTHERS).start().expect("started");
+    let background = ornis::network::start(invented.watch(FOR_OTHERS)).expect("started");
     background.undo(task()).expect("undone");
     let ports: Vec<bool> = invented
         .updater

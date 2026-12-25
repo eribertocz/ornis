@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 ornis-access = { path = "../ornis-access" }
 ornis-authority = { path = "../ornis-authority" }
+ornis-certificates = { path = "../ornis-certificates" }
 ornis-catalog = { path = "../ornis-catalog" }
 ornis-clock = { path = "../ornis-clock" }
 ornis-compatibility = { path = "../ornis-compatibility" }
@@ -44,7 +45,9 @@ ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
 rcgen.workspace = true
+rustls-pki-types.workspace = true
 toml.workspace = true
+x509-cert.workspace = true
 tokio = { workspace = true, features = ["net", "test-util"] }
 
 [lints]

@@ -1,27 +1,26 @@
 //! What `ornis` does for its address while it runs: it follows the names, serves the root, renews the leaves and
-//! looks at the ports. It works in a thread of its own, because the updater may take long to answer; the
-//! notices that change come to the rest of `ornis` as a list.
+//! looks at the ports.
 
 use crate::network::address::{self, Address, AddressError};
-use crate::network::issuing_call::{self, Ask};
+use crate::network::issuing_call;
 use crate::network::leaves::Leaves;
 use crate::network::names::{Follower, Names, NamesThread};
 use crate::network::root_file::{RootServer, ServedRoot};
+use crate::network::{Change, Look};
 use crate::office::Office;
-use crate::updater_call::{self, Operation, UpdaterError};
+use crate::updater_call::{self, Operation};
 use ornis_authority::Certificate;
+use ornis_certificates::TrustedRoots;
 use ornis_clock::{Clock, Monotonic};
-use ornis_local_call::{CallError, Caller};
+use ornis_local_call::Caller;
 use ornis_module::Owner;
 use ornis_names::{InstallationName, Interfaces, Publication, Publisher, ROOT_PORT, Service, ServiceName};
-use ornis_notices::{Board, Cause};
+use ornis_notices::Cause;
 use ornis_ports::Ports;
 use ornis_random::{Randomness, TaskIdentifier};
-use ornis_schedule::ASK_AGAIN;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 /// How long no name may be on the network before a notice says it (NET-2.1).
 const UNPUBLISHED: Duration = Duration::from_secs(60);
@@ -44,41 +43,13 @@ pub struct NetworkDoors {
     pub ports: Arc<dyn Ports>,
     /// Where the root certificate is served: port 80 of NET-4.5.
     pub root: SocketAddr,
+    /// The roots that this computer trusts, for the certificates that the installation does not sign (NET-3).
+    pub trusted: Arc<dyn TrustedRoots>,
 }
 
 impl NetworkDoors {
     /// Where the root certificate is served.
     pub const ROOT: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::UNSPECIFIED), ROOT_PORT);
-}
-
-/// A notice that changes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Change {
-    /// Its cause is there.
-    Found(Cause),
-    /// Its cause is solved.
-    Solved(Cause),
-    /// Its cause happened once more.
-    Happened(Cause),
-    /// These are all the differences between the provider and the record (ACS-1.10).
-    OnlyRolesOf(Vec<Cause>),
-}
-
-impl Change {
-    /// Change `board`.
-    pub fn apply(self, board: &mut Board, now: SystemTime) {
-        match self {
-            Self::Found(cause) => board.found(cause, now),
-            Self::Solved(cause) => board.solved(&cause),
-            Self::Happened(cause) => {
-                board.happened(cause, 1, now);
-            }
-            Self::OnlyRolesOf(causes) => {
-                board.keep_only_roles_of(&causes);
-                causes.into_iter().for_each(|cause| board.found(cause, now));
-            }
-        }
-    }
 }
 
 /// The changes of the notices that how the names are asks for.
@@ -109,6 +80,27 @@ fn of_names(address: &Address, publication: &Publication) -> Vec<Change> {
                 .collect()
         }
     }
+}
+
+/// The names of what has a certificate in this installation, at most: every module, and the console.
+pub(crate) fn owners_of(office: &Office) -> Vec<String> {
+    let modules = office.services.modules().into_iter().map(|(name, _)| name);
+    modules.chain([Owner::Ornis.as_str().to_owned()]).collect()
+}
+
+/// The ports that another program took from the services `owners`, and from the page of the `root` (INS-5.6).
+pub(crate) fn ports_taken(ports: &dyn Ports, owners: &[String], root: Option<u16>) -> Vec<Change> {
+    let is_installed = |service: &Service| owners.iter().any(|owner| owner == service.owner());
+    let services = Service::ALL.into_iter().filter(is_installed);
+    let look = |port: u16| {
+        let cause = |program| Cause::PortTaken { port, program };
+        // Ports that cannot be read say nothing.
+        Some(match ports.holder(port).ok()? {
+            Some(holder) if !holder.is_own => Change::Found(cause(holder.name)),
+            _ => Change::Solved(cause(None)),
+        })
+    };
+    services.map(Service::port).chain(root).filter_map(look).collect()
 }
 
 /// The watch between two looks.
@@ -169,7 +161,8 @@ impl NetworkWatch {
     /// as they were.
     fn authority(&self) -> Result<Option<Certificate>, ()> {
         let task = TaskIdentifier::draw(self.randomness.as_ref()).map_err(|_| ())?;
-        let found = issuing_call::ask(self.doors.issuing.as_ref(), task, &Ask::Describe {}).map_err(|_| ())?;
+        let found =
+            issuing_call::ask(self.doors.issuing.as_ref(), task, &issuing_call::Ask::Describe {}).map_err(|_| ())?;
         let own = found.filter(|found| found.installation == self.address.installation.as_str());
         own.map(|own| Certificate::from_pem(&own.root).map_err(|_| ()))
             .transpose()
@@ -185,7 +178,7 @@ impl NetworkWatch {
     /// this computer uses the installation. The same again changes nothing, so that it is also asked after each start: a
     /// cut may have stopped it.
     fn prepare(&mut self, root: &Certificate) -> Option<()> {
-        let wanted = self.address.preparation(root.pem());
+        let wanted = self.address.preparation(Some(root.pem()));
         if self.prepared.as_ref() != Some(&wanted) {
             // Until it ended nothing says which rules there are.
             self.prepared = None;
@@ -257,24 +250,6 @@ impl NetworkWatch {
         changes
     }
 
-    /// The ports that another program took from the services `owners` (INS-5.6).
-    fn ports(&self, owners: &[String]) -> Vec<Change> {
-        let services = Service::ALL.into_iter().filter(|service| {
-            let is_installed = |owner: &String| owner == service.owner();
-            owners.iter().any(is_installed)
-        });
-        let root = self.address.is_for_others.then_some(ROOT_PORT);
-        let look = |port: u16| {
-            let cause = |program| Cause::PortTaken { port, program };
-            // Ports that cannot be read say nothing.
-            Some(match self.doors.ports.holder(port).ok()? {
-                Some(holder) if !holder.is_own => Change::Found(cause(holder.name)),
-                _ => Change::Solved(cause(None)),
-            })
-        };
-        services.map(Service::port).chain(root).filter_map(look).collect()
-    }
-
     /// Look once: the notices that change.
     pub fn look(&mut self) -> Vec<Change> {
         if self.is_undone {
@@ -288,15 +263,9 @@ impl NetworkWatch {
             // The first start did not prepare the address yet.
             return Vec::new();
         }
-        let mut owners: Vec<String> = self
-            .office
-            .services
-            .modules()
-            .into_iter()
-            .map(|(name, _)| name)
-            .collect();
-        owners.push(Owner::Ornis.as_str().to_owned());
-        let mut changes = self.ports(&owners);
+        let owners = owners_of(&self.office);
+        let root = self.address.is_for_others.then_some(ROOT_PORT);
+        let mut changes = ports_taken(self.doors.ports.as_ref(), &owners, root);
         let randomness = Arc::clone(&self.randomness);
         let mut task = || TaskIdentifier::draw(randomness.as_ref()).ok();
         let (updater, now) = (Arc::clone(&self.office.updater), self.clock.now());
@@ -308,56 +277,14 @@ impl NetworkWatch {
         changes.extend(self.of_publication());
         changes
     }
-
-    /// Look every minute in a thread of its own, for as long as the result is kept.
-    pub fn start(mut self) -> std::io::Result<Background> {
-        let (changes, received) = channel();
-        let (asks, asked) = channel::<Undo>();
-        let go_on = move || {
-            while changes.send(self.look()).is_ok() {
-                match asked.recv_timeout(ASK_AGAIN) {
-                    Ok(Undo { task, done }) => {
-                        // Who asked may not wait for it.
-                        let _told = done.send(self.undo(task));
-                    }
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Err(RecvTimeoutError::Disconnected) => return,
-                }
-            }
-        };
-        std::thread::Builder::new().name("network".to_owned()).spawn(go_on)?;
-        Ok(Background {
-            changes: received,
-            asks,
-        })
-    }
 }
 
-/// What the thread is asked: [`NetworkWatch::undo`].
-struct Undo {
-    task: TaskIdentifier,
-    done: Sender<Result<(), AddressError>>,
-}
-
-/// The watch in its thread. When it is dropped the thread ends, without a wait for an updater that is busy.
-pub struct Background {
-    changes: Receiver<Vec<Change>>,
-    asks: Sender<Undo>,
-}
-
-impl Background {
-    /// Change `board` with what was found since the last time.
-    pub fn apply(&self, board: &mut Board, now: SystemTime) {
-        for change in self.changes.try_iter().flatten() {
-            change.apply(board, now);
-        }
+impl Look for NetworkWatch {
+    fn look(&mut self) -> Vec<Change> {
+        Self::look(self)
     }
 
-    /// Undo the address as [`NetworkWatch::undo`] does, and wait for it.
-    pub fn undo(&self, task: TaskIdentifier) -> Result<(), AddressError> {
-        let ended = AddressError::Updater(UpdaterError::Call(CallError::Absent));
-        let (done, told) = channel();
-        self.asks.send(Undo { task, done }).map_err(|_| ended.clone())?;
-        told.recv().unwrap_or(Err(ended))
+    fn undo(&mut self, task: TaskIdentifier) -> Result<(), AddressError> {
+        Self::undo(self, task)
     }
 }
