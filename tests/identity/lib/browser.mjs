@@ -1,6 +1,6 @@
 // Chromium with a virtual authenticator (TST-3.3) for the invented persons.
 
-import { chromium } from "../../practical-test/node_modules/playwright/index.mjs";
+import { chromium } from "../node_modules/playwright/index.mjs";
 import { pause } from "./evidence.mjs";
 
 /** Chromium that trusts the leaf of `authority` by the digest of its key. */

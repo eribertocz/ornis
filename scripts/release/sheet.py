@@ -23,13 +23,9 @@ EXIT_CODES = (
 )
 
 
-def programs(version):
-    """The programs of the release with their roles (DLV-14.16): `ornis-delivery`, `ornis-sigstore`,
-    and in every version `0.2.y` and no other, `ornis-practical-test` (PRT-2.1)."""
-    found = [("ornis-delivery", "main"), ("ornis-sigstore", "helper")]
-    if version.split(".")[:2] == ["0", "2"]:
-        found.append(("ornis-practical-test", "helper"))
-    return found
+def programs():
+    """The programs of the release with their roles (DLV-14.16): `ornis-delivery` and `ornis-sigstore`."""
+    return [("ornis-delivery", "main"), ("ornis-sigstore", "helper")]
 
 
 def sha256_of(content):
@@ -66,7 +62,7 @@ def sheet(directory, version, commit):
         "source": {"repository": REPOSITORY, "tag": f"v{version}", "commit": commit, "release_workflow": RELEASE_WORKFLOW},
         "platforms": [platform.identifier for platform in platforms.PLATFORMS],
         "files": file_entries(directory, version),
-        "programs": [{"name": name, "role": role} for name, role in programs(version)],
+        "programs": [{"name": name, "role": role} for name, role in programs()],
         "commands": {"version": ["--version"]},
         "configuration": None,
         "exit_codes": [{"code": code, "meaning": meaning} for code, meaning in EXIT_CODES],

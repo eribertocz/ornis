@@ -1,5 +1,6 @@
 //! The way to the mail server of the customer, through the one door of the outbound connections (row 7).
 
+use ornis_clock::Clock;
 use ornis_configuration::{Configuration, MailSecurity, MailServer};
 use ornis_durable::{Disk, FileName};
 use ornis_mail::{Addresses, Connection, Opening, Password, Security, Server, SmtpMail, Way};
@@ -57,6 +58,7 @@ pub fn mail_of(
     secrets: &dyn Disk,
     way: impl FnOnce(&MailServer) -> Arc<dyn Way>,
     addresses: Addresses,
+    clock: Arc<dyn Clock + Send + Sync>,
 ) -> Option<SmtpMail> {
     let mail = &configuration.mail;
     let (address, sender) = (mail.server.as_ref()?, mail.sender.clone()?);
@@ -75,5 +77,5 @@ pub fn mail_of(
         sender,
         account,
     };
-    SmtpMail::new(server, way(address), addresses).ok()
+    SmtpMail::new(server, way(address), addresses, clock).ok()
 }

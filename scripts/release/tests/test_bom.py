@@ -43,12 +43,6 @@ class BillOfMaterialsTest(unittest.TestCase):
         self.assertEqual(names[:2], ["ornis-delivery", "ornis-sigstore"])
         self.assertEqual(document["metadata"]["component"], {"type": "application", "name": "ornis", "version": "0.1.0"})
 
-    def test_dlv_14_16_the_bill_of_0_2_y_describes_ornis_practical_test_too(self):
-        document = bom.bill("0.2.0", "1.100.1", CARGO_BILL, BUILD_INFORMATION, REPORT, "Apache-2.0")
-        names = [component["name"] for component in document["components"]]
-        self.assertEqual(names[:3], ["ornis-delivery", "ornis-sigstore", "ornis-practical-test"])
-        self.assertEqual(document["components"][2]["type"], "application")
-
     def test_dlv_4_5_the_crates_of_several_programs_are_listed_once(self):
         other = {"components": [CARGO_BILL["components"][1], {"type": "library", "name": "hyper", "version": "1.13.1", "purl": "pkg:cargo/hyper@1.13.1", "licenses": [{"expression": "MIT"}]}]}
         merged = bom.merge_bills([CARGO_BILL, other])

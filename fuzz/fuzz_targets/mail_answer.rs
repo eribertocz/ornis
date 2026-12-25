@@ -3,6 +3,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
+use ornis_clock::SystemClock;
 use ornis_mail::{Connection, Opening, Security, Server, SmtpMail, Way};
 use ornis_notices::{Letter, Mail, Person};
 use std::pin::Pin;
@@ -80,7 +81,7 @@ fuzz_target!(|data: &[u8]| {
         account: None,
     };
     let addresses = Arc::new(|_: &Person| Some("ana@example.com".to_owned()));
-    let mail = SmtpMail::new(settings, Arc::new(server.clone()), addresses).expect("a runtime");
+    let mail = SmtpMail::new(settings, Arc::new(server.clone()), addresses, Arc::new(SystemClock)).expect("a runtime");
     let person = Person {
         issuer: "i".to_owned(),
         subject: "s".to_owned(),

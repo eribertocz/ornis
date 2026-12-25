@@ -1,7 +1,7 @@
 """The bill of materials of one archive of a release of `ornis` (DLV-4.5), in CycloneDX 1.5.
 
-It describes the programs of the archive, `ornis-delivery`, `ornis-sigstore` and, in 0.2.y,
-`ornis-practical-test` (`sheet.programs`), and every component compiled into them, each with its
+It describes the programs of the archive, `ornis-delivery` and `ornis-sigstore`
+(`sheet.programs`), and every component compiled into them, each with its
 name, its version and its licence as an SPDX expression, and its package URL when it has one:
 
 - the crates of the Rust programs, from `cargo cyclonedx` for the target of the platform, each
@@ -138,7 +138,7 @@ def go_components(build_information, report):
 
 def bill(version, rust_version, cargo_bill, build_information, report, licence):
     """The bill of materials of one archive, as a JSON-ready object."""
-    programs = [component(name, version, expression(licence), kind="application") for name, _ in sheet.programs(version)]
+    programs = [component(name, version, expression(licence), kind="application") for name, _ in sheet.programs()]
     rust = [component("std", rust_version, expression(RUST_STANDARD_LIBRARY_LICENCE))]
     components = programs + rust + rust_components(cargo_bill, licence) + go_components(build_information, report)
     return {

@@ -210,7 +210,6 @@ jobs:
           python3 -I second/scripts/release/build.py linux-x86-64 "${RUNNER_TEMP}/second"
           cmp "${RUNNER_TEMP}/first/ornis-delivery" "${RUNNER_TEMP}/second/ornis-delivery"
           cmp "${RUNNER_TEMP}/first/ornis-sigstore" "${RUNNER_TEMP}/second/ornis-sigstore"
-          cmp "${RUNNER_TEMP}/first/ornis-practical-test" "${RUNNER_TEMP}/second/ornis-practical-test"
 
   # `glibc` (CIN-1, DLV-2.3): no Linux program needs a glibc symbol above 2.34, and every macOS
   # program runs on macOS 14. After the build on Linux passes (DEP-4.2, item 3).
@@ -251,6 +250,6 @@ jobs:
       - name: Build and check
         run: |
           python3 -I scripts/release/build.py "${PLATFORM}" "${RUNNER_TEMP}/program"
-          python3 -I scripts/release/glibc.py "${PLATFORM}" "${RUNNER_TEMP}/program/ornis-delivery" "${RUNNER_TEMP}/program/ornis-sigstore" "${RUNNER_TEMP}/program/ornis-practical-test"
+          python3 -I scripts/release/glibc.py "${PLATFORM}" "${RUNNER_TEMP}/program/ornis-delivery" "${RUNNER_TEMP}/program/ornis-sigstore"
         env:
           PLATFORM: ${{ matrix.platform }}

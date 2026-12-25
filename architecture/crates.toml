@@ -122,7 +122,7 @@ depends_on = [
 
 [crates.ornis-mail]
 layer = "doors"
-depends_on = ["ornis-notices"]
+depends_on = ["ornis-clock", "ornis-notices"]
 
 [crates.ornis-names]
 layer = "doors"
@@ -230,20 +230,6 @@ depends_on = [
     "ornis-sigstore",
     "ornis-test-fixtures",
     "ornis-trust",
-    "ornis-windows",
-]
-
-# The program of the practical test of 0.2.0 (PRT-2.1), removed in 0.3.0.
-[crates.ornis-practical-test]
-layer = "programs"
-depends_on = [
-    "ornis-authority",
-    "ornis-clock",
-    "ornis-firewall",
-    "ornis-identity",
-    "ornis-names",
-    "ornis-outbound",
-    "ornis-ports",
     "ornis-windows",
 ]
 

@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod greeting;
+mod message;
 mod smtp;
 mod starting;
 

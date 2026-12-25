@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 lettre.workspace = true
+ornis-clock = { path = "../ornis-clock" }
 ornis-notices = { path = "../ornis-notices" }
 tokio = { workspace = true, features = ["io-util"] }
 zeroize = { workspace = true, features = ["alloc"] }

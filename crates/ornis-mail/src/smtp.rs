@@ -1,12 +1,13 @@
 //! One letter, from the first word to the last (RFC 5321).
 
 use crate::greeting::{Connection, Heard};
+use crate::message::formatted;
 use crate::starting::ask_for_tls;
-use lettre::message::header::ContentType;
-use lettre::message::{Mailbox, Message};
+use lettre::address::{Address, Envelope};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::AsyncSmtpConnection;
 use lettre::transport::smtp::extension::ClientId;
+use ornis_clock::Clock;
 use ornis_notices::{Letter, Mail, MailError, Person};
 use std::fmt;
 use std::pin::Pin;
@@ -79,6 +80,7 @@ pub struct SmtpMail {
     server: Server,
     way: Arc<dyn Way>,
     addresses: Addresses,
+    clock: Arc<dyn Clock + Send + Sync>,
     runtime: Mutex<Runtime>,
 }
 
@@ -89,7 +91,12 @@ fn not_sent<T>(_cause: T) -> MailError {
 
 impl SmtpMail {
     /// The mail through `server`, which `way` reaches, to the persons whose addresses `addresses` knows.
-    pub fn new(server: Server, way: Arc<dyn Way>, addresses: Addresses) -> std::io::Result<Self> {
+    pub fn new(
+        server: Server,
+        way: Arc<dyn Way>,
+        addresses: Addresses,
+        clock: Arc<dyn Clock + Send + Sync>,
+    ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .enable_io()
@@ -98,23 +105,18 @@ impl SmtpMail {
             server,
             way,
             addresses,
+            clock,
             runtime: Mutex::new(runtime),
         })
     }
 
-    /// `letter` for the address `to`, as it travels. A line end in an address or in a subject is not one of the
-    /// message.
-    fn message(&self, to: &str, letter: &Letter) -> Result<Message, MailError> {
-        let mailbox = |address: &str| address.parse::<Mailbox>().map_err(not_sent);
-        let message = Message::builder()
-            .from(mailbox(&self.server.sender)?)
-            .to(mailbox(to)?)
-            .subject(letter.subject.as_str())
-            .header(ContentType::TEXT_PLAIN);
-        message.body(letter.text.clone()).map_err(not_sent)
+    /// Who sends and who receives. An address that is not one, or that holds more than one, is refused here.
+    fn envelope(&self, to: &str) -> Result<Envelope, MailError> {
+        let address = |text: &str| text.parse::<Address>().map_err(not_sent);
+        Envelope::new(Some(address(&self.server.sender)?), vec![address(to)?]).map_err(not_sent)
     }
 
-    async fn deliver(&self, message: &Message) -> Result<(), MailError> {
+    async fn deliver(&self, envelope: &Envelope, message: &[u8]) -> Result<(), MailError> {
         let mut connection = self.way.open().await.map_err(not_sent)?;
         let greeting = match self.server.security {
             Security::Tls => &b""[..],
@@ -133,9 +135,7 @@ impl SmtpMail {
             let known = [Mechanism::Plain, Mechanism::Login];
             smtp.auth(&known, &credentials).await.map_err(not_sent)?;
         }
-        smtp.send(message.envelope(), &message.formatted())
-            .await
-            .map_err(not_sent)?;
+        smtp.send(envelope, message).await.map_err(not_sent)?;
         // The server has the letter: how the conversation ends changes nothing.
         let _ended = smtp.quit().await;
         Ok(())
@@ -145,9 +145,10 @@ impl SmtpMail {
 impl Mail for SmtpMail {
     fn send(&self, person: &Person, letter: &Letter) -> Result<(), MailError> {
         let to = (self.addresses)(person).ok_or(MailError)?;
-        let message = self.message(&to, letter)?;
+        let envelope = self.envelope(&to)?;
+        let message = formatted(&self.server.sender, &to, letter, self.clock.now());
         let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
-        let sent = runtime.block_on(async { tokio::time::timeout(LONGEST, self.deliver(&message)).await });
+        let sent = runtime.block_on(async { tokio::time::timeout(LONGEST, self.deliver(&envelope, &message)).await });
         sent.map_err(not_sent)?
     }
 }

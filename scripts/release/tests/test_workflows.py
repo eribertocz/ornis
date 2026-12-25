@@ -37,34 +37,11 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_cin_2_4_nothing_is_attached_before_the_check_passes(self):
         workflow = text("release.yml")
         attach = job(workflow, "attach")
-        self.assertIn("needs: [tag, check, practical-test]", attach)
-        self.assertIn("needs.check.result == 'success'", attach)
+        self.assertIn("needs: [tag, check]", attach)
+        self.assertNotIn("always()", attach)
         self.assertIn("needs: [tag, assemble, sign]", job(workflow, "check"))
         self.assertIn("contents: write", job(workflow, "attach"))
         self.assertEqual(workflow.count("contents: write"), 1)
-
-    def test_prt_5_2_the_practical_test_runs_on_the_tag_of_0_2_0_and_its_results_are_attached(self):
-        workflow = text("release.yml")
-        practical = job(workflow, "practical-test")
-        self.assertIn("needs.tag.outputs.version == '0.2.0'", practical)
-        self.assertIn("uses: ./.github/workflows/practical-test.yml", practical)
-        self.assertIn("name: practical-test-results", job(workflow, "attach"))
-
-    def test_prt_5_2_the_practical_test_runs_on_pull_requests_that_change_the_program_or_the_pinned_file(self):
-        workflow = text("practical-test.yml")
-        triggers = workflow.split("\npermissions:")[0]
-        for path in ("crates/ornis-practical-test/**", "spec/platform/practical-test.json", "tests/practical-test/**"):
-            self.assertIn(f'"{path}"', triggers)
-        self.assertIn("workflow_call:", triggers)
-
-    def test_prt_5_1_the_job_runs_on_linux_and_windows_for_each_candidate_and_merges_one_results_file(self):
-        workflow = text("practical-test.yml")
-        candidate = job(workflow, "candidate")
-        self.assertIn("candidate: [pocket-id, rauthy]", candidate)
-        self.assertIn("platform: linux-x86-64", candidate)
-        self.assertIn("platform: windows-x86-64", candidate)
-        self.assertIn("playwright install", candidate)
-        self.assertIn("merge.mjs practical-test-results.json", job(workflow, "results"))
 
     def test_dlv_4_2_each_file_has_its_own_bundle_saved_as_sigstore_json(self):
         sign = job(text("release.yml"), "sign")
@@ -102,7 +79,6 @@ class ContinuousIntegrationTest(unittest.TestCase):
         self.assertIn("path: second", reproducible)
         self.assertIn('cmp "${RUNNER_TEMP}/first/ornis-delivery" "${RUNNER_TEMP}/second/ornis-delivery"', reproducible)
         self.assertIn('cmp "${RUNNER_TEMP}/first/ornis-sigstore" "${RUNNER_TEMP}/second/ornis-sigstore"', reproducible)
-        self.assertIn('cmp "${RUNNER_TEMP}/first/ornis-practical-test" "${RUNNER_TEMP}/second/ornis-practical-test"', reproducible)
 
     def test_cin_1_glibc_checks_every_linux_and_macos_platform(self):
         glibc = job(text("ci.yml"), "glibc")
@@ -113,7 +89,7 @@ class ContinuousIntegrationTest(unittest.TestCase):
 
 class PinnedActionsTest(unittest.TestCase):
     def test_cin_1_3_every_action_of_release_and_watch_is_pinned_by_full_commit(self):
-        for name in ("release.yml", "watch.yml", "ci.yml", "practical-test.yml"):
+        for name in ("release.yml", "watch.yml", "ci.yml", "identity.yml"):
             # A workflow of this repository (`./.github/workflows/…`) runs at the commit of the caller.
             used = [(action, rest) for action, rest in USES.findall(text(name)) if not action.startswith("./.github/workflows/")]
             unpinned = [action for action, rest in used if not (PINNED.fullmatch(action) and VERSION_COMMENT.match(rest))]

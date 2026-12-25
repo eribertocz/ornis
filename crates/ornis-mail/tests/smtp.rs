@@ -1,6 +1,7 @@
 //! One letter through servers that are right, hostile or silent (NTC-1.2, ACS-3.7, ACS-6.2).
 #![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
 
+use ornis_clock::FixedClock;
 use ornis_mail::{Connection, Opening, Password, Security, Server, SmtpMail, Way};
 use ornis_notices::{Letter, Mail, MailError, Person};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -138,7 +139,13 @@ fn mail(memory: &Memory, security: Security, account: bool) -> SmtpMail {
         "bad" => Some("bad@example.com>\r\nRCPT TO:<other@example.com".to_owned()),
         _ => None,
     };
-    SmtpMail::new(server, Arc::new(way), Arc::new(addresses)).expect("a runtime")
+    SmtpMail::new(
+        server,
+        Arc::new(way),
+        Arc::new(addresses),
+        Arc::new(FixedClock::at_unix_seconds(1_800_000_000)),
+    )
+    .expect("a runtime")
 }
 
 /// The one suite of the door (ARC-2.2).
@@ -161,12 +168,12 @@ fn arc_2_2_acs_6_2_a_letter_arrives_inside_tls_in_both_ways() {
         for line in [
             "MAIL FROM:<ornis@example.com>",
             "RCPT TO:<ana@example.com>",
-            "To: ana@example.com",
+            "To: <ana@example.com>",
             ".",
         ] {
             assert!(after.iter().any(|said| said.starts_with(line)), "{line}: {after:?}");
         }
-        assert!(after.iter().any(|line| line.contains("A text.")));
+        assert!(after.iter().any(|line| line == "QSB0ZXh0Lg=="));
     }
 }
 
@@ -271,14 +278,17 @@ fn ntc_1_6_a_letter_has_only_its_own_headers() {
         subject: "One\r\nBcc: other@example.com".to_owned(),
         text: "First\r\n.\r\nMAIL FROM:<other@example.com>\r\n".to_owned(),
     };
-    let sent = mail(&memory, Security::Tls, false).send(&person("ana"), &strange);
+    assert_eq!(
+        mail(&memory, Security::Tls, false).send(&person("ana"), &strange),
+        Ok(())
+    );
     let after = Memory::lines(&memory.after);
-    assert!(!after.iter().any(|line| line.starts_with("Bcc:")), "{after:?}");
-    if sent.is_ok() {
-        // A line with one point is written with two, so that the text ends where it ends.
-        assert!(after.contains(&"..".to_owned()), "{after:?}");
-        assert_eq!(after.iter().filter(|line| *line == ".").count(), 1);
-    }
+    let said = after.join("\n");
+    assert!(
+        !said.contains("Bcc") && !said.contains("other@example.com"),
+        "{after:?}"
+    );
+    assert_eq!(after.iter().filter(|line| *line == ".").count(), 1);
 }
 
 #[test]

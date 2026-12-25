@@ -43,6 +43,7 @@ allow-wildcard-paths = true
 allow = [
     # The workspace.
     "ornis",
+    "ornis-access",
     "ornis-archive",
     "ornis-authority",
     "ornis-bom",
@@ -55,16 +56,18 @@ allow = [
     "ornis-durable",
     "ornis-findings",
     "ornis-firewall",
+    "ornis-identity",
     "ornis-image",
     "ornis-issuing-helper",
     "ornis-local-call",
     "ornis-macos",
+    "ornis-mail",
     "ornis-module",
     "ornis-names",
     "ornis-notices",
+    "ornis-one-time-link",
     "ornis-outbound",
     "ornis-ports",
-    "ornis-practical-test",
     "ornis-program-inspection",
     "ornis-random",
     "ornis-record",
@@ -233,16 +236,14 @@ allow = [
     "typed-path",
     "windows-sys",
     "zeroize_derive",
-    # tokio (TEC-1, asynchronous runtime), in `ornis`, `ornis-outbound`, `ornis-delivery` and `ornis-practical-test`.
+    # tokio (TEC-1, asynchronous runtime), in `ornis`, `ornis-outbound`, `ornis-mail` and `ornis-delivery`.
     "tokio",
     "mio",
     "pin-project-lite",
     "socket2",
     "wasi",
-    # hyper (TEC-1, HTTP), in `ornis-delivery` and `ornis-practical-test`; its server, for the
-    # test client of the practical test (PRT-3.4), brings `httpdate`.
+    # hyper (TEC-1, HTTP), in `ornis-delivery` and `ornis-outbound`.
     "hyper",
-    "httpdate",
     "atomic-waker",
     "bytes",
     "futures-channel",
@@ -252,7 +253,7 @@ allow = [
     "httparse",
     "try-lock",
     "want",
-    # hyper-util (TEC-1, HTTP), in `ornis-delivery` and `ornis-practical-test`.
+    # hyper-util (TEC-1, HTTP), in `ornis-delivery` only.
     "hyper-util",
     "futures-task",
     "futures-util",
@@ -261,7 +262,7 @@ allow = [
     "tracing",
     "tracing-core",
     # hyper-rustls (TEC-1, HTTP), in `ornis-delivery` only; its `tokio-rustls` also in
-    # `ornis-practical-test`.
+    # `ornis-outbound`.
     "hyper-rustls",
     "core-foundation",
     "core-foundation-sys",
@@ -271,16 +272,47 @@ allow = [
     "security-framework",
     "security-framework-sys",
     "tokio-rustls",
-    # rustls with aws-lc-rs (TEC-1, TLS), in `ornis-delivery` and `ornis-practical-test`.
+    # rustls with aws-lc-rs (TEC-1, TLS), in `ornis-delivery`, `ornis-outbound` and `ornis`.
     "rustls",
     "log",
     "rustls-pki-types",
     "rustls-webpki",
     "subtle",
     "untrusted",
-    # rustls-platform-verifier (TEC-1, public roots), in `ornis-delivery` and the download of
-    # `ornis-practical-test` (PRT-3.1).
+    # rustls-platform-verifier (TEC-1, public roots), in `ornis-delivery` and
+    # `ornis-outbound`.
     "rustls-platform-verifier",
+    # jsonwebtoken (TEC-1, tokens), in `ornis-identity` only.
+    "jsonwebtoken",
+    "signature",
+    # lettre (TEC-1, mail), in `ornis-mail` only, without its builder of messages: `url` and `idna` read the
+    # addresses, with the tables of Unicode that ICU4X brings.
+    "lettre",
+    "form_urlencoded",
+    "icu_collections",
+    "icu_locale_core",
+    "icu_normalizer",
+    "icu_normalizer_data",
+    "icu_properties",
+    "icu_properties_data",
+    "icu_provider",
+    "idna",
+    "idna_adapter",
+    "litemap",
+    "potential_utf",
+    "stable_deref_trait",
+    "synstructure",
+    "url",
+    "utf8_iter",
+    "utf_types",
+    "writeable",
+    "yoke",
+    "yoke-derive",
+    "zerofrom",
+    "zerofrom-derive",
+    "zerotrie",
+    "zerovec",
+    "zerovec-derive",
     # rcgen (TEC-1, local authority), in `ornis-authority`, and in the tests of `ornis-outbound`.
     "rcgen",
     "pem",
@@ -399,8 +431,8 @@ allow = [
     "if-addrs",
     "socket-pktinfo",
     "spin",
-    # windows-service (TEC-1, Windows), in `ornis-windows` only (TEC-3): the service host of the
-    # practical test (PRT-2.7).
+    # windows-service (TEC-1, Windows), in `ornis-windows` only (TEC-3): the services of the
+    # office door (PRC-2.1).
     "windows-service",
     "widestring",
     # rustix (TEC-1, system calls on Linux and macOS), in `ornis-durable`, and in `ornis-clock` for

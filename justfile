@@ -9,7 +9,7 @@ check:
     set -u
     status=0
     just repository || status=1
-    for recipe in examples format lint test driver dependencies fuzz go; do
+    for recipe in examples format lint test dependencies fuzz go; do
         just "${recipe}" || status=1
     done
     exit "${status}"
@@ -62,10 +62,6 @@ system:
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo --preserve-env"
     fi
     just _report system cargo test -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
-
-# The tests of the driver of the practical test, `tests/practical-test/` (PRT-5.1), with Node.
-driver:
-    @just _report driver node --test tests/practical-test/test/results.test.mjs
 
 # Every dependency approved in `deny.toml`; licences and advisories (ENG-1.5).
 dependencies:

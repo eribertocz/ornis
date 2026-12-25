@@ -93,9 +93,9 @@ def trust_files(trust):
 def assemble_platform(platform, version, commit_time, builds, trust, output, repository_licence, rust):
     """Writes the bill of materials and the archive of one platform."""
     programs_directory = pathlib.Path(builds) / platform.identifier
-    names = [program + platform.program_suffix for program, _ in sheet.programs(version)]
+    names = [program + platform.program_suffix for program, _ in sheet.programs()]
     information, report = go_inputs(platform, programs_directory / ("ornis-sigstore" + platform.program_suffix))
-    rust_programs = [program for program, _ in sheet.programs(version) if program in build.RUST_PROGRAMS]
+    rust_programs = [program for program, _ in sheet.programs() if program in build.RUST_PROGRAMS]
     crates = bom.merge_bills([cargo_bill(platform, program) for program in rust_programs])
     document = bom.bill(version, rust, crates, information, report, repository_licence.expression)
     stem = f"ornis-{version}-{platform.identifier}"

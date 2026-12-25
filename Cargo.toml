@@ -26,7 +26,6 @@ members = [
     "crates/ornis-one-time-link",
     "crates/ornis-outbound",
     "crates/ornis-ports",
-    "crates/ornis-practical-test",
     "crates/ornis-program-inspection",
     "crates/ornis-random",
     "crates/ornis-record",
@@ -82,7 +81,7 @@ hyper-util = { version = "0.1", default-features = false, features = ["client-le
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tz-fat", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 jsonschema = { version = "0.66", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
-lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1"] }
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1"] }
 mdns-sd = { version = "0.23", default-features = false }
 object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std"] }
 oci-spec = { version = "0.10", default-features = false, features = ["image"] }

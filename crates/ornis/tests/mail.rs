@@ -3,7 +3,7 @@
 #![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
 
 use ornis::mail_way::{MailWay, mail_of};
-use ornis_clock::SystemMonotonic;
+use ornis_clock::{SystemClock, SystemMonotonic};
 use ornis_configuration::Configuration;
 use ornis_durable::{Disk, FileName, SimulatedDisk};
 use ornis_notices::{Letter, Mail, MailError, Person};
@@ -117,7 +117,7 @@ fn send(text: &str, password: Option<&str>, server: SocketAddr, root: &[u8]) -> 
     let tls = tls_of_roots(&[root.to_vec()]).expect("roots");
     let addresses = Arc::new(|_: &Person| Some("ana@example.com".to_owned()));
     let way = |server: &_| Arc::new(MailWay::new(Arc::new(outbound), server, tls)) as _;
-    let mail = mail_of(&configuration, &secrets, way, addresses)?;
+    let mail = mail_of(&configuration, &secrets, way, addresses, Arc::new(SystemClock))?;
     let person = Person {
         issuer: "https://id.example.com".to_owned(),
         subject: "ana".to_owned(),
@@ -139,7 +139,7 @@ fn acs_6_2_cfg_3_1_a_letter_arrives_over_real_tls() {
     let text = format!("{CONFIGURED}user = \"ornis\"\n");
     assert_eq!(send(&text, Some("the-password"), address, &root), Some((Ok(()), 1)));
     let heard: Vec<String> = hears.try_iter().collect();
-    for line in ["AUTH PLAIN", "RCPT TO:<ana@example.com>", "A text."] {
+    for line in ["AUTH PLAIN", "RCPT TO:<ana@example.com>", "QSB0ZXh0Lg=="] {
         assert!(heard.iter().any(|said| said.starts_with(line)), "{line}: {heard:?}");
     }
 }
