@@ -138,7 +138,7 @@ impl Layout {
 }
 
 /// How many seconds a copy of its data may take: then it is ended, and the renewal undone.
-const LONGEST_COPY: u16 = 600;
+const LONGEST_COPY: u16 = 150;
 
 impl Installation {
     /// What the provider has whatever `ornis` says: the folder `place`, and the key of its data.

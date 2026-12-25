@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 ornis-archive = { path = "../ornis-archive" }
+ornis-clock = { path = "../ornis-clock" }
 ornis-durable = { path = "../ornis-durable" }
 ornis-findings = { path = "../ornis-findings" }
 ornis-module = { path = "../ornis-module" }
@@ -20,7 +21,6 @@ serde_json.workspace = true
 rustix.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-ornis-clock = { path = "../ornis-clock" }
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
