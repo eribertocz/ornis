@@ -1,8 +1,11 @@
 //! What each module and the provider receive so that persons sign in, with invented modules (ACS-1, IDP-7).
 #![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
 
-use ornis::identity::{ClientPaths, ProviderInUse, Reached, issuer_of, notified_hosts, plan_of, roles_of};
+use ornis::identity::{
+    ProviderInUse, Reached, client_identifiers, issuer_of, notified_hosts, plan_of, roles_of, without_client,
+};
 use ornis_access::{Mapping, ProductRole};
+use ornis_compatibility::Table;
 use ornis_configuration::{Configuration, IdentityPath};
 use ornis_findings::Module;
 use ornis_identity::{CONSOLE_CLIENT, Secret};
@@ -50,20 +53,54 @@ fn installation(reads_the_claim: bool) -> Installation {
     Installation::new(Layout::linux(Path::new("/")), sheets, 16 << 30)
 }
 
-fn reached() -> HashMap<Module, Reached> {
-    let paths = ClientPaths {
-        returns: vec!["/back".to_owned()],
-        sign_out_returns: vec!["/".to_owned()],
-        sign_out_notice: Some("/ended".to_owned()),
+/// A table whose row states the addresses of the client of `modules` (IDP-7.10).
+fn table(modules: &[&str]) -> Table {
+    let client = json!({ "redirect_paths": ["/back"], "sign_out_paths": ["/"], "back_channel_logout_path": "/ended",
+        "offline_access": true });
+    let clients: serde_json::Map<String, Value> = modules
+        .iter()
+        .map(|module| ((*module).to_owned(), client.clone()))
+        .collect();
+    let table = json!({ "table": 1, "rows": [{
+        "ornis": "0.3.0", "status": "current", "delivery_contract": "1.0", "platforms": ["linux-x86-64"],
+        "modules": { "accipiter": "0.9.0", "ceyx": "0.9.0" }, "not_included": ["menura", "mergus", "nucifraga"],
+        "bundled_provider": null, "tested_commit": "0123456789abcdef0123456789abcdef01234567", "clients": clients,
+    }]});
+    Table::read(table.to_string().as_bytes()).expect("a table")
+}
+
+/// Case 5t: a module whose addresses nobody stated gets no client, and the console says which.
+#[test]
+fn idp_7_10_case_5t_a_module_without_an_entry_gets_no_client() {
+    let installation = installation(true);
+    let identifiers = |modules: &[&str]| -> Vec<String> {
+        let table = table(modules);
+        client_identifiers(&installation, table.rows().first())
+            .into_iter()
+            .collect()
     };
-    let of = |address: &str, paths: ClientPaths| Reached {
+    assert_eq!(identifiers(&["ceyx"]), ["ceyx", "ornis-console"]);
+    assert_eq!(identifiers(&[]), ["ornis-console"]);
+    assert_eq!(client_identifiers(&installation, None).len(), 1);
+    assert_eq!(without_client(&installation, &table(&[]).rows()[0]), [Module::Ceyx]);
+    assert!(without_client(&installation, &table(&["ceyx"]).rows()[0]).is_empty());
+    let mut reached = reached();
+    reached.get_mut(&Module::Ceyx).expect("reached").client = None;
+    let plan = plan_of(&installation, &reached, "https://office.example", Secret::new("s"), 300);
+    assert_eq!(plan.clients.len(), 1, "only the console");
+}
+
+fn reached() -> HashMap<Module, Reached> {
+    let table = table(&["ceyx"]);
+    let row = &table.rows()[0];
+    let of = |address: &str, module: Module| Reached {
         address: address.to_owned(),
-        paths,
+        client: row.client(module).cloned(),
         secret: Some(Secret::new("a-secret-that-nobody-asked-for")),
     };
     HashMap::from([
-        (Module::Accipiter, of(TOKENS, ClientPaths::default())),
-        (Module::Ceyx, of(PAGES, paths)),
+        (Module::Accipiter, of(TOKENS, Module::Accipiter)),
+        (Module::Ceyx, of(PAGES, Module::Ceyx)),
     ])
 }
 

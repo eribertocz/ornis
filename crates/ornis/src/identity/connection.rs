@@ -2,30 +2,20 @@
 //! release sheets and the provider in use, never from the name of a module (ACS-1.4, ARC-2.4, IDP-7).
 
 use ornis_access::{GROUPS_CLAIM, Mapping, ProductRole, SCOPES_CLAIM, Scope, role_mapping, scope_ceiling};
+use ornis_compatibility::{ClientAddresses, ClientPath, Row};
 use ornis_findings::Module;
 use ornis_identity::{CONSOLE_CLIENT, Client, Interface, Plan, Secret, console_client, token_minutes};
 use ornis_module::{Installation, Issuer, IssuerIdentifier};
 use ornis_release_sheet::{Bindings, ReleaseSheet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-/// The addresses of the client of a module, each a path under its own address (IDP-7.1, #323).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ClientPaths {
-    /// Where the provider sends the person back.
-    pub returns: Vec<String>,
-    /// Where the person goes after the sign-out.
-    pub sign_out_returns: Vec<String>,
-    /// Where the module takes the notice that a session ended (IDP-7.8).
-    pub sign_out_notice: Option<String>,
-}
-
 /// A module of the installation as persons and other modules reach it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Reached {
     /// Its address, without a final `/` (IDP-7.4).
     pub address: String,
-    /// The paths of its client.
-    pub paths: ClientPaths,
+    /// The paths of its client, as the row in service states them (IDP-7.10).
+    pub client: Option<ClientAddresses>,
     /// The secret of its client, for one that takes it.
     pub secret: Option<Secret>,
 }
@@ -123,11 +113,13 @@ pub fn roles_of(installation: &Installation, module: Module, provider: &Provider
     }
 }
 
-/// The client of `module`, which is reached as `reached` says, or `None` when nobody signs in there.
+/// The client of `module`, which is reached as `reached` says, or `None` when nobody signs in there or the row does
+/// not state its addresses.
 fn client_of(installation: &Installation, module: Module, reached: &HashMap<Module, Reached>) -> Option<Client> {
     let sheet = installation.sheet(module).filter(|sheet| has_client(sheet))?;
     let own = reached.get(&module)?;
-    let under = |path: &String| format!("{}{path}", own.address);
+    let addresses = own.client.as_ref()?;
+    let under = |path: &ClientPath| format!("{}{}", own.address, path.as_str());
     let peers = &bindings(sheet)?.peers;
     let called = peers.iter().find_map(|peer| {
         let is_called = installation.sheet(peer.module).is_some_and(takes_tokens);
@@ -136,11 +128,12 @@ fn client_of(installation: &Installation, module: Module, reached: &HashMap<Modu
     let takes_secret = bindings(sheet)?.issuer_keys.as_ref()?.client_secret.is_some();
     Some(Client {
         identifier: module.as_str().to_owned(),
-        returns: own.paths.returns.iter().map(under).collect(),
-        sign_out_returns: own.paths.sign_out_returns.iter().map(under).collect(),
-        sign_out_notice: own.paths.sign_out_notice.as_ref().map(under),
+        returns: addresses.redirect_paths.iter().map(under).collect(),
+        sign_out_returns: addresses.sign_out_paths.iter().map(under).collect(),
+        sign_out_notice: addresses.back_channel_logout_path.as_ref().map(under),
         secret: own.secret.clone().filter(|_| takes_secret),
         interface: called.map(|peer| peer.address.clone()),
+        offline_access: addresses.offline_access,
     })
 }
 
@@ -172,10 +165,19 @@ pub fn plan_of(
     }
 }
 
-/// The identifiers of every client of `installation` in the bundled provider, that of the console among them: the
-/// ones that the groups of `ornis` may use (IDP-7.4).
-pub fn client_identifiers(installation: &Installation) -> BTreeSet<String> {
+/// The modules where persons sign in and that get no client, because `row` does not state the addresses of theirs: the
+/// console says so (IDP-7.10).
+pub fn without_client(installation: &Installation, row: &Row) -> Vec<Module> {
     let modules = installation.modules().iter().filter(|(_, sheet)| has_client(sheet));
+    let without = modules.filter(|(module, _)| row.client(*module).is_none());
+    without.map(|(module, _)| *module).collect()
+}
+
+/// The identifiers of every client of `installation`, whose row is `row`, in the bundled provider, that of the console among them: the
+/// ones that the groups of `ornis` may use (IDP-7.4).
+pub fn client_identifiers(installation: &Installation, row: Option<&Row>) -> BTreeSet<String> {
+    let modules = installation.modules().iter().filter(|(_, sheet)| has_client(sheet));
+    let modules = modules.filter(|(module, _)| row.is_some_and(|row| row.client(*module).is_some()));
     let modules = modules.map(|(module, _)| module.as_str().to_owned());
     modules.chain([CONSOLE_CLIENT.to_owned()]).collect()
 }

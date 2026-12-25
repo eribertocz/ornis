@@ -1,5 +1,6 @@
 //! A row of the table (CMP-1, "Fields" of `spec/platform/compatibility-table.md`).
 
+use crate::client::ClientAddresses;
 use ornis_findings::{Module, Version};
 use ornis_release_files::Platform;
 
@@ -76,15 +77,35 @@ impl Text {
     }
 }
 
-/// The bundled provider of a row (IDP-4.3): its name, its version and its signer.
+/// The program of the bundled provider for one platform (IDP-4.3).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ProviderFile {
+    /// The platform.
+    pub platform: Platform,
+    /// The name of the file, which is never a path.
+    pub name: String,
+    /// The SHA-256 of its bytes, in lower-case hexadecimal digits.
+    pub sha256: String,
+}
+
+/// The bundled provider of a row (IDP-4.3).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct BundledProvider {
     /// The name of the provider.
     pub name: Text,
     /// Its version.
     pub version: Text,
-    /// The identity that signed it.
+    /// The identity that signed it, which is verified when the row is written (CMP-3.2).
     pub signer: Text,
+    /// Its program, one for each platform of the row; empty in a row that is not installed.
+    pub files: Vec<ProviderFile>,
+}
+
+impl BundledProvider {
+    /// Its program for `platform`.
+    pub fn file(&self, platform: Platform) -> Option<&ProviderFile> {
+        self.files.iter().find(|file| file.platform == platform)
+    }
 }
 
 /// The status of a row (CMP-5); a withdrawn row always names its advisories and the row to move
@@ -152,4 +173,16 @@ pub struct Row {
     pub not_included: Vec<Module>,
     /// The commit of `ornis` that ran CMP-4.
     pub tested_commit: CommitId,
+    /// The addresses of the client of each module that signs persons in (IDP-7.10), in byte order of the names.
+    pub clients: Vec<(Module, ClientAddresses)>,
+}
+
+impl Row {
+    /// The addresses of the client of `module`; one without them gets no client.
+    pub fn client(&self, module: Module) -> Option<&ClientAddresses> {
+        let mut clients = self.clients.iter();
+        clients
+            .find(|(named, _)| *named == module)
+            .map(|(_, addresses)| addresses)
+    }
 }

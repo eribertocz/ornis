@@ -19,11 +19,22 @@ pub struct Part {
     pub sheet_bytes: Vec<u8>,
 }
 
+/// The files of one row, already verified, in a folder that only the system writes.
+#[derive(Clone, Debug, Default)]
+pub struct RowFiles {
+    /// The exact bytes of its table, which everybody may read beside the programs.
+    pub table: Vec<u8>,
+    /// The files of `ornis` and of each module.
+    pub parts: Vec<Part>,
+    /// The program of the bundled provider, when the row brings it (IDP-4.3).
+    pub provider: Option<PathBuf>,
+}
+
 /// The programs in the computer. Only the system writes them.
 pub trait Rows: Send + Sync {
-    /// Put the programs of `parts` in the folder of `row`, whole and on the disk when it returns. What
+    /// Put the programs and the table of `files` in the folder of `row`, whole and on the disk when it returns. What
     /// an earlier try left there is deleted first.
-    fn unpack(&self, row: &Version, parts: &[Part]) -> Result<(), SystemError>;
+    fn unpack(&self, row: &Version, files: &RowFiles) -> Result<(), SystemError>;
 
     /// Write beside the programs of `row` what the service host reads of each service.
     fn describe(&self, row: &Version, installation: &Installation) -> Result<(), SystemError>;

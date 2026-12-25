@@ -53,6 +53,8 @@ pub struct Client {
     pub secret: Option<Secret>,
     /// The interface whose tokens it may ask for, by its address.
     pub interface: Option<String>,
+    /// Whether it renews its tokens while nobody looks (M10).
+    pub offline_access: bool,
 }
 
 /// Everything that a preparation writes.
@@ -85,5 +87,6 @@ pub fn console_client(console: &str) -> Client {
         sign_out_notice: None,
         secret: None,
         interface: None,
+        offline_access: false,
     }
 }

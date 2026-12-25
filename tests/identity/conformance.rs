@@ -18,6 +18,7 @@ pub fn plan(administration_secret: Secret) -> Plan {
         sign_out_notice: Some("https://office.example/backchannel-logout".to_owned()),
         secret: None,
         interface: Some(accipiter.clone()),
+        offline_access: true,
     };
     let nucifraga = Client {
         identifier: "nucifraga".to_owned(),
@@ -25,6 +26,7 @@ pub fn plan(administration_secret: Secret) -> Plan {
         secret: Some(Secret::new("an-invented-secret-of-a-client")),
         sign_out_notice: None,
         interface: None,
+        offline_access: false,
         ..ceyx.clone()
     };
     Plan {

@@ -1,7 +1,7 @@
 //! The programs of the rows in memory, for tests.
 
 use crate::error::SystemError;
-use crate::rows::{Part, Rows};
+use crate::rows::{RowFiles, Rows};
 use crate::simulated::Power;
 use ornis_findings::Version;
 use ornis_module::{Installation, Owner};
@@ -60,9 +60,14 @@ impl SimulatedRows {
 }
 
 impl Rows for SimulatedRows {
-    fn unpack(&self, row: &Version, parts: &[Part]) -> Result<(), SystemError> {
+    fn unpack(&self, row: &Version, files: &RowFiles) -> Result<(), SystemError> {
         self.power.change(|| {
-            let parts = parts.iter().map(|part| (part.owner, part.sheet.clone())).collect();
+            let parts = files
+                .parts
+                .iter()
+                .map(|part| (part.owner, part.sheet.clone()))
+                .collect();
+            self.state().has_provider |= files.provider.is_some();
             let unpacked = Row {
                 parts,
                 is_described: false,

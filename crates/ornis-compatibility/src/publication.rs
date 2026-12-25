@@ -2,7 +2,8 @@
 //! `ornis-<version>-compatibility.json` and as the readable page `ornis-<version>-compatibility.md`,
 //! both generated from the same data, byte-identical on every platform.
 
-use crate::row::{Row, Status};
+use crate::client::{ClientAddresses, ClientPath};
+use crate::row::{BundledProvider, ProviderFile, Row, Status};
 use crate::table::{SourceTable, Table};
 use ornis_findings::Version;
 use serde::Serialize;
@@ -33,6 +34,23 @@ struct ProviderText<'a> {
     name: &'a str,
     version: &'a str,
     signer: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    files: Vec<FileText<'a>>,
+}
+
+#[derive(Serialize)]
+struct FileText<'a> {
+    platform: &'a str,
+    name: &'a str,
+    sha256: &'a str,
+}
+
+#[derive(Serialize)]
+struct ClientText<'a> {
+    redirect_paths: Vec<&'a str>,
+    sign_out_paths: Vec<&'a str>,
+    back_channel_logout_path: Option<&'a str>,
+    offline_access: bool,
 }
 
 #[derive(Serialize)]
@@ -49,6 +67,37 @@ struct RowText<'a> {
     withdrawn_for: Option<Vec<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     move_to: Option<Option<&'a str>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    clients: BTreeMap<&'a str, ClientText<'a>>,
+}
+
+fn file_text(file: &ProviderFile) -> FileText<'_> {
+    FileText {
+        platform: file.platform.as_str(),
+        name: &file.name,
+        sha256: &file.sha256,
+    }
+}
+
+fn provider_text(provider: &BundledProvider) -> ProviderText<'_> {
+    ProviderText {
+        name: provider.name.as_str(),
+        version: provider.version.as_str(),
+        signer: provider.signer.as_str(),
+        files: provider.files.iter().map(file_text).collect(),
+    }
+}
+
+fn client_text(client: &ClientAddresses) -> ClientText<'_> {
+    fn paths(paths: &[ClientPath]) -> Vec<&str> {
+        paths.iter().map(ClientPath::as_str).collect()
+    }
+    ClientText {
+        redirect_paths: paths(&client.redirect_paths),
+        sign_out_paths: paths(&client.sign_out_paths),
+        back_channel_logout_path: client.back_channel_logout_path.as_ref().map(ClientPath::as_str),
+        offline_access: client.offline_access,
+    }
 }
 
 fn row_text(row: &Row) -> RowText<'_> {
@@ -71,14 +120,15 @@ fn row_text(row: &Row) -> RowText<'_> {
             .map(|(module, version)| (module.as_str(), version.as_str()))
             .collect(),
         not_included: row.not_included.iter().map(|module| module.as_str()).collect(),
-        bundled_provider: row.set.bundled_provider.as_ref().map(|provider| ProviderText {
-            name: provider.name.as_str(),
-            version: provider.version.as_str(),
-            signer: provider.signer.as_str(),
-        }),
+        bundled_provider: row.set.bundled_provider.as_ref().map(provider_text),
         tested_commit: row.tested_commit.as_str(),
         withdrawn_for,
         move_to,
+        clients: row
+            .clients
+            .iter()
+            .map(|(module, client)| (module.as_str(), client_text(client)))
+            .collect(),
     }
 }
 
@@ -93,7 +143,8 @@ pub fn table_json(table: &Table) -> Result<String, serde_json::Error> {
     Ok(json)
 }
 
-/// The columns of the page: the fields of a row, in the order of the schema.
+/// The columns of the page: the fields of a row that a person reads, in the order of the schema. The files of the
+/// provider and the addresses of the clients are only in the JSON.
 const COLUMNS: [&str; 10] = [
     "ornis",
     "status",

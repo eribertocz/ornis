@@ -2,13 +2,13 @@
 //! INS-1.3). What was given is read once: a file replaced afterwards changes nothing.
 
 use crate::refusal::Refusal;
-use ornis_compatibility::{Row, Status, Table};
+use ornis_compatibility::{BundledProvider, Row, Status, Table};
 use ornis_delivery_check::signer_policy;
 use ornis_findings::{Deliverer, Module, Version};
 use ornis_module::Owner;
 use ornis_release_files::{ChecksumsFile, FileKind, NamedFile, Platform, Sha256};
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
-use ornis_services::{Part, SystemError, open_foreign};
+use ornis_services::{Part, RowFiles, SystemError, open_foreign};
 use ornis_sigstore::{Request, Verdict, Verifier};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
@@ -26,10 +26,8 @@ const SIGNATURE: &str = ".sigstore.json";
 pub struct VerifiedRow {
     /// The version of `ornis`, which identifies it.
     pub version: Version,
-    /// The exact bytes of its table.
-    pub table: Vec<u8>,
-    /// The files of `ornis` and of each module.
-    pub parts: Vec<Part>,
+    /// Its table, the files of `ornis` and of each module, and the program of the provider.
+    pub files: RowFiles,
 }
 
 /// Where the files of a row come from.
@@ -137,6 +135,20 @@ impl StagedRow<'_> {
         !matches!(row.status, Status::Withdrawn { .. }) && row.set.platforms.contains(&self.platform)
     }
 
+    /// The program of the bundled provider for this computer, which the signed table names by its SHA-256: that one
+    /// and no other (IDP-4.3). A provider whose program the table does not name is not installed.
+    fn provider(&self, provider: &BundledProvider) -> Result<PathBuf, Refusal> {
+        let named = provider.file(self.platform).ok_or(Refusal::RowRefused)?;
+        let copy = self.copy(Owner::Provider.as_str(), &named.name)?;
+        let digest = File::open(&copy)
+            .and_then(Sha256::of_reader)
+            .map_err(|error| failed(&error))?;
+        let is_that_one = digest.to_hex() == named.sha256;
+        is_that_one
+            .then_some(copy)
+            .ok_or_else(|| Refusal::Unverified(named.name.clone()))
+    }
+
     /// The verified files of one release: its sheet, its checksums and its archive for this computer,
     /// which agree with each other and with the row.
     fn part(&self, deliverer: Deliverer, version: &Version) -> Result<Part, Refusal> {
@@ -196,10 +208,14 @@ impl RowSource for StagedRow<'_> {
         for (module, version) in modules {
             parts.push(self.part(Deliverer::Module(*module), version)?);
         }
+        let provider = row.set.bundled_provider.as_ref();
         Ok(VerifiedRow {
             version: self.version.clone(),
-            table: bytes,
-            parts,
+            files: RowFiles {
+                table: bytes,
+                parts,
+                provider: provider.map(|provider| self.provider(provider)).transpose()?,
+            },
         })
     }
 

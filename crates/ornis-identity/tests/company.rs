@@ -180,12 +180,13 @@ fn ceyx() -> Client {
         sign_out_notice: Some("https://office.example/notice".to_owned()),
         secret: None,
         interface: None,
+        offline_access: true,
     }
 }
 
 #[test]
 fn idp_7_2_the_checklist_has_every_value_to_create() {
-    let list = checklist(&ceyx(), true, "roles");
+    let list = checklist(&ceyx(), "roles");
     assert_eq!(
         list,
         [

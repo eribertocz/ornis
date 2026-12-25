@@ -22,7 +22,7 @@ pub use changes::{Asker, Confirmed, Invitation, PeopleAssistants};
 pub use codes::{CODE_LENGTH, CODES_FILE, Codes, OpenCode, VOIDED_BEFORE};
 pub use company_way::{MakeDoor, ProviderElsewhere};
 pub use connection::{
-    ClientPaths, ProviderInUse, Reached, client_identifiers, issuer_of, notified_hosts, plan_of, roles_of,
+    ProviderInUse, Reached, client_identifiers, issuer_of, notified_hosts, plan_of, roles_of, without_client,
 };
 pub use installed::{Following, IdentityError, Installed, Opened, Places};
 pub use own_secrets::OwnSecrets;

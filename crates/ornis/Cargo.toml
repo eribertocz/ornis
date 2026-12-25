@@ -13,6 +13,7 @@ ornis-access = { path = "../ornis-access" }
 ornis-authority = { path = "../ornis-authority" }
 ornis-catalog = { path = "../ornis-catalog" }
 ornis-clock = { path = "../ornis-clock" }
+ornis-compatibility = { path = "../ornis-compatibility" }
 ornis-configuration = { path = "../ornis-configuration" }
 ornis-durable = { path = "../ornis-durable" }
 ornis-findings = { path = "../ornis-findings" }

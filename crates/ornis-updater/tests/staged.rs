@@ -54,10 +54,11 @@ fn ins_1_3_a_row_is_verified_on_each_platform_of_the_office_door() {
     for name in ["linux-x86-64", "windows-x86-64"] {
         let row = staged.verified(platform(name)).expect("verified");
         assert_eq!(row.version, version(ROW));
-        let owners: Vec<&str> = row.parts.iter().map(|part| part.owner.as_str()).collect();
+        let owners: Vec<&str> = row.files.parts.iter().map(|part| part.owner.as_str()).collect();
         assert_eq!(owners, ["ornis", "accipiter", "menura"]);
         assert!(
-            row.parts
+            row.files
+                .parts
                 .iter()
                 .all(|part| part.archive.starts_with(staged.0.join("copies")))
         );
@@ -124,9 +125,58 @@ fn prc_5_5_case_13_a_file_replaced_after_the_check_is_never_installed() {
     }
     let layout = Layout::linux(&staged.0.join("root"));
     let rows = DiskRows::new(layout.clone());
-    rows.unpack(&row.version, &row.parts).expect("unpacked");
+    rows.unpack(&row.version, &row.files).expect("unpacked");
     assert!(!support::is_in(layout.programs(), b"of an attacker"));
     assert!(layout.row(&row.version).join("accipiter/accipiter").is_file());
+}
+
+/// Case 5s of `identity-provider.md`: the signed table says which program of the provider is right, and no other is.
+#[test]
+fn idp_4_3_case_5s_only_the_program_that_the_table_names_is_the_provider() {
+    const PROGRAM: &str = "pocket-id-linux-amd64";
+    let files = files();
+    let row = |sha256: String| {
+        let of = move |platform: &str| json!({ "platform": platform, "name": PROGRAM, "sha256": sha256 });
+        json!({ "name": "pocket-id", "version": "3.3.0", "signer": "its workflow",
+            "files": [of("linux-x86-64"), of("windows-x86-64")] })
+    };
+    let good = b"the program of the provider".to_vec();
+    let digest = ornis_release_files::Sha256::of(&good).to_hex();
+    let with_provider = |test: &str, provider: Value, program: Option<&[u8]>| {
+        let staged = Staged::new(
+            test,
+            &files,
+            &table(&files, |table| {
+                table["rows"][0]["bundled_provider"] = provider;
+            }),
+        );
+        let folder = staged.given().join("provider");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        if let Some(program) = program {
+            std::fs::write(folder.join(PROGRAM), program).expect("written");
+        }
+        staged
+    };
+    let staged = with_provider("provider", row(digest.clone()), Some(&good));
+    let verified = staged.verified(linux()).expect("verified");
+    let copy = verified.files.provider.expect("its program");
+    assert!(copy.starts_with(staged.0.join("copies")));
+    assert_eq!(std::fs::read(copy).expect("readable"), good);
+
+    let mut altered = good.clone();
+    altered[3] ^= 1;
+    for (test, program) in [
+        ("byte", Some(&altered[..])),
+        ("version", Some(&b"3.2.0"[..])),
+        ("none", None),
+    ] {
+        is_unverified(&with_provider(test, row(digest.clone()), program), PROGRAM);
+    }
+    // A row that does not say which program is right is not installed.
+    let mut without = row(digest);
+    without.as_object_mut().expect("an object").remove("files");
+    let staged = with_provider("without", without, Some(&good));
+    assert_eq!(staged.verified(linux()).err(), Some(Refusal::RowRefused));
 }
 
 /// The row with the release of `module` changed.

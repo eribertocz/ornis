@@ -50,7 +50,7 @@ pub use manager::{Phase, ServiceManager, Status};
 pub use ornis_windows::updater_has_settled;
 #[cfg(windows)]
 pub use readable::ReadableDisk;
-pub use rows::{Part, Rows};
+pub use rows::{Part, RowFiles, Rows};
 pub use simulated::{Power, SimulatedServices, SystemFault};
 pub use simulated_ground::SimulatedGround;
 pub use simulated_rows::SimulatedRows;

@@ -34,9 +34,8 @@ pub enum Required {
     GroupsClaim(String),
 }
 
-/// Every value of `client`, in the order in which it is asked. `refreshes` says that the module works while
-/// nobody looks.
-pub fn checklist(client: &Client, refreshes: bool, groups_claim: &str) -> Vec<Required> {
+/// Every value of `client`, in the order in which it is asked.
+pub fn checklist(client: &Client, groups_claim: &str) -> Vec<Required> {
     let mut required = vec![
         Required::Kind {
             has_secret: client.secret.is_some(),
@@ -46,7 +45,7 @@ pub fn checklist(client: &Client, refreshes: bool, groups_claim: &str) -> Vec<Re
     required.extend(client.returns.iter().cloned().map(Required::Return));
     required.extend(client.sign_out_returns.iter().cloned().map(Required::SignOutReturn));
     required.extend(client.sign_out_notice.iter().cloned().map(Required::SignOutNotice));
-    if refreshes {
+    if client.offline_access {
         required.push(Required::OfflineAccess);
     }
     required.push(Required::GroupsClaim(groups_claim.to_owned()));

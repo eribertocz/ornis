@@ -12,8 +12,10 @@ use crate::network::issuing_call::{self, Ask};
 use crate::office::Office;
 use ornis_authority::Certificate;
 use ornis_clock::{Clock, Monotonic};
+use ornis_compatibility::Table;
 use ornis_configuration::{Configuration, Host, IdentityPath};
 use ornis_durable::{Disk, DocumentError};
+use ornis_findings::Version;
 use ornis_identity::exchange::{Answer, LocalProvider, NoAnswer, Request};
 use ornis_identity::{PocketId, Way};
 use ornis_local_call::Caller;
@@ -187,11 +189,13 @@ impl Places {
         let links = Links::open(self.state.clone(), clock, monotonic.clone(), randomness.clone());
         let links = links.map_err(of_document(ornis_one_time_link::LINKS_FILE))?;
         let people = Arc::new(PeopleService::new(shared, links, engine, randomness.clone()));
-        let sheets = DiskRows::new(self.office.layout().clone())
-            .current_sheets()
-            .unwrap_or_default();
+        let rows = DiskRows::new(self.office.layout().clone());
+        let sheets = rows.current_sheets().unwrap_or_default();
+        let table = rows.current_table().ok().and_then(|bytes| Table::read(&bytes).ok());
+        let version = Version::parse(env!("CARGO_PKG_VERSION"));
+        let row = version.and_then(|version| table.as_ref()?.row(&version));
         let installation = Installation::new(self.office.layout().clone(), sheets, 1);
-        let watch = PeopleWatch::new(people.clone(), monotonic, client_identifiers(&installation));
+        let watch = PeopleWatch::new(people.clone(), monotonic, client_identifiers(&installation, row));
         Ok(Installed {
             people,
             run,
