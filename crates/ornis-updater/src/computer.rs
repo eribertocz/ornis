@@ -1,6 +1,5 @@
 //! The parts of this computer.
 
-use ornis_module::Layout;
 use ornis_release_files::Platform;
 use ornis_sigstore::{Program, Request, Sha256, SignerPolicy, Verdict, Verifier};
 use std::path::{Path, PathBuf};
@@ -17,17 +16,6 @@ pub fn platform_here() -> Option<Platform> {
         _ => return None,
     };
     Platform::parse(name)
-}
-
-/// The folders of this computer.
-pub fn layout_here() -> std::io::Result<Layout> {
-    #[cfg(windows)]
-    return Ok(Layout::windows(
-        &ornis_windows::programs_folder()?,
-        &ornis_windows::data_folder()?,
-    ));
-    #[cfg(unix)]
-    Ok(Layout::linux(Path::new("/")))
 }
 
 /// Verifies nothing: the program was built without the digest of its verifier.

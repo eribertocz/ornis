@@ -105,6 +105,31 @@ impl Computer for SimulatedComputer {
     }
 }
 
+/// The bytes of memory of this computer; 0 when they are not known, so that each service has twice what
+/// it needs (PRC-6.1).
+pub fn memory_here() -> u64 {
+    #[cfg(windows)]
+    return ornis_windows::computer_memory().unwrap_or(0);
+    #[cfg(unix)]
+    {
+        let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        let line = text.lines().find_map(|line| line.strip_prefix("MemTotal:"));
+        let kibibytes = line.and_then(|line| line.split_whitespace().next()?.parse::<u64>().ok());
+        kibibytes.map_or(0, |kibibytes| kibibytes.saturating_mul(1024))
+    }
+}
+
+/// The folders of this computer.
+pub fn layout_here() -> std::io::Result<Layout> {
+    #[cfg(windows)]
+    return Ok(Layout::windows(
+        &ornis_windows::programs_folder()?,
+        &ornis_windows::data_folder()?,
+    ));
+    #[cfg(unix)]
+    Ok(Layout::linux(Path::new("/")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

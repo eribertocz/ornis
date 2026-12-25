@@ -4,24 +4,8 @@ use crate::kept::Installed;
 use crate::message::Usage;
 use crate::refusal::Refusal;
 use crate::updater::Updater;
-use ornis_services::{Inside, SystemError, may_be_chosen};
-use std::path::{Path, PathBuf};
-
-/// The folders of Windows itself, which it states.
-#[cfg(windows)]
-fn system_folders() -> Vec<PathBuf> {
-    let stated = [
-        ornis_windows::programs_folder(),
-        ornis_windows::data_folder(),
-        ornis_windows::windows_folder(),
-    ];
-    stated.into_iter().flatten().collect()
-}
-
-#[cfg(unix)]
-const fn system_folders() -> Vec<PathBuf> {
-    Vec::new()
-}
+use ornis_services::{Inside, SystemError, may_be_chosen, system_folders};
+use std::path::Path;
 
 impl Updater {
     /// Make the folder for `usage` inside `folder`, for the account of `ornis` alone.

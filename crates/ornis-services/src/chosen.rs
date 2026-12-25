@@ -80,3 +80,20 @@ pub fn may_be_chosen(folder: &Path, layout: &Layout, system: &[PathBuf]) -> bool
         !folder.starts_with(&closed) && !closed.starts_with(&folder)
     })
 }
+
+/// The folders of Windows itself, which it states.
+#[cfg(windows)]
+pub fn system_folders() -> Vec<PathBuf> {
+    let stated = [
+        ornis_windows::programs_folder(),
+        ornis_windows::data_folder(),
+        ornis_windows::windows_folder(),
+    ];
+    stated.into_iter().flatten().collect()
+}
+
+/// The folders of the system that this one states: Linux has none besides those that are known.
+#[cfg(unix)]
+pub const fn system_folders() -> Vec<PathBuf> {
+    Vec::new()
+}

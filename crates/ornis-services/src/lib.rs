@@ -41,8 +41,8 @@ mod windows_ground;
 #[cfg(windows)]
 mod windows_services;
 
-pub use chosen::{is_in_a_disk, may_be_chosen};
-pub use computer::{Computer, OldSystem, SimulatedComputer, ThisComputer};
+pub use chosen::{is_in_a_disk, may_be_chosen, system_folders};
+pub use computer::{Computer, OldSystem, SimulatedComputer, ThisComputer, layout_here, memory_here};
 pub use disk_rows::DiskRows;
 pub use error::SystemError;
 pub use foreign::{FOREIGN_LIMIT, open_foreign, read_foreign, read_mark};
