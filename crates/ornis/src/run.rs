@@ -1,7 +1,7 @@
 //! `ornis run` (PRC-7.5): from the configuration to the stop signal.
 
 use crate::arguments::Folders;
-use crate::domain::{COMPANY_TASK, Company};
+use crate::domain::OwnDomain;
 use crate::identity::{
     CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, PeopleAssistants, Places,
 };
@@ -56,26 +56,17 @@ pub struct Parts {
 /// The assistants of this version.
 struct OwnAssistants {
     people: Option<PeopleAssistants>,
-    company: Option<Company>,
+    domain: Option<OwnDomain>,
 }
 
 impl Assistants for OwnAssistants {
     fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
-        match identifier {
-            COMPANY_TASK => self.company.as_ref()?.again(parameters),
-            _ => self.people.as_ref()?.build(identifier, parameters),
-        }
+        let of_domain = self
+            .domain
+            .as_ref()
+            .and_then(|domain| domain.again(identifier, parameters));
+        of_domain.or_else(|| self.people.as_ref()?.build(identifier, parameters))
     }
-}
-
-/// What loads the certificate of a company, with the office door.
-fn company_certificate(parts: &Parts) -> Option<Company> {
-    Some(Company {
-        updater: parts.office.as_ref()?.updater.clone(),
-        roots: parts.network.as_ref()?.trusted.clone(),
-        clock: parts.clock.clone(),
-        zone: parts.zone.clone(),
-    })
 }
 
 /// How far behind a clock is wrong (PRC-4.4).
@@ -110,7 +101,7 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
         let people = Opened::open(places(&configuration, parts, &state)).map_err(unknown)?;
         let assistants = OwnAssistants {
             people: people.assistants(),
-            company: company_certificate(parts),
+            domain: OwnDomain::new(&configuration, parts, &state),
         };
         settle(&engine, &assistants, folders, parts, output)?;
         let following = people.start(&engine).map_err(unknown)?;
@@ -131,7 +122,7 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
     };
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
-    let network = RunningNetwork::start(&configuration, parts);
+    let network = RunningNetwork::start(&configuration, parts, people.assistants.domain.as_ref());
     go_on(&mut state, &engine, parts, (network, &people), output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     STOPPED

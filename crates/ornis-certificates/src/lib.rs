@@ -13,7 +13,7 @@ mod place;
 mod roots;
 mod system_roots;
 
-pub use address::{Address, NAMES};
+pub use address::{Address, Challenge, NAMES};
 pub use check::{Accepted, Expected, Invalid, check, fingerprint, installed};
 pub use place::{Files, InPlace, NotPlaced, Place, SecretFolder};
 pub use roots::{KnownRoots, TrustedPath, TrustedRoots};

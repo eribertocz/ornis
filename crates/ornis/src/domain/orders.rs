@@ -1,0 +1,165 @@
+//! What is left of each order between two starts (PRC-7.13): `orders.json`, in the state folder.
+
+use ornis_acme::LONGEST_WAIT;
+use ornis_durable::{Disk, DocumentError, FileName, Version, read_document, replace_document};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::time::{Duration, SystemTime};
+
+/// The file of the orders.
+pub const ORDERS_FILE: &str = "orders.json";
+
+/// How long until a failed order is tried again the first time, and at most (NET-3.9, 4).
+const FIRST_RETRY: Duration = Duration::from_secs(60 * 60);
+const LONGEST_RETRY: Duration = Duration::from_secs(24 * 60 * 60);
+/// The least that is waited, whatever the authority says.
+const SHORTEST_WAIT: Duration = Duration::from_secs(60);
+
+/// An instant that a document may not have.
+mod optional_instant {
+    use ornis_clock::instant::{read, written};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+    use std::time::SystemTime;
+
+    #[allow(clippy::ref_option, reason = "serde gives a reference to the field")]
+    pub fn serialize<S: Serializer>(instant: &Option<SystemTime>, serializer: S) -> Result<S::Ok, S::Error> {
+        instant.map(written).serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<SystemTime>, D::Error> {
+        let text: Option<String> = Option::deserialize(deserializer)?;
+        let read = |text: String| read(&text).ok_or_else(|| de::Error::custom("not an instant"));
+        text.map(read).transpose()
+    }
+}
+
+/// The window that the authority gave for a certificate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeptWindow {
+    /// Its first moment.
+    #[serde(with = "ornis_clock::instant")]
+    pub start: SystemTime,
+    /// Its last one.
+    #[serde(with = "ornis_clock::instant")]
+    pub end: SystemTime,
+}
+
+/// The renewal of a certificate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Renewal {
+    /// The SHA-256 of the certificate: it is of no other.
+    pub certificate: String,
+    /// The window, when the authority gave one.
+    pub window: Option<KeptWindow>,
+    /// The instant at which it is renewed.
+    #[serde(with = "ornis_clock::instant")]
+    pub at: SystemTime,
+    /// When the window is asked again.
+    #[serde(with = "ornis_clock::instant")]
+    pub ask_again: SystemTime,
+}
+
+/// What is kept of one name.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    /// The address of its open order.
+    pub order: Option<String>,
+    /// The value of its challenge, until it is deleted from the domain.
+    pub value: Option<String>,
+    /// When its certificate is renewed.
+    pub renewal: Option<Renewal>,
+    /// How many times in a row its order failed.
+    pub failures: u32,
+    /// Nothing is asked for it before this instant.
+    #[serde(with = "optional_instant")]
+    pub not_before: Option<SystemTime>,
+    /// Whether the authority said that instant: a person does not shorten it.
+    pub is_limited: bool,
+}
+
+impl Entry {
+    /// Whether something may be asked for it at `now`. An instant that is further away than anybody could have said is
+    /// that of a clock that was wrong.
+    pub fn may_ask(&self, now: SystemTime) -> bool {
+        self.not_before
+            .is_none_or(|instant| instant <= now || instant > now + LONGEST_WAIT)
+    }
+
+    /// Its order failed at `now`: after 1 hour, and then after twice the time before, at most once a day.
+    pub fn failed(&mut self, now: SystemTime) {
+        self.failures = self.failures.saturating_add(1);
+        let doubled = 2u32.saturating_pow(self.failures - 1);
+        self.not_before = Some(now + FIRST_RETRY.saturating_mul(doubled).min(LONGEST_RETRY));
+        self.is_limited = false;
+    }
+
+    /// The authority asked at `now` to wait until `until`.
+    pub fn limited(&mut self, now: SystemTime, until: SystemTime) {
+        self.not_before = Some(until.max(now + SHORTEST_WAIT));
+        self.is_limited = true;
+    }
+
+    /// Its certificate came at `now`. Whatever window the authority gives for it, no other is asked for
+    /// a day.
+    pub fn succeeded(&mut self, now: SystemTime) {
+        *self = Self {
+            value: self.value.take(),
+            not_before: Some(now + LONGEST_RETRY),
+            ..Self::default()
+        };
+    }
+
+    /// A person asks to try now: what the authority said stays.
+    pub fn again(&mut self) {
+        if !self.is_limited {
+            self.not_before = None;
+        }
+    }
+}
+
+/// The document of the orders, by the name of each service in the domain.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Orders {
+    version: Version<1>,
+    names: BTreeMap<String, Entry>,
+}
+
+fn file() -> Result<FileName, DocumentError> {
+    FileName::new(ORDERS_FILE).ok_or(DocumentError::Format)
+}
+
+impl Orders {
+    /// Those that the state folder has.
+    pub fn read(state: &dyn Disk) -> Result<Self, DocumentError> {
+        Ok(read_document(state, &file()?)?.unwrap_or_default())
+    }
+
+    /// Keep them in the state folder.
+    pub fn keep(&self, state: &dyn Disk) -> Result<(), DocumentError> {
+        replace_document(state, &file()?, self)
+    }
+
+    /// What is kept of `name`.
+    pub fn of(&self, name: &str) -> Entry {
+        self.names.get(name).cloned().unwrap_or_default()
+    }
+
+    /// What is kept of `name`, to change it.
+    pub fn of_mut(&mut self, name: &str) -> &mut Entry {
+        self.names.entry(name.to_owned()).or_default()
+    }
+
+    /// What is kept of every name.
+    pub fn all_mut(&mut self) -> impl Iterator<Item = (&str, &mut Entry)> {
+        self.names.iter_mut().map(|(name, entry)| (name.as_str(), entry))
+    }
+
+    /// Keep only the names of `names`: the others are of an address of before.
+    pub fn keep_only(&mut self, names: &[String]) {
+        self.names.retain(|name, _| names.contains(name));
+    }
+}

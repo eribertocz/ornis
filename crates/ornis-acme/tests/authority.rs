@@ -13,7 +13,7 @@ const NAME: &str = "data.company.example";
 /// What every authority does with an order, from its account to its certificate.
 fn suite(authority: &dyn AcmeAuthority, records: &Records) {
     assert!(authority.terms().expect("the terms").is_some());
-    let account = authority.register().expect("an account");
+    let account = authority.register(None).expect("an account");
     assert!(account.key.contains("PRIVATE KEY"));
     assert!(!format!("{account:?}").contains("PRIVATE KEY"));
 

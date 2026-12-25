@@ -13,7 +13,7 @@ mod schema;
 use callers::{FOR_ITSELF, FOR_OTHERS, Heard, OWN, address_of, helper, installation, now, root_of, task, updater};
 use ornis::network::address::{AddressError, Preparation};
 use ornis::network::checks::{Computer, SimulatedComputer, ThisComputer, look};
-use ornis::network::issuing_call::{Ask, Authority, IssuingError, ask};
+use ornis::network::issuing_call::{Ask, Authority, IssuingError, Permission, ask};
 use ornis::updater_call::UpdaterError;
 use ornis_clock::ManualClock;
 use ornis_firewall::NetworkCategory;
@@ -102,6 +102,30 @@ fn arc_1_3_every_call_to_the_issuing_helper_is_of_its_schema() {
         },
         Ask::RenewIntermediate {
             recovery: text("AGE-SECRET"),
+        },
+        Ask::DescribePermission {},
+        Ask::Permit {
+            permission: Permission {
+                server: text("192.0.2.53"),
+                zone: text("example.com"),
+                address: text("ornis.example.com"),
+                key_name: text("ornis-key"),
+                algorithm: text("hmac-sha256"),
+                key: text("QUdF").into(),
+            },
+        },
+        Ask::UndoPermit {},
+        Ask::AddChallenge {
+            name: text("ornis.example.com"),
+            value: "a".repeat(43),
+        },
+        Ask::HasChallenge {
+            name: text("ornis.example.com"),
+            value: "a".repeat(43),
+        },
+        Ask::RemoveChallenge {
+            name: text("ornis.example.com"),
+            value: "a".repeat(43),
         },
     ];
     for operation in &every {

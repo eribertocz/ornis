@@ -1,0 +1,283 @@
+//! When the certificate of a public authority is renewed, and what a person sees when it is not (NET-3.4, NET-3.10).
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+#[path = "support/domain.rs"]
+mod domain;
+#[path = "support/public.rs"]
+mod public;
+
+use ornis::domain::{Orders, Renewal, renewal_of};
+use ornis::network::{Change, Look};
+use ornis_acme::{AcmeError, SimulatedFault, Window};
+use ornis_authority::Validity;
+use ornis_notices::{Cause, CertificateLevel};
+use ornis_random::{CountingRandomness, FailingRandomness, SystemRandomness};
+use public::{DAY, HOUR, SERVICES, World, found, renewed};
+use std::collections::BTreeSet;
+use std::time::{Duration, SystemTime};
+
+const NAME: &str = "data.ornis.example.com";
+
+fn renewal(world: &World) -> Renewal {
+    let orders = Orders::read(&world.state).expect("the orders");
+    orders.of(NAME).renewal.expect("a renewal")
+}
+
+/// An installation whose certificates last 45 days and were given now, with the window that begins and ends so many days
+/// from now.
+fn of_45_days(test: &str, window: Option<(u32, u32)>) -> World {
+    let world = World::new(test);
+    world.authority.set_lifetime(DAY * 45);
+    let now = world.now();
+    world.authority.set_window(window.map(|(start, end)| Window {
+        start: now + DAY * start,
+        end: now + DAY * end,
+        ask_again: None,
+    }));
+    world.settle(&mut world.watch());
+    assert!(world.has_all());
+    world.authority.take_calls();
+    world
+}
+
+#[test]
+fn net_3_4_a_certificate_of_45_days_is_renewed_in_its_window() {
+    let world = of_45_days("window", Some((20, 22)));
+    let mut watch = world.watch();
+    let first = world.now();
+    world.settle(&mut watch);
+    let at = renewal(&world).at;
+    assert!(at >= first + DAY * 20 - HOUR && at <= first + DAY * 22 + HOUR, "{at:?}");
+    let mut asked = 0;
+    while world.now() + HOUR < at {
+        assert!(renewed(&world.settle(&mut watch)).is_empty());
+        asked += world
+            .authority
+            .take_calls()
+            .iter()
+            .filter(|call| *call == "window")
+            .count();
+        world.domain.clock.advance(HOUR);
+    }
+    // Every 6 hours for each of the three.
+    let days = usize::try_from(at.duration_since(first).expect("later").as_secs() / 86_400).expect("a number");
+    assert!(
+        asked >= 3 * 4 * days && asked <= 3 * 4 * (days + 1) + 3,
+        "{asked} in {days} days"
+    );
+    world.domain.clock.advance(DAY * 3);
+    let changes = world.settle(&mut watch);
+    assert_eq!(renewed(&changes).len(), 3);
+    assert!(found(&changes).is_empty(), "{changes:?}");
+    // The new one says which it replaces.
+    let replaced = world.authority.replaced();
+    assert_eq!(replaced.iter().filter(|replaced| replaced.is_some()).count(), 3);
+}
+
+#[test]
+fn net_3_10_a_window_in_the_past_means_now_and_never_more_than_once_a_day() {
+    let world = of_45_days("past", None);
+    let now = world.now();
+    world.authority.set_window(Some(Window {
+        start: now - DAY * 3,
+        end: now - DAY,
+        ask_again: None,
+    }));
+    let mut watch = world.watch();
+    // The day of the certificate has to end first.
+    world.domain.clock.advance(DAY + HOUR);
+    let mut times = 0;
+    for _ in 0..(5 * 24) {
+        times += renewed(&world.settle(&mut watch)).len();
+        world.domain.clock.advance(HOUR);
+    }
+    assert!((3 * 4..=3 * 5).contains(&times), "{times} renewals in 5 days");
+}
+
+#[test]
+fn net_3_10_without_a_window_or_with_one_without_sense_two_thirds_of_the_life_decide() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let validity = Validity {
+        not_before: now,
+        not_after: now + DAY * 45,
+    };
+    let window = |start, end| {
+        Some(Window {
+            start,
+            end,
+            ask_again: None,
+        })
+    };
+    let without_sense = [
+        None,
+        window(now + DAY * 20, now + DAY * 10),
+        window(now + DAY * 20, now + DAY * 20),
+        window(now + DAY * 45, now + DAY * 50),
+    ];
+    for window in without_sense {
+        let renewal = renewal_of(("mark", validity), window, None, now, &SystemRandomness);
+        assert_eq!((renewal.at, renewal.window), (now + DAY * 30, None), "{window:?}");
+        assert_eq!(renewal.ask_again, now + HOUR * 6);
+    }
+    // One that goes on after the certificate is cut to its life, and one before it is now.
+    let long = renewal_of(
+        ("mark", validity),
+        window(now + DAY * 44, now + DAY * 900),
+        None,
+        now,
+        &SystemRandomness,
+    );
+    assert!(long.at >= now + DAY * 44 && long.at <= now + DAY * 45);
+    let old = SystemTime::UNIX_EPOCH - Duration::from_secs(300_000_000_000);
+    let past = renewal_of(("mark", validity), window(old, old + DAY), None, now, &SystemRandomness);
+    assert_eq!(past.at, now);
+    // A source of randomness that fails renews at two thirds.
+    let failed = renewal_of(
+        ("mark", validity),
+        window(now, now + DAY),
+        None,
+        now,
+        &FailingRandomness,
+    );
+    assert_eq!(failed.at, now + DAY * 30);
+}
+
+#[test]
+fn net_3_10_the_instant_is_one_at_random_that_stays_while_the_window_is_the_same() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let validity = Validity {
+        not_before: now,
+        not_after: now + DAY * 45,
+    };
+    let window = |wait| {
+        Some(Window {
+            start: now + DAY * 20,
+            end: now + DAY * 22,
+            ask_again: wait,
+        })
+    };
+    let drawn: BTreeSet<_> = (0..20)
+        .map(|_| renewal_of(("mark", validity), window(None), None, now, &SystemRandomness).at)
+        .collect();
+    assert!(drawn.len() > 10, "{drawn:?}");
+    let first = renewal_of(
+        ("mark", validity),
+        window(None),
+        None,
+        now,
+        &CountingRandomness::starting_at(1),
+    );
+    let again = |certificate, window| {
+        renewal_of(
+            (certificate, validity),
+            window,
+            Some(&first),
+            now + HOUR,
+            &CountingRandomness::starting_at(99),
+        )
+        .at
+    };
+    assert_eq!(again("mark", window(None)), first.at);
+    assert_ne!(again("another", window(None)), first.at);
+    // When it is asked again is what the authority says, within a minute and a day.
+    for (said, kept) in [(0, 60), (3_600, 3_600), (90 * 86_400, 86_400)] {
+        let wait = window(Some(Duration::from_secs(said)));
+        let renewal = renewal_of(("mark", validity), wait, None, now, &SystemRandomness);
+        assert_eq!(renewal.ask_again, now + Duration::from_secs(kept));
+    }
+}
+
+#[test]
+fn net_3_10_a_computer_that_slept_through_the_instant_renews_when_it_wakes_up() {
+    let world = of_45_days("asleep", Some((20, 22)));
+    let mut watch = world.watch();
+    world.settle(&mut watch);
+    world.domain.clock.advance(DAY * 40);
+    assert_eq!(renewed(&world.settle(&mut watch)).len(), 3);
+    // Also when the certificate ended meanwhile.
+    world.domain.clock.advance(DAY * 80);
+    assert_eq!(renewed(&world.settle(&mut world.watch())).len(), 3);
+}
+
+#[test]
+fn net_3_10_the_clock_of_a_computer_that_was_wrong_closes_no_door() {
+    let world = of_45_days("clock", None);
+    let right = world.now();
+    world.domain.clock.move_system_clock(right + DAY * 3_650);
+    world.settle(&mut world.watch());
+    world.domain.clock.move_system_clock(right + DAY * 2);
+    let mut watch = world.watch();
+    world.settle(&mut watch);
+    let renewal = renewal(&world);
+    assert!(
+        renewal.at < right + DAY * 45 && renewal.ask_again <= world.now() + DAY,
+        "{renewal:?}"
+    );
+}
+
+#[test]
+fn net_3_4_a_renewal_that_fails_has_a_notice_at_one_third_and_a_severe_one_at_7_days() {
+    let world = of_45_days("notices", None);
+    let mut watch = world.watch();
+    world
+        .authority
+        .set_fault(Some(SimulatedFault::Every(AcmeError::Unreachable)));
+    let mut seen = Vec::new();
+    for day in 0..45 {
+        for change in world.settle(&mut watch) {
+            if let Change::Found(Cause::Certificate { name, level }) = change
+                && name == NAME
+                && seen.last().is_none_or(|(_, last)| *last != level)
+            {
+                seen.push((day, level));
+            }
+        }
+        world.domain.clock.advance(DAY);
+    }
+    // It begins an hour before it is given.
+    assert_eq!(
+        seen,
+        [(30, CertificateLevel::LastThird), (38, CertificateLevel::Ending)]
+    );
+    world.authority.set_fault(None);
+    let changes = world.settle(&mut watch);
+    assert_eq!(renewed(&changes).len(), 3);
+    for (_, name) in SERVICES {
+        let solved = Change::Solved(Cause::Certificate {
+            name: name.to_owned(),
+            level: CertificateLevel::LastThird,
+        });
+        assert!(changes.contains(&solved), "{name}: {changes:?}");
+    }
+}
+
+#[test]
+fn net_3_4_a_renewal_that_goes_well_has_no_notice() {
+    let world = of_45_days("quiet", None);
+    let mut watch = world.watch();
+    for _ in 0..90 {
+        let changes = world.settle(&mut watch);
+        assert!(found(&changes).is_empty(), "{changes:?}");
+        world.domain.clock.advance(DAY);
+    }
+}
+
+#[test]
+fn net_3_10_an_authority_that_does_not_answer_about_the_window_leaves_what_it_said() {
+    let world = of_45_days("deaf", Some((10, 11)));
+    let mut watch = world.watch();
+    world.settle(&mut watch);
+    let said = renewal(&world);
+    world
+        .authority
+        .set_fault(Some(SimulatedFault::Every(AcmeError::Unreachable)));
+    world.domain.clock.advance(HOUR * 7);
+    world.settle(&mut watch);
+    let kept = renewal(&world);
+    assert_eq!((kept.at, kept.window), (said.at, said.window));
+    assert!(kept.ask_again > world.now());
+    watch.look();
+}

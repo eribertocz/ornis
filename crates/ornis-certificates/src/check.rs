@@ -43,6 +43,26 @@ impl Invalid {
             Self::Chain => "certificate-chain",
         }
     }
+
+    /// What the word `word` says of `chain`, which was to be for the name `name`; `None` when it is none of them.
+    pub fn of_word(word: &str, chain: &str, name: &str) -> Option<Self> {
+        let dates = || {
+            let leaf = parsed(&File::read(chain)?.leaf)?;
+            let validity = leaf.tbs_certificate().validity();
+            Some(Self::Dates {
+                not_before: validity.not_before.to_system_time(),
+                not_after: validity.not_after.to_system_time(),
+            })
+        };
+        let others = [
+            Self::Unreadable,
+            Self::OtherKey,
+            Self::NameMissing(name.to_owned()),
+            Self::Chain,
+        ];
+        let mut all = others.into_iter().chain(dates());
+        all.find(|invalid| invalid.word() == word)
+    }
 }
 
 impl fmt::Display for Invalid {

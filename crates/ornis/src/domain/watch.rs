@@ -1,6 +1,7 @@
 //! What `ornis` does for an address with a domain while it runs: the rules of the firewall, the certificate of each
 //! service and its notices.
 
+use crate::domain::public::PublicCertificates;
 use crate::network::address::{self, Address, AddressError};
 use crate::network::{Change, Look, Renewed, owners_of, ports_taken};
 use crate::office::Office;
@@ -12,14 +13,15 @@ use ornis_module::Owner;
 use ornis_notices::{Cause, CertificateLevel};
 use ornis_ports::Ports;
 use ornis_random::{Randomness, TaskIdentifier};
+use ornis_schedule::ASK_AGAIN;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 /// How often the certificate of a company is compared with that of each service, when nothing changed it.
 const COMPARE: Duration = Duration::from_secs(60 * 60);
 
-/// How near the end of a certificate of a company is at `now` (NET-3.4): `None` before its last third.
-pub fn company_level(validity: Validity, now: SystemTime) -> Option<CertificateLevel> {
+/// How near the end of a certificate that this installation did not sign is at `now` (NET-3.4): `None` before its last third.
+pub fn certificate_level(validity: Validity, now: SystemTime) -> Option<CertificateLevel> {
     let left = validity.not_after.duration_since(now).unwrap_or_default();
     if left <= SEVERE_REMAINING {
         return Some(CertificateLevel::Ending);
@@ -38,6 +40,8 @@ pub struct DomainWatch {
     /// Operation 4 as it ended (NET-5.9).
     prepared: Option<Operation>,
     is_undone: bool,
+    /// The certificates of the public authority; none when the company brings its own.
+    public: Option<PublicCertificates>,
     /// The certificate of the company that the console has.
     company: Option<Validity>,
     /// When it is compared again.
@@ -62,8 +66,17 @@ impl DomainWatch {
             randomness,
             prepared: None,
             is_undone: false,
+            public: None,
             company: None,
             compare: None,
+        }
+    }
+
+    /// The same, with the certificates of a public authority (NET-3.1).
+    pub fn with_public(self, public: PublicCertificates) -> Self {
+        Self {
+            public: Some(public),
+            ..self
         }
     }
 
@@ -144,13 +157,22 @@ impl Look for DomainWatch {
         let owners = owners_of(&self.office);
         let mut changes = ports_taken(self.ports.as_ref(), &owners, None);
         let now = self.clock.now();
+        if let Some(mut public) = self.public.take() {
+            let mut calls = Vec::new();
+            let address = || self.domain.to_string();
+            let mut ask = |owner: &str| self.ask(owner, Secret::InPlace { address: address() }, &mut calls);
+            let looked = public.look(&owners, &mut ask);
+            self.public = Some(public);
+            changes.extend(calls.into_iter().chain(looked));
+            return changes;
+        }
         self.share(&owners, now, &mut changes);
         if let Some(validity) = self.company {
             let cause = |level| Cause::CompanyCertificate {
                 level,
                 end: validity.not_after,
             };
-            changes.push(company_level(validity, now).map_or_else(
+            changes.push(certificate_level(validity, now).map_or_else(
                 || Change::Solved(cause(CertificateLevel::LastThird)),
                 |level| Change::Found(cause(level)),
             ));
@@ -160,6 +182,12 @@ impl Look for DomainWatch {
 
     fn undo(&mut self, task: TaskIdentifier) -> Result<(), AddressError> {
         self.is_undone = true;
+        if let Some(public) = &mut self.public {
+            public.give_up();
+        }
         address::undo(self.office.updater.as_ref(), task, &self.address)
+    }
+    fn rest(&self) -> Duration {
+        self.public.as_ref().map_or(ASK_AGAIN, PublicCertificates::rest)
     }
 }

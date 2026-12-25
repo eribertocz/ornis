@@ -212,15 +212,17 @@ impl AcmeAuthority for SimulatedAuthority {
         self.call("terms", |state| Ok(state.terms.clone()))
     }
 
-    fn register(&self) -> Result<Account, AcmeError> {
+    fn register(&self, known: Option<&Account>) -> Result<Account, AcmeError> {
         self.call("register", |state| {
-            let address = format!("https://authority.example/account/{}", state.accepted.len() + 1);
-            state.accepted.insert(address.clone(), state.terms.clone());
-            let key = KeyPair::generate().map_err(|_| AcmeError::Refused)?;
-            Ok(Account {
-                address,
-                key: Zeroizing::new(key.serialize_pem()),
-            })
+            let account = match known {
+                Some(known) => known.clone(),
+                None => Account {
+                    address: format!("https://authority.example/account/{}", state.accepted.len() + 1),
+                    key: Zeroizing::new(KeyPair::generate().map_err(|_| AcmeError::Refused)?.serialize_pem()),
+                },
+            };
+            state.accepted.insert(account.address.clone(), state.terms.clone());
+            Ok(account)
         })
     }
 

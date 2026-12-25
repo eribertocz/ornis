@@ -84,8 +84,9 @@ pub trait AcmeAuthority: Send + Sync {
     /// The address of the terms that it has now, if it has any.
     fn terms(&self) -> Result<Option<String>, AcmeError>;
 
-    /// Make an account with a new key, for somebody who accepted the terms.
-    fn register(&self) -> Result<Account, AcmeError>;
+    /// Make an account for somebody who accepted the terms: with a new key, or with that of `known`, which the authority
+    /// may still have and then stays the same account.
+    fn register(&self, known: Option<&Account>) -> Result<Account, AcmeError>;
 
     /// Ask for a certificate for `name` alone: the address of the order. `replaces` is the certificate in use, a leaf and
     /// its intermediates in PEM, which the new one is told to replace when the authority understands it (NET-3.10).

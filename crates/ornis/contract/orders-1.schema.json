@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "orders.json",
+  "description": "What is left of the order of each certificate of a public authority, in the state folder of ornis (PRC-7.13).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "names"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "names": {
+      "description": "By the name of each service in the domain.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order",
+          "value",
+          "renewal",
+          "failures",
+          "not_before",
+          "is_limited"
+        ],
+        "properties": {
+          "order": {
+            "description": "The address of its open order.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "description": "The value of its challenge, until it is deleted from the domain.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "renewal": {
+            "description": "When its certificate is renewed.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "certificate",
+                  "window",
+                  "at",
+                  "ask_again"
+                ],
+                "properties": {
+                  "certificate": {
+                    "description": "The SHA-256 of the certificate.",
+                    "type": "string"
+                  },
+                  "window": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "start",
+                          "end"
+                        ],
+                        "properties": {
+                          "start": {
+                            "type": "string",
+                            "description": "RFC 3339, UTC, with milliseconds."
+                          },
+                          "end": {
+                            "type": "string",
+                            "description": "RFC 3339, UTC, with milliseconds."
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "at": {
+                    "type": "string",
+                    "description": "RFC 3339, UTC, with milliseconds."
+                  },
+                  "ask_again": {
+                    "type": "string",
+                    "description": "RFC 3339, UTC, with milliseconds."
+                  }
+                }
+              }
+            ]
+          },
+          "failures": {
+            "description": "How many times in a row its order failed.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_before": {
+            "description": "Nothing is asked for it before this instant.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_limited": {
+            "description": "Whether the authority said that instant.",
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

@@ -128,11 +128,15 @@ pub struct AcmeClient {
     known: Mutex<Option<(Account, instant_acme::Account)>>,
 }
 
-/// Run `future` to its end. Each exchange in it has its own limit of time, and none waits for the authority to end
-/// something.
+/// The longest that one call may take, whatever its exchanges: an authority that answers each of them late holds nobody.
+const LONGEST_CALL: Duration = Duration::from_secs(60);
+
+/// Run `future` to its end, or to that of its time.
 fn block_on<T>(future: impl Future<Output = Result<T, AcmeError>>) -> Result<T, AcmeError> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
-    runtime.map_err(|_| AcmeError::Unreachable)?.block_on(future)
+    let runtime = runtime.map_err(|_| AcmeError::Unreachable)?;
+    let ended = runtime.block_on(async { tokio::time::timeout(LONGEST_CALL, future).await });
+    ended.unwrap_or(Err(AcmeError::Unreachable))
 }
 
 /// The challenge of the one name of `order`, by DNS-01 alone (NET-3.2): its state and its value.
@@ -232,13 +236,17 @@ impl AcmeAuthority for AcmeClient {
         block_on(async { Ok(self.directory().await?.terms) })
     }
 
-    fn register(&self) -> Result<Account, AcmeError> {
-        let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(|_| AcmeError::Refused)?;
-        let der = Zeroizing::new(key.serialize_der());
-        let pem = Zeroizing::new(key.serialize_pem());
+    fn register(&self, known: Option<&Account>) -> Result<Account, AcmeError> {
+        let pem = match known {
+            Some(known) => known.key.clone(),
+            None => {
+                let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(|_| AcmeError::Refused)?;
+                Zeroizing::new(key.serialize_pem())
+            }
+        };
+        let pair = PrivatePkcs8KeyDer::from_pem_slice(pem.as_bytes()).map_err(|_| AcmeError::Refused)?;
         block_on(async {
             self.directory().await?;
-            let pair = PrivatePkcs8KeyDer::from(der.to_vec());
             let own = Key::from_pkcs8_der(pair.clone_key()).map_err(|_| AcmeError::Refused)?;
             let directory = self.way.directory.as_str().to_owned();
             let made = self

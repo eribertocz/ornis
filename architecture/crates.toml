@@ -162,6 +162,7 @@ depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 layer = "programs"
 depends_on = [
     "ornis-access",
+    "ornis-acme",
     "ornis-authority",
     "ornis-catalog",
     "ornis-certificates",

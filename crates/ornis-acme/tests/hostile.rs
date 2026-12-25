@@ -34,7 +34,7 @@ impl Rig {
     }
 
     fn account(&self) -> Account {
-        self.client.register().expect("an account")
+        self.client.register(None).expect("an account")
     }
 
     fn instead(&self, path: &str, answers: &[Answer]) {
@@ -63,7 +63,7 @@ fn net_3_9_a_directory_with_an_address_of_another_host_is_refused_and_nothing_mo
             ..Hostile::default()
         });
         assert_eq!(rig.client.terms(), Err(AcmeError::Refused), "{member} {address}");
-        assert_eq!(rig.client.register(), Err(AcmeError::Refused), "{member} {address}");
+        assert_eq!(rig.client.register(None), Err(AcmeError::Refused), "{member} {address}");
         assert_eq!(
             rig.server.take_asked(),
             ["GET /directory", "GET /directory"],
@@ -208,7 +208,7 @@ fn net_3_9_an_answer_that_is_none_of_an_authority_is_no_answer() {
         ..Hostile::default()
     });
     assert_eq!(rig.client.terms(), Err(AcmeError::Unreachable));
-    assert_eq!(rig.client.register(), Err(AcmeError::Unreachable));
+    assert_eq!(rig.client.register(None), Err(AcmeError::Unreachable));
 }
 
 #[test]

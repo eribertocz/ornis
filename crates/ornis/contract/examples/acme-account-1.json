@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "directory": "https://authority.example/directory",
+  "address": "https://authority.example/account/1",
+  "key": "an example, not a key at all",
+  "terms": "https://authority.example/terms/1",
+  "accepted_by": {
+    "issuer": "https://id.ornis.example.com",
+    "subject": "example"
+  },
+  "accepted": "2027-01-15T08:00:00.000Z"
+}

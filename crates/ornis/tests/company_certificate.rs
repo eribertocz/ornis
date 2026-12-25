@@ -11,7 +11,7 @@ mod domain;
 
 use company::Authority;
 use domain::{ADDRESS, BOTH, Domain, address, locked};
-use ornis::domain::{COMPANY_TASK, Company, DomainWatch, Restarts, company_level};
+use ornis::domain::{COMPANY_TASK, Company, DomainWatch, Restarts, certificate_level};
 use ornis::network::address::Address;
 use ornis::network::{Change, Look, Renewed};
 use ornis::state::State;
@@ -313,7 +313,7 @@ fn net_3_4_and_net_3_6_the_notices_of_a_company_certificate_come_at_one_third_an
             .domain
             .clock
             .advance(now.duration_since(world.domain.clock.now()).expect("later"));
-        assert_eq!(company_level(life, now), level, "{left}");
+        assert_eq!(certificate_level(life, now), level, "{left}");
         let found = watch.look().into_iter().find_map(|change| match change {
             Change::Found(Cause::CompanyCertificate { level, end }) => Some((level, end)),
             _ => None,

@@ -34,11 +34,20 @@ pub fn is_valid(schema: &Value, value: &Value) -> bool {
                 .all(|(name, member)| known.get(name).is_none_or(|schema| is_valid(schema, member)))
         }),
         "additionalProperties" => {
-            assert_eq!(rule, &Value::Bool(false), "only closed objects");
-            let known = &members["properties"];
-            value
-                .as_object()
-                .is_none_or(|object| object.keys().all(|name| known.get(name).is_some()))
+            let known = members.get("properties");
+            let is_known = |name: &str| known.is_some_and(|known| known.get(name).is_some());
+            // Closed, or a map whose members are all of one schema.
+            let is_right = |member: &Value| match rule {
+                Value::Bool(open) => {
+                    assert!(!open, "only closed objects");
+                    false
+                }
+                schema => is_valid(schema, member),
+            };
+            value.as_object().is_none_or(|object| {
+                let others = object.iter().filter(|(name, _)| !is_known(name));
+                others.map(|(_, member)| member).all(is_right)
+            })
         }
         "minLength" => value
             .as_str()
