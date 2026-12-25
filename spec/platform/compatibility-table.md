@@ -165,7 +165,6 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | `rows[].not_included` | list of module names | CMP-1.3 |
 | `rows[].bundled_provider` | `{name, version, signer, files}` or `null` | The bundled provider of the row, `null` before IDP-5 passes. `files` is a list of `{platform, name, sha256}`, one for each platform of the row; a row with a provider and without them is not installed (IDP-4.3) |
 | `rows[].configuration_names` | object, module name → file name; optional | The name of the configuration file of a module that finds it by its name, as `project.toml` of Mergus (PRC-5.9); one that is absent uses `<module>.toml` |
-| `rows[].kept_folders` | object, module name → list of folder names; optional | What a tool keeps for itself inside its project, which a new project never replaces (FIG-3.4) |
 | `rows[].clients` | object, module name → `{redirect_paths, sign_out_paths, back_channel_logout_path, offline_access, scopes}` | The addresses of the client of each module that signs persons in (IDP-7.10), and the scopes that it asks for (ACS-1.11); the writer refuses a client without `scopes`, and a reader gives it none; from 0.3.0 |
 | `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
 | `rows[].summary` | `{es, en}`, plain text, at most 600 characters each | What the row brings, for UPG-1.2 |

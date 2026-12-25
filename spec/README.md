@@ -69,7 +69,6 @@ A rule file targets 300 lines and never exceeds 500.
 | ARC | Architecture of `ornis` | `engineering/architecture.md` |
 | GRW | Growing to several computers | `behavior/growth.md` |
 | ADM | Administration console and rescue | `behavior/console.md` |
-| FIG | The first figure: who does each part, and running a tool | `behavior/first-figure.md` |
 | NTC | Lasting notices | `behavior/notices.md` |
 | SEC | Threat model | `security/threat-model.md` |
 | CFG | Configuration and outbound connections | `reference/configuration.md` |

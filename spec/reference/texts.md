@@ -335,9 +335,6 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.record.passkey-removed` | "Passkey removed" | "Llave de acceso quitada" |
 | `console.record.passkey-reviewed` | "Removed passkey reviewed" | "Llave de acceso quitada, revisada" |
 | `console.record.administrators-reviewed` | "Administrators reviewed" | "Administradores revisados" |
-| `console.record.project-entered` | "New project of data entered" | "Entró un proyecto de datos nuevo" |
-| `console.record.secret-written` | "Password of a data source saved" | "Contraseña de una fuente de datos guardada" |
-| `console.record.actor.computer` | "Administrator of the computer" | "Administrador de la computadora" |
 | `console.record.setting-changed` | "Setting changed: {item}" | "Ajuste cambiado: {item}" |
 | `console.record.archive-removed` | "Archive of a restore deleted" | "Archivo de una restauración eliminado" |
 | `console.record.uninstall` | "Ornis was uninstalled" | "Ornis se desinstaló" |
