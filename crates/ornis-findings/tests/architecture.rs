@@ -400,8 +400,9 @@ fn cfg_3_1_a_library_of_the_network_in_another_manifest_is_found() {
 }
 
 /// The libraries that only their doors name (TEC-1), so that another can take their place.
-const DOORS: [(&str, &[&str]); 7] = [
+const DOORS: [(&str, &[&str]); 8] = [
     ("hickory-proto", &["ornis-issuing-helper"]),
+    ("instant-acme", &["ornis-acme"]),
     ("jiff", &["ornis-clock"]),
     ("jsonwebtoken", &["ornis-identity"]),
     ("lettre", &["ornis-mail"]),
