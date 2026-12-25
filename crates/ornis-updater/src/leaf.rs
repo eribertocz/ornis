@@ -11,7 +11,7 @@ use ornis_authority::{Certificate, LeafRequest, SecretKey, Validity, renewal_due
 use ornis_certificates::Files;
 use ornis_findings::Module;
 use ornis_local_call::Caller;
-use ornis_module::{Folder, Owner, SecretKind, provider_secret, secret_places};
+use ornis_module::{Folder, Installation, Owner, SecretKind, provider_secret, secret_places};
 use ornis_names::{InstallationName, Service, ServiceName};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Serialize};
@@ -140,15 +140,14 @@ fn period_of(validity: Validity) -> Period {
 }
 
 impl Updater {
-    pub(crate) fn places_of(&self, installed: &Installed, name: &str) -> Result<Places, Refusal> {
-        let installation = self.installation(installed)?;
+    pub(crate) fn places_of(&self, installation: &Installation, name: &str) -> Result<Places, Refusal> {
         for (owner, [certificate, key], authorities) in [
             (Owner::Ornis, CONSOLE, None),
             (Owner::Provider, PROVIDER, Some(provider_secret::AUTHORITIES)),
         ] {
             if name == owner.as_str() {
                 return Ok(Places {
-                    folder: folder_of(&installation, owner)?,
+                    folder: folder_of(installation, owner)?,
                     files: Files {
                         certificate: certificate.to_owned(),
                         key: key.to_owned(),
@@ -171,7 +170,7 @@ impl Updater {
                 .map(|place| place.key.clone())
         };
         Ok(Places {
-            folder: folder_of(&installation, owner)?,
+            folder: folder_of(installation, owner)?,
             files: Files {
                 certificate: key_of(SecretKind::Certificate).ok_or(Refusal::Unknown)?,
                 key: key_of(SecretKind::CertificateKey).ok_or(Refusal::Unknown)?,
@@ -227,7 +226,7 @@ impl Updater {
         name: &str,
         again: bool,
     ) -> Result<Told, Refusal> {
-        let places = self.places_of(installed, name)?;
+        let places = self.places_of(&self.installation(installed)?, name)?;
         let service = Service::of_owner(name).ok_or(Refusal::Unknown)?;
         let record = self.address()?;
         let label = InstallationName::parse(&record.installation).map_err(|_| Refusal::NoAddress)?;

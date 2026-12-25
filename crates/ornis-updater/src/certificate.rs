@@ -71,7 +71,7 @@ impl Updater {
         };
         let address = Address::parse(address).ok_or(Refusal::Unknown)?;
         let host = address.name_of(name).ok_or(Refusal::Unknown)?;
-        let (folder, files) = self.folder_of_service(self.places_of(installed, name)?);
+        let (folder, files) = self.folder_of_service(self.places_of(&self.installation(installed)?, name)?);
         let place = Place::new(&folder, files);
         let (roots, now) = (self.roots.as_ref(), self.clock.now());
         match secret {
@@ -112,7 +112,7 @@ impl Updater {
                 Ok(Told::default())
             }
             Secret::SameCertificate { .. } if name != console => {
-                let (folder, files) = self.folder_of_service(self.places_of(installed, console)?);
+                let (folder, files) = self.folder_of_service(self.places_of(&self.installation(installed)?, console)?);
                 let given = Place::new(&folder, files).in_place(address, address.as_str())?;
                 let given = given.ok_or(Refusal::Certificate(Invalid::Unreadable))?;
                 Ok(accepted(place.put(
@@ -128,13 +128,16 @@ impl Updater {
 
     /// End what a cut left in the middle of the certificate of any service, before the services start (PRC-5.5).
     pub(crate) fn settle_certificates(&self) -> Result<(), Refusal> {
-        let installed = self.kept.installed()?;
-        for (owner, _) in NAMES {
-            // A service that is not installed has none.
-            if let Some(Ok(places)) = installed.as_ref().map(|row| self.places_of(row, owner)) {
-                let (folder, files) = self.folder_of_service(places);
-                Place::new(&folder, files).settle()?;
-            }
+        let Some(installed) = self.kept.installed()? else {
+            return Ok(());
+        };
+        // Once for all: `ornis` is refused until this ends.
+        let installation = self.installation(&installed)?;
+        // A service that is not installed has none.
+        let places_of = |owner| self.places_of(&installation, owner).ok();
+        for places in NAMES.iter().filter_map(|(owner, _)| places_of(owner)) {
+            let (folder, files) = self.folder_of_service(places);
+            Place::new(&folder, files).settle()?;
         }
         Ok(())
     }
