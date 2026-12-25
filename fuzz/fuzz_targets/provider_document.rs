@@ -42,6 +42,12 @@ impl AnyProvider for Hostile<'_> {
     }
 }
 
+/// Whether a browser goes to `address` over TLS: a scheme is the same in capitals (RFC 3986, 3.1).
+fn is_https(address: &str) -> bool {
+    let scheme = address.get(..8);
+    scheme.is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
+}
+
 fuzz_target!(|data: &[u8]| {
     let split = data.iter().position(|byte| *byte == 0).unwrap_or(data.len());
     let (document, keys) = data.split_at(split);
@@ -53,13 +59,8 @@ fuzz_target!(|data: &[u8]| {
     let _keys = Keys::read(document);
     if let Ok(found) = recognize(&server, ISSUER) {
         assert_eq!(found.issuer.trim_end_matches('/'), ISSUER);
-        assert!(found.authorization.starts_with("https://"));
-        assert!(
-            found
-                .sign_out
-                .as_ref()
-                .is_none_or(|address| address.starts_with("https://"))
-        );
+        assert!(is_https(&found.authorization));
+        assert!(found.sign_out.as_deref().is_none_or(is_https));
         let allowed = |_: IpAddr| true;
         let _known = test_client(&server, &found, ("a", None), "https://a.example/b", &allowed);
     }
