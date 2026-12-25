@@ -11,14 +11,18 @@ use ornis_random::Randomness;
 use ornis_record::{Action, Actor, Target, TargetMember};
 use ornis_task::{Assistant, Assistants, Parameters};
 use std::fmt::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 /// An action that its administrator confirmed with a fresh sign-in (ACS-3.5). Only
-/// [`PeopleService::confirm`] makes one, and it is good for one use.
+/// [`PeopleService::confirm`] makes one, for one action on one person, and it is good for one use: whoever has only
+/// the session of the administrator does nothing else with it.
 #[derive(Debug)]
 pub struct Confirmed {
     action: ConfirmedAction,
+    on: Option<Subject>,
     by: Subject,
+    was_used: AtomicBool,
 }
 
 impl Confirmed {
@@ -27,8 +31,11 @@ impl Confirmed {
         &self.by
     }
 
-    fn is_for(&self, action: ConfirmedAction) -> Result<(), ConfirmationRequired> {
-        (self.action == action).then_some(()).ok_or(ConfirmationRequired)
+    /// Use it for `action` on the person `on`; an action on nobody has none.
+    pub fn spend(&self, action: ConfirmedAction, on: Option<&Subject>) -> Result<(), ConfirmationRequired> {
+        let is_this = self.action == action && self.on.as_ref() == on;
+        let is_new = is_this && !self.was_used.swap(true, Ordering::AcqRel);
+        is_new.then_some(()).ok_or(ConfirmationRequired)
     }
 }
 
@@ -49,11 +56,11 @@ impl Asker {
         }
     }
 
-    /// Refuse it without a confirmation of `action`.
-    fn confirmed(&self, action: ConfirmedAction) -> Result<(), ConfirmationRequired> {
+    /// Refuse it without a confirmation of `action` on `subject`.
+    fn confirmed(&self, action: ConfirmedAction, subject: &Subject) -> Result<(), ConfirmationRequired> {
         match self {
             Self::SignedIn(_) => Err(ConfirmationRequired),
-            Self::Confirmed(confirmed) => confirmed.is_for(action),
+            Self::Confirmed(confirmed) => confirmed.spend(action, Some(subject)),
         }
     }
 }
@@ -98,11 +105,11 @@ fn draw_subject(randomness: &dyn Randomness) -> Result<Subject, PeopleError> {
 }
 
 impl PeopleService {
-    /// Take `sign_in` as the confirmation of `action`, which `person` asked for at `asked`. Its passkeys are
+    /// Take `sign_in` as the confirmation of `action` on the person `on`, which `person` asked for at `asked`. Its passkeys are
     /// looked at first: with one that `ornis` does not know it confirms nothing, and that one is removed.
     pub fn confirm(
         &self,
-        action: ConfirmedAction,
+        (action, on): (ConfirmedAction, Option<&Subject>),
         person: &Subject,
         sign_in: &FreshSignIn,
         asked: SystemTime,
@@ -117,7 +124,9 @@ impl PeopleService {
         self.require_administrator(person)?;
         Ok(Confirmed {
             action,
+            on: on.cloned(),
             by: person.clone(),
+            was_used: AtomicBool::new(false),
         })
     }
 
@@ -185,7 +194,10 @@ impl PeopleService {
     pub fn invite_again(&self, asker: &Asker, subject: &Subject) -> Result<Invitation, PeopleError> {
         let _turn = self.turn();
         self.require_administrator(asker.subject())?;
-        self.pending_invitation(subject)?;
+        // Whoever opens the link has the role of the person: that of an administrator is not given with a session.
+        if self.pending_invitation(subject)?.role.holds(ProductRole::Administrator) {
+            asker.confirmed(ConfirmedAction::GiveRegistrationLink, subject)?;
+        }
         self.close_registration(subject)?;
         let link = self.links().make(Purpose::Invitation, Some(subject.as_str()))?;
         self.record(self.actor(asker.subject()), Action::PersonInvited, self.target(subject))?;
@@ -216,7 +228,7 @@ impl PeopleService {
     /// A new registration link for a person who exists (ACS-6.5).
     pub fn registration_link(&self, asker: &Asker, subject: &Subject) -> Result<Link, PeopleError> {
         let _turn = self.turn();
-        asker.confirmed(ConfirmedAction::GiveRegistrationLink)?;
+        asker.confirmed(ConfirmedAction::GiveRegistrationLink, subject)?;
         self.require_administrator(asker.subject())?;
         let person = self.person(subject)?;
         if person.standing == Standing::Invited || person.is_deactivated || person.is_removed {
@@ -237,8 +249,8 @@ impl PeopleService {
         let old = self.person(subject)?.role;
         let is_administrator = |role: Assignment| role.holds(ProductRole::Administrator);
         match (is_administrator(old), is_administrator(role)) {
-            (false, true) => asker.confirmed(ConfirmedAction::NameAdministrator)?,
-            (true, false) => asker.confirmed(ConfirmedAction::LowerAdministrator)?,
+            (false, true) => asker.confirmed(ConfirmedAction::NameAdministrator, subject)?,
+            (true, false) => asker.confirmed(ConfirmedAction::LowerAdministrator, subject)?,
             _ => {}
         }
         self.require_administrator(asker.subject())?;
@@ -255,7 +267,7 @@ impl PeopleService {
     /// Confirm that `subject`, who registered again, is an administrator again (ACS-6.5).
     pub fn confirm_administrator(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();
-        asker.confirmed(ConfirmedAction::NameAdministrator)?;
+        asker.confirmed(ConfirmedAction::NameAdministrator, subject)?;
         self.require_administrator(asker.subject())?;
         let role = self.person(subject)?.role;
         let entry = (
@@ -270,7 +282,7 @@ impl PeopleService {
     /// Whether a change of `person` that closes its door is one of an administrator, which is confirmed.
     fn allow_closing(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         if self.person(subject)?.role.holds(ProductRole::Administrator) {
-            asker.confirmed(ConfirmedAction::RemoveAdministrator)?;
+            asker.confirmed(ConfirmedAction::RemoveAdministrator, subject)?;
         }
         self.require_administrator(asker.subject())
     }
@@ -290,7 +302,7 @@ impl PeopleService {
     pub fn activate(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();
         if self.person(subject)?.role.holds(ProductRole::Administrator) {
-            asker.confirmed(ConfirmedAction::NameAdministrator)?;
+            asker.confirmed(ConfirmedAction::NameAdministrator, subject)?;
         }
         self.require_administrator(asker.subject())?;
         let entry = (Action::PersonActivated, self.target(subject));
@@ -327,7 +339,7 @@ impl PeopleService {
     /// difference is corrected (ACS-1.10).
     pub fn correct(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();
-        asker.confirmed(ConfirmedAction::NameAdministrator)?;
+        asker.confirmed(ConfirmedAction::NameAdministrator, subject)?;
         self.require_administrator(asker.subject())?;
         let role = self.person(subject)?.role;
         let entry = (

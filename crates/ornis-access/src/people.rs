@@ -111,7 +111,7 @@ impl People {
     /// The provider answered at `now`. It is remembered to within `within`, so that the file is not written each
     /// time.
     pub fn provider_answered(&mut self, now: SystemTime, within: Duration) {
-        let is_near = |last: SystemTime| now >= last && now < last + within;
+        let is_near = |last: SystemTime| now.duration_since(last).is_ok_and(|passed| passed < within);
         if !self.answered.is_some_and(is_near) {
             self.answered = Some(now);
         }

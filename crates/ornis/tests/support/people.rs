@@ -214,12 +214,17 @@ impl Running {
         Asker::SignedIn(subject(name))
     }
 
-    /// `name`, who confirms `action` with its passkey now.
-    pub fn confirmed(&self, name: &str, action: ConfirmedAction) -> Asker {
-        Asker::Confirmed(self.confirmation(name, action).expect("confirmed"))
+    /// `name`, who confirms `action` on `on` with its passkey now.
+    pub fn confirmed(&self, name: &str, action: ConfirmedAction, on: &str) -> Asker {
+        Asker::Confirmed(self.confirmation(name, action, on).expect("confirmed"))
     }
 
-    pub fn confirmation(&self, name: &str, action: ConfirmedAction) -> Result<Confirmed, ornis::identity::PeopleError> {
+    pub fn confirmation(
+        &self,
+        name: &str,
+        action: ConfirmedAction,
+        on: &str,
+    ) -> Result<Confirmed, ornis::identity::PeopleError> {
         let now = self.clock.now();
         let sign_in = FreshSignIn {
             issuer: ISSUER.to_owned(),
@@ -227,7 +232,8 @@ impl Running {
             instant: Some(now),
             methods: Some(vec!["phr".to_owned()]),
         };
-        self.people.confirm(action, &subject(name), &sign_in, now)
+        self.people
+            .confirm((action, Some(&subject(on))), &subject(name), &sign_in, now)
     }
 
     pub fn invite(&self, name: &str, role: Assignment) -> Invitation {

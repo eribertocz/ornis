@@ -173,7 +173,10 @@ fn identity(claims: Claims, expected: Expected<'_>) -> Result<Identity, TokenRef
     let (ends, issued) = instant(claims.exp)
         .zip(instant(claims.iat))
         .ok_or(TokenRefused::Wrong)?;
-    let is_now = ends + SKEW > expected.now && issued <= expected.now + SKEW;
+    // Nothing is added to an instant that the provider wrote: there may be none after it.
+    let is_near = |one: SystemTime, later: SystemTime| later.duration_since(one).is_ok_and(|apart| apart < SKEW);
+    let is_now = expected.now < ends || is_near(ends, expected.now);
+    let is_now = is_now && (issued <= expected.now || is_near(expected.now, issued));
     let is_party = claims
         .azp
         .as_deref()

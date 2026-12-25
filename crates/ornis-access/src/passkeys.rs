@@ -167,7 +167,10 @@ const fn admission(since: SystemTime, until: SystemTime) -> Admission {
 /// when `ornis` sees it later. The provider tells the instant to the second.
 fn admits(person: &Person, passkey: &ObservedPasskey) -> bool {
     person.admission.as_ref().is_some_and(|admission| {
-        let after = passkey.created + Duration::from_secs(1) > admission.since;
+        let after = admission
+            .since
+            .duration_since(passkey.created)
+            .map_or(true, |before| before < Duration::from_secs(1));
         admission.passkey.is_none() && after && passkey.created <= admission.until
     })
 }

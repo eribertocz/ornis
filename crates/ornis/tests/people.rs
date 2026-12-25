@@ -6,7 +6,7 @@
 mod support;
 
 use ornis::identity::{Asker, CODES_FILE, Codes, PeopleError, Progress};
-use ornis_access::{Assignment, ConfirmedAction, Refused, Standing};
+use ornis_access::{Assignment, ConfirmedAction, Invited, Refused, Standing};
 use ornis_clock::Clock;
 use ornis_durable::{Disk, FileName, SimulatedDisk};
 use ornis_findings::Code;
@@ -101,7 +101,10 @@ fn idp_8_5_case_10b_case_10d_every_code_but_the_last_is_void() {
     // A code that was not used when the passkey exists, made with another browser of the same person.
     let link = running
         .people
-        .registration_link(&running.confirmed("ana", ConfirmedAction::GiveRegistrationLink), person)
+        .registration_link(
+            &running.confirmed("ana", ConfirmedAction::GiveRegistrationLink, person.as_str()),
+            person,
+        )
         .expect("a link");
     let registering = running.people.use_link(link.expose(), SOURCE).expect("used");
     let unused = World::code(&registering);
@@ -152,7 +155,7 @@ fn idp_8_5_case_10e_a_code_that_was_left_is_voided_at_the_next_start() {
 fn idp_4_5_case_5o_after_five_minutes_no_session_is_left() {
     let (world, mut running) = World::with(&["ana"], &[("leo", Assignment::Author)]);
     let leo = subject("leo");
-    let asker = running.confirmed("ana", ConfirmedAction::GiveRegistrationLink);
+    let asker = running.confirmed("ana", ConfirmedAction::GiveRegistrationLink, "leo");
     let link = running.people.registration_link(&asker, &leo).expect("a link");
     assert_eq!(
         world.scopes("leo"),
@@ -190,7 +193,7 @@ fn acs_3_5_case_5c_idp_4_11_case_5n_a_stolen_session_confirms_nothing_and_leaves
     assert!(world.provider.sign_in(&ana, &own));
     let strange = world.provider.add_passkey(&ana).expect("the session is enough");
     assert!(world.provider.sign_in(&ana, &strange));
-    let refused = running.confirmation("ana", ConfirmedAction::NameAdministrator);
+    let refused = running.confirmation("ana", ConfirmedAction::NameAdministrator, "ana");
     let refused = refused.expect_err("a passkey that nobody knows");
     assert_eq!(refused.code(), Some(Code::ConfirmationRequired));
     assert!(!world.provider.sign_in(&ana, &strange), "it is gone");
@@ -261,19 +264,22 @@ fn acs_3_1_acs_3_5_what_is_refused_changes_nothing() {
         required(people.remove(&signed_in, &ana)),
         Some(Code::ConfirmationRequired)
     );
-    let other = running.confirmed("ana", ConfirmedAction::RotateKeys);
+    let other = running.confirmed("ana", ConfirmedAction::RotateKeys, "leo");
     assert_eq!(
         required(people.change_role(&other, &leo, Assignment::Administrator)),
         Some(Code::ConfirmationRequired),
         "a confirmation of another action"
     );
-    let remove = running.confirmed("ana", ConfirmedAction::RemoveAdministrator);
-    assert_eq!(required(people.remove(&remove, &ana)), Some(Code::LastAdministrator));
+    let to_remove = || running.confirmed("ana", ConfirmedAction::RemoveAdministrator, "ana");
     assert_eq!(
-        required(people.deactivate(&remove, &ana)),
+        required(people.remove(&to_remove(), &ana)),
         Some(Code::LastAdministrator)
     );
-    let lower = running.confirmed("ana", ConfirmedAction::LowerAdministrator);
+    assert_eq!(
+        required(people.deactivate(&to_remove(), &ana)),
+        Some(Code::LastAdministrator)
+    );
+    let lower = running.confirmed("ana", ConfirmedAction::LowerAdministrator, "ana");
     assert_eq!(
         required(people.change_role(&lower, &ana, Assignment::Reader)),
         Some(Code::LastAdministrator)
@@ -293,6 +299,58 @@ fn acs_3_1_acs_3_5_what_is_refused_changes_nothing() {
     assert_eq!(invited.expect_err("refused"), PeopleError::Refused(Refused::Role));
     assert_eq!(people.people(), before);
     assert_eq!(world.scopes("ana"), Some(Assignment::Administrator.scopes_claim()));
+}
+
+/// Whoever has the session of an administrator waits for its next confirmation, and does something else with it.
+#[test]
+fn acs_3_5_a_confirmation_is_for_one_action_on_one_person_once() {
+    let (_world, running) = World::with(&["ana"], &[("leo", Assignment::Author), ("mia", Assignment::Reader)]);
+    let (leo, mia) = (subject("leo"), subject("mia"));
+    let refused = |result: Result<(), PeopleError>| {
+        assert_eq!(result.expect_err("refused").code(), Some(Code::ConfirmationRequired));
+    };
+    let name = running.confirmed("ana", ConfirmedAction::NameAdministrator, "leo");
+    refused(running.people.change_role(&name, &mia, Assignment::Administrator));
+    let named = running.people.change_role(&name, &leo, Assignment::Administrator);
+    named.expect("what was confirmed");
+    let lower = running.confirmed("ana", ConfirmedAction::LowerAdministrator, "leo");
+    running
+        .people
+        .change_role(&lower, &leo, Assignment::Reader)
+        .expect("lowered");
+    refused(running.people.change_role(&name, &leo, Assignment::Administrator));
+    let link = running.confirmed("ana", ConfirmedAction::GiveRegistrationLink, "leo");
+    assert!(running.people.registration_link(&link, &mia).is_err());
+    running
+        .people
+        .registration_link(&link, &leo)
+        .expect("what was confirmed");
+    assert!(running.people.registration_link(&link, &leo).is_err());
+}
+
+/// The administrator of a rescue that did not finish: a session gives nobody a new link to its role.
+#[test]
+fn acs_3_5_the_invitation_of_an_administrator_is_made_again_only_with_a_confirmation() {
+    let (world, running) = World::with(&["ana"], &[]);
+    let rescued = Invited {
+        subject: subject("eva"),
+        name: "Eva".to_owned(),
+        user_name: "eva".to_owned(),
+        mail: None,
+        role: Assignment::Administrator,
+    };
+    let now = world.clock.now();
+    let file = &running.people.shared().file;
+    file.change(|people| people.add_administrator(rescued, now))
+        .expect("kept")
+        .expect("added");
+    let again = running.people.invite_again(&Running::signed_in("ana"), &subject("eva"));
+    assert_eq!(again.expect_err("refused").code(), Some(Code::ConfirmationRequired));
+    let confirmed = running.confirmed("ana", ConfirmedAction::GiveRegistrationLink, "eva");
+    running
+        .people
+        .invite_again(&confirmed, &subject("eva"))
+        .expect("a link");
 }
 
 /// Case 11 of `console.md`: an administrator that was lowered, here outside `ornis`, changes nothing more.
@@ -317,7 +375,7 @@ fn adm_1_4_idp_3_3_case_11_the_role_is_read_from_the_provider_before_each_change
 fn acs_6_5_case_19_an_administrator_who_registers_again_waits() {
     let (world, running) = World::with(&["ana", "leo"], &[]);
     let leo = subject("leo");
-    let ask = |action| running.confirmed("ana", action);
+    let ask = |action| running.confirmed("ana", action, "leo");
     let link = running
         .people
         .registration_link(&ask(ConfirmedAction::GiveRegistrationLink), &leo)
@@ -327,7 +385,11 @@ fn acs_6_5_case_19_an_administrator_who_registers_again_waits() {
     world.provider.add_passkey(&leo).expect("its passkey");
     running.people.progress(registering.cookie.expose()).expect("seen");
     assert_eq!(world.scopes("leo"), None, "no role until another one confirms it");
-    assert!(running.confirmation("leo", ConfirmedAction::NameAdministrator).is_err());
+    assert!(
+        running
+            .confirmation("leo", ConfirmedAction::NameAdministrator, "ana")
+            .is_err()
+    );
     let own = Asker::SignedIn(leo.clone());
     assert!(running.people.confirm_administrator(&own, &leo).is_err());
     running
@@ -413,7 +475,7 @@ fn acs_1_10_case_9e_a_change_outside_ornis_is_a_notice_and_nothing_is_corrected_
     running.look();
     assert!(notices(&running).contains(&"notice.roles-differ"));
     world.provider.repair();
-    let asker = running.confirmed("ana", ConfirmedAction::NameAdministrator);
+    let asker = running.confirmed("ana", ConfirmedAction::NameAdministrator, "mia");
     running.people.correct(&asker, &mia).expect("corrected");
     assert_eq!(groups(&world), ["ornis-reader"]);
     running.watch.check_soon();
@@ -426,7 +488,7 @@ fn acs_1_10_case_9e_a_change_outside_ornis_is_a_notice_and_nothing_is_corrected_
 fn acs_3_3_the_notices_of_the_administrators_come_and_go() {
     let (world, mut running) = World::with(&["ana"], &[("leo", Assignment::Reader)]);
     assert!(notices(&running).contains(&"notice.second-administrator"));
-    let asker = running.confirmed("ana", ConfirmedAction::NameAdministrator);
+    let asker = running.confirmed("ana", ConfirmedAction::NameAdministrator, "leo");
     running
         .people
         .change_role(&asker, &subject("leo"), Assignment::Administrator)
@@ -461,7 +523,7 @@ fn idp_8_4_eng_1_15_no_link_code_or_cookie_is_written_outside_the_secret_folder(
 fn acs_3_7_acs_6_1_case_6_every_change_says_who_whom_the_old_and_the_new() {
     let (_world, running) = World::with(&["ana"], &[("leo", Assignment::Reader)]);
     let leo = subject("leo");
-    let name = running.confirmed("ana", ConfirmedAction::NameAdministrator);
+    let name = running.confirmed("ana", ConfirmedAction::NameAdministrator, "leo");
     let named = running.people.change_role(&name, &leo, Assignment::Administrator);
     named.expect("named");
     let record = running.engine.record.lock().expect("no panic");

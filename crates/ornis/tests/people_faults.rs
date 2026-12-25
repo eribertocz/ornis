@@ -28,7 +28,7 @@ fn world(old: Assignment) -> (World, Running) {
     let (world, mut running) = World::with(&["ana"], &[("leo", first)]);
     let leo = subject("leo");
     if is_administrator {
-        let asker = running.confirmed("ana", ConfirmedAction::NameAdministrator);
+        let asker = running.confirmed("ana", ConfirmedAction::NameAdministrator, "leo");
         running.people.change_role(&asker, &leo, old).expect("named");
     }
     running.people.second_passkey(&leo).expect("its page");
@@ -50,7 +50,7 @@ fn asker(running: &Running, change: Change, old: Assignment) -> ornis::identity:
         Change::Deactivate | Change::Remove if was => ConfirmedAction::RemoveAdministrator,
         _ => return Running::signed_in("ana"),
     };
-    running.confirmed("ana", action)
+    running.confirmed("ana", action, "leo")
 }
 
 fn ask(running: &Running, change: Change, asker: &ornis::identity::Asker) -> Result<(), PeopleError> {
@@ -173,7 +173,7 @@ fn arc_2_3_prc_7_2_a_power_cut_at_any_write_leaves_the_change_done_or_never_begu
                     let group = person.group().map(Assignment::scopes_claim);
                     assert_eq!(group, after, "{name}: the record and the provider say the same");
                     // Nothing is left that stops the next change.
-                    let asker = running.confirmed("ana", ConfirmedAction::RotateKeys);
+                    let asker = running.confirmed("ana", ConfirmedAction::RotateKeys, "leo");
                     drop(asker);
                     running.invite("Elena", Assignment::Reader);
                     cuts += usize::from(was_met);

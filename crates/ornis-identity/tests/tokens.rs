@@ -102,6 +102,29 @@ fn idp_2_2_a_token_is_taken_only_of_that_issuer_for_that_client_and_that_sign_in
     );
 }
 
+/// The last instant that the clock of a computer has: nothing is added to it, whatever the provider says.
+#[test]
+fn idp_2_2_a_token_of_the_end_of_time_stops_nothing() {
+    let signer = Signer::new();
+    let known = keys(&[signer.key("one")]);
+    let last = json!(i64::MAX);
+    let later = signer.token("one", &claims(|claims| claims["iat"] = last.clone()));
+    assert_eq!(verify(&known, &later), Err(TokenRefused::Wrong));
+    let ends = signer.token(
+        "one",
+        &claims(|claims| {
+            claims["exp"] = last.clone();
+            claims["auth_time"] = last.clone();
+        }),
+    );
+    if let Ok(identity) = verify(&known, &ends) {
+        for provider in [Provider::Company, Provider::Bundled] {
+            let person = (ISSUER, "person-7");
+            assert!(confirms(provider, &identity.sign_in, person, now(), now(), false).is_err());
+        }
+    }
+}
+
 /// What a person who writes a token by itself tries.
 #[test]
 fn idp_2_2_a_token_that_no_key_of_the_provider_signed_is_refused() {

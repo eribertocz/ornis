@@ -7,6 +7,9 @@ use std::time::{Duration, SystemTime};
 /// How old the sign-in of a confirmation may be [Default].
 pub const FRESH: Duration = Duration::from_secs(300);
 
+/// A token tells its instants to the second.
+const SECOND: Duration = Duration::from_secs(1);
+
 /// The actions that are confirmed, each a notice to every administrator too (ACS-3.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ConfirmedAction {
@@ -141,7 +144,7 @@ pub fn confirms(
     let is_later = provider == Provider::Company
         || sign_in
             .instant
-            .is_some_and(|instant| instant + Duration::from_secs(1) > asked);
+            .is_some_and(|instant| asked.duration_since(instant).map_or(true, |before| before < SECOND));
     let confirmed = is_same && is_fresh && is_strong && is_later && !has_unknown_passkey;
     confirmed.then_some(()).ok_or(ConfirmationRequired)
 }

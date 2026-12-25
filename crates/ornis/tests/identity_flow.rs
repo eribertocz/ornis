@@ -212,12 +212,16 @@ impl Office {
     }
 
     /// `ana`, who signs in again to confirm `action`.
-    fn confirmed(&self, ana: &Subject, action: ConfirmedAction) -> Asker {
+    fn confirmed(&self, ana: &Subject, action: ConfirmedAction, on: &Subject) -> Asker {
         // With this provider a confirmation is a whole new sign-in (ACS-3.5).
         self.people.shared().provider.end_sessions(ana).expect("ended");
         let asked = SystemTime::now();
         let sign_in = self.sign_in("ana", true).expect("signed in").sign_in;
-        Asker::Confirmed(self.people.confirm(action, ana, &sign_in, asked).expect("confirmed"))
+        Asker::Confirmed(
+            self.people
+                .confirm((action, Some(on)), ana, &sign_in, asked)
+                .expect("confirmed"),
+        )
     }
 
     fn person(&self, subject: &Subject) -> Person {
@@ -268,7 +272,7 @@ fn acs_6_6_acs_4_1_acs_6_4_idp_3_1_idp_4_11_from_the_invitation_to_the_end() {
         matches!(refused, Err(PeopleError::Confirmation(_))),
         "it needs a new sign-in"
     );
-    let confirmed = office.confirmed(&ana, ConfirmedAction::GiveRegistrationLink);
+    let confirmed = office.confirmed(&ana, ConfirmedAction::GiveRegistrationLink, &luis);
     let link = office.people.registration_link(&confirmed, &luis).expect("a link");
     office.register(link.expose(), "luis-phone");
     let known = office.person(&luis).passkeys;
