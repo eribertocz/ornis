@@ -44,7 +44,9 @@ impl Updater {
             Secret::Client { issuer, value } => {
                 let issuer = IssuerIdentifier::new(issuer).ok_or(Refusal::Unknown)?;
                 let place = issuer_secret(sheet, owner, &self.layout, &issuer).ok_or(Refusal::Unknown)?;
-                Ok(self.ground.write_secrets(&folder, &[(&place.key, value.bytes())])?)
+                Ok(self
+                    .ground
+                    .write_secrets(&folder, &[(&place.key, value.text().as_bytes())])?)
             }
             // The certificates have their own ways, because they answer more than the others.
             _ => Err(Refusal::Unknown),
@@ -67,7 +69,7 @@ impl Updater {
             .find(|(known, keys)| known.as_str() == owner && keys.contains(&key));
         let folder = folder_of(installation, known.ok_or(Refusal::Unknown)?.0)?;
         let written = match value {
-            Some(value) => self.ground.write_secrets(&folder, &[(key, value.bytes())]),
+            Some(value) => self.ground.write_secrets(&folder, &[(key, value.text().as_bytes())]),
             None => self.ground.remove_secret(&folder, key),
         };
         Ok(written?)

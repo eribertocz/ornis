@@ -424,6 +424,7 @@ allow = [
     "der",
     "der_derive",
     "flagset",
+    "pem-rfc7468",
     "spki",
     # mdns-sd (TEC-2), in `ornis-names` only, where no system responder runs, and on Windows (NET-2.1).
     "mdns-sd",

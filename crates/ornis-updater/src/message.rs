@@ -207,13 +207,6 @@ pub enum Secret {
     },
 }
 
-impl Secret {
-    /// Whether it is about the certificate of a service, whose answer says more than the others.
-    pub(crate) const fn is_of_a_certificate(&self) -> bool {
-        !matches!(self, Self::Generated { .. } | Self::Client { .. } | Self::Given { .. })
-    }
-}
-
 /// A text that is never shown (PRI-6).
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "String")]
@@ -233,14 +226,9 @@ impl TryFrom<String> for SecretText {
 }
 
 impl SecretText {
-    /// The text, only to be read as a certificate or a key.
+    /// The text, only to be written in its place or read as a certificate or a key.
     pub fn text(&self) -> &str {
         &self.0
-    }
-
-    /// The bytes, only to be written in their place.
-    pub fn bytes(&self) -> &[u8] {
-        self.0.as_bytes()
     }
 }
 

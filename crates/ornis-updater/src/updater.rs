@@ -2,7 +2,7 @@
 
 use crate::kept::{Installed, Kept};
 use crate::leaf::LeafIssuer;
-use crate::message::{Action, Answer, Operation, Outcome, Request, Told, parse};
+use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
 use crate::network::NetworkDoors;
 use crate::refusal::Refusal;
 use ornis_catalog::{LogKey, log_message};
@@ -60,10 +60,7 @@ impl Updater {
         let done = self.operate(task, &operation);
         let (done, answer) = match done {
             Ok(told) => (Ok(()), Answer::new(Outcome::Done, None, None, told)),
-            Err(refusal) => {
-                let answer = refusal.answer();
-                (Err(refusal), answer)
-            }
+            Err(refusal) => (Err(refusal.clone()), refusal.answer()),
         };
         self.say(Some(task), operation.name(), &done);
         (answer.written(), done.is_ok())
@@ -103,10 +100,13 @@ impl Updater {
             }
             Operation::Uninstall {} => self.uninstall(&task.to_string()),
             Operation::Service { service, action } => self.act(&installed, service, *action),
-            Operation::WriteSecret { module, secret } if secret.is_of_a_certificate() => {
+            Operation::WriteSecret {
+                module,
+                secret: secret @ (Secret::Generated { .. } | Secret::Client { .. } | Secret::Given { .. }),
+            } => self.write_secret(&installed, module, secret),
+            Operation::WriteSecret { module, secret } => {
                 return self.write_certificate(&installed, task, module, secret);
             }
-            Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
             Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
             Operation::Provider { on } => self.turn_provider(&installed, *on),
             Operation::RenewProvider {} => self.renew_provider(&installed, task),

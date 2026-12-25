@@ -128,12 +128,10 @@ impl Updater {
 
     /// End what a cut left in the middle of the certificate of any service, before the services start (PRC-5.5).
     pub(crate) fn settle_certificates(&self) -> Result<(), Refusal> {
-        let Some(installed) = self.kept.installed()? else {
-            return Ok(());
-        };
+        let installed = self.kept.installed()?;
         for (owner, _) in NAMES {
             // A service that is not installed has none.
-            if let Ok(places) = self.places_of(&installed, owner) {
+            if let Some(Ok(places)) = installed.as_ref().map(|row| self.places_of(row, owner)) {
                 let (folder, files) = self.folder_of_service(places);
                 Place::new(&folder, files).settle()?;
             }
