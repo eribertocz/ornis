@@ -38,8 +38,8 @@ const HOME: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 /// The longest time of one order: the waits of `hands.mjs` end long before. A browser that hangs fails here.
 const LONGEST_ORDER: Duration = Duration::from_secs(180);
 
-/// How many times `ornis` looks for what the provider writes in its log, and how long between two: within the 5 seconds that
-/// its watch reads again.
+/// How many times the provider is asked for a passkey that was made, and how long between two: the browser says that it is
+/// made when its authenticator has it, and only then sends it to the provider.
 const LOOKS: u32 = 16;
 const BETWEEN_LOOKS: Duration = Duration::from_millis(250);
 
@@ -194,7 +194,17 @@ impl Office {
         assert!(page.expose().starts_with(&self.provider.issuer()));
         let enrolled = self.hands.ask("enroll", device, &json!({ "address": page.expose() }));
         assert_eq!(enrolled["made"], true, "{enrolled}");
-        assert_eq!(self.people.progress(used.cookie.expose()), Ok(Progress::Done));
+        // The page of the link asks again until it is done, and so does this.
+        let progress = || self.people.progress(used.cookie.expose());
+        let mut looks = (0..LOOKS).map(|_| {
+            let seen = progress();
+            if seen == Ok(Progress::Waiting) {
+                std::thread::sleep(BETWEEN_LOOKS);
+            }
+            seen
+        });
+        let ended = looks.find(|seen| *seen != Ok(Progress::Waiting));
+        assert_eq!(ended, Some(Ok(Progress::Done)), "{}", self.provider.log());
         // The link was used: nobody else can.
         assert!(matches!(self.people.use_link(link, HOME), Err(PeopleError::Link(_))));
         enrolled["presses"].as_u64().expect("a number")
@@ -235,8 +245,7 @@ impl Office {
         self.look_until("the first passkey", || self.person(ana).passkeys.len() == 1);
     }
 
-    /// Look, as `ornis` does while it runs, until `is_seen`: the provider writes its log when it can, also after it
-    /// answered the browser, and what one look does not find is of the next.
+    /// Look, as `ornis` does while it runs, until `is_seen`: what one look does not find is of the next.
     fn look_until(&self, what: &str, is_seen: impl Fn() -> bool) {
         for _ in 0..LOOKS {
             self.watch.borrow_mut().look();
