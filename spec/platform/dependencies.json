@@ -67,7 +67,7 @@
         },
         {
           "version": "0.9.1",
-          "date": "2026-12-26",
+          "date": "2026-12-25",
           "theme": "The files of 0.9.0"
         },
         {
@@ -585,10 +585,10 @@
       "needed_by": null,
       "promised": {
         "version": "0.9.1",
-        "date": "2026-12-26",
-        "released": false
+        "date": "2026-12-25",
+        "released": true
       },
-      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-7874361183"
+      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-8074702730"
     },
     {
       "id": "DEP-7",

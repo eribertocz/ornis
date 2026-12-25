@@ -140,9 +140,10 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-3.8.** **The permission.** `ornis` gives the key of the DNS permission to the issuing helper once, with the server, the zone, the name and the algorithm of the key, and `<address>`, and keeps no copy of the key. The helper
   tries it with a record of its own, which it adds, reads and deletes, before it takes the place of the one before. From then on it takes from `ornis` only a name of NET-4.1 and a value of 43 characters of base64url: it builds
   the name of the record itself, and refuses everything else (PRC-5.3).
-- **NET-3.9.** **The authority.** Every address that the ACME directory gives is `https` and of the same host as `address.acme_directory`; another is refused as `ORN_NET_ACME_REFUSED`.
+- **NET-3.9.** **The authority.** Every address of the ACME directory and of its answers that `ornis` asks is `https` and of the same host as `address.acme_directory`; another is refused as `ORN_NET_ACME_REFUSED`.
+  That of the terms is often of another host of the authority: `ornis` never opens it and only shows it. It is `https`, has 1,024 bytes at most, no user before the host and no character that hides a part of it, or it is refused the same way.
   1. **Account.** The account has a key of its own and no mail address. The terms are shown with their address, and are accepted by an administrator, once for each address of the terms; the record keeps it. When the authority asks for new terms, a renewal
-     waits for a person and says so with the notice of NET-3.4.
+     waits for a person and says so with the notice of NET-3.4. The same happens when the authority no longer knows the account: a person accepts the terms again, and the account is made with the same key.
   2. **One certificate for each service,** with only its name. The request comes from the updater (PRC-5.7). What the authority returns is checked before it is used, as in NET-3.6 but against the public roots of this computer, and has to be of that request.
      Otherwise it is `ORN_NET_CERTIFICATE_INVALID` and the one in use stays.
   3. **An order is kept** in its file before the challenge is written, so after a cut the same order goes on, and no new one is asked while it is alive.
@@ -150,6 +151,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
      "Try again" asks for a new order, at most 3 times in an hour: the public authorities close the door for longer to whoever goes on.
 - **NET-3.10.** **Renewal by window.** `ornis` asks the authority for the window of each certificate every 6 hours, or when it says, and takes one instant at random inside it. A window that is already past means now. When the authority offers none, or its answer
   is not valid, NET-3.4 gives the instant. The new certificate says which one it replaces. A computer that slept through the instant renews when it wakes up.
+  After a certificate is given, `ornis` by itself orders no other for that name during a day, whatever the window says; an administrator can.
 - **NET-3.5.** The guide warns to turn on the automatic renewal of the domain itself.
 
 ## NET-4 Names and ports
@@ -286,6 +288,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 6h | A directory with an address of another host or of `http`; a certificate of another key, of another name, of another root and already ended | Refused; the one in use stays | NET-3.9 |
 | 6i | The authority without an answer, with a refusal, with a limit until an instant, and with new terms | Its code and its text; nothing asked before the instant; a person asked to accept | NET-3.9 |
 | 6j | A window in the past, one without sense, none, and a computer asleep during its instant | Renewed now; at two thirds; at two thirds; when it wakes up | NET-3.10 |
+| 6l | Terms at a page of another host, at `http`, at `data:` and at `https://known.example@other.example/` | Shown and never asked for; the other three refused | NET-3.9 |
+| 6m | An authority that forgets the account; one whose window is always in the past, after a certificate was given | A person accepts again, same key; no order by itself for a day, and one of an administrator goes on | NET-3.9, NET-3.10 |
 | 6k | Every file, log and record searched for the key of the DNS permission after it is given, and after an order | Only in the folder of the issuing helper | NET-3.8 |
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
