@@ -170,6 +170,7 @@ DLV-8).
      folder beside the old one, both closed to every other account, and then exchanges the two by name. It deletes the export and the old folder when the provider has answered its
      probe from the new one; if it does not answer, or a step fails, the old folder goes back. Its journal finishes or undoes this after a cut (PRC-5.5), so there is always one
      whole folder in use. Without room for the copy it changes nothing and says so.
+  12. **Write the secret of a source** of a module of kind `tool`, with a name of FIG-3.7, only on a connection whose caller the system reports as root or as an elevated administrator. It never replaces a generated secret.
 
 
   A row also brings the updater and the helpers: the updater installs their new version beside the
@@ -216,7 +217,8 @@ DLV-8).
      request, and writes the certificate it receives. For a public certificate, `ornis` carries that
      request to the authority;
   3. the client secret of a service, or the key of a company certificate (NET-3.6), is received from
-     `ornis`, which keeps no copy.
+     `ornis`, which keeps no copy;
+  4. the secret of a source comes from `ornis tool` (operation 12), and never from `ornis`.
 
   The file is written whole beside the old one, given its owner and permissions, and then takes its
   place. The secrets of `ornis` itself are in its own secret folder, that only its account reads.

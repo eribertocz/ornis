@@ -348,6 +348,9 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.model.incompatible` | "This model does not match the published data. Ask the person who prepares them to review both. Nothing changed." | "Este modelo no corresponde a los datos publicados. Pida a quien los prepara que revise ambos. No cambió nada." |
 | `console.model.failed` | "The model could not be changed. The one in use is the same." | "No se pudo cambiar el modelo. Sigue en uso el mismo." |
 | `console.model.unconfirmed` | "We could not confirm the change. Choose the file again to be sure which model is in use." | "No pudimos confirmar el cambio. Elija el archivo de nuevo para asegurar qué modelo está en uso." |
+| `console.record.project-entered` | "New project of data entered" | "Entró un proyecto de datos nuevo" |
+| `console.record.secret-written` | "Password of a data source saved" | "Contraseña de una fuente de datos guardada" |
+| `console.record.actor.computer` | "Administrator of the computer" | "Administrador de la computadora" |
 | `console.record.model-used` | "Semantic model changed" | "Modelo semántico cambiado" |
 | `console.record.setting-changed` | "Setting changed: {item}" | "Ajuste cambiado: {item}" |
 | `console.record.archive-removed` | "Archive of a restore deleted" | "Archivo de una restauración eliminado" |

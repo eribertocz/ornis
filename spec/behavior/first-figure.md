@@ -37,11 +37,11 @@ model means, never keeps the data and never decides whether a model is right (PR
   The `sid` of this sign-in replaces the one that the console kept, so the next confirmation, and "Sign out", end this session of the provider.
 - **FIG-2.3.** **The token.** `ornis` keeps it only in memory, uses it for the calls of FIG-2.4 of that one order, and discards it when the order ends. It never reaches the browser,
   a file, a log or another module, and `ornis` never asks for one without a person.
-- **FIG-2.4.** **The order** has two calls to the published interface of Accipiter, direct (CFG-3.6) and with its certificate checked against the authority of the installation, or the one of an own domain: register, then activate the version
+- **FIG-2.4.** **The order** has two calls to the published interface of Accipiter, direct (CFG-3.6) and with its certificate checked against the authority of the installation, or, with an own domain or a company certificate, the roots that this computer trusts: register, then activate the version
   that the first one answered. Accipiter validates and decides. When it refuses, nothing in use changes: the page says the cause of the table below, and the code of Accipiter
   unchanged (CNV-3.2).
-- **FIG-2.5.** **An answer that does not arrive** is never told as "nothing changed" (ADM-1.7). Before the second call `ornis` writes the version in its state. Without an answer it asks for the list of models with the token that it still
-  holds, up to 60 seconds [Default], and says what it finds. When it cannot know, or it was itself cut, the page and the row of FIG-1.2 say that the change was not confirmed, the record has the entry with the `outcome` `unconfirmed`, the other
+- **FIG-2.5.** **An answer that does not arrive** is never told as "nothing changed" (ADM-1.7). Before the second call `ornis` writes the version in its state. Without an answer it repeats that call, with the token that it still
+  holds, up to 60 seconds [Default], also after `ACC_ADM_MODEL_ACTIVATION_CONFLICT`: activating the active version changes nothing and answers with it, so only an answer to the call itself is believed, and a list read meanwhile is not. When it cannot know, or it was itself cut, the page and the row of FIG-1.2 say that the change was not confirmed, the record has the entry with the `outcome` `unconfirmed`, the other
   administrators have the notice, and the way out is to choose the file again: both calls may be repeated, and Accipiter answers with the same version. After a cut `ornis` does not go on by itself, because it has no token.
 - **FIG-2.6.** **Going back** is to use the earlier file again: the same content is the same version. The page says so. The file waits for the sign-in at most 5 minutes (ADM-1.8), readable
   only by `ornis`, and is deleted when the order ends and at each start.
@@ -72,15 +72,18 @@ model means, never keeps the data and never decides whether a model is right (PR
 - **FIG-3.4.** **A project enters by one way**, `ornis tool <module> --project <folder>`, which replaces the one before whole or not at all.
   1. `ornis` reads the folder as the administrator, on open folders and never again by path, and refuses with `ORN_FIG_PROJECT_REFUSED`, naming the file, every link, junction, special file and file with more than one name: the backup would refuse them later (PRC-5.6).
   2. It passes the bytes through a pipe to a process under the account of the module, which writes new files. No file of a person changes its owner, and no process with rights writes where that account can write.
-  3. The configuration of the module (PRC-5.9) is the one of the project with the keys that `ornis` writes (DLV-6.6) put over it, checked with `commands.check_configuration` before it replaces the old one. The updater writes it, so the module reads it and never changes it.
-  4. The places of `state[]` that live beside the project are not touched, and neither is what is published.
-- **FIG-3.5.** **With the other tasks.** A tool holds one lock of the system for its module, which the system frees when it dies (as PRC-7.6). A second one for the same module is refused with `ORN_ADM_BUSY`, and so is one asked while a task
+  3. The configuration of the module (PRC-5.9) is the one of the project with the keys that `ornis` writes (DLV-6.6) put over it, merged and written by that same process, and checked with `commands.check_configuration` before it replaces the old one.
+     The account of the module can change it later, so before each run and each backup the keys of `ornis` are compared with what `ornis` decided; a difference is `ORN_FIG_PROJECT_REFUSED`, and entering the project again repairs it.
+  4. What the module itself keeps inside the project, which the row names (`kept_folders`; for Mergus, `.mergus`), is never taken from the folder of the person and stays from the project before. The places of `state[]` beside the project are not touched, and neither is what is published.
+  5. `--project` and `--secret` are of `ornis` only as the first argument after the module; anything later passes to the program.
+- **FIG-3.5.** **With the other tasks.** The unit or service that runs the program, not the command that the person typed, holds one lock of the system for its module until its last process ends (as PRC-7.6). When that command ends, for any cause, the program is stopped. `--project` and `--secret` take the same lock. A second one for the same module is refused with `ORN_ADM_BUSY`, and so is one asked while a task
   holds the installation (ADM-7). A task that needs that module stopped (BKP-1.4) waits for that lock before it takes the one of the installation and before any service stops, 2 hours at most [Default], and then fails as a task that did not start:
   meanwhile the dashboards work and an administrator can do everything else. `Ctrl+C` stops the tool as DLV-7.2 says.
 - **FIG-3.6.** From the row whose Mergus declares `commands.serve`, its schedule runs as a service (PRC-1.1), and this command stays for work by hand.
-- **FIG-3.7.** **The password of a source.** `ornis tool <module> --secret <name>` asks for a value on the terminal without showing it, and writes it as PRC-5.7 does in the folder of secrets of the module, where the project names it as a file (DLV-6.4). The
-  name has only lower-case letters, digits, `-` and `_`, 64 at most, and is not one that `ornis` generates; otherwise `ORN_FIG_SECRET_REFUSED`. It is never an argument, a variable, a line of a log or part of the project. As every secret, it is not in a backup (DLV-10.4):
-  the record keeps its name, and a restore on another computer lists the names to write again.
+- **FIG-3.7.** **The password of a source.** `ornis tool <module> --secret <name>` asks for a value on the terminal without showing it, and gives it to the updater (PRC-5.2, operation 12), which writes it in the folder of secrets of the module, where the project names it as a file (DLV-6.4). The
+  name has only lower-case letters, digits, `-` and `_`, 64 at most, and is not one that `ornis` generates; otherwise `ORN_FIG_SECRET_REFUSED`. It is never an argument, a variable, a line of a log or part of the project. As every secret of a module, it is in a backup only encrypted, in the part `secrets` (BKP-1.3), never in the backup that the module makes (DLV-10.4), and comes back with a restore.
+- **FIG-3.8.** **Record.** `project.entered` and `secret.written` (`item`: the module, and for a secret `<module>/<name>`) have the actor `"computer"`, an administrator of the computer whom `ornis` does not know as a person. The updater leaves the note in its
+  folder (PRC-5.8), `ornis` adds the entry and only then is the note removed, also after a cut. Every administrator of Ornis has the notice of ACS-3.7.
 
 How each system carries the output of the program from its account to the terminal is proved in the first commit. [To verify]
 
@@ -116,10 +119,14 @@ How each system carries the output of the program from its account to the termin
 | 11 | A row whose Accipiter does not limit scopes by client | The first start offers only the bundled provider; `company` in the file of answers is `ORN_FIG_PATH_CLOSED` | FIG-2.8 |
 | 12 | `ornis tool mergus run` by an administrator of the computer, and by a person who is not one | Published, under the account of Mergus; `ORN_FIG_NOT_ALLOWED` | FIG-3.1 |
 | 13 | `ornis tool ceyx`; an argument with spaces, quotes, `;` and `$()` | `ORN_FIG_NOT_A_TOOL`; the program receives it exactly as written | FIG-3.2 |
+| 13c | `ornis tool mergus migrate --project` | The program receives `--project` | FIG-3.4 |
 | 13b | A project whose code tries to write in the terminal of the administrator, and prints control sequences | It has no terminal; the sequences are not there | FIG-3.2 |
 | 14 | Another `menura` earlier in the `PATH` of the person | The one of the row is used | FIG-3.3 |
 | 15 | A project with a link to outside, one to inside, a file with two names and a device | `ORN_FIG_PROJECT_REFUSED`, naming it; the project before is whole | FIG-3.4 |
 | 15b | A file changed for a link while the folder is read; the power cut at each step | Refused, or the bytes of the file that was opened; one of the two projects, whole | FIG-3.4 |
+| 15d | A second project after a run, whose folder brings its own `.mergus` | The state of the first run is the same; that of the person is not taken | FIG-3.4 |
+| 15e | The account of the module changes a key of `ornis` in the configuration | `ORN_FIG_PROJECT_REFUSED` before the next run and backup | FIG-3.4 |
 | 15c | A project whose configuration has another place for what is published | The place of `ornis` stays, and Accipiter reads what was published | FIG-3.4 |
-| 16 | A tool asked during a backup; a backup asked during a tool; the tool ended by force; a second tool | `ORN_ADM_BUSY`; it waits with the dashboards working, and a person can be deactivated; it goes on; `ORN_ADM_BUSY` | FIG-3.5 |
-| 17 | A secret written, used by the project; `../x` as its name; one that `ornis` generates | It works, and its value is in no log, argument, backup or record; `ORN_FIG_SECRET_REFUSED` twice | FIG-3.7 |
+| 16 | A tool asked during a backup; a backup asked during a tool; the command of the person ended by force with the program working; a second tool; `--project` during a run | `ORN_ADM_BUSY`; it waits with the dashboards working, and a person can be deactivated; the program is stopped before the backup starts; `ORN_ADM_BUSY` twice | FIG-3.5 |
+| 17 | A secret written, used by the project; `../x` as its name; one that `ornis` generates | It works, and its value is in no log, argument, record or backup of the module, and cannot be read in the file of a backup; a restore brings it back; `ORN_FIG_SECRET_REFUSED` twice | FIG-3.7 |
+| 18 | A project and a secret entered with `ornis` stopped, which then starts; the same with a cut in between | One entry and one notice each, with the actor `"computer"` | FIG-3.8 |
