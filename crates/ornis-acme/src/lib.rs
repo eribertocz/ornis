@@ -10,6 +10,7 @@ mod authority;
 mod client;
 mod directory;
 mod exchange;
+mod guarded;
 mod mark;
 mod simulated;
 mod wait;
