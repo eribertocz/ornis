@@ -13,6 +13,7 @@ use ornis_one_time_link::{LinkError, Links};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::{Action, Actor, NewEntry, Target, TargetMember};
 use ornis_task::{Engine, TaskError};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -149,6 +150,8 @@ pub struct PeopleService {
     pub(super) randomness: Arc<dyn Randomness + Send + Sync>,
     /// One change at a time, also of those that are no task.
     turn: Mutex<()>,
+    /// The mail addresses of the persons who were removed since the start: each is told of it (ACS-3.7).
+    departed: Mutex<BTreeMap<Subject, String>>,
 }
 
 impl PeopleService {
@@ -160,6 +163,7 @@ impl PeopleService {
             engine,
             randomness,
             turn: Mutex::new(()),
+            departed: Mutex::default(),
         }
     }
 
@@ -194,6 +198,29 @@ impl PeopleService {
         Target::new()
             .with(TargetMember::Issuer, self.people().issuer())
             .with(TargetMember::Subject, subject.as_str())
+    }
+
+    /// The same with the role that it has, which says whether the others have to know (ACS-3.7).
+    pub(super) fn target_with_role(&self, subject: &Subject) -> Result<Target, PeopleError> {
+        let role = self.person(subject)?.role;
+        Ok(self.target(subject).with(TargetMember::Role, role.key()))
+    }
+
+    fn departed(&self) -> MutexGuard<'_, BTreeMap<Subject, String>> {
+        self.departed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Remember the mail address of `subject`, who is about to be removed.
+    pub(super) fn remember_address(&self, subject: &Subject) {
+        let mail = self.shared.file.person(subject).and_then(|person| person.mail);
+        self.departed().extend(mail.map(|mail| (subject.clone(), mail)));
+    }
+
+    /// The mail address of the person `subject`, also of one that was removed since the start.
+    pub fn address_of(&self, subject: &str) -> Option<String> {
+        let subject = Subject::try_from(subject.to_owned()).ok()?;
+        let known = self.shared.file.person(&subject).and_then(|person| person.mail);
+        known.or_else(|| self.departed().get(&subject).cloned())
     }
 
     /// `subject` as the author of a change.

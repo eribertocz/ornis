@@ -16,6 +16,11 @@ macro_rules! keys {
             /// Every key of this kind.
             pub const ALL: &'static [Self] = &[$(Self::$name),*];
 
+            /// The key whose identifier is `identifier`.
+            pub fn parse(identifier: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|key| key.identifier() == identifier)
+            }
+
             /// The identifier of the key, stable between versions.
             pub const fn identifier(self) -> &'static str {
                 self.0
@@ -66,6 +71,37 @@ keys! {
     SERVICE_PROVIDER_STARTING = "service.provider-starting";
     NOTICE_LOCAL_CALL_TAKEN = "notice.local-call-taken";
     NOTICE_BACKUP_FOLDER_ABSENT = "notice.backup-folder-absent";
+    MAIL_ACTION_SUBJECT = "mail.action.subject";
+    MAIL_ACTION = "mail.action";
+    MAIL_ACTION_PERSON = "mail.action.person";
+    MAIL_INVITATION_SUBJECT = "mail.invitation.subject";
+    NOTICE_MANY_ADMINISTRATORS = "notice.many-administrators";
+    NOTICE_ADMINISTRATOR_ABSENT = "notice.administrator-absent";
+    NOTICE_ADMINISTRATOR_WAITS = "notice.administrator-waits";
+    NOTICE_SENSITIVE_CHANGE = "notice.sensitive-change";
+    RECORD_ROLE_CHANGED = "console.record.role-changed";
+    RECORD_PERSON_INVITED = "console.record.person-invited";
+    RECORD_PERSON_REGISTERING = "console.record.person-registering";
+    RECORD_PERSON_CONFIRMED = "console.record.person-confirmed";
+    RECORD_PERSON_DEACTIVATED = "console.record.person-deactivated";
+    RECORD_PERSON_ACTIVATED = "console.record.person-activated";
+    RECORD_PERSON_REMOVED = "console.record.person-removed";
+    RECORD_LINK_USED = "console.record.link-used";
+    RECORD_LINK_CANCELLED = "console.record.link-cancelled";
+    RECORD_PASSKEY_REMOVED = "console.record.passkey-removed";
+    RECORD_PASSKEY_REVIEWED = "console.record.passkey-reviewed";
+    RECORD_ADMINISTRATORS_REVIEWED = "console.record.administrators-reviewed";
+    RECORD_SETTING_CHANGED = "console.record.setting-changed";
+    RECORD_ARCHIVE_REMOVED = "console.record.archive-removed";
+    RECORD_UNINSTALL = "console.record.uninstall";
+    RECORD_UPGRADE = "console.record.upgrade";
+    RECORD_RESTORE = "console.record.restore";
+    RECORD_RESCUE = "console.record.rescue";
+    RECORD_EXPOSURE_CHANGED = "console.record.exposure-changed";
+    RECORD_KEY_ROTATED = "console.record.key-rotated";
+    RECORD_NOT_WANTED = "console.record.not-wanted";
+    RECORD_TASK_SETTLED = "console.record.task-settled";
+    RECORD_REVIEWED = "console.record.reviewed";
 }
 
 keys! {
@@ -91,6 +127,16 @@ keys! {
     INSTALL_SPACE = "error.install.space";
     INSTALL_SYSTEM_VERSION = "error.install.system-version";
     FOLDER_REFUSED = "error.folder-refused";
+    LAST_ADMINISTRATOR = "error.last-administrator";
+    CONFIRMATION_REQUIRED = "error.confirmation-required";
+    ROLE_UNKNOWN = "error.role-unknown";
+    NOT_IN_GROUP = "error.not-in-group";
+    LINK_USED = "error.link-used";
+    LINK_EXPIRED = "error.link-expired";
+    NOT_OIDC = "error.not-oidc";
+    ISSUER_MISMATCH = "error.issuer-mismatch";
+    ADDRESS_REFUSED = "error.address-refused";
+    CLIENT_FAILED = "error.client-failed";
 }
 
 keys! {

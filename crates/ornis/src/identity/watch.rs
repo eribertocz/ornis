@@ -264,7 +264,7 @@ fn cause_of(people: &People, difference: &Difference) -> Cause {
     Cause::RolesDiffer { person, name }
 }
 
-/// The notices that the people ask for now, and those that are solved.
+/// The notices that the people ask for now, and those that are solved, also of who was removed.
 fn asked(people: &People, now: SystemTime) -> Vec<Change> {
     let asked = people.asked(now);
     let change = |is_asked: bool, cause: Cause| {
@@ -274,15 +274,34 @@ fn asked(people: &People, now: SystemTime) -> Vec<Change> {
             Change::Solved(cause)
         }
     };
+    let count = people.active_administrators();
     let mut changes = vec![
         change(asked.contains(&Asked::NoAdministrator), Cause::NoAdministrator),
         change(asked.contains(&Asked::SecondAdministrator), Cause::SecondAdministrator),
+        change(
+            asked.contains(&Asked::ManyAdministrators(count)),
+            Cause::ManyAdministrators { count },
+        ),
         change(asked.contains(&Asked::Review), Cause::ReviewAdministrators),
     ];
-    for person in people.present() {
-        let needs = asked.contains(&Asked::SecondPasskey(person.subject.clone()));
-        let (person, _) = told(people, &person.subject, &person.name);
-        changes.push(change(needs, Cause::SecondPasskey { person }));
+    for person in people.everybody() {
+        let of = |ask: fn(Subject) -> Asked| asked.contains(&ask(person.subject.clone()));
+        let (told, name) = told(people, &person.subject, &person.name);
+        let (absent, waits) = (told.clone(), told.clone());
+        changes.extend([
+            change(of(Asked::SecondPasskey), Cause::SecondPasskey { person: told }),
+            change(
+                of(Asked::AbsentAdministrator),
+                Cause::AdministratorAbsent {
+                    person: absent,
+                    name: name.clone(),
+                },
+            ),
+            change(
+                of(Asked::WaitingAdministrator),
+                Cause::AdministratorWaits { person: waits, name },
+            ),
+        ]);
     }
     changes
 }

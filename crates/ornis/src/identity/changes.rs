@@ -200,7 +200,8 @@ impl PeopleService {
         }
         self.close_registration(subject)?;
         let link = self.links().make(Purpose::Invitation, Some(subject.as_str()))?;
-        self.record(self.actor(asker.subject()), Action::PersonInvited, self.target(subject))?;
+        let target = self.target_with_role(subject)?;
+        self.record(self.actor(asker.subject()), Action::PersonInvited, target)?;
         Ok(Invitation {
             subject: subject.clone(),
             link,
@@ -271,8 +272,8 @@ impl PeopleService {
         self.require_administrator(asker.subject())?;
         let role = self.person(subject)?.role;
         let entry = (
-            Action::RoleChanged,
-            self.target(subject).with(TargetMember::New, role.key()),
+            Action::PersonConfirmed,
+            self.target(subject).with(TargetMember::Role, role.key()),
         );
         self.change(self.actor(asker.subject()), subject, entry, |people| {
             people.confirm_administrator(subject, asker.subject())
@@ -291,7 +292,7 @@ impl PeopleService {
     pub fn deactivate(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();
         self.allow_closing(asker, subject)?;
-        let entry = (Action::PersonDeactivated, self.target(subject));
+        let entry = (Action::PersonDeactivated, self.target_with_role(subject)?);
         self.change(self.actor(asker.subject()), subject, entry, |people| {
             people.deactivate(subject)
         })?;
@@ -305,7 +306,7 @@ impl PeopleService {
             asker.confirmed(ConfirmedAction::NameAdministrator, subject)?;
         }
         self.require_administrator(asker.subject())?;
-        let entry = (Action::PersonActivated, self.target(subject));
+        let entry = (Action::PersonActivated, self.target_with_role(subject)?);
         self.change(self.actor(asker.subject()), subject, entry, |people| {
             people.activate(subject)
         })
@@ -315,11 +316,34 @@ impl PeopleService {
     pub fn remove(&self, asker: &Asker, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();
         self.allow_closing(asker, subject)?;
-        let entry = (Action::PersonRemoved, self.target(subject));
+        let entry = (Action::PersonRemoved, self.target_with_role(subject)?);
+        self.remember_address(subject);
         self.change(self.actor(asker.subject()), subject, entry, |people| {
             people.remove(subject)
         })?;
         Ok(self.links().void(subject.as_str())?)
+    }
+
+    /// The administrators were looked at, and `asker` keeps them (ACS-3.8).
+    pub fn review_administrators(&self, asker: &Asker) -> Result<(), PeopleError> {
+        let _turn = self.turn();
+        self.require_administrator(asker.subject())?;
+        self.record(
+            self.actor(asker.subject()),
+            Action::AdministratorsReviewed,
+            Target::new(),
+        )?;
+        let now = self.shared.clock.now();
+        Ok(self.shared.file.change(|people| people.review(now))?)
+    }
+
+    /// A second administrator is not wanted (ACS-3.3).
+    pub fn want_one_administrator(&self, asker: &Asker) -> Result<(), PeopleError> {
+        let _turn = self.turn();
+        self.require_administrator(asker.subject())?;
+        let target = Target::new().with(TargetMember::Item, "second-administrator");
+        self.record(self.actor(asker.subject()), Action::ChoiceNotWanted, target)?;
+        Ok(self.shared.file.change(People::want_one_administrator)?)
     }
 
     /// Remove the lost passkey `passkey` of `subject` and end its sessions (ACS-6.4).

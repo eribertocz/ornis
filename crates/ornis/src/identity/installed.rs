@@ -3,27 +3,32 @@
 use crate::identity::connection::client_identifiers;
 use crate::identity::provider_way::ProviderOfThisComputer;
 use crate::identity::{
-    Codes, OfficeProvider, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService, PeopleWatch, ProviderAddress,
-    ProviderRun, Shared, client_secret,
+    Codes, OfficeProvider, Outbox, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService, PeopleWatch,
+    ProviderAddress, ProviderRun, Shared, client_secret, letters, tell_sensitive,
 };
+use crate::mail_way::{MailWay, mail_of};
 use crate::network::Change;
 use crate::network::address::Address;
 use crate::network::issuing_call::{self, Ask};
 use crate::office::Office;
 use ornis_authority::Certificate;
-use ornis_clock::{Clock, Monotonic};
+use ornis_catalog::Catalog;
+use ornis_clock::{Clock, Monotonic, Zone};
 use ornis_compatibility::Table;
 use ornis_configuration::{Configuration, Host, IdentityPath};
-use ornis_durable::{Disk, DocumentError};
+use ornis_durable::{Disk, DocumentError, SystemDisk};
 use ornis_findings::Version;
 use ornis_identity::exchange::{Answer, LocalProvider, NoAnswer, Request};
 use ornis_identity::{PocketId, Way};
 use ornis_local_call::Caller;
+use ornis_mail::Addresses;
 use ornis_module::{Installation, Owner};
 use ornis_names::{Service, ServiceName};
+use ornis_notices::{Board, Letter, Person};
 use ornis_one_time_link::Links;
 use ornis_outbound::{Endpoint, List, OtherHosts, Outbound, system_tls, tls_of_roots};
 use ornis_random::{Randomness, TaskIdentifier};
+use ornis_record::Record;
 use ornis_schedule::ASK_AGAIN;
 use ornis_services::DiskRows;
 use ornis_task::Engine;
@@ -31,7 +36,7 @@ use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// How often the instant at which the provider answered is written (IDP-4.7).
 const ANSWERED_WITHIN: Duration = Duration::from_secs(600);
@@ -63,6 +68,9 @@ pub struct Places {
     pub state: Arc<dyn Disk>,
 }
 
+/// The mails of the people, when a mail server is configured.
+type Mails = Option<Sender<Vec<(Person, Letter)>>>;
+
 /// The people and the provider of one installation.
 pub struct Installed {
     /// The people.
@@ -70,6 +78,7 @@ pub struct Installed {
     /// The provider as a service.
     pub run: Arc<ProviderRun>,
     watch: PeopleWatch,
+    mails: Mails,
     randomness: Arc<dyn Randomness + Send + Sync>,
 }
 
@@ -114,14 +123,14 @@ impl LocalProvider for Reached {
     }
 }
 
-/// The door of the outbound connections, which reaches the provider of this computer and nothing else.
-fn outbound(configuration: &Configuration, port: u16) -> Option<Arc<Outbound>> {
-    let own = Endpoint {
+/// The door of the outbound connections of `configuration`, which also reaches the provider of this computer at `port`.
+fn outbound(configuration: &Configuration, port: Option<u16>) -> Option<Arc<Outbound>> {
+    let own = port.map(|port| Endpoint {
         host: Host::Address(IpAddr::V4(Ipv4Addr::LOCALHOST)),
         port,
-    };
+    });
     let other = OtherHosts {
-        identity_provider: vec![own],
+        identity_provider: own.into_iter().collect(),
         ..OtherHosts::default()
     };
     let list = List::new(configuration, other);
@@ -145,7 +154,7 @@ impl Places {
         let name = ServiceName::new(&address.installation, Service::BundledProvider).host();
         let port = Service::BundledProvider.port();
         let issuer = format!("https://{name}:{port}");
-        let (Some(host), Some(outbound)) = (Host::parse(&name), outbound(&self.configuration, port)) else {
+        let (Some(host), Some(outbound)) = (Host::parse(&name), outbound(&self.configuration, Some(port))) else {
             return Ok(None);
         };
         let way: Arc<dyn LocalProvider> = Arc::new(Reached {
@@ -183,6 +192,18 @@ impl Places {
         Ok(Some((shared, Arc::new(run))))
     }
 
+    /// The mails to `people`. Without a server nobody receives one, and the console shows the last entries (NTC-1.1).
+    fn mails(&self, people: &Arc<PeopleService>) -> Mails {
+        let people = people.clone();
+        let addresses: Addresses = Arc::new(move |person| people.address_of(&person.subject));
+        let folder = self.office.layout().secrets(Owner::Ornis);
+        let (outbound, tls) = (outbound(&self.configuration, None)?, system_tls().ok()?);
+        let way = |server: &_| Arc::new(MailWay::new(outbound, server, tls)) as Arc<dyn ornis_mail::Way>;
+        let secrets = SystemDisk::new(&folder);
+        let mail = mail_of(&self.configuration, &secrets, way, addresses, self.clock.clone())?;
+        Outbox::new(Box::new(mail)).start().ok()
+    }
+
     /// The same, whose tasks `engine` runs.
     fn installed(&self, engine: Engine, (shared, run): (Shared, Arc<ProviderRun>)) -> Result<Installed, IdentityError> {
         let (clock, monotonic, randomness) = (self.clock.clone(), self.monotonic.clone(), self.randomness.clone());
@@ -196,10 +217,12 @@ impl Places {
         let row = version.and_then(|version| table.as_ref()?.row(&version));
         let installation = Installation::new(self.office.layout().clone(), sheets, 1);
         let watch = PeopleWatch::new(people.clone(), monotonic, client_identifiers(&installation, row));
+        let mails = self.mails(&people);
         Ok(Installed {
             people,
             run,
             watch,
+            mails,
             randomness,
         })
     }
@@ -266,7 +289,7 @@ impl Installed {
     pub fn start(mut self) -> std::io::Result<Following> {
         let (changes, received) = channel();
         let (alive, ended) = channel::<()>();
-        let people = self.people.clone();
+        let (people, mails) = (self.people.clone(), self.mails.take());
         let go_on = move || {
             while changes.send(self.look()).is_ok() {
                 if ended.recv_timeout(ASK_AGAIN) != Err(RecvTimeoutError::Timeout) {
@@ -277,6 +300,7 @@ impl Installed {
         std::thread::Builder::new().name("people".to_owned()).spawn(go_on)?;
         Ok(Following {
             people,
+            mails,
             changes: received,
             _alive: alive,
         })
@@ -287,11 +311,24 @@ impl Installed {
 pub struct Following {
     /// The people.
     pub people: Arc<PeopleService>,
+    mails: Mails,
     changes: Receiver<Vec<Change>>,
     _alive: Sender<()>,
 }
 
 impl Following {
+    /// Tell the others what an administrator did, from `record`: in `board`, and by mail with the words of `catalog`
+    /// (ACS-3.7).
+    pub fn tell(&self, board: &mut Board, record: &Mutex<Record>, now: SystemTime, (catalog, zone): (&Catalog, &Zone)) {
+        let people = self.people.people();
+        let done = tell_sensitive(board, record, &people, now);
+        if let Some(mails) = &self.mails {
+            let letters = done.iter().flat_map(|done| letters(done, &people, catalog, zone));
+            // Its thread goes on for as long as this one.
+            let _received = mails.send(letters.collect());
+        }
+    }
+
     /// The changes of the notices since the last time.
     pub fn changes(&self) -> impl Iterator<Item = Change> {
         self.changes.try_iter().flatten()

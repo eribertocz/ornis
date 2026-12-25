@@ -11,7 +11,7 @@ use ornis_notices::{
     Board, CannotClose, Cause, CertificateLevel, DiskLevel, Letter, Mail, MailError, MemoryMail, NOTICES_FILE,
 };
 use ornis_notices::{Person, Role, Severity, Viewer, disk_level};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -55,6 +55,62 @@ fn roles_differ(subject: &str) -> Cause {
         person: person(subject),
         name: "Ana".into(),
     }
+}
+
+/// What the administrator `name` did last.
+fn change_by(name: &str, action: Key) -> Cause {
+    Cause::SensitiveChange {
+        person: person(name),
+        name: name.to_owned(),
+        action,
+    }
+}
+
+/// Case 6b of `access.md`: one notice for each acting administrator, for the others, until it is closed.
+#[test]
+fn acs_3_7_case_6b_closing_what_another_administrator_did_solves_it() {
+    let viewer = |name: &str| Viewer {
+        person: person(name),
+        roles: BTreeSet::from([Role::Administrator]),
+    };
+    let mut board = Board::default();
+    let count = |board: &Board, name: &str| {
+        board
+            .seen_by(&viewer(name))
+            .iter()
+            .map(|one| one.count)
+            .collect::<Vec<_>>()
+    };
+    board.happened(change_by("ana", Key::RECORD_ROLE_CHANGED), 1, now());
+    board.happened(change_by("ana", Key::RECORD_PERSON_REMOVED), 1, now());
+    assert_eq!((count(&board, "leo"), count(&board, "ana")), (vec![2], vec![]));
+    let shown = board.seen_by(&viewer("leo"))[0]
+        .cause
+        .message(&Zone::named("America/Bogota").expect("a zone"));
+    let catalogs = Catalogs::read().expect("the catalogs");
+    let text = |language| catalogs.of(language).expect("a catalog").render(&shown);
+    assert_eq!(
+        text(Language::ENGLISH),
+        "ana made an important change: Person removed. Check that it was expected."
+    );
+    assert_eq!(
+        text(Language::of_code("es").expect("Spanish")),
+        "ana hizo un cambio importante: Persona quitada. Compruebe que era esperado."
+    );
+    // Whoever did it closes nothing, because it sees nothing.
+    let last = change_by("ana", Key::RECORD_PERSON_REMOVED);
+    assert_eq!(board.close(&last, &viewer("ana")), Err(CannotClose));
+    board.happened(change_by("leo", Key::RECORD_ROLE_CHANGED), 1, now());
+    board.close(&last, &viewer("leo")).expect("closed");
+    assert_eq!((count(&board, "leo"), count(&board, "ana")), (vec![], vec![1]));
+    board.happened(change_by("ana", Key::RECORD_ROLE_CHANGED), 1, now());
+    assert_eq!(count(&board, "leo"), [1], "the next one opens it again");
+    // It is kept as it is, with how much of the record was told.
+    board.tell_up_to(7);
+    let kept = serde_json::to_string(&board).expect("JSON");
+    assert_eq!(serde_json::from_str::<Board>(&kept).expect("read"), board);
+    let other = kept.replace("console.record.role-changed", "error.busy.next");
+    assert!(serde_json::from_str::<Board>(&other).is_err());
 }
 
 /// One cause of each row of the table of NTC-2.3.
@@ -113,6 +169,16 @@ fn every_cause() -> Vec<Cause> {
             },
             name: "Ana".into(),
         },
+        Cause::ManyAdministrators { count: 6 },
+        Cause::AdministratorAbsent {
+            person: person("person-2"),
+            name: "Ana".into(),
+        },
+        Cause::AdministratorWaits {
+            person: person("person-2"),
+            name: "Ana".into(),
+        },
+        change_by("ana", Key::RECORD_ROLE_CHANGED),
         Cause::LocalCallTaken,
         Cause::BackupFolderAbsent {
             folder: "/backups".into(),
@@ -146,7 +212,7 @@ fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
             (cause.key().identifier().to_owned(), (severity.to_owned(), place))
         })
         .collect();
-    assert_eq!(written.len(), 32);
+    assert_eq!(written.len(), 36);
     for (key, row) in written {
         assert_eq!(specified.get(&key), Some(&row), "{key}");
     }
@@ -364,9 +430,9 @@ fn ntc_1_7_the_severe_notices_are_shown_to_anyone_when_nobody_can_sign_in() {
     }
     assert!(board.without_sign_in(true).is_empty());
     let shown = board.without_sign_in(false);
-    // Fifteen rows are severe; both levels of a disk, and of a certificate, are one notice, now
+    // Sixteen rows are severe; both levels of a disk, and of a certificate, are one notice, now
     // of attention.
-    assert_eq!(shown.len(), 13);
+    assert_eq!(shown.len(), 14);
     assert!(shown.iter().all(|notice| notice.cause.severity() == Severity::Severe));
 }
 

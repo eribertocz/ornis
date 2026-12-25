@@ -53,6 +53,9 @@ pub enum Action {
     /// A new registration link was given to a person who exists (ACS-6.5).
     #[serde(rename = "person.registering")]
     PersonRegistering,
+    /// Another administrator confirmed one who registered again (ACS-6.5).
+    #[serde(rename = "person.confirmed")]
+    PersonConfirmed,
     /// A person was deactivated.
     #[serde(rename = "person.deactivated")]
     PersonDeactivated,
@@ -74,6 +77,18 @@ pub enum Action {
     /// An administrator reviewed a passkey that was not made from Ornis (IDP-4.11).
     #[serde(rename = "passkey.reviewed")]
     PasskeyReviewed,
+    /// An administrator reviewed who is one (ACS-3.8).
+    #[serde(rename = "administrators.reviewed")]
+    AdministratorsReviewed,
+    /// A setting changed: `item` is its key, never its value.
+    #[serde(rename = "setting.changed")]
+    SettingChanged,
+    /// The archive of a restore was deleted (BKP-5.2).
+    #[serde(rename = "archive.removed")]
+    ArchiveRemoved,
+    /// Ornis was uninstalled.
+    #[serde(rename = "uninstall")]
+    Uninstall,
     /// Another row was installed.
     #[serde(rename = "upgrade")]
     Upgrade,

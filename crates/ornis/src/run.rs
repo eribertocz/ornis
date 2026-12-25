@@ -212,6 +212,9 @@ async fn go_on(
             following
                 .changes()
                 .for_each(|change| change.apply(&mut state.board, now));
+            if let Some(catalog) = output.catalogs.of(output.language) {
+                following.tell(&mut state.board, &state.record, now, (catalog, &parts.zone.zone()));
+            }
             let known = following.people.people().answered().max(state.memory.trusted());
             services.clock_is_behind(known.is_some_and(|known| now + LATE < known));
         }

@@ -122,6 +122,11 @@ impl People {
         &self.issuer
     }
 
+    /// Everybody that is remembered, also who was removed.
+    pub fn everybody(&self) -> impl Iterator<Item = &Person> {
+        self.people.iter()
+    }
+
     /// Everybody who was not removed, in the order in which they were added.
     pub fn present(&self) -> impl Iterator<Item = &Person> {
         self.people.iter().filter(|person| !person.is_removed)

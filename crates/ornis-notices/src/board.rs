@@ -57,6 +57,10 @@ impl std::error::Error for CannotClose {}
 pub struct Board {
     version: Version<1>,
     notices: Vec<Notice>,
+    /// The last entry of the record whose action is already among the notices (ACS-3.7), written with them in one
+    /// step: a cut neither loses one nor counts it twice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    told: Option<u64>,
 }
 
 fn file() -> Result<FileName, DiskError> {
@@ -129,15 +133,29 @@ impl Board {
     }
 
     /// Close the notice of `cause` for `viewer`, who sees it. It stays closed while its cause
-    /// lasts.
+    /// lasts; one that only tells of something done disappears.
     pub fn close(&mut self, cause: &Cause, viewer: &Viewer) -> Result<(), CannotClose> {
         let seen = |notice: &&mut Notice| viewer.is(&notice.addressee) && notice.cause.is_same(cause);
         let notice = self.notices.iter_mut().find(seen).ok_or(CannotClose)?;
         if notice.cause.severity() == Severity::Severe {
             return Err(CannotClose);
         }
-        notice.closed = true;
+        if notice.cause.ends_when_closed() {
+            self.solved(cause);
+        } else {
+            notice.closed = true;
+        }
         Ok(())
+    }
+
+    /// The last entry of the record that was told; `None` before the first time.
+    pub const fn told(&self) -> Option<u64> {
+        self.told
+    }
+
+    /// Everything up to the entry `entry` of the record was told.
+    pub const fn tell_up_to(&mut self, entry: u64) {
+        self.told = Some(entry);
     }
 
     /// The notices that `viewer` sees (NTC-1.2), the severe ones first, then the oldest.

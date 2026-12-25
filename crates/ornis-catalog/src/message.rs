@@ -11,6 +11,8 @@ pub(crate) type Values = Vec<(&'static str, String)>;
 pub struct Message {
     pub(crate) key: Key,
     pub(crate) values: Values,
+    /// The placeholders whose value is another text, in the same language.
+    pub(crate) texts: Vec<(&'static str, Self)>,
 }
 
 impl Message {
@@ -19,6 +21,7 @@ impl Message {
         Self {
             key,
             values: Vec::new(),
+            texts: Vec::new(),
         }
     }
 
@@ -26,6 +29,13 @@ impl Message {
     #[must_use]
     pub fn with(mut self, name: &'static str, value: impl Into<String>) -> Self {
         self.values.push((name, value.into()));
+        self
+    }
+
+    /// The same text with the placeholder `{name}` filled with the text of `message`.
+    #[must_use]
+    pub fn with_text(mut self, name: &'static str, message: Self) -> Self {
+        self.texts.push((name, message));
         self
     }
 }
