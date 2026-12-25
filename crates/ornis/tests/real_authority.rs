@@ -17,10 +17,11 @@ mod programs;
 #[path = "support/public.rs"]
 mod public;
 
+use domain::address;
 use ornis::domain::{Acceptance, DomainWatch, KeptAccount, Orders};
 use ornis::network::Look;
 use ornis_acme::{AcmeAuthority, AcmeClient};
-use ornis_clock::{Clock, SystemClock};
+use ornis_clock::{Clock, SystemClock, Zone};
 use ornis_record::Actor;
 use ornis_schedule::ASK_AGAIN;
 use public::{SERVICES, World, found, renewed};
@@ -55,7 +56,11 @@ fn real_program_net_3_9_net_3_10_pebble_gives_every_certificate_and_renews_it_in
     };
     let pebble = programs::pebble(&programs::folder("renewal"), None);
     let world = World::without_account("pebble");
-    world.domain.clock.move_system_clock(SystemClock.now());
+    // A minute later: Pebble gives certificates that begin at the moment when it makes them.
+    world
+        .domain
+        .clock
+        .move_system_clock(SystemClock.now() + Duration::from_secs(60));
     let root = pebble.root();
     world
         .domain
@@ -75,7 +80,8 @@ fn real_program_net_3_9_net_3_10_pebble_gives_every_certificate_and_renews_it_in
 
     let mut watch = world.watch_at(programs::directory(), client);
     let given = settle(&world, &mut watch);
-    assert_eq!(given, SERVICES.len(), "{}", pebble.running.said());
+    let errors = world.shown.errors(&address(), &Zone::named("UTC").expect("a zone"));
+    assert_eq!(given, SERVICES.len(), "{errors:?} {}", pebble.running.said());
     assert!(world.has_all());
     let first = SERVICES.map(|(owner, _)| world.chain(owner));
 

@@ -279,6 +279,24 @@ fn net_3_9_an_answer_that_is_none_of_an_authority_is_no_answer() {
 }
 
 #[test]
+fn net_3_9_3_an_order_that_the_authority_does_not_have_is_gone_with_a_body_or_without() {
+    let rig = Rig::new();
+    let account = rig.account();
+    let order = rig.client.order(&account, NAME, None).expect("an order");
+    let bare = Answer {
+        status: 404,
+        ..Answer::default()
+    };
+    for answer in [problem(404, "malformed"), bare.clone()] {
+        rig.instead("/order/", std::slice::from_ref(&answer));
+        assert_eq!(rig.client.look(&account, &order), Err(AcmeError::Gone), "{answer:?}");
+    }
+    // Where no order is named, it is no authority.
+    rig.instead("/order", &[bare]);
+    assert_eq!(rig.client.order(&account, NAME, None), Err(AcmeError::Unreachable));
+}
+
+#[test]
 fn net_3_2_an_order_whose_name_can_be_proved_only_through_http_fails() {
     let rig = Rig::new();
     let account = rig.account();

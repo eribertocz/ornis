@@ -49,6 +49,10 @@ impl Guarded {
         }
         // The library adds whatever number comes to the time, which one that is too great would stop.
         answer.headers.retain(|(name, _)| name != "retry-after");
+        // Some say nothing more of what they do not have.
+        if answer.status == 404 && serde_json::from_slice::<serde_json::Value>(&answer.body).is_err() {
+            return Err(AcmeError::Gone);
+        }
         if answer.status >= 500 || (300..400).contains(&answer.status) {
             return Err(AcmeError::Unreachable);
         }
@@ -87,6 +91,14 @@ impl Guarded {
             _ if problem.status == Some(404) => AcmeError::Gone,
             _ => AcmeError::Refused,
         }
+    }
+}
+
+/// `error` where no order was named: a page that is not there is none of an authority.
+const fn without_order(error: AcmeError) -> AcmeError {
+    match error {
+        AcmeError::Gone => AcmeError::Unreachable,
+        error => error,
     }
 }
 
@@ -186,7 +198,7 @@ impl AcmeClient {
     }
 
     async fn directory(&self) -> Result<Directory, AcmeError> {
-        let answer = self.get(self.way.directory.as_str()).await?;
+        let answer = self.get(self.way.directory.as_str()).await.map_err(without_order)?;
         if answer.status != 200 {
             return Err(AcmeError::Unreachable);
         }
@@ -233,7 +245,8 @@ impl AcmeClient {
             Some(replaced) => new.replaces(replaced),
             None => new,
         };
-        let order = account.new_order(&new).await.map_err(|error| self.way.told(&error))?;
+        let order = account.new_order(&new).await;
+        let order = order.map_err(|error| without_order(self.way.told(&error)))?;
         let own = own_address(&self.way.directory, order.url()).ok_or(AcmeError::Refused)?;
         Ok(own.as_str().to_owned())
     }
@@ -261,7 +274,7 @@ impl AcmeAuthority for AcmeClient {
                 .builder()
                 .create_from_key((own, PrivateKeyDer::Pkcs8(pair)), directory)
                 .await;
-            let (made, _) = made.map_err(|error| self.way.told(&error))?;
+            let (made, _) = made.map_err(|error| without_order(self.way.told(&error)))?;
             own_address(&self.way.directory, made.id()).ok_or(AcmeError::Refused)?;
             Ok(Account {
                 address: made.id().to_owned(),
