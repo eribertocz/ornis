@@ -62,8 +62,13 @@
         },
         {
           "version": "0.9.0",
-          "date": "2026-12-26",
+          "date": "2026-12-25",
           "theme": "Write step by step"
+        },
+        {
+          "version": "0.9.1",
+          "date": "2026-12-25",
+          "theme": "The files of 0.9.0"
         },
         {
           "version": "0.10.0",
@@ -574,16 +579,16 @@
       },
       "needs": {
         "module": "mergus",
-        "version": "0.9.0",
-        "what": "A release under C6 1.0"
+        "version": "0.9.1",
+        "what": "A release under C6 1.0, with its files"
       },
       "needed_by": null,
       "promised": {
-        "version": "0.9.0",
-        "date": "2026-12-26",
-        "released": false
+        "version": "0.9.1",
+        "date": "2026-12-25",
+        "released": true
       },
-      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-7874361183"
+      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-8074702730"
     },
     {
       "id": "DEP-7",
@@ -593,14 +598,14 @@
       },
       "needs": {
         "module": "accipiter",
-        "version": "0.7.0",
-        "what": "A release under C6 1.1, with scope_claim and peer_places"
+        "version": "0.9.0",
+        "what": "Reading the manifest contract 1.5.0 of Mergus 0.9"
       },
       "needed_by": null,
       "promised": {
-        "version": "0.7.0",
-        "date": "2026-12-24",
-        "released": true
+        "version": "0.9.0",
+        "date": "2027-01-10",
+        "released": false
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
     },
@@ -612,16 +617,16 @@
       },
       "needs": {
         "module": "ceyx",
-        "version": "0.4.0",
-        "what": "A release under C6 1.0 (Ceyx 0.4.0 \"Delivery\")"
+        "version": "0.5.0",
+        "what": "The first figure, with its receipt verified"
       },
       "needed_by": null,
       "promised": {
-        "version": "0.4.0",
-        "date": "2026-12-29",
+        "version": "0.5.0",
+        "date": "2027-01-03",
         "released": false
       },
-      "source": "https://github.com/eribertocz/ceyx/issues/614#issuecomment-7874260685"
+      "source": "https://github.com/eribertocz/ceyx/blob/main/spec/roadmap.md"
     },
     {
       "id": "DEP-9",

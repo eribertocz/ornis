@@ -74,8 +74,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   unprivileged account (PRC-1). Its state is part of every backup (BKP-1.3).
 - **IDP-4.4.** `ornis` talks to it only through one adapter with one implementation, which uses
   its published administration interface with the narrowest permission it offers. Clients, their permissions and the claims
-  that reach a token are written only in a **preparation**, at the first start, a rotation and a
-  restore: the provider answers only on loopback, with an administration key made for that run and
+  that reach a token are written only in a **preparation**, at the first start, a rotation, a
+  restore, and an upgrade or a return between rows whose `clients` differ: the provider answers only on loopback, with an administration key made for that run and
   deleted when it ends. Every other call uses the client of IDP-4.8. Brand and settings are those of IDP-4.7. PRI-4 holds
   for every module: no module depends on the bundled provider.
 - **IDP-4.5.** It offers no password sign-in: passkeys only. A login code of the provider opens a session by itself, so nobody receives a role by one:
@@ -221,7 +221,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   not active. `ornis` never configures it in a module; the short life of a token is the bound (ACS-4.1).
 - **IDP-7.7.** **Claims travel with `openid`.** Pocket ID adds a claim only when the request has a scope to which its claim policy ties it, and a
   module asks only for the scopes that it needs. So the policy of each client ties to `openid` the claim `groups`, in the ID token, and the claim
-  `ornis_scopes`, in the access token (ACS-1.8). Without the first, Ceyx refuses everybody with `CYX_SIGN_NO_ROLE`. [Verified with Ceyx at `9baeeae0`, 2026-12-23]
+  `ornis_scopes`, in the access token (ACS-1.8), taken from the claim that the group carries for that client (ACS-1.11).
+  `groups` goes in the access token too, so that whoever authors the model can take its roles from it (ACS-1.5); `ornis` configures nothing with it there. Without `groups` in the ID token, Ceyx refuses everybody with `CYX_SIGN_NO_ROLE`. [Verified with Ceyx at `9baeeae0`, 2026-12-23]
 - **IDP-7.8.** **Sign-out notice.** When a module publishes an address for the back-channel sign-out of OpenID Connect, its client has it, so the session of a person who
   signs out, is deactivated or loses its group ends in the module at once and not at the next renewal. `OUTBOUND_ALLOWED_HOSTS_BACKCHANNEL_LOGOUT` lists the exact
   names of those addresses and nothing else, and the provider trusts the authority of their certificates. A notice that does not arrive leaves the bound of ACS-4.1.

@@ -103,3 +103,7 @@ How the specification author works, and every lesson of the work, each as one ru
   only because the test opened an address that the candidate no longer has.
 - Screenshots of the maintainer can carry one-time links or codes: never repeat them, and tell the
   maintainer to use them at once.
+- Before proposing anything, check whose it is: the table "Where something goes" of `spec/01-vision.md`, and then the scope and the
+  roadmap of each neighbor on its `main`. #336 first held a page for the semantic model, entering projects and keeping passwords of
+  sources, when Ceyx 0.19.0 and Mergus 0.10.0 already had them planned. A gap between two modules is a question to their
+  authors, never a new part of `ornis`; and the maintainer is told whose each thing is before being asked to approve it.
