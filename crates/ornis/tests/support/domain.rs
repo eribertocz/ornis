@@ -217,6 +217,12 @@ impl Domain {
         serde_json::from_value(json!(service)).expect("a name")
     }
 
+    /// The service of `owner` is not installed any longer.
+    pub fn uninstall(&self, owner: &str) {
+        let hosted = Layout::linux(&self.root).hosted(&Self::name(&format!("ornis-{owner}")));
+        std::fs::remove_file(hosted).expect("it was there");
+    }
+
     pub fn trust(&self, root: &[u8]) {
         *self.updater.roots.lock().expect("no panic") = KnownRoots::new([root.to_vec()]);
     }

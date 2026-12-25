@@ -299,6 +299,9 @@ impl PublicCertificates {
         }
         let named = |owner: &String| Some((owner.clone(), self.address.name_of(owner)?));
         let services: Vec<(String, String)> = owners.iter().filter_map(named).collect();
+        // A service that is gone needs no certificate any longer.
+        let is_there = |active: &Active| services.iter().any(|(_, name)| *name == active.name);
+        self.active = self.active.take().filter(is_there);
         self.current.refresh(self.doors.parties.monotonic.as_ref());
         for (owner, name) in &services {
             self.current.read(owner, name, ask);
@@ -315,7 +318,7 @@ impl PublicCertificates {
             }
             self.current.read(&owner, &name, ask);
         }
-        self.sweep(now);
+        self.sweep(&services, now);
         changes.extend(services.iter().filter_map(|(_, name)| self.notice(name, now)));
         // On a full disk they are only in the memory until the next change; no order goes on without its line.
         let _kept = keep_changed(&self.orders, &mut self.kept, self.doors.state.as_ref());
@@ -324,13 +327,14 @@ impl PublicCertificates {
     }
 
     /// Delete the values that no order needs now, which a helper that did not answer left there.
-    fn sweep(&mut self, now: SystemTime) {
+    fn sweep(&mut self, services: &[(String, String)], now: SystemTime) {
         let Self {
             doors, orders, active, ..
         } = self;
         let is_active = |name: &str| active.as_ref().is_some_and(|active| active.name == name);
         for (name, entry) in orders.all_mut() {
-            let goes_on = is_active(name) || entry.order.is_some() && entry.may_ask(now);
+            let is_installed = services.iter().any(|(_, installed)| installed == name);
+            let goes_on = is_active(name) || is_installed && entry.order.is_some() && entry.may_ask(now);
             let Some(value) = entry.value.clone().filter(|_| !goes_on) else {
                 continue;
             };

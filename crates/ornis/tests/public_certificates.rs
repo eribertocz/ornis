@@ -274,6 +274,26 @@ fn net_3_9_4_nothing_is_asked_before_the_instant_that_the_authority_says_whoever
 }
 
 #[test]
+fn net_3_7_3_a_service_that_is_uninstalled_during_its_order_leaves_no_value() {
+    let world = World::new("gone");
+    world.helper.set_dns(Dns::Hides);
+    let mut watch = world.watch();
+    watch.look();
+    assert_eq!(world.helper.records().len(), 1);
+    world.helper.set_dns(Dns::Works);
+    let names: Vec<_> = world.helper.records().into_iter().map(|(name, _)| name).collect();
+    let owner = SERVICES
+        .iter()
+        .find(|(_, name)| names[0] == *name)
+        .expect("a service")
+        .0;
+    world.domain.uninstall(owner);
+    world.settle(&mut watch);
+    assert_eq!(world.helper.records(), []);
+    assert_eq!(world.chain(owner), None);
+}
+
+#[test]
 fn net_3_9_1_new_terms_wait_for_a_person_with_a_notice_and_the_certificates_in_use_stay() {
     let world = World::new("terms");
     let mut watch = world.watch();

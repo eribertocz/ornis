@@ -4,7 +4,7 @@ use crate::updater_call::Answer;
 use ornis_authority::Validity;
 use ornis_certificates::fingerprint;
 use ornis_clock::{Lifetime, Monotonic};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 /// The certificate that a service has.
@@ -28,21 +28,23 @@ const BELIEVED: Duration = Duration::from_secs(60 * 60);
 #[derive(Default)]
 pub struct InUse {
     known: BTreeMap<String, Option<Current>>,
+    /// The names that were asked since the hour began.
+    fresh: BTreeSet<String>,
     ends: Option<Lifetime>,
 }
 
 impl InUse {
-    /// Ask for every one again once an hour passed on `monotonic`.
+    /// Ask for every one again once an hour passed on `monotonic`; until the updater answers, what it told before counts.
     pub fn refresh(&mut self, monotonic: &dyn Monotonic) {
         if self.ends.is_none_or(|ends| ends.remaining(monotonic).is_none()) {
-            self.known.clear();
+            self.fresh.clear();
             self.ends = Some(Lifetime::starting_now(monotonic, BELIEVED));
         }
     }
 
-    /// Ask for that of the service `owner`, whose name is `name`, when it is not known.
+    /// Ask for that of the service `owner`, whose name is `name`, when it was not asked in this hour.
     pub fn read(&mut self, owner: &str, name: &str, ask: AskInPlace<'_>) {
-        if self.is_known(name) {
+        if self.fresh.contains(name) {
             return;
         }
         let Some(there) = ask(owner) else { return };
@@ -54,6 +56,7 @@ impl InUse {
             })
         });
         self.known.insert(name.to_owned(), current);
+        self.fresh.insert(name.to_owned());
     }
 
     /// Whether it is known which one `name` has, or that it has none.
@@ -69,5 +72,6 @@ impl InUse {
     /// Ask again for that of `name`.
     pub fn forget(&mut self, name: &str) {
         self.known.remove(name);
+        self.fresh.remove(name);
     }
 }

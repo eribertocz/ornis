@@ -159,8 +159,12 @@ impl Orders {
         self.names.iter_mut().map(|(name, entry)| (name.as_str(), entry))
     }
 
-    /// Keep only the names of `names`: the others are of an address of before.
+    /// Keep what there is of `names`, each with an entry, so that what the authority says to all of them reaches it. The
+    /// others are of an address of before.
     pub fn keep_only(&mut self, names: &[String]) {
         self.names.retain(|name, _| names.contains(name));
+        for name in names {
+            self.names.entry(name.clone()).or_default();
+        }
     }
 }
