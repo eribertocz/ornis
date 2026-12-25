@@ -102,6 +102,18 @@
             "pattern": "^[0-9a-f]{64}$"
           }
         },
+        "configuration_names": {
+          "type": "object",
+          "description": "The name of the configuration file of a module that finds it by its name (PRC-5.9)",
+          "propertyNames": {
+            "$ref": "#/$defs/module"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9-]*\\.toml$"
+          }
+        },
         "not_included": {
           "type": "array",
           "uniqueItems": true,
