@@ -72,7 +72,8 @@ prove("idp_4_8_its_token_has_only_its_permissions_and_lasts_five_minutes", {}, a
   const { installation, provider } = scene;
   const answer = await installation.askToken();
   const token = claims(secret(answer.body.access_token));
-  assert.equal(token.exp - token.iat, 300);
+  // The provider may take its two instants on both sides of a second: one less, and never one more.
+  assert.ok([299, 300].includes(token.exp - token.iat), `it lasts ${token.exp - token.iat} s`);
   assert.deepEqual([...token.scope.split(" ")].sort(), [...ADMINISTRATION_SCOPES].sort());
   assert.deepEqual([token.aud].flat(), [`${provider.origin}/api`]);
   for (const permission of ["clients:write", "clients:read", "config:read", "admin-access:write", "apis:write", "users:invite", "groups:write"]) {

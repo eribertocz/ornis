@@ -55,7 +55,8 @@ prove("acs_4_1_deactivated_everything_ends_at_once", {}, async (say) => {
   assert.deepEqual(seen.notices.map((notice) => Boolean(notice.claims.sid)).sort(), [false, true]);
   const token = claims(seen.tokens.access_token);
   say(`the access token given before keeps its signature and its end, ${token.exp - token.iat} s after it was given`);
-  assert.equal(token.exp - token.iat, 300);
+  // The provider may take its two instants on both sides of a second: one less, and never one more.
+  assert.ok([299, 300].includes(token.exp - token.iat), `it lasts ${token.exp - token.iat} s`);
 });
 
 prove("acs_4_1_removed_everything_ends_at_once", {}, async (say) => {
