@@ -258,7 +258,7 @@ start up to the first sign-in of the first administrator. One program serves the
   | Its help | "If your team already signs in to its programs with a work account. You will need the person who manages those accounts." | "Si su equipo ya entra a sus programas con una cuenta del trabajo. Necesitará a la persona que administra esas cuentas." |
 
   The maintainer approved this text (decision 66). The first option is the bundled provider. With the second, the assistant
-  follows IDP-2 and IDP-7.2, then asks which group maps to each role (ACS-2.3). While the row cannot show a figure with a company provider (FIG-2.8), the question is not asked.
+  follows IDP-2 and IDP-7.2, then asks which group maps to each role (ACS-2.3).
 - **INS-6.5.** **First administrator.** The person holding the first-start link registers its
   passkey (bundled provider) or signs in (company provider, ACS-5.2) and becomes the first
   administrator, recorded by (issuer, subject). With the bundled provider the console first asks its

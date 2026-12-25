@@ -77,7 +77,6 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T40 | The administration of the bundled provider taken by the first visitor, or by an assistant that acts for a person | Its first page never opens; no person holds it (IDP-4.9, IDP-4.10) |
 | T41 | A release published again under the same version after its admission | The row holds the digest of each release sheet (CMP-1.5) |
 | T42 | A module taken over after its installation | Its own account and limits (PRC-5.4, PRC-6); a token with only the scopes that its client asks for (ACS-1.11); an administrator stops the service or pauses Ornis (PRC-3) |
-| T44 | `ornis` taken over changes the semantic model, which holds who sees which rows | **Accepted risk.** With the bundled provider, whoever controls `ornis` controls who is an administrator (IDP-4.8), and so could obtain the token of FIG-2.2 alone. What is won: no lasting right in Accipiter, no token of `accipiter:admin` in any module, and the record of Accipiter, which `ornis` cannot change, with who activated which version |
 | T43 | `ornis` taken over deletes the installation | The updater accepts "uninstall" only from an administrator of the computer (PRC-5.2) |
 
 ## SEC-4 Accepted risks and out of scope

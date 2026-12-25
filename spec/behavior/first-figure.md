@@ -3,12 +3,12 @@
 ## Purpose
 
 What an installation needs before it shows a figure, and who does each part: data published by Mergus, a semantic
-model active in Accipiter, and a dashboard in Ceyx. `ornis` carries the files and the orders. It never reads what the
-model means, never keeps the data and never decides whether a model is right (PRI-1, PRI-2).
+model active in Accipiter, and a dashboard in Ceyx. `ornis` installs those programs and runs the one that has no service. The
+data, the model and the dashboards are never its own (PRI-1, PRI-2).
 
 ## Depends on
 
-[`access.md`](access.md) (ACS-1.11, ACS-3.5), [`identity-provider.md`](identity-provider.md) (IDP-7), [`console.md`](console.md) (ADM-1, ADM-2, ADM-6, ADM-7),
+[`access.md`](access.md) (ACS-1.11), [`console.md`](console.md) (ADM-6, ADM-7),
 [`processes.md`](processes.md) (PRC-1, PRC-5), [`backup.md`](backup.md) (BKP-1.4), [`experience.md`](experience.md) (EXP).
 
 ## FIG-1 Who does what
@@ -19,46 +19,18 @@ model means, never keeps the data and never decides whether a model is right (PR
 |---|---|---|
 | Data and their publication | Mergus | Whoever prepares the data runs Mergus (FIG-3) |
 | The semantic model as it is written | The project where its author keeps it | It does not: `ornis` never edits it |
-| The version of the model in use | Accipiter | An administrator uses a file (FIG-2) |
+| The version of the model in use | Accipiter | With the command of Accipiter (FIG-2) |
 | Dashboards | Ceyx | Its authors, in Ceyx |
 
-- **FIG-1.2.** **What is missing is said.** The row "Data and model" of the section "Installation" says either that no model was put in use yet, or that one is in
-  use, since when and by whom, from the record (ADM-6): only the client of FIG-2.2 can change it. The first page after the first start names this step,
-  and "Everything works" does not depend on it.
+- **FIG-1.2.** **An empty installation is complete.** The installation ends without data, model or dashboards, and that is its normal state: "Everything works" does not depend
+  on them, nothing in the console says that something is missing, and the first start asks for none.
 
-## FIG-2 Using a semantic model
+## FIG-2 The semantic model is not of `ornis`
 
-- **FIG-2.1.** An administrator chooses the file on their own device and confirms with a fresh sign-in (ACS-3.5). `ornis` checks only that it is UTF-8 and of at
-  most 10 MiB, the limit of Accipiter (its ADM-3.1a), and hands over its exact bytes. It refuses another one with `ORN_FIG_FILE_REFUSED` before the sign-in.
-- **FIG-2.2.** **A client for this act alone.** With the bundled provider, `ornis` registers a fourth client, `ornis-models`: confidential, authorization code with PKCE, no
-  offline access, its own redirect address at the console. The two groups with the role of administrator (`ornis-administrator` and `ornis-administrator-auditor`, ACS-1.9) carry for it the scope `accipiter:admin`,
-  and no other group carries anything (ACS-1.11). The fresh sign-in of FIG-2.1 is made with this client, `resource` the address of Accipiter,
-  so one act of the person gives both the confirmation and the token. `ornis` compares issuer and subject with those of the session: another person is `ORN_ACS_CONFIRMATION_REQUIRED`.
-  The `sid` of this sign-in replaces the one that the console kept, so the next confirmation, and "Sign out", end this session of the provider.
-- **FIG-2.3.** **The token.** `ornis` keeps it only in memory, uses it for the calls of FIG-2.4 of that one order, and discards it when the order ends. It never reaches the browser,
-  a file, a log or another module, and `ornis` never asks for one without a person.
-- **FIG-2.4.** **The order** has two calls to the published interface of Accipiter, direct (CFG-3.6) and with its certificate checked against the authority of the installation, or, with an own domain or a company certificate, the roots that this computer trusts: register, then activate the version
-  that the first one answered. Accipiter validates and decides. When it refuses, nothing in use changes: the page says the cause of the table below, and the code of Accipiter
-  unchanged (CNV-3.2).
-- **FIG-2.5.** **An answer that does not arrive** is never told as "nothing changed" (ADM-1.7). Before the second call `ornis` writes the version in its state. Without an answer it repeats that call, with the token that it still
-  holds, up to 60 seconds [Default], also after `ACC_ADM_MODEL_ACTIVATION_CONFLICT`: activating the active version changes nothing and answers with it, so only an answer to the call itself is believed, and a list read meanwhile is not. When it cannot know, or it was itself cut, the page and the row of FIG-1.2 say that the change was not confirmed, the record has the entry with the `outcome` `unconfirmed`, the other
-  administrators have the notice, and the way out is to choose the file again: both calls may be repeated, and Accipiter answers with the same version. After a cut `ornis` does not go on by itself, because it has no token.
-- **FIG-2.6.** **Going back** is to use the earlier file again: the same content is the same version. The page says so. The file waits for the sign-in at most 5 minutes (ADM-1.8), readable
-  only by `ornis`, and is deleted when the order ends and at each start.
-- **FIG-2.7.** **Record and notice.** The action `model.used`, with `item` the version that Accipiter answered, reaches the other administrators as every action of ACS-3.5.
-  The name of the file is shown only on the page where it was chosen, and is never recorded.
-- **FIG-2.8.** **Company provider.** Its issuer never gives `accipiter:admin` (ACS-1.11), because `ornis` cannot see to whom the provider grants it. The act is possible there only when Accipiter limits the scopes
-  by client, so that only the confidential client `ornis-models` obtains it, after `ornis` checked the group of the person. Until the row has an Accipiter that declares it (OPEN-23), the paths `company` and `bridge` are
-  closed, because they would end in an installation that can never show a figure: the first start does not ask, and the configuration and the file of answers with one of them are refused with `ORN_FIG_PATH_CLOSED`. The rules of those paths stay
-  in force and are tested with a row of the tests whose Accipiter declares it.
-
-| Accipiter answers | The page says |
-|---|---|
-| `ACC_REC_NO_DATA_PUBLICATION` | `console.model.no-data` |
-| `ACC_ADM_MODEL_INVALID` | `console.model.invalid` |
-| `ACC_ADM_MODEL_INCOMPATIBLE` | `console.model.incompatible` |
-| Any other code | `console.model.failed` |
-| Nothing (FIG-2.5) | `console.model.unconfirmed` |
+- **FIG-2.1.** The model says what the data mean and who sees them, so it is of whoever prepares the data and of Accipiter, which checks it, keeps it and puts it in use with its own command
+  (its ADM-1.4 and ADM-3). `ornis` has no page, order or text for it, and never asks for, receives or keeps a token with `accipiter:admin`.
+- **FIG-2.2.** What `ornis` does is what it does for every module: when the release sheet of Accipiter declares a client for its administration, `ornis` registers it in the bundled provider and
+  gives its scopes to the groups of administrators only (ACS-1.11, item 5). Until a published Accipiter declares it (OPEN-23), an installation has no way to put a model in use, and 0.3.0 is not released.
 
 ## FIG-3 Running a tool
 
@@ -91,10 +63,8 @@ How each system carries the output of the program from its account to the termin
 
 | Code | Rule | Meaning |
 |---|---|---|
-| `ORN_FIG_FILE_REFUSED` | FIG-2.1 | The file of the model is not UTF-8 text or is too large |
 | `ORN_FIG_NOT_ALLOWED` | FIG-3.1 | Only an administrator of the computer may run a tool |
 | `ORN_FIG_NOT_A_TOOL` | FIG-3.2 | The module is not a tool of the row |
-| `ORN_FIG_PATH_CLOSED` | FIG-2.8 | With this row, the provider of a company cannot be used yet |
 | `ORN_FIG_PROJECT_REFUSED` | FIG-3.4 | The project has a link or a special file, or its configuration is not valid |
 | `ORN_FIG_SECRET_REFUSED` | FIG-3.7 | The name of the secret cannot be used |
 
@@ -102,21 +72,9 @@ How each system carries the output of the program from its account to the termin
 
 | # | Case | Expected | Rule |
 |---|---|---|---|
-| 1 | A new installation | The row says that no model is in use | FIG-1.2 |
-| 2 | A good file, after Mergus published | In use; the same bytes arrived; the other administrator has the notice | FIG-2.1, FIG-2.4, FIG-2.7 |
-| 3 | A file of 10 MiB and one byte, and one that is not UTF-8 | `ORN_FIG_FILE_REFUSED`, before any sign-in | FIG-2.1 |
-| 4a | Each of the two groups of administrators uses a model | In use | FIG-2.2 |
-| 4b | A model is used, and within the same minute an administrator is named | The passkey is asked for again | FIG-2.2 |
-| 4 | An author, a reader and an auditor ask the client `ornis-models` for `accipiter:admin` | No scope in the token; Accipiter refuses | FIG-2.2 |
-| 5 | The token of an administrator in Ceyx, used to activate a model | Refused by Accipiter | FIG-2.2 |
-| 6 | The confirmation signed by another administrator | `ORN_ACS_CONFIRMATION_REQUIRED`; no call to Accipiter | FIG-2.2 |
-| 7 | Everything that the browser received, and logs, files and record after a full run | No token in any; no content and no name of the file in logs, files and record | FIG-2.3, FIG-2.7 |
-| 8 | Each answer of the table | Its text, the code unchanged; the model in use is the same | FIG-2.4 |
-| 8b | With `network.proxy` set | The proxy sees neither the token nor the model | FIG-2.4 |
-| 9 | The answer to the second call lost, with the change done, and with it not done | The page says which one is in use, and it is true | FIG-2.5 |
-| 9b | `ornis` ended by force after each call; Accipiter stopped after the second and never back | Not confirmed, on the page, the row, the record and the notice; the same file again works; no file left | FIG-2.5, FIG-2.6 |
-| 10 | The earlier file again | The earlier version is in use | FIG-2.6 |
-| 11 | A row whose Accipiter does not limit scopes by client | The first start offers only the bundled provider; `company` in the file of answers is `ORN_FIG_PATH_CLOSED` | FIG-2.8 |
+| 1 | A new installation, with no data, model or dashboard | "Everything works"; no page says that something is missing | FIG-1.2 |
+| 2 | Every client, page and order of `ornis` | None asks for `accipiter:admin` | FIG-2.1 |
+| 3 | A row whose Accipiter declares a client for its administration; an author and a reader ask it for `accipiter:admin` | Registered; only administrators have the scope | FIG-2.2 |
 | 12 | `ornis tool mergus run` by an administrator of the computer, and by a person who is not one | Published, under the account of Mergus; `ORN_FIG_NOT_ALLOWED` | FIG-3.1 |
 | 13 | `ornis tool ceyx`; an argument with spaces, quotes, `;` and `$()` | `ORN_FIG_NOT_A_TOOL`; the program receives it exactly as written | FIG-3.2 |
 | 13c | `ornis tool mergus migrate --project` | The program receives `--project` | FIG-3.4 |
