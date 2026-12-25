@@ -234,6 +234,8 @@ pub struct World {
     pub state: SimulatedDisk,
     pub secrets: SimulatedDisk,
     pub shown: Shown,
+    /// The public root that the system brings, in PEM: that of the authority in memory.
+    pub root: String,
 }
 
 pub fn directory() -> HttpsAddress {
@@ -256,6 +258,7 @@ impl World {
         let authority = SimulatedAuthority::new(Arc::new(domain.clock.clone()), move |name| dns.values_of(name));
         let authority = Arc::new(authority.expect("an authority"));
         Self {
+            root: authority.root().to_owned(),
             domain,
             helper,
             authority,
@@ -288,7 +291,7 @@ impl World {
                 issuing: self.helper.clone(),
                 updater: self.domain.updater.clone(),
                 roots: Arc::new(Brings {
-                    root: self.authority.root().to_owned(),
+                    root: self.root.clone(),
                     store: self.domain.updater.clone(),
                 }),
                 clock: Arc::new(self.domain.clock.clone()),

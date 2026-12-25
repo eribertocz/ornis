@@ -26,8 +26,6 @@ use ornis_record::Actor;
 use ornis_schedule::ASK_AGAIN;
 use programs::Pebble;
 use public::{DAY, SERVICES, World, found, renewed};
-use rustls_pki_types::CertificateDer;
-use rustls_pki_types::pem::PemObject;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,16 +59,13 @@ fn real_program_net_3_9_net_3_10_pebble_gives_every_certificate_and_renews_it_in
         return;
     };
     let pebble = programs::pebble(&programs::folder("renewal"), None);
-    let world = World::without_account("pebble");
+    let mut world = World::without_account("pebble");
     // A minute later: Pebble gives certificates that begin at the moment when it makes them.
     world
         .domain
         .clock
         .move_system_clock(SystemClock.now() + Duration::from_secs(60));
-    let root = pebble.root();
-    world
-        .domain
-        .trust(&CertificateDer::from_pem_slice(root.as_bytes()).expect("a root"));
+    world.root = pebble.root();
     world.helper.permit();
 
     let clock = Arc::new(world.domain.clock.clone());
