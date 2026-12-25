@@ -28,11 +28,14 @@ struct Access {
     lifetime: Lifetime,
 }
 
+/// Where the secret of a client is; `None` before it has one. A preparation may change it while `ornis` runs.
+pub type SecretSource = Box<dyn Fn() -> Option<Secret> + Send + Sync>;
+
 /// Pocket ID while the installation works.
 pub struct PocketId {
     way: Way,
-    /// The secret of [`ADMINISTRATION_CLIENT`].
-    secret: Secret,
+    /// The secret of [`ADMINISTRATION_CLIENT`], read each time that a token is asked for.
+    secret: SecretSource,
     clock: Arc<dyn Monotonic + Send + Sync>,
     access: Mutex<Option<Access>>,
 }
@@ -40,6 +43,11 @@ pub struct PocketId {
 impl PocketId {
     /// The provider that `way` reaches, as the client whose secret is `secret`.
     pub fn new(way: Way, secret: Secret, clock: Arc<dyn Monotonic + Send + Sync>) -> Self {
+        Self::with(way, Box::new(move || Some(secret.clone())), clock)
+    }
+
+    /// The same, whose secret `secret` reads.
+    pub fn with(way: Way, secret: SecretSource, clock: Arc<dyn Monotonic + Send + Sync>) -> Self {
         Self {
             way,
             secret,
@@ -56,10 +64,11 @@ impl PocketId {
         {
             return Ok(access.token.clone());
         }
+        let secret = (self.secret)().ok_or(ProviderError::Refused(401))?;
         let fields = form(&[
             ("grant_type", "client_credentials"),
             ("client_id", ADMINISTRATION_CLIENT),
-            ("client_secret", self.secret.expose()),
+            ("client_secret", secret.expose()),
             ("resource", &format!("{}/api", self.way.issuer())),
             ("scope", &ADMINISTRATION_PERMISSIONS.join(" ")),
         ]);

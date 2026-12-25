@@ -7,10 +7,12 @@
 mod callers;
 
 use callers::{Heard, task};
-use ornis::identity::{OfficeProvider, OwnSecrets, ProviderHost, ProviderPhase};
+use ornis::identity::{IdentityError, OfficeProvider, Opened, OwnSecrets, Places, ProviderHost, ProviderPhase};
 use ornis::office::Office;
 use ornis::service_watch::Services;
-use ornis_durable::{Disk, DiskError, FileName, replace};
+use ornis_clock::ManualClock;
+use ornis_configuration::Configuration;
+use ornis_durable::{Disk, DiskError, FileName, SimulatedDisk, replace};
 use ornis_identity::Secret;
 use ornis_module::{Installation, Layout, Owner};
 use ornis_random::SystemRandomness;
@@ -156,5 +158,52 @@ fn idp_4_7_the_service_of_the_provider_says_what_it_is_doing() {
         json!({ "kind": "renew-provider" }),
     ];
     assert_eq!(updater.operations(), expected);
+    std::fs::remove_dir_all(root).expect("removed");
+}
+
+/// The people of an installation of the office door: who has them, and a file that nobody can read.
+#[test]
+fn idp_1_1_prc_7_6_the_people_are_those_of_the_bundled_provider_alone() {
+    let root = folder("people-opened");
+    let layout = Layout::linux(&root);
+    let office = Office {
+        services: Services {
+            layout: layout.clone(),
+            manager: Arc::new(SimulatedServices::new(Power::default())),
+        },
+        updater: Heard::new(|_| Ok(done())),
+    };
+    let state = SimulatedDisk::new();
+    let open = |text: &str| {
+        let clock = Arc::new(ManualClock::at(callers::now()));
+        Opened::open(Some(Places {
+            configuration: Configuration::parse(text.as_bytes()).expect("a configuration"),
+            office: office.clone(),
+            issuing: Heard::new(|_| Err(ornis_local_call::CallError::Absent)),
+            clock: clock.clone(),
+            monotonic: clock,
+            randomness: Arc::new(SystemRandomness),
+            state: Arc::new(state.clone()),
+        }))
+    };
+    let company = "[identity]\npath = \"company\"\nissuer = \"https://login.example.com\"\n";
+    for (text, has_people) in [
+        (callers::FOR_OTHERS.to_owned(), true),
+        (callers::FOR_ITSELF.to_owned(), true),
+        (String::new(), false),
+        (format!("{}{company}", callers::FOR_OTHERS), false),
+    ] {
+        let opened = open(&text).unwrap_or_else(|error| panic!("{text}: {error:?}"));
+        assert_eq!(opened.assistants().is_some(), has_people, "{text}");
+    }
+    assert!(Opened::open(None).is_ok_and(|opened| opened.assistants().is_none()));
+    let name = FileName::new("people.json").expect("a name");
+    state.write(&name, b"{\"version\":2}").expect("written");
+    let opened = open(callers::FOR_OTHERS).err();
+    assert_eq!(opened, Some(IdentityError::Unknown("people.json")));
+    assert_eq!(
+        state.read(&name).expect("readable").as_deref(),
+        Some(&b"{\"version\":2}"[..])
+    );
     std::fs::remove_dir_all(root).expect("removed");
 }

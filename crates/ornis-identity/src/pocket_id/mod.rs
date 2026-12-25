@@ -7,7 +7,7 @@ mod people;
 mod preparation;
 mod way;
 
-pub use people::PocketId;
+pub use people::{PocketId, SecretSource};
 pub use preparation::PocketIdPreparation;
 pub use way::Way;
 

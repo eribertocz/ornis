@@ -1,10 +1,12 @@
 //! The state folder (PRC-7.4): what `ornis` remembers between two starts.
 
+use ornis_access::PEOPLE_FILE;
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::Clock;
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Lock};
 use ornis_findings::Code;
 use ornis_notices::{Board, Cause, NOTICES_FILE};
+use ornis_one_time_link::LINKS_FILE;
 use ornis_record::{HEAD_FILE, RECORD_FILE, Record};
 use ornis_schedule::{Memory, SCHEDULE_FILE};
 use ornis_task::{HOLD_FILE, JOURNAL_FILE, LOCK_FILE, RESERVE_FILE};
@@ -15,12 +17,14 @@ use std::sync::{Arc, Mutex};
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// Every file of the state folder (PRC-7.4).
-const FILES: [&str; 9] = [
+const FILES: [&str; 11] = [
     HEAD_FILE,
     HOLD_FILE,
     JOURNAL_FILE,
+    LINKS_FILE,
     LOCK_FILE,
     NOTICES_FILE,
+    PEOPLE_FILE,
     RECORD_FILE,
     RESERVE_FILE,
     RUN_LOCK_FILE,

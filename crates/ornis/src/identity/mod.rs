@@ -6,6 +6,7 @@ mod changes;
 mod codes;
 mod company_way;
 mod connection;
+mod installed;
 mod own_secrets;
 mod people_file;
 mod preparation;
@@ -20,7 +21,10 @@ mod watch;
 pub use changes::{Asker, Confirmed, Invitation, PeopleAssistants};
 pub use codes::{CODE_LENGTH, CODES_FILE, Codes, OpenCode, VOIDED_BEFORE};
 pub use company_way::{MakeDoor, ProviderElsewhere};
-pub use connection::{ClientPaths, ProviderInUse, Reached, issuer_of, notified_hosts, plan_of, roles_of};
+pub use connection::{
+    ClientPaths, ProviderInUse, Reached, client_identifiers, issuer_of, notified_hosts, plan_of, roles_of,
+};
+pub use installed::{Following, IdentityError, Installed, Opened, Places};
 pub use own_secrets::OwnSecrets;
 pub use people_file::PeopleFile;
 pub use preparation::{MakePlan, MakePreparation, Preparing, client_secret};

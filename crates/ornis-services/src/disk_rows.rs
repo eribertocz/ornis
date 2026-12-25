@@ -134,10 +134,29 @@ impl DiskRows {
         Self { layout }
     }
 
+    /// The sheets of the modules of the row in service, which everybody may read.
+    pub fn current_sheets(&self) -> Result<Vec<ReleaseSheet>, SystemError> {
+        sheets_in(&self.layout.current())
+    }
+
     /// The unfinished stable path, which then takes the place of the old one.
     fn next(&self) -> PathBuf {
         self.layout.programs().join("next")
     }
+}
+
+/// The sheets of the modules of the row whose programs are in `folder`.
+fn sheets_in(folder: &Path) -> Result<Vec<ReleaseSheet>, SystemError> {
+    let invalid = || SystemError::Failed(ErrorKind::InvalidData);
+    let reader = SheetReader::new().map_err(|_| invalid())?;
+    let mut sheets = Vec::new();
+    for entry in std::fs::read_dir(folder.join(SHEETS))? {
+        let sheet = reader.read(&std::fs::read(entry?.path())?).map_err(|_| invalid())?;
+        if matches!(sheet.module(), Deliverer::Module(_)) {
+            sheets.push(sheet);
+        }
+    }
+    Ok(sheets)
 }
 
 /// Make `link` lead to the folder `target` beside it.
@@ -200,16 +219,7 @@ impl Rows for DiskRows {
     }
 
     fn sheets(&self, row: &Version) -> Result<Vec<ReleaseSheet>, SystemError> {
-        let invalid = || SystemError::Failed(ErrorKind::InvalidData);
-        let reader = SheetReader::new().map_err(|_| invalid())?;
-        let mut sheets = Vec::new();
-        for entry in std::fs::read_dir(self.layout.row(row).join(SHEETS))? {
-            let sheet = reader.read(&std::fs::read(entry?.path())?).map_err(|_| invalid())?;
-            if matches!(sheet.module(), Deliverer::Module(_)) {
-                sheets.push(sheet);
-            }
-        }
-        Ok(sheets)
+        sheets_in(&self.layout.row(row))
     }
 
     fn has_provider(&self, row: &Version) -> bool {

@@ -27,7 +27,7 @@ pub use plan::{
     ADMINISTRATION_CLIENT, ADMINISTRATION_PERMISSIONS, CONSOLE_CLIENT, Client, Interface, Plan, SETUP_PERSON,
     TOKEN_MINUTES, console_client,
 };
-pub use pocket_id::{PocketId, PocketIdPreparation, Way};
+pub use pocket_id::{PocketId, PocketIdPreparation, SecretSource, Way};
 pub use secret::Secret;
 pub use settings::{RELEASE, Settings, declared, undecided};
 pub use sign_in::{Attempt, RelyingParty, Send, SignInError};

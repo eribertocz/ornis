@@ -3,10 +3,10 @@
 
 use ornis_access::{GROUPS_CLAIM, Mapping, ProductRole, SCOPES_CLAIM, Scope, role_mapping, scope_ceiling};
 use ornis_findings::Module;
-use ornis_identity::{Client, Interface, Plan, Secret, console_client};
+use ornis_identity::{CONSOLE_CLIENT, Client, Interface, Plan, Secret, console_client};
 use ornis_module::{Installation, Issuer, IssuerIdentifier};
 use ornis_release_sheet::{Bindings, ReleaseSheet};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The addresses of the client of a module, each a path under its own address (IDP-7.1, #323).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -170,9 +170,17 @@ pub fn plan_of(
     }
 }
 
+/// The identifiers of every client of `installation` in the bundled provider, that of the console among them: the
+/// ones that the groups of `ornis` may use (IDP-7.4).
+pub fn client_identifiers(installation: &Installation) -> BTreeSet<String> {
+    let modules = installation.modules().iter().filter(|(_, sheet)| has_client(sheet));
+    let modules = modules.map(|(module, _)| module.as_str().to_owned());
+    modules.chain([CONSOLE_CLIENT.to_owned()]).collect()
+}
+
 /// The hosts that the provider may reach inside the network: those of the sign-out notices of `plan`, and
 /// nothing else (IDP-7.8).
-pub fn notified_hosts(plan: &Plan) -> std::collections::BTreeSet<String> {
+pub fn notified_hosts(plan: &Plan) -> BTreeSet<String> {
     let notices = plan
         .clients
         .iter()

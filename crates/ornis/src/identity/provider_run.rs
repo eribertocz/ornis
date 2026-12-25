@@ -11,8 +11,8 @@ use ornis_random::{Randomness, RandomnessError, TaskIdentifier};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 /// How long it may take to answer: then it is down (IDP-4.7) [Default].
@@ -23,6 +23,8 @@ const LOOK: Duration = Duration::from_millis(500);
 const TRIES: usize = 4;
 /// Where the port of its own is drawn: below those that Linux and Windows give to any program that connects.
 const OWN_PORTS: std::ops::Range<u16> = 20_000..32_768;
+/// Its setting that is there only in a preparation.
+const PREPARATION_KEY: &str = "STATIC_API_KEY_FILE";
 /// Its setting with that port.
 const OWN_PORT: &str = "CLUSTER_PORT";
 
@@ -93,6 +95,8 @@ pub struct ProviderRun {
     layout: Layout,
     address: ProviderAddress,
     look: Duration,
+    /// Who starts it now: a task, or the look of every minute.
+    turn: Mutex<()>,
     /// Whether its folder was renewed since this program started: it is, at most once.
     was_renewed: AtomicBool,
 }
@@ -113,6 +117,7 @@ impl ProviderRun {
             layout,
             address,
             look: LOOK,
+            turn: Mutex::new(()),
             was_renewed: AtomicBool::new(false),
         }
     }
@@ -171,6 +176,11 @@ impl ProviderRun {
 
     /// Start it again with its settings, and wait until it answers. In a preparation nobody else reaches it.
     pub fn restart(&self, task: TaskIdentifier, in_preparation: bool) -> Result<(), RunError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        self.start_again(task, in_preparation)
+    }
+
+    fn start_again(&self, task: TaskIdentifier, in_preparation: bool) -> Result<(), RunError> {
         let end = Deadline::after(LONGEST_START);
         for _ in 0..TRIES {
             // Another program may have the port of its own: each try has another (IDP-4.7, case 5p).
@@ -219,19 +229,27 @@ impl ProviderRun {
         Ok(true)
     }
 
-    /// Look at it once, while no task prepares it, and do what brings it back. Whether it answers.
+    /// Look at it once, and do what brings it back. Whether it answers. One that a task starts, or that a
+    /// preparation left with its key, is let alone: its page of the first administrator may be open (IDP-4.10).
     pub fn look(&self, task: TaskIdentifier) -> Result<bool, RunError> {
+        let Ok(_turn) = self.turn.try_lock() else {
+            return Ok(false);
+        };
+        let settings = self.host.settings();
+        if settings.is_none_or(|settings| settings.contains_key(PREPARATION_KEY)) {
+            return Ok(false);
+        }
         match self.host.phase() {
             ProviderPhase::Ready => {
                 if !self.is_current() {
                     // Another release of `ornis`, or another module, changed them (IDP-3.2, IDP-7.8).
-                    self.restart(task, false)?;
+                    self.start_again(task, false)?;
                 }
                 Ok(self.answers())
             }
             ProviderPhase::Locked => Ok(self.renew(task)? && self.answers()),
             // The service manager gave up: another port of its own may be all that it needs.
-            ProviderPhase::Stopped => self.restart(task, false).map(|()| true),
+            ProviderPhase::Stopped => self.start_again(task, false).map(|()| true),
             ProviderPhase::Off | ProviderPhase::Starting => Ok(false),
         }
     }
