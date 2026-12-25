@@ -24,19 +24,25 @@ use ornis_acme::{AcmeAuthority, AcmeClient};
 use ornis_clock::{Clock, SystemClock, Zone};
 use ornis_record::Actor;
 use ornis_schedule::ASK_AGAIN;
-use public::{SERVICES, World, found, renewed};
+use programs::Pebble;
+use public::{DAY, SERVICES, World, found, renewed};
 use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Look until nothing is waited for: how many services have a new certificate.
-fn settle(world: &World, watch: &mut DomainWatch) -> usize {
+/// How many days in a row every certificate is renewed: what goes wrong only now and then is seen here.
+const ROUNDS: u32 = 20;
+
+/// Look until nothing is waited for: how many services have a new certificate. Nothing may fail meanwhile.
+fn settle(world: &World, watch: &mut DomainWatch, pebble: &Pebble) -> usize {
     let mut given = 0;
     for _ in 0..300 {
         let changes = watch.look();
-        assert!(found(&changes).is_empty(), "{changes:?}");
         given += renewed(&changes).len();
+        let errors = world.shown.errors(&address(), &Zone::named("UTC").expect("a zone"));
+        let is_well = errors.is_empty() && found(&changes).is_empty();
+        assert!(is_well, "{errors:?} {changes:?}\n{}", pebble.running.said());
         if watch.rest() == ASK_AGAIN {
             return given;
         }
@@ -79,23 +85,29 @@ fn real_program_net_3_9_net_3_10_pebble_gives_every_certificate_and_renews_it_in
     kept.keep(&world.secrets).expect("kept");
 
     let mut watch = world.watch_at(programs::directory(), client);
-    let given = settle(&world, &mut watch);
-    let errors = world.shown.errors(&address(), &Zone::named("UTC").expect("a zone"));
-    assert_eq!(given, SERVICES.len(), "{errors:?} {}", pebble.running.said());
+    let given = settle(&world, &mut watch, &pebble);
+    assert_eq!(given, SERVICES.len());
     assert!(world.has_all());
     let first = SERVICES.map(|(owner, _)| world.chain(owner));
 
     // Each has a window, inside its life.
-    settle(&world, &mut watch);
+    settle(&world, &mut watch, &pebble);
     let orders = Orders::read(&world.state).expect("the orders");
     let renewals = SERVICES.map(|(_, name)| orders.of(name).renewal.expect("a renewal"));
     assert!(renewals.iter().all(|renewal| renewal.window.is_some()), "{renewals:?}");
     let last = renewals.iter().map(|renewal| renewal.at).max().expect("an instant");
     let wait = last.duration_since(world.now()).expect("later");
     world.domain.clock.advance(wait + Duration::from_secs(60));
-    assert_eq!(settle(&world, &mut watch), SERVICES.len(), "{}", pebble.running.said());
+    assert_eq!(settle(&world, &mut watch, &pebble), SERVICES.len());
     for ((owner, _), first) in SERVICES.into_iter().zip(first) {
         assert_ne!(world.chain(owner), first, "{owner} has a new one");
     }
+    // Pebble gives certificates by the time of this computer: here their windows are past, and each day has its renewal.
+    let mut given = 0;
+    for _ in 0..ROUNDS {
+        world.domain.clock.advance(DAY + Duration::from_secs(60));
+        given += settle(&world, &mut watch, &pebble);
+    }
+    assert!(given > SERVICES.len() * (ROUNDS as usize - 5), "{given}");
     assert!(world.helper.records().is_empty());
 }
