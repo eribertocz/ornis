@@ -38,6 +38,11 @@ const HOME: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 /// The longest time of one order: the waits of `hands.mjs` end long before. A browser that hangs fails here.
 const LONGEST_ORDER: Duration = Duration::from_secs(180);
 
+/// How many times `ornis` looks for what the provider writes in its log, and how long between two: within the 5 seconds that
+/// its watch reads again.
+const LOOKS: u32 = 16;
+const BETWEEN_LOOKS: Duration = Duration::from_millis(250);
+
 /// The lines of `output`, read in a thread of its own so that whoever waits for one does not wait for ever.
 fn lines_of(output: ChildStdout) -> Receiver<String> {
     let (sender, receiver) = channel();
@@ -227,8 +232,27 @@ impl Office {
         let page = format!("{}/lc/{}", self.provider.issuer(), code.expose());
         let enrolled = self.hands.ask("enroll", "ana", &json!({ "address": page }));
         assert_eq!(enrolled["made"], true, "{enrolled} {}", self.provider.log());
-        self.watch.borrow_mut().look();
-        assert_eq!(self.person(ana).passkeys.len(), 1);
+        self.look_until("the first passkey", || self.person(ana).passkeys.len() == 1);
+    }
+
+    /// Look, as `ornis` does while it runs, until `is_seen`: the provider writes its log when it can, also after it
+    /// answered the browser, and what one look does not find is of the next.
+    fn look_until(&self, what: &str, is_seen: impl Fn() -> bool) {
+        for _ in 0..LOOKS {
+            self.watch.borrow_mut().look();
+            if is_seen() {
+                return;
+            }
+            std::thread::sleep(BETWEEN_LOOKS);
+        }
+        assert!(is_seen(), "{what} is not seen: {}", self.provider.log());
+    }
+
+    /// The record of the installation.
+    fn record(&self) -> String {
+        let name = FileName::new("record.jsonl").expect("a name");
+        let record = self.state.read(&name).expect("readable").expect("a record");
+        String::from_utf8(record).expect("text")
     }
 
     /// `ana`, who signs in again to confirm `action`.
@@ -315,14 +339,11 @@ fn acs_6_6_acs_4_1_acs_6_4_idp_3_1_idp_4_11_from_the_invitation_to_the_end() {
         .hands
         .ask("add-passkey", "luis-phone", &json!({ "address": page }));
     assert_eq!(made, true, "the provider lets whoever has a session make one");
-    office.watch.borrow_mut().look();
-    let record = FileName::new("record.jsonl").expect("a name");
-    let record = office.state.read(&record).expect("readable").expect("a record");
-    let record = String::from_utf8(record).expect("text");
-    assert!(
-        record.contains(r#""action":"passkey.removed","actor":"ornis""#),
-        "the notices are made from it"
-    );
+    // The notices are made from the record.
+    let removed = r#""action":"passkey.removed","actor":"ornis""#;
+    office.look_until("the passkey that nobody asked for", || {
+        office.record().contains(removed)
+    });
     assert!(office.person(&luis).passkeys.is_empty());
     assert!(!office.hands.has_session("luis-phone"));
     assert!(
