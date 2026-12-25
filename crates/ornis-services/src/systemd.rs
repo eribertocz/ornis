@@ -232,6 +232,11 @@ impl ServiceManager for Systemd {
         systemctl(&["start", &file(name)]).map(drop)
     }
 
+    fn reload(&self, name: &ServiceName) -> Result<(), SystemError> {
+        // Only to its host, which passes it on: the default of a program that does not know the signal is to end.
+        systemctl(&["kill", "--kill-who=main", "--signal=HUP", &file(name)]).map(drop)
+    }
+
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
         systemctl(&["stop", &file(name)]).map(drop)
     }

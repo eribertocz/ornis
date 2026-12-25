@@ -145,6 +145,10 @@ impl ServiceManager for WindowsServices {
         Err(SystemError::Failed(std::io::ErrorKind::TimedOut))
     }
 
+    fn reload(&self, _: &ServiceName) -> Result<(), SystemError> {
+        Err(SystemError::Failed(std::io::ErrorKind::Unsupported))
+    }
+
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
         Ok(stop_and_wait(name.as_str(), LONGEST_STOP)?)
     }

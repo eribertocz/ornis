@@ -101,6 +101,7 @@ pub struct SimulatedServices {
     settled: Arc<AtomicBool>,
     failing: Arc<Mutex<Vec<ServiceName>>>,
     ran: Arc<Mutex<Vec<ServiceName>>>,
+    reloaded: Arc<Mutex<Vec<ServiceName>>>,
 }
 
 const STOPPED: Status = Status {
@@ -178,6 +179,11 @@ impl SimulatedServices {
     /// The commands that ran to their end since the last call, in order.
     pub fn ran(&self) -> Vec<ServiceName> {
         std::mem::take(&mut self.ran.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The services that were told to read their certificate again since the last call, in order.
+    pub fn reloaded(&self) -> Vec<ServiceName> {
+        std::mem::take(&mut self.reloaded.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Start the computer again: nothing runs but what starts with it.
@@ -272,6 +278,17 @@ impl ServiceManager for SimulatedServices {
     fn is_ready(&self, service: &Hosted) -> bool {
         self.status(&service.service)
             .is_ok_and(|status| status.phase == Phase::Running)
+    }
+
+    fn reload(&self, name: &ServiceName) -> Result<(), SystemError> {
+        if self.status(name)?.phase != Phase::Running {
+            return Err(SystemError::Tool("systemctl"));
+        }
+        self.power.change(|| {
+            let mut reloaded = self.reloaded.lock().unwrap_or_else(PoisonError::into_inner);
+            reloaded.push(name.clone());
+            Ok(())
+        })
     }
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
