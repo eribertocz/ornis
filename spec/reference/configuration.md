@@ -98,8 +98,9 @@ The answers file of INS-3.4 has the same keys.
 - **CFG-3.4.** The program refuses any host outside the rows. Those of rows 3, 4 and 6 are given at
   start from the configuration; without them, the row is closed.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
-- **CFG-3.6.** CFG-3.2 holds for every port, and has one exception: a connection to a loopback address of this computer is
-  direct. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4).
+- **CFG-3.6.** CFG-3.2 holds for every port, and has two exceptions, both direct:
+  1. a connection to a loopback address of this computer. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4);
+  2. the one of the issuing helper to `address.dns_server` (NET-3.8), so that the holder of the key speaks to one host only and never knows a proxy. When it is not reached, it is `ORN_NET_DNS_NOT_UPDATED`.
 - **CFG-3.7.** **What loopback is.** A host is loopback only by how it is written: an address of `127.0.0.0/8`, `::1`, or the name
   `localhost` or one that ends in `.localhost`, which `ornis` takes as `127.0.0.1` and `::1` without asking any DNS server (RFC 6761). With a proxy,
   any other name goes to the proxy, whatever it resolves to, and is resolved here only when a condition asks for it (CFG-3.5).

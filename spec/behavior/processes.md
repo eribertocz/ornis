@@ -139,7 +139,8 @@ DLV-8).
      the updater checks it against NET-2.1 and builds the names of NET-4.1 itself, always under
      `.local`. The root is the one that the issuing helper says it has, asked by the updater itself: another is refused, whatever `ornis` gives. It trusts one root at a time and removes only a root that it trusted itself, found by
      the fingerprint it recorded.
-  5. **Uninstall** (ADM-8.1).
+  5. **Uninstall** (ADM-8.1), only on a connection whose caller the system reports as root or as an elevated administrator, as the rescue of operation 3. From `ornis` it is refused: whoever
+     controls `ornis` would otherwise delete the installation and its evidence with one message.
   6. On Linux and macOS, start, stop and restart a service (PRC-2.5): only the exact names that it
      wrote itself when it installed the row, never its own nor that of a helper.
   7. **Write one secret or one certificate** of a service (PRC-5.7).
@@ -169,6 +170,7 @@ DLV-8).
      folder beside the old one, both closed to every other account, and then exchanges the two by name. It deletes the export and the old folder when the provider has answered its
      probe from the new one; if it does not answer, or a step fails, the old folder goes back. Its journal finishes or undoes this after a cut (PRC-5.5), so there is always one
      whole folder in use. Without room for the copy it changes nothing and says so.
+
 
   A row also brings the updater and the helpers: the updater installs their new version beside the
   running one, and the new one takes over only after it answers its own probe (UPG-1.7).
@@ -282,6 +284,9 @@ DLV-8).
 | Office, macOS | None; a notice when use passes the limit |
 | Server | The engine's memory limit (cgroup v2) |
 | Trial | None |
+
+- **PRC-6.2.** **Processes and threads.** In the office door (in the server door, INS-4.9), each service of a module has at most 1 024 processes and threads together on Linux (`TasksMax`) and 128 processes on Windows (its job object) [Default], so that one that
+  fails or is hostile does not leave the computer without them. The joint test measures the most that each module uses, and a limit is at least twice that; if it is not, the row does not pass.
 
 ## PRC-7 Interrupted tasks
 
@@ -472,3 +477,5 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 29 | Server door: a backup while the module serves, its check, and a migration with the module held | All pass; no container left | PRC-1.5 |
 | 30 | An order in every door; one that never ends; one that prints 1 MB; a power cut during it | Done; `ORN_PRC_ORDER_FAILED` after 2 minutes and repeated; the same; no file left after the next start | PRC-1.6 |
 | 31 | During an order, another user of the computer lists programs and folders; then the logs and a backup are searched | No person found | PRC-1.6 |
+| 40 | The issuing helper stopped, started or restarted by `ornis`, on each system | Refused each time; leaves are still signed | PRC-5.2 |
+| 41 | A module that starts processes without end, on each system | At its limit; the other services answer | PRC-6.2 |

@@ -38,8 +38,8 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
   provider, or the groups chosen for a company provider (ACS-5.1). `ornis` writes, through each
   module's bindings only (DLV-6.7):
   1. **Ceyx:** the mapping group → role of ROL-1.2, in `role_mapping`.
-  2. **Accipiter:** for each issuer, the ceiling `max_scopes` (IDN-6.3), in `issuer_keys.scope_ceiling`, the union of the scopes
-     of the table below, and the claim that carries the scopes of the person (ACS-1.8).
+  2. **Accipiter:** for each issuer, the ceiling `max_scopes` (IDN-6.3), in `issuer_keys.scope_ceiling`, the one of
+     ACS-1.11, and the claim that carries the scopes of the person (ACS-1.8). The table below is the most that a role can have.
 
 | Role | Accipiter scopes |
 |---|---|
@@ -49,11 +49,20 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
 | Auditor | `accipiter:discover`, `accipiter:audit` |
 
 - **ACS-1.8.** **Scopes follow the role.** The bundled provider grants a scope to a client, never to a
-  group: any person could ask for all of them (M4). So each group of `ornis` carries the claim
-  `ornis_scopes`, one string with the scopes of its role separated by spaces, that reaches only the access
+  group: any person could ask for all of them (M4). So each group of `ornis` carries the scopes of its role, those that the client asks for (ACS-1.11), in the claim
+  `ornis_scopes`, one string separated by spaces, that reaches only the access
   token, and Accipiter reads it in place of `scope` (its `scope_claim`, OPEN-17). While the installed Accipiter
-  does not declare that binding, the ceiling of the bundled issuer is that of Reader. The claim is never
+  does not declare that binding, the ceiling of the bundled issuer is that of Reader, within that of ACS-1.11. The claim is never
   written on a person: it would outlive the group.
+- **ACS-1.11.** **No more than what the client asks.** A module holds the tokens of whoever signs in to it, so a token never carries a right that its client has no
+  use for: one of an administrator, in a module that was taken over, would otherwise administer the others.
+  1. The row states the scopes that each client asks for (`rows[].clients.<module>.scopes`). For Ceyx 0.4.0: `accipiter:discover` and `accipiter:query`.
+  2. **Bundled provider.** Each group of `ornis` carries one claim for each client, with the scopes that are both of its role and of that client, and the claim policy of the client
+     gives it under the name `ornis_scopes`. A client whose scopes are none of the role gets no claim, and Accipiter gives it no scope.
+  3. **The ceiling** of an issuer is the union of the scopes that the clients of the row ask for, on every path, and never the seven because a role may have them.
+  4. **Company provider.** `ornis` cannot see whether the provider grants a scope to a person or to everyone who uses a client. So `accipiter:operate`, `accipiter:admin` and `accipiter:audit`
+     are never in the ceiling of its issuer, and the guide says how to allow the clients only to the groups of ACS-2.3.
+  5. A client for administering Accipiter enters with its own line in the row, and only then its scopes enter the ceiling, of the bundled issuer only.
 - **ACS-1.9.** **One group per person.** In the bundled provider a person is in exactly one group of
   `ornis`, because two values of the claim give a list, which Accipiter refuses. Auditor with another role
   is a group of its own, `ornis-reader-auditor`, `ornis-author-auditor` or `ornis-administrator-auditor`, with
@@ -68,7 +77,8 @@ PRI-7). Published contracts: Accipiter IDN-6 (scopes), IDN-9 (introspection); Ce
 - **ACS-1.6.** A group of the provider that is not in the mapping MUST NOT grant any right in
   any module. Groups of other tools of a company never give access to Ornis.
 - **ACS-1.7.** Ceyx defines no Auditor role today. Until it does (OPEN-1), an Auditor has no
-  access to Ceyx and uses the audit functions of Accipiter.
+  access to Ceyx and uses the audit functions of Accipiter, once the row has a client that asks for `accipiter:audit` (ACS-1.11). Before it, an Auditor
+  reads only the record of `ornis`, and no text promises more.
 
 ## ACS-2 Nobody enters without a role
 
@@ -130,7 +140,8 @@ ACS-5 applies instead.
 
 - **ACS-4.1.** **Bundled provider.** On lowering, removing or deactivating a person, `ornis` MUST,
   through the provider: end the person's sessions in the provider and revoke its refresh tokens
-  (IDP-5.1 M8). Its access tokens live at most 300 seconds [Default]. Where the provider answers
+  (IDP-5.1 M8). Its access tokens live at most 300 seconds [Default], and Accipiter accepts one 60 seconds more for
+  the difference between clocks: a right ends at most 360 seconds after the change. Where the provider answers
   introspection, `ornis` declares it in Accipiter (IDN-9), so a deactivated person is refused at
   its next request. Ceyx applies the new role at the next renewal (ROL-1.7).
   1. **To lower** is a task of four steps, in this order, finished by `ornis` after a cut: no group, end of its sessions, the new group, the check of ACS-1.10. In one call the modules receive no
@@ -227,12 +238,15 @@ ACS-5 applies instead.
 | 9 | Configuration written for Accipiter | `max_scopes` set; `roles_map` and `roles_allow` untouched | ACS-1.4, ACS-1.5 |
 | 9b | A Reader asks the provider for every scope of Accipiter, and uses the token | Only the scopes of Reader | ACS-1.8 |
 | 9c | An Accipiter whose sheet has no `scope_claim` | Ceiling of Reader; an administrator is refused its operations in Accipiter | ACS-1.8 |
-| 9d | Each role, alone and with Auditor; then lowered and renewed | The exact scopes of the table; the lower ones at the first renewal | ACS-1.9 |
+| 9g | An administrator signs in to Ceyx, with the real provider; its access token is used for an operation of `accipiter:operate`, `accipiter:admin` and `accipiter:audit` | The claim holds only `accipiter:discover` and `accipiter:query`; refused, three times | ACS-1.11 |
+| 9h | A row with two clients that ask for different scopes, and each role | Each token has the scopes that are both of the role and of its client | ACS-1.11 |
+| 9i | A company provider that puts the seven scopes in the token of every person | Accipiter takes none but those of the clients of the row; never `accipiter:operate`, `accipiter:admin` or `accipiter:audit`, also when a client asks for them | ACS-1.11 |
+| 9d | Each role, alone and with Auditor; then lowered and renewed | The exact scopes of the table that the client asks for; the lower ones at the first renewal | ACS-1.9 |
 | 9e | A second group added, a claim written on a person, and a claim changed, each outside `ornis` | Severe notice within a day; nothing changed without a confirmation | ACS-1.10 |
 | 9f | A claim, and the mark of administrator of the provider, written by hand on a person; then its role changed, and "correct" confirmed | Each time the person is in no group of `ornis`, and the severe notice stays until the provider agrees | ACS-1.10, IDP-4.9 |
 | 3b | Two administrators; one removed its only passkey in the provider; the other lowers itself | `ORN_ACS_LAST_ADMINISTRATOR` | ACS-3.1 |
 | 18b | A stolen session removes the passkey of another administrator | `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 |
-| 10 | Lower an Author to Reader, bundled provider | Refresh token revoked; Author actions refused in Ceyx after renewal, at most 300 s | ACS-4.1 |
+| 10 | Lower an Author to Reader, bundled provider | Refresh token revoked; Author actions refused in Ceyx after renewal, at most 360 s | ACS-4.1 |
 | 10b | Administrator lowered to Reader: one that stays signed in, and one that does not; and with a cut after each step | A notice to Ceyx each time; never a right more than those of Reader; finished at the next start | ACS-4.1 |
 | 10c | A person deactivated with `ornis` ended by force, then activated | No refresh token of before works | ACS-4.1 |
 | 11 | Deactivate a person, provider with introspection | Next Accipiter request refused | ACS-4.1 |

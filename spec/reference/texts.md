@@ -342,6 +342,14 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `page.paused.next` | "Whoever manages Ornis paused them and will resume them. Your data is safe." | "Quien administra Ornis los puso en pausa y los reanudará. Sus datos están a salvo." |
 | `console.backup.failed.folder` | "The disk {folder} is not connected." | "El disco {folder} no está conectado." |
 
+| `uninstall.last-step.title` | "One step is left, on the computer of Ornis" | "Falta un paso, en la computadora de Ornis" |
+| `uninstall.last-step.body` | "The last backup is ready in {folder}. Nothing has been removed yet." | "La última copia de seguridad está lista en {folder}. Todavía no se ha quitado nada." |
+| `uninstall.last-step.windows` | "On that computer, open Settings, then Installed apps, look for Ornis and choose Uninstall." | "En esa computadora, abra Configuración, después Aplicaciones instaladas, busque Ornis y elija Desinstalar." |
+| `uninstall.last-step.linux` | "On that computer, open a terminal and type: {command}" | "En esa computadora, abra una terminal y escriba: {command}" |
+| `uninstall.last-step.why` | "It is done there so that nobody can delete Ornis from another place." | "Se hace allí para que nadie pueda borrar Ornis desde otro lugar." |
+| `uninstall.on-computer.backup` | "The last good backup is of {moment}, in {folder}. It is kept." | "La última copia de seguridad correcta es de {moment}, en {folder}. Se conserva." |
+| `uninstall.on-computer.no-backup` | "There is no backup. If you go on, the data of Ornis is lost." | "No hay ninguna copia de seguridad. Si continúa, los datos de Ornis se pierden." |
+
 ## Log messages
 
 The `message` of a log line (DLV-7.4) is always the English text, whatever the language of the

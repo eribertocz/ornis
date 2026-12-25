@@ -139,14 +139,18 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 
 ## ADM-8 Uninstall
 
-- **ADM-8.1.** "Uninstall" is confirmed (ACS-3.5) and run from the console on its own name, not
-  from inside Ceyx.
+- **ADM-8.1.** "Uninstall" is confirmed (ACS-3.5) and begins in the console on its own name, not from inside Ceyx. **It ends on the computer of the installation.** The console makes the last
+  backup and then shows `uninstall.last-step`, with the one step of that system: on Windows, "Ornis" in the installed apps; on Linux, `sudo ornis uninstall`. Whoever does it is an administrator of that
+  computer, and the updater checks it (PRC-5.2, operation 5): so neither a stolen session nor an `ornis` that was taken over deletes an installation.
+- **ADM-8.3.** **Begun on the computer.** That step works also without the console, for an installation whose console does not open. It first says when the last good backup was made and where it is, or that there is
+  none, and asks once. On Windows, the entry of the installed apps does that step, elevated and with its question. Where the package is removed without
+  a person who answers, by `apt`, by `dnf` or silently on Windows, a complete installation refuses it, changes nothing and says the command of that step, so that nothing is lost by mistake nor left in halves.
 
 | Item | Result |
 |---|---|
 | Programs, service registrations, service accounts, the updater | Removed |
 | The root of the local authority in the trust stores of the computer | Removed |
-| Configuration, secrets, module state, provider state, logs | Removed after a last backup |
+| Configuration, secrets, module state, provider state, logs | Removed; the last backup is made when it begins in the console |
 | Backups and the record | Kept, in the backup folder |
 
 - **ADM-8.2.** The last screen tells the person to remove the authority from every other device,
@@ -162,7 +166,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | `entry` | integer | 1, 2, 3, … without gaps |
 | `instant` | RFC 3339, UTC, milliseconds | When it was written |
 | `actor` | `{issuer, subject}`, `"ornis"`, `"rescue"` or `"installer"` (INS-3.9) | Who |
-| `action` | text key | `role.changed`, `person.invited`, `person.joined` (the first passkey of an invitation), `person.registering` (a new link for who exists, ACS-6.5), `person.confirmed` (ACS-6.5), `person.deactivated`, `person.activated`, `person.removed`, `link.used`, `link.cancelled`, `passkey.added` (a second one), `passkey.removed`, `passkey.reviewed` (IDP-4.11), `administrators.reviewed` (ACS-3.8), `setting.changed` (`item` is the key of the configuration, never its value), `archive.removed` (BKP-5.2), `uninstall`, `upgrade`, `returned` (UPG-1.9, with `old` and `new`), `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `paused`, `resumed` (PRC-3.2), `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
+| `action` | text key | `role.changed`, `person.invited`, `person.joined` (the first passkey of an invitation), `person.registering` (a new link for who exists, ACS-6.5), `person.confirmed` (ACS-6.5), `person.deactivated`, `person.activated`, `person.removed`, `link.used`, `link.cancelled`, `passkey.added` (a second one), `passkey.removed`, `passkey.reviewed` (IDP-4.11), `administrators.reviewed` (ACS-3.8), `setting.changed` (`item` is the key of the configuration, never its value), `archive.removed` (BKP-5.2), `uninstall`, `upgrade`, `returned` (UPG-1.9, with `old` and `new`), `backup`, `restore`, `rescue`, `exposure.changed`, `key.rotated`, `choice.not_wanted`, `certificate.loaded`, `domain.permission`, `terms.accepted` (an own domain, NET-3: `item` is the SHA-256 of the certificate of the service, the zone, and the address of the terms; never anything of the key), `paused`, `resumed` (PRC-3.2), `task.settled` (PRC-7.2) or `record.reviewed` (ADM-6.5); a new action is a new value here |
 | `target` | object | What it changed: identifiers only, each a string, among `issuer`, `subject`, `role`, `old`, `new`, `item` (a service, key, backup or choice), `row`, `before` (ADM-6.6), `since` (the instant that a restore or an undo goes back to, BKP-5.2 and UPG-1.21) and `outcome` (`done`, `finished` or `undone`); any other member is refused when it is written |
 | `task` | text | The identifier of ARC-4.1: 128 random bits as 32 lower-case hexadecimal digits, also the field `task` of a log line |
 | `previous` | 64 lower-case hexadecimal digits | SHA-256 of the exact bytes of the previous entry, without its line end |
@@ -196,6 +200,8 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 7g | An entry with an unknown action and an unknown member of `target`, with its chain right; the same with its chain wrong; the first without its line end | Not altered, and shown; altered; kept | ADM-6.8 |
 | 8 | Upgrade while a backup runs | `ORN_ADM_BUSY` | ADM-7.1 |
 | 9 | Uninstall | Items as the table; authority gone from the system store | ADM-8.1 |
+| 9b | "uninstall" sent to the updater by the account of `ornis`, on each system; the last step done by a person who is not administrator of the computer | Refused, nothing removed; refused | ADM-8.1, PRC-5.2 |
+| 9c | The last step without the console, with a backup of yesterday and with none; the package removed by `apt`, by `dnf` and silently on Windows | Says which, and asks once; refused with the command, and everything works | ADM-8.3 |
 | 10 | A change asked from the page of another service of the same domain, and with another `Host` | `ORN_ADM_ORIGIN_REFUSED` | ADM-1.4 |
 | 11 | An administrator lowered while its console is open | Its next change is refused | ADM-1.4 |
 | 12 | Rescue link after 15 minutes; `ornis rescue` run by a person who is not administrator of the computer | `ORN_ADM_RESCUE_EXPIRED`; refused | ADM-5.3 |
