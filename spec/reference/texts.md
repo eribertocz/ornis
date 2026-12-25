@@ -335,6 +335,20 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.record.passkey-removed` | "Passkey removed" | "Llave de acceso quitada" |
 | `console.record.passkey-reviewed` | "Removed passkey reviewed" | "Llave de acceso quitada, revisada" |
 | `console.record.administrators-reviewed` | "Administrators reviewed" | "Administradores revisados" |
+| `console.model.title` | "Data and model" | "Datos y modelo" |
+| `console.model.none` | "No model is in use yet. Without one, the dashboards cannot show figures." | "Todavía no hay un modelo en uso. Sin él, los tableros no pueden mostrar cifras." |
+| `console.model.in-use` | "Model in use since {time}, by {actor}." | "Modelo en uso desde {time}, por {actor}." |
+| `console.model.choose` | "Choose the file of the model" | "Elegir el archivo del modelo" |
+| `console.model.help` | "The person who prepares your data gives you this file. It also says who can see which data, so use only one that you trust." | "Este archivo se lo da la persona que prepara sus datos. También indica quién puede ver cada dato: use solo uno de confianza." |
+| `console.model.use` | "Use this model" | "Usar este modelo" |
+| `console.model.done` | "The model is in use." | "El modelo está en uso." |
+| `console.model.back` | "To go back to an earlier model, choose its file again." | "Para volver a un modelo anterior, elija su archivo de nuevo." |
+| `console.model.no-data` | "There are no published data yet. Ask the person who prepares them to publish them, and try again. Nothing changed." | "Todavía no hay datos publicados. Pida a quien los prepara que los publique e inténtelo de nuevo. No cambió nada." |
+| `console.model.invalid` | "This file is not a model that Ornis can use. Ask who gave it to you to review it. Nothing changed." | "Este archivo no es un modelo que Ornis pueda usar. Pida a quien se lo dio que lo revise. No cambió nada." |
+| `console.model.incompatible` | "This model does not match the published data. Ask the person who prepares them to review both. Nothing changed." | "Este modelo no corresponde a los datos publicados. Pida a quien los prepara que revise ambos. No cambió nada." |
+| `console.model.failed` | "The model could not be changed. The one in use is the same." | "No se pudo cambiar el modelo. Sigue en uso el mismo." |
+| `console.model.unconfirmed` | "We could not confirm the change. Choose the file again to be sure which model is in use." | "No pudimos confirmar el cambio. Elija el archivo de nuevo para asegurar qué modelo está en uso." |
+| `console.record.model-used` | "Semantic model changed" | "Modelo semántico cambiado" |
 | `console.record.setting-changed` | "Setting changed: {item}" | "Ajuste cambiado: {item}" |
 | `console.record.archive-removed` | "Archive of a restore deleted" | "Archivo de una restauración eliminado" |
 | `console.record.uninstall` | "Ornis was uninstalled" | "Ornis se desinstaló" |
