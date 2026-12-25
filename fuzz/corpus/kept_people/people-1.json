@@ -20,6 +20,7 @@
       ],
       "admission": null,
       "pending": null,
+      "differs": false,
       "added": "2027-01-15T08:00:00.000Z",
       "signed_in": "2027-01-16T08:00:00.000Z"
     },
@@ -46,6 +47,7 @@
         "renews": false,
         "passkeys": []
       },
+      "differs": false,
       "added": "2027-01-15T08:00:00.000Z",
       "signed_in": null
     }
