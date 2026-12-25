@@ -17,6 +17,9 @@ const NEXT: &str = ".next";
 /// What follows the name of the key while its certificate is asked for.
 const ASKED: &str = ".asked";
 
+/// What follows the name of a file that was in use before the certificate of now was loaded.
+const BEFORE: &str = ".before";
+
 /// The secret folder of a service, as the program that writes it sees it.
 pub trait SecretFolder {
     /// Why a file was not read or written.
@@ -189,6 +192,55 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
         let pair = (accepted.chain.clone(), Zeroizing::new(key.to_owned()));
         self.replace(&pair, &accepted.root).map_err(NotPlaced::Folder)?;
         Ok(accepted)
+    }
+
+    /// The same as [`Self::put`], and what was in the place is kept beside it: until its task has ended, that one may
+    /// have to come back.
+    pub fn load(
+        &self,
+        pair: (&str, &str),
+        expected: Expected<'_>,
+        roots: &dyn TrustedRoots,
+        now: SystemTime,
+    ) -> Result<Accepted, NotPlaced<F::Error>> {
+        self.settle().map_err(NotPlaced::Folder)?;
+        let accepted =
+            check(pair.0, pair.1, expected, roots, now).map_err(|error| NotPlaced::Folder(error.into()))??;
+        let there = self.pair("").map_err(NotPlaced::Folder)?;
+        if there.as_ref().is_none_or(|there| there.0 != accepted.chain) {
+            self.remember(there.as_ref()).map_err(NotPlaced::Folder)?;
+        }
+        self.put(pair, expected, roots, now)
+    }
+
+    fn remember(&self, there: Option<&Pair>) -> Result<(), F::Error> {
+        if let Some(there) = there {
+            return self.write(there, None, BEFORE);
+        }
+        self.names()
+            .try_for_each(|name| self.folder.remove(&format!("{name}{BEFORE}")))
+    }
+
+    /// Bring back what was in the place before the certificate `loaded`, the SHA-256 of its leaf, was loaded. When
+    /// another one is there, that one never took the place, or it is already undone: nothing changes.
+    pub fn unload(&self, loaded: &str) -> Result<(), F::Error> {
+        self.settle()?;
+        let there = self.pair("")?;
+        let is_it = there.is_some_and(|(chain, _)| crate::check::fingerprint(&chain).as_deref() == Some(loaded));
+        if !is_it {
+            return Ok(());
+        }
+        match self.pair(BEFORE)?.filter(is_whole) {
+            Some(before) => {
+                self.write(&before, None, NEXT)?;
+                self.write(&before, None, "")?;
+                self.forget_next()
+            }
+            // The certificate goes first: without it there is no pair.
+            None => [&self.files.certificate, &self.files.key]
+                .into_iter()
+                .try_for_each(|name| self.folder.remove(name)),
+        }
     }
 
     fn replace(&self, pair: &Pair, root: &str) -> Result<(), F::Error> {

@@ -186,6 +186,14 @@ pub fn check(
         .ok_or(Invalid::Unreadable))
 }
 
+/// The SHA-256 of the leaf of `chain`, in hexadecimal.
+pub fn fingerprint(chain: &str) -> Option<String> {
+    let leaf = File::read(chain)?.leaf;
+    let digest = rustls::crypto::aws_lc_rs::cipher_suite::TLS13_AES_128_GCM_SHA256;
+    let digest = digest.tls13()?.common.hash_provider.hash(&leaf);
+    Some(digest.as_ref().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
 /// Whether `key` is that of the leaf of `chain`, whoever it is for and whenever it is valid.
 pub(crate) fn is_of_key(chain: &str, key: &str) -> bool {
     let file = File::read(chain);

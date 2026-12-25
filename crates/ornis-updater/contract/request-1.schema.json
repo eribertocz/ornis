@@ -242,6 +242,26 @@
                   "additionalProperties": false,
                   "required": [
                     "kind",
+                    "address",
+                    "loaded"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "previous-certificate"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "loaded": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
                     "address"
                   ],
                   "properties": {

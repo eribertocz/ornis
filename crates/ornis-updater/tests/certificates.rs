@@ -105,6 +105,19 @@ fn net_3_6_and_prc_5_7_one_certificate_of_the_company_serves_every_service() {
     let secrets = world.ground.secrets();
     let trusts = |(_, bytes): &(Owner, Vec<u8>)| bytes == root.pem.as_bytes();
     assert!(secrets.values().any(trusts));
+    // Undone, the one before comes back; undone for another one, nothing changes.
+    let undo = |loaded: &str| {
+        let secret = json!({ "kind": "previous-certificate", "address": ADDRESS, "loaded": loaded });
+        world.ask(&write("ornis", secret))["outcome"].clone()
+    };
+    let second = root.leaf(&BOTH);
+    world.ask(&loaded(&second));
+    let mark = ornis_certificates::fingerprint(&second.0).expect("a certificate");
+    assert_eq!(
+        (undo("00"), pairs(&world)[1].0.clone()),
+        (json!("done"), Some(second.0))
+    );
+    assert_eq!((undo(&mark), pairs(&world)[1].clone()), (json!("done"), pair.clone()));
     // A new one is checked before it takes the place of the one in use, and what does not serve changes nothing.
     let stranger = Authority::root("Another").leaf(&BOTH);
     let short = root.leaf(&[ADDRESS]);

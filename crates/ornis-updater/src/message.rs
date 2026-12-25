@@ -176,6 +176,13 @@ pub enum Secret {
         /// Its key, as PEM.
         key: SecretText,
     },
+    /// Undo that: the certificate that the console had before comes back, when the one that is there is this one.
+    PreviousCertificate {
+        /// The address of the installation.
+        address: String,
+        /// The SHA-256 of the one that was loaded, in hexadecimal.
+        loaded: String,
+    },
     /// The certificate of the company that the console has, for this module too.
     SameCertificate {
         /// The address of the installation.

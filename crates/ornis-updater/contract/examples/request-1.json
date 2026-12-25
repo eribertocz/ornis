@@ -97,6 +97,19 @@
     "task": "000102030405060708090a0b0c0d0e0f",
     "operation": {
       "kind": "write-secret",
+      "module": "ornis",
+      "secret": {
+        "kind": "previous-certificate",
+        "address": "ornis.example.com",
+        "loaded": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
       "module": "ceyx",
       "secret": {
         "kind": "same-certificate",

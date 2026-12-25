@@ -224,3 +224,31 @@ fn net_3_9_and_arc_4_4_a_cut_at_every_file_of_a_renewal_ends_with_the_same_order
         assert_eq!(names(folder), ["authorities", "certificate", "key"], "{call}");
     }
 }
+
+#[test]
+fn net_3_6_and_arc_4_4_a_loaded_certificate_is_undone_from_any_point_and_only_that_one() {
+    let mark = |pair: &(String, String)| ornis_certificates::fingerprint(&pair.0).expect("a certificate");
+    for (call, has_one) in (0..12).flat_map(|call| [(call, true), (call, false)]) {
+        let (world, second) = world();
+        let (folder, roots, address) = (&world.folder, world.roots(), address());
+        if !has_one {
+            folder.files.borrow_mut().clear();
+        }
+        let every = Expected::EveryService(&address);
+        let before = there(folder).map(|there| there.chain);
+        folder.cut_at.set(Some(folder.changes.get() + call));
+        let load = || place(folder).load((&second.0, &second.1), every, &roots, now());
+        let _may_be_cut = load();
+        folder.work_again();
+        // One that never took the place, and one that is not the one of the task, change nothing.
+        let now_there = there(folder).map(|there| there.chain);
+        place(folder).unload("00").expect("nothing");
+        assert_eq!(there(folder).map(|there| there.chain), now_there);
+        for _ in 0..2 {
+            place(folder).unload(&mark(&second)).expect("undone");
+            assert_eq!(there(folder).map(|there| there.chain), before, "{call}");
+        }
+        load().expect("loaded again");
+        assert_eq!(there(folder).map(|there| there.chain).as_ref(), Some(&second.0));
+    }
+}

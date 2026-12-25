@@ -54,6 +54,7 @@ impl Updater {
         secret: &Secret,
     ) -> Result<Told, Refusal> {
         let (Secret::Certificate { address, .. }
+        | Secret::PreviousCertificate { address, .. }
         | Secret::SameCertificate { address }
         | Secret::Request { address }
         | Secret::Issued { address, .. }
@@ -96,23 +97,25 @@ impl Updater {
         secret: &Secret,
     ) -> Result<Told, Refusal> {
         let console = Owner::Ornis.as_str();
-        let put = |pair| {
-            place.put(
-                pair,
-                Expected::EveryService(address),
-                self.roots.as_ref(),
-                self.clock.now(),
-            )
-        };
+        let (every, roots, now) = (Expected::EveryService(address), self.roots.as_ref(), self.clock.now());
         match secret {
             Secret::Certificate { certificate, key, .. } if name == console => {
-                Ok(told(put((certificate.text(), key.text()))?))
+                Ok(told(place.load((certificate.text(), key.text()), every, roots, now)?))
+            }
+            Secret::PreviousCertificate { loaded, .. } if name == console => {
+                place.unload(loaded)?;
+                Ok(Told::default())
             }
             Secret::SameCertificate { .. } if name != console => {
                 let (folder, files) = self.folder_of_service(self.places_of(installed, console)?);
                 let given = Place::new(&folder, files).in_place(address, address.as_str())?;
                 let given = given.ok_or(Refusal::Certificate(Invalid::Unreadable))?;
-                Ok(told(put((&given.chain, given.expose_key()))?))
+                Ok(told(place.put(
+                    (&given.chain, given.expose_key()),
+                    every,
+                    roots,
+                    now,
+                )?))
             }
             _ => Err(Refusal::Unknown),
         }
