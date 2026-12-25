@@ -3,7 +3,9 @@
 use crate::updater_call::Answer;
 use ornis_authority::Validity;
 use ornis_certificates::fingerprint;
+use ornis_clock::{Lifetime, Monotonic};
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 /// The certificate that a service has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,11 +21,25 @@ pub struct Current {
 /// Asks the updater which certificate a service has.
 pub type AskInPlace<'watch> = &'watch mut dyn FnMut(&str) -> Option<Answer>;
 
+/// How long an answer is believed: a person or a restored backup may change a certificate behind this program.
+const BELIEVED: Duration = Duration::from_secs(60 * 60);
+
 /// The certificate of each name whose service was asked.
 #[derive(Default)]
-pub struct InUse(BTreeMap<String, Option<Current>>);
+pub struct InUse {
+    known: BTreeMap<String, Option<Current>>,
+    ends: Option<Lifetime>,
+}
 
 impl InUse {
+    /// Ask for every one again once an hour passed on `monotonic`.
+    pub fn refresh(&mut self, monotonic: &dyn Monotonic) {
+        if self.ends.is_none_or(|ends| ends.remaining(monotonic).is_none()) {
+            self.known.clear();
+            self.ends = Some(Lifetime::starting_now(monotonic, BELIEVED));
+        }
+    }
+
     /// Ask for that of the service `owner`, whose name is `name`, when it is not known.
     pub fn read(&mut self, owner: &str, name: &str, ask: AskInPlace<'_>) {
         if self.is_known(name) {
@@ -37,21 +53,21 @@ impl InUse {
                 validity: period.into(),
             })
         });
-        self.0.insert(name.to_owned(), current);
+        self.known.insert(name.to_owned(), current);
     }
 
     /// Whether it is known which one `name` has, or that it has none.
     pub fn is_known(&self, name: &str) -> bool {
-        self.0.contains_key(name)
+        self.known.contains_key(name)
     }
 
     /// The one that `name` has.
     pub fn of(&self, name: &str) -> Option<&Current> {
-        self.0.get(name)?.as_ref()
+        self.known.get(name)?.as_ref()
     }
 
     /// Ask again for that of `name`.
     pub fn forget(&mut self, name: &str) {
-        self.0.remove(name);
+        self.known.remove(name);
     }
 }

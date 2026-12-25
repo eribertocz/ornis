@@ -49,7 +49,10 @@ fn net_3_4_a_certificate_of_45_days_is_renewed_in_its_window() {
     let mut watch = world.watch();
     let first = world.now();
     world.settle(&mut watch);
-    let at = renewal(&world).at;
+    let orders = Orders::read(&world.state).expect("the orders");
+    let instants = SERVICES.map(|(_, name)| orders.of(name).renewal.expect("a renewal").at);
+    // Each service has an instant of its own.
+    let at = instants.into_iter().min().expect("an instant");
     assert!(at >= first + DAY * 20 - HOUR && at <= first + DAY * 22 + HOUR, "{at:?}");
     let mut asked = 0;
     while world.now() + HOUR < at {
@@ -70,7 +73,7 @@ fn net_3_4_a_certificate_of_45_days_is_renewed_in_its_window() {
     );
     world.domain.clock.advance(DAY * 3);
     let changes = world.settle(&mut watch);
-    assert_eq!(renewed(&changes).len(), 3);
+    assert_eq!(renewed(&changes).len(), 3, "{changes:?}");
     assert!(found(&changes).is_empty(), "{changes:?}");
     // The new one says which it replaces.
     let replaced = world.authority.replaced();
@@ -216,6 +219,21 @@ fn net_3_10_the_clock_of_a_computer_that_was_wrong_closes_no_door() {
         renewal.at < right + DAY * 45 && renewal.ask_again <= world.now() + DAY,
         "{renewal:?}"
     );
+}
+
+#[test]
+fn net_3_9_4_a_failure_with_a_clock_in_the_future_waits_no_longer_than_a_day() {
+    let world = World::new("future");
+    let right = world.now();
+    world.domain.clock.move_system_clock(right + DAY * 30);
+    world
+        .authority
+        .set_fault(Some(SimulatedFault::Every(AcmeError::Unreachable)));
+    world.watch().look();
+    world.authority.set_fault(None);
+    world.domain.clock.move_system_clock(right);
+    world.settle(&mut world.watch());
+    assert!(world.has_all());
 }
 
 #[test]

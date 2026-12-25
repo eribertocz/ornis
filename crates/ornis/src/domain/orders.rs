@@ -84,8 +84,9 @@ impl Entry {
     /// Whether something may be asked for it at `now`. An instant that is further away than anybody could have said is
     /// that of a clock that was wrong.
     pub fn may_ask(&self, now: SystemTime) -> bool {
+        let longest = if self.is_limited { LONGEST_WAIT } else { LONGEST_RETRY };
         self.not_before
-            .is_none_or(|instant| instant <= now || instant > now + LONGEST_WAIT)
+            .is_none_or(|instant| instant <= now || instant > now + longest)
     }
 
     /// Its order failed at `now`: after 1 hour, and then after twice the time before, at most once a day.

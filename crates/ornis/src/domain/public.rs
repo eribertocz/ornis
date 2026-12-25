@@ -299,6 +299,7 @@ impl PublicCertificates {
         }
         let named = |owner: &String| Some((owner.clone(), self.address.name_of(owner)?));
         let services: Vec<(String, String)> = owners.iter().filter_map(named).collect();
+        self.current.refresh(self.doors.parties.monotonic.as_ref());
         for (owner, name) in &services {
             self.current.read(owner, name, ask);
         }

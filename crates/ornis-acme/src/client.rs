@@ -75,7 +75,8 @@ impl Guarded {
         };
         let kind = problem.r#type.as_deref().unwrap_or_default();
         match kind.strip_prefix("urn:ietf:params:acme:error:") {
-            Some("userActionRequired") => AcmeError::Terms,
+            // An account that it lost is made again with the same key, when a person accepts the terms once more.
+            Some("userActionRequired" | "accountDoesNotExist") => AcmeError::Terms,
             Some("rateLimited") => AcmeError::Limit(self.clock.now() + UNSAID_WAIT),
             Some("serverInternal" | "badNonce") => AcmeError::Unreachable,
             _ if problem.status == Some(404) => AcmeError::Gone,

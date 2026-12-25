@@ -183,6 +183,7 @@ fn net_3_9_new_terms_are_told_apart_from_a_refusal() {
     let account = rig.account();
     let told = [
         (problem(403, "userActionRequired"), AcmeError::Terms),
+        (problem(400, "accountDoesNotExist"), AcmeError::Terms),
         (problem(400, "rejectedIdentifier"), AcmeError::Refused),
         (problem(403, "caa"), AcmeError::Refused),
         (problem(500, "serverInternal"), AcmeError::Unreachable),
