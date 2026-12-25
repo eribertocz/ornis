@@ -6,7 +6,7 @@ use ornis_clock::{Lifetime, Monotonic};
 use ornis_durable::Disk;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// The rest of `ornis` looks every minute at what this one tells: after so long it did what it had to do, or never will.
 const SURELY_TOLD: Duration = Duration::from_secs(5 * 60);
@@ -40,7 +40,7 @@ impl Told {
         }
         let Some(told) = self.names.get(name) else { return true };
         if told.remaining(self.monotonic.as_ref()).is_none() {
-            entry.is_new = false;
+            (entry.is_new, entry.replaced) = (false, None);
             self.names.remove(name);
         }
         false
@@ -72,20 +72,23 @@ impl ToldOfCompany {
         let _kept = self.orders.keep_changes(&mut self.kept, self.state.as_ref());
     }
 
-    /// The service `name` is about to have a new certificate, and is told.
-    pub fn begin(&mut self, name: &str) {
-        self.orders.of_mut(name).is_new = true;
+    /// The service `name` is about to have a new certificate, after one that ends at `replaced`, and is told.
+    pub fn begin(&mut self, name: &str, replaced: Option<SystemTime>) {
+        let entry = self.orders.of_mut(name);
+        entry.replaces(replaced);
+        entry.is_new = true;
         self.keep();
         self.told.tell(name);
     }
 
-    /// Whether `name` has to be told now, because the program that did it may have ended.
-    pub fn is_to_tell(&mut self, name: &str) -> bool {
+    /// Whether `name` has to be told now, because the program that did it may have ended: the end of the certificate that
+    /// its service may still show, when it had one.
+    pub fn to_tell(&mut self, name: &str) -> Option<Option<SystemTime>> {
         let is_to_tell = self.told.is_to_tell(name, self.orders.of_mut(name));
         if is_to_tell {
             self.told.tell(name);
         }
         self.keep();
-        is_to_tell
+        is_to_tell.then(|| self.orders.of(name).replaced)
     }
 }

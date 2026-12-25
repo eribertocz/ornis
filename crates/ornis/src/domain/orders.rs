@@ -67,6 +67,9 @@ pub struct Entry {
     pub limited_until: Option<SystemTime>,
     /// Whether its service may not know yet that it has a new certificate: it is told again after a cut (DLV-6.6).
     pub is_new: bool,
+    /// The end of the certificate that its service shows until it takes the new one, when it has any.
+    #[serde(with = "optional_instant")]
+    pub replaced: Option<SystemTime>,
 }
 
 /// Whether `instant` is still to come at `now`. One that is further away than `longest`, the most that anybody could have
@@ -109,6 +112,14 @@ impl Entry {
         self.limited_until = Some(until.max(now + SHORTEST_WAIT).max(before));
     }
 
+    /// The certificate that ends at `end` is about to be replaced. While a service may still show an older one, the end of
+    /// that one counts.
+    pub const fn replaces(&mut self, end: Option<SystemTime>) {
+        if !self.is_new {
+            self.replaced = end;
+        }
+    }
+
     /// Its certificate came at `now`. Whatever window the authority gives for it, no other is asked for
     /// a day.
     pub fn succeeded(&mut self, now: SystemTime) {
@@ -117,6 +128,7 @@ impl Entry {
             not_before: Some(now + LONGEST_RETRY),
             limited_until: self.limited_until,
             is_new: true,
+            replaced: self.replaced,
             ..Self::default()
         };
     }

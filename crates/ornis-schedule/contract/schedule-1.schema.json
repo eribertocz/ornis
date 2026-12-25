@@ -36,6 +36,10 @@
               "instant": { "$ref": "#/$defs/instant" },
               "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
             }
+          },
+          "ends": {
+            "description": "From when on it does not wait for its quiet hour: the end of the certificate that a service shows until it starts again (DLV-6.6).",
+            "$ref": "#/$defs/instant"
           }
         }
       }

@@ -25,12 +25,12 @@ use ornis_notices::{Cause, CertificateLevel};
 use ornis_ports::SimulatedPorts;
 use ornis_random::{CountingRandomness, SystemRandomness};
 use ornis_record::{Action, Actor, Outcome, Record, TargetMember};
-use ornis_schedule::QuietTime;
-use ornis_services::Phase;
+use ornis_schedule::{QuietTime, Work};
+use ornis_services::{Phase, ServiceManager};
 use ornis_task::{Assistant, Assistants, Engine, Failure, Parameters, TaskError, Waiting};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 use zeroize::Zeroizing;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -303,14 +303,19 @@ fn dlv_6_6_a_company_certificate_that_a_cut_left_untold_is_told_at_the_next_star
             .with_told(ToldOfCompany::new(state.clone(), orders, clock))
     };
     assert_eq!(renewed(start().look()).len(), 2);
-    // The program ended here: the next one tells both again, for the quiet hour.
+    // The program ended here: the next one tells both again, with the end of what they had before, which was nothing.
+    let ends = |renewed: Vec<Renewed>| -> Vec<_> { renewed.iter().map(|renewed| renewed.before).collect() };
     let mut watch = start();
-    let again = renewed(watch.look());
-    let ends: Vec<_> = again.iter().map(|renewed| renewed.before).collect();
-    assert_eq!(ends, [Some(company_end()); 2]);
+    assert_eq!(ends(renewed(watch.look())), [None; 2]);
     world.domain.clock.advance(Duration::from_secs(3601));
     assert_eq!(renewed(watch.look()), []);
     assert_eq!(renewed(start().look()), [], "it was surely done");
+    // The next one replaces it.
+    world
+        .load(&world.root.leaf_with_new_key(&BOTH, (2026, 2030)))
+        .expect("loaded");
+    assert_eq!(renewed(start().look()).len(), 2);
+    assert_eq!(ends(renewed(start().look())), [Some(company_end()); 2]);
 }
 
 #[test]
@@ -347,71 +352,196 @@ fn net_3_4_and_net_3_6_the_notices_of_a_company_certificate_come_at_one_third_an
 }
 
 /// The end of the leaves of the tests: 1 January 2028, from 1 January 2026.
-fn company_end() -> std::time::SystemTime {
-    std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_830_297_600)
+fn company_end() -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_830_297_600)
 }
 
-#[test]
-fn dlv_6_6_a_signal_goes_at_once_and_a_restart_waits_for_the_quiet_hour() {
-    let world = Domain::new("restarts");
-    let state = |disk: &SimulatedDisk| State::open(Arc::new(disk.clone()), &world.clock).expect("a state");
-    let disk = SimulatedDisk::new();
-    let restarts = || Restarts::new(world.office(), Arc::new(CountingRandomness::starting_at(0)));
-    let zone = Zone::named("UTC").expect("a zone");
-    let quiet = QuietTime {
-        hour: HourOfDay::parse("02:30").expect("an hour"),
-        zone: &zone,
-    };
-    let of = |owner: &str, before| Renewed {
-        owner: owner.to_owned(),
-        before,
-    };
-    // 15 January 2027, 08:00 in UTC.
-    let now = world.clock.now();
-    let later = Some(now + 30 * DAY);
-    let mut first = state(&disk);
-    restarts().follow(
-        &[of("accipiter", later), of("ceyx", later), of("ornis", later)],
-        &mut first,
-        now,
-        quiet,
-    );
-    let asked = || -> Vec<(String, String)> {
-        let operations = world.updater.operations().into_iter();
+/// The services that take a new certificate, with the schedule that a new start reads again.
+struct Taking {
+    world: Domain,
+    restarts: Restarts,
+    disk: SimulatedDisk,
+    state: State,
+}
+
+/// The restart of Ceyx, as the schedule names it.
+const CEYX: Work = Work {
+    identifier: "certificate-ceyx",
+    pauses: true,
+    every_days: 1,
+};
+
+fn state_of(disk: &SimulatedDisk, world: &Domain) -> State {
+    State::open(Arc::new(disk.clone()), &world.clock).expect("a state")
+}
+
+impl Taking {
+    fn new(test: &str) -> Self {
+        let (world, disk) = (Domain::new(test), SimulatedDisk::new());
+        Self {
+            restarts: Restarts::new(world.office(), Arc::new(SystemRandomness)),
+            state: state_of(&disk, &world),
+            world,
+            disk,
+        }
+    }
+
+    /// The program ends and starts again.
+    fn start_again(self) -> Self {
+        let Self { world, disk, state, .. } = self;
+        drop(state);
+        Self {
+            restarts: Restarts::new(world.office(), Arc::new(SystemRandomness)),
+            state: state_of(&disk, &world),
+            world,
+            disk,
+        }
+    }
+
+    fn look(&mut self, renewed: &[(&str, Option<SystemTime>)], now: SystemTime) {
+        let zone = Zone::named("UTC").expect("a zone");
+        let quiet = QuietTime {
+            hour: HourOfDay::parse("02:30").expect("an hour"),
+            zone: &zone,
+        };
+        let renewed: Vec<_> = renewed
+            .iter()
+            .map(|(owner, before)| Renewed {
+                owner: (*owner).to_owned(),
+                before: *before,
+            })
+            .collect();
+        self.restarts.follow(&renewed, &mut self.state, now, quiet);
+    }
+
+    /// What was asked of the services since the last time.
+    fn asked(&self) -> Vec<String> {
+        let operations = self.world.updater.operations().into_iter();
         let services = operations.filter(|operation| operation["kind"] == "service");
         let text = |value: &serde_json::Value| value.as_str().expect("text").to_owned();
         services
-            .map(|operation| (text(&operation["service"]), text(&operation["action"])))
+            .map(|operation| format!("{} {}", text(&operation["action"]), text(&operation["service"])))
             .collect()
-    };
-    let told = |service: &str, action: &str| (service.to_owned(), action.to_owned());
-    assert_eq!(asked(), [told("ornis-accipiter", "reload")]);
-    drop(first);
-    // `ornis` starts again meanwhile, and the restart is not forgotten.
-    let mut state = state(&disk);
-    let night = now + Duration::from_secs(18 * 3600 + 1800);
-    restarts().follow(&[], &mut state, night - Duration::from_secs(60), quiet);
-    assert_eq!(asked(), []);
-    restarts().follow(&[], &mut state, night, quiet);
-    let wait = |expected: &[(String, String)]| {
-        for _ in 0..200 {
-            let found = asked();
-            if !found.is_empty() {
-                assert_eq!(found, expected);
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(10));
+    }
+
+    /// Look at `now` until what was asked is `expected` and Ceyx took its certificate, and then some times more.
+    fn end(&mut self, now: SystemTime, expected: &[&str]) {
+        let mut asked = Vec::new();
+        let ends = Instant::now() + Duration::from_secs(30);
+        let mut more = 0;
+        while more < 10 {
+            self.look(&[], now);
+            asked.extend(self.asked());
+            let is_over = expected.is_empty() || asked.len() >= expected.len() && !self.is_waiting();
+            more += usize::from(is_over);
+            assert!(Instant::now() < ends, "{asked:?}");
+            std::thread::sleep(Duration::from_millis(5));
         }
-        unreachable!("nothing was asked");
-    };
-    wait(&[told("ornis-ceyx", "restart")]);
-    restarts().follow(&[], &mut state, night + DAY, quiet);
-    assert_eq!(asked(), [], "once");
-    // One that shows a certificate that ends before the quiet hour does not wait for it.
-    restarts().follow(&[of("ceyx", Some(now))], &mut state, now, quiet);
-    wait(&[told("ornis-ceyx", "restart")]);
+        assert_eq!(asked, expected);
+    }
+
+    fn is_waiting(&self) -> bool {
+        self.state.memory.knows(&CEYX)
+    }
+}
+
+const RESTART: &str = "restart ornis-ceyx";
+/// From 08:00 to the quiet hour of the next day.
+const TO_NIGHT: Duration = Duration::from_secs(18 * 3600 + 1800);
+
+#[test]
+fn dlv_6_6_a_signal_goes_at_once_and_a_restart_waits_for_the_quiet_hour() {
+    let mut taking = Taking::new("restarts");
+    // 15 January 2027, 08:00 in UTC.
+    let now = taking.world.clock.now();
+    let later = Some(now + 30 * DAY);
+    taking.look(&[("accipiter", later), ("ceyx", later), ("ornis", later)], now);
+    assert_eq!(taking.asked(), ["reload ornis-accipiter"]);
+    // `ornis` starts again meanwhile, and the restart is not forgotten.
+    let mut taking = taking.start_again();
+    let night = now + TO_NIGHT;
+    taking.end(night - Duration::from_secs(60), &[]);
+    taking.end(night, &[RESTART]);
+    taking.end(night + DAY, &[]);
+    // One that shows a certificate that ends before the quiet hour does not wait for it, nor one that had none.
+    for before in [Some(now), None] {
+        taking.look(&[("ceyx", before)], now);
+        taking.end(now, &[RESTART]);
+    }
     // One that does not run reads it when it starts, and one that a task holds is left to its task.
-    world.becomes("ornis-ceyx", Phase::Stopped);
-    restarts().follow(&[of("ceyx", None)], &mut state, now, quiet);
-    assert_eq!(asked(), []);
+    taking.world.becomes("ornis-ceyx", Phase::Stopped);
+    taking.look(&[("ceyx", None)], now);
+    taking.end(now, &[]);
+    assert!(!taking.is_waiting());
+}
+
+#[test]
+fn dlv_6_6_a_restart_that_was_refused_is_tried_again_until_the_service_started() {
+    let mut taking = Taking::new("refused");
+    let now = taking.world.clock.now();
+    *locked(&taking.world.updater.fails) = 3;
+    taking.look(&[("ceyx", Some(now + 30 * DAY))], now);
+    let night = now + TO_NIGHT;
+    taking.end(night, &[RESTART; 4]);
+    assert!(!taking.is_waiting());
+    // One that was stopped and did not start again does not stay so.
+    *locked(&taking.world.updater.fails) = 1;
+    taking.look(&[("ceyx", None)], now);
+    taking.world.becomes("ornis-ceyx", Phase::Stopped);
+    taking.end(now, &[RESTART; 2]);
+    // A signal that was refused is sent again.
+    *locked(&taking.world.updater.fails) = 1;
+    taking.look(&[("accipiter", Some(now + 30 * DAY))], now);
+    taking.look(&[], now);
+    taking.end(now, &["reload ornis-accipiter"; 2]);
+}
+
+#[test]
+fn dlv_6_6_on_a_computer_that_sleeps_every_night_no_service_shows_a_certificate_that_ended() {
+    let mut taking = Taking::new("asleep");
+    let now = taking.world.clock.now();
+    // The older of two certificates counts, because the service shows it.
+    taking.look(&[("ceyx", Some(now + 5 * DAY))], now);
+    taking.look(&[("ceyx", Some(now + 60 * DAY))], now + Duration::from_secs(60));
+    for day in 0..5 {
+        // Every day it starts at 08:00.
+        taking = taking.start_again();
+        taking.end(now + day * DAY, &[]);
+    }
+    let mut taking = taking.start_again();
+    taking.end(now + 5 * DAY, &[RESTART]);
+    assert!(!taking.is_waiting());
+}
+
+#[test]
+fn dlv_6_6_a_service_that_is_starting_or_of_which_nobody_knows_is_not_forgotten() {
+    let mut taking = Taking::new("starting");
+    let now = taking.world.clock.now();
+    let name = Domain::name("ornis-ceyx");
+    let ceyx: Vec<_> = taking.world.manager.installed();
+    let ceyx: Vec<_> = ceyx.into_iter().filter(|service| service.name == name).collect();
+    // The manager says that it knows nothing of it.
+    taking.world.manager.remove(&ceyx).expect("removed");
+    taking.look(&[("ceyx", None)], now);
+    assert!(taking.is_waiting());
+    taking.world.manager.install(&ceyx).expect("installed");
+    taking.world.becomes("ornis-ceyx", Phase::Starting);
+    taking.end(now, &[]);
+    assert!(taking.is_waiting());
+    taking.world.becomes("ornis-ceyx", Phase::Running);
+    taking.end(now, &[RESTART]);
+    assert!(!taking.is_waiting());
+}
+
+#[test]
+fn dlv_6_6_a_certificate_that_comes_during_the_restart_asks_for_another() {
+    let mut taking = Taking::new("during");
+    let now = taking.world.clock.now();
+    let updater = taking.world.updater.clone();
+    let busy = locked(&updater.busy);
+    taking.look(&[("ceyx", None)], now);
+    taking.look(&[("ceyx", Some(now + 30 * DAY))], now);
+    drop(busy);
+    taking.end(now, &[RESTART; 2]);
+    assert!(!taking.is_waiting());
 }

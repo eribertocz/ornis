@@ -141,7 +141,12 @@ impl Authority {
 
     /// A leaf for `names` with a new key, valid now: both in PEM.
     pub fn leaf(&self, names: &[&str]) -> (String, String) {
+        self.leaf_with_new_key(names, (2026, 2028))
+    }
+
+    /// The same, valid from the year `from` to the year `until`.
+    pub fn leaf_with_new_key(&self, names: &[&str], (from, until): (i32, i32)) -> (String, String) {
         let key = KeyPair::generate().expect("a key");
-        (self.leaf_with(names, &key, (2026, 2028)), unix(&key.serialize_pem()))
+        (self.leaf_with(names, &key, (from, until)), unix(&key.serialize_pem()))
     }
 }

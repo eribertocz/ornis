@@ -69,6 +69,10 @@ pub struct Updater {
     pub messages: Mutex<Vec<Value>>,
     /// The kind of the secret whose answer never comes, though it was done.
     pub silent: Mutex<Option<&'static str>>,
+    /// How many times it fails with a service from now on.
+    pub fails: Mutex<usize>,
+    /// While a test has it, nothing ends with a service.
+    pub busy: Mutex<()>,
 }
 
 impl Updater {
@@ -152,6 +156,14 @@ impl Caller for Updater {
                     answer["reason"] = json!(invalid.word());
                 }
                 Err(NotPlaced::Folder(_)) => answer["outcome"] = json!("failed"),
+            }
+        }
+        if operation["kind"] == "service" {
+            drop(self.busy.lock().expect("no panic"));
+            let mut fails = self.fails.lock().expect("no panic");
+            if *fails > 0 {
+                *fails -= 1;
+                answer["outcome"] = json!("failed");
             }
         }
         let silent = *self.silent.lock().expect("no panic");

@@ -141,22 +141,22 @@ impl DomainWatch {
             };
             let before = self.ask(owner, Secret::InPlace { address: address() }, changes);
             let end = before.as_ref().and_then(|before| before.certificate);
-            let renewed = Change::Renewed(Renewed {
-                owner: owner.clone(),
-                before: end.map(|period| Validity::from(period).not_after),
-            });
+            let end = end.map(|period| Validity::from(period).not_after);
+            let renewed = |before| {
+                let owner = owner.clone();
+                Change::Renewed(Renewed { owner, before })
+            };
             if before.is_some_and(|before| before.chain == there.chain) {
-                if self.told.as_mut().is_some_and(|told| told.is_to_tell(&name)) {
-                    changes.push(renewed);
-                }
+                let to_tell = self.told.as_mut().and_then(|told| told.to_tell(&name));
+                changes.extend(to_tell.map(renewed));
                 continue;
             }
             if let Some(told) = &mut self.told {
-                told.begin(&name);
+                told.begin(&name, end);
             }
             let given = self.ask(owner, Secret::SameCertificate { address: address() }, changes);
             is_done &= given.is_some();
-            changes.extend(given.map(|_| renewed));
+            changes.extend(given.map(|_| renewed(end)));
         }
         self.company = there.certificate.map(Validity::from);
         // One that a service did not take is tried again at the next look.

@@ -26,7 +26,8 @@
           "cause",
           "not_before",
           "limited_until",
-          "is_new"
+          "is_new",
+          "replaced"
         ],
         "properties": {
           "order": {
@@ -181,6 +182,13 @@
           "is_new": {
             "description": "Whether its service may not know yet that it has a new certificate.",
             "type": "boolean"
+          },
+          "replaced": {
+            "description": "The end of the certificate that its service shows until it takes the new one.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

@@ -248,17 +248,16 @@ fn net_3_10_the_clock_of_a_computer_that_was_wrong_closes_no_door() {
 #[test]
 fn dlv_6_6_a_program_that_ends_before_it_tells_a_service_tells_it_at_its_next_start_and_then_no_more() {
     let world = World::new("untold");
+    world.settle_and_tell(&mut world.watch());
+    let own: BTreeSet<_> = SERVICES.map(|(owner, _)| Some(world.validity(owner).not_after)).into();
+    world.domain.clock.advance(DAY * 61);
     assert_eq!(renewed(&world.settle(&mut world.watch())).len(), 3);
     // It ends here, and nobody read what it told.
     let mut watch = world.watch();
     let again = world.settle(&mut watch);
-    let ends: Vec<_> = renewed(&again).into_iter().map(|renewed| renewed.before).collect();
-    let own = SERVICES.map(|(owner, _)| Some(world.validity(owner).not_after));
-    assert!(
-        own.iter().all(|end| ends.contains(end)),
-        "a restart waits for the quiet hour: {ends:?}"
-    );
-    assert_eq!(ends.len(), 3);
+    let ends: BTreeSet<_> = renewed(&again).into_iter().map(|renewed| renewed.before).collect();
+    assert_eq!(ends, own, "that of the certificate that each may still show");
+    assert_eq!(renewed(&again).len(), 3);
     for _ in 0..10 {
         world.domain.clock.advance(Duration::from_secs(60));
         assert!(renewed(&world.settle(&mut watch)).is_empty());
@@ -491,7 +490,7 @@ fn net_3_10_an_authority_that_does_not_answer_about_the_window_leaves_what_it_sa
 
 #[test]
 fn prc_7_13_the_cause_of_a_failure_is_kept_whole() {
-    let at = |seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds);
+    let at = |seconds: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000 + seconds);
     let invalid = [
         Invalid::Unreadable,
         Invalid::OtherKey,

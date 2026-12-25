@@ -240,6 +240,7 @@ impl PublicCertificates {
                 name,
                 address: self.address.as_str(),
                 current: current.as_ref().map(|current| current.chain.as_str()),
+                ends: current.as_ref().map(|current| current.validity.not_after),
             },
             entry: &mut entry,
             attempt: &mut attempt,
@@ -265,40 +266,32 @@ impl PublicCertificates {
                 });
                 return true;
             }
-            Ok(Went::Ended) => self.succeeded((owner, name), current, now, changes),
+            Ok(Went::Ended) => self.succeeded((owner, name), now, changes),
             Err(trouble) => self.failed(name, trouble, now, changes),
         }
         false
     }
 
-    fn succeeded(
-        &mut self,
-        (owner, name): (&str, &str),
-        before: Option<Current>,
-        now: SystemTime,
-        changes: &mut Vec<Change>,
-    ) {
+    fn succeeded(&mut self, (owner, name): (&str, &str), now: SystemTime, changes: &mut Vec<Change>) {
         self.waiting.remove(name);
         // The one in its place is read again.
         self.current.forget(name);
         self.orders.of_mut(name).succeeded(now);
-        self.tell((owner, name), before.map(|before| before.validity.not_after), changes);
+        self.tell((owner, name), changes);
     }
 
-    /// Tell that the service `owner` has a new certificate for `name`, after one that ended at `before`.
-    fn tell(&mut self, (owner, name): (&str, &str), before: Option<SystemTime>, changes: &mut Vec<Change>) {
+    /// Tell that the service `owner` has a new certificate for `name`.
+    fn tell(&mut self, (owner, name): (&str, &str), changes: &mut Vec<Change>) {
         self.told.tell(name);
-        let owner = owner.to_owned();
+        let (owner, before) = (owner.to_owned(), self.orders.of(name).replaced);
         changes.push(Change::Renewed(Renewed { owner, before }));
     }
 
     /// Tell again what this program may have ended without doing.
     fn tell_again(&mut self, services: &[(String, String)], changes: &mut Vec<Change>) {
         for (owner, name) in services {
-            let end = self.current.of(name).map(|current| current.validity.not_after);
-            if end.is_some() && self.told.is_to_tell(name, self.orders.of_mut(name)) {
-                // At the quiet hour, when it needs a restart: nobody knows which one it shows.
-                self.tell((owner, name), end, changes);
+            if self.current.of(name).is_some() && self.told.is_to_tell(name, self.orders.of_mut(name)) {
+                self.tell((owner, name), changes);
             }
         }
     }

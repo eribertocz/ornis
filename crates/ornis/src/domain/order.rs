@@ -12,7 +12,7 @@ use ornis_clock::{Clock, Lifetime, Monotonic};
 use ornis_local_call::Caller;
 use ornis_random::{Randomness, TaskIdentifier};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// How long the DNS server may take to answer the record (NET-3.7, 2).
 const LONGEST_RECORD: Duration = Duration::from_secs(2 * 60);
@@ -48,6 +48,8 @@ pub struct Service<'watch> {
     pub address: &'watch str,
     /// The certificate that it has, which the new one replaces.
     pub current: Option<&'watch str>,
+    /// When that one ends.
+    pub ends: Option<SystemTime>,
 }
 
 /// What an order did in a look.
@@ -205,6 +207,8 @@ impl Parties {
             None => {
                 let order = self.authority.order(account, service.name, service.current)?;
                 going.attempt.is_accepted = true;
+                // Now, because after a cut the new one may already be in its place.
+                going.entry.replaces(service.ends);
                 order
             }
         };
