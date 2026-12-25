@@ -293,8 +293,11 @@ impl AcmeAuthority for AcmeClient {
             let account = self.account(account).await?;
             let first = self.new_order(&account, name, replaces).await;
             match first {
-                // One that does not know the certificate in use, or that it was replaced already, still gives a new one.
-                Err(AcmeError::Refused) if replaces.is_some() => self.new_order(&account, name, None).await,
+                // The member only helps the authority. One that does not know the certificate in use, because another gave it,
+                // or that was told already, answers as it likes: none of its words is about the name.
+                Err(AcmeError::Refused | AcmeError::Unreachable) if replaces.is_some() => {
+                    self.new_order(&account, name, None).await
+                }
                 first => first,
             }
         })

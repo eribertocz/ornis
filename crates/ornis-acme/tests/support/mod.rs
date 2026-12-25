@@ -78,6 +78,8 @@ pub struct Hostile {
     pub directory: Vec<(String, Value)>,
     /// The address of each new order, instead of its own.
     pub order_address: Option<String>,
+    /// Its answer to an order that says which certificate it replaces.
+    pub replacing: Option<Answer>,
     /// It ends each connection.
     pub is_silent: bool,
 }
@@ -193,8 +195,8 @@ impl Server {
             replaces: payload["replaces"].as_str().map(str::to_owned),
             chain: String::new(),
         };
-        if order.replaces.as_deref() == Some("AAAA.AQ") {
-            return problem(409, "alreadyReplaced");
+        if let Some(answer) = state.hostile.replacing.clone().filter(|_| order.replaces.is_some()) {
+            return answer;
         }
         state.orders.push(order);
         let number = state.orders.len() - 1;

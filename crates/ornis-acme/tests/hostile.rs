@@ -377,6 +377,41 @@ fn net_3_10_a_new_certificate_says_which_it_replaces_and_a_refusal_of_that_is_no
 }
 
 #[test]
+fn net_3_10_whatever_an_authority_says_of_the_certificate_that_is_replaced_the_order_is_made() {
+    let current = chain(NAME);
+    let bare = Answer {
+        status: 404,
+        ..Answer::default()
+    };
+    let said = [
+        problem(409, "alreadyReplaced"),
+        problem(400, "malformed"),
+        problem(404, "malformed"),
+        problem(500, "serverInternal"),
+        bare,
+    ];
+    for answer in said {
+        let rig = Rig::with(Hostile {
+            replacing: Some(answer.clone()),
+            ..Hostile::default()
+        });
+        let account = rig.account();
+        let order = rig.client.order(&account, NAME, Some(&current));
+        assert!(order.is_ok(), "{answer:?}: {order:?}");
+    }
+    // A limit is of the door, and is kept.
+    let rig = Rig::with(Hostile {
+        replacing: Some(with_header(problem(429, "rateLimited"), "retry-after", "60")),
+        ..Hostile::default()
+    });
+    let account = rig.account();
+    assert_eq!(
+        rig.client.order(&account, NAME, Some(&current)),
+        Err(AcmeError::Limit(after(60)))
+    );
+}
+
+#[test]
 fn net_3_10_the_window_and_when_it_is_asked_again_are_read() {
     let rig = Rig::new();
     let current = chain(NAME);
