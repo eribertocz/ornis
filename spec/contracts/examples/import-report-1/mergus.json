@@ -20,8 +20,8 @@
     },
     {
       "name": {
-        "en": "Runs in the history",
-        "es": "Ejecuciones en el historial"
+        "en": "History",
+        "es": "Historial"
       },
       "count": 1204
     }
@@ -41,7 +41,7 @@
       "subject": "example_files",
       "message": {
         "en": "This source reads a folder of the earlier computer. Correct it before you turn the project on.",
-        "es": "Esta fuente lee una carpeta del equipo anterior. Corrígela antes de activar el proyecto."
+        "es": "Texto de ejemplo."
       }
     }
   ]
