@@ -113,9 +113,13 @@ ACS-5 applies instead.
 - **ACS-3.6.** **Handing over** is two steps: name the new administrator, then lower or remove
   oneself. ACS-3.1 makes the opposite order impossible.
 - **ACS-3.7.** **Record and notice.** Every change of a role is recorded (ADM-6) with who, whom,
-  old role, new role and instant. Every action of ACS-3.5 MUST also be sent as a notice to every
-  administrator, by mail too where a mail server is configured, and, when it concerns a person, to
-  that person (NTC-1.2). A change of the mail server is sent through the old one first.
+  old role, new role and instant. Every action of ACS-3.5 is in the record, and
+  MUST also reach whoever did not do it:
+  1. every **other** administrator has the notice `notice.sensitive-change`, one for each acting administrator, which shows its last action and the count; closing it solves
+     it, so the next action opens it again. Whoever acts receives none: with one administrator there is no notice;
+  2. where a mail server is configured, every administrator, the one who acted included, and the person whom it concerns receive a mail (`mail.action`). It holds no link. A change of the mail server is sent
+     through the old one first.
+  It is sent after the action is done, and a mail that fails never stops nor undoes one.
 - **ACS-3.8.** **Review.** Every 182 days [Default] the console shows every administrator the list
   of administrators with "Keep" or "Change" for each; the notice stays until one administrator
   answers. An administrator who has not signed in for 90 days [Default] gives a lasting notice to
@@ -215,7 +219,8 @@ ACS-5 applies instead.
 | 5 | Restore requested without a fresh sign-in | `ORN_ACS_CONFIRMATION_REQUIRED` | ACS-3.5 |
 | 5b | The real provider: an action of ACS-3.5 in the minute after a sign-in; by a person whose session began with an invitation; by one that chose not to stay signed in | The passkey is asked each time; accepted with `phr` | ACS-3.5 |
 | 5c | Another browser with only the session of an administrator makes a passkey and confirms with it | `ORN_ACS_CONFIRMATION_REQUIRED`; the passkey removed, the sessions ended, severe notice | ACS-3.5, IDP-4.11 |
-| 6 | Name an administrator | Recorded; notice to every administrator and the person | ACS-3.7 |
+| 6 | Name an administrator | Recorded; notice to every other administrator; mail to all of them and to the person | ACS-3.7 |
+| 6b | The same administrator does three such actions, the notice closed after the second; an installation with one administrator | One notice with count 2, then one with count 1; none | ACS-3.7 |
 | 7 | Six administrators | Lasting notice of ACS-3.3 | ACS-3.3 |
 | 8 | Company group `finance-admin`, not mapped | No right in any module | ACS-1.6 |
 | 9 | Configuration written for Accipiter | `max_scopes` set; `roles_map` and `roles_allow` untouched | ACS-1.4, ACS-1.5 |
@@ -232,7 +237,7 @@ ACS-5 applies instead.
 | 14 | First link opened by a company account outside the administrator group | `ORN_ACS_NOT_IN_GROUP`; link still valid | ACS-5.2 |
 | 15 | Token without a groups claim | No role | ACS-2.3 |
 | 16 | Removed person re-invited | New subject; old records untouched | ACS-1.3, ACS-6.3 |
-| 17 | Each action of ACS-3.5, two administrators, mail configured | Notice and mail to both | ACS-3.7 |
+| 17 | Each action of ACS-3.5, two administrators, mail configured | Mail to both; notice to the one who did not act; one entry of the record | ACS-3.7 |
 | 17b | The QR code of an invitation read with a phone, and read again after its use | The person registers its passkey; `ORN_IDP_LINK_USED` | ACS-6.2 |
 | 17c | A person who is not technical invites another, on a computer and a phone, without help | The actions of ACS-6.6 are counted, none more; both end inside Ornis | ACS-6.6 |
 | 17d | The provider's page closed, or "skip" pressed, before the passkey is made | "Try again" works in the same browser | ACS-6.6, IDP-8.5 |

@@ -16,6 +16,8 @@ braces are filled by the program; the quotes are not part of the text. Every key
 
 ## Errors and outcomes
 
+`{action}` in a mail or a notice is the text `console.record.…` of that action, and the catalog of `ornis` has those texts too.
+The page of a link shows the same for both codes of a link: only support reads which one it was.
 An error has the keys `<key>.happened` and `<key>.next`; its code is shown beside the text. `{service}` is the name that a person knows, such as Ceyx.
 `{meaning}` is what the release sheet of the module says of that exit code, in its own words and in quotation marks, because it is in English. Several
 invalid keys give one text for each, in the order of CFG-1.1.
@@ -67,6 +69,30 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.passkey-not-created.next` | | "Try again and accept when the device asks." | "Inténtelo de nuevo y acepte cuando el dispositivo pregunte." |
 | `error.recovery-key-group.happened` | | "That is not group {number} of the recovery key." | "Ese no es el grupo {number} de la clave de recuperación." |
 | `error.recovery-key-group.next` | | "Look at the sheet and type the group again." | "Mire la hoja y escriba el grupo de nuevo." |
+| `error.last-administrator.happened` | `ORN_ACS_LAST_ADMINISTRATOR` | "Only {name} manages Ornis and can sign in. Nothing changed." | "Solo {name} administra Ornis y puede entrar. Nada cambió." |
+| `error.last-administrator.next` | | "Name another administrator first, and try again." | "Nombre antes a otra persona como administradora e inténtelo de nuevo." |
+| `error.confirmation-required.happened` | `ORN_ACS_CONFIRMATION_REQUIRED` | "This change needs you to sign in again. Nothing changed." | "Para este cambio tiene que volver a entrar. Nada cambió." |
+| `error.confirmation-required.next` | | "Sign in again with your passkey to confirm it." | "Entre de nuevo con su llave de acceso para confirmarlo." |
+| `error.role-unknown.happened` | `ORN_ACS_ROLE_UNKNOWN` | "That role does not exist. Nothing changed." | "Ese rol no existe. Nada cambió." |
+| `error.role-unknown.next` | | "Choose one of the roles of the list." | "Elija uno de los roles de la lista." |
+| `error.not-in-group.happened` | `ORN_ACS_NOT_IN_GROUP` | "This account is not in the group of administrators. The link still works." | "Esta cuenta no está en el grupo de administradores. El enlace sigue sirviendo." |
+| `error.not-in-group.next` | | "Sign in with an account of that group." | "Entre con una cuenta de ese grupo." |
+| `error.link-used.happened` | `ORN_IDP_LINK_USED` | "This link no longer works." | "Este enlace ya no sirve." |
+| `error.link-used.next` | | "Each link is used only once and expires. Ask whoever invited you for a new one. If you did not use it, tell them that too." | "Cada enlace se usa una sola vez y vence. Pida uno nuevo a quien le invitó. Si usted no lo usó, dígaselo también." |
+| `error.link-expired.happened` | `ORN_IDP_LINK_EXPIRED` | "This link no longer works." | "Este enlace ya no sirve." |
+| `error.link-expired.next` | | "Each link is used only once and expires. Ask whoever invited you for a new one." | "Cada enlace se usa una sola vez y vence. Pida uno nuevo a quien le invitó." |
+| `error.not-oidc.happened` | `ORN_IDP_NOT_OIDC` | "That address does not offer a sign-in that Ornis can use (OpenID Connect)." | "Esa dirección no ofrece un inicio de sesión que Ornis pueda usar (OpenID Connect)." |
+| `error.not-oidc.next` | | "Check the address, or choose another way to sign in." | "Compruebe la dirección o elija otra forma de entrar." |
+| `error.issuer-mismatch.happened` | `ORN_IDP_ISSUER_MISMATCH` | "The provider at that address says that its address is another one: {issuer}." | "El proveedor de esa dirección dice que la suya es otra: {issuer}." |
+| `error.issuer-mismatch.next` | | "Write the address exactly as your provider gives it." | "Escriba la dirección exactamente como la da su proveedor." |
+| `error.address-refused.happened` | `ORN_IDP_ADDRESS_REFUSED` | "That address cannot be used to sign in." | "Esa dirección no se puede usar para entrar." |
+| `error.address-refused.next` | | "Write one that begins with https:// and is not of this computer." | "Escriba una que empiece por https:// y que no sea de esta computadora." |
+| `error.client-failed.happened` | `ORN_IDP_CLIENT_FAILED` | "The test sign-in of {service} failed." | "La prueba de inicio de sesión de {service} falló." |
+| `error.client-failed.next` | | "Compare each value of the list with your provider, and try again." | "Compare cada valor de la lista con su proveedor e inténtelo de nuevo." |
+| `mail.action.subject` | | "Ornis: a change that you should know" | "Ornis: un cambio que conviene que conozca" |
+| `mail.action` | | "{action}. Who: {actor}. When: {time}. If you did not expect it, ask {actor} in person or by phone." | "{action}. Quién: {actor}. Cuándo: {time}. Si no lo esperaba, pregunte a {actor} en persona o por teléfono." |
+| `mail.action.person` | | "{action}: {person}. Who: {actor}. When: {time}. If you did not expect it, ask {actor} in person or by phone." | "{action}: {person}. Quién: {actor}. Cuándo: {time}. Si no lo esperaba, pregunte a {actor} en persona o por teléfono." |
+| `mail.invitation.subject` | | "Your invitation to Ornis" | "Su invitación a Ornis" |
 | `state.works` | | "Works" | "Funciona" |
 | `state.attention` | | "Needs attention" | "Requiere atención" |
 | `state.down` | | "Does not answer" | "No responde" |
@@ -167,6 +193,10 @@ notice, with the same cause (NTC-1.8).
 | `notice.upgrade-failed` | severe | `versions` | "Update Ornis yourself when you can. Last night it could not, and the version from before is working." | "Actualice Ornis usted cuando pueda. Anoche no se pudo, y la versión anterior está funcionando." |
 | `notice.engine-unsupported` | severe | `services` | "Update {engine}. Ornis does not support the version {version}." | "Actualice {engine}. Ornis no admite la versión {version}." |
 | `notice.compose-changed` | attention | `services` | "Change the services only from this console. The Compose file was changed by hand and was made again." | "Cambie los servicios solo desde esta consola. El archivo de Compose se modificó a mano y se creó de nuevo." |
+| `notice.many-administrators` | attention | `people` | "There are {count} administrators, and each one can change everything." | "Hay {count} administradores, y cada uno puede cambiarlo todo." |
+| `notice.administrator-absent` | attention | `people` | "{name} manages Ornis and has not signed in for 90 days. Check that the role is still needed." | "{name} administra Ornis y no ha entrado en 90 días. Revise si todavía necesita ese rol." |
+| `notice.administrator-waits` | severe | `people` | "{name} registered a new passkey and waits to manage Ornis again. Confirm it only after you speak with {name}." | "{name} registró una llave de acceso nueva y espera volver a administrar Ornis. Confírmelo solo después de hablar con {name}." |
+| `notice.sensitive-change` | attention | `record` | "{actor} made an important change: {action}. Check that it was expected." | "{actor} hizo un cambio importante: {action}. Compruebe que era esperado." |
 
 ## Console
 
@@ -264,6 +294,20 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.home.paused` | "Ornis is paused" | "Ornis está en pausa" |
 | `console.record.paused` | "Ornis was paused" | "Ornis se puso en pausa" |
 | `console.record.resumed` | "Ornis was resumed" | "Ornis se reanudó" |
+| `console.record.person-invited` | "Person invited" | "Persona invitada" |
+| `console.record.person-registering` | "New registration link given" | "Enlace nuevo de registro entregado" |
+| `console.record.person-confirmed` | "Administrator confirmed again" | "Administración confirmada de nuevo" |
+| `console.record.person-deactivated` | "Person deactivated" | "Persona desactivada" |
+| `console.record.person-activated` | "Person activated again" | "Persona activada de nuevo" |
+| `console.record.person-removed` | "Person removed" | "Persona quitada" |
+| `console.record.link-used` | "One-time link used" | "Enlace de un solo uso utilizado" |
+| `console.record.link-cancelled` | "One-time link cancelled" | "Enlace de un solo uso cancelado" |
+| `console.record.passkey-removed` | "Passkey removed" | "Llave de acceso quitada" |
+| `console.record.passkey-reviewed` | "Removed passkey reviewed" | "Llave de acceso quitada, revisada" |
+| `console.record.administrators-reviewed` | "Administrators reviewed" | "Administradores revisados" |
+| `console.record.setting-changed` | "Setting changed: {item}" | "Ajuste cambiado: {item}" |
+| `console.record.archive-removed` | "Archive of a restore deleted" | "Archivo de una restauración eliminado" |
+| `console.record.uninstall` | "Ornis was uninstalled" | "Ornis se desinstaló" |
 | `page.paused.title` | "The dashboards are paused" | "Los tableros están en pausa" |
 | `page.paused.next` | "Whoever manages Ornis paused them and will resume them. Your data is safe." | "Quien administra Ornis los puso en pausa y los reanudará. Sus datos están a salvo." |
 | `console.backup.failed.folder` | "The disk {folder} is not connected." | "El disco {folder} no está conectado." |
