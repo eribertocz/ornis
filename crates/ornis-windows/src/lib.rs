@@ -28,6 +28,8 @@ pub use system::disk::{HeldFile, delete_or_set_aside, disk_room, rename_durably}
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]
+pub use system::every_file::open_any;
+#[cfg(windows)]
 pub use system::firewall_rules::firewall_rules;
 #[cfg(windows)]
 pub use system::folders::{

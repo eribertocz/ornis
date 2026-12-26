@@ -7,6 +7,7 @@ pub mod console;
 pub mod descriptor;
 pub mod disk;
 pub mod elevation;
+pub mod every_file;
 pub mod firewall_rules;
 pub mod folders;
 pub mod host;

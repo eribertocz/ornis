@@ -48,6 +48,8 @@ mod windows_ground;
 #[cfg(windows)]
 mod windows_open_folder;
 #[cfg(windows)]
+mod windows_removal;
+#[cfg(windows)]
 mod windows_services;
 
 pub use chosen::{is_in_a_disk, may_be_chosen, system_folders};

@@ -12,7 +12,7 @@ use windows_sys::Win32::Security::Authorization::{
 };
 use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner, OWNER_SECURITY_INFORMATION,
-    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SetKernelObjectSecurity,
 };
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::UI::Shell::{
@@ -213,6 +213,18 @@ fn set_list(path: &Path, descriptor: &Descriptor, owner: bool) -> io::Result<()>
 }
 
 impl Descriptor {
+    /// Give the open folder `handle` this owner and this list, and nothing to what is in it: the functions that give a list
+    /// by its parts also go through everything inside.
+    pub fn give_to_this_alone(&self, handle: HANDLE) -> io::Result<()> {
+        // SAFETY: this descriptor is valid, and the caller has `handle` open with the right to change both. With a handle
+        // that is not open the call only fails.
+        let given = unsafe { SetKernelObjectSecurity(handle, LIST | OWNER_SECURITY_INFORMATION, self.get()) };
+        if given == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
     /// Give the open file or folder `handle` this owner and this list, and nothing of the folder above.
     pub fn give_to_open(&self, handle: HANDLE) -> io::Result<()> {
         let (list, owner) = parts_of(self)?;

@@ -3,6 +3,7 @@
 use crate::error::SystemError;
 use crate::foreign::holds_another;
 use crate::ground::{Ground, Inside};
+use crate::windows_removal::remove_tree;
 use crate::windows_services::account;
 use ornis_module::{Folder, Purpose, ServiceName};
 use ornis_windows::{Allowed, allow, give_to_the_system, owner_of, rename_durably};
@@ -141,19 +142,7 @@ impl Ground for WindowsGround {
 
     fn remove(&self, folders: &[Folder]) -> Result<(), SystemError> {
         for folder in folders.iter().rev() {
-            let found = std::fs::symlink_metadata(&folder.path);
-            let is_link = found.is_ok_and(|found| found.file_attributes() & LINK != 0);
-            // An account may turn an empty folder of its own into a link: the link goes, not what it
-            // leads to.
-            let removed = if is_link {
-                std::fs::remove_dir(&folder.path)
-            } else {
-                std::fs::remove_dir_all(&folder.path)
-            };
-            match removed {
-                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
+            remove_tree(&folder.path)?;
         }
         Ok(())
     }

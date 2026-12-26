@@ -175,6 +175,12 @@ impl PinnedFolder {
     pub fn allow(&self, accounts: &[(&str, Allowed)]) -> io::Result<()> {
         list_for(accounts, true)?.give_to_open(self.0.as_raw_handle())
     }
+
+    /// Close it to every account but the system and its administrators, who own it from here on: nobody else makes anything
+    /// in it, not even who has it open. What is already in it keeps its own list.
+    pub fn close(&self) -> io::Result<()> {
+        list_for(&[], true)?.give_to_this_alone(self.0.as_raw_handle())
+    }
 }
 
 /// The list of who may do what in `descriptor`, as text.
