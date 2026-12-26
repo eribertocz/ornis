@@ -48,6 +48,38 @@ pub(crate) fn digest_of(context: digest::Context) -> Result<Sha256, BackupError>
     Sha256::from_lower_hex(&hex).ok_or(BackupError::Format)
 }
 
+/// The checksum of a file that comes in pieces, for who keeps a backup and does not open it.
+pub struct FileDigest(digest::Context);
+
+impl Default for FileDigest {
+    fn default() -> Self {
+        Self(digest::Context::new(&digest::SHA256))
+    }
+}
+
+impl FileDigest {
+    /// Take the next `piece`.
+    pub fn take(&mut self, piece: &[u8]) {
+        self.0.update(piece);
+    }
+
+    /// The checksum of every piece.
+    pub fn end(self) -> Result<Sha256, BackupError> {
+        digest_of(self.0)
+    }
+
+    /// The checksum of everything in `content`.
+    pub fn of(content: &mut dyn Read) -> Result<Sha256, BackupError> {
+        let (mut digest, mut piece) = (Self::default(), vec![0; 64 * 1024]);
+        loop {
+            match content.read(&mut piece)? {
+                0 => return digest.end(),
+                read => digest.take(piece.get(..read).unwrap_or_default()),
+            }
+        }
+    }
+}
+
 impl<W: Write> BackupWriter<W> {
     /// Begin a backup that only the two `recipients` open: the installation key and the recovery key.
     pub fn begin(output: W, recipients: [&Recipient; 2], about: About) -> Result<Self, BackupError> {

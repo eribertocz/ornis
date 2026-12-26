@@ -80,10 +80,22 @@ fn is_of(kind: &Value, value: &Value) -> bool {
     }
 }
 
-/// The two forms of pattern in use: the identifier of a task, and the value of a challenge.
+/// The forms of pattern in use: an instant in seconds, the identifier of a task, a checksum, and the value of a challenge.
 fn matches_pattern(pattern: &str, text: &str) -> bool {
+    if pattern == "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" {
+        let form = "dddd-dd-ddTdd:dd:ddZ".bytes();
+        let is_it = |(form, byte): (u8, u8)| {
+            if form == b'd' {
+                byte.is_ascii_digit()
+            } else {
+                byte == form
+            }
+        };
+        return text.len() == form.len() && form.zip(text.bytes()).all(is_it);
+    }
     let (length, is_letter): (usize, fn(u8) -> bool) = match pattern {
         "^[0-9a-f]{32}$" => (32, |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+        "^[0-9a-f]{64}$" => (64, |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
         "^[A-Za-z0-9_-]{43}$" => (43, |byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
         other => unreachable!("the pattern {other} is not known here"),
     };

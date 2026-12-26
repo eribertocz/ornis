@@ -1,0 +1,228 @@
+//! What the backups take from the rest of this computer, and which folder is theirs (BKP-1.7, BKP-1.10).
+
+use super::call::{Answer, Ask, HelperError, NoPieces, ask};
+use super::kept::{BackupsFile, KeptFolder};
+use super::plan::Plan;
+use super::volumes::Volumes;
+use crate::office::{Office, OfficeError};
+use crate::updater_call::{Action, Operation};
+use ornis_catalog::{ErrorKey, ErrorMessage};
+use ornis_clock::{Clock, Monotonic, ZoneSource};
+use ornis_durable::{Disk, DiskError, DocumentError, FileName, RoomSource, Version, replace_document};
+use ornis_findings::Code;
+use ornis_local_call::Caller;
+use ornis_module::{Hosted, Installation, ServiceName};
+use ornis_random::{Randomness, TaskIdentifier};
+use ornis_services::Phase;
+use ornis_task::Failure;
+use serde::{Deserialize, Serialize};
+use std::io::Read;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The file that says which folder it is.
+pub const FOLDER_FILE: &str = "ornis-folder.json";
+/// How long a service that is started for `ornis` only may take to be ready (PRC-2.6).
+const LONGEST_START: Duration = Duration::from_secs(120);
+/// How often `ornis` looks at what a command does.
+const LOOK: Duration = Duration::from_millis(500);
+
+/// The document of [`FOLDER_FILE`].
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FolderFile {
+    version: Version<1>,
+    identifier: String,
+}
+
+/// What is installed now; `None` when it cannot be read.
+pub type AskInstallation = Arc<dyn Fn() -> Option<Installation> + Send + Sync>;
+
+/// What the backups take from the rest of this computer.
+#[derive(Clone)]
+pub struct BackupDoors {
+    /// The services and the updater.
+    pub office: Office,
+    /// The way to the backup helper.
+    pub helper: Arc<dyn Caller>,
+    /// The folders of a person.
+    pub volumes: Arc<dyn Volumes>,
+    /// What is known of the backups.
+    pub kept: BackupsFile,
+    /// The installed row.
+    pub installation: AskInstallation,
+    /// The disk of the exchange folders.
+    pub exchange: Arc<dyn RoomSource>,
+    /// The clock.
+    pub clock: Arc<dyn Clock + Send + Sync>,
+    /// The clock of the waits.
+    pub monotonic: Arc<dyn Monotonic + Send + Sync>,
+    /// The time zone, for the days of BKP-1.1.
+    pub zone: Arc<dyn ZoneSource + Send + Sync>,
+    /// The source of the identifiers.
+    pub randomness: Arc<dyn Randomness + Send + Sync>,
+}
+
+/// The failure of a backup, for `item`: a file, a part or a module.
+pub(super) fn incomplete(item: impl Into<String>) -> Failure {
+    let error = ErrorMessage::new(ErrorKey::BACKUP_INCOMPLETE, Some(Code::BackupIncomplete.as_str()));
+    Failure::Error(error.with("item", item))
+}
+
+/// The failure of a folder that is not there.
+pub(super) fn absent(folder: &Path) -> Failure {
+    let error = ErrorMessage::new(ErrorKey::BACKUP_FOLDER_ABSENT, Some(Code::BackupFolderAbsent.as_str()));
+    Failure::Error(error.with("folder", folder.display().to_string()))
+}
+
+/// What is to blame when nothing of a module is.
+pub(super) const OWN_PART: &str = "ornis";
+
+/// The failure of something that a person cannot correct.
+pub(super) const FAILED: Failure = Failure::Disk(DiskError::Refused);
+
+fn folder_file() -> Result<FileName, DiskError> {
+    FileName::new(FOLDER_FILE).ok_or(DiskError::Refused)
+}
+
+/// The most bytes of [`FOLDER_FILE`]: the disk may be of anybody.
+const FOLDER_FILE_LIMIT: u64 = 1024;
+
+/// The identifier that the content `bytes` of [`FOLDER_FILE`] gives; `None` when it is not one of this version.
+pub fn folder_identifier(bytes: &[u8]) -> Option<String> {
+    let file: FolderFile = serde_json::from_slice(bytes).ok()?;
+    let is_digit = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    let is_one = file.identifier.len() == 32 && file.identifier.bytes().all(is_digit);
+    is_one.then_some(file.identifier)
+}
+
+/// Which folder `disk` is; `None` when it does not say it.
+fn identifier_of(disk: &dyn Disk) -> Option<String> {
+    let mut bytes = Vec::new();
+    let file = disk.reader(&folder_file().ok()?).ok()??;
+    file.take(FOLDER_FILE_LIMIT).read_to_end(&mut bytes).ok()?;
+    folder_identifier(&bytes)
+}
+
+impl BackupDoors {
+    /// The folder in use, when it is there and is the one that was chosen: another disk may have its place (BKP-1.10).
+    pub(super) fn folder(&self) -> Result<(KeptFolder, Arc<dyn Disk>), Failure> {
+        let folder = self.kept.now().folder.ok_or(FAILED)?;
+        let disk = self.volumes.folder(&folder.path).map_err(|_| absent(&folder.path))?;
+        let is_it = identifier_of(disk.as_ref()).is_some_and(|found| found == folder.identifier);
+        is_it.then_some(()).ok_or_else(|| absent(&folder.path))?;
+        Ok((folder, disk))
+    }
+
+    /// Use the folder of the backups inside of `chosen` from now on. One that already says which it is keeps its
+    /// identifier: another installation may use it too, and each deletes only what it knows.
+    pub(super) fn adopt(&self, chosen: &Path) -> Result<(), DiskError> {
+        let disk = self.volumes.folder(chosen)?;
+        let identifier = match identifier_of(disk.as_ref()) {
+            Some(identifier) => identifier,
+            None => {
+                let drawn = TaskIdentifier::draw(self.randomness.as_ref()).map_err(|_| DiskError::Refused)?;
+                let file = FolderFile {
+                    version: Version,
+                    identifier: drawn.to_string(),
+                };
+                replace_document(disk.as_ref(), &folder_file()?, &file).map_err(|error| match error {
+                    DocumentError::Disk(error) => error,
+                    DocumentError::Format => DiskError::Refused,
+                })?;
+                file.identifier
+            }
+        };
+        self.kept.change(|kept| {
+            kept.folder = Some(KeptFolder {
+                path: chosen.to_owned(),
+                identifier,
+            });
+        })
+    }
+
+    /// Ask the helper for `operation`, which has no stream.
+    pub(super) fn ask(&self, task: TaskIdentifier, operation: &Ask) -> Result<Answer, HelperError> {
+        ask(self.helper.as_ref(), task, operation, &mut NoPieces)
+    }
+
+    /// The same; what fails is told as the failure of a backup because of `item`, when the helper names nothing.
+    pub(super) fn ask_for(&self, task: TaskIdentifier, operation: &Ask, item: &str) -> Result<Answer, Failure> {
+        self.ask(task, operation).map_err(|error| failure_of(error, item))
+    }
+
+    /// What the installed row does in a backup.
+    pub fn plan(&self) -> Option<Plan> {
+        (self.installation)().map(|installation| Plan::of(&installation))
+    }
+
+    pub(super) fn act(&self, task: TaskIdentifier, service: &ServiceName, action: Action) -> Result<(), OfficeError> {
+        self.office.act(task, service, action)
+    }
+
+    /// Run the command `service` to its end. It has no limit of time but its own.
+    pub(super) fn run(&self, task: TaskIdentifier, service: &ServiceName) -> Result<(), Failure> {
+        let failed = || incomplete(service.as_str());
+        self.act(task, service, Action::Start).map_err(|_| failed())?;
+        loop {
+            let status = self.office.services.manager.status(service).map_err(|_| failed())?;
+            match status.phase {
+                Phase::Starting | Phase::Running => std::thread::sleep(LOOK),
+                Phase::Stopped if status.exit.is_none_or(|code| code == 0) => return Ok(()),
+                Phase::Stopped | Phase::Failed => return Err(failed()),
+            }
+        }
+    }
+
+    /// Start the held service `hosted` of `module` for `ornis` only (PRC-7.8), and wait until it is ready.
+    pub(super) fn open(&self, task: TaskIdentifier, module: &str, hosted: &Hosted) -> Result<(), Failure> {
+        let failed = || incomplete(module);
+        self.permit(task, vec![module.to_owned()]).map_err(|_| failed())?;
+        self.act(task, &hosted.service, Action::Start).map_err(|_| failed())?;
+        let began = self.monotonic.elapsed();
+        while !self.office.services.manager.is_ready(hosted) {
+            if self.monotonic.elapsed().saturating_sub(began) >= LONGEST_START {
+                return Err(failed());
+            }
+            std::thread::sleep(LOOK);
+        }
+        Ok(())
+    }
+
+    /// Let `services`, and no other that is held, start.
+    pub(super) fn permit(&self, task: TaskIdentifier, services: Vec<String>) -> Result<(), OfficeError> {
+        let operation = Operation::OpenForOrnis { services };
+        crate::updater_call::ask(self.office.updater.as_ref(), task, &operation).map_err(OfficeError::Updater)
+    }
+
+    /// Start again, in their order, the services that the pause of a backup stopped (BKP-1.4). While a task holds them
+    /// they stay, and the next look tries again.
+    pub fn start_paused(&self) {
+        let paused = self.kept.now().paused;
+        let Ok(task) = TaskIdentifier::draw(self.randomness.as_ref()) else {
+            return;
+        };
+        if paused.is_empty() || self.kept.is_held() {
+            return;
+        }
+        let service = |module: &String| ServiceName::try_from(format!("ornis-{module}")).ok();
+        let started = paused.iter().filter_map(service).filter(|service| {
+            // One that is no longer installed is started by nobody.
+            let is_known = self.office.services.manager.status(service).is_ok();
+            is_known && self.act(task, service, Action::Start).is_err()
+        });
+        if started.count() == 0 {
+            // On a full disk it is only asked again: a service that runs is no failure.
+            let _kept = self.kept.change(|kept| kept.paused.clear());
+        }
+    }
+}
+
+/// What `error` is for a person, because of `item` when the helper names nothing.
+pub(super) fn failure_of(error: HelperError, item: &str) -> Failure {
+    match error {
+        HelperError::Refused(answer) => incomplete(answer.item.as_deref().unwrap_or(item)),
+        HelperError::Call(_) | HelperError::Answer => incomplete(item),
+    }
+}

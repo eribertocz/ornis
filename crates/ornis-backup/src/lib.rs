@@ -32,4 +32,4 @@ pub use names::{COMPONENT_LIMIT, Names, PATH_LIMIT};
 pub use reading::{Checked, Opener, Place, read_backup, read_opened};
 pub use retention::{Good, Kept, to_delete};
 pub use sheet::{RecoveryGroups, sheet_code};
-pub use writing::{About, BackupWriter};
+pub use writing::{About, BackupWriter, FileDigest};

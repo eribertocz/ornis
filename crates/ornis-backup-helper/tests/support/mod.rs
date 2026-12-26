@@ -274,7 +274,11 @@ impl World {
     pub fn backup_only(&self) -> (Vec<u8>, Value) {
         let mut pipe = Pipe::default();
         let answer = self.ask_as(TASK, &json!({ "kind": "backup" }), &mut pipe);
-        assert_eq!(pipe.is_over, answer["outcome"] == "done", "only a whole one has its end");
+        assert_eq!(
+            pipe.is_over,
+            answer["outcome"] == "done",
+            "only a whole one has its end"
+        );
         (pipe.sent, answer)
     }
 

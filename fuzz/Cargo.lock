@@ -2116,6 +2116,7 @@ dependencies = [
  "ornis-access",
  "ornis-acme",
  "ornis-authority",
+ "ornis-backup",
  "ornis-catalog",
  "ornis-certificates",
  "ornis-clock",

@@ -1,0 +1,176 @@
+//! Making a backup (BKP-1.2, BKP-1.5): what has to be right before it, the task, and what is kept of one that failed.
+
+use super::call::{Ask, HelperError};
+use super::doors::{BackupDoors, OWN_PART, absent, failure_of, incomplete};
+use super::kept::{Ended, KeptBackup};
+use super::steps::{Making, delete_old, steps};
+use ornis_backup::{BackupInstant, FileDigest, Kept};
+use ornis_durable::{DiskError, Room, RoomSource};
+use ornis_findings::Code;
+use ornis_random::TaskIdentifier;
+use ornis_record::{Action, Actor, Target};
+use ornis_task::{Assistant, Assistants, Engine, Failure, Parameters, RoomNeeded, TaskError};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// The identifier of the task.
+pub const BACKUP_TASK: &str = "backup";
+/// How long it should take, when nobody knows it yet.
+const EXPECTED: Duration = Duration::from_secs(30 * 60);
+/// For how many more backups the folder has room before a notice (BKP-1.5).
+const FEW: u64 = 3;
+
+/// Makes the backups of this installation.
+#[derive(Clone)]
+pub struct Backups {
+    /// What it takes from the computer.
+    pub doors: BackupDoors,
+    /// How many are kept (BKP-1.1).
+    pub keep: Kept,
+}
+
+/// Why no backup was made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotMade {
+    /// No folder was chosen, or no person confirmed the recovery key yet: nothing is wrong.
+    NotReady,
+    /// Another task holds the lock (ADM-7.1).
+    Busy,
+    /// It failed: why.
+    Failed(Failure),
+}
+
+impl From<Failure> for NotMade {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
+/// The code of the registry of `failure`, as a backup shows it.
+pub(super) fn code_of(failure: &Failure) -> &'static str {
+    match failure {
+        Failure::Error(error) => error.code().unwrap_or(Code::BackupIncomplete.as_str()),
+        Failure::NoRoom { .. } | Failure::Disk(DiskError::Full) => Code::BackupSpace.as_str(),
+        Failure::Disk(_) => Code::BackupIncomplete.as_str(),
+    }
+}
+
+/// The disk of the folder of the backups.
+struct FolderRoom(BackupDoors, PathBuf);
+
+impl RoomSource for FolderRoom {
+    fn room(&self) -> Result<Room, DiskError> {
+        self.0.volumes.room(&self.1)
+    }
+}
+
+impl Backups {
+    /// The task, with the `room` that it needs.
+    fn assistant(&self, room: Vec<RoomNeeded>) -> Option<Assistant> {
+        let making = Arc::new(Making {
+            doors: self.doors.clone(),
+            plan: self.doors.plan()?,
+            made: Mutex::default(),
+        });
+        let (steps, finish_from) = steps(&making);
+        Some(Assistant {
+            identifier: BACKUP_TASK,
+            parameters: Parameters::new(),
+            action: Action::Backup,
+            target: Target::new(),
+            steps,
+            room,
+            expected: EXPECTED,
+            finish_from,
+        })
+    }
+
+    /// The room for `bytes` in the folder, and for the copies beside the state. On one disk, that of both.
+    fn room(&self, folder: PathBuf, bytes: u64) -> Vec<RoomNeeded> {
+        let room = FolderRoom(self.doors.clone(), folder);
+        let is_one = matches!((room.room(), self.doors.exchange.room()), (Ok(one), Ok(other)) if one == other);
+        let needed = |disk, bytes| RoomNeeded {
+            disk,
+            bytes,
+            code: Some(Code::BackupSpace.as_str()),
+        };
+        let both = if is_one { bytes.saturating_mul(2) } else { bytes };
+        vec![needed(Arc::new(room), both), needed(self.doors.exchange.clone(), bytes)]
+    }
+
+    /// Whether everything is there for a backup; how many bytes it would have.
+    fn measured(&self, task: TaskIdentifier) -> Result<u64, NotMade> {
+        let described = self.doors.ask(task, &Ask::Describe {});
+        let described = described.map_err(|error| failure_of(error, OWN_PART))?;
+        if described.is_confirmed != Some(true) {
+            return Err(NotMade::NotReady);
+        }
+        match self.doors.ask(task, &Ask::Measure {}) {
+            Ok(answer) => Ok(answer.bytes.unwrap_or_default()),
+            Err(HelperError::Refused(answer)) if answer.reason.as_deref() == Some("no-address") => {
+                Err(NotMade::NotReady)
+            }
+            Err(error) => Err(failure_of(error, OWN_PART).into()),
+        }
+    }
+
+    /// Make a backup for `actor`, with the tasks that `engine` runs. The services that it stopped run again when it
+    /// returns, or are started as soon as nothing holds them.
+    pub fn make(&self, engine: &Engine, actor: Actor) -> Result<KeptBackup, NotMade> {
+        let Some(folder) = self.doors.kept.now().folder else {
+            return Err(NotMade::NotReady);
+        };
+        let made = self.doors.folder().map_err(NotMade::Failed).and_then(|_| {
+            let task = TaskIdentifier::draw(self.doors.randomness.as_ref());
+            let bytes = self.measured(task.map_err(|_| incomplete(OWN_PART))?)?;
+            let room = self.room(folder.path.clone(), bytes);
+            let assistant = self.assistant(room).ok_or_else(|| incomplete(OWN_PART))?;
+            let ended = engine.run(self, &assistant, actor);
+            self.doors.start_paused();
+            ended.map_err(|error| match error {
+                TaskError::Busy(_) => NotMade::Busy,
+                TaskError::Refused(failures) => {
+                    NotMade::Failed(failures.into_iter().next().unwrap_or_else(|| incomplete(OWN_PART)))
+                }
+                TaskError::Undone(failure) => NotMade::Failed(failure),
+                TaskError::Disk(error) => NotMade::Failed(error.into()),
+                _ => NotMade::Failed(incomplete(OWN_PART)),
+            })?;
+            delete_old(&self.doors, self.keep);
+            let last = self.doors.kept.now().last_good().cloned();
+            last.ok_or_else(|| absent(&folder.path).into())
+        });
+        if let Err(NotMade::Failed(failure)) = &made {
+            self.keep_failed(folder.path, failure);
+        }
+        made
+    }
+
+    /// Keep that a backup failed: its file is gone, and the good ones stay (BKP-1.1).
+    fn keep_failed(&self, folder: PathBuf, failure: &Failure) {
+        let nothing = FileDigest::default().end().map(|digest| digest.to_hex());
+        let failed = KeptBackup {
+            instant: BackupInstant::of(self.doors.clock.now()),
+            folder,
+            bytes: 0,
+            sha256: nothing.unwrap_or_default(),
+            outcome: Ended::Failed,
+            code: Some(code_of(failure).to_owned()),
+        };
+        // On a full disk the notice says it.
+        let _kept = self.doors.kept.change(|kept| kept.backups.push(failed));
+    }
+
+    /// Whether the folder has room for fewer than three more backups like `last` (BKP-1.5).
+    pub(super) fn is_room_low(&self, last: &KeptBackup) -> bool {
+        let room = self.doors.volumes.room(&last.folder);
+        room.is_ok_and(|room| room.free < last.bytes.saturating_mul(FEW))
+    }
+}
+
+impl Assistants for Backups {
+    fn build(&self, identifier: &str, _: &Parameters) -> Option<Assistant> {
+        (identifier == BACKUP_TASK).then(|| self.assistant(Vec::new()))?
+    }
+}
