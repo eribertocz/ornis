@@ -10,7 +10,7 @@ use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
 use ornis_findings::Version;
 use ornis_local_call::CallerKind;
-use ornis_module::{Installation, Layout, Role, Service, System};
+use ornis_module::{Installation, Layout, Service, System};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_services::{Computer, Ground, Rows, ServiceManager};
 use ornis_updater_files::{Installed, Kept};
@@ -140,8 +140,7 @@ impl Updater {
             return Err(Refusal::NotOnThisSystem);
         }
         let services = self.installation(installed)?.services();
-        let is_a_helper = |role| matches!(role, Role::Updater | Role::IssuingHelper);
-        let known = |service: &&Service| service.name.as_str() == name && !is_a_helper(service.role);
+        let known = |service: &&Service| service.name.as_str() == name && !service.role.is_a_helper();
         let service = services.iter().find(known).ok_or(Refusal::Unknown)?;
         if action == Action::Reload {
             return Ok(self.manager.reload(&service.name)?);

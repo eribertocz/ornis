@@ -5,7 +5,7 @@ use crate::error::SystemError;
 use crate::ground::Inside;
 use crate::windows_ground::SYSTEM;
 use crate::windows_services::account;
-use ornis_module::{Role, ServiceName};
+use ornis_module::ServiceName;
 use ornis_windows::{Allowed, PinnedFolder, is_in_a_local_disk, own_sid, sid_of_account};
 use std::io::ErrorKind;
 use std::path::Path;
@@ -40,7 +40,11 @@ pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<(), Syst
         return Err(refused());
     }
     let mut accounts = vec![ALL_SERVICES.to_owned()];
-    for service in inside.services.iter().filter(|service| service.role != Role::Updater) {
+    for service in inside
+        .services
+        .iter()
+        .filter(|service| !service.role.is_of_the_system())
+    {
         accounts.push(sid_of_account(&account(&service.name))?);
     }
     let pinned = pin(chosen, &accounts).ok_or_else(refused)?;

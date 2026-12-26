@@ -15,9 +15,9 @@ use windows_sys::Win32::Security::Authorization::{
 };
 use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID};
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
-    FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, GetFinalPathNameByHandleW, READ_CONTROL,
-    WRITE_DAC, WRITE_OWNER,
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW,
+    GetFileInformationByHandle, GetFinalPathNameByHandleW, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
 };
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 
@@ -55,6 +55,23 @@ pub fn path_of(file: &File) -> io::Result<PathBuf> {
             return Ok(plain.map_or_else(|| PathBuf::from(&path), PathBuf::from));
         }
         units.resize(length + 1, 0);
+    }
+}
+
+/// How many names the open `file` has: one with more than one may be a file of another folder too.
+pub fn names_of(file: &File) -> io::Result<u32> {
+    let mut found = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: the file is open, and `found` receives one structure.
+    succeeded_or_last(unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut found) })?;
+    Ok(found.nNumberOfLinks)
+}
+
+/// The last error of the system when `done` is 0.
+fn succeeded_or_last(done: i32) -> io::Result<()> {
+    if done == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
     }
 }
 

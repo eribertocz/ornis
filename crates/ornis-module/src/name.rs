@@ -11,6 +11,8 @@ pub enum Owner {
     Ornis,
     /// The issuing helper (PRC-5.3).
     IssuingHelper,
+    /// The backup helper (PRC-5.6), whose folder only the system opens.
+    BackupHelper,
     /// The bundled provider.
     Provider,
     /// A module.
@@ -23,6 +25,7 @@ impl Owner {
         match self {
             Self::Ornis => "ornis",
             Self::IssuingHelper => "issuing-helper",
+            Self::BackupHelper => "backup-helper",
             Self::Provider => "provider",
             Self::Module(module) => module.as_str(),
         }

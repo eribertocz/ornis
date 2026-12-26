@@ -48,7 +48,7 @@ pub use system::memory::computer_memory;
 #[cfg(windows)]
 pub use system::permissions::{Access, Grant, protect};
 #[cfg(windows)]
-pub use system::pinned::{PinnedFolder, is_in_a_local_disk, path_of};
+pub use system::pinned::{PinnedFolder, is_in_a_local_disk, names_of, path_of};
 #[cfg(windows)]
 pub use system::pipe::{Accepted, PipeCallers, PipeEnd, PipeInstance};
 #[cfg(windows)]

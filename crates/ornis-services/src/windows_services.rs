@@ -27,8 +27,8 @@ const STOP_MARGIN: Duration = Duration::from_secs(15);
 
 /// The only privilege of a service: to go through the folders above its own (PRC-5.4).
 const SERVICE: [&str; 1] = ["SeChangeNotifyPrivilege"];
-/// Those of the updater: it also asks the system which account called it (ARC-1.3).
-const UPDATER: [&str; 2] = ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"];
+/// Those of the updater and of the backup helper: each also asks the system which account called it (ARC-1.3).
+const OF_THE_SYSTEM: [&str; 2] = ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"];
 
 /// The services of this computer.
 #[derive(Clone, Debug)]
@@ -48,28 +48,30 @@ impl WindowsServices {
     }
 
     fn setup(&self, service: &Service) -> ServiceSetup {
-        let is_updater = service.role == Role::Updater;
-        // Those that serve `ornis` with more rights than it has are none of its own to stop (PRC-5.2, operation 6).
-        let is_a_helper = is_updater || service.role == Role::IssuingHelper;
+        let is_of_the_system = service.role.is_of_the_system();
         let host = self.layout.program(Owner::Ornis, "ornis-service-host");
         let file = self.layout.hosted(&service.name).display().to_string();
         ServiceSetup {
             name: service.name.to_string(),
-            program: if is_updater {
+            program: if is_of_the_system {
                 service.hosted.program.clone()
             } else {
                 host
             },
-            arguments: if is_updater {
+            arguments: if is_of_the_system {
                 service.hosted.arguments.clone()
             } else {
                 vec!["run".to_owned(), file]
             },
-            is_of_the_system: is_updater,
+            is_of_the_system,
             starts_with_the_computer: service.role != Role::Command,
-            privileges: if is_updater { UPDATER.to_vec() } else { SERVICE.to_vec() },
+            privileges: if is_of_the_system {
+                OF_THE_SYSTEM.to_vec()
+            } else {
+                SERVICE.to_vec()
+            },
             stop: Duration::from_secs(service.hosted.stop_seconds.into()) + STOP_MARGIN,
-            rights: if is_a_helper {
+            rights: if service.role.is_a_helper() {
                 Rights::Query
             } else {
                 Rights::StartAndStop(account(&ServiceName::ornis()))

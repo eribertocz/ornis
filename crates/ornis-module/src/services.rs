@@ -90,10 +90,15 @@ impl Installation {
             .find_map(|(known, sheet)| (*known == module).then_some(sheet))
     }
 
-    /// Every service: the updater, `ornis`, the issuing helper, the bundled provider, the modules in the order of PRC-2.4, the tools that
+    /// Every service: the updater, `ornis`, the issuing helper, the backup helper, the bundled provider, the modules in the order of PRC-2.4, the tools that
     /// serve, and then the commands.
     pub fn services(&self) -> Vec<Service> {
-        let mut services = vec![self.updater(), self.ornis(), self.issuing_helper()];
+        let mut services = vec![
+            self.updater(),
+            self.ornis(),
+            self.issuing_helper(),
+            self.backup_helper(),
+        ];
         let serving = |start: fn(&ReleaseSheet) -> Option<&Arguments>| {
             let modules = self.modules.iter();
             modules.filter_map(move |(module, sheet)| Some((*module, sheet, start(sheet)?)))
@@ -224,6 +229,24 @@ impl Installation {
             role: Role::IssuingHelper,
             owner,
             writes: vec![self.layout.secrets(owner), hosted.logs.clone()],
+            hosted,
+            groups: Vec::new(),
+            is_read: false,
+            has_low_port: false,
+            longest_seconds: None,
+        }
+    }
+
+    /// The backup helper (PRC-5.6): it writes its own folder and those where the copies are, and reads the rest.
+    fn backup_helper(&self) -> Service {
+        let owner = Owner::BackupHelper;
+        let program = self.layout.program(Owner::Ornis, "ornis-backup-helper");
+        let hosted = self.hosted(owner, owner.service(), program, vec!["serve".to_owned()]);
+        Service {
+            name: hosted.service.clone(),
+            role: Role::BackupHelper,
+            owner,
+            writes: vec![self.layout.secrets(owner), self.layout.exchanges()],
             hosted,
             groups: Vec::new(),
             is_read: false,

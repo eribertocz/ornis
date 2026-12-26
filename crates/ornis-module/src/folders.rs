@@ -90,7 +90,12 @@ fn helper_folders(layout: &Layout) -> Vec<Folder> {
         accounts: vec![Owner::IssuingHelper.service()],
         ..of_ornis(path, purpose)
     });
-    folders.into()
+    let of_the_backups = [layout.secrets(Owner::BackupHelper), layout.logs(Owner::BackupHelper)];
+    let of_the_backups = of_the_backups.map(|path| Folder {
+        owner: Owner::BackupHelper,
+        ..of_ornis(path, Purpose::Private)
+    });
+    folders.into_iter().chain(of_the_backups).collect()
 }
 
 /// Every folder of `installation`, each after the one that holds it.

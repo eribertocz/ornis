@@ -13,10 +13,25 @@ pub enum Role {
     Ornis,
     /// The issuing helper.
     IssuingHelper,
+    /// The backup helper, with the rights of the system.
+    BackupHelper,
     /// The service of a module, or of a tool with `commands.serve`: it starts with the computer.
     Module,
     /// One command of a module, run on demand.
     Command,
+}
+
+impl Role {
+    /// Whether it runs its own program with the account of the system, and not in the service host.
+    pub const fn is_of_the_system(self) -> bool {
+        matches!(self, Self::Updater | Self::BackupHelper)
+    }
+
+    /// Whether it does for `ornis` what `ornis` has no right to do: `ornis` neither starts nor stops it (PRC-5.2,
+    /// operation 6).
+    pub const fn is_a_helper(self) -> bool {
+        self.is_of_the_system() || matches!(self, Self::IssuingHelper)
+    }
 }
 
 /// One service, as the service manager has to know it.

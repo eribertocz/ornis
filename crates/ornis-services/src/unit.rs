@@ -55,6 +55,28 @@ RuntimeDirectory=ornis-updater
 RuntimeDirectoryMode=0755
 ";
 
+/// What the backup helper has: the rights to read every folder and to give the copies their owner, and no network
+/// (ARC-1.2). Its memory holds keys, so it never reaches the disk; it has nothing to finish, so the signal of a stop
+/// ends it. A path of 4 096 bytes has at most 2 048 folders, each held open while what is in it is read.
+const READER: &str = "\
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+MemoryDenyWriteExecute=yes
+LimitCORE=0
+LimitNOFILE=4096
+MemorySwapMax=0
+SuccessExitStatus=143
+SystemCallFilter=@system-service
+SystemCallFilter=~@resources
+RuntimeDirectory=ornis-backup-helper
+RuntimeDirectoryMode=0755
+";
+
 /// What the issuing helper has too: the folder of its calls, and no way for the memory that holds a key to reach the
 /// disk (NET-2.9). Its one connection is to the DNS server of the customer (ARC-1.2), which nobody knows when the unit
 /// is written, so the list of its own door closes every other (CFG-3.4). It accepts none, and has nothing to finish, so
@@ -112,6 +134,7 @@ pub fn unit(service: &Service, host: &Path, layout: &Layout) -> String {
     unit += "\n[Service]\n";
     unit += &match service.role {
         Role::Updater => updater(service, layout),
+        Role::BackupHelper => backup_helper(service),
         Role::Ornis | Role::IssuingHelper | Role::Module | Role::Command => hosted(service, host, layout),
     };
     unit += CLOSED;
@@ -139,6 +162,13 @@ fn updater(service: &Service, layout: &Layout) -> String {
         "Type=exec\nExecStartPre=-{program} settle\nExecStart={program} serve\nTimeoutStartSec=900\nTimeoutStopSec={stop}\n\
          UMask=0077\n{AGAIN}{PRIVILEGED}"
     )
+}
+
+/// The backup helper: it reads what every account keeps, and writes only the folders of its unit (PRC-5.6).
+fn backup_helper(service: &Service) -> String {
+    let program = service.hosted.program.display();
+    let stop = service.hosted.stop_seconds + STOP_MARGIN;
+    format!("Type=exec\nExecStart={program} serve\nTimeoutStopSec={stop}\nUMask=0077\n{AGAIN}{READER}")
 }
 
 /// What the service host runs, with the account of its owner.

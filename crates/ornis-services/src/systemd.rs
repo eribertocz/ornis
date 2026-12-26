@@ -28,10 +28,10 @@ fn systemctl(arguments: &[&str]) -> Result<String, SystemError> {
     run(SYSTEMCTL, "systemctl", arguments)
 }
 
-/// The accounts and the groups of `services`: every service but the updater has the account of its
+/// The accounts and the groups of `services`: every service but those of the system has the account of its
 /// owner.
 pub(crate) fn names(services: &[Service]) -> (BTreeSet<String>, BTreeSet<String>) {
-    let own = services.iter().filter(|service| service.role != Role::Updater);
+    let own = services.iter().filter(|service| !service.role.is_of_the_system());
     let accounts: BTreeSet<String> = own.map(|service| service.owner.service().to_string()).collect();
     let groups = services.iter().flat_map(|service| service.groups.iter().cloned());
     let groups = groups.filter(|group| !accounts.contains(group)).collect();
