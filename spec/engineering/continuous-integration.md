@@ -39,6 +39,11 @@ implementers, in issues; this file is what they must do.
   detail only of what fails.
 - **CIN-1.2.** A required check is never made optional or skipped to merge (FLU-9.2).
 - **CIN-1.3.** Third-party actions are pinned by full commit, with the version in a comment.
+- **CIN-1.4.** **What is downloaded is known before.** A program or a package of another that a workflow, a script or a test downloads has its exact version, its address and its SHA-256 in this
+  repository, by itself or in the lock file of its language. It is compared before anything opens or starts it, and the workflow stops when it differs. Beside each value written by hand the
+  repository says where it was taken from, and whether the signature of that origin was verified, by which signer and on which day. A publisher that signs nothing is written so: its program is used
+  only in tests, and never to build what is released. In 0.3.0 this holds for every pin and for every tool of the release workflow; from 0.5.0, for every workflow [Maintainer, decision 87].
+  What the image of the runner already brings is not a download.
 
 ## CIN-2 Releasing a version of `ornis`
 
