@@ -114,13 +114,7 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
                 .map_err(|error| of_backups(error).message(&folders.state))?,
         };
         let settled = settle(&engine, &assistants, folders, parts, output)?;
-        if let (Some(backups), Some(settled)) = (&assistants.backups, &settled) {
-            let now = parts.clock.now();
-            let changes = backups.told_of_settled(settled);
-            changes
-                .into_iter()
-                .for_each(|change| change.apply(&mut state.board, now));
-        }
+        tell_settled(&assistants, settled.as_ref(), &mut state.board, parts.clock.now());
         let following = people.start(&engine).map_err(unknown)?;
         let of_company = company(&configuration, &state).map_err(unknown)?;
         let backups = follow_backups(&assistants, &configuration, parts, (&engine, &mut state));
@@ -242,6 +236,14 @@ fn settle(
             .with("task", running.assistant)
             .with("time", parts.zone.zone().written(running.expected_end))),
         Err(_) => Err(StateError::Unusable.message(&folders.state)),
+    }
+}
+
+/// Tell what the task that the last run left did, when it is a backup (BKP-1.6).
+fn tell_settled(assistants: &OwnAssistants, settled: Option<&Settled>, board: &mut Board, now: SystemTime) {
+    if let (Some(backups), Some(settled)) = (&assistants.backups, settled) {
+        let changes = backups.told_of_settled(settled).into_iter();
+        changes.for_each(|change| change.apply(board, now));
     }
 }
 

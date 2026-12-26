@@ -81,10 +81,10 @@ fn names(folder: &File) -> io::Result<Vec<Inside>> {
     let mut class: FILE_INFO_BY_HANDLE_CLASS = FileFullDirectoryRestartInfo;
     let mut found = Vec::new();
     while found.len() < BATCH {
+        let (handle, room) = (folder.as_raw_handle(), answer.as_mut_ptr().cast());
         // SAFETY: the folder is open to be listed, and `answer` has the `size` bytes that the system may write, aligned to
         // the 8 bytes that its entries need.
-        let read =
-            unsafe { GetFileInformationByHandleEx(folder.as_raw_handle(), class, answer.as_mut_ptr().cast(), size) };
+        let read = unsafe { GetFileInformationByHandleEx(handle, class, room, size) };
         if read == 0 {
             let error = io::Error::last_os_error();
             let is_end = error.raw_os_error() == Some(ERROR_NO_MORE_FILES.cast_signed());
