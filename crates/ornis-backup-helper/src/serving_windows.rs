@@ -34,6 +34,10 @@ impl Log for OwnLog {
 
 /// Serve its calls until the manager asks for the end. `own` makes the helper of this computer, given its log.
 pub fn serve_here(running: &Running, layout: &Layout, own: fn(&Layout, Arc<dyn Log>) -> Option<Helper>) -> u32 {
+    // They are used only where a file is opened (PRC-5.4), also when the system starts a service with them in use.
+    if ornis_windows::put_file_privileges_out_of_use().is_err() {
+        return FAILED;
+    }
     let log = OwnLog {
         disk: SystemDisk::new(layout.logs(Owner::BackupHelper)),
         lock: Mutex::new(()),

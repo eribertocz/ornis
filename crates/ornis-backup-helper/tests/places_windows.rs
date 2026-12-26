@@ -14,6 +14,7 @@ use ornis_backup::BackupError;
 use ornis_backup_helper::SystemPlaces;
 use ornis_module::Purpose;
 use ornis_services::{Ground, WindowsGround};
+use ornis_windows::{file_privileges_in_use, put_file_privileges_out_of_use};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -123,12 +124,22 @@ fn prc_5_4_a_folder_and_a_file_that_deny_everybody_are_read_and_deleted() {
     for path in [folder.join("key"), folder.clone()] {
         icacls(&path, &["/inheritance:r", "/deny", "*S-1-1-0:(F)"]);
     }
-    // Without asking for it as a backup does, the system says no whatever privileges are enabled.
-    assert!(std::fs::read(folder.join("key")).is_err(), "nobody reads it");
+    // The shell that starts the tests may be one that puts the privileges in use, and what it starts has them so.
+    let before = file_privileges_in_use().expect("asked");
+    let is_read_before = std::fs::read_dir(&folder).is_ok();
+    assert_eq!(is_read_before, before.contains(&"SeBackupPrivilege"), "{before:?}");
+    put_file_privileges_out_of_use().expect("done");
+    assert_eq!(file_privileges_in_use().expect("asked"), Vec::<&str>::new());
+    assert!(
+        std::fs::read_dir(&folder).is_err() && std::fs::read(folder.join("key")).is_err(),
+        "nobody reads it"
+    );
+    assert!(std::fs::remove_file(folder.join("key")).is_err(), "nor deletes it");
     let plain = vec![("folder/key".to_owned(), Some(b"plain!".to_vec()))];
     assert_eq!(world.read(), Ok(plain));
     let place = the_place(&world);
     assert_eq!(WindowsGround.bytes_in(&place.path), Ok(6));
+    assert!(std::fs::read_dir(&folder).is_err(), "they ended with each opening");
     assert_eq!(WindowsGround.remove(std::slice::from_ref(&place)), Ok(()));
     assert!(!place.path.exists());
 }
