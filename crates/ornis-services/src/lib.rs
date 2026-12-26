@@ -23,6 +23,8 @@ mod linux_files;
 #[cfg(target_os = "linux")]
 mod linux_ground;
 #[cfg(target_os = "linux")]
+mod linux_mounts;
+#[cfg(target_os = "linux")]
 mod linux_open_folder;
 #[cfg(target_os = "linux")]
 mod linux_removal;
@@ -56,6 +58,8 @@ pub use foreign::{FOREIGN_LIMIT, open_foreign, read_foreign, read_mark};
 pub use ground::{Ground, Inside};
 #[cfg(target_os = "linux")]
 pub use linux_ground::LinuxGround;
+#[cfg(target_os = "linux")]
+pub use linux_mounts::{Mount, mount_of};
 #[cfg(target_os = "linux")]
 pub use linux_open_folder::{OpenFolder, give_folder};
 pub use manager::{Phase, ServiceManager, Status};
