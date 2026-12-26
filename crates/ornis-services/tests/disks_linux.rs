@@ -14,6 +14,7 @@ mod support;
 use disk::Disk;
 use ornis_module::{Layout, Service};
 use ornis_services::{Ground, Inside, LinuxGround, ServiceManager, SystemError, Systemd, Unfit};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
 fn make(chosen: &Path, services: &[Service]) -> Result<bool, SystemError> {
@@ -94,6 +95,17 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
     drop(disk);
     let disk = Disk::new("start", "mkfs.ext4");
     disk.mount_at_start();
+    assert_eq!(make(&disk.place, services), Ok(true));
+    // An empty folder of the system that this did not make, on a disk that keeps its rights: it stays as it is.
+    let planted = disk.place.join("ornis-backups");
+    std::fs::remove_dir(&planted).expect("empty");
+    std::fs::create_dir(&planted).expect("made");
+    std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o755)).expect("changed");
+    assert_eq!(make(&disk.place, services), Err(SystemError::Taken(disk.place.clone())));
+    let found = std::fs::metadata(&planted).expect("there");
+    assert_eq!((found.uid(), found.mode() & 0o777), (0, 0o755));
+    assert_eq!(std::fs::read_dir(&planted).expect("readable").count(), 0);
+    std::fs::remove_dir(&planted).expect("removed");
     assert_eq!(make(&disk.place, services), Ok(true));
     // Again, now that the folder is there; and nothing is left of what was tried.
     assert_eq!(make(&disk.place, services), Ok(true));
