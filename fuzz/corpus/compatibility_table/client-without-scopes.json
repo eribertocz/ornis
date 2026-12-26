@@ -1,0 +1,103 @@
+{
+ "table": 1,
+ "rows": [
+  {
+   "ornis": "0.4.0",
+   "status": "current",
+   "delivery_contract": "1.0",
+   "platforms": [
+    "linux-x86-64",
+    "macos-x86-64",
+    "macos-arm64",
+    "windows-x86-64"
+   ],
+   "modules": {
+    "accipiter": "0.6.0",
+    "ceyx": "0.4.0",
+    "menura": "1.6.1",
+    "mergus": "0.9.0"
+   },
+   "sheets": {
+    "accipiter": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+    "ceyx": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+    "menura": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
+    "mergus": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+   },
+   "not_included": [
+    "nucifraga"
+   ],
+   "bundled_provider": {
+    "name": "pocket-id",
+    "version": "1.0.0",
+    "signer": "https://github.com/example/pocket-id/.github/workflows/release.yml@refs/tags/v1.0.0",
+    "files": [
+     {
+      "platform": "linux-x86-64",
+      "name": "pocket-id",
+      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+     },
+     {
+      "platform": "macos-x86-64",
+      "name": "pocket-id",
+      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+     },
+     {
+      "platform": "macos-arm64",
+      "name": "pocket-id",
+      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+     },
+     {
+      "platform": "windows-x86-64",
+      "name": "pocket-id",
+      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+     }
+    ]
+   },
+   "tested_commit": "0123456789abcdef0123456789abcdef01234567",
+   "clients": {
+    "ceyx": {
+     "redirect_paths": [
+      "/back"
+     ],
+     "sign_out_paths": [
+      "/"
+     ],
+     "back_channel_logout_path": "/backchannel-logout",
+     "offline_access": true
+    }
+   }
+  },
+  {
+   "ornis": "0.3.0",
+   "status": "withdrawn",
+   "delivery_contract": "1.0",
+   "platforms": [
+    "linux-x86-64",
+    "macos-x86-64",
+    "macos-arm64",
+    "windows-x86-64"
+   ],
+   "modules": {
+    "accipiter": "0.5.0",
+    "ceyx": "0.4.0",
+    "menura": "1.6.1",
+    "mergus": "0.9.0"
+   },
+   "sheets": {
+    "accipiter": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+    "ceyx": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+    "menura": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
+    "mergus": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+   },
+   "not_included": [
+    "nucifraga"
+   ],
+   "bundled_provider": null,
+   "tested_commit": "89abcdef0123456789abcdef0123456789abcdef",
+   "withdrawn_for": [
+    "GHSA-xxxx-xxxx-xxxx"
+   ],
+   "move_to": "0.4.0"
+  }
+ ]
+}
