@@ -1,4 +1,4 @@
-//! The units of systemd (PRC-2.1, PRC-5.4, PRC-6.1, PRC-7.3), as text.
+//! The units of systemd (PRC-2.1, PRC-5.4, PRC-6.1, PRC-6.2, PRC-7.3), as text.
 
 use ornis_module::{Layout, Owner, Role, Service, ServiceName};
 use std::path::Path;
@@ -175,9 +175,7 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
     if !service.groups.is_empty() {
         text += &format!("SupplementaryGroups={}\n", service.groups.join(" "));
     }
-    if let Some(memory) = service.hosted.memory_bytes {
-        text += &format!("MemoryMax={memory}\nMemorySwapMax=0\n");
-    }
+    text += &limits(service);
     text += match service.role {
         // It uses only the configuration and the places of its module (DLV-10.8).
         Role::Command => "PrivateNetwork=yes\nRestrictAddressFamilies=AF_UNIX\nProtectHome=yes\n",
@@ -189,6 +187,15 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
     let capability = if service.has_low_port { LOW_PORT } else { "" };
     text += &format!("CapabilityBoundingSet={capability}\nAmbientCapabilities={capability}\n");
     text + UNPRIVILEGED + sockets(service.role)
+}
+
+/// The memory and the processes that the service may have (PRC-6.1, PRC-6.2).
+fn limits(service: &Service) -> String {
+    let memory = service.hosted.memory_bytes;
+    let memory = memory.map(|memory| format!("MemoryMax={memory}\nMemorySwapMax=0\n"));
+    let processes = service.hosted.most_processes;
+    let processes = processes.map(|processes| format!("TasksMax={processes}\n"));
+    [memory, processes].into_iter().flatten().collect()
 }
 
 /// [`OWN_SOCKETS`] for the one role that needs it.

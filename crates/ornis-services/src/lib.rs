@@ -28,6 +28,7 @@ mod manager;
 #[cfg(windows)]
 mod readable;
 mod rows;
+mod shared_folder;
 mod simulated;
 mod simulated_ground;
 mod simulated_rows;
@@ -55,6 +56,7 @@ pub use ornis_windows::updater_has_settled;
 #[cfg(windows)]
 pub use readable::ReadableDisk;
 pub use rows::{Part, RowFiles, Rows};
+pub use shared_folder::SharedFolder;
 pub use simulated::{Power, SimulatedServices, SystemFault};
 pub use simulated_ground::SimulatedGround;
 pub use simulated_rows::SimulatedRows;

@@ -1,4 +1,6 @@
-//! The memory limit of each service (PRC-6.1).
+//! The limits of each service: its memory (PRC-6.1) and its processes (PRC-6.2).
+
+use crate::layout::System;
 
 /// The bytes of a mebibyte.
 const MEBIBYTE: u128 = 1 << 20;
@@ -14,4 +16,13 @@ pub fn memory_limits(needs_mib: &[u64], computer_bytes: u64) -> Vec<u64> {
         u64::try_from(share.max(2 * need * MEBIBYTE)).unwrap_or(u64::MAX)
     };
     needs_mib.iter().map(limit).collect()
+}
+
+/// The most processes of one service of a module, so that one that fails or is hostile does not leave the computer without
+/// them (PRC-6.2): on Linux with their threads, and on Windows without them [Default].
+pub(crate) const fn most_processes(system: System) -> u32 {
+    match system {
+        System::Linux => 1024,
+        System::Windows => 128,
+    }
 }

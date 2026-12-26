@@ -145,7 +145,7 @@ fn written_for(
     let text = configuration_of(installation, module, &values)
         .expect("written")
         .expect("a configuration");
-    text.parse().expect("TOML")
+    text.whole().parse().expect("TOML")
 }
 
 fn company() -> ProviderInUse {

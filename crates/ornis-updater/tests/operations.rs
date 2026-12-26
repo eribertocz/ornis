@@ -155,6 +155,19 @@ fn prc_2_5_case_4_and_case_22b_only_the_services_that_it_wrote_and_never_its_own
     assert_eq!(world.power.calls(), calls);
 }
 
+/// Case 40, the part of the updater: without the helper no leaf would be signed again.
+#[test]
+fn prc_5_2_case_40_the_issuing_helper_is_neither_started_stopped_nor_restarted_for_ornis() {
+    let world = World::installed("helper");
+    let phase = || world.manager.status(&Owner::IssuingHelper.service());
+    let (before, calls) = (phase().expect("known"), world.power.calls());
+    for action in ["start", "stop", "restart", "reload"] {
+        let act = json!({ "kind": "service", "service": "ornis-issuing-helper", "action": action });
+        assert_eq!(told(&world, &act), refused("unknown"), "{action}");
+    }
+    assert_eq!((phase(), world.power.calls()), (Ok(before), calls));
+}
+
 fn write(module: &str, secret: Value) -> Value {
     json!({ "kind": "write-secret", "module": module, "secret": secret })
 }

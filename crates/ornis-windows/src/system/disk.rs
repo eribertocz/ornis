@@ -1,11 +1,17 @@
 //! The free room of a disk (PRC-8.2) and a durable rename (PRC-7.7).
 
+use std::fs::File;
 use std::io;
+use std::mem::offset_of;
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
+use windows_sys::Win32::Foundation::GENERIC_WRITE;
 use windows_sys::Win32::Storage::FileSystem::{
-    GetDiskFreeSpaceExW, MOVE_FILE_FLAGS, MOVEFILE_DELAY_UNTIL_REBOOT, MOVEFILE_REPLACE_EXISTING,
-    MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    DELETE, FILE_RENAME_INFO, FILE_SHARE_READ, FileRenameInfo, GetDiskFreeSpaceExW, MOVE_FILE_FLAGS,
+    MOVEFILE_DELAY_UNTIL_REBOOT, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    SetFileInformationByHandle,
 };
 
 /// Replace the file that has the name, and return only once the new name is on the disk.
@@ -47,6 +53,59 @@ pub fn rename_durably(from: &Path, to: &Path) -> io::Result<()> {
     // file, which writes the journal of the file system up to the rename, does.
     std::fs::rename(from, to)?;
     std::fs::OpenOptions::new().write(true).open(to)?.sync_all()
+}
+
+/// A new file held open, that nobody else renames nor deletes: while it is there, its folder is not empty, and only an empty
+/// one can become a link.
+#[derive(Debug)]
+pub struct HeldFile(File);
+
+impl HeldFile {
+    /// Make the file `path`, which nothing has.
+    pub fn create(path: &Path) -> io::Result<Self> {
+        let mut options = std::fs::OpenOptions::new();
+        // The right to delete it is also that to give it another name.
+        options
+            .write(true)
+            .create_new(true)
+            .access_mode(GENERIC_WRITE | DELETE)
+            .share_mode(FILE_SHARE_READ);
+        Ok(Self(options.open(path)?))
+    }
+
+    /// The open file.
+    pub const fn file(&mut self) -> &mut File {
+        &mut self.0
+    }
+
+    /// Give it the absolute name `to`, on the same disk, in the place of the file that had it. The new name is on the disk
+    /// when it returns.
+    pub fn rename(self, to: &Path) -> io::Result<()> {
+        let name = text_of(to);
+        // The structure ends with the first unit of the name, and the others follow it.
+        let size = offset_of!(FILE_RENAME_INFO, FileName) + size_of_val(name.as_slice());
+        // Eight-byte units, so that the structure is aligned.
+        let mut room = vec![0u64; size.div_ceil(8)];
+        let information = room.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+        let too_long = |_| io::Error::from(io::ErrorKind::InvalidInput);
+        let length = u32::try_from((name.len() - 1) * 2).map_err(too_long)?;
+        // SAFETY: `room` has `size` zeroed and aligned bytes: the structure, whose zeroes are a right value of each member,
+        // and the whole name after it, which is copied inside them.
+        unsafe {
+            (*information).Anonymous.ReplaceIfExists = 1;
+            (*information).FileNameLength = length;
+            let start = (&raw mut (*information).FileName).cast::<u16>();
+            std::ptr::copy_nonoverlapping(name.as_ptr(), start, name.len());
+        }
+        let size = u32::try_from(size).map_err(too_long)?;
+        // SAFETY: the file is open with the right to delete it, and `room` has `size` bytes of the class given.
+        let renamed = unsafe { SetFileInformationByHandle(handle, FileRenameInfo, room.as_ptr().cast(), size) };
+        if renamed == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // The flush of the file writes the journal of the file system up to the rename.
+        self.0.sync_all()
+    }
 }
 
 /// Delete `folder` with everything in it. A file that a program that runs does not let go is moved to a new
@@ -136,13 +195,30 @@ mod tests {
         assert!(rename_durably(&new, &old).is_err());
 
         // While others have the file open to be read, as `ornis` opens it.
-        let readers = [(); 2].map(|()| std::fs::File::open(&old).expect("readable"));
+        let readers = [(); 2].map(|()| File::open(&old).expect("readable"));
         std::fs::write(&new, b"newer").expect("written");
         rename_durably(&new, &old).expect("renamed while it is open");
         assert_eq!(std::fs::read(&old).expect("readable"), b"newer");
         for reader in readers {
             assert_eq!(io::read_to_string(reader).expect("readable"), "new");
         }
+        std::fs::remove_dir_all(&folder).expect("removed");
+    }
+
+    #[test]
+    fn dlv_6_11_a_held_file_keeps_its_folder_and_takes_the_name_of_another() {
+        use std::io::Write;
+        let folder = std::env::temp_dir().join(format!("ornis-held-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let (new, old) = (folder.join("a.new"), folder.join("a name"));
+        std::fs::write(&old, b"old").expect("written");
+        let mut held = HeldFile::create(&new).expect("made");
+        assert!(HeldFile::create(&new).is_err(), "it is there");
+        held.file().write_all(b"new").expect("written");
+        assert!(std::fs::remove_file(&new).is_err() && std::fs::rename(&new, folder.join("b")).is_err());
+        held.rename(&old).expect("renamed");
+        assert_eq!(std::fs::read(&old).expect("readable"), b"new");
+        assert!(!new.exists());
         std::fs::remove_dir_all(&folder).expect("removed");
     }
 }

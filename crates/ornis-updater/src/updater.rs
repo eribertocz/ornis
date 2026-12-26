@@ -128,14 +128,15 @@ impl Updater {
         Version::parse(&installed.row).is_some_and(|row| self.rows.has_provider(&row))
     }
 
-    /// Operation 6: only a service that the updater itself wrote, and never its own (PRC-2.5).
+    /// Operation 6: only a service that the updater itself wrote, and never its own nor that of a helper (PRC-2.5).
     fn act(&self, installed: &Installed, name: &str, action: Action) -> Result<(), Refusal> {
         if self.layout.system() != System::Linux {
             // There `ornis` has the right over each of its services.
             return Err(Refusal::NotOnThisSystem);
         }
         let services = self.installation(installed)?.services();
-        let known = |service: &&Service| service.name.as_str() == name && service.role != Role::Updater;
+        let is_a_helper = |role| matches!(role, Role::Updater | Role::IssuingHelper);
+        let known = |service: &&Service| service.name.as_str() == name && !is_a_helper(service.role);
         let service = services.iter().find(known).ok_or(Refusal::Unknown)?;
         if action == Action::Reload {
             return Ok(self.manager.reload(&service.name)?);

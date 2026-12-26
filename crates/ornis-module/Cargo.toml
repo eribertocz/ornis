@@ -14,6 +14,7 @@ ornis-findings = { path = "../ornis-findings" }
 ornis-release-sheet = { path = "../ornis-release-sheet" }
 serde.workspace = true
 toml = { workspace = true, features = ["display"] }
+toml_edit.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

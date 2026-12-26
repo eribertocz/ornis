@@ -100,7 +100,7 @@ fn values() -> Values {
 fn arc_2_4_case_6_and_dlv_6_6_the_configuration_has_only_the_keys_of_the_sheet() {
     let text = configuration_of(&installation(), Module::Nucifraga, &values());
     let text = text.expect("written").expect("a configuration");
-    let written: toml::Table = toml::from_str(&as_on_linux(&text)).expect("TOML");
+    let written: toml::Table = toml::from_str(&as_on_linux(&text.whole())).expect("TOML");
     let expected = toml::toml! {
         c = "/var/lib/ornis/secrets/nucifraga/c"
         map = { office = "seer" }
@@ -312,6 +312,38 @@ fn prc_6_1_the_limit_is_the_greater_of_twice_the_need_and_the_share() {
     assert_eq!(memory_limits(&[256, 768], 1024 * MIB), [512 * MIB, 1536 * MIB]);
     assert_eq!(memory_limits(&[], 1), Vec::<u64>::new());
     assert_eq!(memory_limits(&[u64::MAX, u64::MAX], u64::MAX), [u64::MAX, u64::MAX]);
+}
+
+/// Every service of a module has it, its commands too, and nothing of `ornis` itself.
+#[test]
+fn prc_6_2_each_service_of_a_module_has_a_limit_of_processes() {
+    let sheets = || vec![invented(), tool_that_serves()];
+    for (layout, limit) in [
+        (Layout::linux(Path::new("/")), 1024),
+        (Layout::windows(Path::new("p"), Path::new("d")), 128),
+    ] {
+        for service in Installation::new(layout, sheets(), 1).services() {
+            let is_of_a_module = matches!(service.owner, Owner::Module(_));
+            let expected = is_of_a_module.then_some(limit);
+            assert_eq!(service.hosted.most_processes, expected, "{}", service.name);
+            // In place of its service, a command has the same one.
+            let mut command = service.hosted;
+            command.becomes_command(Vec::new());
+            assert_eq!(command.most_processes, expected);
+        }
+    }
+}
+
+/// What the module of a shared configuration writes, `ornis` reads (DLV-6.11).
+#[test]
+fn dlv_6_11_the_files_of_a_module_whose_configuration_is_its_place_are_read_by_its_group() {
+    let services = installation().services();
+    let is_read = |name: &str| {
+        let service = services.iter().find(|service| service.name.as_str() == name);
+        service.expect("a service").is_read
+    };
+    assert!(is_read("ornis-nucifraga") && is_read("ornis-nucifraga-restore"));
+    assert!(!is_read("ornis-menura"));
 }
 
 fn hold(task: &str, services: &[&str]) -> Result<Option<Hold>, DocumentError> {

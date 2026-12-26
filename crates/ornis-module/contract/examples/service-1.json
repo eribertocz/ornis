@@ -12,6 +12,7 @@
   "new_certificate": "signal",
   "stop_seconds": 30,
   "memory_bytes": 1073741824,
+  "most_processes": 1024,
   "hold": "/var/lib/ornis/state/ornis/hold.json",
   "permission": "/var/lib/ornis/updater/permission.json",
   "unsettled": "/var/lib/ornis/updater/journal.json",

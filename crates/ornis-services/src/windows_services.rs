@@ -49,6 +49,8 @@ impl WindowsServices {
 
     fn setup(&self, service: &Service) -> ServiceSetup {
         let is_updater = service.role == Role::Updater;
+        // Those that serve `ornis` with more rights than it has are none of its own to stop (PRC-5.2, operation 6).
+        let is_a_helper = is_updater || service.role == Role::IssuingHelper;
         let host = self.layout.program(Owner::Ornis, "ornis-service-host");
         let file = self.layout.hosted(&service.name).display().to_string();
         ServiceSetup {
@@ -67,7 +69,7 @@ impl WindowsServices {
             starts_with_the_computer: service.role != Role::Command,
             privileges: if is_updater { UPDATER.to_vec() } else { SERVICE.to_vec() },
             stop: Duration::from_secs(service.hosted.stop_seconds.into()) + STOP_MARGIN,
-            rights: if is_updater {
+            rights: if is_a_helper {
                 Rights::Query
             } else {
                 Rights::StartAndStop(account(&ServiceName::ornis()))

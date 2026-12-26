@@ -5,9 +5,11 @@ use crate::service_watch::Services;
 use crate::updater_call::{Action, Operation, UpdaterError, ask};
 use ornis_findings::Module;
 use ornis_local_call::Caller;
-use ornis_module::{BindingError, Installation, Layout, Owner, ServiceName, System, Values, configuration_of};
+use ornis_module::{
+    BindingError, Configuration, Installation, Layout, NotMerged, Owner, ServiceName, System, Values, configuration_of,
+};
 use ornis_random::TaskIdentifier;
-use ornis_services::SystemError;
+use ornis_services::{FOREIGN_LIMIT, Phase, SharedFolder, SystemError};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -29,6 +31,11 @@ pub enum OfficeError {
     System(SystemError),
     /// The sheet of the module cannot take these values.
     Binding(BindingError),
+    /// The file that the module writes too is not one where they can be put: it was left as it is, and the check of the
+    /// configuration says what is wrong with it (DLV-6.11).
+    Shared(NotMerged),
+    /// The module runs, and only one of both may write in that file at a time (DLV-6.11).
+    Running,
 }
 
 impl From<SystemError> for OfficeError {
@@ -78,12 +85,57 @@ impl Office {
     }
 
     /// Write the configuration of `module`, only with the keys of its sheet (DLV-6.6). A module without
-    /// a configuration has nothing to write.
+    /// a configuration has nothing to write. In a file that the module writes too, only those keys change, while it is
+    /// stopped (DLV-6.11).
     pub fn configure(&self, installation: &Installation, module: Module, values: &Values) -> Result<(), OfficeError> {
-        let text = configuration_of(installation, module, values).map_err(OfficeError::Binding)?;
+        let configuration = configuration_of(installation, module, values).map_err(OfficeError::Binding)?;
         let file = self.layout().configuration_file(Owner::Module(module));
-        text.map_or(Ok(()), |text| Ok(replace_shared(&file, text.as_bytes())?))
+        match configuration {
+            Some(configuration) if configuration.is_shared() => {
+                self.is_stopped(installation, Owner::Module(module))?;
+                merge(&file, &configuration)
+            }
+            Some(configuration) => Ok(replace_shared(&file, configuration.whole().as_bytes())?),
+            None => Ok(()),
+        }
     }
+
+    /// Whether the service of `owner` and every command of it are stopped. One that nobody installed yet is.
+    fn is_stopped(&self, installation: &Installation, owner: Owner) -> Result<(), OfficeError> {
+        let services = installation.services().into_iter();
+        for service in services.filter(|service| service.owner == owner) {
+            match self.services.manager.status(&service.name) {
+                Err(SystemError::Unknown) => {}
+                Ok(status) if matches!(status.phase, Phase::Stopped | Phase::Failed) => {}
+                Ok(_) => return Err(OfficeError::Running),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Put the keys of `configuration` in `file`, which its module writes too: it may have put anything there, so no link is
+/// followed, also one that comes meanwhile. A file that is not one of text, or not TOML, stays as it is.
+fn merge(file: &Path, configuration: &Configuration) -> Result<(), OfficeError> {
+    let wrong = || std::io::Error::from(std::io::ErrorKind::InvalidInput);
+    let (folder, name) = file.parent().zip(file.file_name()).ok_or_else(wrong)?;
+    let name = name.to_str().ok_or_else(wrong)?;
+    let folder = SharedFolder::open(folder)?;
+    let text = match folder.read(name, FOREIGN_LIMIT)? {
+        Some(bytes) => {
+            let text = String::from_utf8(bytes).map_err(|_| OfficeError::Shared(NotMerged::NotToml))?;
+            let merged = configuration.merged_into(&text).map_err(OfficeError::Shared)?;
+            let Some(merged) = merged else { return Ok(()) };
+            merged
+        }
+        None => configuration.whole(),
+    };
+    if text.len() as u64 > FOREIGN_LIMIT {
+        // It could not be read again.
+        return Err(std::io::Error::from(std::io::ErrorKind::FileTooLarge).into());
+    }
+    Ok(folder.replace(name, text.as_bytes())?)
 }
 
 /// Replace `path` by `bytes` in one step. The group of its folder, that of the module, reads it on
