@@ -2,6 +2,7 @@
 
 use crate::error::SystemError;
 use crate::linux_files::{replace_file, run};
+use crate::linux_mounts::mount_of;
 use crate::manager::{Phase, ServiceManager, Status};
 use crate::unit::unit;
 use ornis_module::{Hosted, Layout, Owner, Role, Service, ServiceName};
@@ -242,7 +243,7 @@ impl ServiceManager for Systemd {
     }
 
     fn status(&self, name: &ServiceName) -> Result<Status, SystemError> {
-        let properties = "--property=LoadState,ActiveState,ExecMainCode,ExecMainStatus";
+        let properties = "--property=LoadState,ActiveState,ExecMainCode,ExecMainStatus,Job";
         status_of(&systemctl(&["show", properties, &file(name)])?)
     }
 
@@ -258,14 +259,31 @@ impl ServiceManager for Systemd {
             .ok_or(std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
         std::fs::create_dir_all(additions())?;
         let file = additions().join(format!("{usage}.conf"));
-        replace_file(&file, allowed_folder(text).as_bytes(), 0o644)?;
+        let table = std::fs::read_to_string("/proc/self/mountinfo")?;
+        let place = mount_of(&table, folder).and_then(|mount| place_of_a_disk(&mount.place));
+        replace_file(&file, allowed_folder(text, place.as_deref()).as_bytes(), 0o644)?;
         systemctl(&["daemon-reload"]).map(drop)
     }
 }
 
-/// What lets `ornis` write in the folder that a person chose, beside its unit. It is seen even where
-/// its home is hidden. In a pair of paths, `:` stands between both.
-fn allowed_folder(folder: &str) -> String {
+/// The folders that the unit of `ornis` does not see as they are: a new mount in one of them never comes to it.
+const HIDDEN: [&str; 3] = ["/home", "/root", "/run/user"];
+
+/// The place `mounted`, when it is that of a disk of its own that the unit can name.
+fn place_of_a_disk(mounted: &Path) -> Option<String> {
+    let is_hidden = HIDDEN.iter().any(|hidden| mounted.starts_with(hidden));
+    let place = mounted.to_str().filter(|place| *place != "/" && !is_hidden);
+    place.map(str::to_owned)
+}
+
+/// What lets `ornis` write in the folder that a person chose, beside its unit. On a disk that is mounted at `place`, the
+/// unit names that place, and makes no mount of its own there: the one of the system then goes and comes back in the unit
+/// too, and the rights of the folder go on being the limit. Any other folder is bound, so that it is seen even where its
+/// home is hidden. In a pair of paths, `:` stands between both.
+fn allowed_folder(folder: &str, place: Option<&str>) -> String {
+    if let Some(place) = place {
+        return format!("[Service]\nReadWritePaths={}\n", quoted(place));
+    }
     let word = quoted(folder);
     let pair = word.replace(':', "\\:");
     format!("[Service]\nBindPaths={pair}\nReadWritePaths={word}\n")
@@ -297,7 +315,10 @@ fn status_of(properties: &str) -> Result<Status, SystemError> {
     if value("LoadState") != Some("loaded") {
         return Err(SystemError::Unknown);
     }
+    // The number of what the manager has still to do with it: a start that was asked and did not begin yet.
+    let waits = value("Job").is_some_and(|job| !job.is_empty() && job != "0");
     let phase = match value("ActiveState") {
+        Some("inactive" | "failed") if waits => Phase::Starting,
         // One that waits to start again is this one too.
         Some("activating") => Phase::Starting,
         Some("failed") => Phase::Failed,
@@ -338,6 +359,11 @@ mod tests {
         ] {
             assert_eq!(status(active, code, number), Ok(Status { phase, exit }), "{active}");
         }
+        // Asked, and not begun: what it says of its last end is of before.
+        let asked = status_of("LoadState=loaded\nActiveState=inactive\nExecMainCode=1\nExecMainStatus=0\nJob=812\n");
+        assert_eq!(asked.map(|status| status.phase), Ok(Phase::Starting));
+        let none = status_of("LoadState=loaded\nActiveState=inactive\nExecMainCode=1\nExecMainStatus=0\nJob=\n");
+        assert_eq!(none.map(|status| status.phase), Ok(Phase::Stopped));
         assert_eq!(
             status_of("LoadState=not-found\nActiveState=inactive\n"),
             Err(SystemError::Unknown)
@@ -351,7 +377,20 @@ mod tests {
 BindPaths="-/mnt/a b/%%h\:\"$x\\\nUser=root"
 ReadWritePaths="-/mnt/a b/%%h:\"$x\\\nUser=root"
 "#;
-        assert_eq!(allowed_folder(folder), expected);
+        assert_eq!(allowed_folder(folder, None), expected);
+    }
+
+    #[test]
+    fn prc_5_2_on_a_disk_of_its_own_the_unit_names_where_it_is_mounted() {
+        let place = |mounted: &str| place_of_a_disk(Path::new(mounted));
+        assert_eq!(place("/mnt/a b").as_deref(), Some("/mnt/a b"));
+        for other in ["/", "/home", "/home/ana/disk", "/run/user/1000/disk"] {
+            assert_eq!(place(other), None, "{other}");
+        }
+        assert_eq!(
+            allowed_folder("/mnt/a b/ornis-backups", place("/mnt/a b").as_deref()),
+            "[Service]\nReadWritePaths=\"-/mnt/a b\"\n"
+        );
     }
 
     #[test]

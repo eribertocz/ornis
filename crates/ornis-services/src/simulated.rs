@@ -267,6 +267,18 @@ impl ServiceManager for SimulatedServices {
     }
 
     fn start(&self, name: &ServiceName) -> Result<(), SystemError> {
+        let services = self.services();
+        let is_command = services
+            .get(name)
+            .is_some_and(|known| known.service.role == Role::Command);
+        drop(services);
+        if is_command {
+            // It has ended when somebody asks what it does.
+            return match self.run(name) {
+                Err(SystemError::Tool(_)) => self.set(name, Phase::Failed),
+                ran => ran,
+            };
+        }
         let fails = self.fails(name);
         self.set(name, if fails { Phase::Failed } else { Phase::Running })
     }
