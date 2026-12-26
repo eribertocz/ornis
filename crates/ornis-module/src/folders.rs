@@ -3,7 +3,7 @@
 use crate::layout::Layout;
 use crate::name::{Owner, ServiceName};
 use crate::provider::ProviderPlace;
-use crate::services::{Installation, commands};
+use crate::services::{Installation, commands, runs};
 use ornis_findings::Module;
 use ornis_release_sheet::ReleaseSheet;
 use std::path::PathBuf;
@@ -57,11 +57,13 @@ pub struct Folder {
     pub is_written: bool,
 }
 
-/// The services of `module`: its own and those of its commands.
+/// The services of `module`: its own, when it has one that runs without stopping, and those of its commands. On Windows
+/// an account exists only with its service.
 fn accounts(module: Module, sheet: &ReleaseSheet) -> Vec<ServiceName> {
     let owner = Owner::Module(module);
-    let own = std::iter::once(owner.service());
-    own.chain(commands(sheet).into_iter().map(|(name, _)| owner.command(name)))
+    let own = runs(sheet).then(|| owner.service());
+    own.into_iter()
+        .chain(commands(sheet).into_iter().map(|(name, _)| owner.command(name)))
         .collect()
 }
 

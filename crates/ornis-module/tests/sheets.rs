@@ -291,6 +291,38 @@ fn prc_5_9_every_folder_comes_after_the_one_that_holds_it() {
     assert_eq!(purpose("/var/lib/ornis/state/nucifraga"), Purpose::Places(false));
 }
 
+/// On Windows an account exists only with its service, and the folders of an account that does not exist cannot be made.
+#[test]
+fn prc_5_4_every_account_of_a_folder_is_that_of_a_service() {
+    let tool = sheet(TOOL, "menura", "menura", |sheet| {
+        sheet["commands"].as_object_mut().expect("commands").remove("serve");
+    });
+    assert!(tool.commands().start.is_none() && tool.commands().serve.is_none());
+    for layout in [
+        Layout::linux(Path::new("/")),
+        Layout::windows(Path::new("p"), Path::new("d")),
+    ] {
+        let accipiter = sheet(SERVICE, "accipiter", "accipiter", |_| {});
+        let sheets = vec![invented(), tool.clone(), accipiter];
+        let installation = Installation::new(layout, sheets, 1).with_provider(Some(true));
+        let services = installation.services();
+        let known: BTreeSet<_> = services.iter().map(|service| &service.name).collect();
+        let folders = folders_of(&installation);
+        assert!(
+            folders
+                .iter()
+                .any(|folder| folder.owner == Owner::Module(Module::Menura))
+        );
+        for folder in &folders {
+            for account in folder.accounts.iter().chain(&folder.readers) {
+                assert!(known.contains(account), "{account} of {}", folder.path.display());
+            }
+        }
+        let menura = Owner::Module(Module::Menura);
+        assert!(!known.contains(&menura.service()));
+    }
+}
+
 #[test]
 fn prc_5_9_the_folders_of_windows_are_under_those_that_the_system_states() {
     let layout = Layout::windows(Path::new("P"), Path::new("D"));

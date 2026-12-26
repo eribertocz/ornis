@@ -75,6 +75,11 @@ pub struct Installation {
     provider: Option<bool>,
 }
 
+/// Whether the module of `sheet` has a service that runs without stopping: a tool may have only commands.
+pub(crate) fn runs(sheet: &ReleaseSheet) -> bool {
+    sheet.commands().start.is_some() || sheet.commands().serve.is_some()
+}
+
 impl Installation {
     /// The installation of `sheets` in a computer with so many bytes of memory. The sheet of `ornis`
     /// itself, when it is there, is left out: `ornis` is not a module.
@@ -160,7 +165,6 @@ impl Installation {
 
     /// The memory limit of each module that runs without stopping (PRC-6.1).
     fn limits(&self) -> HashMap<Module, u64> {
-        let runs = |sheet: &ReleaseSheet| sheet.commands().start.is_some() || sheet.commands().serve.is_some();
         let running: Vec<_> = self.modules.iter().filter(|(_, sheet)| runs(sheet)).collect();
         let needs: Vec<u64> = running
             .iter()
