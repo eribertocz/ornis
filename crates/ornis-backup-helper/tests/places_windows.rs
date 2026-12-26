@@ -44,10 +44,13 @@ impl Drop for World {
     }
 }
 
+/// `path` without the prefix of a path without a limit, which the tools of the system do not take.
+fn plain(path: &Path) -> String {
+    path.display().to_string().trim_start_matches(r"\\?\").to_owned()
+}
+
 /// Make `link` a junction to `target`, as any account may.
 fn junction(link: &Path, target: &Path) -> bool {
-    // The tool of the system does not take the prefix of a path without a limit.
-    let plain = |path: &Path| path.display().to_string().trim_start_matches(r"\\?\").to_owned();
     let made = Command::new("cmd")
         .args(["/C", "mklink", "/J", &plain(link), &plain(target)])
         .output();
@@ -95,7 +98,11 @@ fn prc_5_6_a_junction_swapped_during_the_read_never_gives_the_file_of_another() 
 }
 
 fn icacls(path: &Path, arguments: &[&str]) {
-    let output = Command::new("icacls").arg(path).args(arguments).output().expect("ran");
+    let output = Command::new("icacls")
+        .arg(plain(path))
+        .args(arguments)
+        .output()
+        .expect("ran");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
 }
 
@@ -106,7 +113,11 @@ fn prc_5_4_a_folder_and_a_file_that_deny_everybody_are_read_and_deleted() {
     let folder = world.0.join(r"place\folder");
     // An account may also say that its files are only to be read.
     for path in [folder.join("key"), folder.clone()] {
-        let marked = Command::new("attrib").arg("+R").arg(path).status().expect("ran");
+        let marked = Command::new("attrib")
+            .arg("+R")
+            .arg(plain(&path))
+            .status()
+            .expect("ran");
         assert!(marked.success());
     }
     for path in [folder.join("key"), folder.clone()] {
