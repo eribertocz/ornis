@@ -71,15 +71,7 @@ impl Job {
         Self::with_limits(JobLimits::default())
     }
 
-    /// The same, whose processes together take at most `memory` bytes (PRC-6.1).
-    pub fn with_limit(memory: Option<u64>) -> io::Result<Self> {
-        Self::with_limits(JobLimits {
-            memory,
-            processes: None,
-        })
-    }
-
-    /// The same, whose processes together have at most `most`.
+    /// The same, whose processes together have at most `most` (PRC-6.1, PRC-6.2).
     pub fn with_limits(most: JobLimits) -> io::Result<Self> {
         // SAFETY: a job without a name and with the default security; the handle is owned by the
         // value returned and closed when it drops.
