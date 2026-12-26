@@ -311,3 +311,58 @@ fn net_3_6_and_arc_4_4_after_a_cut_the_authorities_are_those_of_the_certificate_
         }
     }
 }
+
+#[test]
+fn net_3_6_and_arc_4_4_the_first_certificate_of_a_service_never_comes_without_its_authorities() {
+    let both = ["ornis.example.com", "*.ornis.example.com"];
+    for call in 0.. {
+        assert!(call < 30, "it never ends");
+        let root = Authority::root("The root");
+        let (folder, address) = (Folder::default(), address());
+        folder.cut_at.set(Some(call));
+        let (chain, key) = root.leaf(&both);
+        let every = Expected::EveryService(&address);
+        let done = place(&folder).put((&chain, &key), every, &KnownRoots::new([root.der.clone()]), now());
+        folder.work_again();
+        place(&folder).settle().expect("settled");
+        let left = names(&folder);
+        assert!(
+            left.is_empty() || left == ["authorities", "certificate", "key"],
+            "{call}: {left:?}"
+        );
+        if done.is_ok() {
+            break;
+        }
+    }
+}
+
+#[test]
+fn exp_3_3_a_certificate_that_comes_back_has_its_own_authorities_also_after_a_cut() {
+    let both = ["ornis.example.com", "*.ornis.example.com"];
+    for call in 0.. {
+        assert!(call < 30, "it never ends");
+        let (first, second) = (Authority::root("First root"), Authority::root("Second root"));
+        let roots = KnownRoots::new([first.der.clone(), second.der.clone()]);
+        let (folder, address) = (Folder::default(), address());
+        let load = |task: &str, root: &Authority| {
+            let (chain, key) = root.leaf(&both);
+            let every = Expected::EveryService(&address);
+            let loaded = place(&folder).load((task, &chain, &key), every, &roots, now());
+            loaded.expect("it serves").chain
+        };
+        let old = load("one", &first);
+        let new = ornis_certificates::fingerprint(&load("two", &second)).expect("a certificate");
+        folder.cut_at.set(Some(folder.changes.get() + call));
+        let done = place(&folder).unload("two", &new);
+        folder.work_again();
+        let of = if there(&folder).expect("a pair").chain == old {
+            &first
+        } else {
+            &second
+        };
+        assert_eq!(folder.files.borrow()["authorities"], of.pem, "{call}");
+        if done.is_ok() {
+            break;
+        }
+    }
+}

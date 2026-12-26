@@ -120,6 +120,12 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
         Ok(chain.zip(key))
     }
 
+    /// The authorities whose file has `ending` after its name, when the service has such a file.
+    fn authorities(&self, ending: &str) -> Result<Option<String>, F::Error> {
+        let name = self.files.authorities.as_ref().map(|name| format!("{name}{ending}"));
+        name.map_or(Ok(None), |name| self.folder.read(&name))
+    }
+
     /// Put the files of `pair` with `ending` after their names.
     fn write(&self, (chain, key): &Pair, authorities: Option<&str>, ending: &str) -> Result<(), F::Error> {
         let names = [&self.files.key, &self.files.certificate].map(|name| format!("{name}{ending}"));
@@ -154,11 +160,11 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
         let waiting = self.pair(NEXT)?.filter(is_whole);
         let there = self.pair("")?.filter(is_whole);
         if let Some(waiting) = waiting.filter(|waiting| there.as_ref().is_none_or(|there| there == waiting)) {
-            let authorities = match &self.files.authorities {
-                Some(name) => self.folder.read(&format!("{name}{NEXT}"))?,
-                None => None,
-            };
-            self.write(&waiting, authorities.as_deref(), "")?;
+            let authorities = self.authorities(NEXT)?;
+            // Without the authorities of its service the cut came before all of it waited: nothing took its place yet.
+            if self.files.authorities.is_none() || authorities.is_some() {
+                self.write(&waiting, authorities.as_deref(), "")?;
+            }
         }
         self.forget_next()
     }
@@ -225,7 +231,7 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
         // While it is replaced it is of no task.
         self.folder.remove(&file)?;
         match self.pair("")? {
-            Some(there) => self.write(&there, None, BEFORE)?,
+            Some(there) => self.write(&there, self.authorities("")?.as_deref(), BEFORE)?,
             None => self
                 .names()
                 .try_for_each(|name| self.folder.remove(&format!("{name}{BEFORE}")))?,
@@ -245,8 +251,9 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
         }
         match self.pair(BEFORE)?.filter(is_whole) {
             Some(before) => {
-                self.write(&before, None, NEXT)?;
-                self.write(&before, None, "")?;
+                let authorities = self.authorities(BEFORE)?.or(self.authorities("")?);
+                self.write(&before, authorities.as_deref(), NEXT)?;
+                self.write(&before, authorities.as_deref(), "")?;
                 self.forget_next()
             }
             // The certificate goes first: without it there is no pair.
@@ -257,10 +264,7 @@ impl<'folder, F: SecretFolder> Place<'folder, F> {
     }
 
     fn replace(&self, pair: &Pair, root: &str) -> Result<(), F::Error> {
-        let authorities = match &self.files.authorities {
-            Some(name) => self.folder.read(name)?,
-            None => None,
-        };
+        let authorities = self.authorities("")?;
         let has_root = self.files.authorities.is_none() || authorities.as_deref() == Some(root);
         if has_root && self.pair("")?.as_ref() == Some(pair) {
             return Ok(());
