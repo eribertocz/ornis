@@ -165,7 +165,7 @@ impl Helper {
                 let row = self.row()?;
                 empty_all(self.parts.places.as_ref(), [row.exchange_of(module)?]).map(nothing)
             }
-            Ask::Copy { module } => self.copy(&self.row()?, module).map(nothing),
+            Ask::Copy { module } => self.copy(&self.row()?, task, module).map(nothing),
             Ask::Backup {} => self.backup(&self.row()?, stream),
             Ask::Check { recovery } => self.check(&self.row()?, (task, recovery.as_ref()), stream),
             Ask::Open { recovery } => self.open(&self.row()?, (task, recovery.as_ref()), stream).map(nothing),
@@ -173,6 +173,13 @@ impl Helper {
                 self.forget_checked();
                 self.clear(&self.row()?).map(nothing)
             }
+        }
+    }
+
+    /// Empty `exchanges` after something else of `task` failed: that is what is answered, and the log has this one.
+    pub(crate) fn clean<'folder>(&self, task: TaskIdentifier, exchanges: impl IntoIterator<Item = &'folder Folder>) {
+        if let Err(refusal) = empty_all(self.parts.places.as_ref(), exchanges) {
+            self.say(Some(task), "clean", Some(&refusal));
         }
     }
 

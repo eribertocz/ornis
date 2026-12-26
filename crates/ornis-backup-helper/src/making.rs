@@ -1,7 +1,7 @@
 //! Making a backup (BKP-1.3): what is in each part, and where it is read.
 
 use crate::authority::Authority;
-use crate::helper::{Helper, empty_all};
+use crate::helper::Helper;
 use crate::message::Told;
 use crate::places::{Found, Places};
 use crate::refusal::Refusal;
@@ -12,6 +12,7 @@ use ornis_backup::{
 };
 use ornis_local_call::Stream;
 use ornis_module::{Folder, Owner};
+use ornis_random::TaskIdentifier;
 use ornis_release_sheet::BackupMethod;
 use std::io::{ErrorKind, Write};
 
@@ -57,7 +58,9 @@ impl<W: Write> Making<'_, W> {
         let is_apart = |name: &str| is_unfinished(name) || OF_THE_TASK.contains(&name) || RECORD_FILES.contains(&name);
         self.add(state, "state/", &is_apart)?;
         self.writer.part(RECORD, self.row.version.clone(), Method::None)?;
-        self.add(state, "", &|name| !RECORD_FILES.contains(&name))?;
+        // `ornis` copies it there while it writes no entry: the file of its state grows meanwhile.
+        let exchange = self.row.exchange(Owner::Ornis)?;
+        self.add(exchange, "", &|name| !RECORD_FILES.contains(&name))?;
         self.writer.part(AUTHORITY, self.row.version.clone(), Method::None)?;
         if let Some(Authority { root, sealed }) = authority {
             for (path, text) in [("root-key.age", sealed), ("root.pem", Some(root))] {
@@ -154,7 +157,7 @@ impl Helper {
 
     /// Copy the durable places of the module `name`, which is stopped, to its exchange folder: one folder for each,
     /// also for one that is empty (DLV-10.7).
-    pub(crate) fn copy(&self, row: &Row, name: &str) -> Result<(), Refusal> {
+    pub(crate) fn copy(&self, row: &Row, task: TaskIdentifier, name: &str) -> Result<(), Refusal> {
         let (module, sheet) = row.module(name)?;
         if sheet.backup() != BackupMethod::StoppedCopy {
             return Err(Refusal::Unknown);
@@ -164,7 +167,7 @@ impl Helper {
         let copied = self.has_room(exchange, &places);
         let copied = copied.and_then(|()| self.copy_places(exchange, &places));
         if copied.is_err() {
-            empty_all(self.parts.places.as_ref(), [exchange])?;
+            self.clean(task, [exchange]);
         }
         copied
     }

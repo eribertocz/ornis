@@ -228,6 +228,7 @@ impl World {
             file(self.layout.state(ornis), name, name);
         }
         file(self.layout.state(ornis), "record-head.json", "head");
+        self.leave_the_record();
         file(self.layout.state(ornis), "people.json.new", "half");
         file(self.layout.secrets(ornis), "login-codes.json", "SECRET-OF-ORNIS");
         file(self.layout.secrets(ACCIPITER), "session.key", "SECRET-OF-ACCIPITER");
@@ -276,7 +277,16 @@ impl World {
         self.backup_only()
     }
 
+    /// The copy of its record that `ornis` makes before each backup.
+    pub fn leave_the_record(&self) {
+        for (name, text) in [("record.jsonl", "the copy"), ("record-head.json", "its head")] {
+            let copy = Thing::File(text.as_bytes().to_vec());
+            self.places.put(&self.layout.exchange(Owner::Ornis), name, copy);
+        }
+    }
+
     pub fn backup_only(&self) -> (Vec<u8>, Value) {
+        self.leave_the_record();
         let mut pipe = Pipe::default();
         let answer = self.ask_as(TASK, &json!({ "kind": "backup" }), &mut pipe);
         assert_eq!(

@@ -206,7 +206,15 @@ impl Installation {
             name: hosted.service.clone(),
             role: Role::Ornis,
             owner: Owner::Ornis,
-            writes: vec![state, configurations, self.layout.staging(), hosted.logs.clone()],
+            writes: vec![
+                state,
+                configurations,
+                self.layout.staging(),
+                // The one of its own is made again each time it is emptied: a unit that names it would keep the old one.
+                // The rights of the others let nobody in.
+                self.layout.exchanges(),
+                hosted.logs.clone(),
+            ],
             hosted,
             groups: owners
                 .chain([Owner::IssuingHelper])

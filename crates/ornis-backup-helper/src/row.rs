@@ -11,7 +11,7 @@ use ornis_updater_files::Kept;
 /// Every exchange folder that an installation in `layout` may have, for who does not know which row it is.
 pub(crate) fn possible_exchanges(layout: &Layout) -> Vec<Folder> {
     let modules = Module::ALL.into_iter().map(Owner::Module);
-    let owners = modules.chain([Owner::Provider]);
+    let owners = modules.chain([Owner::Provider, Owner::Ornis]);
     let folder = |owner: Owner| Folder {
         path: layout.exchange(owner),
         owner,

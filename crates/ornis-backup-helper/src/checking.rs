@@ -149,7 +149,7 @@ impl Helper {
         let Exchanges { places, folders, .. } = exchanges;
         let given = put.and_then(|()| folders.values().try_for_each(|folder| places.give(folder)));
         if given.is_err() {
-            self.clear(row)?;
+            self.clean(task, row.exchanges());
         }
         Ok(given?)
     }

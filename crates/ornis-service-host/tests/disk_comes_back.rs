@@ -11,7 +11,7 @@ mod disk;
 mod support;
 
 use disk::Disk;
-use ornis_module::Owner;
+use ornis_module::{Owner, folders_of};
 use ornis_services::{Ground, Inside, LinuxGround, ServiceManager};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -37,13 +37,18 @@ fn choose(world: &World, disk: &Disk) -> (PathBuf, PathBuf) {
     let folder = disk.place.join("ornis-backups");
     world.manager.allow_folder("backups", &folder).expect("allowed");
     let (alive, refused) = (folder.join("alive"), disk.place.join("not-of-ornis"));
+    write_all_the_time(world, &alive, &refused);
+    (alive, refused)
+}
+
+/// Put in the place of `ornis` a program that writes `alive`, and tries to make `refused`, all the time.
+fn write_all_the_time(world: &World, alive: &Path, refused: &Path) {
     let script = format!(
         "#!/bin/sh\nwhile :; do date +%s%N > {}; touch {}; sleep 0.05; done 2> /dev/null\n",
         alive.display(),
         refused.display()
     );
     std::fs::write(world.installation.layout().program(Owner::Ornis, "ornis"), script).expect("written");
-    (alive, refused)
 }
 
 fn main_process() -> String {
@@ -79,6 +84,31 @@ fn mounts() -> String {
         read(&own),
         read("/proc/self/mountinfo")
     )
+}
+
+/// The backup helper makes the exchange folder of `ornis` again each time it empties it (BKP-1.11).
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn bkp_1_11_the_unit_of_ornis_writes_in_its_exchange_folder_after_it_is_made_again() {
+    let world = World::new(SERVES, SERVES);
+    let layout = world.installation.layout();
+    let folders: Vec<_> = folders_of(&world.installation)
+        .into_iter()
+        .filter(|folder| folder.path == layout.exchange(Owner::Ornis))
+        .collect();
+    assert_eq!(folders.len(), 1);
+    let (alive, refused) = (
+        folders[0].path.join("alive"),
+        layout.exchange(support::FIRST).join("of-ornis"),
+    );
+    write_all_the_time(&world, &alive, &refused);
+    world.start(Owner::Ornis);
+    for _ in 0..2 {
+        assert!(writes(&alive, Duration::from_secs(20)), "{}", mounts());
+        LinuxGround.remove(&folders).expect("removed");
+        LinuxGround.make(&folders).expect("made");
+    }
+    assert!(!refused.exists(), "that of a module is closed to it");
 }
 
 /// A disk that was not there when `ornis` started: its unit sees it when it comes, and nobody starts anything.

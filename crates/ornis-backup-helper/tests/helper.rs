@@ -50,6 +50,10 @@ fn bkp_1_3_and_prc_5_6_a_backup_holds_every_part_and_nothing_of_the_task_that_ma
         ["configuration/ornis.toml", "state/people.json"]
     );
     assert_eq!(paths(manifest, "record"), ["record-head.json", "record.jsonl"]);
+    // Of the copy, and not of the file that grows (BKP-1.11).
+    let record = manifest.part("record").expect("a part");
+    let sizes: Vec<u64> = record.files.iter().map(|file| file.bytes).collect();
+    assert_eq!(sizes, ["its head".len() as u64, "the copy".len() as u64]);
     assert_eq!(paths(manifest, "authority"), ["root-key.age", "root.pem"]);
     assert_eq!(
         paths(manifest, "secrets"),

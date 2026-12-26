@@ -146,3 +146,23 @@ fn bkp_2_10_case_6k_a_module_with_more_files_than_a_manifest_names_is_named() {
         (&json!("failed"), &json!("ORN_BKP_INCOMPLETE"), &json!("accipiter"))
     );
 }
+
+/// The first failure is the one that a person has to read; that of the cleaning after it is in the log.
+#[test]
+fn prc_5_9_when_the_cleaning_fails_too_the_answer_is_the_first_failure() {
+    let world = World::new();
+    let state = world.layout.state(CEYX).join("boards");
+    world.places.put(&state, "planted", Thing::Hostile);
+    world.places.hold_after_the_next(&world.layout.exchange(CEYX));
+    let answer = world.ask(&json!({ "kind": "copy", "module": "ceyx" }));
+    assert_eq!(
+        (&answer["reason"], &answer["item"]),
+        (&json!("content"), &json!("planted"))
+    );
+    let lines = world.log.lines();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.message.contains("clean") && line.message.contains("ceyx"))
+    );
+}

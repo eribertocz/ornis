@@ -122,6 +122,8 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         of_ornis(layout.configuration(Owner::Ornis), Purpose::Configuration),
         of_ornis(layout.secrets(Owner::Ornis), Purpose::Secrets),
         of_ornis(layout.logs(Owner::Ornis), Purpose::Logs),
+        // Where it leaves the copy of its record for the backup helper (BKP-1.11).
+        of_ornis(layout.exchange(Owner::Ornis), Purpose::Exchange),
     ]);
     folders.extend(helper_folders(layout));
     if installation.has_provider_on() {

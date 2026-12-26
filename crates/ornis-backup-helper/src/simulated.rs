@@ -29,6 +29,8 @@ struct State {
     room: Option<usize>,
     /// The folders that cannot be emptied, because their module holds something open.
     held: Vec<PathBuf>,
+    /// Those that are so after the next time.
+    held_later: Vec<PathBuf>,
     /// How many calls work before one fails.
     works: Option<usize>,
 }
@@ -38,6 +40,10 @@ impl State {
     fn renew(&mut self, exchange: &Folder) -> Result<(), BackupError> {
         if self.held.contains(&exchange.path) {
             return Err(BackupError::System(ErrorKind::ResourceBusy));
+        }
+        if self.held_later.contains(&exchange.path) {
+            self.held_later.retain(|held| *held != exchange.path);
+            self.held.push(exchange.path.clone());
         }
         self.folders.remove(&exchange.path);
         Ok(())
@@ -73,6 +79,11 @@ impl SimulatedPlaces {
     /// Let nobody empty the folder `folder`.
     pub fn hold(&self, folder: &Path) {
         self.state().held.push(folder.to_owned());
+    }
+
+    /// The same, once it was emptied one time more.
+    pub fn hold_after_the_next(&self, folder: &Path) {
+        self.state().held_later.push(folder.to_owned());
     }
 
     /// Let only `bytes` more be written.
