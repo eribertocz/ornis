@@ -65,12 +65,17 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
             "nothing was made"
         );
     }
-    // Another kind, whose files are all of the account that its options say, and which takes a new owner without a word.
+    // Another kind, whose files are all of the account that its options say, and which takes a new owner without a word:
+    // that of the system, and then that of `ornis`, which owns the chosen folder too.
     let mut disk = Disk::new("ntfs", "mkfs.ntfs -F -Q");
     let ornis = ornis_services::account("ornis").expect("installed").0;
-    disk.options = format!("loop,uid={ornis}");
-    disk.mount_at_start();
-    assert_eq!(make(&disk.place, services), Err(SystemError::Unfit(Unfit::NoOwners)));
+    let taken = SystemError::Taken(disk.place.clone());
+    for (user, refused) in [(0, SystemError::Unfit(Unfit::NoOwners)), (ornis, taken)] {
+        disk.options = format!("loop,uid={user},gid=0,umask=022");
+        disk.mount_at_start();
+        assert_eq!(make(&disk.place, services), Err(refused), "{user}");
+        disk.take_out();
+    }
     assert!(!disk.place.join("ornis-backups").exists());
     drop(disk);
     let disk = Disk::new("own", "mkfs.ext4");
