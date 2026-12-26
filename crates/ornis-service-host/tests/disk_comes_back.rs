@@ -13,7 +13,9 @@ mod support;
 use disk::Disk;
 use ornis_module::Owner;
 use ornis_services::{Ground, Inside, LinuxGround, ServiceManager};
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 use support::{SERVES, World, until};
 
 /// What a tool of the system says.
@@ -22,12 +24,9 @@ fn said(program: &str, arguments: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-#[test]
-#[ignore = "it mounts disks in this computer: `just system` runs it"]
-fn bkp_1_7_case_6c_the_unit_of_ornis_sees_a_disk_that_comes_back_without_a_start() {
-    let world = World::new(SERVES, SERVES);
-    let disk = Disk::new("back", "mkfs.ext4");
-    disk.mount_at_start();
+/// Choose the folder of the backups on `disk`, and put in the place of `ornis` a program that writes there all the time:
+/// the file with the instant of its last writing, and the one that only the limits of its folder keep it from making.
+fn choose(world: &World, disk: &Disk) -> (PathBuf, PathBuf) {
     let services = world.installation.services();
     let inside = Inside {
         name: "ornis-backups",
@@ -44,10 +43,88 @@ fn bkp_1_7_case_6c_the_unit_of_ornis_sees_a_disk_that_comes_back_without_a_start
         refused.display()
     );
     std::fs::write(world.installation.layout().program(Owner::Ornis, "ornis"), script).expect("written");
+    (alive, refused)
+}
+
+fn main_process() -> String {
+    said("systemctl", &["show", "--property=MainPID", "--value", "ornis"])
+}
+
+/// Start `ornis` while there is no disk, and wait until it goes round without it.
+fn start_without(world: &World, alive: &Path) {
+    world.start(Owner::Ornis);
+    until("it runs", || main_process() != "0");
+    assert!(!writes(alive, Duration::from_secs(1)), "there is no disk");
+}
+
+/// Whether the program writes in `alive` within `time`.
+fn writes(alive: &Path, time: Duration) -> bool {
+    let (started, before) = (Instant::now(), std::fs::read_to_string(alive).unwrap_or_default());
+    while started.elapsed() < time {
+        if std::fs::read_to_string(alive).is_ok_and(|now| !now.is_empty() && now != before) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+/// What the unit of `ornis` sees mounted, and what the system does.
+fn mounts() -> String {
+    let own = format!("/proc/{}/mountinfo", main_process());
+    let unit = said("systemctl", &["cat", "ornis"]);
+    let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+    format!(
+        "{unit}\n--- in the unit\n{}\n--- outside\n{}",
+        read(&own),
+        read("/proc/self/mountinfo")
+    )
+}
+
+/// A disk that was not there when `ornis` started: its unit sees it when it comes, and nobody starts anything.
+#[test]
+#[ignore = "it mounts disks in this computer: `just system` runs it"]
+fn bkp_1_7_case_6c_the_unit_of_ornis_sees_a_disk_that_was_not_there_at_its_start() {
+    let world = World::new(SERVES, SERVES);
+    let disk = Disk::new("late", "mkfs.ext4");
+    disk.mount_at_start();
+    let (alive, refused) = choose(&world, &disk);
+    disk.take_out();
+    start_without(&world, &alive);
+    let process = main_process();
+    disk.mount_at_start();
+    assert!(writes(&alive, Duration::from_secs(20)), "{}", mounts());
+    assert!(!refused.exists(), "the rights of the folder are the limit");
+    assert_eq!(main_process(), process);
+}
+
+/// The unit hides `/home`: a disk that comes there later is seen only from the next start of `ornis` on.
+#[test]
+#[ignore = "it mounts disks in this computer: `just system` runs it"]
+fn bkp_1_7_the_unit_of_ornis_sees_a_disk_that_comes_below_home_only_after_a_start() {
+    let world = World::new(SERVES, SERVES);
+    let disk = Disk::below("home", "late", "mkfs.ext4");
+    disk.mount_at_start();
+    let (alive, _) = choose(&world, &disk);
+    disk.take_out();
+    start_without(&world, &alive);
+    disk.mount_at_start();
+    assert!(!writes(&alive, Duration::from_secs(5)), "{}", mounts());
+    disk::run("systemctl", &["restart", "--no-block", "ornis"]);
+    assert!(writes(&alive, Duration::from_secs(20)), "{}", mounts());
+}
+
+#[test]
+#[ignore = "it mounts disks in this computer: `just system` runs it"]
+fn bkp_1_7_case_6c_the_unit_of_ornis_sees_a_disk_that_comes_back_without_a_start() {
+    let world = World::new(SERVES, SERVES);
+    let disk = Disk::new("back", "mkfs.ext4");
+    disk.mount_at_start();
+    let (alive, refused) = choose(&world, &disk);
     world.start(Owner::Ornis);
     let written = || std::fs::read_to_string(&alive).unwrap_or_default();
     until("it writes on the disk", || !written().is_empty());
-    let process = said("systemctl", &["show", "--property=MainPID", "--value", "ornis"]);
+    let process = main_process();
     for _ in 0..2 {
         // It may be writing at that very moment.
         until("the disk goes", || {
@@ -67,12 +144,8 @@ fn bkp_1_7_case_6c_the_unit_of_ornis_sees_a_disk_that_comes_back_without_a_start
             "nothing in its place"
         );
         disk.mount_at_start();
-        let before = written();
-        until("it writes on it again", || written() != before);
+        assert!(writes(&alive, Duration::from_secs(20)), "{}", mounts());
     }
     assert!(!refused.exists(), "the rights of the folder are the limit");
-    assert_eq!(
-        said("systemctl", &["show", "--property=MainPID", "--value", "ornis"]),
-        process
-    );
+    assert_eq!(main_process(), process);
 }

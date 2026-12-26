@@ -9,13 +9,27 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// What a tool of the system says, for a person who reads why a test failed.
+pub fn told(program: &str, arguments: &[&str]) -> String {
+    let output = Command::new(program).args(arguments).output();
+    let said = output.map(|output| String::from_utf8_lossy(&output.stdout).into_owned());
+    format!("--- {program} {arguments:?}\n{}\n", said.unwrap_or_default())
+}
+
 pub fn run(program: &str, arguments: &[&str]) {
     let output = Command::new(program).args(arguments).output().expect("ran");
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
-        let lines = Command::new("journalctl").args(["--no-pager", "--lines=20"]).output();
-        let lines = lines.map(|lines| String::from_utf8_lossy(&lines.stdout).into_owned());
-        panic!("{program} {arguments:?}: {said}\n{}", lines.unwrap_or_default());
+        // What a person would look at: the unit, what it needs, and what else failed.
+        let unit = arguments.last().copied().unwrap_or_default();
+        let looks: [&[&str]; 4] = [
+            &["systemctl", "status", "--no-pager", "--full", unit],
+            &["systemctl", "list-dependencies", "--no-pager", "--plain", unit],
+            &["systemctl", "--no-pager", "--failed"],
+            &["journalctl", "--no-pager", "--lines=40"],
+        ];
+        let seen: String = looks.iter().map(|look| told(look[0], &look[1..])).collect();
+        panic!("{program} {arguments:?}: {said}\n{seen}");
     }
 }
 
@@ -31,13 +45,18 @@ pub struct Disk {
 impl Disk {
     /// A disk of 64 MiB that `make`, a program of the system with its options, gives its format.
     pub fn new(name: &str, make: &str) -> Self {
+        // Not in `/mnt`: a machine of CI has a disk of its own for it, which may not come.
+        Self::below("srv", name, make)
+    }
+
+    /// The same, whose place is in the folder `above` of the root.
+    pub fn below(above: &str, name: &str, make: &str) -> Self {
         let name = format!("ornis{name}{}", std::process::id());
         let disk = Self {
             file: Path::new("/srv").join(format!("{name}.disk")),
-            // Not in `/mnt`: a machine of CI has a disk of its own for it, which may not come.
-            place: Path::new("/srv").join(&name),
+            place: Path::new("/").join(above).join(&name),
             options: "loop".into(),
-            unit: Path::new("/etc/systemd/system").join(format!("srv-{name}.mount")),
+            unit: Path::new("/etc/systemd/system").join(format!("{above}-{name}.mount")),
         };
         std::fs::create_dir_all(&disk.place).expect("made");
         let file = std::fs::File::create_new(&disk.file).expect("made");
@@ -65,6 +84,11 @@ impl Disk {
         run("umount", &[self.place()]);
     }
 
+    /// Take it out, and wait until the system says that it is gone.
+    pub fn take_out(&self) {
+        run("systemctl", &["stop", self.unit()]);
+    }
+
     fn unit(&self) -> &str {
         self.unit.file_name().and_then(|name| name.to_str()).expect("a name")
     }
@@ -88,7 +112,7 @@ impl Disk {
     /// Mount it when somebody uses its place, as the configuration of the system does.
     pub fn mount_when_used(&self) {
         self.mount_with_a_unit();
-        run("systemctl", &["stop", self.unit()]);
+        self.take_out();
         let text = format!(
             "[Automount]\nWhere={}\n[Install]\nWantedBy=local-fs.target\n",
             self.place()
