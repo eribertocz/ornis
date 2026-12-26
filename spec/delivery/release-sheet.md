@@ -103,6 +103,7 @@ knowledge of a module that the sheet could hold.
 | `configuration.bindings.outside_place` | key | No; from C6 1.2 | The folder of the outside copy | DLV-6.9 |
 | `configuration.bindings.network_proxy` | key | No; from C6 1.2 | The proxy for what leaves the installation | DLV-6.9 |
 | `configuration.bindings.chosen_addresses` | boolean | No; from C6 1.2 | Whether it connects to outside addresses that an administrator chooses | DLV-6.9 |
+| `configuration.bindings.own_secrets` | key | No; from C6 1.3 | The folder of the secrets that a person enters in the module | DLV-6.10 |
 | `configuration.bindings.role_mapping` | `{key, roles[]}` or `null` | Yes | Where the mapping group → role is written, and the roles the module publishes | DLV-6.7 |
 | `configuration.bindings.generated_secrets[]` | list of `{key, bytes}` | Yes; may be empty | Secrets generated once at installation, 16 to 64 bytes | DLV-6.7 |
 | `configuration.bindings.peers` | object, module name → key | Yes; may be empty | Where the address of each other module is written | DLV-6.7 |
@@ -165,6 +166,6 @@ knowledge of a module that the sheet could hold.
 | 14h | `commands.end_sessions` without `{file}`, with it twice, or as `--file={file}`; `{file}` in `commands.start` or in `commands.count_private_loss` | `ORN_DLV_SHEET_INVALID` | DLV-5.6 |
 | 14i | `apply_aliases` without `undo_aliases`; a client identifier without its secret; an order in a `tool` | `ORN_DLV_SHEET_INVALID` | DLV-6.9, DLV-7.9 |
 | 14j | `backup.signature_path` = `//other.example`, `https://other.example`, `/a/../b` or `/a?b`; with the method `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.9 |
-| 14k | A sheet of C6 `1.3` without `describe_import` and `import`, and with both, in a `service` and in a `tool`; a sheet of `1.2` with both | Valid; `ORN_DLV_SHEET_INVALID` naming the field | DLV-5.2, DLV-10.11 |
+| 14k | A sheet of C6 `1.3` without `describe_import`, `import` and `own_secrets`, and with them, in a `service` and in a `tool`; a sheet of `1.2` with each | Valid; `ORN_DLV_SHEET_INVALID` naming the field | DLV-5.2, DLV-6.10, DLV-10.11 |
 | 14l | One of the two without the other; `import` without `{key_file}`, with `{archive}` twice or as `--from={archive}`; `{archive}` in `commands.restore` | `ORN_DLV_SHEET_INVALID` | DLV-5.6, DLV-10.11 |
 | 15 | One `durable` place with `configuration_key` = `null` and `places` = `["directory"]` | Accepted; no finding | DLV-9.6 |

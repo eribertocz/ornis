@@ -18,7 +18,7 @@ workflows; this file names what is approved and for what.
 | Console | TypeScript (strict), Svelte 5, Vite; Ark UI, Lucide, Inter and ICU MessageFormat as in Ceyx | MIT; Inter OFL-1.1 |
 | Asynchronous runtime, HTTP | tokio, hyper, hyper-util, axum, hyper-rustls | MIT |
 | TLS | rustls with aws-lc-rs; rustls-platform-verifier for public roots | Apache-2.0/MIT/ISC; aws-lc also OpenSSL |
-| Formats | serde, serde_json, toml, semver, plist | MIT/Apache-2.0 |
+| Formats | serde, serde_json, toml, toml_edit (to change keys of a file and keep the rest, DLV-6.11), semver, plist | MIT/Apache-2.0 |
 | Logs | tracing | MIT |
 | System calls on Linux and macOS | rustix, named only by `ornis-durable`, by `ornis-clock` (only the clock that counts the sleep of the computer) by `ornis-local-call` (only the account of the other end, ARC-1.3 and ARC-1.4) and, from #155, by the programs that touch files with more rights than `ornis` [Maintainer, decision 61] | Apache-2.0/MIT |
 | Time zones | jiff, named only by the crate of the clock [Maintainer, decision 60] | MIT |
