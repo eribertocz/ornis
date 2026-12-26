@@ -54,8 +54,8 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
 - **IDP-3.1.** The sign-in, registration and passkey screens are those of the provider in use.
   `ornis` builds none of them (PRI-3).
 - **IDP-3.2.** For the bundled provider, `ornis` configures those screens, applies the Ornis
-  brand, offers Spanish and English, and keeps them current with each release. Its logos are `mark-light` and `mark-dark`,
-  its small icon is `mark-small-light` (EXP-7.7), and its background is a plain one of the color of the page: no picture of the provider's own stays.
+  brand, offers Spanish and English, and keeps them current with each release. Its logos are `ornis-mark` and `ornis-mark-dark`,
+  its small icon is `ornis-mark-small` (EXP-7.7), and its background is a plain one of the color of the page: no picture of the provider's own stays.
 - **IDP-3.3.** The screen "People and roles" is a screen of `ornis` (ACS-6.1), shown only to
   administrators (ADM-2).
 
