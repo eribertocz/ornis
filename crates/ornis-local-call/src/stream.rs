@@ -106,8 +106,10 @@ fn say_that_it_works(shared: &Shared<'_>, every: Duration, done: &Receiver<()>) 
         let mut connection = locked(shared);
         connection.begin_again(MESSAGE_TIME);
         let said = connection.write_all(&[WORKING]).and_then(|()| connection.flush());
-        if said.is_err() {
-            return;
+        match said.map_err(|error| error.kind()) {
+            // A caller that is slow is still there, and one byte is written or is not.
+            Ok(()) | Err(ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
+            Err(_) => return,
         }
     }
 }
@@ -200,6 +202,55 @@ mod tests {
             answer_saying(&mut receiver, (CallerKind::Account, message), &mut serve, every)
         });
         assert_eq!(ask(&mut caller, b"message", &mut Nothing), Ok(b"message".to_vec()));
+        assert_eq!(serving.join().expect("ended"), Ok(()));
+    }
+
+    /// A connection whose caller takes nothing for a while: the first writes of one byte end by their time.
+    struct Slow {
+        end: End,
+        fails: u32,
+    }
+
+    impl Read for Slow {
+        fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+            self.end.read(bytes)
+        }
+    }
+
+    impl Write for Slow {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if bytes == [WORKING] && self.fails > 0 {
+                self.fails -= 1;
+                let kinds = [ErrorKind::TimedOut, ErrorKind::WouldBlock];
+                return Err(kinds[self.fails as usize % 2].into());
+            }
+            self.end.write(bytes)
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.end.flush()
+        }
+    }
+
+    impl Timed for Slow {
+        fn begin_again(&mut self, _: Duration) {}
+    }
+
+    #[test]
+    fn arc_1_3_one_slow_moment_of_the_caller_does_not_end_the_word_that_the_receiver_works() {
+        let (mut caller, end) = End::pair();
+        let every = Duration::from_millis(2);
+        let serving = std::thread::spawn(move || {
+            let mut slow = Slow { end, fails: 4 };
+            let mut serve = |_: CallerKind, _: &[u8], _: &mut dyn Stream| {
+                std::thread::sleep(every * 50);
+                Vec::new()
+            };
+            answer_saying(&mut slow, (CallerKind::Account, Vec::new()), &mut serve, every)
+        });
+        let mut lead = [0];
+        caller.read_exact(&mut lead).expect("a word");
+        assert_eq!(lead, [WORKING]);
         assert_eq!(serving.join().expect("ended"), Ok(()));
     }
 }
