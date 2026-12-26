@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// One end of a connection in memory.
-struct End {
+pub(crate) struct End {
     written: Sender<Vec<u8>>,
     others: Queue<Vec<u8>>,
     /// What arrived and was not read yet.
@@ -17,7 +17,7 @@ struct End {
 }
 
 impl End {
-    fn pair() -> (Self, Self) {
+    pub(crate) fn pair() -> (Self, Self) {
         let ((one, others_of_two), (two, others_of_one)) = (channel(), channel());
         let end = |written, others| Self {
             written,
