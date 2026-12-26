@@ -36,12 +36,19 @@ impl fmt::Display for NotMerged {
 
 impl std::error::Error for NotMerged {}
 
+/// The content of `text`, with where each thing is; `None` when it is not valid TOML. The other parser says that first: the
+/// one that knows the places goes on reading after a mistake, and its fuzz target found a version that ended the program there.
+fn parsed(text: &str) -> Option<Document<&str>> {
+    let _valid: toml::Table = text.trim_start_matches(text::MARK).parse().ok()?;
+    Document::parse(text).ok()
+}
+
 /// `text` with `keys`, and every other key, comment and line as it was, byte for byte; `None` when they all have their values
 /// already.
 pub(crate) fn merged(text: &str, keys: &Keys) -> Result<Option<String>, NotMerged> {
     let mut current = text.to_owned();
     for changes in 0..=MOST_CHANGES {
-        let document = Document::parse(current.as_str()).map_err(|_| match changes {
+        let document = parsed(&current).ok_or(match changes {
             0 => NotMerged::NotToml,
             // Something that was there cannot stand beside a key of `ornis`.
             _ => NotMerged::TooManyChanges,

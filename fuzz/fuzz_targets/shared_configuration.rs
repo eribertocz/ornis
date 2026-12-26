@@ -1,5 +1,5 @@
 //! The configuration that a module writes too (DLV-6.11), on any text: nothing makes `ornis` panic, what it writes is TOML
-//! where each of its keys has its value, and the lines that come after the last change are the same bytes.
+//! where each of its keys has its value, and everything else is as the module wrote it.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -50,6 +50,31 @@ static CONFIGURATION: LazyLock<Configuration> = LazyLock::new(|| {
     configuration.expect("a configuration")
 });
 
+/// What `text` has that is not of `ornis`, or `None` when the module put something else where a table of `ornis` goes.
+fn of_the_module(text: &str) -> Option<toml::Table> {
+    /// Take `path` out of `table`, and each table of it that is then empty.
+    fn take(table: &mut toml::Table, path: &[&str]) -> Option<()> {
+        let (first, rest) = path.split_first()?;
+        if rest.is_empty() {
+            table.remove(*first);
+            return Some(());
+        }
+        let Some(inner) = table.get_mut(*first) else {
+            return Some(());
+        };
+        take(inner.as_table_mut()?, rest)?;
+        if inner.as_table().is_some_and(toml::Table::is_empty) {
+            table.remove(*first);
+        }
+        Some(())
+    }
+    let mut table: toml::Table = text.trim_start_matches('\u{feff}').parse().ok()?;
+    for path in [&["l"][..], &["r"], &["s", "a"], &["s", "p", "q"], &["i", "s"]] {
+        take(&mut table, path)?;
+    }
+    Some(table)
+}
+
 fuzz_target!(|text: &str| {
     let text = format!("{text}{LAST}");
     let Ok(Some(merged)) = CONFIGURATION.merged_into(&text) else {
@@ -57,6 +82,11 @@ fuzz_target!(|text: &str| {
     };
     assert!(merged.contains(LAST), "{merged:?}");
     assert_eq!(CONFIGURATION.merged_into(&merged), Ok(None), "{merged:?}");
+    if let Some(before) = of_the_module(&text) {
+        // As text, because a number that is none is not equal to itself.
+        let after = of_the_module(&merged).map(|table| format!("{table:?}"));
+        assert_eq!(after, Some(format!("{before:?}")), "{merged:?}");
+    }
     // Read by the other library, which the modules may use.
     let (found, own) = (merged.trim_start_matches('\u{feff}'), CONFIGURATION.whole());
     let found: toml::Table = found.parse().expect("TOML");

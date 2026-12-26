@@ -228,7 +228,10 @@ fn dlv_6_11_what_the_module_has_in_an_entry_of_ornis_stays() {
 #[test]
 fn dlv_6_11_case_15q_a_file_that_is_not_toml_or_that_is_full_of_entries_is_refused() {
     let configuration = configuration(&values(8443));
+    let ends = "a = \"e\"s.\nb =, p.z = [2, 2,] }\ni = =\"d\" =\"d\"]\nx=1\n[i.t]\n ]\n";
     for text in [
+        // One version of the parser that knows the places ended the program here.
+        ends,
         "port",
         "a = 1\na = 2\n",
         "[server\n",

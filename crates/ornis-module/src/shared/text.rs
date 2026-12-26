@@ -13,7 +13,7 @@ pub(super) struct Change {
 }
 
 /// The mark that some programs of Windows write at the beginning of a text.
-const MARK: &str = "\u{feff}";
+pub(super) const MARK: &str = "\u{feff}";
 
 /// Where the first line begins.
 pub(super) fn beginning(text: &str) -> usize {

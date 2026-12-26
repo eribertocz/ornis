@@ -51,8 +51,11 @@ const MESSAGE: &str = "ORNIS_TEST_MESSAGE";
 const CALL: &str = "ORNIS_TEST_CALL";
 const RECEIVER: &str = "ORNIS_TEST_RECEIVER";
 
-/// Call the updater as the account of this process, and write the answer: what the service of `ornis`
-/// runs in the place of its program.
+/// The beginning of a message that is for the service manager: stop this service.
+const STOP: &str = "stop ";
+
+/// Call the updater, or the service manager, as the account of this process, and write the answer: what the service of
+/// `ornis` runs in the place of its program.
 #[test]
 #[ignore = "the other half of a test that needs an administrator: `just system` runs both"]
 fn call_as_this_account() {
@@ -62,11 +65,16 @@ fn call_as_this_account() {
     };
     let call = std::env::var(CALL).expect("a call");
     let receiver = std::env::var(RECEIVER).expect("an account");
-    let answer = PipeCaller::new(call, receiver).call(message.as_bytes());
-    let text = answer.map_or_else(
-        |error| format!("{error:?}"),
-        |answer| String::from_utf8(answer).expect("text"),
-    );
+    let text = if let Some(service) = message.strip_prefix(STOP) {
+        let stopped = stop_and_wait(service, Duration::from_secs(20));
+        stopped.map_or_else(|error| format!("{:?}", error.kind()), |_| "stopped".to_owned())
+    } else {
+        let answer = PipeCaller::new(call, receiver).call(message.as_bytes());
+        answer.map_or_else(
+            |error| format!("{error:?}"),
+            |answer| String::from_utf8(answer).expect("text"),
+        )
+    };
     let new = format!("{file}.new");
     std::fs::write(&new, text).expect("written");
     std::fs::rename(new, file).expect("renamed");
@@ -124,7 +132,13 @@ fn call_as(layout: &Layout, name: &str, operation: &Value) -> String {
 }
 
 /// The answer to `operation` of the other end of a call, given with its account.
-fn call(layout: &Layout, name: &str, [pipe, receiver]: [&str; 2], operation: &Value) -> String {
+fn call(layout: &Layout, name: &str, end: [&str; 2], operation: &Value) -> String {
+    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
+    said(layout, name, end, &request)
+}
+
+/// What comes of `message` when the account of the service `name` sends it.
+fn said(layout: &Layout, name: &str, [pipe, receiver]: [&str; 2], message: &str) -> String {
     let folder = if name == "ornis" {
         layout.data().join(r"state\ornis")
     } else {
@@ -132,10 +146,9 @@ fn call(layout: &Layout, name: &str, [pipe, receiver]: [&str; 2], operation: &Va
     };
     let answer = folder.join("answer");
     let _earlier = std::fs::remove_file(&answer);
-    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
     let variables = [
         format!("{ANSWER}={}", answer.display()),
-        format!("{MESSAGE}={request}"),
+        format!("{MESSAGE}={message}"),
         format!("{CALL}={pipe}"),
         format!("{RECEIVER}={receiver}"),
     ];
@@ -205,6 +218,25 @@ fn the_address_is_prepared(layout: &Layout) {
     assert!(answer.contains("\"done\"") && answer.contains("\"until\""), "{answer}");
 }
 
+/// Case 40: neither the updater nor the system lets `ornis` stop who signs the leaves, as it lets it stop a module.
+fn the_issuing_helper_is_not_of_ornis(layout: &Layout) {
+    for action in ["stop", "restart", "start"] {
+        let act = json!({ "kind": "service", "service": "ornis-issuing-helper", "action": action });
+        assert_eq!(outcome(layout, &act), "refused", "{action}");
+    }
+    let stop = |service: &str| said(layout, "ornis", [PIPE, SYSTEM], &format!("{STOP}{service}"));
+    assert_eq!(stop("ornis-issuing-helper"), "PermissionDenied");
+    assert_eq!(stop("ornis-accipiter"), "stopped");
+    assert!(runs("ornis-issuing-helper"));
+    let secret = json!({ "kind": "leaf", "again": true });
+    let leaf = json!({ "kind": "write-secret", "module": "accipiter", "secret": secret });
+    let answer = call_as(layout, "ornis", &leaf);
+    assert!(
+        answer.contains("\"done\"") && answer.contains("\"is_new\":true"),
+        "{answer}"
+    );
+}
+
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_updater() {
@@ -239,6 +271,7 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     );
 
     the_address_is_prepared(&layout);
+    the_issuing_helper_is_not_of_ornis(&layout);
 
     // Case 26: the power goes in the middle of an operation, and the next start ends it.
     stop_and_wait("ornis-updater", Duration::from_secs(30)).expect("stopped");
