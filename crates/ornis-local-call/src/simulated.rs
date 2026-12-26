@@ -10,8 +10,9 @@ use std::time::Duration;
 
 /// One end of a connection in memory.
 pub(crate) struct End {
-    written: Sender<Vec<u8>>,
+    /// Before `written`, because it goes first: whoever reads that the other end is gone can write nothing to it any more.
     others: Queue<Vec<u8>>,
+    written: Sender<Vec<u8>>,
     /// What arrived and was not read yet.
     left: Vec<u8>,
 }
