@@ -130,16 +130,19 @@ pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<bool, Sy
         return Err(refused());
     }
     check_disk(&folder, &opened)?;
-    match mkdirat(&folder, inside.name, Mode::from_raw_mode(PRIVATE)) {
-        Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+    let was_made = match mkdirat(&folder, inside.name, Mode::from_raw_mode(PRIVATE)) {
+        Ok(()) => true,
+        Err(rustix::io::Errno::EXIST) => false,
         Err(error) => return Err(Error::from(error).into()),
-    }
+    };
     // The person of the chosen folder may have put something else there meanwhile. One of `ornis` was
     // made at an earlier time; one of the system, closed and empty, is as this makes it, also when a cut
     // stopped it here before; anything else is refused.
     let made = open_folder(&folder, inside.name).ok_or_else(refused)?;
     let found = fstat(&made).map_err(Error::from)?;
-    let is_new = found.st_uid == SYSTEM && found.st_mode & RIGHTS == PRIVATE && is_empty(&made);
+    let is_closed = found.st_mode & RIGHTS == PRIVATE;
+    // One that was made now and is open to others is on a disk that keeps no rights: the trial below says it.
+    let is_new = found.st_uid == SYSTEM && (is_closed || was_made) && is_empty(&made);
     if found.st_uid != user && !is_new {
         return Err(refused());
     }
@@ -152,6 +155,9 @@ pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<bool, Sy
     }
     if found.st_uid == user {
         return Ok(true);
+    }
+    if !is_closed {
+        return Err(refused());
     }
     let give = fchown(&made, Some(Uid::from_raw(user)), Some(Gid::from_raw(group)))
         .and_then(|()| fchmod(&made, Mode::from_raw_mode(PRIVATE)))
