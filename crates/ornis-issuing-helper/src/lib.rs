@@ -7,6 +7,7 @@
 //! so that an `ornis` that was taken over gets no certificate for a key of its own.
 #![forbid(unsafe_code)]
 
+mod challenges;
 mod dns;
 mod domain;
 mod helper;
@@ -17,8 +18,9 @@ mod permission;
 mod serving;
 mod simulated_dns;
 
+pub use challenges::{CHALLENGES_FILE, Challenges};
 pub use dns::{DnsError, DnsServer, SignedDns, reads_an_answer};
-pub use domain::{CHALLENGES_FILE, Challenges, Domain};
+pub use domain::Domain;
 pub use helper::{Helper, Refusal};
 pub use kept::{AUTHORITY_FILE, Kept, KeptAuthority, ROOT_KEY_PREFIX};
 pub use message::{Answer, Ask, Asker, Authority, Outcome, Request, Typed, parse};

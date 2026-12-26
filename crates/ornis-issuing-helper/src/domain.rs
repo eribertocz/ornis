@@ -1,19 +1,16 @@
 //! What the helper does with the permission to write in the domain (NET-3.7, NET-3.8). It never trusts who asks: from the
 //! permission on, `ornis` gives only a name of the installation and a value, and the record is built here.
 
+use crate::challenges::{CHALLENGES_FILE, Challenges, Value};
 use crate::dns::{DnsError, DnsServer};
 use crate::helper::Refusal;
 use crate::kept::Kept;
 use crate::permission::{Checked, KeptPermission, PERMISSION_FILE, Permission, ToldPermission};
-use ornis_durable::Version;
 use ornis_random::{Randomness, TaskIdentifier};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The file of the values that were added and not deleted yet (PRC-7.13).
-pub const CHALLENGES_FILE: &str = "challenges.json";
 /// The letters of a value: a SHA-256 in base64url (RFC 8555, 8.4).
 const VALUE_LETTERS: usize = 43;
 /// The most values at once: each service has one, and its order one more while it is made again.
@@ -21,25 +18,6 @@ const MOST_VALUES: usize = 20;
 /// How often the server is asked for the record of the trial, and how long between two questions.
 const TRIAL_LOOKS: u32 = 10;
 const TRIAL_PAUSE: Duration = Duration::from_secs(1);
-
-/// One value of a record.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Value {
-    /// The server that has it, and its zone there: no other one deletes it.
-    server: String,
-    zone: String,
-    record: String,
-    value: String,
-}
-
-/// The document of `challenges.json`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Challenges {
-    version: Version<1>,
-    values: BTreeSet<Value>,
-}
 
 /// The permission and its records.
 pub struct Domain {
@@ -65,23 +43,6 @@ impl From<DnsError> for Refusal {
 fn is_value(value: &str) -> bool {
     let is_letter = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
     value.len() == VALUE_LETTERS && value.bytes().all(is_letter)
-}
-
-impl Value {
-    /// `value` at `record`, as `permission` writes it.
-    fn new(permission: &Checked, record: String, value: String) -> Self {
-        Self {
-            server: permission.server.to_string(),
-            zone: permission.zone.as_str().to_owned(),
-            record,
-            value,
-        }
-    }
-
-    /// Whether `permission` reaches it, with whatever key.
-    fn is_of(&self, permission: &Checked) -> bool {
-        self.server == permission.server.to_string() && self.zone == permission.zone.as_str()
-    }
 }
 
 /// The record of the name `name` of a service, as `permission` lets it be written.
