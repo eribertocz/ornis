@@ -1,7 +1,9 @@
 //! What an installation gives to each module and to its provider so that persons sign in: decided from the
 //! release sheets and the provider in use, never from the name of a module (ACS-1.4, ARC-2.4, IDP-7).
 
-use ornis_access::{GROUPS_CLAIM, Mapping, ProductRole, SCOPES_CLAIM, Scope, role_mapping, scope_ceiling};
+use ornis_access::{
+    Clients, GROUPS_CLAIM, Mapping, ProductRole, SCOPES_CLAIM, Scope, company_ceiling, role_mapping, scope_ceiling,
+};
 use ornis_compatibility::{ClientAddresses, ClientPath, Row};
 use ornis_findings::Module;
 use ornis_identity::{CONSOLE_CLIENT, Client, Interface, Plan, Secret, console_client, token_minutes};
@@ -14,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 pub struct Reached {
     /// Its address, without a final `/` (IDP-7.4).
     pub address: String,
-    /// The paths of its client, as the row in service states them (IDP-7.10).
+    /// The paths of its client and what it asks for, as the row in service states them (IDP-7.10).
     pub client: Option<ClientAddresses>,
     /// The secret of its client, for one that takes it.
     pub secret: Option<Secret>,
@@ -51,10 +53,17 @@ fn has_client(sheet: &ReleaseSheet) -> bool {
     keys.is_some_and(|keys| keys.client_id.is_some())
 }
 
-/// The entry of `provider`, whose issuer is `issuer`, in the configuration of `module` (DLV-12.2). A module
-/// that is not in the row, or whose client the company did not make yet, has none.
+/// The scopes that `client` asks for (ACS-1.11).
+fn scopes_of(client: &ClientAddresses) -> Vec<Scope> {
+    let names = client.scopes.iter().map(|scope| scope.as_str());
+    names.filter_map(Scope::of_name).collect()
+}
+
+/// The entry of `provider`, whose issuer is `issuer`, in the configuration of `module` (DLV-12.2), where the clients are those
+/// of `row`: no token is taken for more than they ask (ACS-1.11). A module that is not in the row, or whose client the
+/// company did not make yet, has none.
 pub fn issuer_of(
-    installation: &Installation,
+    (installation, row): (&Installation, &Row),
     module: Module,
     issuer: (&IssuerIdentifier, &str),
     provider: &ProviderInUse,
@@ -62,10 +71,15 @@ pub fn issuer_of(
     let sheet = installation.sheet(module)?;
     let keys = bindings(sheet)?.issuer_keys.as_ref();
     let reads_the_claim = keys.is_some_and(|keys| keys.scope_claim.is_some());
+    let asked: Vec<Scope> = row.clients.iter().flat_map(|(_, client)| scopes_of(client)).collect();
     let (client, ceiling, scope_claim) = match provider {
         ProviderInUse::Bundled => {
             let claim = reads_the_claim.then(|| SCOPES_CLAIM.to_owned());
-            (module.as_str().to_owned(), scope_ceiling(reads_the_claim), claim)
+            (
+                module.as_str().to_owned(),
+                scope_ceiling(reads_the_claim, &asked),
+                claim,
+            )
         }
         // The company decides the scopes of a person in its own claim: here is only the most of them.
         ProviderInUse::Company { clients, .. } => {
@@ -74,7 +88,7 @@ pub fn issuer_of(
                 None if has_client(sheet) => return None,
                 None => String::new(),
             };
-            (client, Scope::ALL.to_vec(), None)
+            (client, company_ceiling(&asked), None)
         }
     };
     Some(Issuer {
@@ -133,6 +147,7 @@ fn client_of(installation: &Installation, module: Module, reached: &HashMap<Modu
         sign_out_notice: addresses.back_channel_logout_path.as_ref().map(under),
         secret: own.secret.clone().filter(|_| takes_secret),
         interface: called.map(|peer| peer.address.clone()),
+        scopes: scopes_of(addresses),
         offline_access: addresses.offline_access,
     })
 }
@@ -173,13 +188,15 @@ pub fn without_client(installation: &Installation, row: &Row) -> Vec<Module> {
     without.map(|(module, _)| *module).collect()
 }
 
-/// The identifiers of every client of `installation`, whose row is `row`, in the bundled provider, that of the console among them: the
-/// ones that the groups of `ornis` may use (IDP-7.4).
-pub fn client_identifiers(installation: &Installation, row: Option<&Row>) -> BTreeSet<String> {
+/// Every client of `installation`, whose row is `row`, in the bundled provider, that of the console among them: the
+/// ones that the groups of `ornis` may use (IDP-7.4), with what each asks for (ACS-1.11).
+pub fn clients_of(installation: &Installation, row: Option<&Row>) -> Clients {
     let modules = installation.modules().iter().filter(|(_, sheet)| has_client(sheet));
-    let modules = modules.filter(|(module, _)| row.is_some_and(|row| row.client(*module).is_some()));
-    let modules = modules.map(|(module, _)| module.as_str().to_owned());
-    modules.chain([CONSOLE_CLIENT.to_owned()]).collect()
+    let modules = modules.filter_map(|(module, _)| {
+        let client = row?.client(*module)?;
+        Some((module.as_str().to_owned(), scopes_of(client)))
+    });
+    Clients::new(modules.chain([(CONSOLE_CLIENT.to_owned(), Vec::new())]))
 }
 
 /// The hosts that the provider may reach inside the network: those of the sign-out notices of `plan`, and

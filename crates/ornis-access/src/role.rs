@@ -99,6 +99,11 @@ impl Scope {
         Self::Audit,
     ];
 
+    /// The scope whose name is `name`.
+    pub fn of_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|scope| scope.name() == name)
+    }
+
     /// The name of the scope.
     pub const fn name(self) -> &'static str {
         match self {
@@ -213,11 +218,6 @@ impl Assignment {
         Scope::ALL.into_iter().filter(has).collect()
     }
 
-    /// The value of the claim [`SCOPES_CLAIM`] of its group (ACS-1.8).
-    pub fn scopes_claim(self) -> String {
-        written(&self.scopes())
-    }
-
     /// Whether the change to `new` only adds rights, so that no session has to end (ACS-1.9, ACS-4.3).
     pub fn only_adds(self, new: Self) -> bool {
         let new_scopes = new.scopes();
@@ -233,9 +233,10 @@ impl fmt::Display for Assignment {
 
 /// The beginning of the name of every group of `ornis`.
 const GROUP_PREFIX: &str = "ornis-";
-/// The claim of a group that carries its scopes, in the access token alone (ACS-1.8).
+/// The claim that carries the scopes of a person, in the access token alone (ACS-1.8).
 pub const SCOPES_CLAIM: &str = "ornis_scopes";
-/// The claim that carries the groups of a person, in the ID token alone (IDP-7.7).
+/// The claim that carries the groups of a person, in the ID token, and in the access token for whoever authors the model
+/// (IDP-7.7).
 pub const GROUPS_CLAIM: &str = "groups";
 
 /// The names of `scopes`, separated by spaces.
@@ -244,14 +245,25 @@ pub fn written(scopes: &[Scope]) -> String {
     names.join(" ")
 }
 
-/// The ceiling of the bundled issuer in Accipiter (ACS-1.4): every scope of the roles, or only those of
-/// Reader while that module does not declare the claim that carries the scopes of a person (ACS-1.8).
-pub fn scope_ceiling(module_reads_the_claim: bool) -> Vec<Scope> {
-    if module_reads_the_claim {
-        Scope::ALL.to_vec()
-    } else {
-        Assignment::Reader.scopes()
-    }
+/// The ceiling of the bundled issuer in Accipiter (ACS-1.11): `asked`, the scopes that the clients of the row ask for, and
+/// of them only those of Reader while that module does not declare the claim that carries the scopes of a person (ACS-1.8).
+pub fn scope_ceiling(module_reads_the_claim: bool, asked: &[Scope]) -> Vec<Scope> {
+    let reader = ProductRole::Reader.scopes();
+    ceiling(asked, |scope| module_reads_the_claim || reader.contains(&scope))
+}
+
+/// The ceiling of the issuer of a company (ACS-1.11): nobody sees whether it gives a scope to a person or to everybody, so
+/// none that changes or watches the installation is ever in it, whoever asks for it.
+pub fn company_ceiling(asked: &[Scope]) -> Vec<Scope> {
+    ceiling(asked, |scope| {
+        !matches!(scope, Scope::Operate | Scope::Admin | Scope::Audit)
+    })
+}
+
+/// Those of `asked` that `may` be in a ceiling, each once, in the order of [`Scope::ALL`].
+fn ceiling(asked: &[Scope], may: impl Fn(Scope) -> bool) -> Vec<Scope> {
+    let scopes = Scope::ALL.into_iter();
+    scopes.filter(|scope| asked.contains(scope) && may(*scope)).collect()
 }
 
 /// The role of a module that each group maps to, among those that it publishes (ACS-1.4, ACS-1.9). A

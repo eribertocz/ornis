@@ -2,9 +2,9 @@
 #![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
 
 use ornis::identity::{
-    ProviderInUse, Reached, client_identifiers, issuer_of, notified_hosts, plan_of, roles_of, without_client,
+    ProviderInUse, Reached, clients_of, issuer_of, notified_hosts, plan_of, roles_of, without_client,
 };
-use ornis_access::{Mapping, ProductRole};
+use ornis_access::{Assignment, Mapping, ProductRole, Scope};
 use ornis_compatibility::Table;
 use ornis_configuration::{Configuration, IdentityPath};
 use ornis_findings::Module;
@@ -53,13 +53,25 @@ fn installation(reads_the_claim: bool) -> Installation {
     Installation::new(Layout::linux(Path::new("/")), sheets, 16 << 30)
 }
 
-/// A table whose row states the addresses of the client of `modules` (IDP-7.10).
+/// A table whose row states the addresses of the client of `modules` (IDP-7.10), which ask for little.
 fn table(modules: &[&str]) -> Table {
-    let client = json!({ "redirect_paths": ["/back"], "sign_out_paths": ["/"], "back_channel_logout_path": "/ended",
-        "offline_access": true });
-    let clients: serde_json::Map<String, Value> = modules
+    let modules: Vec<_> = modules
         .iter()
-        .map(|module| ((*module).to_owned(), client.clone()))
+        .map(|module| (*module, &["discover", "query"][..]))
+        .collect();
+    asking(&modules)
+}
+
+/// A table whose row states the client of each module of `clients`, and the scopes that it asks for (ACS-1.11).
+fn asking(clients: &[(&str, &[&str])]) -> Table {
+    let client = |scopes: &[&str]| {
+        let scopes: Vec<_> = scopes.iter().map(|scope| format!("accipiter:{scope}")).collect();
+        json!({ "redirect_paths": ["/back"], "sign_out_paths": ["/"], "back_channel_logout_path": "/ended",
+            "offline_access": true, "scopes": scopes })
+    };
+    let clients: serde_json::Map<String, Value> = clients
+        .iter()
+        .map(|(module, scopes)| ((*module).to_owned(), client(scopes)))
         .collect();
     let table = json!({ "table": 1, "rows": [{
         "ornis": "0.3.0", "status": "current", "delivery_contract": "1.0", "platforms": ["linux-x86-64"],
@@ -75,13 +87,12 @@ fn idp_7_10_case_5t_a_module_without_an_entry_gets_no_client() {
     let installation = installation(true);
     let identifiers = |modules: &[&str]| -> Vec<String> {
         let table = table(modules);
-        client_identifiers(&installation, table.rows().first())
-            .into_iter()
-            .collect()
+        let clients = clients_of(&installation, table.rows().first());
+        clients.identifiers().into_iter().collect()
     };
     assert_eq!(identifiers(&["ceyx"]), ["ceyx", "ornis-console"]);
     assert_eq!(identifiers(&[]), ["ornis-console"]);
-    assert_eq!(client_identifiers(&installation, None).len(), 1);
+    assert_eq!(clients_of(&installation, None).identifiers().len(), 1);
     assert_eq!(without_client(&installation, &table(&[]).rows()[0]), [Module::Ceyx]);
     assert!(without_client(&installation, &table(&["ceyx"]).rows()[0]).is_empty());
     let mut reached = reached();
@@ -106,8 +117,22 @@ fn reached() -> HashMap<Module, Reached> {
 
 /// The configuration that `ornis` writes in `module` for `provider`, as TOML.
 fn written(installation: &Installation, module: Module, provider: &ProviderInUse) -> toml::Table {
+    written_for((installation, &table(&["ceyx"])), module, provider)
+}
+
+/// The same, with the clients of the row of `table`.
+fn written_for(
+    (installation, table): (&Installation, &Table),
+    module: Module,
+    provider: &ProviderInUse,
+) -> toml::Table {
     let identifier = IssuerIdentifier::new("people").expect("an identifier");
-    let issuer = issuer_of(installation, module, (&identifier, "https://id.office.local"), provider);
+    let issuer = issuer_of(
+        (installation, &table.rows()[0]),
+        module,
+        (&identifier, "https://id.office.local"),
+        provider,
+    );
     let values = Values {
         listen_address: "0.0.0.0".to_owned(),
         listen_port: 443,
@@ -131,22 +156,79 @@ fn company() -> ProviderInUse {
     }
 }
 
+/// The ceiling that `file` has for its one issuer.
+fn ceiling(file: &toml::Table) -> Vec<&str> {
+    let scopes = file["who"][0]["most"].as_array().expect("a list").iter();
+    scopes
+        .map(|scope| {
+            scope
+                .as_str()
+                .and_then(|scope| scope.strip_prefix("accipiter:"))
+                .expect("a scope")
+        })
+        .collect()
+}
+
 /// Cases 9 and 9c of `access.md`.
 #[test]
-fn acs_1_4_acs_1_5_case_9_case_9c_the_ceiling_follows_what_the_module_declares() {
-    let full = ["discover", "query", "export", "background", "operate", "admin", "audit"];
-    for (reads, scopes) in [(true, &full[..]), (false, &full[..3])] {
-        let file = written(&installation(reads), Module::Accipiter, &ProviderInUse::Bundled);
-        let entry = &file["who"][0];
-        let expected: Vec<toml::Value> = scopes.iter().map(|scope| format!("accipiter:{scope}").into()).collect();
-        assert_eq!(entry["most"], toml::Value::Array(expected));
+fn acs_1_4_acs_1_5_acs_1_11_case_9_case_9c_the_ceiling_is_what_the_clients_of_the_row_ask_for() {
+    let wide = asking(&[("ceyx", &["audit", "discover", "background"])]);
+    let little = table(&["ceyx"]);
+    for (reads, row, expected) in [
+        (true, &little, &["discover", "query"][..]),
+        (false, &little, &["discover", "query"]),
+        (true, &wide, &["discover", "background", "audit"]),
+        (false, &wide, &["discover"]),
+        (true, &table(&[]), &[]),
+    ] {
+        let installation = installation(reads);
+        let file = written_for((&installation, row), Module::Accipiter, &ProviderInUse::Bundled);
+        assert_eq!(ceiling(&file), expected);
         assert_eq!(
-            entry.get("claim").and_then(toml::Value::as_str),
+            file["who"][0].get("claim").and_then(toml::Value::as_str),
             reads.then_some("ornis_scopes")
         );
         // The roles of the model belong to whoever writes the model.
         assert!(!file.to_string().contains("roles_map") && !file.to_string().contains("roles_allow"));
     }
+}
+
+/// Case 9i, the part of `ornis`: whatever the provider puts in a token, Accipiter takes only what is in its ceiling.
+#[test]
+fn acs_1_11_case_9i_the_ceiling_of_a_company_has_no_scope_of_an_administrator_nor_of_an_auditor() {
+    let all = ["discover", "query", "export", "background", "operate", "admin", "audit"];
+    for (asked, expected) in [
+        (&["discover", "query"][..], &["discover", "query"][..]),
+        (&all, &["discover", "query", "export", "background"]),
+    ] {
+        let row = asking(&[("ceyx", asked)]);
+        let file = written_for((&installation(true), &row), Module::Accipiter, &company());
+        assert_eq!(ceiling(&file), expected);
+        assert_eq!(file["who"][0].get("claim"), None, "the company has its own claim");
+    }
+}
+
+/// Case 9h, the part of `ornis`: two clients of one row, and the ceiling of both together.
+#[test]
+fn acs_1_11_case_9h_each_client_of_the_row_asks_for_its_own_scopes() {
+    let row = asking(&[("accipiter", &["operate", "admin"]), ("ceyx", &["discover", "query"])]);
+    let mut keys =
+        json!({ "client_id": "client", "client_secret": null, "groups_claim": null, "scope_ceiling": "most" });
+    keys["scope_claim"] = json!("claim");
+    let own = json!({ "issuer_keys": keys, "issuers": "who", "peers": {}, "peer_places": [], "role_mapping": null });
+    let pages = installation(true).sheet(Module::Ceyx).expect("a sheet").clone();
+    let layout = Layout::linux(Path::new("/"));
+    let installation = Installation::new(layout, vec![sheet("accipiter", &own), pages], 16 << 30);
+    let file = written_for((&installation, &row), Module::Accipiter, &ProviderInUse::Bundled);
+    assert_eq!(ceiling(&file), ["discover", "query", "operate", "admin"]);
+    let clients = clients_of(&installation, row.rows().first());
+    let scopes = |client| clients.scopes(client, Assignment::Administrator);
+    assert_eq!(scopes("ceyx").as_deref(), Some("accipiter:discover accipiter:query"));
+    assert_eq!(
+        scopes("accipiter").as_deref(),
+        Some("accipiter:operate accipiter:admin")
+    );
+    assert_eq!(scopes("ornis-console"), None);
 }
 
 /// Case 5j of `identity-provider.md`. C6 has no field for introspection, so a module could only be told of it with a key
@@ -267,6 +349,8 @@ fn idp_7_1_idp_7_5_idp_7_8_the_plan_has_a_client_for_each_module_where_persons_s
     // The module takes no secret, so its client is a public one.
     assert_eq!(pages.secret, None);
     assert_eq!(pages.interface.as_deref(), Some(TOKENS));
+    assert_eq!(pages.scopes, [Scope::Discover, Scope::Query]);
+    assert_eq!(console.scopes, []);
     let resources: Vec<&str> = plan
         .interfaces
         .iter()

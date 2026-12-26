@@ -29,7 +29,7 @@ pub use company_administrators::{CompanyAdministrators, LAST_ADMINISTRATOR_FILE}
 pub use company_way::{MakeDoor, ProviderElsewhere};
 pub use confirming::{Asker, Confirmed};
 pub use connection::{
-    ProviderInUse, Reached, client_identifiers, issuer_of, notified_hosts, plan_of, roles_of, without_client,
+    ProviderInUse, Reached, clients_of, issuer_of, notified_hosts, plan_of, roles_of, without_client,
 };
 pub use errors::{client_failed, not_in_group, not_recognized, role_unknown};
 pub use installed::{Following, IdentityError, Installed, Opened, Places};

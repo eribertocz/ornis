@@ -1,8 +1,7 @@
 //! What a preparation writes in the bundled provider (IDP-4.4, IDP-4.8, IDP-7).
 
 use crate::secret::Secret;
-use ornis_access::Scope;
-use std::collections::BTreeSet;
+use ornis_access::{Clients, Scope};
 
 /// The client of `ornis` itself (IDP-4.8).
 pub const ADMINISTRATION_CLIENT: &str = "ornis-administration";
@@ -53,6 +52,8 @@ pub struct Client {
     pub secret: Option<Secret>,
     /// The interface whose tokens it may ask for, by its address.
     pub interface: Option<String>,
+    /// The scopes that it asks for there: no token of it carries another (ACS-1.11).
+    pub scopes: Vec<Scope>,
     /// Whether it renews its tokens while nobody looks (M10).
     pub offline_access: bool,
 }
@@ -72,9 +73,10 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// The identifiers of the clients that the groups of `ornis` may use, and no other group.
-    pub fn client_identifiers(&self) -> BTreeSet<String> {
-        self.clients.iter().map(|client| client.identifier.clone()).collect()
+    /// The clients that the groups of `ornis` may use, and no other group, with what each asks for.
+    pub fn asked(&self) -> Clients {
+        let clients = self.clients.iter();
+        Clients::new(clients.map(|client| (client.identifier.clone(), client.scopes.clone())))
     }
 }
 
@@ -87,6 +89,7 @@ pub fn console_client(console: &str) -> Client {
         sign_out_notice: None,
         secret: None,
         interface: None,
+        scopes: Vec::new(),
         offline_access: false,
     }
 }

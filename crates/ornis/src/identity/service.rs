@@ -4,7 +4,7 @@
 use crate::identity::codes::{Codes, OpenCode};
 use crate::identity::people_file::PeopleFile;
 use crate::identity::telling::{NotTold, Telling};
-use ornis_access::{ConfirmationRequired, People, Person, Refused, Subject};
+use ornis_access::{Clients, ConfirmationRequired, People, Person, Refused, Subject};
 use ornis_clock::Clock;
 use ornis_durable::DiskError;
 use ornis_findings::Code;
@@ -113,6 +113,8 @@ pub struct Shared {
     pub codes: Arc<Mutex<Codes>>,
     /// The provider.
     pub provider: Arc<dyn IdentityProvider>,
+    /// The clients that the groups of `ornis` may use, as the preparation left them, and what each asks for (ACS-1.11).
+    pub clients: Arc<Clients>,
     /// The clock.
     pub clock: Arc<dyn Clock + Send + Sync>,
 }
@@ -146,6 +148,7 @@ impl Shared {
         let mut codes = self.codes.lock().unwrap_or_else(PoisonError::into_inner);
         tell(&mut Telling {
             provider: self.provider.as_ref(),
+            clients: self.clients.as_ref(),
             codes: &mut codes,
             clock: self.clock.as_ref(),
         })

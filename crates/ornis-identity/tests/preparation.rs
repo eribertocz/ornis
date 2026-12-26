@@ -146,32 +146,42 @@ fn idp_7_4_case_5h_every_client_asks_for_pkce_and_only_the_groups_of_ornis_use_i
 }
 
 #[test]
-fn idp_7_7_case_5k_acs_1_8_the_claims_travel_with_openid_each_in_its_token() {
+fn idp_7_7_case_5k_acs_1_11_the_claims_travel_with_openid_and_those_of_the_scopes_are_of_each_client() {
     let calls = written();
-    let policy = body(&calls, "POST", "/api/admin/claim-mapping-policies", "ornis");
-    let mappings = policy["claimMappings"].as_array().expect("a list");
-    let found: Vec<_> = mappings
-        .iter()
-        .map(|one| {
-            (
-                one["claimName"].as_str(),
-                one["scope"].clone(),
-                one["idToken"] == true,
-                one["accessToken"] == true,
-            )
-        })
-        .collect();
-    let openid = json!(["openid"]);
-    assert_eq!(
-        found,
-        [
-            (Some("groups"), openid.clone(), true, false),
-            (Some("ornis_scopes"), openid, false, true)
-        ]
-    );
     for name in ["ceyx", "nucifraga", "ornis-console"] {
+        let policy = format!("ornis-policy-{name}");
+        let mappings = &body(&calls, "POST", "/api/admin/claim-mapping-policies", &policy)["claimMappings"];
+        let mapping = |claim: &str, source: &str, value: &str, in_identity: bool| {
+            json!({ "claimName": claim, "sourceType": source, "sourceValue": value, "scope": ["openid"],
+                "accessToken": true, "idToken": in_identity, "userInfo": false })
+        };
+        let expected = [
+            mapping("groups", "user_field", "groups", true),
+            mapping("ornis_scopes", "custom_claim", &format!("ornis_scopes_{name}"), false),
+        ];
+        assert_eq!(*mappings, json!(expected), "{name}");
         let client = body(&calls, "POST", "/api/admin/clients", name);
-        assert_eq!(client["claimMappingPolicyId"], "ornis", "{name}");
+        assert_eq!(client["claimMappingPolicyId"], policy, "{name}");
+    }
+}
+
+/// No group has a claim for a client that asks for nothing, nor a scope that no client asks for.
+#[test]
+fn acs_1_9_acs_1_11_each_group_has_one_claim_for_each_client_that_asks_for_a_scope_of_it() {
+    let calls = written();
+    let both = "accipiter:discover accipiter:query";
+    for (group, scopes) in [
+        ("ornis-reader", both),
+        ("ornis-administrator-auditor", both),
+        ("ornis-auditor", "accipiter:discover"),
+    ] {
+        let path = format!("/api/admin/custom-claims/user-group/{group}");
+        let claims = body(&calls, "PUT", &path, "");
+        assert_eq!(
+            *claims,
+            json!([{ "key": "ornis_scopes_ceyx", "value": scopes }]),
+            "{group}"
+        );
     }
 }
 
@@ -196,6 +206,9 @@ fn idp_4_8_idp_7_5_ornis_and_a_module_have_only_their_permissions() {
         (&ceyx["clientAccess"], &ceyx["userDelegatedAccess"]),
         (&json!(false), &json!(true))
     );
+    // Never more than what it asks for.
+    let asked = json!(["accipiter:discover", "accipiter:query"]);
+    assert_eq!(ceyx["userDelegatedPermissionIds"], asked);
     // Nobody else has access to an interface, and no client is one of an administrator.
     let accesses = calls
         .iter()

@@ -3,7 +3,7 @@
 use super::ProviderFault;
 use crate::door::{Answered, Event, ProviderError};
 use crate::plan::Plan;
-use ornis_access::{ObservedGroup, ObservedPasskey, ObservedScopes, SCOPES_CLAIM, Subject};
+use ornis_access::{ObservedGroup, ObservedPasskey, ObservedScopes, Subject, claim_for};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
@@ -54,23 +54,24 @@ impl State {
         self.people.get_mut(subject).ok_or(ProviderError::Missing)
     }
 
-    /// The scopes that the token of `subject` would carry now.
-    pub fn scopes(&self, subject: &Subject) -> Option<ObservedScopes> {
-        let person = self.people.get(subject)?;
+    /// The scopes that the token of `subject` would carry now in `client`; `None` when none of its groups may use it.
+    pub fn scopes(&self, subject: &Subject, client: &str) -> Option<ObservedScopes> {
+        let (person, claim) = (self.people.get(subject)?, claim_for(client));
         let claims: BTreeSet<&str> = person
             .groups
             .iter()
             .filter_map(|name| self.groups.get(name))
             .flat_map(|group| &group.claims)
-            .filter(|(name, _)| name == SCOPES_CLAIM)
+            .filter(|(name, _)| *name == claim)
             .map(|(_, value)| value.as_str())
             .collect();
         // One of the person hides those of its groups.
         let claims = person.claim.as_deref().map_or(claims, |own| BTreeSet::from([own]));
-        let enters = person
-            .groups
-            .iter()
-            .any(|name| self.groups.get(name).is_some_and(|group| !group.clients.is_empty()));
+        let enters = person.groups.iter().any(|name| {
+            self.groups
+                .get(name)
+                .is_some_and(|group| group.clients.contains(client))
+        });
         let scopes = match claims.iter().collect::<Vec<_>>().as_slice() {
             [] => ObservedScopes::Absent,
             [one] => ObservedScopes::Text((**one).to_owned()),
@@ -79,10 +80,13 @@ impl State {
         enters.then_some(scopes)
     }
 
-    /// Keep what `subject` may do from now on.
+    /// Keep what `subject` may do from now on, in the client that asks for the most.
     pub fn note(&mut self, subject: &Subject) {
+        let clients = self.plan.iter().flat_map(|plan| &plan.clients);
+        let client = clients.max_by_key(|client| client.scopes.len());
+        let client = client.map(|client| client.identifier.clone()).unwrap_or_default();
         let is_active = self.people.get(subject).is_some_and(|person| !person.is_deactivated);
-        let scopes = match self.scopes(subject) {
+        let scopes = match self.scopes(subject, &client) {
             Some(ObservedScopes::Text(scopes)) if is_active => Some(scopes),
             Some(ObservedScopes::Other) if is_active => Some("several".to_owned()),
             _ => None,

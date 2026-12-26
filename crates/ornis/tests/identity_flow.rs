@@ -9,13 +9,14 @@ mod real_provider;
 use ornis::identity::{
     Asker, CODE_LENGTH as CODE, Codes, PeopleError, PeopleFile, PeopleService, PeopleWatch, Progress, Shared,
 };
-use ornis_access::{Assignment, ConfirmedAction, Invited, People, Person, Subject};
+use ornis_access::{Assignment, ConfirmedAction, Invited, People, Person, Scope, Subject};
 use ornis_clock::{SystemClock, SystemMonotonic};
 use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk};
+use ornis_identity::encoding::{code_challenge, form, from_base64url, query_value};
 use ornis_identity::exchange::{LocalProvider, Request};
 use ornis_identity::{
-    Attempt, CONSOLE_CLIENT, Identity, IdentityProvider, Plan, Preparation, RelyingParty, Secret, bundled,
-    console_client,
+    Attempt, CONSOLE_CLIENT, Client, Identity, IdentityProvider, Interface, Plan, Preparation, RelyingParty, Secret,
+    bundled, console_client,
 };
 use ornis_one_time_link::Links;
 use ornis_random::SystemRandomness;
@@ -33,6 +34,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 const CONSOLE: &str = "https://office-admin.local:7443";
+/// The module that takes the tokens of the persons.
+const TOKENS: &str = "https://accipiter.office.local:9443";
 const HOME: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 
 /// The longest time of one order: the waits of `hands.mjs` end long before. A browser that hangs fails here.
@@ -110,6 +113,24 @@ impl Drop for Hands {
     }
 }
 
+/// The modules where persons sign in, by their clients, and what each asks for: the first as the row states it for
+/// Ceyx, the second an invented one for administering Accipiter.
+fn modules() -> [Client; 2] {
+    use Scope::{Admin, Audit, Discover, Operate, Query};
+    let of = |name: &str, scopes: Vec<Scope>| Client {
+        identifier: name.to_owned(),
+        returns: vec![format!("https://{name}.office.local/back")],
+        interface: Some(TOKENS.to_owned()),
+        scopes,
+        offline_access: true,
+        ..console_client(CONSOLE)
+    };
+    [
+        of("ceyx", vec![Discover, Query]),
+        of("manager", vec![Discover, Operate, Admin, Audit]),
+    ]
+}
+
 /// `ornis` with its people, over the real provider.
 struct Office {
     provider: RealProvider,
@@ -122,15 +143,19 @@ struct Office {
 }
 
 impl Office {
-    /// Prepared, with the administrator `ana` who has no passkey yet.
-    fn new() -> (Self, Subject) {
-        let mut provider = RealProvider::new("identity-flow");
+    /// Prepared for `test`, with the administrator `ana` who has no passkey yet.
+    fn new(test: &str) -> (Self, Subject) {
+        let mut provider = RealProvider::new(test);
         let secret = Secret::draw(&SystemRandomness).expect("randomness");
         let plan = Plan {
             administration_secret: secret.clone(),
             token_minutes: 5,
-            interfaces: Vec::new(),
-            clients: vec![console_client(CONSOLE)],
+            interfaces: vec![Interface {
+                name: "accipiter".to_owned(),
+                resource: TOKENS.to_owned(),
+                scopes: Scope::ALL.to_vec(),
+            }],
+            clients: modules().into_iter().chain([console_client(CONSOLE)]).collect(),
         };
         provider.start(true);
         provider.preparation().prepare(&plan).expect("prepared");
@@ -145,6 +170,7 @@ impl Office {
                 Codes::open(Arc::new(SimulatedDisk::new())).expect("the codes"),
             )),
             provider: Arc::new(provider.door(secret.clone())),
+            clients: Arc::new(plan.asked()),
             clock: clock.clone(),
         };
         let ana = Subject::try_from("00000000-0000-4000-8000-00000000000a".to_owned()).expect("a subject");
@@ -170,7 +196,7 @@ impl Office {
         };
         let links = Links::open(disk, clock, monotonic.clone(), Arc::new(SystemRandomness)).expect("the links");
         let people = Arc::new(PeopleService::new(shared, links, engine, Arc::new(SystemRandomness)));
-        let watch = PeopleWatch::new(people.clone(), monotonic, plan.client_identifiers());
+        let watch = PeopleWatch::new(people.clone(), monotonic);
         let office = Self {
             hands: Hands::new(&provider),
             provider,
@@ -224,11 +250,53 @@ impl Office {
         let order = json!({ "address": party.address(&attempt, is_fresh), "returns": party.returns, "seconds": 8 });
         let back = self.hands.ask("sign-in", device, &order);
         let query = back.as_str()?.trim_start_matches('?').to_owned();
-        let value = |name| ornis_identity::encoding::query_value(&query, name);
+        let value = |name| query_value(&query, name);
         let (state, code) = (value("state")?, value("code")?);
         let send = |_: &_, request: &Request| way.exchange(request);
         let identity = party.finish(&attempt, (&state, &code), &send, SystemTime::now());
         Some(identity.expect("a right token"))
+    }
+
+    /// The tokens that the module `client` receives for the person of `device`, when it asks for `scopes`; `None` when the
+    /// provider refuses.
+    fn tokens(&self, device: &str, client: &Client, scopes: &str) -> Option<Value> {
+        const VERIFIER: &str = "an-invented-verifier-of-a-module-that-has-43-letters";
+        let fields = [
+            ("response_type", "code"),
+            ("client_id", client.identifier.as_str()),
+            ("redirect_uri", &client.returns[0]),
+            ("scope", &format!("openid offline_access {scopes}")),
+            ("resource", TOKENS),
+            ("state", "of-a-module"),
+            ("code_challenge", &code_challenge(VERIFIER)),
+            ("code_challenge_method", "S256"),
+        ];
+        let address = format!("{}/authorize?{}", self.provider.issuer(), form(&fields));
+        let order = json!({ "address": address, "returns": client.returns[0], "seconds": 8 });
+        let back = self.hands.ask("sign-in", device, &order);
+        let code = query_value(back.as_str()?.trim_start_matches('?'), "code")?;
+        let fields = [
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", &client.returns[0]),
+            ("client_id", &client.identifier),
+            ("code_verifier", VERIFIER),
+        ];
+        Some(self.ask_token(&fields))
+    }
+
+    /// The answer to `fields` at the address of the tokens.
+    fn ask_token(&self, fields: &[(&str, &str)]) -> Value {
+        let mut request = Request {
+            method: "POST".to_owned(),
+            target: "/api/oidc/token".to_owned(),
+            ..Request::default()
+        }
+        .header("content-type", "application/x-www-form-urlencoded");
+        request.body = form(fields).into_bytes();
+        let answer = self.provider.way().exchange(&request).expect("an answer");
+        assert_eq!(answer.status, 200, "{}", self.provider.log());
+        serde_json::from_slice(&answer.body).expect("JSON")
     }
 
     /// The first administrator makes its passkey, as the first start asks of it.
@@ -277,6 +345,13 @@ impl Office {
         )
     }
 
+    /// Invite `name` with `role`, who makes its passkey on the device of that name.
+    fn enter(&self, asker: &Asker, name: &str, role: Assignment) -> Subject {
+        let invited = self.people.invite(asker, name, None, role).expect("invited");
+        self.register(invited.link.expose(), name);
+        invited.subject
+    }
+
     fn person(&self, subject: &Subject) -> Person {
         self.people.people().person(subject).expect("known").clone()
     }
@@ -289,7 +364,7 @@ fn groups(identity: Option<Identity>) -> Vec<String> {
 #[test]
 #[ignore = "downloads and starts the real provider and Chromium: the job identity runs it"]
 fn acs_6_6_acs_4_1_acs_6_4_idp_3_1_idp_4_11_from_the_invitation_to_the_end() {
-    let (office, ana) = Office::new();
+    let (office, ana) = Office::new("identity-flow");
     office.register_first(&ana);
     let signed_in = office.sign_in("ana", false).expect("signed in");
     assert_eq!(signed_in.sign_in.subject, ana.as_str());
@@ -375,4 +450,82 @@ fn acs_6_6_acs_4_1_acs_6_4_idp_3_1_idp_4_11_from_the_invitation_to_the_end() {
     for hidden in [invited.link.expose(), link.expose(), office.secret.expose()] {
         assert!(!written.contains(hidden));
     }
+}
+
+/// The claims of the token `name` of `tokens`.
+fn claims(tokens: &Value, name: &str) -> Value {
+    let token = tokens[name].as_str().expect("a token");
+    let claims = token.split('.').nth(1).and_then(from_base64url).expect("its claims");
+    serde_json::from_slice(&claims).expect("JSON")
+}
+
+/// Cases 9b, 9d, 9g and 9h of `access.md`, up to the token: what Accipiter does with it is of the joint test.
+#[test]
+#[ignore = "downloads and starts the real provider and Chromium: the job identity runs it"]
+fn acs_1_11_idp_7_7_case_9b_case_9d_case_9g_case_9h_each_token_has_the_scopes_of_the_role_and_of_its_client() {
+    let (office, ana) = Office::new("identity-scopes");
+    office.register_first(&ana);
+    let asker = Asker::SignedIn(ana.clone());
+    let [ceyx, manager] = modules();
+    let both = "accipiter:discover accipiter:query";
+    let scopes = |tokens: &Value| claims(tokens, "access_token")["ornis_scopes"].clone();
+
+    // Case 9g: the token of an administrator in Ceyx has nothing with which to administer.
+    let tokens = office.tokens("ana", &ceyx, both).expect("signed in");
+    assert_eq!(scopes(&tokens), both);
+    let (access, identity) = (claims(&tokens, "access_token"), claims(&tokens, "id_token"));
+    for token in [&access, &identity] {
+        assert_eq!(token["groups"], json!(["ornis-administrator"]));
+        assert!(
+            !token.to_string().contains("ornis_scopes_"),
+            "only the name that is read"
+        );
+    }
+    assert_eq!(identity.get("ornis_scopes"), None);
+    // Case 9h: the same person, in the client that asks for other scopes.
+    let of_manager = "accipiter:discover accipiter:operate accipiter:admin accipiter:audit";
+    let managing = office.tokens("ana", &manager, of_manager).expect("signed in");
+    assert_eq!(
+        scopes(&managing),
+        "accipiter:discover accipiter:operate accipiter:admin"
+    );
+
+    // Case 9b: a Reader asks for every scope. Whatever the provider answers, no token has more than its role.
+    let luis = office.enter(&asker, "luis", Assignment::Reader);
+    let every: Vec<&str> = Scope::ALL.iter().map(|scope| scope.name()).collect();
+    for client in [&ceyx, &manager] {
+        let Some(tokens) = office.tokens("luis", client, &every.join(" ")) else {
+            continue;
+        };
+        let expected = if client.identifier == "ceyx" {
+            both
+        } else {
+            "accipiter:discover"
+        };
+        assert_eq!(scopes(&tokens), expected);
+    }
+
+    // Case 9d: each role on one open session, and then a lower one at the first renewal.
+    let mut tokens = office.tokens("luis", &manager, of_manager).expect("signed in");
+    for (role, expected) in [
+        (Assignment::Author, "accipiter:discover"),
+        (Assignment::AuthorAuditor, "accipiter:discover accipiter:audit"),
+    ] {
+        office.people.change_role(&asker, &luis, role).expect("raised");
+        let token = tokens["refresh_token"].as_str().expect("a token").to_owned();
+        tokens = office.ask_token(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", &token),
+            ("client_id", "manager"),
+        ]);
+        assert_eq!(scopes(&tokens), expected, "{role}");
+    }
+    office
+        .people
+        .change_role(&asker, &luis, Assignment::Auditor)
+        .expect("lowered");
+    let tokens = office.tokens("luis", &ceyx, both).expect("signed in again");
+    assert_eq!(scopes(&tokens), "accipiter:discover");
+    // Nobody sees a difference: the check of each day asks for every client (ACS-1.10).
+    office.look_until("no difference", || !office.person(&luis).differs);
 }

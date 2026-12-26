@@ -4,12 +4,37 @@
 mod support;
 
 use ornis_access::{
-    Assignment, Difference, LastAdministrator, Mapping, NotInGroup, ObservedGroup, ObservedPerson, ObservedScopes,
-    People, ProductRole, bound_in_minutes, differing_groups, differing_people, may_enter,
+    Assignment, Clients, Difference, LastAdministrator, Mapping, NotInGroup, ObservedGroup, ObservedPerson,
+    ObservedScopes, People, ProductRole, Scope, bound_in_minutes, differing_groups, differing_people, may_enter,
 };
 use ornis_findings::Code;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use support::{at, installation, invited, settle, subject};
+
+/// Three clients: one that asks for little, one that asks for what only some roles have, and that of the console.
+fn clients() -> Clients {
+    use Scope::{Admin, Discover, Operate, Query};
+    let clients = [
+        ("ceyx", vec![Discover, Query]),
+        ("manager", vec![Operate, Admin]),
+        ("ornis-console", vec![]),
+    ];
+    Clients::new(clients.map(|(client, scopes)| (client.to_owned(), scopes)))
+}
+
+/// The scopes that the token of each client carries for `role`.
+fn scopes(role: Option<Assignment>) -> BTreeMap<String, Option<ObservedScopes>> {
+    let clients = clients();
+    let carried = |client: &String| {
+        let claim = clients.scopes(client, role?);
+        Some(claim.map_or(ObservedScopes::Absent, ObservedScopes::Text))
+    };
+    let identifiers = clients.identifiers();
+    identifiers
+        .iter()
+        .map(|client| (client.clone(), carried(client)))
+        .collect()
+}
 
 fn observed(name: &str, role: Option<Assignment>) -> ObservedPerson {
     ObservedPerson {
@@ -18,7 +43,7 @@ fn observed(name: &str, role: Option<Assignment>) -> ObservedPerson {
         is_provider_administrator: false,
         has_own_scopes: false,
         groups: role.map(Assignment::group).into_iter().collect(),
-        scopes: role.map(|role| ObservedScopes::Text(role.scopes_claim())),
+        scopes: scopes(role),
     }
 }
 
@@ -36,7 +61,7 @@ fn whole() -> (People, Vec<ObservedPerson>) {
 }
 
 fn differences(people: &People, observed: &[ObservedPerson]) -> Vec<Difference> {
-    differing_people(people, observed, &[subject("setup")])
+    differing_people(people, (observed, &clients()), &[subject("setup")])
 }
 
 fn person(name: &str) -> Difference {
@@ -54,14 +79,14 @@ fn acs_1_10_acs_3_1_case_9f_what_cannot_be_corrected_is_a_difference_too() {
     let mut out = right.clone();
     out[1].groups.clear();
     out[1].has_own_scopes = true;
-    out[1].scopes = None;
+    out[1].scopes = scopes(None);
     assert_eq!(differences(&people, &out), [person("leo")]);
-    assert!(!may_enter(&out[1]));
+    assert!(!may_enter(&out[1], &clients()));
     out[1].has_own_scopes = false;
-    assert!(may_enter(&out[1]));
+    assert!(may_enter(&out[1], &clients()));
     out[1].is_provider_administrator = true;
-    assert!(!may_enter(&out[1]));
-    assert!(may_enter(&right[1]));
+    assert!(!may_enter(&out[1], &clients()));
+    assert!(may_enter(&right[1], &clients()));
     // Told at last.
     settle(&mut people);
     assert!(!people.person(&leo).expect("leo").differs);
@@ -83,13 +108,18 @@ fn acs_1_10_idp_4_9_case_9e_every_change_outside_ornis_is_a_difference() {
         change(&mut observed[1]);
         differences(&people, &observed)
     };
-    let changes: [&dyn Fn(&mut ObservedPerson); 9] = [
+    let carries = |one: &mut ObservedPerson, client: &str, scopes| drop(one.scopes.insert(client.to_owned(), scopes));
+    let text = |scopes: &str| Some(ObservedScopes::Text(scopes.to_owned()));
+    let changes: [&dyn Fn(&mut ObservedPerson); 11] = [
         &|one| one.groups.push("ornis-reader".to_owned()),
         &|one| one.groups = vec!["ornis-administrator".to_owned()],
         &|one| one.groups.clear(),
-        &|one| one.scopes = Some(ObservedScopes::Text(Assignment::Administrator.scopes_claim())),
-        &|one| one.scopes = Some(ObservedScopes::Other),
-        &|one| one.scopes = Some(ObservedScopes::Absent),
+        // More, less and another form in one client alone, and something in one where the role has nothing.
+        &|one| carries(one, "ceyx", text("accipiter:discover accipiter:query accipiter:export")),
+        &|one| carries(one, "ceyx", Some(ObservedScopes::Other)),
+        &|one| carries(one, "ceyx", Some(ObservedScopes::Absent)),
+        &|one| carries(one, "ceyx", None),
+        &|one| carries(one, "manager", text("accipiter:admin")),
         &|one| one.is_deactivated = true,
         &|one| one.is_provider_administrator = true,
         &|one| one.has_own_scopes = true,
@@ -138,12 +168,12 @@ fn acs_2_1_an_invited_or_deactivated_person_carries_no_scope() {
     assert_eq!(differences(&people, &right), []);
 }
 
-fn group(name: &str, claim: Option<&str>, clients: &[&str]) -> ObservedGroup {
+fn group(name: &str, claims: &[(&str, &str)], clients: &[&str]) -> ObservedGroup {
+    let claims = claims.iter();
     ObservedGroup {
         name: name.to_owned(),
-        claims: claim
-            .map(|claim| ("ornis_scopes".to_owned(), claim.to_owned()))
-            .into_iter()
+        claims: claims
+            .map(|(claim, value)| ((*claim).to_owned(), (*value).to_owned()))
             .collect(),
         clients: clients.iter().map(|client| (*client).to_owned()).collect(),
     }
@@ -152,14 +182,18 @@ fn group(name: &str, claim: Option<&str>, clients: &[&str]) -> ObservedGroup {
 /// The part of case 5m that the record sees.
 #[test]
 fn idp_4_8_case_5m_a_group_changed_by_hand_is_a_difference() {
-    let clients: BTreeSet<String> = ["ceyx", "ornis-console"].map(str::to_owned).into();
-    let own = |role: Assignment| group(&role.group(), Some(&role.scopes_claim()), &["ceyx", "ornis-console"]);
+    const ALL: [&str; 3] = ["ceyx", "manager", "ornis-console"];
+    let clients = clients();
+    let own = |role: Assignment| ObservedGroup {
+        claims: clients.claims(role).into_iter().rev().collect(),
+        ..group(&role.group(), &[], &ALL)
+    };
     let right: Vec<_> = Assignment::ALL.into_iter().map(own).collect();
     assert_eq!(differing_groups(&right, &clients), []);
     let mut more = right.clone();
-    more.push(group("finance", None, &["other"]));
+    more.push(group("finance", &[], &["other"]));
     assert_eq!(differing_groups(&more, &clients), []);
-    more.push(group("outside", None, &["ceyx"]));
+    more.push(group("outside", &[], &["ceyx"]));
     assert_eq!(
         differing_groups(&more, &clients),
         [Difference::Group("outside".to_owned())]
@@ -169,17 +203,21 @@ fn idp_4_8_case_5m_a_group_changed_by_hand_is_a_difference() {
         differing_groups(&groups, &clients)
     };
     let expected = [Difference::Group("ornis-reader".to_owned())];
-    assert_eq!(reader(None), expected);
-    assert_eq!(
-        reader(Some(group(
+    let ceyx = ("ornis_scopes_ceyx", "accipiter:discover accipiter:query");
+    assert_eq!(reader(Some(group("ornis-reader", &[ceyx], &ALL))), []);
+    for wrong in [
+        None,
+        Some(group("ornis-reader", &[("ornis_scopes_ceyx", "accipiter:admin")], &ALL)),
+        Some(group(
             "ornis-reader",
-            Some("accipiter:admin"),
-            &["ceyx", "ornis-console"]
-        ))),
-        expected
-    );
-    let scopes = Assignment::Reader.scopes_claim();
-    assert_eq!(reader(Some(group("ornis-reader", Some(&scopes), &["ceyx"]))), expected);
+            &[ceyx, ("ornis_scopes_manager", "accipiter:admin")],
+            &ALL,
+        )),
+        Some(group("ornis-reader", &[], &ALL)),
+        Some(group("ornis-reader", &[ceyx], &["ceyx"])),
+    ] {
+        assert_eq!(reader(wrong.clone()), expected, "{wrong:?}");
+    }
 }
 
 /// Cases 8 and 15.

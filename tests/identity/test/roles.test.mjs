@@ -19,7 +19,7 @@ prove("acs_1_8_acs_1_9_the_scopes_follow_the_group_through_a_restart_and_a_chang
   assert.equal(scopesOf(tokens), GROUPS["ornis-author"].join(" "));
   assert.deepEqual(claims(tokens.id_token).groups, ["ornis-author"]);
   assert.equal(claims(tokens.id_token).ornis_scopes, undefined);
-  assert.equal(claims(tokens.access_token).groups, undefined);
+  assert.deepEqual(claims(tokens.access_token).groups, ["ornis-author"]);
   const audience = [claims(tokens.access_token).aud].flat();
   assert.deepEqual(audience.filter((entry) => entry !== provider.origin), [ACCIPITER]);
   await provider.stop();
@@ -83,7 +83,7 @@ prove("acs_1_10_the_preview_against_the_real_token", {}, async (say) => {
     const same = names.filter((claim) => JSON.stringify(real[claim]) === JSON.stringify(shown[claim]));
     const other = names.filter((claim) => !same.includes(claim));
     say(`${name}: the same bytes in ${same.join(", ")}; different in ${other.join(", ") || "none"}; of the moment, not compared: ${moment.filter((claim) => claim in real || claim in shown).join(", ")}`);
-    assert.deepEqual(same, name === "ID token" ? ["aud", "groups", "iss", "sub", "type"] : ["client_id", "iss", "ornis_scopes", "sub"]);
+    assert.deepEqual(same, name === "ID token" ? ["aud", "groups", "iss", "sub", "type"] : ["client_id", "groups", "iss", "ornis_scopes", "sub"]);
     assert.deepEqual(other, name === "ID token" ? ["amr"] : ["aud", "scope", "scp"]);
   }
   const asked = await scene.installation.ornis("GET", `/api/admin/clients/ceyx/preview/${id}?scopes=${encodeURIComponent(scope)}`);

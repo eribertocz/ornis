@@ -1,7 +1,10 @@
 //! The roles, their scopes and their groups (ACS-1).
 #![allow(clippy::expect_used, reason = "a test file: a failed expectation is a failed test")]
 
-use ornis_access::{Assignment, ProductRole, Scope, UnknownRole, role_mapping, scope_ceiling, written};
+use ornis_access::{
+    Assignment, Clients, ProductRole, Scope, UnknownRole, company_ceiling, is_of_scopes, role_mapping, scope_ceiling,
+    written,
+};
 use ornis_findings::Code;
 
 #[test]
@@ -67,7 +70,7 @@ fn acs_1_8_acs_1_9_case_9d_seven_groups_each_with_the_exact_scopes() {
         ("ornis-author-auditor", audited(author)),
         ("ornis-administrator-auditor", audited(&administrator)),
     ];
-    let groups = Assignment::ALL.map(|assignment| (assignment.group(), assignment.scopes_claim()));
+    let groups = Assignment::ALL.map(|assignment| (assignment.group(), written(&assignment.scopes())));
     assert_eq!(groups, expected.map(|(group, scopes)| (group.to_owned(), scopes)));
 }
 
@@ -89,15 +92,77 @@ fn acs_1_6_a_group_that_is_not_of_ornis_is_no_role() {
     }
 }
 
-/// Case 9c: an Accipiter that does not read the claim has the ceiling of Reader.
+/// Case 9c: an Accipiter that does not read the claim has the ceiling of Reader, within what the clients ask for.
 #[test]
-fn acs_1_8_case_9c_the_ceiling_is_that_of_reader_without_the_claim() {
-    assert_eq!(scope_ceiling(false), ProductRole::Reader.scopes());
-    let all = scope_ceiling(true);
-    for scope in Assignment::ALL.iter().flat_map(|assignment| assignment.scopes()) {
-        assert!(all.contains(&scope), "{scope:?}");
+fn acs_1_8_acs_1_11_case_9c_the_ceiling_is_what_the_clients_ask_and_that_of_reader_without_the_claim() {
+    use Scope::{Admin, Audit, Discover, Query};
+    assert_eq!(scope_ceiling(true, &[Query, Discover, Query]), [Discover, Query]);
+    assert_eq!(
+        scope_ceiling(true, &[Admin, Audit, Discover]),
+        [Discover, Admin, Audit],
+        "with a client for administering it"
+    );
+    assert_eq!(scope_ceiling(false, &[Admin, Audit, Discover]), [Discover]);
+    assert_eq!(scope_ceiling(false, &Scope::ALL), ProductRole::Reader.scopes());
+    assert_eq!(scope_ceiling(true, &[]), []);
+}
+
+/// Case 9i: whatever a client asks for.
+#[test]
+fn acs_1_11_case_9i_the_ceiling_of_a_company_never_has_a_scope_that_changes_or_watches_the_installation() {
+    use Scope::{Background, Discover, Export, Query};
+    assert_eq!(company_ceiling(&Scope::ALL), [Discover, Query, Export, Background]);
+    assert_eq!(company_ceiling(&[Query, Discover]), [Discover, Query]);
+}
+
+/// Cases 9d and 9h: for each role and each client, the scopes that are of both.
+#[test]
+fn acs_1_11_case_9d_case_9h_each_token_has_the_scopes_of_the_role_that_its_client_asks_for() {
+    let clients = |clients: &[(&str, &[Scope])]| {
+        let clients = clients.iter();
+        Clients::new(clients.map(|(client, scopes)| ((*client).to_owned(), scopes.to_vec())))
+    };
+    let two = clients(&[
+        ("manager", &[Scope::Audit, Scope::Admin, Scope::Discover]),
+        ("viewer", &[Scope::Query, Scope::Discover]),
+        ("console", &[]),
+    ]);
+    let (both, discover) = ("accipiter:discover accipiter:query", "accipiter:discover");
+    let table = [
+        (Assignment::Reader, discover, both),
+        (Assignment::Author, discover, both),
+        (Assignment::Administrator, "accipiter:discover accipiter:admin", both),
+        (Assignment::Auditor, "accipiter:discover accipiter:audit", discover),
+        (Assignment::ReaderAuditor, "accipiter:discover accipiter:audit", both),
+        (Assignment::AuthorAuditor, "accipiter:discover accipiter:audit", both),
+        (
+            Assignment::AdministratorAuditor,
+            "accipiter:discover accipiter:admin accipiter:audit",
+            both,
+        ),
+    ];
+    for (role, manager, viewer) in table {
+        assert_eq!(two.scopes("manager", role).as_deref(), Some(manager), "{role}");
+        assert_eq!(two.scopes("viewer", role).as_deref(), Some(viewer), "{role}");
+        assert_eq!((two.scopes("console", role), two.scopes("other", role)), (None, None));
+        let claims = [("ornis_scopes_manager", manager), ("ornis_scopes_viewer", viewer)];
+        let claims = claims.map(|(claim, scopes)| (claim.to_owned(), scopes.to_owned()));
+        assert_eq!(two.claims(role), claims);
     }
-    assert_eq!(all.len(), Scope::ALL.len());
+    // A client whose scopes are none of the role has no claim.
+    let auditing = clients(&[("audits", &[Scope::Audit])]);
+    assert_eq!(auditing.claims(Assignment::Administrator), []);
+    assert_eq!(auditing.claims(Assignment::Auditor).len(), 1);
+}
+
+#[test]
+fn acs_1_8_acs_1_10_a_claim_that_may_give_scopes_is_known_by_its_name() {
+    for claim in ["ornis_scopes", "ornis_scopes_ceyx", "ornis_scopes_"] {
+        assert!(is_of_scopes(claim), "{claim}");
+    }
+    for claim in ["", "groups", "ornis_scope", "ornis_scopesx", "my_ornis_scopes"] {
+        assert!(!is_of_scopes(claim), "{claim}");
+    }
 }
 
 #[test]

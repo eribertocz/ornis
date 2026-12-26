@@ -7,7 +7,7 @@ use crate::door::{
 };
 use crate::plan::{ADMINISTRATION_CLIENT, Plan, SETUP_PERSON};
 use crate::secret::Secret;
-use ornis_access::{Assignment, ObservedGroup, ObservedPasskey, ObservedScopes, SCOPES_CLAIM, Subject};
+use ornis_access::{Assignment, ObservedGroup, ObservedPasskey, ObservedScopes, Subject};
 use std::time::{Duration, SystemTime};
 
 impl IdentityProvider for SimulatedProvider {
@@ -152,8 +152,7 @@ impl IdentityProvider for SimulatedProvider {
     fn scopes(&self, subject: &Subject, client: &str) -> Answered<Option<ObservedScopes>> {
         self.call(|state, _| {
             state.someone(subject)?;
-            let known = state.clients.contains(client);
-            Ok(known.then(|| state.scopes(subject)).flatten())
+            Ok(state.scopes(subject, client))
         })
     }
 
@@ -201,7 +200,7 @@ impl Preparation for SimulatedProvider {
             self.call(|state, _| {
                 let group = ObservedGroup {
                     name: assignment.group(),
-                    claims: vec![(SCOPES_CLAIM.to_owned(), assignment.scopes_claim())],
+                    claims: plan.asked().claims(assignment),
                     clients: state.clients.clone(),
                 };
                 state.groups.insert(group.name.clone(), group);
