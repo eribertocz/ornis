@@ -14,6 +14,7 @@ pub mod staging;
 use ornis_certificates::KnownRoots;
 use ornis_durable::{Disk, DiskError, FileName, Lock, MemoryLog, SimulatedDisk, Sync};
 use ornis_findings::Module;
+use ornis_local_call::CallerKind;
 use ornis_module::{Layout, Owner};
 use ornis_random::{CountingRandomness, TaskIdentifier};
 use ornis_release_sheet::SheetReader;
@@ -26,6 +27,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use row::{ROW, TestVerifier, files, table, version};
+
+/// The message that asks for the uninstallation.
+pub fn uninstallation() -> String {
+    json!({ "version": 1, "task": TASK, "operation": { "kind": "uninstall" } }).to_string()
+}
 
 /// The task of the tests.
 pub const TASK: &str = "000102030405060708090a0b0c0d0e0f";
@@ -203,8 +209,18 @@ impl World {
         self.ask_raw(request.to_string().as_bytes())
     }
 
+    /// The answer to `message` when `ornis` sends it.
     pub fn ask_raw(&self, message: &[u8]) -> Value {
-        serde_json::from_slice(&self.updater().answer(message)).expect("a JSON answer")
+        self.ask_raw_as(CallerKind::Account, message)
+    }
+
+    pub fn ask_raw_as(&self, caller: CallerKind, message: &[u8]) -> Value {
+        serde_json::from_slice(&self.updater().answer(caller, message)).expect("a JSON answer")
+    }
+
+    /// The answer to the uninstallation that an administrator of the computer asks for.
+    pub fn uninstall(&self) -> Value {
+        self.ask_raw_as(CallerKind::Administrator, uninstallation().as_bytes())
     }
 
     /// The content of a file of the updater.

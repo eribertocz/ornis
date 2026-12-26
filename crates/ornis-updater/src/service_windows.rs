@@ -42,7 +42,7 @@ impl Log for OwnLog {
     }
 }
 
-/// Serve the calls of `ornis` until the updater has removed itself or has to stop. `own` makes the
+/// Serve its calls until the updater has removed itself or has to stop. `own` makes the
 /// updater of this computer.
 pub fn serve_here(running: &Running, own: Own) -> u32 {
     let Ok(layout) = layout_here() else {
@@ -92,7 +92,8 @@ pub fn serve_here(running: &Running, own: Own) -> u32 {
 /// `ornis`, which an uninstallation that is not finished yet may have removed.
 fn serve_calls_of(layout: &Layout, updater: &Arc<Settling>) -> Option<JoinHandle<()>> {
     let ornis = sid_of_account(r"NT SERVICE\ornis").ok()?;
-    let mut receiver = PipeReceiver::listen(&layout.call().display().to_string(), &ornis).ok()?;
+    let mut receiver =
+        PipeReceiver::listen_also_to_administrators(&layout.call().display().to_string(), &ornis).ok()?;
     let serving = updater.clone();
     Some(std::thread::spawn(move || serve_calls(&mut receiver, &serving)))
 }

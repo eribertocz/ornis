@@ -423,8 +423,9 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     let folder = std::fs::metadata("/run/ornis-updater").expect("readable");
     assert_eq!((folder.uid(), folder.mode() & 0o777), (0, 0o755));
 
-    // Case 1: the account of a module, and that of nobody, are not even heard.
+    // Case 1: the account of a module, and that of nobody, are not even heard. Root is, and told that this is not its own.
     let start = json!({ "kind": "service", "service": "ornis-accipiter", "action": "start" });
+    assert_eq!(call_as("root", &start).expect("answered")["reason"], "wrong-caller");
     for stranger in ["ornis-accipiter", "nobody"] {
         let name = if stranger == "nobody" { "65534" } else { stranger };
         assert_eq!(call_as(name, &start), None, "{stranger}");
@@ -503,7 +504,13 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     assert!(systemctl(&["start", "ornis-updater", "ornis-accipiter"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
     until("settled", || Path::new("/run/ornis-updater/settled").exists());
-    assert_eq!(outcome(&json!({ "kind": "uninstall" })), "done");
+    // Case 9b of the console: `ornis` does not remove the installation, and root does.
+    let uninstall = json!({ "kind": "uninstall" });
+    let answer = call_as("ornis", &uninstall).expect("answered");
+    assert_eq!(answer["reason"], "wrong-caller", "{answer}");
+    assert!(layout.updater().join("installed.json").exists());
+    until("the service goes on", || systemctl(&["is-active", "ornis-accipiter"]));
+    assert_eq!(call_as("root", &uninstall).expect("answered")["outcome"], "done");
     until("everything is removed", has_nothing_of_ornis);
     std::fs::remove_file(CLIENT).expect("removed");
 }

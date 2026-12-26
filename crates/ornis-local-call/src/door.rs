@@ -9,7 +9,7 @@ pub enum CallError {
     /// The other end of the caller does not run as the account of the receiver (ARC-1.4): nothing
     /// was sent.
     Taken,
-    /// The caller does not run as the one account allowed (ARC-1.3): nothing was read.
+    /// The caller is none of those that the receiver allows (ARC-1.3): nothing was read.
     Stranger,
     /// The message or the answer has more than [`MESSAGE_LIMIT`](crate::MESSAGE_LIMIT) bytes.
     TooLarge,
@@ -56,6 +56,19 @@ impl std::error::Error for CallError {}
 /// What a receiver does with a message: its answer.
 pub type Serve<'program> = &'program mut dyn FnMut(&[u8]) -> Vec<u8>;
 
+/// Which of those that a receiver allows calls, as the system says it and never the message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallerKind {
+    /// The one account of the receiver.
+    Account,
+    /// An administrator of the computer: root on Linux, an elevated administrator on Windows. Only a receiver that
+    /// was made to accept one has such a caller (PRC-5.2).
+    Administrator,
+}
+
+/// The same, for a receiver that has to know who asks.
+pub type ServeCaller<'program> = &'program mut dyn FnMut(CallerKind, &[u8]) -> Vec<u8>;
+
 /// The end that asks.
 pub trait Caller: Send + Sync {
     /// Send `message` and wait for its answer. Nothing is sent before the system says that the
@@ -65,9 +78,20 @@ pub trait Caller: Send + Sync {
 
 /// The end that answers.
 pub trait Receiver: Send {
-    /// Wait for the next connection and, when its caller runs as the one account allowed and its
-    /// message is whole and small enough, answer what `serve` gives. Any error belongs to that
-    /// connection alone, which is closed with no answer: `serve` was not called, unless the caller
-    /// left before its answer.
-    fn serve_next(&mut self, serve: Serve<'_>) -> Result<(), CallError>;
+    /// Wait for the next connection and, when its caller is one of those allowed and its message is
+    /// whole and small enough, answer what `serve` gives, which is told who called. Any error belongs
+    /// to that connection alone, which is closed with no answer: `serve` was not called, unless the
+    /// caller left before its answer.
+    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError>;
+
+    /// The same, for a receiver that allows only its one account. The call of an administrator is not
+    /// answered here, because `serve` would take it for one of that account.
+    fn serve_next(&mut self, serve: Serve<'_>) -> Result<(), CallError> {
+        let mut is_stranger = false;
+        let served = self.serve_next_caller(&mut |caller, message| {
+            is_stranger = caller != CallerKind::Account;
+            if is_stranger { Vec::new() } else { serve(message) }
+        });
+        if is_stranger { Err(CallError::Stranger) } else { served }
+    }
 }

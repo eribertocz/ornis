@@ -266,6 +266,6 @@ fn prc_5_2_case_22n_a_cut_or_a_failure_at_every_step_leaves_one_whole_folder() {
 #[test]
 fn prc_5_2_an_uninstallation_leaves_nothing_of_the_provider() {
     let world = on("gone");
-    assert_eq!(world.ask(&json!({ "kind": "uninstall" }))["outcome"], "done");
+    assert_eq!(world.uninstall()["outcome"], "done");
     assert!(world.is_bare());
 }

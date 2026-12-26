@@ -10,6 +10,7 @@ use ornis_certificates::TrustedRoots;
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
 use ornis_findings::Version;
+use ornis_local_call::CallerKind;
 use ornis_module::{Installation, Layout, Role, Service, System};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_services::{Computer, Ground, Rows, ServiceManager};
@@ -46,18 +47,22 @@ pub struct Updater {
 }
 
 impl Updater {
-    /// Answer one message of `ornis`. What is not exactly a request of the list does nothing.
-    pub fn answer(&self, message: &[u8]) -> Vec<u8> {
-        self.answered(message).0
+    /// Answer one message of `caller`. What is not exactly a request of the list, or not one for `caller`, does nothing.
+    pub fn answer(&self, caller: CallerKind, message: &[u8]) -> Vec<u8> {
+        self.answered(caller, message).0
     }
 
     /// The same, and whether the operation was done.
-    pub(crate) fn answered(&self, message: &[u8]) -> (Vec<u8>, bool) {
+    pub(crate) fn answered(&self, caller: CallerKind, message: &[u8]) -> (Vec<u8>, bool) {
         let Some(Request { task, operation, .. }) = parse(message) else {
             self.say(None, "none", &Err(Refusal::Invalid));
             return (Refusal::Invalid.answer().written(), false);
         };
-        let done = self.operate(task, &operation);
+        let done = if operation.is_open_to(caller) {
+            self.operate(task, &operation)
+        } else {
+            Err(Refusal::WrongCaller)
+        };
         let (done, answer) = match done {
             Ok(told) => (Ok(()), Answer::new(Outcome::Done, None, None, told)),
             Err(refusal) => (Err(refusal.clone()), refusal.answer()),

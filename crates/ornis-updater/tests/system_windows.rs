@@ -13,7 +13,9 @@ use ornis_local_call::{CallError, Caller, PipeCaller};
 use ornis_module::Layout;
 use ornis_ports::SimulatedPorts;
 use ornis_updater::{COPIES, SimulatedComputer, StagedRow, layout_here, platform_here, updater_here};
-use ornis_windows::{own_sid, set_service_environment, start_service, stop_and_wait, view_service};
+use ornis_windows::{
+    is_elevated_administrator, own_sid, set_service_environment, start_service, stop_and_wait, view_service,
+};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -174,6 +176,28 @@ fn outcome(layout: &Layout, operation: &Value) -> Value {
     answer["outcome"].clone()
 }
 
+/// The answer of the updater to this process, which is an elevated administrator.
+fn told_here(operation: &Value) -> Value {
+    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
+    let answer = PipeCaller::new(PIPE, SYSTEM).call(request.as_bytes());
+    serde_json::from_slice(&answer.expect("answered")).expect("JSON")
+}
+
+/// Case 9b of the console: `ornis` does not remove the installation, and an administrator of the computer does.
+fn only_an_administrator_uninstalls(layout: &Layout) {
+    let uninstall = json!({ "kind": "uninstall" });
+    let answer = call_as(layout, "ornis", &uninstall);
+    assert!(answer.contains("\"wrong-caller\""), "{answer}");
+    assert!(layout.updater().join("installed.json").exists());
+    assert!(view_service("ornis-accipiter").expect("asked").is_some());
+    let answer = told_here(&uninstall);
+    assert_eq!(answer["outcome"], "done", "{answer}");
+    until("the updater ends", || {
+        view_service("ornis-updater").is_ok_and(|view| view.is_none())
+    });
+    assert!(!layout.programs_parent().exists());
+}
+
 /// What the firewall, the names and the trust of this computer have of the installation `office`.
 fn network() -> [bool; 3] {
     let rules = ornis_windows::firewall_rules().expect("read");
@@ -245,12 +269,11 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     start_service("ornis-updater", &[]).expect("started");
     until("the updater runs", || runs("ornis-updater"));
 
-    // An administrator, which is not the account of `ornis`, cannot even open the pipe; and one that
-    // expects another receiver sends nothing.
-    let own = PipeCaller::new(PIPE, SYSTEM).call(b"{}");
-    assert!(own.is_err(), "{own:?}");
+    // An elevated administrator is heard, and told that this operation is not its own.
+    assert!(is_elevated_administrator());
     assert_ne!(own_sid().expect("an account"), SYSTEM);
     let start = json!({ "kind": "service", "service": "ornis-accipiter", "action": "start" });
+    assert_eq!(told_here(&start)["reason"], "wrong-caller");
     let stranger = call_as(&layout, "ornis-accipiter", &start);
     assert!(
         stranger.starts_with("Failed") || stranger == format!("{:?}", CallError::Closed),
@@ -300,4 +323,10 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     let pending = String::from_utf8_lossy(&pending.stdout).into_owned();
     assert!(pending.contains(r"\Ornis.removed-"), "{pending}");
     assert!(!pending.contains(r"\Ornis\"), "{pending}");
+
+    // Installed again, and removed by its operation 5.
+    install(&layout);
+    start_service("ornis-updater", &[]).expect("started");
+    until("the updater runs", || runs("ornis-updater"));
+    only_an_administrator_uninstalls(&layout);
 }

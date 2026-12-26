@@ -7,11 +7,12 @@
 
 mod support;
 
+use ornis_local_call::CallerKind;
 use ornis_module::ServiceName;
 use ornis_services::{Phase, ServiceManager, SystemFault};
 use ornis_updater::{INSTALLED_FILE, JOURNAL_FILE, PERMISSION_FILE, Refusal, Settling};
 use serde_json::{Value, json};
-use support::{FixedSource, ROW, TASK, World, task};
+use support::{FixedSource, ROW, TASK, World, task, uninstallation};
 
 const FAULTS: [SystemFault; 4] = [
     SystemFault::Fail,
@@ -89,8 +90,9 @@ fn install(world: &World) {
 }
 
 fn uninstall(world: &World) {
-    let request = json!({ "version": 1, "task": TASK, "operation": { "kind": "uninstall" } });
-    let _may_fail = world.updater().answer(request.to_string().as_bytes());
+    let _may_fail = world
+        .updater()
+        .answer(CallerKind::Administrator, uninstallation().as_bytes());
 }
 
 #[test]
@@ -226,7 +228,7 @@ fn prc_5_5_a_journal_that_this_version_does_not_know_is_left_as_it_is() {
     ornis_durable::Disk::write(&world.disk, &name, journal.to_string().as_bytes()).expect("written");
     assert!(world.updater().start(&FixedSource::new()).is_err());
     assert_eq!(world.kept(JOURNAL_FILE), Some(journal));
-    let answer: Value = world.ask(&json!({ "kind": "uninstall" }));
+    let answer: Value = world.uninstall();
     assert_ne!(answer["outcome"], "done");
     assert!(world.kept(INSTALLED_FILE).is_some());
 }
@@ -248,8 +250,7 @@ fn prc_5_5_an_uninstallation_that_fails_while_it_serves_is_ended_by_the_tries_of
             assert!(settling.try_to_start(&FixedSource::new(), true));
             let before = world.power.calls();
             world.power.fault_at(call, fault);
-            let request = json!({ "version": 1, "task": TASK, "operation": { "kind": "uninstall" } });
-            let _may_fail = settling.answer(request.to_string().as_bytes());
+            let _may_fail = settling.answer(CallerKind::Administrator, uninstallation().as_bytes());
             let was_reached = world.power.calls() - before > call;
             let began = world.kept(INSTALLED_FILE).is_none() || world.kept(JOURNAL_FILE).is_some();
             assert!(settling.try_to_start(&FixedSource::new(), true), "{fault:?} {call}");

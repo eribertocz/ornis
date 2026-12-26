@@ -3,6 +3,7 @@
 
 use ornis_clock::instant;
 use ornis_durable::Version;
+use ornis_local_call::CallerKind;
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::fmt;
@@ -240,6 +241,25 @@ impl fmt::Debug for SecretText {
 }
 
 impl Operation {
+    /// Whether `caller` may ask for it (PRC-5.2): the whole list, so that a new operation is not there without a decision.
+    pub const fn is_open_to(&self, caller: CallerKind) -> bool {
+        match self {
+            // Whoever controls `ornis` would delete the installation and its evidence with one message.
+            Self::Uninstall {} => matches!(caller, CallerKind::Administrator),
+            // `ornis` restores, and an administrator rescues.
+            Self::RestoreRow {} => true,
+            Self::ApplyRow { .. }
+            | Self::ReturnRow {}
+            | Self::PrepareAddress(_)
+            | Self::Service { .. }
+            | Self::WriteSecret { .. }
+            | Self::AllowFolder { .. }
+            | Self::Provider { .. }
+            | Self::OpenForOrnis { .. }
+            | Self::RenewProvider {} => matches!(caller, CallerKind::Account),
+        }
+    }
+
     /// The name of the operation in the log.
     pub const fn name(&self) -> &'static str {
         match self {

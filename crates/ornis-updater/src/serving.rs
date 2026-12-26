@@ -1,10 +1,10 @@
-//! The calls of `ornis`, one after the other, and the tries that settle an operation meanwhile
+//! The calls of `ornis` and of an administrator, one after the other, and the tries that settle an operation meanwhile
 //! (PRC-5.5).
 
 use crate::refusal::Refusal;
 use crate::staged::RowSource;
 use crate::updater::Updater;
-use ornis_local_call::{CallError, Receiver};
+use ornis_local_call::{CallError, CallerKind, Receiver};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::Duration;
@@ -73,14 +73,14 @@ impl Settling {
         !own.owes_services && kept.is_ok()
     }
 
-    /// The answer to one message.
-    pub fn answer(&self, message: &[u8]) -> Vec<u8> {
+    /// The answer to one message of `caller`.
+    pub fn answer(&self, caller: CallerKind, message: &[u8]) -> Vec<u8> {
         if !self.has_started.load(Ordering::SeqCst) {
             // It does not wait for the operation that is being settled.
             return Refusal::Unsettled.answer().written();
         }
         let own = self.own();
-        let (answer, is_done) = own.updater.answered(message);
+        let (answer, is_done) = own.updater.answered(caller, message);
         let keeps_nothing = own.updater.keeps_nothing();
         self.is_over.store(keeps_nothing && is_done, Ordering::SeqCst);
         // An operation that stopped in the middle is settled by the tries of every minute: it left its
@@ -109,7 +109,9 @@ impl Settling {
 /// call: nobody can stop the updater with one.
 pub fn serve_calls(receiver: &mut dyn Receiver, updater: &Settling) {
     while !updater.is_uninstalled() {
-        if let Err(CallError::Failed(_)) = receiver.serve_next(&mut |message| updater.answer(message)) {
+        if let Err(CallError::Failed(_)) =
+            receiver.serve_next_caller(&mut |caller, message| updater.answer(caller, message))
+        {
             std::thread::sleep(REST);
         }
     }

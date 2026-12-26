@@ -7,7 +7,7 @@
 
 mod support;
 
-use ornis_local_call::{Caller, MESSAGE_LIMIT, simulated_line};
+use ornis_local_call::{Caller, CallerKind, MESSAGE_LIMIT, Receiver, SimulatedCaller, simulated_line};
 use ornis_module::Hold;
 use ornis_updater::{
     ADDRESS_FILE, AddressRecord, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, RENEWAL_FILE,
@@ -16,7 +16,7 @@ use ornis_updater::{
 use serde_json::{Value, json};
 use std::path::Path;
 use support::schema::is_valid;
-use support::{FixedSource, TASK, World, task};
+use support::{FixedSource, TASK, World, task, uninstallation};
 
 fn contract(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("contract").join(name);
@@ -93,7 +93,7 @@ fn arc_1_3_case_2_an_unknown_version_operation_or_field_does_nothing() {
             messages.push(wrong.to_string());
         }
     }
-    let uninstall = json!({ "version": 1, "task": TASK, "operation": { "kind": "uninstall" } }).to_string();
+    let uninstall = uninstallation();
     messages.extend([
         String::new(),
         "null".into(),
@@ -106,20 +106,22 @@ fn arc_1_3_case_2_an_unknown_version_operation_or_field_does_nothing() {
         format!("{uninstall} x"),
     ]);
     for message in messages {
-        let answer = world.ask_raw(message.as_bytes());
-        assert_eq!(
-            (&answer["outcome"], &answer["reason"]),
-            (&json!("refused"), &json!("invalid")),
-            "{message}"
-        );
+        for caller in [CallerKind::Account, CallerKind::Administrator] {
+            let answer = world.ask_raw_as(caller, message.as_bytes());
+            assert_eq!(
+                (&answer["outcome"], &answer["reason"]),
+                (&json!("refused"), &json!("invalid")),
+                "{message}"
+            );
+        }
     }
     assert_eq!(world.power.calls(), calls, "nothing was done");
 }
 
 #[test]
-fn arc_1_3_case_1_and_case_2_only_the_account_of_ornis_reaches_it_and_no_message_of_2_mib() {
+fn arc_1_3_case_1_and_case_2_a_stranger_does_not_reach_it_and_no_message_of_2_mib() {
     let world = World::installed("line");
-    let message = json!({ "version": 1, "task": TASK, "operation": { "kind": "uninstall" } }).to_string();
+    let message = uninstallation();
     let settling = Settling::new(world.updater());
     assert!(settling.try_to_start(&FixedSource::new(), true));
     let calls = world.power.calls();
@@ -131,20 +133,32 @@ fn arc_1_3_case_1_and_case_2_only_the_account_of_ornis_reaches_it_and_no_message
         assert!(asked.join().expect("ended").is_err());
     });
     assert_eq!(world.power.calls(), calls);
-    let (ornis, mut receiver) = simulated_line(("ornis", "root"), ("root", "ornis"));
+    // `ornis` reaches it, and may not remove the installation; an administrator may (case 9b of the console).
+    let asked = |caller: &SimulatedCaller| -> Value {
+        assert!(caller.call(&vec![b' '; 2 * MESSAGE_LIMIT]).is_err());
+        serde_json::from_slice(&caller.call(message.as_bytes()).expect("answered")).expect("JSON")
+    };
+    let (ornis, receiver) = simulated_line(("ornis", "root"), ("root", "ornis"));
+    let mut receiver = receiver.and_administrator("administrator");
+    std::thread::scope(|scope| {
+        let answered = scope.spawn(|| receiver.serve_next_caller(&mut |caller, bytes| settling.answer(caller, bytes)));
+        assert_eq!(asked(&ornis)["reason"], "wrong-caller");
+        assert_eq!(answered.join().expect("ended"), Ok(()));
+    });
+    assert_eq!(world.power.calls(), calls);
+    let (administrator, receiver) = simulated_line(("administrator", "root"), ("root", "ornis"));
+    let mut receiver = receiver.and_administrator("administrator");
     std::thread::scope(|scope| {
         // It ends by itself once it has removed itself.
         let serving = scope.spawn(|| serve_calls(&mut receiver, &settling));
-        assert!(ornis.call(&vec![b' '; 2 * MESSAGE_LIMIT]).is_err());
-        let answer: Value = serde_json::from_slice(&ornis.call(message.as_bytes()).expect("answered")).expect("JSON");
-        assert_eq!(answer["outcome"], "done");
+        assert_eq!(asked(&administrator)["outcome"], "done");
         serving.join().expect("ended");
     });
     assert!(world.is_bare());
 }
 
 /// Whether the next connection of `receiver` ends without an answer.
-fn receiver_answers_none(receiver: &mut dyn ornis_local_call::Receiver, _updater: &Settling) -> bool {
+fn receiver_answers_none(receiver: &mut dyn Receiver, _updater: &Settling) -> bool {
     let mut never = |_: &[u8]| unreachable!("a stranger is never served");
     receiver.serve_next(&mut never).is_err()
 }

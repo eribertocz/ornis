@@ -1,10 +1,10 @@
 //! The local call of Windows: a named pipe made as the first instance or not at all.
 
 use crate::deadline::Deadline;
-use crate::door::{CallError, Caller, Receiver, Serve};
+use crate::door::{CallError, Caller, CallerKind, Receiver, ServeCaller};
 use crate::framing::{check_size, read_message, write_message};
 use crate::{ANSWER_TIME, MESSAGE_TIME};
-use ornis_windows::{Accepted, PipeEnd, PipeInstance};
+use ornis_windows::{Accepted, PipeCallers, PipeEnd, PipeInstance};
 use std::io::{ErrorKind, Read, Write};
 use std::time::Duration;
 
@@ -78,29 +78,54 @@ impl<End: Bytes> Write for Limited<End> {
 pub struct PipeReceiver {
     pipe: PipeInstance,
     allowed: String,
+    administrators: bool,
 }
 
 impl PipeReceiver {
     /// Receive at the pipe `name` the calls of the account whose security identifier is `caller`. It
     /// fails when another program already has the name (ARC-1.4).
     pub fn listen(name: &str, caller: &str) -> Result<Self, CallError> {
+        Self::listen_to(name, caller, false)
+    }
+
+    /// The same, which receives also the calls of the elevated administrators of the computer (PRC-5.2). To one that
+    /// is not elevated the pipe does not open.
+    pub fn listen_also_to_administrators(name: &str, caller: &str) -> Result<Self, CallError> {
+        Self::listen_to(name, caller, true)
+    }
+
+    fn listen_to(name: &str, account: &str, administrators: bool) -> Result<Self, CallError> {
+        let callers = PipeCallers {
+            account,
+            administrators,
+        };
         Ok(Self {
-            pipe: PipeInstance::create(name, caller)?,
-            allowed: caller.to_owned(),
+            pipe: PipeInstance::create(name, callers)?,
+            allowed: account.to_owned(),
+            administrators,
         })
+    }
+
+    /// Which of those allowed is at the other end of `connection`.
+    fn caller_of(&self, connection: &Accepted<'_>) -> Result<CallerKind, CallError> {
+        if connection.caller()? == self.allowed {
+            Ok(CallerKind::Account)
+        } else if self.administrators && connection.is_of_an_administrator()? {
+            Ok(CallerKind::Administrator)
+        } else {
+            Err(CallError::Stranger)
+        }
     }
 }
 
 impl Receiver for PipeReceiver {
-    fn serve_next(&mut self, serve: Serve<'_>) -> Result<(), CallError> {
+    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
         let mut stream = Limited::new(self.pipe.accept()?, MESSAGE_TIME);
         // The system names the caller only after a read, so its message is read first; it is not
         // looked at before the account is known.
         let message = read_message(&mut stream);
-        if stream.end.caller()? != self.allowed {
-            return Err(CallError::Stranger);
-        }
-        let answer = serve(&message?);
+        let caller = self.caller_of(&stream.end)?;
+        let answer = serve(caller, &message?);
         stream.deadline = Deadline::after(MESSAGE_TIME);
         write_message(&mut stream, &answer)?;
         // Ending the connection drops what the caller has not read yet: wait until it closes.
