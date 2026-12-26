@@ -114,7 +114,7 @@ fn bkp_1_11_the_unit_of_ornis_writes_in_its_exchange_folder_after_it_is_made_aga
 /// A disk that was not there when `ornis` started: its unit sees it when it comes, and nobody starts anything.
 #[test]
 #[ignore = "it mounts disks in this computer: `just system` runs it"]
-fn bkp_1_7_case_6c_the_unit_of_ornis_sees_a_disk_that_was_not_there_at_its_start() {
+fn bkp_1_7_case_6m_the_unit_of_ornis_sees_a_disk_that_was_not_there_at_its_start() {
     let world = World::new(SERVES, SERVES);
     let disk = Disk::new("late", "mkfs.ext4");
     disk.mount_at_start();
@@ -131,7 +131,7 @@ fn bkp_1_7_case_6c_the_unit_of_ornis_sees_a_disk_that_was_not_there_at_its_start
 /// The unit hides `/home`: a disk that comes there later is seen only from the next start of `ornis` on.
 #[test]
 #[ignore = "it mounts disks in this computer: `just system` runs it"]
-fn bkp_1_7_the_unit_of_ornis_sees_a_disk_that_comes_below_home_only_after_a_start() {
+fn bkp_1_7_case_6m_the_unit_of_ornis_sees_a_disk_that_comes_below_home_only_after_a_start() {
     let world = World::new(SERVES, SERVES);
     let disk = Disk::below("home", "late", "mkfs.ext4");
     disk.mount_at_start();

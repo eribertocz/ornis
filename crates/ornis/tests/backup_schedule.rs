@@ -179,7 +179,7 @@ fn ntc_1_5_and_bkp_1_6_case_1_three_nights_that_fail_are_one_notice_until_the_ne
 /// The unit of Linux sees a disk that comes later, as `disk_comes_back.rs` proves, but not in a folder that it hides: there
 /// `ornis` starts again by itself, at most once a day.
 #[test]
-fn bkp_1_7_case_6c_a_disk_that_was_not_there_at_the_start_is_used_when_it_comes() {
+fn bkp_1_7_case_6m_a_disk_that_was_not_there_at_the_start_is_used_when_it_comes() {
     for (folder, expected) in [(CHOSEN, 0), ("/home/ana/disk", 1)] {
         let world = pausing("absent");
         world.choose(folder, "00112233445566778899aabbccddeeff");
