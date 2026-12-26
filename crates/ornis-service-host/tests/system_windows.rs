@@ -493,7 +493,7 @@ fn prc_6_2_case_41_the_job_object_has_the_limit_of_processes() {
 /// What `ornis` waits for before it writes in a file that the module writes too.
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
-fn dlv_6_11_a_service_that_the_system_starts_again_has_not_ended() {
+fn dlv_6_11_case_15s_a_service_that_the_system_starts_again_has_not_ended() {
     let world = World::new();
     let has_ended = |owner: Owner| world.manager.has_ended(&owner.service()).expect("known");
     assert!(has_ended(FIRST), "nobody started it");

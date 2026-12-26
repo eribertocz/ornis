@@ -319,7 +319,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prc_2_6_what_systemd_says_of_a_service() {
+    fn prc_2_6_and_dlv_6_11_case_15s_what_systemd_says_of_a_service() {
         let status = |active: &str, code: u8, status: u8| {
             status_of(&format!(
                 "LoadState=loaded\nExecMainStatus={status}\nExecMainCode={code}\nActiveState={active}\n"

@@ -445,7 +445,7 @@ fn shared(world: &World) -> (Installation, PathBuf) {
 
 /// Case 15p, on the disk: what the bytes are is tried in `crates/ornis-module/tests/shared.rs`.
 #[test]
-fn dlv_6_11_case_15p_only_the_keys_of_ornis_change_and_the_same_values_write_nothing() {
+fn dlv_6_11_case_15p_and_case_15s_only_the_keys_of_ornis_change_and_only_while_the_module_is_stopped() {
     let world = World::new("shared");
     let office = world.office(Heard::new(Ok(DONE)));
     let (installation, file) = shared(&world);
