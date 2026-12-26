@@ -1,0 +1,164 @@
+//! Making a backup: the tar, the checksums, the manifest and its signature, encrypted as they are written.
+
+use crate::archive::{BLOCK, Entry, padding};
+use crate::error::BackupError;
+use crate::instant::BackupInstant;
+use crate::keys::{Recipient, SigningKey};
+use crate::manifest::{
+    FileEntry, MANIFEST_FILE, MANIFEST_VERSION, Manifest, Method, OWN, Part, SIGNATURE_FILE, is_a_part,
+};
+use crate::names::Names;
+use age::stream::StreamWriter;
+use age::{EncryptError, Encryptor};
+use aws_lc_rs::digest;
+use ornis_findings::Version;
+use ornis_release_files::{Platform, Sha256};
+use std::io::{Read, Write};
+
+/// What the manifest says of the whole backup.
+#[derive(Clone, Debug)]
+pub struct About {
+    /// The name of the installation.
+    pub installation: String,
+    /// The one instant of everything.
+    pub instant: BackupInstant,
+    /// The row.
+    pub row: Version,
+    /// This computer.
+    pub platform: Platform,
+}
+
+/// A backup that is being written to `W`.
+pub struct BackupWriter<W: Write> {
+    output: StreamWriter<W>,
+    manifest: Manifest,
+    names: Names,
+    /// One piece of a file at a time.
+    piece: Vec<u8>,
+}
+
+/// The digest of what was read.
+pub(crate) fn digest_of(context: digest::Context) -> Result<Sha256, BackupError> {
+    let hex: String = context
+        .finish()
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Sha256::from_lower_hex(&hex).ok_or(BackupError::Format)
+}
+
+impl<W: Write> BackupWriter<W> {
+    /// Begin a backup that only the two `recipients` open: the installation key and the recovery key.
+    pub fn begin(output: W, recipients: [&Recipient; 2], about: About) -> Result<Self, BackupError> {
+        let recipients = recipients.map(|recipient| recipient.inner() as &dyn age::Recipient);
+        let encryptor = Encryptor::with_recipients(recipients.into_iter());
+        let encryptor = encryptor.map_err(|error: EncryptError| match error {
+            EncryptError::Io(error) => error.into(),
+            _ => BackupError::Key,
+        })?;
+        Ok(Self {
+            output: encryptor.wrap_output(output)?,
+            manifest: Manifest {
+                manifest: MANIFEST_VERSION,
+                installation: about.installation,
+                instant: about.instant,
+                row: about.row,
+                platform: about.platform,
+                parts: Vec::new(),
+            },
+            names: Names::default(),
+            piece: vec![0; 64 * 1024],
+        })
+    }
+
+    /// Begin the part `name`, after the one before: first those of `ornis`, in their order, then those of the modules.
+    pub fn part(&mut self, name: &str, version: Version, method: Method) -> Result<(), BackupError> {
+        let known = self.manifest.parts.iter().map(|part| part.name.as_str());
+        let is_next = OWN.get(self.manifest.parts.len()).is_none_or(|next| *next == name);
+        if !is_a_part(name) || !is_next || known.into_iter().any(|known| known == name) {
+            return Err(BackupError::Name(name.to_owned()));
+        }
+        self.names = Names::default();
+        self.manifest.parts.push(Part {
+            name: name.to_owned(),
+            version,
+            method,
+            files: Vec::new(),
+        });
+        self.header(format!("{name}/"), 0)
+    }
+
+    fn header(&mut self, path: String, bytes: u64) -> Result<(), BackupError> {
+        let header = Entry { path, bytes }.header(self.manifest.instant);
+        Ok(self.output.write_all(&header)?)
+    }
+
+    /// Whether `path` may come now in this part, and the whole path of the tar.
+    fn begin_file(&mut self, path: &str) -> Result<String, BackupError> {
+        let part = self.manifest.parts.last().ok_or(BackupError::Format)?;
+        self.names.add(path.strip_suffix('/').unwrap_or(path))?;
+        // The caller gives them in byte order.
+        if part.files.last().is_some_and(|last| last.path.as_str() >= path) {
+            return Err(BackupError::Name(path.to_owned()));
+        }
+        Ok(format!("{}/{path}", part.name))
+    }
+
+    fn end_file(&mut self, path: &str, bytes: u64, sha256: Sha256) {
+        let path = path.to_owned();
+        if let Some(part) = self.manifest.parts.last_mut() {
+            part.files.push(FileEntry { path, bytes, sha256 });
+        }
+    }
+
+    /// Add the empty folder `path` to this part, without the `/` at its end.
+    pub fn empty_folder(&mut self, path: &str) -> Result<(), BackupError> {
+        let path = format!("{path}/");
+        let whole = self.begin_file(&path)?;
+        self.header(whole, 0)?;
+        self.end_file(&path, 0, Sha256::of(&[]));
+        Ok(())
+    }
+
+    /// Add the file `path` to this part: the first `bytes` of `content`. Less than that is an error.
+    pub fn file(&mut self, path: &str, bytes: u64, content: &mut dyn Read) -> Result<(), BackupError> {
+        let whole = self.begin_file(path)?;
+        self.header(whole, bytes)?;
+        let changed = || BackupError::Content(path.to_owned());
+        let mut context = digest::Context::new(&digest::SHA256);
+        let mut left = bytes;
+        while left > 0 {
+            let most = usize::try_from(left).unwrap_or(usize::MAX).min(self.piece.len());
+            let room = self.piece.get_mut(..most).ok_or_else(changed)?;
+            let read = content.read(room).map_err(|_| changed())?;
+            let piece = self
+                .piece
+                .get(..read)
+                .filter(|piece| !piece.is_empty())
+                .ok_or_else(changed)?;
+            context.update(piece);
+            self.output.write_all(piece)?;
+            left -= read as u64;
+        }
+        self.output.write_all(&[0; BLOCK][..padding(bytes)])?;
+        self.end_file(path, bytes, digest_of(context)?);
+        Ok(())
+    }
+
+    /// Write the manifest and its signature with `key`, and end the backup.
+    pub fn finish(mut self, key: &SigningKey) -> Result<(Manifest, W), BackupError> {
+        if self.manifest.parts.len() < OWN.len() {
+            return Err(BackupError::Format);
+        }
+        let manifest = serde_json::to_vec(&self.manifest).map_err(|_| BackupError::Format)?;
+        for (path, content) in [(MANIFEST_FILE, &manifest), (SIGNATURE_FILE, &key.sign(&manifest))] {
+            self.header(path.to_owned(), content.len() as u64)?;
+            self.output.write_all(content)?;
+            self.output.write_all(&[0; BLOCK][..padding(content.len() as u64)])?;
+        }
+        self.output.write_all(&[0; 2 * BLOCK])?;
+        let output = self.output.finish()?;
+        Ok((self.manifest, output))
+    }
+}

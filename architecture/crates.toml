@@ -176,6 +176,11 @@ depends_on = ["ornis-windows"]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 
+# The format of a backup: its archive, its manifest, its encryption and its signature (BKP-2). It opens no file.
+[crates.ornis-backup]
+layer = "doors"
+depends_on = ["ornis-clock", "ornis-findings", "ornis-random", "ornis-release-files"]
+
 # The program `ornis` (PRC-1.2).
 [crates.ornis]
 layer = "programs"

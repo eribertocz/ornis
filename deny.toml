@@ -47,6 +47,7 @@ allow = [
     "ornis-acme",
     "ornis-archive",
     "ornis-authority",
+    "ornis-backup",
     "ornis-bom",
     "ornis-catalog",
     "ornis-certificates",

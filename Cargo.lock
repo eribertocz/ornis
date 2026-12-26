@@ -2194,6 +2194,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-backup"
+version = "0.2.2"
+dependencies = [
+ "age",
+ "aws-lc-rs",
+ "jsonschema",
+ "ornis-clock",
+ "ornis-findings",
+ "ornis-random",
+ "ornis-release-files",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "ornis-bom"
 version = "0.2.2"
 dependencies = [
