@@ -3,6 +3,7 @@
 use crate::deadline::Deadline;
 use crate::door::{CallError, Caller, CallerKind, Receiver, ServeCaller};
 use crate::framing::{check_size, read_message, write_message};
+use crate::stream::{Pieces, ServeStream, Timed, answer, ask};
 use crate::{ANSWER_TIME, MESSAGE_TIME};
 use ornis_windows::{Accepted, PipeCallers, PipeEnd, PipeInstance};
 use std::io::{ErrorKind, Read, Write};
@@ -73,6 +74,12 @@ impl<End: Bytes> Write for Limited<End> {
     }
 }
 
+impl<End: Bytes> Timed for Limited<End> {
+    fn begin_again(&mut self, time: Duration) {
+        self.deadline = Deadline::after(time);
+    }
+}
+
 /// The end that answers.
 #[derive(Debug)]
 pub struct PipeReceiver {
@@ -118,17 +125,33 @@ impl PipeReceiver {
     }
 }
 
-impl Receiver for PipeReceiver {
-    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
+impl PipeReceiver {
+    /// The next connection, with its message and who sent it.
+    fn accept(&self) -> Result<(Limited<Accepted<'_>>, CallerKind, Vec<u8>), CallError> {
         let mut stream = Limited::new(self.pipe.accept()?, MESSAGE_TIME);
         // The system names the caller only after a read, so its message is read first; it is not
         // looked at before the account is known.
         let message = read_message(&mut stream);
         let caller = self.caller_of(&stream.end)?;
-        let answer = serve(caller, &message?);
-        stream.deadline = Deadline::after(MESSAGE_TIME);
+        Ok((stream, caller, message?))
+    }
+}
+
+impl Receiver for PipeReceiver {
+    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
+        let (mut stream, caller, message) = self.accept()?;
+        let answer = serve(caller, &message);
+        stream.begin_again(MESSAGE_TIME);
         write_message(&mut stream, &answer)?;
         // Ending the connection drops what the caller has not read yet: wait until it closes.
+        let _closed = stream.read(&mut [0]);
+        Ok(())
+    }
+
+    fn serve_next_with(&mut self, serve: ServeStream<'_>) -> Result<(), CallError> {
+        let (mut stream, caller, message) = self.accept()?;
+        answer(&mut stream, (caller, message), serve)?;
+        stream.begin_again(MESSAGE_TIME);
         let _closed = stream.read(&mut [0]);
         Ok(())
     }
@@ -151,15 +174,26 @@ impl PipeCaller {
     }
 }
 
-impl Caller for PipeCaller {
-    fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
+impl PipeCaller {
+    /// A connection for `message`, whose other end runs as the account of the receiver.
+    fn connect(&self, message: &[u8]) -> Result<Limited<PipeEnd>, CallError> {
         check_size(message)?;
         let pipe = PipeEnd::open(&self.name, ANSWER_TIME)?;
         if pipe.owner()? != self.receiver {
             return Err(CallError::Taken);
         }
-        let mut stream = Limited::new(pipe, ANSWER_TIME);
+        Ok(Limited::new(pipe, ANSWER_TIME))
+    }
+}
+
+impl Caller for PipeCaller {
+    fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
+        let mut stream = self.connect(message)?;
         write_message(&mut stream, message)?;
         read_message(&mut stream)
+    }
+
+    fn call_with(&self, message: &[u8], pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        ask(&mut self.connect(message)?, message, pieces)
     }
 }

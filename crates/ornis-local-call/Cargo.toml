@@ -10,6 +10,7 @@ publish.workspace = true
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 ornis-clock = { path = "../ornis-clock" }
+zeroize = { workspace = true, features = ["alloc"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { workspace = true, features = ["net", "process"] }

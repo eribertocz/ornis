@@ -5,7 +5,8 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_local_call::{CallError, Caller, CallerKind, MESSAGE_LIMIT, Receiver, simulated_line};
+use ornis_local_call::{CallError, Caller, CallerKind, MESSAGE_LIMIT, Pieces, Receiver, Stream, simulated_line};
+use std::io::ErrorKind;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -97,6 +98,104 @@ fn conforms(make: Make<'_>) {
     assert_eq!(answers, Ok(b"cba".to_vec()));
     let refused = [CallError::TooLarge, CallError::Closed, CallError::Closed].map(Err);
     assert_eq!((&said[..3], &said[3], served), (&refused[..], &Ok(()), 1));
+    conforms_with_a_stream(make);
+}
+
+/// What the caller gives, and what it takes: at most so many pieces.
+struct Kept {
+    gives: Vec<Vec<u8>>,
+    taken: Vec<Vec<u8>>,
+    most: usize,
+}
+
+impl Pieces for Kept {
+    fn take(&mut self, piece: &[u8]) -> std::io::Result<()> {
+        if self.taken.len() == self.most {
+            return Err(ErrorKind::StorageFull.into());
+        }
+        self.taken.push(piece.to_vec());
+        Ok(())
+    }
+
+    fn give(&mut self) -> std::io::Result<Vec<u8>> {
+        Ok(if self.gives.is_empty() {
+            Vec::new()
+        } else {
+            self.gives.remove(0)
+        })
+    }
+}
+
+/// Answer `refuse` at once, and otherwise give back every piece that comes, then their number.
+fn echo(message: &[u8], stream: &mut dyn Stream) -> std::io::Result<Vec<u8>> {
+    let mut count = 0;
+    if message == b"refuse" {
+        return Ok(vec![count]);
+    }
+    loop {
+        let piece = stream.receive()?;
+        if piece.is_empty() {
+            break;
+        }
+        stream.send(&piece)?;
+        count += 1;
+    }
+    Ok(vec![count])
+}
+
+/// The part of the suite with a content beside the call (ARC-1.3).
+fn conforms_with_a_stream(make: Make<'_>) {
+    let (caller, mut receiver) = make(RIGHT);
+    let serving = std::thread::spawn(move || {
+        let mut served = Vec::new();
+        for _ in 0..4 {
+            let said = receiver.serve_next_with(&mut |caller, message, stream| {
+                assert_eq!(caller, CallerKind::Account);
+                let echoed = echo(message, stream);
+                served.push(echoed.as_ref().map(Vec::clone).map_err(std::io::Error::kind));
+                echoed.unwrap_or_default()
+            });
+            served.push(said.map(|()| Vec::new()).map_err(|_| ErrorKind::Other));
+        }
+        served
+    });
+    let pieces = [vec![1; MESSAGE_LIMIT], b"abc".to_vec(), vec![2; MESSAGE_LIMIT]];
+    let ask = |message: &[u8], gives: &[Vec<u8>], most| {
+        let gives = gives.to_vec();
+        let mut kept = Kept {
+            gives,
+            taken: Vec::new(),
+            most,
+        };
+        (caller.call_with(message, &mut kept), kept.taken)
+    };
+    assert_eq!(ask(b"echo", &pieces, 9), (Ok(vec![3]), pieces.to_vec()));
+    // A refusal comes before the content.
+    assert_eq!(ask(b"refuse", &pieces, 9), (Ok(vec![0]), vec![]));
+    // The disk of the caller fills up in the middle: the call ends, and the receiver learns it.
+    let full = ask(b"echo", &pieces, 1);
+    assert_eq!(
+        (full.0, full.1.len()),
+        (Err(CallError::Failed(ErrorKind::StorageFull)), 1)
+    );
+    let large = vec![vec![1; MESSAGE_LIMIT + 1]];
+    assert_eq!(ask(b"echo", &large, 9).0, Err(CallError::TooLarge));
+    assert_eq!(
+        caller.call_with(&vec![0; MESSAGE_LIMIT + 1], &mut nothing()),
+        Err(CallError::TooLarge)
+    );
+    let served = serving.join().expect("the receiver ends");
+    let nothing = Ok(Vec::new());
+    assert_eq!(served[..4], [Ok(vec![3]), nothing.clone(), Ok(vec![0]), nothing]);
+    assert!(served[4..].iter().all(Result::is_err), "{:?}", &served[4..]);
+}
+
+fn nothing() -> Kept {
+    Kept {
+        gives: Vec::new(),
+        taken: Vec::new(),
+        most: 0,
+    }
 }
 
 #[test]
@@ -206,6 +305,10 @@ mod socket {
     impl Caller for Real {
         fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
             self.0.call(message)
+        }
+
+        fn call_with(&self, message: &[u8], pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+            self.0.call_with(message, pieces)
         }
     }
 
@@ -372,6 +475,10 @@ mod pipe {
     impl Caller for Real {
         fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
             self.0.call(message)
+        }
+
+        fn call_with(&self, message: &[u8], pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+            self.0.call_with(message, pieces)
         }
     }
 
