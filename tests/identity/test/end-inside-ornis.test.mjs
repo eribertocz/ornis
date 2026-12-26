@@ -113,7 +113,7 @@ prove("acs_6_6_skip_leaves_the_person_signed_in_without_a_passkey", {}, async (s
     await phone.page.getByRole("alertdialog").getByRole("button", { name: "Skip for now" }).click({ timeout: 200 }).catch(() => undefined);
     return new URL(phone.page.url()).pathname === "/settings/account";
   });
-  assert.ok(skipped, await phone.shown());
+  assert.ok(skipped, await phone.explained());
   assert.equal(phone.authenticator.passkeys, 0);
   assert.equal(await phone.signedIn(), true);
   const token = claims((await signIn(phone, installation.clients.ceyx)).id_token);

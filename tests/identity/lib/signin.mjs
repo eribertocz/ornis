@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
-import { hide, pause, secret } from "./evidence.mjs";
+import { pause, secret } from "./evidence.mjs";
 import { ACCIPITER } from "./preparation.mjs";
 
 /** What the person presses on the pages of the provider, in the order they are looked for. */
@@ -76,7 +76,7 @@ function keepTokens(answer) {
 export async function signIn(device, client, changes = {}, options = {}) {
   const proof = pkce();
   const back = await authorize(device, client, parameters(client, proof, changes), options);
-  assert.ok(back?.get("code"), `no code came back: ${back ? back.get("error") : hide(await device.shown())}`);
+  assert.ok(back?.get("code"), `no code came back: ${back ? back.get("error") : await device.explained()}`);
   const answer = await redeem(device.provider, client, back.get("code"), proof.verifier);
   assert.equal(answer.status, 200, `the code was refused: ${answer.body?.error}`);
   return answer.body;
@@ -87,9 +87,9 @@ export async function enroll(device, code, { stay = STAY } = {}) {
   await device.open(`/lc/${code}`);
   const before = device.authenticator.passkeys;
   const made = await device.advance([...stay, "Add passkey", "Sign in"], async () => device.authenticator.passkeys > before);
-  assert.ok(made, `no passkey was made: ${hide(await device.shown())}`);
+  assert.ok(made, `no passkey was made: ${await device.explained()}`);
   const arrived = await device.advance([], async () => device.page.url().includes("/settings/account"));
-  assert.ok(arrived, `the person did not reach its account: ${hide(await device.shown())}`);
+  assert.ok(arrived, `the person did not reach its account: ${await device.explained()}`);
 }
 
 /** Use a login code without the page: the answer of the provider. */

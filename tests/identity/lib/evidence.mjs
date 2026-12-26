@@ -29,7 +29,7 @@ export function hide(text) {
   for (const value of kept) {
     hidden = hidden.split(value).join("(hidden)");
   }
-  return hidden.replace(/\/lc\/[^/?#\s"]+/g, "/lc/(hidden)").replace(/([?&](?:code|token|state|interaction)=)[^&#\s"]+/g, "$1(hidden)");
+  return hidden.replace(/\/lc\/(?!\(hidden\))[^/?#\s"]+/g, "/lc/(hidden)").replace(/([?&](?:code|token|state|interaction)=)[^&#\s"]+/g, "$1(hidden)");
 }
 
 /** A test that passes `say` to `body` to state what was seen; errors leave it with the secrets hidden. */
