@@ -1,8 +1,9 @@
 //! The named pipe of a local call (ARC-1.3, ARC-1.4): made as the first instance, closed to other
-//! computers and to every account but two, each end able to ask the system who the other is.
+//! computers and to every account but two, and the administrators where the receiver says so, each end able to ask the system who the other is.
 
 use super::accounts::{own_sid, sid_of_token, text_of_sid, wide};
 use super::descriptor::Descriptor;
+use super::elevation::is_of_an_elevated_administrator;
 use super::overlapped::{Event, wait_for};
 use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -45,11 +46,26 @@ pub struct PipeEnd {
     handle: OwnedHandle,
 }
 
-/// What the pipe allows: `owner` has every right; `caller` may only call. Nobody else, and nothing
+/// Who may call a pipe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PipeCallers<'caller> {
+    /// The security identifier of one account.
+    pub account: &'caller str,
+    /// Whether the elevated administrators of the computer may too (PRC-5.2). The system lets no other of them open it.
+    pub administrators: bool,
+}
+
+/// What the pipe allows: `owner` has every right; `callers` may only call. Nobody else, and nothing
 /// inherited.
-fn descriptor(owner: &str, caller: &str) -> io::Result<Descriptor> {
+fn descriptor(owner: &str, callers: PipeCallers<'_>) -> io::Result<Descriptor> {
+    let account = callers.account;
+    let administrators = if callers.administrators {
+        format!("(A;;{CALLER_RIGHTS:#x};;;BA)")
+    } else {
+        String::new()
+    };
     Descriptor::parse(&format!(
-        "O:{owner}D:P(A;;GA;;;{owner})(A;;GA;;;SY)(A;;{CALLER_RIGHTS:#x};;;{caller})"
+        "O:{owner}D:P(A;;GA;;;{owner})(A;;GA;;;SY)(A;;{CALLER_RIGHTS:#x};;;{account}){administrators}"
     ))
 }
 
@@ -64,10 +80,10 @@ fn owned(handle: HANDLE) -> io::Result<OwnedHandle> {
 }
 
 impl PipeInstance {
-    /// Make the pipe `name`, which the account of the security identifier `caller` may call. It
-    /// fails when the name is taken: this is the first instance, or none (ARC-1.4).
-    pub fn create(name: &str, caller: &str) -> io::Result<Self> {
-        let descriptor = descriptor(&own_sid()?, caller)?;
+    /// Make the pipe `name`, which `callers` may call. It fails when the name is taken: this is the
+    /// first instance, or none (ARC-1.4).
+    pub fn create(name: &str, callers: PipeCallers<'_>) -> io::Result<Self> {
+        let descriptor = descriptor(&own_sid()?, callers)?;
         let security = SECURITY_ATTRIBUTES {
             nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: descriptor.get(),
@@ -133,17 +149,28 @@ impl Accepted<'_> {
     /// The security identifier of the account of the caller, as the system knows it. The system
     /// says it only once something was read from the pipe.
     pub fn caller(&self) -> io::Result<String> {
+        self.of_the_caller(sid_of_token)
+    }
+
+    /// Whether the system says that the caller is an elevated administrator of this computer (PRC-5.2). It says it
+    /// only once something was read from the pipe.
+    pub fn is_of_an_administrator(&self) -> io::Result<bool> {
+        self.of_the_caller(is_of_an_elevated_administrator)
+    }
+
+    /// What `ask` says of the token of the caller, which this thread has only meanwhile.
+    fn of_the_caller<T>(&self, ask: fn(HANDLE) -> io::Result<T>) -> io::Result<T> {
         // SAFETY: the handle is that of the receiver of an open pipe.
         if unsafe { ImpersonateNamedPipeClient(self.instance.handle.as_raw_handle()) } == 0 {
             return Err(io::Error::last_os_error());
         }
-        let sid = sid_of_this_thread();
+        let said = of_this_thread(ask);
         // SAFETY: it only gives this thread its own account back.
         if unsafe { RevertToSelf() } == 0 {
             // Going on with the rights of another account is never safe.
             std::process::abort();
         }
-        sid
+        said
     }
 }
 
@@ -154,18 +181,18 @@ impl Drop for Accepted<'_> {
     }
 }
 
-/// The account of this thread, which now is that of the caller, only to be identified.
-fn sid_of_this_thread() -> io::Result<String> {
+/// What `ask` says of the token of this thread, which now is that of the caller, only to be identified.
+fn of_this_thread<T>(ask: fn(HANDLE) -> io::Result<T>) -> io::Result<T> {
     let mut token: HANDLE = std::ptr::null_mut();
     // SAFETY: the pseudo handle of the thread needs no closing; the token is opened with the rights
     // of this process and closed below.
     if unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    let sid = sid_of_token(token);
+    let said = ask(token);
     // SAFETY: `token` was opened above and is used no more.
     unsafe { CloseHandle(token) };
-    sid
+    said
 }
 
 impl PipeEnd {
@@ -265,4 +292,70 @@ fn write(handle: HANDLE, bytes: &[u8], time: Duration) -> io::Result<usize> {
     // seen the end of the operation, also when its time ends.
     let done = unsafe { WriteFile(handle, bytes.as_ptr(), length, std::ptr::null_mut(), event.operation()) };
     wait_for(handle, done, &mut event, Some(time))
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::expect_used,
+    reason = "tests: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+mod tests {
+    use super::super::elevation::is_elevated_administrator;
+    use super::*;
+    use windows_sys::Win32::Security::{
+        CreateRestrictedToken, ImpersonateLoggedOnUser, LUA_TOKEN, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    const TIME: Duration = Duration::from_secs(10);
+
+    /// Do `act` as this account without its elevation, which is what a program of an administrator that nobody
+    /// elevated has.
+    fn without_elevation<T>(act: impl FnOnce() -> T) -> T {
+        let (mut own, mut limited): (HANDLE, HANDLE) = (std::ptr::null_mut(), std::ptr::null_mut());
+        let rights = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY;
+        // SAFETY: the pseudo handle needs no closing; `own` receives a handle that is closed below.
+        assert_ne!(unsafe { OpenProcessToken(GetCurrentProcess(), rights, &mut own) }, 0);
+        let (accounts, rights) = (std::ptr::null(), std::ptr::null());
+        // SAFETY: `own` is open; no list is given, as the numbers say; `limited` receives a handle closed below.
+        let made = unsafe { CreateRestrictedToken(own, LUA_TOKEN, 0, accounts, 0, rights, 0, accounts, &mut limited) };
+        assert_ne!(made, 0, "{}", io::Error::last_os_error());
+        // SAFETY: `limited` is an open token of this account.
+        let acts = unsafe { ImpersonateLoggedOnUser(limited) };
+        assert_ne!(acts, 0, "{}", io::Error::last_os_error());
+        let done = act();
+        // SAFETY: it only gives this thread its own account back.
+        assert_ne!(unsafe { RevertToSelf() }, 0);
+        for token in [own, limited] {
+            // SAFETY: both were opened above and are used no more.
+            unsafe { CloseHandle(token) };
+        }
+        done
+    }
+
+    /// The list of the pipe lets this account in as its owner, so that what the system says of the token is all that
+    /// is left to refuse it.
+    #[test]
+    fn prc_5_2_an_administrator_that_is_not_elevated_is_none() {
+        let own = own_sid().expect("an account");
+        for (is_elevated, expected) in [(true, is_elevated_administrator()), (false, false)] {
+            let name = format!(r"\\.\pipe\ornis-test-elevated-{}-{is_elevated}", std::process::id());
+            let callers = PipeCallers {
+                account: "S-1-5-19",
+                administrators: true,
+            };
+            let pipe = PipeInstance::create(&name, callers).expect("made");
+            let open = || PipeEnd::open(&name, TIME).expect("open");
+            let caller = if is_elevated { open() } else { without_elevation(open) };
+            let accepted = pipe.accept().expect("accepted");
+            assert_eq!(caller.write(b"x", TIME).expect("written"), 1);
+            assert_eq!(accepted.read(&mut [0], TIME).expect("read"), 1);
+            assert_eq!(accepted.caller().expect("known"), own);
+            assert_eq!(
+                accepted.is_of_an_administrator().expect("known"),
+                expected,
+                "{is_elevated}"
+            );
+        }
+    }
 }

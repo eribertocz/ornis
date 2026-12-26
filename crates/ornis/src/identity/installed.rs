@@ -1,6 +1,6 @@
 //! The people and the bundled provider of an installation of the office door, joined while `ornis` runs.
 
-use crate::identity::connection::client_identifiers;
+use crate::identity::connection::clients_of;
 use crate::identity::provider_way::ProviderOfThisComputer;
 use crate::identity::{
     Codes, MakePreparation, OfficeProvider, Outbox, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService,
@@ -11,6 +11,7 @@ use crate::network::Change;
 use crate::network::address::Address;
 use crate::network::issuing_call::{self, Ask};
 use crate::office::Office;
+use ornis_access::Clients;
 use ornis_authority::Certificate;
 use ornis_catalog::Catalog;
 use ornis_clock::{Clock, Monotonic, Zone};
@@ -184,6 +185,7 @@ impl Places {
                 Codes::open(secrets).map_err(of_document(crate::identity::CODES_FILE))?,
             )),
             provider: Arc::new(provider),
+            clients: Arc::new(self.clients()),
             clock: self.clock.clone(),
         };
         let address = ProviderAddress {
@@ -200,6 +202,16 @@ impl Places {
             Box::new(PocketIdPreparation::new(Way::new(prepared.clone(), &issuer), key)) as Box<dyn Preparation>
         });
         Ok(Some((shared, Arc::new(run), preparation)))
+    }
+
+    /// The clients of the installed row.
+    fn clients(&self) -> Clients {
+        let rows = DiskRows::new(self.office.layout().clone());
+        let sheets = rows.current_sheets().unwrap_or_default();
+        let table = rows.current_table().ok().and_then(|bytes| Table::read(&bytes).ok());
+        let version = Version::parse(env!("CARGO_PKG_VERSION"));
+        let row = version.and_then(|version| table.as_ref()?.row(&version));
+        clients_of(&Installation::new(self.office.layout().clone(), sheets, 1), row)
     }
 
     /// The mails to `people`. Without a server nobody receives one, and the console shows the last entries (NTC-1.1).
@@ -220,13 +232,7 @@ impl Places {
         let links = Links::open(self.state.clone(), clock, monotonic.clone(), randomness.clone());
         let links = links.map_err(of_document(ornis_one_time_link::LINKS_FILE))?;
         let people = Arc::new(PeopleService::new(shared, links, engine, randomness.clone()));
-        let rows = DiskRows::new(self.office.layout().clone());
-        let sheets = rows.current_sheets().unwrap_or_default();
-        let table = rows.current_table().ok().and_then(|bytes| Table::read(&bytes).ok());
-        let version = Version::parse(env!("CARGO_PKG_VERSION"));
-        let row = version.and_then(|version| table.as_ref()?.row(&version));
-        let installation = Installation::new(self.office.layout().clone(), sheets, 1);
-        let watch = PeopleWatch::new(people.clone(), monotonic, client_identifiers(&installation, row));
+        let watch = PeopleWatch::new(people.clone(), monotonic);
         let mails = self.mails(&people);
         Ok(Installed {
             people,

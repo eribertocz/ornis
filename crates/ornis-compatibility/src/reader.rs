@@ -2,13 +2,13 @@
 //! schema cannot express (CMP-1.2, CMP-1.3, CMP-7.2). Every object keeps the names of the fields
 //! this reader does not know, which are ignored or refused (CMP-7.4).
 
-use crate::client::{ClientAddresses, ClientPath};
+use crate::client::{ClientAddresses, ClientPath, ClientScope};
 use crate::error::TableError;
 use crate::precedence;
 use crate::row::{BundledProvider, CommitId, ContractVersion, PlatformSet, ProviderFile, Row, Status, Text};
 use crate::table::Table;
 use ornis_findings::{Module, Version};
-use ornis_release_files::Platform;
+use ornis_release_files::{Platform, Sha256};
 use serde::Deserialize;
 use serde::de::{IgnoredAny, MapAccess, Visitor};
 use std::cmp::Ordering;
@@ -47,6 +47,8 @@ struct RawRow {
     platforms: Vec<String>,
     #[serde(deserialize_with = "members")]
     modules: Vec<(String, String)>,
+    #[serde(default, deserialize_with = "present_members")]
+    sheets: Option<Vec<(String, String)>>,
     not_included: Vec<String>,
     #[serde(default, deserialize_with = "present")]
     bundled_provider: Option<Option<RawProvider>>,
@@ -86,6 +88,7 @@ struct RawClient {
     #[serde(default, deserialize_with = "present")]
     back_channel_logout_path: Option<Option<String>>,
     offline_access: bool,
+    scopes: Option<Vec<String>>,
     #[serde(flatten)]
     unknown: Unknown,
 }
@@ -117,6 +120,13 @@ fn members<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
         }
     }
     deserializer.deserialize_map(Members(PhantomData))
+}
+
+/// The [`members`] of an object that may be absent, and is never `null`.
+fn present_members<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<(String, T)>>, D::Error> {
+    members(deserializer).map(Some)
 }
 
 fn module_of(text: &str) -> Option<Module> {
@@ -201,16 +211,20 @@ fn convert(raw: RawRow) -> Option<Row> {
     let set = PlatformSet {
         delivery_contract: ContractVersion::parse(&raw.delivery_contract)?,
         platforms,
-        modules: modules(&raw.modules)?,
+        modules: of_modules(raw.modules, |text| Version::parse(&text)).filter(|modules| !modules.is_empty())?,
         bundled_provider: provider,
     };
     Some(Row {
         ornis: Version::parse(&raw.ornis)?,
         status,
         set,
+        sheets: match raw.sheets {
+            Some(raw) => Some(of_modules(raw, |text| Sha256::from_lower_hex(&text))?),
+            None => None,
+        },
         not_included: not_included(&raw.not_included)?,
         tested_commit: CommitId::parse(&raw.tested_commit)?,
-        clients: clients(raw.clients)?,
+        clients: of_modules(raw.clients, client)?,
     })
 }
 
@@ -245,15 +259,14 @@ fn platforms(texts: &[String]) -> Option<Vec<Platform>> {
     (!platforms.is_empty() && unique).then_some(platforms)
 }
 
-fn modules(members: &[(String, String)]) -> Option<Vec<(Module, Version)>> {
-    let mut modules = members
-        .iter()
-        .map(|(name, version)| Some((module_of(name)?, Version::parse(version)?)))
-        .collect::<Option<Vec<_>>>()?;
-    let count = modules.len();
-    modules.sort_by(|left, right| left.0.as_str().cmp(right.0.as_str()));
-    modules.dedup_by(|left, right| left.0 == right.0);
-    (count > 0 && modules.len() == count).then_some(modules)
+/// The value of each module of `members`, none of them twice, in byte order of the names.
+fn of_modules<T, V>(members: Vec<(String, T)>, value: impl Fn(T) -> Option<V>) -> Option<Vec<(Module, V)>> {
+    let member = |(name, raw): (String, T)| Some((module_of(&name)?, value(raw)?));
+    let mut values = members.into_iter().map(member).collect::<Option<Vec<_>>>()?;
+    let count = values.len();
+    values.sort_by(|left, right| left.0.as_str().cmp(right.0.as_str()));
+    values.dedup_by(|left, right| left.0 == right.0);
+    (values.len() == count).then_some(values)
 }
 
 fn not_included(texts: &[String]) -> Option<Vec<Module>> {
@@ -297,25 +310,27 @@ fn paths(texts: &[String]) -> Option<Vec<ClientPath>> {
     unique.then_some(paths)
 }
 
-fn clients(raw: Vec<(String, RawClient)>) -> Option<Vec<(Module, ClientAddresses)>> {
-    let client = |(name, raw): (String, RawClient)| {
-        let back_channel_logout_path = match raw.back_channel_logout_path? {
+/// The scopes of `texts`, none of them twice. A list that is there is never empty.
+fn scopes(texts: &[String]) -> Option<Vec<ClientScope>> {
+    let mut scopes = Vec::new();
+    for text in texts {
+        let scope = ClientScope::parse(text).filter(|scope| !scopes.contains(scope))?;
+        scopes.push(scope);
+    }
+    (!scopes.is_empty()).then_some(scopes)
+}
+
+fn client(raw: RawClient) -> Option<ClientAddresses> {
+    Some(ClientAddresses {
+        redirect_paths: paths(&raw.redirect_paths).filter(|paths| !paths.is_empty())?,
+        sign_out_paths: paths(&raw.sign_out_paths)?,
+        back_channel_logout_path: match raw.back_channel_logout_path? {
             Some(path) => Some(ClientPath::parse(&path)?),
             None => None,
-        };
-        let addresses = ClientAddresses {
-            redirect_paths: paths(&raw.redirect_paths).filter(|paths| !paths.is_empty())?,
-            sign_out_paths: paths(&raw.sign_out_paths)?,
-            back_channel_logout_path,
-            offline_access: raw.offline_access,
-        };
-        Some((module_of(&name)?, addresses))
-    };
-    let mut clients = raw.into_iter().map(client).collect::<Option<Vec<_>>>()?;
-    let count = clients.len();
-    clients.sort_by(|left, right| left.0.as_str().cmp(right.0.as_str()));
-    clients.dedup_by(|left, right| left.0 == right.0);
-    (clients.len() == count).then_some(clients)
+        },
+        offline_access: raw.offline_access,
+        scopes: raw.scopes.map_or(Some(Vec::new()), |texts| scopes(&texts))?,
+    })
 }
 
 fn provider(raw: RawProvider, platforms: &[Platform]) -> Option<BundledProvider> {

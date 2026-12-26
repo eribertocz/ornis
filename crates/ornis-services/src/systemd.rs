@@ -298,10 +298,12 @@ fn status_of(properties: &str) -> Result<Status, SystemError> {
         return Err(SystemError::Unknown);
     }
     let phase = match value("ActiveState") {
-        Some("active" | "reloading") => Phase::Running,
+        // One that waits to start again is this one too.
         Some("activating") => Phase::Starting,
         Some("failed") => Phase::Failed,
-        _ => Phase::Stopped,
+        Some("inactive") => Phase::Stopped,
+        // `active`, `reloading`, `deactivating`, and any other that does not say that it has ended.
+        _ => Phase::Running,
     };
     // 1 is `CLD_EXITED`: it ended by itself, not by a signal.
     let ended = value("ExecMainCode") == Some("1");
@@ -325,6 +327,9 @@ mod tests {
         };
         for (active, code, number, phase, exit) in [
             ("active", 0, 0, Phase::Running, None),
+            // It still closes, and may be writing.
+            ("deactivating", 0, 0, Phase::Running, None),
+            ("deactivating", 1, 0, Phase::Running, Some(0)),
             ("activating", 1, 2, Phase::Starting, Some(2)),
             ("failed", 1, 2, Phase::Failed, Some(2)),
             // Ended by a signal: 9 is no code of the program.

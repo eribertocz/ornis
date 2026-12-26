@@ -1,6 +1,6 @@
 //! A line in memory, for tests, whose two ends run as the accounts that the test says (ARC-2.2).
 
-use crate::door::{CallError, Caller, Receiver, Serve};
+use crate::door::{CallError, Caller, CallerKind, Receiver, ServeCaller};
 use crate::framing::{read_message, write_message};
 use std::sync::mpsc::{Receiver as Queue, Sender, channel};
 use std::sync::{Mutex, PoisonError};
@@ -23,6 +23,7 @@ pub struct SimulatedCaller {
 /// The end that answers, in memory.
 pub struct SimulatedReceiver {
     allowed: String,
+    administrator: Option<String>,
     connections: Queue<Connection>,
 }
 
@@ -38,9 +39,18 @@ pub fn simulated_line(caller: (&str, &str), receiver: (&str, &str)) -> (Simulate
     };
     let answering = SimulatedReceiver {
         allowed: receiver.1.to_owned(),
+        administrator: None,
         connections,
     };
     (asking, answering)
+}
+
+impl SimulatedReceiver {
+    /// The same, which also allows the administrator of the computer, whose account is `account`.
+    pub fn and_administrator(mut self, account: &str) -> Self {
+        self.administrator = Some(account.to_owned());
+        self
+    }
 }
 
 impl SimulatedCaller {
@@ -72,14 +82,18 @@ impl Caller for SimulatedCaller {
 }
 
 impl Receiver for SimulatedReceiver {
-    fn serve_next(&mut self, serve: Serve<'_>) -> Result<(), CallError> {
+    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
         let connection = self.connections.recv().map_err(|_| CallError::Absent)?;
-        if connection.account != self.allowed {
+        let caller = if connection.account == self.allowed {
+            CallerKind::Account
+        } else if self.administrator.as_ref() == Some(&connection.account) {
+            CallerKind::Administrator
+        } else {
             return Err(CallError::Stranger);
-        }
+        };
         let message = read_message(&mut connection.written.as_slice())?;
         let mut answer = Vec::new();
-        write_message(&mut answer, &serve(&message))?;
+        write_message(&mut answer, &serve(caller, &message))?;
         connection.answer.send(answer).map_err(|_| CallError::Closed)
     }
 }

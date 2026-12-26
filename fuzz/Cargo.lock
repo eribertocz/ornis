@@ -2341,6 +2341,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tokio",
+ "toml 0.9.12+spec-1.1.0",
  "zip",
 ]
 
@@ -2429,6 +2430,7 @@ dependencies = [
  "ornis-release-sheet",
  "serde",
  "toml 0.9.12+spec-1.1.0",
+ "toml_edit",
 ]
 
 [[package]]
@@ -2538,6 +2540,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-row-files"
+version = "0.2.2"
+dependencies = [
+ "ornis-compatibility",
+ "ornis-delivery-check",
+ "ornis-findings",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-sigstore",
+]
+
+[[package]]
 name = "ornis-schedule"
 version = "0.2.2"
 dependencies = [
@@ -2601,8 +2615,6 @@ dependencies = [
  "ornis-catalog",
  "ornis-certificates",
  "ornis-clock",
- "ornis-compatibility",
- "ornis-delivery-check",
  "ornis-durable",
  "ornis-findings",
  "ornis-firewall",
@@ -2613,6 +2625,7 @@ dependencies = [
  "ornis-random",
  "ornis-release-files",
  "ornis-release-sheet",
+ "ornis-row-files",
  "ornis-services",
  "ornis-sigstore",
  "ornis-trust",
@@ -3779,7 +3792,7 @@ dependencies = [
  "indexmap",
  "serde_core",
  "serde_spanned",
- "toml_datetime",
+ "toml_datetime 0.7.5+spec-1.1.0",
  "toml_parser",
  "toml_writer",
  "winnow 0.7.15",
@@ -3792,6 +3805,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92e1cfed4a3038bc5a127e35a2d360f145e1f4b971b551a2ba5fd7aedf7e1347"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "toml_datetime"
+version = "1.1.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
+name = "toml_edit"
+version = "0.25.22+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
+dependencies = [
+ "indexmap",
+ "toml_datetime 1.1.3+spec-1.1.0",
+ "toml_parser",
+ "toml_writer",
+ "winnow 1.0.5",
 ]
 
 [[package]]

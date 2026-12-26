@@ -100,7 +100,7 @@ fn values() -> Values {
 fn arc_2_4_case_6_and_dlv_6_6_the_configuration_has_only_the_keys_of_the_sheet() {
     let text = configuration_of(&installation(), Module::Nucifraga, &values());
     let text = text.expect("written").expect("a configuration");
-    let written: toml::Table = toml::from_str(&as_on_linux(&text)).expect("TOML");
+    let written: toml::Table = toml::from_str(&as_on_linux(&text.whole())).expect("TOML");
     let expected = toml::toml! {
         c = "/var/lib/ornis/secrets/nucifraga/c"
         map = { office = "seer" }
@@ -291,6 +291,38 @@ fn prc_5_9_every_folder_comes_after_the_one_that_holds_it() {
     assert_eq!(purpose("/var/lib/ornis/state/nucifraga"), Purpose::Places(false));
 }
 
+/// On Windows an account exists only with its service, and the folders of an account that does not exist cannot be made.
+#[test]
+fn prc_5_4_every_account_of_a_folder_is_that_of_a_service() {
+    let tool = sheet(TOOL, "menura", "menura", |sheet| {
+        sheet["commands"].as_object_mut().expect("commands").remove("serve");
+    });
+    assert!(tool.commands().start.is_none() && tool.commands().serve.is_none());
+    for layout in [
+        Layout::linux(Path::new("/")),
+        Layout::windows(Path::new("p"), Path::new("d")),
+    ] {
+        let accipiter = sheet(SERVICE, "accipiter", "accipiter", |_| {});
+        let sheets = vec![invented(), tool.clone(), accipiter];
+        let installation = Installation::new(layout, sheets, 1).with_provider(Some(true));
+        let services = installation.services();
+        let known: BTreeSet<_> = services.iter().map(|service| &service.name).collect();
+        let folders = folders_of(&installation);
+        assert!(
+            folders
+                .iter()
+                .any(|folder| folder.owner == Owner::Module(Module::Menura))
+        );
+        for folder in &folders {
+            for account in folder.accounts.iter().chain(&folder.readers) {
+                assert!(known.contains(account), "{account} of {}", folder.path.display());
+            }
+        }
+        let menura = Owner::Module(Module::Menura);
+        assert!(!known.contains(&menura.service()));
+    }
+}
+
 #[test]
 fn prc_5_9_the_folders_of_windows_are_under_those_that_the_system_states() {
     let layout = Layout::windows(Path::new("P"), Path::new("D"));
@@ -312,6 +344,38 @@ fn prc_6_1_the_limit_is_the_greater_of_twice_the_need_and_the_share() {
     assert_eq!(memory_limits(&[256, 768], 1024 * MIB), [512 * MIB, 1536 * MIB]);
     assert_eq!(memory_limits(&[], 1), Vec::<u64>::new());
     assert_eq!(memory_limits(&[u64::MAX, u64::MAX], u64::MAX), [u64::MAX, u64::MAX]);
+}
+
+/// Every service of a module has it, its commands too, and nothing of `ornis` itself.
+#[test]
+fn prc_6_2_each_service_of_a_module_has_a_limit_of_processes() {
+    let sheets = || vec![invented(), tool_that_serves()];
+    for (layout, limit) in [
+        (Layout::linux(Path::new("/")), 1024),
+        (Layout::windows(Path::new("p"), Path::new("d")), 128),
+    ] {
+        for service in Installation::new(layout, sheets(), 1).services() {
+            let is_of_a_module = matches!(service.owner, Owner::Module(_));
+            let expected = is_of_a_module.then_some(limit);
+            assert_eq!(service.hosted.most_processes, expected, "{}", service.name);
+            // In place of its service, a command has the same one.
+            let mut command = service.hosted;
+            command.becomes_command(Vec::new());
+            assert_eq!(command.most_processes, expected);
+        }
+    }
+}
+
+/// What the module of a shared configuration writes, `ornis` reads (DLV-6.11).
+#[test]
+fn dlv_6_11_the_files_of_a_module_whose_configuration_is_its_place_are_read_by_its_group() {
+    let services = installation().services();
+    let is_read = |name: &str| {
+        let service = services.iter().find(|service| service.name.as_str() == name);
+        service.expect("a service").is_read
+    };
+    assert!(is_read("ornis-nucifraga") && is_read("ornis-nucifraga-restore"));
+    assert!(!is_read("ornis-menura"));
 }
 
 fn hold(task: &str, services: &[&str]) -> Result<Option<Hold>, DocumentError> {

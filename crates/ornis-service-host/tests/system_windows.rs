@@ -10,7 +10,9 @@ use ornis_findings::Module;
 use ornis_module::{Folder, Installation, Layout, Owner, Purpose, folders_of};
 use ornis_release_sheet::{ReleaseSheet, SheetReader};
 use ornis_services::{Ground, Phase, ServiceManager, Status, SystemError, WindowsGround, WindowsServices, read_mark};
-use ornis_windows::{Allowed, allow, data_folder, programs_folder, service_process, start_service, view_service};
+use ornis_windows::{
+    Allowed, JobLimits, allow, data_folder, programs_folder, service_process, start_service, view_service,
+};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -469,6 +471,44 @@ fn prc_6_1_the_job_object_has_the_limit_of_the_service() {
         log.contains("memory 50000000: done") && log.contains("memory 200000000: refused"),
         "{log}"
     );
+}
+
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn prc_6_2_case_41_the_job_object_has_the_limit_of_processes() {
+    let world = World::new();
+    world.configure(FIRST, &["limits".into()]);
+    world.start(FIRST);
+    world.until_logged(FIRST, "limits: ");
+    let services = world.installation.services();
+    let service = services.iter().find(|service| service.name == FIRST.service());
+    let limits = JobLimits {
+        memory: service.expect("a service").hosted.memory_bytes,
+        processes: Some(128),
+    };
+    let log = world.log(FIRST);
+    assert!(log.contains(&format!("{limits:?}")), "{log}");
+}
+
+/// What `ornis` waits for before it writes in a file that the module writes too.
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn dlv_6_11_a_service_that_the_system_starts_again_has_not_ended() {
+    let world = World::new();
+    let has_ended = |owner: Owner| world.manager.has_ended(&owner.service()).expect("known");
+    assert!(has_ended(FIRST), "nobody started it");
+    world.configure(FIRST, &[]);
+    world.start(FIRST);
+    world.until(FIRST, Phase::Running);
+    assert!(!has_ended(FIRST), "it runs");
+    world.manager.stop(&FIRST.service()).expect("stopped");
+    assert!(has_ended(FIRST), "it was stopped");
+    world.configure(FIRST, &["exit 3".into()]);
+    world.start(FIRST);
+    world.until(FIRST, Phase::Failed);
+    assert!(!has_ended(FIRST), "the system starts it again");
+    until("the system gives up", || has_ended(FIRST));
+    assert_eq!(world.status(FIRST).phase, Phase::Failed);
 }
 
 #[test]

@@ -63,6 +63,7 @@ pub(crate) enum ChecksumsChange {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Release {
     pub(crate) example: Example,
+    pub(crate) module: Option<String>,
     pub(crate) version: Option<String>,
     pub(crate) platforms: BTreeSet<Platform>,
     pub(crate) images: BTreeSet<Platform>,
@@ -83,6 +84,7 @@ impl Release {
     fn of(example: Example) -> Self {
         Self {
             example,
+            module: None,
             version: None,
             platforms: Platform::REQUIRED.into_iter().collect(),
             images: BTreeSet::new(),
@@ -122,6 +124,12 @@ impl Release {
     /// Builds every file of the release, in memory.
     pub fn build(&self) -> Result<ReleaseFiles, FixtureError> {
         build::build(self)
+    }
+
+    /// The same release of another module everywhere: names, programs and sheet.
+    pub fn with_module(mut self, module: &str) -> Self {
+        self.module = Some(module.to_owned());
+        self
     }
 
     /// Another version everywhere: names, sheet and tag.

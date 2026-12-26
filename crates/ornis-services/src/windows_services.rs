@@ -7,8 +7,8 @@ use crate::manager::{Phase, ServiceManager, Status};
 use ornis_clock::Deadline;
 use ornis_module::{Hosted, Layout, Owner, Role, Service, ServiceName};
 use ornis_windows::{
-    Ended, NEVER_STARTED, Rights, ServiceSetup, delete_service, set_up_service, start_service, stop_and_wait,
-    view_service,
+    Ended, NEVER_STARTED, Rights, ServiceSetup, delete_service, has_ended, set_up_service, start_service,
+    stop_and_wait, view_service,
 };
 use std::path::Path;
 use std::time::Duration;
@@ -49,6 +49,8 @@ impl WindowsServices {
 
     fn setup(&self, service: &Service) -> ServiceSetup {
         let is_updater = service.role == Role::Updater;
+        // Those that serve `ornis` with more rights than it has are none of its own to stop (PRC-5.2, operation 6).
+        let is_a_helper = is_updater || service.role == Role::IssuingHelper;
         let host = self.layout.program(Owner::Ornis, "ornis-service-host");
         let file = self.layout.hosted(&service.name).display().to_string();
         ServiceSetup {
@@ -67,7 +69,7 @@ impl WindowsServices {
             starts_with_the_computer: service.role != Role::Command,
             privileges: if is_updater { UPDATER.to_vec() } else { SERVICE.to_vec() },
             stop: Duration::from_secs(service.hosted.stop_seconds.into()) + STOP_MARGIN,
-            rights: if is_updater {
+            rights: if is_a_helper {
                 Rights::Query
             } else {
                 Rights::StartAndStop(account(&ServiceName::ornis()))
@@ -142,11 +144,11 @@ impl ServiceManager for WindowsServices {
             }
         }
         self.stop(name)?;
-        Err(SystemError::Failed(std::io::ErrorKind::TimedOut))
+        Err(SystemError::Failed(std::io::ErrorKind::TimedOut, None))
     }
 
     fn reload(&self, _: &ServiceName) -> Result<(), SystemError> {
-        Err(SystemError::Failed(std::io::ErrorKind::Unsupported))
+        Err(SystemError::Failed(std::io::ErrorKind::Unsupported, None))
     }
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
@@ -166,6 +168,10 @@ impl ServiceManager for WindowsServices {
             Some(_) => Phase::Failed,
         };
         Ok(Status { phase, exit })
+    }
+
+    fn has_ended(&self, name: &ServiceName) -> Result<bool, SystemError> {
+        has_ended(name.as_str())?.ok_or(SystemError::Unknown)
     }
 
     fn memory(&self, service: &Hosted) -> Option<u64> {

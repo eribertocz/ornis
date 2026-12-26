@@ -14,7 +14,7 @@ use ornis_notices::{Addressee, Cause, Person, Role, Viewer};
 use ornis_one_time_link::LinkError;
 use ornis_record::{Action, Actor};
 use std::time::Duration;
-use support::{ISSUER, Running, SOURCE, World, code_of, subject};
+use support::{ISSUER, Running, SOURCE, World, code_of, every_scope, subject};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -56,7 +56,7 @@ fn acs_6_2_acs_6_6_an_invited_person_enters_its_group_with_its_passkey() {
     assert_eq!(running.people.progress(&cookie), Ok(Progress::Waiting));
     world.provider.add_passkey(&invitation.subject).expect("its passkey");
     assert_eq!(running.people.progress(&cookie), Ok(Progress::Done));
-    assert_eq!(world.scopes(&elena), Some(Assignment::Author.scopes_claim()));
+    assert_eq!(world.scopes(&elena), Some(every_scope(Assignment::Author)));
     let (sessions, _) = world.provider.open(&invitation.subject);
     assert_eq!(sessions, 1, "it ends signed in");
     running.look();
@@ -157,7 +157,7 @@ fn idp_4_5_case_5o_after_five_minutes_no_session_is_left() {
     let link = running.people.registration_link(&asker, &leo).expect("a link");
     assert_eq!(
         world.scopes("leo"),
-        Some(Assignment::Author.scopes_claim()),
+        Some(every_scope(Assignment::Author)),
         "not before it is used"
     );
     let registering = running.people.use_link(link.expose(), SOURCE).expect("used");
@@ -176,7 +176,7 @@ fn idp_4_5_case_5o_after_five_minutes_no_session_is_left() {
         world.clock.advance(60 * MINUTE);
         running.look();
     }
-    assert_eq!(world.scopes("leo"), Some(Assignment::Author.scopes_claim()));
+    assert_eq!(world.scopes("leo"), Some(every_scope(Assignment::Author)));
     assert_eq!(world.provider.open(&leo), (0, 0));
 }
 
@@ -198,7 +198,7 @@ fn acs_3_5_case_5c_idp_4_11_case_5n_a_stolen_session_confirms_nothing_and_leaves
     assert_eq!(world.provider.open(&ana), (0, 0), "with every session");
     assert!(world.provider.told(&ana) > 0, "and the modules know");
     assert!(world.provider.sign_in(&ana, &own), "nobody is left outside");
-    assert_eq!(world.scopes("ana"), Some(Assignment::Administrator.scopes_claim()));
+    assert_eq!(world.scopes("ana"), Some(every_scope(Assignment::Administrator)));
 
     // One made on the page of the provider is found by the log within a minute, with its notice.
     let strange = world.provider.add_passkey(&ana).expect("a session");
@@ -296,7 +296,7 @@ fn acs_3_1_acs_3_5_what_is_refused_changes_nothing() {
     let invited = people.invite(&signed_in, "x", None, Assignment::Administrator);
     assert_eq!(invited.expect_err("refused"), PeopleError::Refused(Refused::Role));
     assert_eq!(people.people(), before);
-    assert_eq!(world.scopes("ana"), Some(Assignment::Administrator.scopes_claim()));
+    assert_eq!(world.scopes("ana"), Some(every_scope(Assignment::Administrator)));
 }
 
 /// Whoever has the session of an administrator waits for its next confirmation, and does something else with it.
@@ -394,7 +394,7 @@ fn acs_6_5_case_19_an_administrator_who_registers_again_waits() {
         .people
         .confirm_administrator(&ask(ConfirmedAction::NameAdministrator), &leo)
         .expect("confirmed");
-    assert_eq!(world.scopes("leo"), Some(Assignment::Administrator.scopes_claim()));
+    assert_eq!(world.scopes("leo"), Some(every_scope(Assignment::Administrator)));
     let written = world.written();
     assert!(written.contains(
         r#""action":"person.registering","actor":{"issuer":"https://office-id.local:8443","subject":"ana"}"#
@@ -426,7 +426,7 @@ fn acs_6_4_case_18_a_lost_device_is_closed_and_the_other_one_works() {
     assert_eq!(world.provider.open(&leo), (0, 0));
     assert!(world.provider.told(&leo) > told, "each module hears it");
     assert!(!world.provider.sign_in(&leo, &first) && world.provider.sign_in(&leo, &second));
-    assert_eq!(world.scopes("leo"), Some(Assignment::Author.scopes_claim()));
+    assert_eq!(world.scopes("leo"), Some(every_scope(Assignment::Author)));
 }
 
 /// Case 17f: a pending invitation, a new one, and its end.
@@ -493,7 +493,7 @@ fn acs_3_3_the_notices_of_the_administrators_come_and_go() {
         .expect("named");
     running.look();
     assert!(!notices(&running).contains(&"notice.second-administrator"));
-    assert_eq!(world.scopes("leo"), Some(Assignment::Administrator.scopes_claim()));
+    assert_eq!(world.scopes("leo"), Some(every_scope(Assignment::Administrator)));
 }
 
 /// Case 6: the record says who, whom, what was and what is, in their identities and never in a name.

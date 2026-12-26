@@ -40,7 +40,7 @@ export async function closeSetup(provider) {
   return done(await provider.prepare("POST", "/api/admin/users", { username: "ornis-setup", firstName: "ornis-setup", isAdmin: false, disabled: true }), "ornis-setup").id;
 }
 
-const mapping = (claimName, sourceType, target) => ({ claimName, sourceType, sourceValue: claimName, scope: ["openid"], accessToken: false, idToken: false, userInfo: false, [target]: true });
+const mapping = (claimName, sourceType, idToken) => ({ claimName, sourceType, sourceValue: claimName, scope: ["openid"], accessToken: true, idToken, userInfo: false });
 
 /** Everything that the preparation wrote. */
 export class Installation {
@@ -60,7 +60,7 @@ export class Installation {
       installation.groups[name] = group.id;
     }
     await installation.#interfaces();
-    const claimMappings = [mapping("groups", "user_field", "idToken"), mapping("ornis_scopes", "custom_claim", "accessToken")];
+    const claimMappings = [mapping("groups", "user_field", true), mapping("ornis_scopes", "custom_claim", false)];
     installation.policy = done(await provider.prepare("POST", "/api/admin/claim-mapping-policies", { name: "ornis", claimMappings }), "the policy").id;
     installation.receiver = new Receiver(provider.authority, await freePort());
     await installation.receiver.open();

@@ -6,7 +6,7 @@
 
 mod support;
 
-use ornis_module::Service;
+use ornis_module::{Owner, Service};
 use ornis_services::unit;
 use std::path::Path;
 use support::{OWNER, installation};
@@ -102,6 +102,18 @@ fn prc_6_1_and_ins_7_2_the_unit_has_the_memory_limit_of_the_service() {
     let unit = unit_of(OWNER.service().as_str());
     assert_eq!(values(&unit, "MemoryMax"), [(3_u64 << 30).to_string()]);
     assert_eq!(values(&unit_of("ornis"), "MemoryMax"), Vec::<&str>::new());
+}
+
+#[test]
+fn prc_6_2_the_unit_has_the_limit_of_processes_of_a_module_and_none_of_ornis() {
+    for (service, unit) in units() {
+        let expected = if matches!(service.owner, Owner::Module(_)) {
+            vec!["1024"]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(values(&unit, "TasksMax"), expected, "{}", service.name);
+    }
 }
 
 #[test]

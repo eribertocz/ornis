@@ -2,10 +2,11 @@
 //! that a cut or a failure at any call leaves the person with no right more than before nor than after.
 
 use crate::identity::codes::{Codes, OpenCode};
-use ornis_access::{Assignment, ObservedPerson, Person, Subject, agrees, may_enter};
+use ornis_access::{Assignment, Clients, ObservedPerson, Person, Subject, agrees, may_enter};
 use ornis_clock::Clock;
 use ornis_durable::DiskError;
-use ornis_identity::{Account, CONSOLE_CLIENT, IdentityProvider, NewAccount, ProviderError, Voided};
+use ornis_identity::{Account, IdentityProvider, NewAccount, ProviderError, Voided};
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// Why the provider was not told everything. What it still has to be told stays in the record of the
@@ -59,6 +60,8 @@ impl From<DiskError> for NotTold {
 pub struct Telling<'a> {
     /// The provider.
     pub provider: &'a dyn IdentityProvider,
+    /// The clients of the installation.
+    pub clients: &'a Clients,
     /// The codes that are open.
     pub codes: &'a mut Codes,
     /// The clock.
@@ -97,10 +100,15 @@ impl Telling<'_> {
         Ok(())
     }
 
+    fn observe(&self, person: &Person) -> Result<ObservedPerson, NotTold> {
+        let observed = observe((self.provider, self.clients), person.subject.clone(), None)?;
+        Ok(observed.ok_or(ProviderError::Missing)?)
+    }
+
     /// Whether what the provider says of `person` now lets it enter a group.
     fn may_enter(&self, person: &Person) -> Result<(), NotTold> {
-        let observed = observe(self.provider, person.subject.clone(), None)?.ok_or(ProviderError::Missing)?;
-        may_enter(&observed).then_some(()).ok_or(NotTold::Differs)
+        let observed = self.observe(person)?;
+        may_enter(&observed, self.clients).then_some(()).ok_or(NotTold::Differs)
     }
 
     /// Remove `subject`: with the person every code of it ends.
@@ -201,8 +209,10 @@ impl Telling<'_> {
 
     /// The check of ACS-1.10 for one person.
     fn check(&self, person: &Person) -> Result<(), NotTold> {
-        let observed = observe(self.provider, person.subject.clone(), None)?.ok_or(ProviderError::Missing)?;
-        agrees(person, &observed).then_some(()).ok_or(NotTold::Differs)
+        let observed = self.observe(person)?;
+        agrees(person, &observed, self.clients)
+            .then_some(())
+            .ok_or(NotTold::Differs)
     }
 }
 
@@ -216,10 +226,10 @@ fn new_account(person: &Person) -> NewAccount {
     }
 }
 
-/// What the provider says of a person now, with the claims of the token that it would receive. `known` is its
-/// account, when it was just read.
+/// What the provider says of a person now, with the claims of the token that it would receive in each client. `known` is
+/// its account, when it was just read.
 pub fn observe(
-    provider: &dyn IdentityProvider,
+    (provider, clients): (&dyn IdentityProvider, &Clients),
     subject: Subject,
     known: Option<Account>,
 ) -> Result<Option<ObservedPerson>, ProviderError> {
@@ -228,7 +238,11 @@ pub fn observe(
         None => provider.account(&subject)?,
     };
     let Some(account) = account else { return Ok(None) };
-    let scopes = provider.scopes(&subject, CONSOLE_CLIENT)?;
+    let mut scopes = BTreeMap::new();
+    for client in clients.identifiers() {
+        let carried = provider.scopes(&subject, &client)?;
+        scopes.insert(client, carried);
+    }
     Ok(Some(ObservedPerson {
         subject,
         is_deactivated: account.is_deactivated,

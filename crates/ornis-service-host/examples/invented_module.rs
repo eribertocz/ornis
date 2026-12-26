@@ -29,6 +29,9 @@ fn attempt(line: &str) -> Option<ExitCode> {
             .args(path.split(' ').skip(1))
             .output()
             .map(|output| say(&String::from_utf8_lossy(&output.stdout))),
+        // The limits of the job object of this process, as the system says them.
+        #[cfg(windows)]
+        "limits" => ornis_windows::JobLimits::of_this_process().map(|limits| say(&format!("{limits:?}"))),
         "exit" => return Some(ExitCode::from(path.parse().unwrap_or(1))),
         "memory" => {
             // Over its limit: the system refuses the memory, and the program ends (PRC-6.1).

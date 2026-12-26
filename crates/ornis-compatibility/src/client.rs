@@ -22,6 +22,33 @@ impl ClientPath {
     }
 }
 
+/// The scopes of Accipiter that a client may ask for, as the schema lists them (ACS-1.4).
+const SCOPES: [&str; 7] = [
+    "accipiter:discover",
+    "accipiter:query",
+    "accipiter:export",
+    "accipiter:background",
+    "accipiter:operate",
+    "accipiter:admin",
+    "accipiter:audit",
+];
+
+/// The name of a scope that a client asks for (ACS-1.11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ClientScope(&'static str);
+
+impl ClientScope {
+    /// The scope whose name is `text`, or `None` when it is not one.
+    pub fn parse(text: &str) -> Option<Self> {
+        SCOPES.into_iter().find(|name| *name == text).map(Self)
+    }
+
+    /// Its name.
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
 /// What the client of one module needs.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ClientAddresses {
@@ -33,4 +60,6 @@ pub struct ClientAddresses {
     pub back_channel_logout_path: Option<ClientPath>,
     /// Whether it renews its tokens (M10).
     pub offline_access: bool,
+    /// The scopes that it asks for (ACS-1.11), each once; empty in a row that does not state them.
+    pub scopes: Vec<ClientScope>,
 }

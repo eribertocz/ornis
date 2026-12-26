@@ -149,7 +149,7 @@ impl ProviderHost for OfficeProvider {
             version: Version,
             settings,
         };
-        let bytes = serde_json::to_vec(&document).map_err(|_| SystemError::Failed(ErrorKind::InvalidData))?;
+        let bytes = serde_json::to_vec(&document).map_err(|_| SystemError::Failed(ErrorKind::InvalidData, None))?;
         Ok(replace_shared(&self.file(), &bytes)?)
     }
 

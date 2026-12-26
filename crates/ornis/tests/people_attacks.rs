@@ -16,7 +16,7 @@ use ornis_one_time_link::LinkError;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
-use support::{ISSUER, Running, SOURCE, World, code_of, subject};
+use support::{ISSUER, Running, SOURCE, World, code_of, every_scope, subject};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -266,7 +266,7 @@ fn idp_8_5_case_10i_who_already_registered_gets_no_other_code() {
         assert_eq!(person.standing, Standing::Active, "{call}");
         assert_eq!(
             world.scopes(invitation.subject.as_str()),
-            Some(Assignment::Author.scopes_claim())
+            Some(every_scope(Assignment::Author))
         );
         if progress == Ok(Progress::Done) {
             break;

@@ -1,7 +1,7 @@
 //! Every service of an installation, from the sheets of its row (PRC-1.1, PRC-2.4).
 
 use crate::layout::{Layout, System};
-use crate::memory::memory_limits;
+use crate::memory::{memory_limits, most_processes};
 use crate::name::{Owner, ServiceName};
 use crate::service::{Hosted, NewCertificate};
 use ornis_durable::{SERVICE_LOG_LIMIT, Version as DocumentVersion};
@@ -55,7 +55,8 @@ pub struct Service {
     pub writes: Vec<PathBuf>,
     /// The groups, besides its own, whose folders it may read or write (Linux).
     pub groups: Vec<String>,
-    /// Whether other modules read one of its places (DLV-6.8).
+    /// Whether another account reads one of its places: that of another module (DLV-6.8), or that of `ornis` the
+    /// configuration that both write (DLV-6.11).
     pub is_read: bool,
     /// Whether it listens on a port that Linux keeps for the system, below 1024: Ceyx on 443 (NET-4.2), and
     /// `ornis` on 80 (NET-4.5).
@@ -72,6 +73,11 @@ pub struct Installation {
     computer_bytes: u64,
     /// Whether the bundled provider is on; `None` when the row does not have it.
     provider: Option<bool>,
+}
+
+/// Whether the module of `sheet` has a service that runs without stopping: a tool may have only commands.
+pub(crate) fn runs(sheet: &ReleaseSheet) -> bool {
+    sheet.commands().start.is_some() || sheet.commands().serve.is_some()
 }
 
 impl Installation {
@@ -159,7 +165,6 @@ impl Installation {
 
     /// The memory limit of each module that runs without stopping (PRC-6.1).
     fn limits(&self) -> HashMap<Module, u64> {
-        let runs = |sheet: &ReleaseSheet| sheet.commands().start.is_some() || sheet.commands().serve.is_some();
         let running: Vec<_> = self.modules.iter().filter(|(_, sheet)| runs(sheet)).collect();
         let needs: Vec<u64> = running
             .iter()
@@ -191,6 +196,7 @@ impl Installation {
             new_certificate: None,
             stop_seconds: STOP_SECONDS,
             memory_bytes: None,
+            most_processes: None,
             hold: self.layout.state(Owner::Ornis).join("hold.json"),
             permission: self.layout.updater().join("permission.json"),
             unsettled: self.layout.updater().join("journal.json"),
@@ -300,6 +306,7 @@ impl Installation {
         let main = sheet.main_program().map_or(module.as_str(), |main| main.name.as_str());
         let program = self.layout.program(owner, main);
         let mut hosted = self.hosted(owner, name.clone(), program, self.line(owner, arguments));
+        hosted.most_processes = Some(most_processes(self.layout.system()));
         let codes = sheet.exit_codes().iter();
         hosted.exit_codes = codes
             .map(|exit| (exit.code, exit.meaning.as_str().to_owned()))
@@ -318,10 +325,9 @@ impl Installation {
                 .into_iter()
                 .filter_map(|(peer, place)| self.reader_group(peer, &place))
                 .collect(),
-            is_read: sheet
-                .state()
-                .iter()
-                .any(|place| self.reader_group(module, place.name.as_str()).is_some()),
+            is_read: sheet.state().iter().any(|place| {
+                place.configuration_key.is_none() || self.reader_group(module, place.name.as_str()).is_some()
+            }),
             has_low_port: false,
             longest_seconds: None,
         }

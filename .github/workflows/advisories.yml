@@ -1,0 +1,28 @@
+name: advisories
+
+# The daily comparison of every row that is not withdrawn with the published advisories (CMP-5.2, CIN-3.2). It opens an
+# issue for each new match. Its token may write issues and nothing else: what it reads is public.
+on:
+  schedule:
+    - cron: "52 9 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  issues: write
+
+concurrency:
+  group: "${{ github.workflow }}"
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Compare the rows with the advisories of today
+        run: python3 -I scripts/watch/advisories.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

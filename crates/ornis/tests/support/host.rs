@@ -77,7 +77,7 @@ impl SimulatedHost {
         let mut state = self.state();
         state.asked.push(name.to_owned());
         if state.fails == Some(name) {
-            return Err(OfficeError::System(SystemError::Failed(ErrorKind::Other)));
+            return Err(OfficeError::System(SystemError::Failed(ErrorKind::Other, None)));
         }
         change(&mut state);
         Ok(())

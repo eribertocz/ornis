@@ -10,7 +10,7 @@ use ornis::identity::{
     Asker, Codes, Confirmed, Invitation, News, PeopleAssistants, PeopleFile, PeopleService, PeopleWatch, Registering,
     Shared, tell,
 };
-use ornis_access::{Assignment, ConfirmedAction, FreshSignIn, Invited, Person, Subject};
+use ornis_access::{Assignment, ConfirmedAction, FreshSignIn, Invited, Person, Scope, Subject, written};
 use ornis_clock::{Clock, ManualClock};
 use ornis_durable::{MemoryLog, SimulatedDisk};
 use ornis_identity::{Client, IdentityProvider, Plan, Preparation, Secret, SimulatedProvider, console_client};
@@ -50,6 +50,11 @@ pub fn subject(text: &str) -> Subject {
     Subject::try_from(text.to_owned()).expect("a subject")
 }
 
+/// What the tokens of `role` carry in a client that asks for everything.
+pub fn every_scope(role: Assignment) -> String {
+    written(&role.scopes())
+}
+
 impl World {
     /// An installation prepared, with nobody.
     pub fn new() -> Self {
@@ -58,6 +63,8 @@ impl World {
         let console = console_client("https://office-ornis.local:8444");
         let ceyx = Client {
             identifier: "ceyx".to_owned(),
+            // It asks for everything, so that each change of a role is seen in its tokens.
+            scopes: Scope::ALL.to_vec(),
             ..console.clone()
         };
         let plan = Plan {
@@ -89,6 +96,7 @@ impl World {
                 Codes::open(Arc::new(self.secrets.clone())).expect("the codes"),
             )),
             provider: Arc::new(self.provider.clone()),
+            clients: Arc::new(self.plan.asked()),
             clock: clock.clone(),
         };
         let engine = Engine {
@@ -103,7 +111,7 @@ impl World {
         assert!(!matches!(settled, Err(TaskError::Unsettled { .. })), "{settled:?}");
         let links = Links::open(disk, clock.clone(), clock.clone(), randomness.clone()).expect("the links");
         let people = Arc::new(PeopleService::new(shared, links, engine.clone(), randomness));
-        let watch = PeopleWatch::new(people.clone(), clock, self.plan.client_identifiers()).without_pause();
+        let watch = PeopleWatch::new(people.clone(), clock).without_pause();
         Running {
             people,
             watch,
@@ -179,7 +187,7 @@ impl World {
         code_of(page.expose())
     }
 
-    /// The scopes that `person` has now in every module.
+    /// The scopes that `person` has now in the module that asks for all of them.
     pub fn scopes(&self, person: &str) -> Option<String> {
         self.provider.history(&subject(person)).last().cloned().flatten()
     }

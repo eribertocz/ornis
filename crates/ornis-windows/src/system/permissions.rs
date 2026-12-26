@@ -42,7 +42,7 @@ pub struct Grant<'a> {
 }
 
 /// A well-known group as a security identifier.
-fn well_known(kind: WELL_KNOWN_SID_TYPE) -> io::Result<Vec<u8>> {
+pub fn well_known(kind: WELL_KNOWN_SID_TYPE) -> io::Result<Vec<u8>> {
     let mut sid = vec![0u8; SECURITY_MAX_SID_SIZE as usize];
     let mut size = SECURITY_MAX_SID_SIZE;
     // SAFETY: `sid` is a buffer of `size` bytes; no domain is given for a built-in group.

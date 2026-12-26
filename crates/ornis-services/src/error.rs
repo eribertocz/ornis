@@ -15,13 +15,13 @@ pub enum SystemError {
     Tool(&'static str),
     /// The service does not exist.
     Unknown,
-    /// Any other failure of the system.
-    Failed(ErrorKind),
+    /// Any other failure of the system, with its number when the system gave one: many have no kind of their own.
+    Failed(ErrorKind, Option<i32>),
 }
 
 impl From<std::io::Error> for SystemError {
     fn from(error: std::io::Error) -> Self {
-        Self::Failed(error.kind())
+        Self::Failed(error.kind(), error.raw_os_error())
     }
 }
 
@@ -32,7 +32,8 @@ impl fmt::Display for SystemError {
             Self::Account(name) => write!(formatter, "the account {name} is not that of a service"),
             Self::Tool(tool) => write!(formatter, "{tool} failed"),
             Self::Unknown => formatter.write_str("the service does not exist"),
-            Self::Failed(kind) => write!(formatter, "the system failed: {kind}"),
+            Self::Failed(kind, None) => write!(formatter, "the system failed: {kind}"),
+            Self::Failed(kind, Some(number)) => write!(formatter, "the system failed: {kind}, {number}"),
         }
     }
 }

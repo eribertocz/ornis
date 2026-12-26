@@ -81,7 +81,7 @@ impl Rows for SimulatedRows {
         self.power.change(|| {
             let mut state = self.state();
             let row = state.rows.get_mut(row.as_str());
-            row.ok_or(SystemError::Failed(ErrorKind::NotFound))?.is_described = true;
+            row.ok_or(SystemError::Failed(ErrorKind::NotFound, None))?.is_described = true;
             Ok(())
         })
     }
@@ -90,7 +90,7 @@ impl Rows for SimulatedRows {
         self.power.change(|| {
             let mut state = self.state();
             if !state.rows.get(row.as_str()).is_some_and(|row| row.is_described) {
-                return Err(SystemError::Failed(ErrorKind::NotFound));
+                return Err(SystemError::Failed(ErrorKind::NotFound, None));
             }
             state.current = Some(row.as_str().to_owned());
             Ok(())
@@ -100,7 +100,7 @@ impl Rows for SimulatedRows {
     fn sheets(&self, row: &Version) -> Result<Vec<ReleaseSheet>, SystemError> {
         let state = self.state();
         let row = state.rows.get(row.as_str());
-        let row = row.ok_or(SystemError::Failed(ErrorKind::NotFound))?;
+        let row = row.ok_or(SystemError::Failed(ErrorKind::NotFound, None))?;
         let modules = row.parts.iter().filter(|(owner, _)| *owner != Owner::Ornis);
         Ok(modules.map(|(_, sheet)| sheet.clone()).collect())
     }

@@ -162,7 +162,7 @@ fn dlv_3_5_a_link_of_an_archive_is_never_made() {
         .build();
     let part = folder.part(&files.expect("built"), Platform::LinuxX64);
     let refused = rows.unpack(&row(), &files_of(&part));
-    assert!(matches!(refused, Err(SystemError::Failed(_))), "{refused:?}");
+    assert!(matches!(refused, Err(SystemError::Failed(_, _))), "{refused:?}");
     assert!(std::fs::symlink_metadata(layout.row(&row()).join("accipiter/lib")).is_err());
     assert!(!layout.current().exists());
 }

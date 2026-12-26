@@ -22,14 +22,17 @@ pub(crate) enum Example {
 }
 
 impl Example {
-    /// The example, as JSON.
-    pub(crate) fn sheet(self) -> Result<Value, FixtureError> {
-        let text = match self {
-            Self::Tool => TOOL_EXAMPLE,
-            Self::Service => SERVICE_EXAMPLE,
-            Self::Ornis => ORNIS_EXAMPLE,
+    /// The example, as JSON, with the name `module` in place of its own when there is one.
+    pub(crate) fn sheet(self, module: Option<&str>) -> Result<Value, FixtureError> {
+        let (text, name) = match self {
+            Self::Tool => (TOOL_EXAMPLE, "menura"),
+            Self::Service => (SERVICE_EXAMPLE, "accipiter"),
+            Self::Ornis => (ORNIS_EXAMPLE, "ornis"),
         };
-        Ok(serde_json::from_str(text)?)
+        Ok(match module {
+            Some(module) => serde_json::from_str(&text.replace(name, module))?,
+            None => serde_json::from_str(text)?,
+        })
     }
 }
 

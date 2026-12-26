@@ -1,7 +1,7 @@
 //! What Pocket ID 3 answers, only the fields that `ornis` reads.
 
 use crate::door::{Account, Answered, Event, EventKind, ProviderError};
-use ornis_access::{ObservedGroup, ObservedPasskey, ObservedScopes, SCOPES_CLAIM, Subject};
+use ornis_access::{ObservedGroup, ObservedPasskey, ObservedScopes, SCOPES_CLAIM, Subject, is_of_scopes};
 use ornis_clock::instant;
 use serde::Deserialize;
 use serde_json::Value;
@@ -109,7 +109,7 @@ impl User {
             user_name: self.username,
             is_deactivated: self.disabled,
             is_provider_administrator: self.is_admin,
-            has_own_scopes: self.custom_claims.iter().any(|claim| claim.key == SCOPES_CLAIM),
+            has_own_scopes: self.custom_claims.iter().any(|claim| is_of_scopes(&claim.key)),
             groups: self.user_groups.into_iter().map(|group| group.name).collect(),
         })
     }

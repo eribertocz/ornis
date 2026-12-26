@@ -24,10 +24,10 @@ const FAILED: u8 = 1;
 /// an uninstallation that is not finished yet may have removed.
 fn listen(call: &Path) -> Option<SocketReceiver> {
     let (user, group) = account(ServiceName::ornis().as_str()).ok()?;
-    SocketReceiver::listen(call, user, group).ok()
+    SocketReceiver::listen_also_to_administrators(call, user, group).ok()
 }
 
-/// Serve the calls of `ornis` until the updater has removed itself.
+/// Serve its calls until the updater has removed itself.
 pub fn serve_here(own: Option<(Updater, Leftovers)>) -> u8 {
     let Some((updater, copies)) = own else {
         return FAILED;

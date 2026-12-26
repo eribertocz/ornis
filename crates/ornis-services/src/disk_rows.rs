@@ -124,8 +124,8 @@ fn unpack_part(part: &Part, folder: &Path) -> Result<(), SystemError> {
         read_tar_gzip(BufReader::new(archive), Limits::DLV_14_11, &mut place)
     };
     match (read, failure) {
-        (_, Some(kind)) => Err(SystemError::Failed(kind)),
-        (Err(_), None) => Err(SystemError::Failed(ErrorKind::InvalidData)),
+        (_, Some(kind)) => Err(SystemError::Failed(kind, None)),
+        (Err(_), None) => Err(SystemError::Failed(ErrorKind::InvalidData, None)),
         (Ok(_), None) => Ok(()),
     }
 }
@@ -154,7 +154,7 @@ impl DiskRows {
 
 /// The sheets of the modules of the row whose programs are in `folder`.
 fn sheets_in(folder: &Path) -> Result<Vec<ReleaseSheet>, SystemError> {
-    let invalid = || SystemError::Failed(ErrorKind::InvalidData);
+    let invalid = || SystemError::Failed(ErrorKind::InvalidData, None);
     let reader = SheetReader::new().map_err(|_| invalid())?;
     let mut sheets = Vec::new();
     for entry in std::fs::read_dir(folder.join(SHEETS))? {

@@ -5,6 +5,9 @@
 //! the account of the other. The receiver reads nothing of a stranger; the caller sends nothing to
 //! one, and its error is [`CallError::Taken`], which `ornis` shows as `notice.local-call-taken`.
 //!
+//! A receiver allows one account. One that is made with `listen_also_to_administrators` allows the
+//! administrators of the computer too, and says which of both called (PRC-5.2, operation 5).
+//!
 //! What a message means belongs to the receiver, which keeps its schema beside its code.
 #![forbid(unsafe_code)]
 
@@ -19,7 +22,7 @@ mod socket;
 #[cfg(windows)]
 mod pipe;
 
-pub use door::{CallError, Caller, Receiver, Serve};
+pub use door::{CallError, Caller, CallerKind, Receiver, Serve, ServeCaller};
 pub use framing::{MESSAGE_LIMIT, read_message, write_message};
 #[cfg(windows)]
 pub use pipe::{PipeCaller, PipeReceiver};

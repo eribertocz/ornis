@@ -32,7 +32,7 @@ pub struct NetworkDoors {
 
 /// A failure of the system in one of the doors.
 const fn system(kind: ErrorKind) -> Refusal {
-    Refusal::System(SystemError::Failed(kind))
+    Refusal::System(SystemError::Failed(kind, None))
 }
 
 impl From<FirewallError> for Refusal {

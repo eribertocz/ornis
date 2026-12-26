@@ -75,6 +75,7 @@ allow = [
     "ornis-record",
     "ornis-release-files",
     "ornis-release-sheet",
+    "ornis-row-files",
     "ornis-schedule",
     "ornis-service-host",
     "ornis-services",
@@ -97,8 +98,9 @@ allow = [
     "itoa",
     "memchr",
     "zmij",
-    # toml (TEC-1, formats).
+    # toml, and toml_edit to change keys of a file and keep the rest (TEC-1, formats; DLV-6.11).
     "toml",
+    "toml_edit",
     "toml_datetime",
     "toml_parser",
     "toml_writer",

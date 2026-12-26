@@ -8,15 +8,13 @@ use crate::encoding::percent_encode;
 use crate::exchange::Answer;
 use crate::plan::{ADMINISTRATION_CLIENT, ADMINISTRATION_PERMISSIONS, Client, Plan, SETUP_PERSON, TOKEN_MINUTES};
 use crate::secret::Secret;
-use ornis_access::{Assignment, GROUPS_CLAIM, SCOPES_CLAIM};
+use ornis_access::{Assignment, Clients, GROUPS_CLAIM, SCOPES_CLAIM, claim_for};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 const CLIENTS: &str = "/api/admin/clients";
 const INTERFACES: &str = "/api/admin/apis";
 const POLICIES: &str = "/api/admin/claim-mapping-policies";
-/// The policy that ties the claims of `ornis` to `openid` (IDP-7.7). It is never the default one.
-const POLICY: &str = "ornis";
 
 /// Something with a name.
 #[derive(Deserialize)]
@@ -98,8 +96,8 @@ impl PocketIdPreparation {
         }
     }
 
-    /// The groups of `ornis`, each with its one claim (ACS-1.8, ACS-1.9); their identifiers.
-    fn groups(&self) -> Answered<Vec<String>> {
+    /// The groups of `ornis`, each with its claim for each of `clients` (ACS-1.9, ACS-1.11); their identifiers.
+    fn groups(&self, clients: &Clients) -> Answered<Vec<String>> {
         let known: Vec<Named> = self.every(GROUPS)?;
         let mut identifiers = Vec::new();
         for assignment in Assignment::ALL {
@@ -112,7 +110,10 @@ impl PocketIdPreparation {
                     self.write::<Named>("POST", GROUPS, &group)?.id
                 }
             };
-            let claims = json!([{ "key": SCOPES_CLAIM, "value": assignment.scopes_claim() }]);
+            let claims = clients.claims(assignment).into_iter();
+            let claims: Value = claims
+                .map(|(key, value)| json!({ "key": key, "value": value }))
+                .collect();
             let target = format!("/api/admin/custom-claims/user-group/{}", percent_encode(&identifier));
             self.call("PUT", &target, Some(&claims))?;
             identifiers.push(identifier);
@@ -120,26 +121,28 @@ impl PocketIdPreparation {
         Ok(identifiers)
     }
 
-    /// The policy of the claims: `groups` only in the ID token and the scopes only in the access token.
-    fn policy(&self) -> Answered<String> {
-        let mapping = |name: &str, source: &str, in_access: bool| {
+    /// The policy of the claims of `client`, which ties them to `openid` (IDP-7.7): `groups` in both tokens, and the scopes only
+    /// in the access token, from the claim that the group has for this client (ACS-1.11). It is never the default one.
+    fn policy(&self, client: &str) -> Answered<String> {
+        let mapping = |name: &str, (kind, source): (&str, &str), in_identity: bool| {
             json!({
                 "claimName": name,
-                "sourceType": source,
-                "sourceValue": name,
+                "sourceType": kind,
+                "sourceValue": source,
                 "scope": ["openid"],
-                "accessToken": in_access,
-                "idToken": !in_access,
+                "accessToken": true,
+                "idToken": in_identity,
                 "userInfo": false,
             })
         };
         let mappings = [
-            mapping(GROUPS_CLAIM, "user_field", false),
-            mapping(SCOPES_CLAIM, "custom_claim", true),
+            mapping(GROUPS_CLAIM, ("user_field", GROUPS_CLAIM), true),
+            mapping(SCOPES_CLAIM, ("custom_claim", &claim_for(client)), false),
         ];
-        let policy = json!({ "name": POLICY, "claimMappings": mappings });
+        let name = format!("ornis-policy-{client}");
+        let policy = json!({ "name": name, "claimMappings": mappings });
         let known: Vec<Named> = self.every(POLICIES)?;
-        match known.into_iter().find(|known| known.name == POLICY) {
+        match known.into_iter().find(|known| known.name == name) {
             Some(known) => {
                 self.call(
                     "PUT",
@@ -283,19 +286,18 @@ impl Preparation for PocketIdPreparation {
     fn prepare(&self, plan: &Plan) -> Answered<()> {
         // First, because until then the first visitor would own the provider (IDP-4.10).
         self.have_setup_person()?;
-        let groups = self.groups()?;
-        let policy = self.policy()?;
+        let groups = self.groups(&plan.asked())?;
         let interfaces = self.interfaces(plan)?;
         for client in &plan.clients {
+            let policy = self.policy(&client.identifier)?;
             self.module((client, plan.token_minutes), &policy, &groups)?;
             let Some(address) = &client.interface else { continue };
-            let asked = plan.interfaces.iter().find(|interface| interface.resource == *address);
             let known = interfaces.iter().find(|interface| interface.resource == *address);
-            let (asked, known) = asked.zip(known).ok_or(ProviderError::Missing)?;
+            let known = known.ok_or(ProviderError::Missing)?;
             let grant = Grant {
                 client: &client.identifier,
                 is_own: false,
-                permissions: asked.scopes.iter().map(|scope| scope.name().to_owned()).collect(),
+                permissions: client.scopes.iter().map(|scope| scope.name().to_owned()).collect(),
             };
             self.grant(known, &grant)?;
         }

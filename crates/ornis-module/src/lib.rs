@@ -9,6 +9,7 @@
 mod bindings;
 mod folders;
 mod hold;
+mod keys;
 mod layout;
 mod memory;
 mod name;
@@ -16,8 +17,9 @@ mod provider;
 mod secrets;
 mod service;
 mod services;
+mod shared;
 
-pub use bindings::{BindingError, Issuer, Values, configuration_of};
+pub use bindings::{BindingError, Configuration, Issuer, Values, configuration_of};
 pub use folders::{Folder, Purpose, folders_of, provider_folders};
 pub use hold::{Hold, may_start};
 pub use layout::{Layout, System};
@@ -29,3 +31,4 @@ pub use provider::{
 pub use secrets::{IssuerIdentifier, SecretKind, SecretPlace, issuer_secret, secret_places};
 pub use service::{HOSTED_VERSION, Hosted, HostedSettings, NewCertificate};
 pub use services::{Installation, Role, Service};
+pub use shared::NotMerged;

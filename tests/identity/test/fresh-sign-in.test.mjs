@@ -75,7 +75,7 @@ prove("acs_3_5_a_session_opened_with_a_login_code_has_no_passkey_and_enters_the_
 async function enrollFromSession(device) {
   const before = device.authenticator.passkeys;
   await device.open("/signup/add-passkey");
-  assert.ok(await device.advance(["Add passkey"], async () => device.authenticator.passkeys > before), await device.shown());
+  assert.ok(await device.advance(["Add passkey"], async () => device.authenticator.passkeys > before), await device.explained());
   await pause(1500);
 }
 

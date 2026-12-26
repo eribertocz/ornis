@@ -64,6 +64,8 @@ pub struct Hosted {
     pub stop_seconds: u16,
     /// The memory limit, in bytes (PRC-6.1).
     pub memory_bytes: Option<u64>,
+    /// The most processes that it has at a time, on Linux with their threads (PRC-6.2).
+    pub most_processes: Option<u32>,
     /// The file of the hold (PRC-7.3).
     pub hold: PathBuf,
     /// The file of the permission (PRC-7.8).

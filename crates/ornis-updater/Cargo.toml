@@ -13,8 +13,6 @@ ornis-authority = { path = "../ornis-authority" }
 ornis-catalog = { path = "../ornis-catalog" }
 ornis-certificates = { path = "../ornis-certificates" }
 ornis-clock = { path = "../ornis-clock" }
-ornis-compatibility = { path = "../ornis-compatibility" }
-ornis-delivery-check = { path = "../ornis-delivery-check" }
 ornis-durable = { path = "../ornis-durable" }
 ornis-findings = { path = "../ornis-findings" }
 ornis-firewall = { path = "../ornis-firewall" }
@@ -25,6 +23,7 @@ ornis-ports = { path = "../ornis-ports" }
 ornis-random = { path = "../ornis-random" }
 ornis-release-files = { path = "../ornis-release-files" }
 ornis-release-sheet = { path = "../ornis-release-sheet" }
+ornis-row-files = { path = "../ornis-row-files" }
 ornis-services = { path = "../ornis-services" }
 ornis-sigstore = { path = "../ornis-sigstore" }
 ornis-trust = { path = "../ornis-trust" }
@@ -36,6 +35,7 @@ zeroize = { workspace = true, features = ["alloc", "serde"] }
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
+ornis-compatibility = { path = "../ornis-compatibility" }
 ornis-test-fixtures = { path = "../ornis-test-fixtures" }
 rcgen.workspace = true
 rustls-pki-types.workspace = true

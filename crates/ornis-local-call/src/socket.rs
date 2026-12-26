@@ -1,7 +1,7 @@
 //! The local call of Linux: a Unix socket in a folder where only the account of the receiver writes.
 
 use crate::deadline::Deadline;
-use crate::door::{CallError, Caller, Receiver, Serve};
+use crate::door::{CallError, Caller, CallerKind, Receiver, ServeCaller};
 use crate::framing::{check_size, read_message, write_message};
 use crate::{ANSWER_TIME, MESSAGE_TIME};
 use rustix::net::sockopt::socket_peercred;
@@ -15,6 +15,9 @@ use std::time::Duration;
 const SOCKET_MODE: u32 = 0o660;
 /// The bits of a mode with which another account writes in a folder.
 const OTHERS_WRITE: u32 = 0o022;
+
+/// The administrator of the computer.
+const ROOT: u32 = 0;
 
 /// A stream that ends with its deadline.
 struct Limited {
@@ -53,10 +56,10 @@ impl Write for Limited {
     }
 }
 
-/// Whether the system says that the other end of `stream` runs as the user `user`.
-fn is_of(stream: &UnixStream, user: u32) -> Result<bool, CallError> {
+/// The user of the other end of `stream`, as the system says it.
+fn user_of(stream: &UnixStream) -> Result<u32, CallError> {
     let peer = socket_peercred(stream).map_err(|error| CallError::Failed(error.kind()))?;
-    Ok(peer.uid.as_raw() == user)
+    Ok(peer.uid.as_raw())
 }
 
 /// The end that answers.
@@ -64,6 +67,7 @@ fn is_of(stream: &UnixStream, user: u32) -> Result<bool, CallError> {
 pub struct SocketReceiver {
     listener: UnixListener,
     allowed: u32,
+    administrators: bool,
 }
 
 impl SocketReceiver {
@@ -84,6 +88,16 @@ impl SocketReceiver {
         Ok(Self {
             listener,
             allowed: user,
+            administrators: false,
+        })
+    }
+
+    /// The same, which receives also the calls of root (PRC-5.2). The socket opens to nobody else for it: root opens
+    /// every one.
+    pub fn listen_also_to_administrators(path: &Path, user: u32, group: u32) -> Result<Self, CallError> {
+        Ok(Self {
+            administrators: true,
+            ..Self::listen(path, user, group)?
         })
     }
 }
@@ -100,14 +114,16 @@ fn check_folder(path: &Path) -> Result<(), CallError> {
 }
 
 impl Receiver for SocketReceiver {
-    fn serve_next(&mut self, serve: Serve<'_>) -> Result<(), CallError> {
+    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
         let (stream, _) = self.listener.accept()?;
-        if !is_of(&stream, self.allowed)? {
-            return Err(CallError::Stranger);
-        }
+        let caller = match user_of(&stream)? {
+            user if user == self.allowed => CallerKind::Account,
+            ROOT if self.administrators => CallerKind::Administrator,
+            _ => return Err(CallError::Stranger),
+        };
         let mut stream = Limited::new(stream, MESSAGE_TIME);
         let message = read_message(&mut stream)?;
-        let answer = serve(&message);
+        let answer = serve(caller, &message);
         stream.deadline = Deadline::after(MESSAGE_TIME);
         write_message(&mut stream, &answer)
     }
@@ -134,7 +150,7 @@ impl Caller for SocketCaller {
     fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
         check_size(message)?;
         let stream = UnixStream::connect(&self.path)?;
-        if !is_of(&stream, self.receiver)? {
+        if user_of(&stream)? != self.receiver {
             return Err(CallError::Taken);
         }
         let mut stream = Limited::new(stream, ANSWER_TIME);

@@ -16,8 +16,8 @@ use std::time::{Duration, SystemTime};
 
 /// How often the provider is compared with the record (ACS-1.10).
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
-/// How long the check waits between two persons, so that whoever signs in meanwhile does not wait: the provider
-/// lets each address make 100 calls in a second.
+/// How long the check waits between two persons for each client that it asks about, so that whoever signs in meanwhile does
+/// not wait: the provider lets each address make 100 calls in a second.
 const CHECK_PAUSE: Duration = Duration::from_millis(40);
 /// How far back the log is read again: its instants are of the second, and an entry may be written late.
 const OVERLAP: Duration = Duration::from_secs(5);
@@ -26,8 +26,6 @@ const OVERLAP: Duration = Duration::from_secs(5);
 pub struct PeopleWatch {
     service: Arc<PeopleService>,
     monotonic: Arc<dyn Monotonic + Send + Sync>,
-    /// The clients that the groups of `ornis` may use, as the preparation left them.
-    clients: BTreeSet<String>,
     /// Until when the log was read; `None` until every passkey was looked at once.
     read_until: Option<SystemTime>,
     next_check: Option<Lifetime>,
@@ -36,16 +34,11 @@ pub struct PeopleWatch {
 }
 
 impl PeopleWatch {
-    /// A watch of `service`, whose clients are `clients`.
-    pub fn new(
-        service: Arc<PeopleService>,
-        monotonic: Arc<dyn Monotonic + Send + Sync>,
-        clients: BTreeSet<String>,
-    ) -> Self {
+    /// A watch of `service`.
+    pub fn new(service: Arc<PeopleService>, monotonic: Arc<dyn Monotonic + Send + Sync>) -> Self {
         Self {
             service,
             monotonic,
-            clients,
             read_until: None,
             next_check: None,
             has_started: false,
@@ -208,25 +201,27 @@ impl PeopleWatch {
     /// Compare everybody and every group with the record (ACS-1.10, IDP-4.8, IDP-4.9). Nothing is changed, but a passkey that
     /// `ornis` does not know is removed (IDP-4.11).
     fn check(&self) -> Result<Vec<Change>, PeopleError> {
-        let provider = self.service.shared.provider.as_ref();
+        let shared = &self.service.shared;
+        let (provider, clients) = (shared.provider.as_ref(), shared.clients.as_ref());
         if !provider.is_closed()? {
             return Err(ProviderError::Unintelligible.into());
         }
+        let asked = u32::try_from(clients.identifiers().len()).unwrap_or(u32::MAX);
         let mut observed: Vec<ObservedPerson> = Vec::new();
         for account in provider.accounts()? {
             let subject = account.subject.clone();
-            observed.extend(observe(provider, subject.clone(), Some(account))?);
+            observed.extend(observe((provider, clients), subject.clone(), Some(account))?);
             if self.service.people().person(&subject).is_some() {
                 let _turn = self.service.turn();
                 self.service.look_at(&subject)?;
             }
-            std::thread::sleep(self.check_pause);
+            std::thread::sleep(self.check_pause * asked);
         }
         let groups = provider.groups()?;
         // What the people are is read after what the provider said: a change between both is no difference.
         let _turn = self.service.turn();
         let mut people = self.service.people();
-        let mut differences = differing_people(&people, &observed, &[]);
+        let mut differences = differing_people(&people, (&observed, clients), &[]);
         differences.retain(|difference| match difference {
             Difference::Person(subject, _) => self.differs_still(&people, subject),
             Difference::Group(_) => true,
@@ -234,7 +229,7 @@ impl PeopleWatch {
         let of_people = |people: &mut People| mark(people, &differences);
         self.service.shared.file.change(of_people)?;
         mark(&mut people, &differences);
-        differences.extend(differing_groups(&groups, &self.clients));
+        differences.extend(differing_groups(&groups, clients));
         let causes: Vec<Cause> = differences
             .iter()
             .map(|difference| cause_of(&people, difference))
@@ -244,11 +239,12 @@ impl PeopleWatch {
 
     /// Look at one person again, because it may have changed while the others were read.
     fn differs_still(&self, people: &People, subject: &Subject) -> bool {
-        let provider = self.service.shared.provider.as_ref();
-        match observe(provider, subject.clone(), None) {
+        let shared = &self.service.shared;
+        let clients = shared.clients.as_ref();
+        match observe((shared.provider.as_ref(), clients), subject.clone(), None) {
             Ok(observed) => {
                 let seen: Vec<ObservedPerson> = observed.into_iter().collect();
-                let differences = differing_people(people, &seen, &[]);
+                let differences = differing_people(people, (&seen, clients), &[]);
                 differences
                     .iter()
                     .any(|difference| matches!(difference, Difference::Person(found, _) if found == subject))

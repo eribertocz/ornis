@@ -17,7 +17,7 @@ use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedClock, ManualClock, Zone};
 use ornis_findings::Module;
 use ornis_local_call::{CallError, Caller, Receiver, simulated_line};
-use ornis_module::{BindingError, Installation, Layout, Owner, ServiceName, Values, folders_of};
+use ornis_module::{BindingError, Installation, Layout, NotMerged, Owner, ServiceName, Values, folders_of};
 use ornis_notices::{Board, Cause, Severity};
 use ornis_random::TaskIdentifier;
 use ornis_release_sheet::SheetReader;
@@ -429,6 +429,127 @@ fn dlv_6_6_and_prc_5_9_the_configuration_of_a_module_is_written_whole_for_it_alo
     let refused = office.configure(&world.installation, Module::Accipiter, &wrong);
     assert_eq!(refused, Err(OfficeError::Binding(BindingError::Role("owner".into()))));
     assert_eq!(std::fs::read_to_string(&file).expect("readable"), written);
+}
+
+/// An installation whose Ceyx has the folder of its configuration as one of its places (DLV-9.6), and its file.
+fn shared(world: &World) -> (Installation, PathBuf) {
+    let mut sheet: Value = serde_json::from_str(&SERVICE.replace("accipiter", "ceyx")).expect("JSON");
+    sheet["state"][0] =
+        serde_json::json!({ "name": "project", "role": "durable", "configuration_key": null, "places": ["directory"] });
+    let bytes = serde_json::to_vec(&sheet).expect("JSON");
+    let sheet = SheetReader::new().expect("a schema").read(&bytes).expect("a sheet");
+    let layout = Layout::linux(&world.root);
+    let file = layout.configuration_file(Owner::Module(Module::Ceyx));
+    (Installation::new(layout, vec![sheet], 1), file)
+}
+
+/// Case 15p, on the disk: what the bytes are is tried in `crates/ornis-module/tests/shared.rs`.
+#[test]
+fn dlv_6_11_case_15p_only_the_keys_of_ornis_change_and_the_same_values_write_nothing() {
+    let world = World::new("shared");
+    let office = world.office(Heard::new(Ok(DONE)));
+    let (installation, file) = shared(&world);
+    let configure = |port| {
+        let values = Values {
+            listen_port: port,
+            ..values()
+        };
+        office.configure(&installation, Module::Ceyx, &values)
+    };
+    // The first time there is no file yet.
+    assert_eq!(configure(8443), Ok(()));
+    let own = std::fs::read_to_string(&file).expect("readable");
+    let text = format!("# Of the module.\nname = 'office'  # its own\n{own}\n[mine]\nx = 1");
+    std::fs::write(&file, &text).expect("written");
+    let read = || std::fs::read_to_string(&file).expect("readable");
+    let written_at = || file.metadata().and_then(|file| file.modified()).expect("readable");
+    let before = written_at();
+    assert_eq!(configure(8443), Ok(()));
+    assert_eq!((read(), written_at()), (text.clone(), before), "not even written again");
+    assert_eq!(configure(9443), Ok(()));
+    assert_eq!(read(), text.replacen("8443", "9443", 1));
+    let folder = std::fs::read_dir(file.parent().expect("a folder")).expect("readable");
+    assert_eq!(folder.count(), 1, "nothing is left beside it");
+    // Never while the module, or a command of it, may write there.
+    for service in [
+        Owner::Module(Module::Ceyx).service(),
+        Owner::Module(Module::Ceyx).command("backup"),
+    ] {
+        world.manager.install(&installation.services()).expect("installed");
+        let becomes = |phase, exit| world.manager.becomes(&service, Status { phase, exit });
+        for phase in [Phase::Running, Phase::Starting] {
+            becomes(phase, None);
+            assert_eq!(configure(7443), Err(OfficeError::Running), "{service} {phase:?}");
+        }
+        // It failed, and the system is about to start it again by itself.
+        becomes(Phase::Failed, Some(1));
+        world.manager.starts_again(std::slice::from_ref(&service));
+        assert_eq!(configure(7443), Err(OfficeError::Running), "{service} starts again");
+        world.manager.starts_again(&[]);
+        assert_eq!(configure(9443), Ok(()), "{service} does not");
+        becomes(Phase::Stopped, None);
+    }
+    assert_eq!(read(), text.replacen("8443", "9443", 1));
+}
+
+/// Case 15q.
+#[test]
+fn dlv_6_11_case_15q_no_link_is_followed_and_what_cannot_be_read_stays_as_it_is() {
+    let world = World::new("hostile");
+    let office = world.office(Heard::new(Ok(DONE)));
+    let (installation, file) = shared(&world);
+    let configure = || office.configure(&installation, Module::Ceyx, &values());
+    for (content, expected) in [
+        (&b"port ="[..], Some(NotMerged::NotToml)),
+        (b"a = \"\xff\"", Some(NotMerged::NotToml)),
+        (&[b'#'; 2 << 20], None),
+    ] {
+        std::fs::write(&file, content).expect("written");
+        let refused = configure();
+        let is_expected = match expected {
+            Some(expected) => refused == Err(OfficeError::Shared(expected)),
+            None => matches!(refused, Err(OfficeError::System(_))),
+        };
+        assert!(is_expected, "{refused:?}");
+        assert_eq!(std::fs::read(&file).expect("readable"), content);
+    }
+    std::fs::remove_file(&file).expect("removed");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let system = world.root.join("a file of the system");
+        std::fs::write(&system, "x = 1\n").expect("written");
+        let is_untouched = || std::fs::read_to_string(&system).expect("readable") == "x = 1\n";
+        symlink(&system, &file).expect("a link");
+        assert!(matches!(configure(), Err(OfficeError::System(_))));
+        assert!(is_untouched() && file.is_symlink(), "neither followed nor changed");
+        std::fs::remove_file(&file).expect("removed");
+        // One in the place of the unfinished copy goes, and what it leads to stays.
+        let beside = file.with_file_name(".new-ceyx.toml");
+        symlink(&system, &beside).expect("a link");
+        assert_eq!(configure(), Ok(()));
+        assert!(is_untouched() && !file.is_symlink() && !beside.is_symlink());
+        // The folder itself.
+        let folder = file.parent().expect("a folder");
+        std::fs::remove_dir_all(folder).expect("removed");
+        symlink(&world.root, folder).expect("a link");
+        assert!(matches!(configure(), Err(OfficeError::System(_))));
+        assert!(!world.root.join("ceyx.toml").exists());
+    }
+}
+
+/// The part of case 15q about a key that the module changed.
+#[test]
+fn dlv_6_11_case_15q_a_key_that_the_module_changed_has_its_value_again() {
+    let world = World::new("changed");
+    let office = world.office(Heard::new(Ok(DONE)));
+    let (installation, file) = shared(&world);
+    let configure = || office.configure(&installation, Module::Ceyx, &values());
+    configure().expect("written");
+    let right = std::fs::read_to_string(&file).expect("readable");
+    std::fs::write(&file, right.replacen("8443", "1", 1)).expect("written");
+    assert_eq!(configure(), Ok(()));
+    assert_eq!(std::fs::read_to_string(&file).expect("readable"), right);
 }
 
 #[test]

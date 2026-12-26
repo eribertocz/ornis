@@ -135,7 +135,7 @@ impl Updater {
         let row = row.and_then(Version::parse).ok_or(Refusal::Unsettled)?;
         let sheets = match self.rows.sheets(&row) {
             // The programs are the last to go: without them, all that needs the sheets is gone.
-            Err(SystemError::Failed(ErrorKind::NotFound)) => Vec::new(),
+            Err(SystemError::Failed(ErrorKind::NotFound, _)) => Vec::new(),
             sheets => sheets?,
         };
         let installation = Installation::new(self.layout.clone(), sheets, self.computer_bytes);

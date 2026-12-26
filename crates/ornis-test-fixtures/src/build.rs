@@ -202,7 +202,7 @@ fn add_signatures(release: &Release, files: &mut ReleaseFiles) {
 
 /// Every file of the release.
 pub(crate) fn build(release: &Release) -> Result<ReleaseFiles, FixtureError> {
-    let example = release.example.sheet()?;
+    let example = release.example.sheet(release.module.as_deref())?;
     let module = sheet::text(&example, "module");
     let version = release
         .version

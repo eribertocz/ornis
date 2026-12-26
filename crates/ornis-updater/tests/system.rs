@@ -36,8 +36,22 @@ const UPDATER: &str = "/run/ornis-updater/call";
 const HELPER: &str = "/run/ornis-issuing-helper/ornis";
 /// Where the test puts itself, so that every account can run it.
 const CLIENT: &str = "/srv/ornis-test-client";
-/// The invented service: it is ready at once, and stops when it is asked to.
-const SERVICE: &str = "#!/bin/sh\n[ \"$1\" = serve ] || exit 0\ntrap 'exit 0' TERM\necho '{\"message\":\"up\"}'\nwhile :; do sleep 0.05; done\n";
+/// The invented service: it is ready at once, and stops when it is asked to. Before that it does what the file
+/// [`ASKED`] says: use all the memory that its sheet declares and both its places, or start processes without end.
+const SERVICE: &str = r#"#!/bin/sh
+[ "$1" = serve ] || exit 0
+trap 'exit 0' TERM
+asked=
+[ -r /etc/ornis/accipiter/asked ] && read asked < /etc/ornis/accipiter/asked
+state=/var/lib/ornis/state/accipiter
+case "$asked" in
+everything) dd if=/dev/zero of="$state/work/all" bs=512M count=1 && rm "$state/work/all" && echo done > "$state/durable/used" ;;
+endless) (while :; do sleep 600 & done); exec sleep 600 ;;
+esac
+echo '{"message":"up"}'
+while :; do sleep 0.05; done
+"#;
+const ASKED: &str = "/etc/ornis/accipiter/asked";
 
 fn run(program: &str, arguments: &[&str]) -> Output {
     Command::new(program).args(arguments).output().expect("ran")
@@ -226,6 +240,67 @@ fn ornis_is_killed_and_comes_back() {
     assert!(systemctl(&["is-active", "ornis-accipiter"]));
 }
 
+/// The number that systemd has for `property` of the service of the module.
+fn shown(property: &str) -> u64 {
+    let property = format!("--property={property}");
+    let shown = run("systemctl", &["show", &property, "--value", "ornis-accipiter"]);
+    let shown = String::from_utf8(shown.stdout).expect("text");
+    // `[not set]` while it does not run.
+    shown.trim().parse().unwrap_or(0)
+}
+
+/// Case 41: a module that uses everything that its sheet declares works inside its limits, which systemd itself says, and
+/// one that starts processes without end stays at its limit while the others answer.
+fn a_module_stays_inside_its_limits() {
+    // By the updater, which also ends the count of the starts that systemd allows.
+    let restart = json!({ "kind": "service", "service": "ornis-accipiter", "action": "restart" });
+    assert_eq!(shown("TasksMax"), 1024);
+    // Its sheet declares 512 MiB (PRC-6.1).
+    assert!(shown("MemoryMax") >= 1 << 30, "{}", shown("MemoryMax"));
+    let used = Path::new("/var/lib/ornis/state/accipiter/durable/used");
+    std::fs::write(ASKED, "everything\n").expect("written");
+    assert_eq!(outcome(&restart), "done");
+    until("it used all that it declares", || used.exists());
+    until("it runs", || systemctl(&["is-active", "ornis-accipiter"]));
+
+    std::fs::write(ASKED, "endless\n").expect("written");
+    assert_eq!(outcome(&restart), "done");
+    // The one that could not start another ended.
+    until("it is at its limit", || shown("TasksCurrent") >= 1020);
+    let start = json!({ "kind": "service", "service": "ornis-menura", "action": "start" });
+    for _ in 0..5 {
+        assert!(shown("TasksCurrent") <= 1024);
+        assert_eq!(outcome(&start), "done", "the updater answers");
+        assert!(root_served().is_some(), "ornis answers");
+    }
+    std::fs::remove_file(ASKED).expect("removed");
+    assert_eq!(outcome(&restart), "done");
+    until("nothing of it is left", || (1..20).contains(&shown("TasksCurrent")));
+}
+
+/// Case 40: `ornis` cannot stop who signs the leaves, which goes on.
+fn the_issuing_helper_is_not_of_ornis() {
+    let before = process("ornis-issuing-helper");
+    assert_ne!(before, "0");
+    for action in ["stop", "restart", "start", "reload"] {
+        let act = json!({ "kind": "service", "service": "ornis-issuing-helper", "action": action });
+        assert_eq!(outcome(&act), "refused", "{action}");
+    }
+    let status = as_account("ornis")
+        .args(["systemctl", "--no-ask-password", "stop", "ornis-issuing-helper"])
+        .output();
+    assert!(!status.expect("ran").status.success());
+    assert_eq!(process("ornis-issuing-helper"), before);
+    let secret = json!({ "kind": "leaf", "again": true });
+    let leaf = json!({ "kind": "write-secret", "module": "accipiter", "secret": secret });
+    let answer = call_as("ornis", &leaf).expect("answered");
+    assert_eq!(
+        (&answer["outcome"], &answer["is_new"]),
+        (&json!("done"), &json!(true)),
+        "{answer}"
+    );
+}
+
 /// What the firewall, the names and the trust of this computer have of the installation `office`.
 fn network() -> [bool; 3] {
     let tables = run("nft", &["list", "tables"]);
@@ -292,18 +367,20 @@ fn the_address_is_prepared(layout: &Layout) -> Certificate {
     Certificate::from_pem(root.as_str().expect("a root")).expect("a root")
 }
 
+/// What the real `ornis` answers on port 80.
+fn root_served() -> Option<Vec<u8>> {
+    let mut connection = TcpStream::connect(("127.0.0.1", 80)).ok()?;
+    connection.write_all(b"GET /root HTTP/1.1\r\n\r\n").ok()?;
+    let mut answer = Vec::new();
+    connection.read_to_end(&mut answer).ok()?;
+    Some(answer).filter(|answer| !answer.is_empty())
+}
+
 /// The real `ornis`, with the rights of its unit alone, serves the root on port 80 and publishes the names
 /// (NET-4.5, NET-2.1).
 fn ornis_serves_its_address(layout: &Layout, root: &Certificate) {
-    let answer = || {
-        let mut connection = TcpStream::connect(("127.0.0.1", 80)).ok()?;
-        connection.write_all(b"GET /root HTTP/1.1\r\n\r\n").ok()?;
-        let mut answer = Vec::new();
-        connection.read_to_end(&mut answer).ok()?;
-        Some(answer)
-    };
     until("the root is served", || {
-        answer().is_some_and(|answer| answer.ends_with(root.der()))
+        root_served().is_some_and(|answer| answer.ends_with(root.der()))
     });
     // A computer without a network has no name to publish.
     if let Some(own) = own_address(&SystemInterfaces.list().expect("listed")) {
@@ -346,8 +423,9 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     let folder = std::fs::metadata("/run/ornis-updater").expect("readable");
     assert_eq!((folder.uid(), folder.mode() & 0o777), (0, 0o755));
 
-    // Case 1: the account of a module, and that of nobody, are not even heard.
+    // Case 1: the account of a module, and that of nobody, are not even heard. Root is, and told that this is not its own.
     let start = json!({ "kind": "service", "service": "ornis-accipiter", "action": "start" });
+    assert_eq!(call_as("root", &start).expect("answered")["reason"], "wrong-caller");
     for stranger in ["ornis-accipiter", "nobody"] {
         let name = if stranger == "nobody" { "65534" } else { stranger };
         assert_eq!(call_as(name, &start), None, "{stranger}");
@@ -398,6 +476,8 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     ornis_is_killed_and_comes_back();
     ornis_serves_its_address(&layout, &root);
     drop(another);
+    the_issuing_helper_is_not_of_ornis();
+    a_module_stays_inside_its_limits();
     // Its port is closed to every other computer and opened again (PRC-7.8).
     for services in [json!(["accipiter"]), json!([])] {
         let open = json!({ "kind": "open-for-ornis", "services": services });
@@ -424,7 +504,13 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     assert!(systemctl(&["start", "ornis-updater", "ornis-accipiter"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
     until("settled", || Path::new("/run/ornis-updater/settled").exists());
-    assert_eq!(outcome(&json!({ "kind": "uninstall" })), "done");
+    // Case 9b of the console: `ornis` does not remove the installation, and root does.
+    let uninstall = json!({ "kind": "uninstall" });
+    let answer = call_as("ornis", &uninstall).expect("answered");
+    assert_eq!(answer["reason"], "wrong-caller", "{answer}");
+    assert!(layout.updater().join("installed.json").exists());
+    until("the service goes on", || systemctl(&["is-active", "ornis-accipiter"]));
+    assert_eq!(call_as("root", &uninstall).expect("answered")["outcome"], "done");
     until("everything is removed", has_nothing_of_ornis);
     std::fs::remove_file(CLIENT).expect("removed");
 }

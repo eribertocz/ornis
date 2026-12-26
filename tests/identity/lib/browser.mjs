@@ -1,7 +1,8 @@
 // Chromium with a virtual authenticator (TST-3.3) for the invented persons.
 
 import { chromium } from "../node_modules/playwright/index.mjs";
-import { pause } from "./evidence.mjs";
+import { hide, pause, secret } from "./evidence.mjs";
+import { Trouble } from "./trouble.mjs";
 
 /** Chromium that trusts the leaf of `authority` by the digest of its key. */
 export function launch(authority, options = []) {
@@ -33,13 +34,16 @@ export class Device {
     device.page = await device.context.newPage();
     device.authenticator = await addAuthenticator(device.context, device.page);
     device.presses = [];
+    device.trouble = new Trouble(device.page);
     return device;
   }
 
   /** Open `address`, or the path of the provider. An error never shows the address, which may hold a code. */
   async open(address) {
     const target = address.startsWith("/") ? `${this.provider.origin}${address}` : address;
+    secret(target.match(/\/lc\/([^/?#]+)/)?.[1]);
     this.failure = undefined;
+    this.trouble.forget();
     await this.page.goto(target).catch((error) => {
       // Only the word of the failure: the rest has the address.
       this.failure = String(error.message).match(/net::\w+/)?.[0];
@@ -88,6 +92,11 @@ export class Device {
       return this.failure;
     }
     return `${new URL(this.page.url()).pathname.replace(/^\/lc\/.*/, "/lc/(hidden)")}: ${text.replace(/\s+/g, " ").slice(0, 300)}`;
+  }
+
+  /** The same, and why the page may not have shown what was waited for, with every secret hidden. */
+  async explained() {
+    return hide(`${await this.shown()} [${this.trouble.told()}]`);
   }
 
   /** Call the provider from its own page, with the session of this browser. */

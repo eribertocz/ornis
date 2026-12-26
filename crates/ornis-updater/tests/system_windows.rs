@@ -13,7 +13,9 @@ use ornis_local_call::{CallError, Caller, PipeCaller};
 use ornis_module::Layout;
 use ornis_ports::SimulatedPorts;
 use ornis_updater::{COPIES, SimulatedComputer, StagedRow, layout_here, platform_here, updater_here};
-use ornis_windows::{own_sid, set_service_environment, start_service, stop_and_wait, view_service};
+use ornis_windows::{
+    is_elevated_administrator, own_sid, set_service_environment, start_service, stop_and_wait, view_service,
+};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -51,8 +53,11 @@ const MESSAGE: &str = "ORNIS_TEST_MESSAGE";
 const CALL: &str = "ORNIS_TEST_CALL";
 const RECEIVER: &str = "ORNIS_TEST_RECEIVER";
 
-/// Call the updater as the account of this process, and write the answer: what the service of `ornis`
-/// runs in the place of its program.
+/// The beginning of a message that is for the service manager: stop this service.
+const STOP: &str = "stop ";
+
+/// Call the updater, or the service manager, as the account of this process, and write the answer: what the service of
+/// `ornis` runs in the place of its program.
 #[test]
 #[ignore = "the other half of a test that needs an administrator: `just system` runs both"]
 fn call_as_this_account() {
@@ -62,11 +67,16 @@ fn call_as_this_account() {
     };
     let call = std::env::var(CALL).expect("a call");
     let receiver = std::env::var(RECEIVER).expect("an account");
-    let answer = PipeCaller::new(call, receiver).call(message.as_bytes());
-    let text = answer.map_or_else(
-        |error| format!("{error:?}"),
-        |answer| String::from_utf8(answer).expect("text"),
-    );
+    let text = if let Some(service) = message.strip_prefix(STOP) {
+        let stopped = stop_and_wait(service, Duration::from_secs(20));
+        stopped.map_or_else(|error| format!("{:?}", error.kind()), |_| "stopped".to_owned())
+    } else {
+        let answer = PipeCaller::new(call, receiver).call(message.as_bytes());
+        answer.map_or_else(
+            |error| format!("{error:?}"),
+            |answer| String::from_utf8(answer).expect("text"),
+        )
+    };
     let new = format!("{file}.new");
     std::fs::write(&new, text).expect("written");
     std::fs::rename(new, file).expect("renamed");
@@ -124,7 +134,13 @@ fn call_as(layout: &Layout, name: &str, operation: &Value) -> String {
 }
 
 /// The answer to `operation` of the other end of a call, given with its account.
-fn call(layout: &Layout, name: &str, [pipe, receiver]: [&str; 2], operation: &Value) -> String {
+fn call(layout: &Layout, name: &str, end: [&str; 2], operation: &Value) -> String {
+    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
+    said(layout, name, end, &request)
+}
+
+/// What comes of `message` when the account of the service `name` sends it.
+fn said(layout: &Layout, name: &str, [pipe, receiver]: [&str; 2], message: &str) -> String {
     let folder = if name == "ornis" {
         layout.data().join(r"state\ornis")
     } else {
@@ -132,10 +148,9 @@ fn call(layout: &Layout, name: &str, [pipe, receiver]: [&str; 2], operation: &Va
     };
     let answer = folder.join("answer");
     let _earlier = std::fs::remove_file(&answer);
-    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
     let variables = [
         format!("{ANSWER}={}", answer.display()),
-        format!("{MESSAGE}={request}"),
+        format!("{MESSAGE}={message}"),
         format!("{CALL}={pipe}"),
         format!("{RECEIVER}={receiver}"),
     ];
@@ -159,6 +174,28 @@ fn outcome(layout: &Layout, operation: &Value) -> Value {
     let answer = call_as(layout, "ornis", operation);
     let answer: Value = serde_json::from_str(&answer).unwrap_or_else(|_| json!({ "outcome": answer }));
     answer["outcome"].clone()
+}
+
+/// The answer of the updater to this process, which is an elevated administrator.
+fn told_here(operation: &Value) -> Value {
+    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
+    let answer = PipeCaller::new(PIPE, SYSTEM).call(request.as_bytes());
+    serde_json::from_slice(&answer.expect("answered")).expect("JSON")
+}
+
+/// Case 9b of the console: `ornis` does not remove the installation, and an administrator of the computer does.
+fn only_an_administrator_uninstalls(layout: &Layout) {
+    let uninstall = json!({ "kind": "uninstall" });
+    let answer = call_as(layout, "ornis", &uninstall);
+    assert!(answer.contains("\"wrong-caller\""), "{answer}");
+    assert!(layout.updater().join("installed.json").exists());
+    assert!(view_service("ornis-accipiter").expect("asked").is_some());
+    let answer = told_here(&uninstall);
+    assert_eq!(answer["outcome"], "done", "{answer}");
+    until("the updater ends", || {
+        view_service("ornis-updater").is_ok_and(|view| view.is_none())
+    });
+    assert!(!layout.programs_parent().exists());
 }
 
 /// What the firewall, the names and the trust of this computer have of the installation `office`.
@@ -205,6 +242,25 @@ fn the_address_is_prepared(layout: &Layout) {
     assert!(answer.contains("\"done\"") && answer.contains("\"until\""), "{answer}");
 }
 
+/// Case 40: neither the updater nor the system lets `ornis` stop who signs the leaves, as it lets it stop a module.
+fn the_issuing_helper_is_not_of_ornis(layout: &Layout) {
+    for action in ["stop", "restart", "start"] {
+        let act = json!({ "kind": "service", "service": "ornis-issuing-helper", "action": action });
+        assert_eq!(outcome(layout, &act), "refused", "{action}");
+    }
+    let stop = |service: &str| said(layout, "ornis", [PIPE, SYSTEM], &format!("{STOP}{service}"));
+    assert_eq!(stop("ornis-issuing-helper"), "PermissionDenied");
+    assert_eq!(stop("ornis-accipiter"), "stopped");
+    assert!(runs("ornis-issuing-helper"));
+    let secret = json!({ "kind": "leaf", "again": true });
+    let leaf = json!({ "kind": "write-secret", "module": "accipiter", "secret": secret });
+    let answer = call_as(layout, "ornis", &leaf);
+    assert!(
+        answer.contains("\"done\"") && answer.contains("\"is_new\":true"),
+        "{answer}"
+    );
+}
+
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_updater() {
@@ -213,12 +269,11 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     start_service("ornis-updater", &[]).expect("started");
     until("the updater runs", || runs("ornis-updater"));
 
-    // An administrator, which is not the account of `ornis`, cannot even open the pipe; and one that
-    // expects another receiver sends nothing.
-    let own = PipeCaller::new(PIPE, SYSTEM).call(b"{}");
-    assert!(own.is_err(), "{own:?}");
+    // An elevated administrator is heard, and told that this operation is not its own.
+    assert!(is_elevated_administrator());
     assert_ne!(own_sid().expect("an account"), SYSTEM);
     let start = json!({ "kind": "service", "service": "ornis-accipiter", "action": "start" });
+    assert_eq!(told_here(&start)["reason"], "wrong-caller");
     let stranger = call_as(&layout, "ornis-accipiter", &start);
     assert!(
         stranger.starts_with("Failed") || stranger == format!("{:?}", CallError::Closed),
@@ -239,6 +294,7 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     );
 
     the_address_is_prepared(&layout);
+    the_issuing_helper_is_not_of_ornis(&layout);
 
     // Case 26: the power goes in the middle of an operation, and the next start ends it.
     stop_and_wait("ornis-updater", Duration::from_secs(30)).expect("stopped");
@@ -267,4 +323,10 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     let pending = String::from_utf8_lossy(&pending.stdout).into_owned();
     assert!(pending.contains(r"\Ornis.removed-"), "{pending}");
     assert!(!pending.contains(r"\Ornis\"), "{pending}");
+
+    // Installed again, and removed by its operation 5.
+    install(&layout);
+    start_service("ornis-updater", &[]).expect("started");
+    until("the updater runs", || runs("ornis-updater"));
+    only_an_administrator_uninstalls(&layout);
 }

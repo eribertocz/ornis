@@ -7,10 +7,12 @@
 mod support;
 
 use ornis_findings::Module;
+use ornis_local_call::CallerKind;
 use ornis_module::{Layout, Owner, ServiceName};
 use ornis_services::{Phase, ServiceManager, SystemError};
 use ornis_updater::{INSTALLED_FILE, PERMISSION_FILE, Refusal, TABLE_FILE, is_in_a_disk, may_be_chosen};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use support::{FixedSource, ROW, TASK, World, files, table, task};
 
@@ -153,6 +155,19 @@ fn prc_2_5_case_4_and_case_22b_only_the_services_that_it_wrote_and_never_its_own
         assert_eq!(act(wrong, "start"), refused("unknown"), "{wrong}");
     }
     assert_eq!(world.power.calls(), calls);
+}
+
+/// Case 40, the part of the updater: without the helper no leaf would be signed again.
+#[test]
+fn prc_5_2_case_40_the_issuing_helper_is_neither_started_stopped_nor_restarted_for_ornis() {
+    let world = World::installed("helper");
+    let phase = || world.manager.status(&Owner::IssuingHelper.service());
+    let (before, calls) = (phase().expect("known"), world.power.calls());
+    for action in ["start", "stop", "restart", "reload"] {
+        let act = json!({ "kind": "service", "service": "ornis-issuing-helper", "action": action });
+        assert_eq!(told(&world, &act), refused("unknown"), "{action}");
+    }
+    assert_eq!((phase(), world.power.calls()), (Ok(before), calls));
 }
 
 fn write(module: &str, secret: Value) -> Value {
@@ -396,10 +411,43 @@ fn prc_7_8_when_the_firewall_fails_nothing_is_opened() {
     }
 }
 
+/// Case 9b of the console, and the same question for every other operation: who may ask for it, and who is told
+/// so before anything is done. One that is answered in another way was let in.
+#[test]
+fn prc_5_2_and_adm_8_1_case_9b_each_operation_is_only_of_who_it_is_for() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("contract/examples/request-1.json");
+    let requests: Vec<Value> = serde_json::from_slice(&std::fs::read(path).expect("a file")).expect("JSON");
+    let mut asked = BTreeSet::new();
+    for (number, request) in requests.iter().enumerate() {
+        let kind = request["operation"]["kind"].as_str().expect("a kind");
+        asked.insert(kind);
+        let (by_ornis, by_an_administrator) = match kind {
+            "uninstall" => (false, true),
+            "restore-row" => (true, true),
+            _ => (true, false),
+        };
+        for (caller, is_let_in) in [
+            (CallerKind::Account, by_ornis),
+            (CallerKind::Administrator, by_an_administrator),
+        ] {
+            let world = World::installed(&format!("caller-{number}-{is_let_in}"));
+            let calls = world.power.calls();
+            let answer = world.ask_raw_as(caller, request.to_string().as_bytes());
+            let is_refused = answer["outcome"] == "refused" && answer["reason"] == "wrong-caller";
+            assert_eq!(is_refused, !is_let_in, "{kind} by {caller:?}: {answer}");
+            if !is_let_in {
+                assert_eq!(world.power.calls(), calls, "{kind} by {caller:?}: nothing was done");
+                assert!(world.kept(INSTALLED_FILE).is_some() && !world.is_bare());
+            }
+        }
+    }
+    assert_eq!(asked.len(), 11, "the operations of PRC-5.2: {asked:?}");
+}
+
 #[test]
 fn prc_5_2_operation_5_and_adm_8_1_removes_everything_that_was_installed() {
     let world = World::installed("uninstall");
-    assert_eq!(told(&world, &json!({ "kind": "uninstall" })), done());
+    assert_eq!(world.uninstall()["outcome"], "done");
     assert!(world.is_bare() && world.ground.folders().is_empty());
     assert_eq!(world.manager.status(&ServiceName::updater()), Err(SystemError::Unknown));
     // The row can be installed again.

@@ -1,0 +1,5 @@
+l = "e"
+s.a = "a"
+s.p.q = 1
+r = { g = "x" }
+i.s = [ { id = "b", issuer = "u", c.d = "c", m = [ "d" ] } ]

@@ -5,7 +5,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_local_call::{CallError, Caller, MESSAGE_LIMIT, Receiver, simulated_line};
+use ornis_local_call::{CallError, Caller, CallerKind, MESSAGE_LIMIT, Receiver, simulated_line};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -118,6 +118,45 @@ fn arc_1_4_case_9b_the_test_implementation_sends_nothing_to_another_account() {
     let (caller, receiver) = simulated_line(("ornis", "root"), ("another", "ornis"));
     assert_eq!(caller.call(b"abc"), Err(CallError::Taken));
     drop(receiver);
+}
+
+/// Do `ask` while `receiver` serves one connection: what it answered with the kind of its caller, or why it did not.
+fn who_called<T: Send>(
+    receiver: &mut dyn Receiver,
+    ask: impl FnOnce() -> T + Send,
+) -> (T, Result<Option<CallerKind>, CallError>) {
+    let mut kind = None;
+    let (asked, served) = std::thread::scope(|scope| {
+        let asking = scope.spawn(ask);
+        let served = receiver.serve_next_caller(&mut |caller, message| {
+            kind = Some(caller);
+            message.to_vec()
+        });
+        (asking.join().expect("ended"), served)
+    });
+    (asked, served.map(|()| kind))
+}
+
+#[test]
+fn prc_5_2_the_test_implementation_says_who_called_and_only_where_an_administrator_may() {
+    for (account, expected) in [
+        ("ornis", Ok(Some(CallerKind::Account))),
+        ("administrator", Ok(Some(CallerKind::Administrator))),
+        ("another", Err(CallError::Stranger)),
+    ] {
+        let (caller, receiver) = simulated_line((account, "root"), ("root", "ornis"));
+        let mut receiver = receiver.and_administrator("administrator");
+        let (asked, served) = who_called(&mut receiver, || caller.call(b"abc"));
+        assert_eq!((asked.is_ok(), served), (expected.is_ok(), expected), "{account}");
+    }
+    // Where the receiver does not ask who called, an administrator is nobody that it knows.
+    let (caller, receiver) = simulated_line(("administrator", "root"), ("root", "ornis"));
+    let mut receiver = receiver.and_administrator("administrator");
+    let asking = std::thread::spawn(move || caller.call(b"abc"));
+    let mut never = |_: &[u8]| unreachable!("an administrator is not that account");
+    assert_eq!(receiver.serve_next(&mut never), Err(CallError::Stranger));
+    drop(receiver);
+    let _empty = asking.join().expect("ended");
 }
 
 #[cfg(target_os = "linux")]
@@ -285,6 +324,26 @@ mod socket {
     }
 
     #[test]
+    #[ignore = "it needs an administrator, to be two accounts: `just system` runs it"]
+    fn prc_5_2_root_is_an_administrator_only_where_the_receiver_accepts_one() {
+        const ANOTHER: u32 = 65_534;
+        let folder = Folder::new("administrator");
+        assert_eq!(folder.accounts().0, 0, "it runs as the administrator");
+        let call = || SocketCaller::new(folder.socket(), 0).call(b"abc");
+        let both = SocketReceiver::listen_also_to_administrators;
+        let mut receiver = both(&folder.socket(), ANOTHER, ANOTHER).expect("listening");
+        let administrator = Ok(Some(CallerKind::Administrator));
+        assert_eq!(who_called(&mut receiver, call), (Ok(b"abc".to_vec()), administrator));
+        let socket = folder.socket().metadata().expect("readable");
+        assert_eq!((socket.permissions().mode() & 0o777, socket.gid()), (0o660, ANOTHER));
+        // The account that the receiver allows is that account, also when it is root.
+        let mut receiver = both(&folder.socket(), 0, 0).expect("listening");
+        assert_eq!(who_called(&mut receiver, call).1, Ok(Some(CallerKind::Account)));
+        let mut receiver = SocketReceiver::listen(&folder.socket(), ANOTHER, ANOTHER).expect("listening");
+        assert_eq!(who_called(&mut receiver, call).1, Err(CallError::Stranger));
+    }
+
+    #[test]
     fn arc_1_3_nobody_there_is_an_error_of_its_own() {
         let folder = Folder::new("absent");
         let caller = SocketCaller::new(folder.socket(), folder.accounts().0);
@@ -298,7 +357,7 @@ mod socket {
 mod pipe {
     use super::*;
     use ornis_local_call::{PipeCaller, PipeReceiver, read_message};
-    use ornis_windows::{PipeEnd, own_sid};
+    use ornis_windows::{PipeEnd, is_elevated_administrator, own_sid};
     use std::time::Duration;
 
     /// The account of the system: another than that of the tests.
@@ -371,6 +430,28 @@ mod pipe {
         let answer = std::thread::spawn(move || caller.call(b"abc"));
         assert_eq!(receiver.serve_next(&mut |message| message.to_vec()), Ok(()));
         assert_eq!(answer.join().expect("ended"), Ok(b"abc".to_vec()));
+    }
+
+    #[test]
+    fn prc_5_2_an_elevated_administrator_is_one_only_where_the_receiver_accepts_it() {
+        let own = own_sid().expect("an account");
+        let administrator = if is_elevated_administrator() {
+            Ok(Some(CallerKind::Administrator))
+        } else {
+            Err(CallError::Stranger)
+        };
+        let both = PipeReceiver::listen_also_to_administrators;
+        for (test, listen, allowed, expected) in [
+            ("both", both as fn(&str, &str) -> _, ANOTHER, administrator),
+            ("account", both, own.as_str(), Ok(Some(CallerKind::Account))),
+            ("one", PipeReceiver::listen, ANOTHER, Err(CallError::Stranger)),
+        ] {
+            let name = name(test);
+            let mut receiver = listen(&name, allowed).expect("listening");
+            let caller = PipeCaller::new(name, own.as_str());
+            let (asked, served) = who_called(&mut receiver, || caller.call(b"abc"));
+            assert_eq!((asked.is_ok(), served), (expected.is_ok(), expected), "{test}");
+        }
     }
 
     #[test]

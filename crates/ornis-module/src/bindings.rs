@@ -1,8 +1,10 @@
 //! The configuration of a module: only the keys that its sheet names (DLV-6.6 to DLV-6.8).
 
+use crate::keys::{ENTRY, Keys, Wanted};
 use crate::name::Owner;
 use crate::secrets::{IssuerIdentifier, SecretPlace, issuer_secret, secret_places};
 use crate::services::Installation;
+use crate::shared::{NotMerged, merged};
 use ornis_findings::Module;
 use ornis_release_sheet::{Bindings, ConfigurationKey, ReleaseSheet};
 use std::collections::{BTreeMap, HashMap};
@@ -69,22 +71,6 @@ impl fmt::Display for BindingError {
 
 impl std::error::Error for BindingError {}
 
-/// Write `value` at the dotted `key`.
-fn set(table: &mut Table, key: &str, value: Value) -> Result<(), BindingError> {
-    let conflict = || BindingError::Conflict(key.to_owned());
-    let mut table = table;
-    let (parents, last) = key.rsplit_once('.').unwrap_or(("", key));
-    for parent in parents.split('.').filter(|parent| !parent.is_empty()) {
-        let entry = table.entry(parent).or_insert_with(|| Value::Table(Table::new()));
-        table = entry.as_table_mut().ok_or_else(conflict)?;
-    }
-    if table.contains_key(last) {
-        return Err(conflict());
-    }
-    table.insert(last.to_owned(), value);
-    Ok(())
-}
-
 fn text(path: &Path) -> Result<Value, BindingError> {
     path.to_str()
         .map(|path| Value::String(path.to_owned()))
@@ -97,14 +83,39 @@ fn reference(place: &SecretPlace) -> Result<Value, BindingError> {
     Ok(Value::Table(Table::from_iter([file])))
 }
 
-/// The configuration file of `module` as TOML: the bindings of its sheet and the keys of its state,
-/// and nothing else. A key that the module does not have is not written. `None` for a module without
+/// What `ornis` writes in the configuration of a module: the bindings of its sheet and the keys of its state, and nothing
+/// else.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Configuration {
+    keys: Keys,
+    is_shared: bool,
+}
+
+impl Configuration {
+    /// Whether the module writes in the same file, because the folder of it is one of its places (DLV-9.6, DLV-6.11).
+    pub const fn is_shared(&self) -> bool {
+        self.is_shared
+    }
+
+    /// A whole new file, as TOML.
+    pub fn whole(&self) -> String {
+        self.keys.table().to_string()
+    }
+
+    /// The file `text` of the module with these keys, and everything else as it was, byte for byte (DLV-6.11); `None` when
+    /// they all have their values already.
+    pub fn merged_into(&self, text: &str) -> Result<Option<String>, NotMerged> {
+        merged(text, &self.keys)
+    }
+}
+
+/// The configuration of `module`. A key that the module does not have is not written. `None` for a module without
 /// a configuration, or that the row does not include.
 pub fn configuration_of(
     installation: &Installation,
     module: Module,
     values: &Values,
-) -> Result<Option<String>, BindingError> {
+) -> Result<Option<Configuration>, BindingError> {
     let Some(sheet) = installation.sheet(module) else {
         return Ok(None);
     };
@@ -112,7 +123,7 @@ pub fn configuration_of(
         return Ok(None);
     };
     let bindings = &configuration.bindings;
-    let mut file = Table::new();
+    let mut file = Keys::default();
     let plain = [
         (&bindings.listen_address, Value::String(values.listen_address.clone())),
         (&bindings.listen_port, Value::Integer(values.listen_port.into())),
@@ -130,16 +141,24 @@ pub fn configuration_of(
             set(&mut file, peer.key.as_str(), Value::String(address.clone()))?;
         }
     }
-    Ok(Some(file.to_string()))
+    Ok(Some(Configuration {
+        keys: file,
+        is_shared: sheet.state().iter().any(|place| place.configuration_key.is_none()),
+    }))
 }
 
-fn set_present(file: &mut Table, key: Option<&ConfigurationKey>, value: Value) -> Result<(), BindingError> {
+/// Write `value` at the dotted `key`.
+fn set(file: &mut Keys, key: &str, value: Value) -> Result<(), BindingError> {
+    file.set(key, Wanted::Whole(value))
+}
+
+fn set_present(file: &mut Keys, key: Option<&ConfigurationKey>, value: Value) -> Result<(), BindingError> {
     key.map_or(Ok(()), |key| set(file, key.as_str(), value))
 }
 
 /// The secret places, the places of the state and those of other modules that this one reads.
 fn write_files(
-    file: &mut Table,
+    file: &mut Keys,
     installation: &Installation,
     module: Module,
     sheet: &ReleaseSheet,
@@ -172,7 +191,7 @@ fn write_files(
 
 /// The array of the issuers, with the keys inside each that the module has.
 fn write_issuers(
-    file: &mut Table,
+    file: &mut Keys,
     installation: &Installation,
     module: Module,
     sheet: &ReleaseSheet,
@@ -184,8 +203,8 @@ fn write_issuers(
     };
     let mut entries = Vec::new();
     for issuer in &values.issuers {
-        let mut entry = Table::new();
-        set(&mut entry, "id", Value::String(issuer.identifier.to_string()))?;
+        let mut entry = Keys::default();
+        set(&mut entry, ENTRY, Value::String(issuer.identifier.to_string()))?;
         set(&mut entry, "issuer", Value::String(issuer.issuer.clone()))?;
         if let Some(keys) = &bindings.issuer_keys {
             let ceiling = issuer.scope_ceiling.iter().cloned().map(Value::String).collect();
@@ -205,13 +224,13 @@ fn write_issuers(
                 set_present(&mut entry, keys.client_secret.as_ref(), reference(&place)?)?;
             }
         }
-        entries.push(Value::Table(entry));
+        entries.push(entry);
     }
-    set(file, key.as_str(), Value::Array(entries))
+    file.set(key.as_str(), Wanted::Entries(entries))
 }
 
 /// The table from each group to a role that the module publishes.
-fn write_roles(file: &mut Table, bindings: &Bindings, values: &Values) -> Result<(), BindingError> {
+fn write_roles(file: &mut Keys, bindings: &Bindings, values: &Values) -> Result<(), BindingError> {
     let Some(mapping) = &bindings.role_mapping else {
         return Ok(());
     };

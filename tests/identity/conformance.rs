@@ -18,6 +18,7 @@ pub fn plan(administration_secret: Secret) -> Plan {
         sign_out_notice: Some("https://office.example/backchannel-logout".to_owned()),
         secret: None,
         interface: Some(accipiter.clone()),
+        scopes: vec![Scope::Discover, Scope::Query],
         offline_access: true,
     };
     let nucifraga = Client {
@@ -26,6 +27,7 @@ pub fn plan(administration_secret: Secret) -> Plan {
         secret: Some(Secret::new("an-invented-secret-of-a-client")),
         sign_out_notice: None,
         interface: None,
+        scopes: Vec::new(),
         offline_access: false,
         ..ceyx.clone()
     };
@@ -75,7 +77,7 @@ pub struct Person<'a> {
 pub fn passes(provider: &dyn IdentityProvider, plan: &Plan, somebody: &Person<'_>, now: SystemTime) {
     prepared(provider, plan);
     persons(provider);
-    groups_and_scopes(provider);
+    groups_and_scopes(provider, plan);
     codes(provider, somebody);
     passkeys_and_log(provider, now);
     more_than_a_page(provider);
@@ -85,17 +87,13 @@ fn prepared(provider: &dyn IdentityProvider, plan: &Plan) {
     assert_eq!(provider.is_closed(), Ok(true));
     assert_eq!(provider.accounts(), Ok(Vec::new()), "{SETUP_PERSON} is never shown");
     let groups = provider.groups().expect("the groups");
-    assert_eq!(
-        ornis_access::differing_groups(&groups, &plan.client_identifiers()),
-        [],
-        "{groups:?}"
-    );
+    assert_eq!(ornis_access::differing_groups(&groups, &plan.asked()), [], "{groups:?}");
     assert_eq!(
         groups.len(),
         Assignment::ALL.len(),
         "a second run makes no second group"
     );
-    assert!(!plan.client_identifiers().contains(ADMINISTRATION_CLIENT));
+    assert!(!plan.asked().identifiers().contains(ADMINISTRATION_CLIENT));
 }
 
 fn persons(provider: &dyn IdentityProvider) {
@@ -138,16 +136,20 @@ fn persons(provider: &dyn IdentityProvider) {
     assert_eq!(provider.account(&one.subject), Ok(None));
 }
 
-fn groups_and_scopes(provider: &dyn IdentityProvider) {
+/// Each token has the scopes of the role that its client asks for, and that of the console none (ACS-1.11).
+fn groups_and_scopes(provider: &dyn IdentityProvider, plan: &Plan) {
+    let clients = plan.asked();
     let one = person(3);
     provider.create(&one).expect("a person");
     let scopes = |client: &str| provider.scopes(&one.subject, client);
     assert_eq!(scopes("ceyx"), Ok(None), "in no group no client gives it a token");
     for assignment in Assignment::ALL {
         assert_eq!(provider.set_groups(&one.subject, &[assignment.group()]), Ok(()));
-        let expected = Some(ObservedScopes::Text(assignment.scopes_claim()));
-        for client in ["ceyx", CONSOLE_CLIENT] {
-            assert_eq!(scopes(client), Ok(expected.clone()), "{assignment} {client}");
+        for client in ["ceyx", "nucifraga", CONSOLE_CLIENT] {
+            let expected = clients.scopes(client, assignment);
+            assert_eq!(expected.is_some(), client == "ceyx");
+            let expected = expected.map_or(ObservedScopes::Absent, ObservedScopes::Text);
+            assert_eq!(scopes(client), Ok(Some(expected)), "{assignment} {client}");
         }
         let account = provider.account(&one.subject).expect("an answer").expect("the person");
         assert_eq!(account.groups, [assignment.group()]);

@@ -180,6 +180,7 @@ fn ceyx() -> Client {
         sign_out_notice: Some("https://office.example/notice".to_owned()),
         secret: None,
         interface: None,
+        scopes: Vec::new(),
         offline_access: true,
     }
 }

@@ -9,11 +9,11 @@ use std::path::Path;
 pub enum Phase {
     /// It is starting, or waits to start again, and is not ready yet.
     Starting,
-    /// It runs. It is ready too, unless its probe has not ended with 0 for 2 minutes (PRC-2.6).
+    /// It runs, also while it stops. It is ready too, unless its probe has not ended with 0 for 2 minutes (PRC-2.6).
     Running,
     /// It does not run, because nobody started it, somebody stopped it or it is held.
     Stopped,
-    /// It ended with a failure and its manager does not start it again.
+    /// It ended with a failure. That of Windows may be about to start it again: see [`ServiceManager::has_ended`].
     Failed,
 }
 
@@ -72,6 +72,12 @@ pub trait ServiceManager: Send + Sync {
 
     /// What a service is doing.
     fn status(&self, name: &ServiceName) -> Result<Status, SystemError>;
+
+    /// Whether a service does not run, and its manager does not start it again by itself: what the service writes stays as
+    /// it is until somebody starts it. It may take some seconds after a failure.
+    fn has_ended(&self, name: &ServiceName) -> Result<bool, SystemError> {
+        Ok(matches!(self.status(name)?.phase, Phase::Stopped | Phase::Failed))
+    }
 
     /// The bytes of memory that a running service uses, when they are known (PRC-6.1).
     fn memory(&self, service: &Hosted) -> Option<u64>;

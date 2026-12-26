@@ -10,7 +10,7 @@ use ornis_access::{Assignment, ConfirmedAction, ProductRole};
 use ornis_durable::Fault;
 use ornis_identity::{IdentityProvider, ProviderFault};
 use std::time::Duration;
-use support::{Running, World, subject};
+use support::{Running, World, every_scope, subject};
 
 /// What an administrator does to `leo`.
 #[derive(Clone, Copy, Debug)]
@@ -69,8 +69,8 @@ fn ask(running: &Running, change: Change, asker: &ornis::identity::Asker) -> Res
 /// The scopes of `leo` once the change is done.
 fn expected(change: Change, old: Assignment) -> Option<String> {
     match change {
-        Change::Role(new) => Some(new.scopes_claim()),
-        Change::LosePasskey => Some(old.scopes_claim()),
+        Change::Role(new) => Some(every_scope(new)),
+        Change::LosePasskey => Some(every_scope(old)),
         Change::Deactivate | Change::Remove => None,
     }
 }
@@ -111,7 +111,7 @@ fn arc_4_4_acs_4_1_case_10b_a_provider_that_fails_at_any_call_ends_in_the_change
                     let name = format!("{old} {change:?} {fault:?} at {call}: {asked:?}");
                     // What was refused changed nothing; what was not is finished by the watch, whatever failed.
                     running.look();
-                    let before = Some(old.scopes_claim());
+                    let before = Some(every_scope(old));
                     let after = if asked.is_ok() {
                         expected(change, old)
                     } else {
@@ -160,7 +160,7 @@ fn arc_2_3_prc_7_2_a_power_cut_at_any_write_leaves_the_change_done_or_never_begu
                     let mut running = world.start();
                     running.look();
                     let name = format!("{old} {change:?} {bytes} bytes at {call}: {asked:?}");
-                    let (before, done) = (Some(old.scopes_claim()), expected(change, old));
+                    let (before, done) = (Some(every_scope(old)), expected(change, old));
                     let after = world.scopes("leo");
                     assert!(after == before || after == done, "{name}: {after:?}");
                     if asked.is_ok() {
@@ -170,7 +170,7 @@ fn arc_2_3_prc_7_2_a_power_cut_at_any_write_leaves_the_change_done_or_never_begu
                     assert!(never_more(&steps, &before, &done, after == done), "{name}: {steps:?}");
                     let person = running.person("leo");
                     assert!(person.pending.is_none(), "{name}");
-                    let group = person.group().map(Assignment::scopes_claim);
+                    let group = person.group().map(every_scope);
                     assert_eq!(group, after, "{name}: the record and the provider say the same");
                     // Nothing is left that stops the next change.
                     let asker = running.confirmed("ana", ConfirmedAction::RotateKeys, "leo");
@@ -226,7 +226,7 @@ fn arc_4_4_idp_4_11_a_power_cut_while_a_person_registers_leaves_nobody_outside()
             if let Some(passkey) = made {
                 assert_eq!(
                     world.scopes(person.as_str()),
-                    Some(Assignment::Reader.scopes_claim()),
+                    Some(every_scope(Assignment::Reader)),
                     "at {call}"
                 );
                 assert!(
@@ -262,11 +262,7 @@ fn acs_4_1_case_10c_after_an_activation_no_refresh_token_of_before_works() {
         if asked.is_ok() {
             running.people.activate(&ana, &leo).expect("activated");
             assert_eq!(world.provider.open(&leo), (0, 0), "at {call}");
-            assert_eq!(
-                world.scopes("leo"),
-                Some(Assignment::Author.scopes_claim()),
-                "at {call}"
-            );
+            assert_eq!(world.scopes("leo"), Some(every_scope(Assignment::Author)), "at {call}");
         }
     }
 }
@@ -289,6 +285,6 @@ fn acs_4_1_a_provider_that_is_silent_for_an_hour_is_told_when_it_answers() {
     assert!(running.person("leo").pending.is_some());
     world.provider.repair();
     running.look();
-    assert_eq!(world.scopes("leo"), Some(Assignment::Reader.scopes_claim()));
+    assert_eq!(world.scopes("leo"), Some(every_scope(Assignment::Reader)));
     assert!(running.person("leo").pending.is_none());
 }

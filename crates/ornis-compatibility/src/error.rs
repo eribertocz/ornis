@@ -25,6 +25,17 @@ pub enum TableError {
         /// The index of the newer row.
         row: usize,
     },
+    /// A row from 0.3.0 on, to publish, does not name the release sheet of each module that it includes, and of no other
+    /// (CMP-1.5).
+    SheetsNotStated {
+        /// The index of the row.
+        row: usize,
+    },
+    /// A row to publish has a client without the scopes that it asks for (ACS-1.11).
+    ScopesNotStated {
+        /// The index of the row.
+        row: usize,
+    },
     /// A row neither includes a module nor states it does not include it, or does both (CMP-1.3).
     ModulesNotStated {
         /// The index of the row.

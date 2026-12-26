@@ -15,6 +15,8 @@ use std::path::PathBuf;
 pub enum Refusal {
     /// The message is none of the list (PRC-5.2).
     Invalid,
+    /// The operation is not for who asked (PRC-5.2).
+    WrongCaller,
     /// The operation comes in a later version.
     NotInThisVersion,
     /// The operation is not one of this system.
@@ -109,6 +111,7 @@ impl Refusal {
         use Outcome::{Failed, Refused};
         match self {
             Self::Invalid => (Refused, "invalid"),
+            Self::WrongCaller => (Refused, "wrong-caller"),
             Self::NotInThisVersion => (Refused, "not-in-this-version"),
             Self::NotOnThisSystem => (Refused, "not-on-this-system"),
             Self::Unsettled => (Refused, "unsettled"),

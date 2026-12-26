@@ -2,7 +2,7 @@
 //! `ornis-<version>-compatibility.json` and as the readable page `ornis-<version>-compatibility.md`,
 //! both generated from the same data, byte-identical on every platform.
 
-use crate::client::{ClientAddresses, ClientPath};
+use crate::client::{ClientAddresses, ClientPath, ClientScope};
 use crate::row::{BundledProvider, ProviderFile, Row, Status};
 use crate::table::{SourceTable, Table};
 use ornis_findings::Version;
@@ -51,6 +51,8 @@ struct ClientText<'a> {
     sign_out_paths: Vec<&'a str>,
     back_channel_logout_path: Option<&'a str>,
     offline_access: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    scopes: Vec<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -60,6 +62,8 @@ struct RowText<'a> {
     delivery_contract: String,
     platforms: Vec<&'a str>,
     modules: BTreeMap<&'a str, &'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sheets: Option<BTreeMap<&'a str, String>>,
     not_included: Vec<&'a str>,
     bundled_provider: Option<ProviderText<'a>>,
     tested_commit: &'a str,
@@ -97,6 +101,7 @@ fn client_text(client: &ClientAddresses) -> ClientText<'_> {
         sign_out_paths: paths(&client.sign_out_paths),
         back_channel_logout_path: client.back_channel_logout_path.as_ref().map(ClientPath::as_str),
         offline_access: client.offline_access,
+        scopes: client.scopes.iter().map(|scope| ClientScope::as_str(*scope)).collect(),
     }
 }
 
@@ -119,6 +124,12 @@ fn row_text(row: &Row) -> RowText<'_> {
             .iter()
             .map(|(module, version)| (module.as_str(), version.as_str()))
             .collect(),
+        sheets: row.sheets.as_ref().map(|sheets| {
+            let sheets = sheets.iter();
+            sheets
+                .map(|(module, sheet)| (module.as_str(), sheet.to_hex()))
+                .collect()
+        }),
         not_included: row.not_included.iter().map(|module| module.as_str()).collect(),
         bundled_provider: row.set.bundled_provider.as_ref().map(provider_text),
         tested_commit: row.tested_commit.as_str(),
@@ -145,12 +156,13 @@ pub fn table_json(table: &Table) -> Result<String, serde_json::Error> {
 
 /// The columns of the page: the fields of a row that a person reads, in the order of the schema. The files of the
 /// provider and the addresses of the clients are only in the JSON.
-const COLUMNS: [&str; 10] = [
+const COLUMNS: [&str; 11] = [
     "ornis",
     "status",
     "delivery_contract",
     "platforms",
     "modules",
+    "sheets",
     "not_included",
     "bundled_provider",
     "tested_commit",
@@ -173,13 +185,15 @@ fn cell(value: &str) -> String {
     text
 }
 
-fn row_cells(row: &RowText<'_>) -> [String; 10] {
+fn row_cells(row: &RowText<'_>) -> [String; 11] {
     let list = |values: &[&str]| cell(&values.join(", "));
     let modules: Vec<String> = row
         .modules
         .iter()
         .map(|(module, version)| format!("{module} {version}"))
         .collect();
+    let sheets = row.sheets.iter().flatten();
+    let sheets: Vec<String> = sheets.map(|(module, sheet)| format!("{module} {sheet}")).collect();
     let provider = row
         .bundled_provider
         .as_ref()
@@ -190,6 +204,7 @@ fn row_cells(row: &RowText<'_>) -> [String; 10] {
         cell(&row.delivery_contract),
         list(&row.platforms),
         cell(&modules.join(", ")),
+        cell(&sheets.join(", ")),
         list(&row.not_included),
         provider.as_deref().map(cell).unwrap_or_default(),
         cell(row.tested_commit),

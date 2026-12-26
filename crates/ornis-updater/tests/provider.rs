@@ -187,6 +187,16 @@ fn prc_5_2_idp_4_7_case_5q_the_provider_starts_from_a_new_folder() {
         world.manager.becomes(&Owner::Provider.command("import"), status);
         assert_eq!(renew(&world)["reason"], "provider-runs");
     }
+    // It failed, and the system is about to start it again by itself.
+    let failed = Status {
+        phase: Phase::Failed,
+        exit: Some(1),
+    };
+    world.manager.becomes(&Owner::Provider.command("import"), failed);
+    world.manager.starts_again(&[Owner::Provider.command("import")]);
+    assert_eq!(renew(&world)["reason"], "provider-runs");
+    world.manager.starts_again(&[]);
+    assert_eq!(renew(&world)["outcome"], "done");
 }
 
 #[test]
@@ -266,6 +276,6 @@ fn prc_5_2_case_22n_a_cut_or_a_failure_at_every_step_leaves_one_whole_folder() {
 #[test]
 fn prc_5_2_an_uninstallation_leaves_nothing_of_the_provider() {
     let world = on("gone");
-    assert_eq!(world.ask(&json!({ "kind": "uninstall" }))["outcome"], "done");
+    assert_eq!(world.uninstall()["outcome"], "done");
     assert!(world.is_bare());
 }

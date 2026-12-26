@@ -142,12 +142,12 @@ impl Ground for SimulatedGround {
         self.power.change(|| {
             let mut state = self.state();
             if state.folders.contains_key(to) {
-                return Err(SystemError::Failed(ErrorKind::AlreadyExists));
+                return Err(SystemError::Failed(ErrorKind::AlreadyExists, None));
             }
             let mut folder = state
                 .folders
                 .remove(from)
-                .ok_or(SystemError::Failed(ErrorKind::NotFound))?;
+                .ok_or(SystemError::Failed(ErrorKind::NotFound, None))?;
             folder.path = to.to_owned();
             state.folders.insert(to.to_owned(), folder);
             let held = state.held.remove(from);
@@ -179,7 +179,7 @@ impl Ground for SimulatedGround {
             let is_whole = files.iter().all(|(name, _)| !name.contains('/'));
             (is_there && is_whole)
                 .then_some(())
-                .ok_or(SystemError::Failed(ErrorKind::NotFound))
+                .ok_or(SystemError::Failed(ErrorKind::NotFound, None))
         })?;
         for (name, bytes) in files {
             self.power.change(|| {

@@ -39,7 +39,7 @@ const orders = {
     const device = devices[name];
     device.presses.length = 0;
     const made = await makePasskey(device, address);
-    return { made, presses: device.presses.length, shown: made ? "" : hide(await device.shown()) };
+    return { made, presses: device.presses.length, shown: made ? "" : await device.explained() };
   },
   /** Make one more passkey with the session that is open, as whoever holds that browser may. */
   "add-passkey": async ({ name, address }) => {

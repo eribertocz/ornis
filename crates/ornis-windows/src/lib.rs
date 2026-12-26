@@ -19,12 +19,12 @@ pub use system::accounts::{own_sid, sid_of_account};
 pub use system::adapters::{Adapter, AdapterKind, adapters};
 #[cfg(windows)]
 pub use system::configured::{
-    Ended, Rights, ServiceSetup, ServiceView, delete_service, set_up_service, stop_and_wait, view_service,
+    Ended, Rights, ServiceSetup, ServiceView, delete_service, has_ended, set_up_service, stop_and_wait, view_service,
 };
 #[cfg(windows)]
 pub use system::console::{SEPARATE_GROUP, have_console, send_break};
 #[cfg(windows)]
-pub use system::disk::{delete_or_set_aside, disk_room, rename_durably};
+pub use system::disk::{HeldFile, delete_or_set_aside, disk_room, rename_durably};
 #[cfg(windows)]
 pub use system::elevation::is_elevated_administrator;
 #[cfg(windows)]
@@ -38,7 +38,7 @@ pub use system::host::run_service_host;
 #[cfg(windows)]
 pub use system::hosted::{NEVER_STARTED, Running, run_service};
 #[cfg(windows)]
-pub use system::job::Job;
+pub use system::job::{Job, JobLimits};
 #[cfg(windows)]
 pub use system::language::user_interface_language;
 #[cfg(windows)]
@@ -50,7 +50,7 @@ pub use system::permissions::{Access, Grant, protect};
 #[cfg(windows)]
 pub use system::pinned::{PinnedFolder, is_in_a_local_disk, path_of};
 #[cfg(windows)]
-pub use system::pipe::{Accepted, PipeEnd, PipeInstance};
+pub use system::pipe::{Accepted, PipeCallers, PipeEnd, PipeInstance};
 #[cfg(windows)]
 pub use system::registry::{say_settled, set_service_environment, smart_app_control, updater_has_settled};
 #[cfg(windows)]

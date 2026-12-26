@@ -8,7 +8,9 @@ use crate::settings::environment;
 use crate::starting::may_start_now;
 use ornis_clock::{Deadline, SystemClock};
 use ornis_module::{Hosted, ServiceName};
-use ornis_windows::{Ended, Job, NEVER_STARTED, Running, SEPARATE_GROUP, have_console, send_break, view_service};
+use ornis_windows::{
+    Ended, Job, JobLimits, NEVER_STARTED, Running, SEPARATE_GROUP, have_console, send_break, view_service,
+};
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -142,9 +144,13 @@ impl<'service> Probing<'service> {
 /// Run the program until it ends, by itself or because it was asked to, and give its exit code.
 fn run_program(service: &Hosted, running: &Running, log: &ServiceLog) -> std::io::Result<u32> {
     have_console()?;
+    let limits = JobLimits {
+        memory: service.memory_bytes,
+        processes: service.most_processes,
+    };
     // This process is in the job too, so that nothing that it starts is ever outside, and all of it
     // ends when this process does. The job closes with it.
-    let job = std::mem::ManuallyDrop::new(Job::with_limit(service.memory_bytes)?);
+    let job = std::mem::ManuallyDrop::new(Job::with_limits(limits)?);
     job.hold_this_process()?;
     let (output, written) = std::io::pipe()?;
     let (errors, written_errors) = std::io::pipe()?;

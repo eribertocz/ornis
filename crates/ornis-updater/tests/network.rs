@@ -210,7 +210,7 @@ fn prc_5_2_one_root_at_a_time_and_only_its_own_is_removed() {
     let world = World::installed("their-root");
     world.network.trust.have(authority().root.der());
     assert_eq!(world.ask(&address(Some(root()), &ALL))["outcome"], "done");
-    assert_eq!(world.ask(&json!({ "kind": "uninstall" }))["outcome"], "done");
+    assert_eq!(world.uninstall()["outcome"], "done");
     assert!(world.network.trust.roots().contains(&first));
 }
 
@@ -234,7 +234,7 @@ fn net_5_1_case_16_and_adm_8_1_an_uninstallation_leaves_no_rule_no_root_and_no_n
     let world = prepared("uninstall-network");
     world.hold(&["accipiter"]);
     world.ask(&json!({ "kind": "open-for-ornis", "services": ["accipiter"] }));
-    assert_eq!(world.ask(&json!({ "kind": "uninstall" }))["outcome"], "done");
+    assert_eq!(world.uninstall()["outcome"], "done");
     assert!(
         world.is_bare(),
         "{:?} {}",
@@ -344,7 +344,7 @@ fn prc_5_5_and_arc_4_4_a_fault_at_every_call_of_operation_4_leaves_nothing_unkno
                 world.updater().start(&FixedSource::new()).expect(&when);
                 // Whatever was left, an uninstallation gives back what was there before Ornis.
                 if call % 2 == 0 {
-                    assert_eq!(world.ask(&json!({ "kind": "uninstall" }))["outcome"], "done", "{when}");
+                    assert_eq!(world.uninstall()["outcome"], "done", "{when}");
                     assert!(
                         world.is_bare(),
                         "{when}: {} {:?}",

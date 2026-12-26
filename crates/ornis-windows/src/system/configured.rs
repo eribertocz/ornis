@@ -3,6 +3,7 @@
 
 use super::accounts::{sid_of_account, wide};
 use super::descriptor::Descriptor;
+use super::hosted::NEVER_STARTED;
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
@@ -27,6 +28,10 @@ const FORGOTTEN: Duration = Duration::from_secs(120);
 const TIMES: usize = 5;
 /// The time between two looks at a service that stops.
 const LOOK: Duration = Duration::from_millis(100);
+/// The time between two looks at one that may start again: less than a program needs to start and end.
+const SHORT_LOOK: Duration = Duration::from_millis(5);
+/// How much later than its delay the manager may start one again.
+const LATE: Duration = Duration::from_secs(1);
 
 /// Who may start and stop a service besides the administrators.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,6 +224,35 @@ pub fn view_service(name: &str) -> io::Result<Option<ServiceView>> {
         is_running: !is_stopped && !is_starting,
         ended: is_stopped.then_some(ended),
     }))
+}
+
+/// Whether the service `name` has ended and the manager does not start it again by itself, or `None` when it does not
+/// exist. The manager does not say whether it is about to: after a failure this looks until the time after which it would
+/// have.
+pub fn has_ended(name: &str) -> io::Result<Option<bool>> {
+    let Some(view) = view_service(name)? else {
+        return Ok(None);
+    };
+    match view.ended {
+        None => return Ok(Some(false)),
+        Some(Ended::Program(0) | Ended::System(NEVER_STARTED)) => return Ok(Some(true)),
+        Some(_) => {}
+    }
+    let service = open(name, ServiceAccess::QUERY_STATUS | ServiceAccess::QUERY_CONFIG)?;
+    let actions = service.get_failure_actions().map_err(failed)?.actions;
+    let starts = actions.into_iter().flatten();
+    let delays = starts.filter(|action| action.action_type == ServiceActionType::Restart);
+    let Some(longest) = delays.map(|action| action.delay).max() else {
+        return Ok(Some(true));
+    };
+    let began = Instant::now();
+    while began.elapsed() < longest + LATE {
+        if service.query_status().map_err(failed)?.current_state != ServiceState::Stopped {
+            return Ok(Some(false));
+        }
+        std::thread::sleep(SHORT_LOOK);
+    }
+    Ok(Some(true))
 }
 
 /// Ask the service `name` to stop, and wait at most `wait` until it has. One that does not run has
