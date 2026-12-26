@@ -38,7 +38,7 @@ pub use system::host::run_service_host;
 #[cfg(windows)]
 pub use system::hosted::{NEVER_STARTED, Running, run_service};
 #[cfg(windows)]
-pub use system::job::Job;
+pub use system::job::{Job, JobLimits};
 #[cfg(windows)]
 pub use system::language::user_interface_language;
 #[cfg(windows)]

@@ -98,6 +98,7 @@ impl HeldFile {
             std::ptr::copy_nonoverlapping(name.as_ptr(), start, name.len());
         }
         let size = u32::try_from(size).map_err(too_long)?;
+        let handle = self.0.as_raw_handle();
         // SAFETY: the file is open with the right to delete it, and `room` has `size` bytes of the class given.
         let renamed = unsafe { SetFileInformationByHandle(handle, FileRenameInfo, room.as_ptr().cast(), size) };
         if renamed == 0 {
