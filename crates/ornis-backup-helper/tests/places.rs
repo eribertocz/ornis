@@ -406,9 +406,10 @@ mod linux {
     #[ignore = "it needs an administrator, to give files to another account: `just system` runs it"]
     fn prc_5_6_the_deepest_folder_is_read_copied_and_emptied() {
         const LEVELS: usize = 2000;
-        // That of the unit of the helper (`LimitNOFILE`): each folder of the path is held open.
+        // That of the unit of the helper: each folder of the path is held open.
+        let limit = format!("--nofile={0}:{0}", ornis_services::HELPER_OPEN_FILES);
         let process = format!("--pid={}", std::process::id());
-        let raised = Command::new("prlimit").args([&process, "--nofile=4096:4096"]).status();
+        let raised = Command::new("prlimit").args([&process, &limit]).status();
         assert!(raised.expect("ran").success());
         let world = World::new("deep");
         let deep = vec!["d"; LEVELS].join("/");

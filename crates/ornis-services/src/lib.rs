@@ -76,7 +76,7 @@ pub use simulated_ground::SimulatedGround;
 pub use simulated_rows::SimulatedRows;
 #[cfg(target_os = "linux")]
 pub use systemd::{Systemd, account, updater_has_settled};
-pub use unit::unit;
+pub use unit::{HELPER_OPEN_FILES, unit};
 
 /// Whether the updater has settled since the computer started: this system has no office door, and so no
 /// updater.

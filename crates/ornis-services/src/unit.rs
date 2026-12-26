@@ -57,7 +57,7 @@ RuntimeDirectoryMode=0755
 
 /// What the backup helper has: the rights to read every folder and to give the copies their owner, and no network
 /// (ARC-1.2). Its memory holds keys, so it never reaches the disk; it has nothing to finish, so the signal of a stop
-/// ends it. A path of 4 096 bytes has at most 2 048 folders, each held open while what is in it is read. The largest manifest
+/// ends it. The largest manifest
 /// (BKP-2.10) takes less than that memory.
 const READER: &str = "\
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID
@@ -69,7 +69,6 @@ RestrictAddressFamilies=AF_UNIX
 IPAddressDeny=any
 MemoryDenyWriteExecute=yes
 LimitCORE=0
-LimitNOFILE=4096
 MemoryMax=512M
 MemorySwapMax=0
 SuccessExitStatus=143
@@ -78,6 +77,10 @@ SystemCallFilter=~@resources
 RuntimeDirectory=ornis-backup-helper
 RuntimeDirectoryMode=0755
 ";
+
+/// How many files the backup helper may have open: a path of 4 096 bytes has at most 2 048 folders, each held open while
+/// what is in it is read.
+pub const HELPER_OPEN_FILES: u32 = 4096;
 
 /// What the issuing helper has too: the folder of its calls, and no way for the memory that holds a key to reach the
 /// disk (NET-2.9). Its one connection is to the DNS server of the customer (ARC-1.2), which nobody knows when the unit
@@ -170,7 +173,9 @@ fn updater(service: &Service, layout: &Layout) -> String {
 fn backup_helper(service: &Service) -> String {
     let program = service.hosted.program.display();
     let stop = service.hosted.stop_seconds + STOP_MARGIN;
-    format!("Type=exec\nExecStart={program} serve\nTimeoutStopSec={stop}\nUMask=0077\n{AGAIN}{READER}")
+    format!(
+        "Type=exec\nExecStart={program} serve\nTimeoutStopSec={stop}\nUMask=0077\n{AGAIN}{READER}LimitNOFILE={HELPER_OPEN_FILES}\n"
+    )
 }
 
 /// What the service host runs, with the account of its owner.
