@@ -67,17 +67,35 @@ fn accounts(module: Module, sheet: &ReleaseSheet) -> Vec<ServiceName> {
         .collect()
 }
 
-/// Every folder of `installation`, each after the one that holds it.
-pub fn folders_of(installation: &Installation) -> Vec<Folder> {
-    let layout = installation.layout();
-    let of_ornis = |path: PathBuf, purpose| Folder {
+/// The folder `path` of `ornis`.
+fn of_ornis(path: PathBuf, purpose: Purpose) -> Folder {
+    Folder {
         path,
         owner: Owner::Ornis,
         purpose,
         accounts: vec![ServiceName::ornis()],
         readers: Vec::new(),
         is_written: false,
-    };
+    }
+}
+
+/// The folders of the helpers, which do for `ornis` what it has no right to do.
+fn helper_folders(layout: &Layout) -> Vec<Folder> {
+    let of_the_issuing_helper = [
+        (layout.secrets(Owner::IssuingHelper), Purpose::OwnSecrets),
+        (layout.logs(Owner::IssuingHelper), Purpose::Logs),
+    ];
+    let folders = of_the_issuing_helper.map(|(path, purpose)| Folder {
+        owner: Owner::IssuingHelper,
+        accounts: vec![Owner::IssuingHelper.service()],
+        ..of_ornis(path, purpose)
+    });
+    folders.into()
+}
+
+/// Every folder of `installation`, each after the one that holds it.
+pub fn folders_of(installation: &Installation) -> Vec<Folder> {
+    let layout = installation.layout();
     let programs = [layout.programs_parent(), layout.programs().to_owned()];
     // On Windows the folder of the data holds all the others: whoever makes them in this order never
     // needs one that is not made yet.
@@ -100,15 +118,7 @@ pub fn folders_of(installation: &Installation) -> Vec<Folder> {
         of_ornis(layout.secrets(Owner::Ornis), Purpose::Secrets),
         of_ornis(layout.logs(Owner::Ornis), Purpose::Logs),
     ]);
-    let of_the_helper = [
-        (layout.secrets(Owner::IssuingHelper), Purpose::OwnSecrets),
-        (layout.logs(Owner::IssuingHelper), Purpose::Logs),
-    ];
-    folders.extend(of_the_helper.map(|(path, purpose)| Folder {
-        owner: Owner::IssuingHelper,
-        accounts: vec![Owner::IssuingHelper.service()],
-        ..of_ornis(path, purpose)
-    }));
+    folders.extend(helper_folders(layout));
     if installation.has_provider_on() {
         folders.extend(provider_folders(installation.layout()));
     }
