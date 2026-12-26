@@ -43,7 +43,11 @@ implementers, in issues; this file is what they must do.
   repository, by itself or in the lock file of its language. It is compared before anything opens or starts it, and the workflow stops when it differs. Beside each value written by hand the
   repository says where it was taken from, and whether the signature of that origin was verified, by which signer and on which day. A publisher that signs nothing is written so: its program is used
   only in tests, and never to build what is released. In 0.3.0 this holds for every pin and for every tool of the release workflow; from 0.5.0, for every workflow [Maintainer, decision 87].
-  What the image of the runner already brings is not a download.
+  What the image of the runner already brings is not a download. Two origins are checked by their own installer, and need no SHA-256 here:
+  - the packages of the system that `apt` installs from the archive of Ubuntu: `apt` verifies its signature, and the archive withdraws old versions, so a pinned one would stop CI. No step turns that
+    verification off. A package that is downloaded by its address, without `apt`, follows the rule above;
+  - the tools that `cargo install` brings from crates.io, with their exact version and `--locked`: a published version never changes there, and Cargo compares the tool with the index and each of its
+    dependencies with its `Cargo.lock`.
 
 ## CIN-2 Releasing a version of `ornis`
 
