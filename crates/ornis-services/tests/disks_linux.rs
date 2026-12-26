@@ -54,14 +54,38 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
             "nothing was made"
         );
     }
+    // Another kind, whose files are all of the account that its options say, and which takes a new owner without a word.
+    let mut disk = Disk::new("ntfs", "mkfs.ntfs -F -Q");
+    let ornis = ornis_services::account("ornis").expect("installed").0;
+    disk.options = format!("loop,uid={ornis}");
+    disk.mount_at_start();
+    assert_eq!(make(&disk.place, &services), Err(SystemError::Unfit(Unfit::NoOwners)));
+    assert!(!disk.place.join("ornis-backups").exists());
+    drop(disk);
     let disk = Disk::new("own", "mkfs.ext4");
     disk.mount();
     let refused = Err(SystemError::Unfit(Unfit::NotMountedAtStart));
     assert_eq!(make(&disk.place, &services), refused);
     assert!(!disk.place.join("ornis-backups").exists());
     disk.unmount();
+    // A line of `fstab` with `noauto`: it is there now, and not after the next start.
+    disk.mount_with_a_unit();
+    assert_eq!(make(&disk.place, &services), refused);
+    disk.unmount();
+    disk.mount_when_used();
+    assert_eq!(make(&disk.place, &services), Ok(true));
+    drop(disk);
+    let disk = Disk::new("start", "mkfs.ext4");
     disk.mount_at_start();
     assert_eq!(make(&disk.place, &services), Ok(true));
+    // Again, now that the folder is there; and nothing is left of what was tried.
+    assert_eq!(make(&disk.place, &services), Ok(true));
+    assert_eq!(
+        std::fs::read_dir(disk.place.join("ornis-backups"))
+            .expect("readable")
+            .count(),
+        0
+    );
     assert!(disk.place.join("ornis-backups").exists());
     drop(disk);
     manager.remove(&services).expect("removed");

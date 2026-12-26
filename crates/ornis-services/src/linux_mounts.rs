@@ -50,14 +50,49 @@ pub fn mount_of(table: &str, folder: &Path) -> Option<Mount> {
     mounts.max_by_key(|mount| mount.place.components().count())
 }
 
-/// Whether the unit file `fragment` of a mount, as the service manager names it, is one that is there at every start:
-/// a mount that a desktop made has none.
-fn is_of_the_configuration(fragment: &str) -> bool {
-    let fragment = fragment.trim();
-    !fragment.is_empty() && !Path::new(fragment).starts_with(TRANSIENT)
+/// What the service manager says of a unit that mounts a disk.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct MountUnit {
+    /// Its file. A mount that a desktop made has none.
+    fragment: String,
+    /// The units that start it with them.
+    starters: Vec<String>,
+    /// The units that start it when somebody uses its place.
+    triggers: Vec<String>,
 }
 
-/// Whether the system itself mounts the disk of `folder`, a path that the kernel gave, at every start.
+impl MountUnit {
+    /// The unit that `shown`, the properties that were asked for, describes.
+    fn read(shown: &str) -> Self {
+        let mut unit = Self::default();
+        for (key, value) in shown.lines().filter_map(|line| line.split_once('=')) {
+            let names = || value.split_whitespace().map(str::to_owned);
+            match key {
+                "FragmentPath" => value.trim().clone_into(&mut unit.fragment),
+                "RequiredBy" | "WantedBy" => unit.starters.extend(names()),
+                "TriggeredBy" => unit.triggers.extend(names()),
+                _ => {}
+            }
+        }
+        unit
+    }
+
+    /// Ask for the unit `name`, or for that of the place `name`.
+    fn of(name: &str) -> Result<Self, SystemError> {
+        let asked = "--property=FragmentPath,RequiredBy,WantedBy,TriggeredBy";
+        systemctl(&["show", asked, "--", name]).map(|shown| Self::read(&shown))
+    }
+
+    /// Whether the start of the computer starts it: a target of the configuration asks for it. A disk of `fstab` with
+    /// `noauto` has a unit too, which nothing starts.
+    fn is_started_by_the_system(&self) -> bool {
+        let is_of_the_configuration = !self.fragment.is_empty() && !Path::new(&self.fragment).starts_with(TRANSIENT);
+        is_of_the_configuration && self.starters.iter().any(|unit| unit.ends_with(".target"))
+    }
+}
+
+/// Whether the system itself mounts the disk of `folder`, a path that the kernel gave, at every start, or when its place is
+/// used.
 fn is_mounted_at_start(folder: &Path) -> Result<bool, SystemError> {
     let table = std::fs::read_to_string("/proc/self/mountinfo")?;
     let unknown = || SystemError::from(std::io::Error::from(std::io::ErrorKind::NotFound));
@@ -66,8 +101,16 @@ fn is_mounted_at_start(folder: &Path) -> Result<bool, SystemError> {
         // Without it there is no start.
         return Ok(true);
     }
-    let place = place.to_str().ok_or_else(unknown)?;
-    systemctl(&["show", "--property=FragmentPath", "--value", "--", place]).map(|found| is_of_the_configuration(&found))
+    let unit = MountUnit::of(place.to_str().ok_or_else(unknown)?)?;
+    if unit.is_started_by_the_system() {
+        return Ok(true);
+    }
+    for trigger in unit.triggers.iter().filter(|trigger| trigger.ends_with(".automount")) {
+        if MountUnit::of(trigger)?.is_started_by_the_system() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Refuse the disk of the open `folder`, whose path is `path`, when it does not serve.
@@ -103,15 +146,26 @@ mod tests {
     }
 
     #[test]
-    fn prc_5_2_case_22m_only_a_mount_of_the_configuration_is_there_at_every_start() {
-        for right in [
-            "/run/systemd/generator/mnt-disk.mount\n",
+    fn prc_5_2_case_22m_only_a_mount_that_the_system_starts_by_itself_is_there_at_every_start() {
+        let of = |fragment: &str, starters: &str| {
+            let shown = format!("FragmentPath={fragment}\nRequiredBy={starters}\nWantedBy=\nTriggeredBy=\n");
+            MountUnit::read(&shown).is_started_by_the_system()
+        };
+        let generated = "/run/systemd/generator/mnt-disk.mount";
+        assert!(of(generated, "local-fs.target"));
+        assert!(of(
             "/etc/systemd/system/mnt-disk.mount",
-        ] {
-            assert!(is_of_the_configuration(right), "{right}");
-        }
-        for wrong in ["", "\n", "/run/systemd/transient/mnt-disk.mount\n"] {
-            assert!(!is_of_the_configuration(wrong), "{wrong}");
-        }
+            "umount.service multi-user.target"
+        ));
+        // `noauto` in `fstab`; one that only another service starts; the program of a desktop.
+        assert!(!of(generated, ""));
+        assert!(!of(generated, "other.service"));
+        assert!(!of("", ""));
+        assert!(!of("/run/systemd/transient/mnt-disk.mount", "local-fs.target"));
+        let shown =
+            "TriggeredBy=mnt-disk.automount\nWantedBy=a.target b.target\nRequiredBy=c.target\nFragmentPath=/x\n";
+        let unit = MountUnit::read(shown);
+        assert_eq!(unit.triggers, ["mnt-disk.automount"]);
+        assert_eq!(unit.starters, ["a.target", "b.target", "c.target"]);
     }
 }

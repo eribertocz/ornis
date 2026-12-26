@@ -8,7 +8,7 @@ use crate::linux_mounts::check_disk;
 use crate::systemd::{account, group, names};
 use ornis_module::{Service, ServiceName};
 use rustix::fs::{
-    AtFlags, Dir, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat, unlinkat,
+    AtFlags, Dir, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat, statat, unlinkat,
 };
 use std::io::Error;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -82,11 +82,40 @@ fn open_chosen(path: &Path, accounts: &Accounts) -> Option<OwnedFd> {
     Some(folder)
 }
 
-/// Whether nothing is in the open folder.
+/// The name of the file with which [`keeps_owners`] tries.
+const TRIED: &str = ".ornis-owner";
+
+/// Whether the disk of the open `folder` keeps who owns a file, whatever its kind: one that is given to `user`, and then to
+/// the system, is each time of that account when it is looked at again.
+fn keeps_owners(folder: &OwnedFd, user: u32) -> Result<bool, Error> {
+    let forget = || match unlinkat(folder, TRIED, AtFlags::empty()) {
+        Err(rustix::io::Errno::NOENT) => Ok(()),
+        removed => removed.map_err(Error::from),
+    };
+    // One that a cut left.
+    forget()?;
+    let flags = OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::WRONLY | OFlags::CLOEXEC;
+    let file = openat(folder, TRIED, flags, Mode::RUSR | Mode::WUSR).map_err(Error::from)?;
+    let is_kept = [user, SYSTEM].into_iter().all(|account| {
+        let given = fchown(&file, Some(Uid::from_raw(account)), None).and_then(|()| fsync(&file));
+        let found = statat(folder, TRIED, AtFlags::SYMLINK_NOFOLLOW);
+        given.is_ok() && found.is_ok_and(|found| found.st_uid == account)
+    });
+    drop(file);
+    forget()?;
+    Ok(is_kept)
+}
+
+/// Whether nothing is in the open folder, but what [`keeps_owners`] left at a cut.
 fn is_empty(folder: &OwnedFd) -> bool {
     let entries = Dir::read_from(folder);
     entries.is_ok_and(|mut entries| {
-        entries.all(|entry| entry.is_ok_and(|entry| matches!(entry.file_name().to_bytes(), b"." | b"..")))
+        entries.all(|entry| {
+            entry.is_ok_and(|entry| {
+                let name = entry.file_name().to_bytes();
+                matches!(name, b"." | b"..") || name == TRIED.as_bytes()
+            })
+        })
     })
 }
 
@@ -110,20 +139,21 @@ pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<bool, Sy
     // stopped it here before; anything else is refused.
     let made = open_folder(&folder, inside.name).ok_or_else(refused)?;
     let found = fstat(&made).map_err(Error::from)?;
+    let is_new = found.st_uid == SYSTEM && found.st_mode & RIGHTS == PRIVATE && is_empty(&made);
+    if found.st_uid != user && !is_new {
+        return Err(refused());
+    }
+    // Also of one that says that it is of `ornis`: on a disk that keeps no owner everything may say so.
+    if !keeps_owners(&made, user)? {
+        if is_empty(&made) {
+            let _removed = unlinkat(&folder, inside.name, AtFlags::REMOVEDIR);
+        }
+        return Err(SystemError::Unfit(Unfit::NoOwners));
+    }
     if found.st_uid == user {
         return Ok(true);
     }
-    if found.st_uid != SYSTEM || found.st_mode & RIGHTS != PRIVATE || !is_empty(&made) {
-        return Err(refused());
-    }
-    let given = fchown(&made, Some(Uid::from_raw(user)), Some(Gid::from_raw(group)));
-    let is_given = given.is_ok() && fstat(&made).is_ok_and(|found| found.st_uid == user);
-    if !is_given {
-        // Another file system that keeps no owner, or that refuses this one: it is empty, and goes.
-        let _removed = unlinkat(&folder, inside.name, AtFlags::REMOVEDIR);
-        return Err(SystemError::Unfit(Unfit::NoOwners));
-    }
-    let give = given
+    let give = fchown(&made, Some(Uid::from_raw(user)), Some(Gid::from_raw(group)))
         .and_then(|()| fchmod(&made, Mode::from_raw_mode(PRIVATE)))
         .and_then(|()| fsync(&made))
         .and_then(|()| fsync(&folder));

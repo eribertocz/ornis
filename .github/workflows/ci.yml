@@ -123,7 +123,7 @@ jobs:
           sudo chmod 755 /opt
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod 755 /usr/sbin/policy-rc.d
-          sudo apt-get install -y -qq avahi-daemon dbus dosfstools exfatprogs firewalld nftables ufw
+          sudo apt-get install -y -qq avahi-daemon dbus dosfstools exfatprogs firewalld nftables ntfs-3g ufw
           sudo modprobe exfat || sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)"
           sudo rm /usr/sbin/policy-rc.d
           just system
