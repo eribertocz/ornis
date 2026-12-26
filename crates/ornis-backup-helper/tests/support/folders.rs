@@ -1,7 +1,8 @@
 //! The folders that the tests of the places read.
 #![allow(
     clippy::expect_used,
-    reason = "a test module: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+    dead_code,
+    reason = "a test module: a failed expectation is a failed test, and each test file uses a part"
 )]
 
 use ornis_backup::BackupError;
@@ -25,6 +26,17 @@ pub fn folder(path: PathBuf, purpose: Purpose) -> Folder {
 
 /// A path with its content; `None` for an empty folder.
 pub type Entry = (String, Option<Vec<u8>>);
+
+/// Read `folder`, and do `change` once the first file was read and before the visit ends.
+pub fn read_while(places: &dyn Places, folder: &Folder, change: &dyn Fn()) -> Result<(), BackupError> {
+    places.read(folder, &|_| false, &mut |_, found| {
+        if let Found::File { content, .. } = found {
+            std::io::copy(content, &mut std::io::sink())?;
+            change();
+        }
+        Ok(())
+    })
+}
 
 /// Everything in `folder`.
 pub fn read(places: &dyn Places, folder: &Folder) -> Result<Vec<Entry>, BackupError> {

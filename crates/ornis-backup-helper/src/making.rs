@@ -1,7 +1,7 @@
 //! Making a backup (BKP-1.3): what is in each part, and where it is read.
 
 use crate::authority::Authority;
-use crate::helper::Helper;
+use crate::helper::{Helper, empty_all};
 use crate::message::Told;
 use crate::places::{Found, Places};
 use crate::refusal::Refusal;
@@ -13,7 +13,7 @@ use ornis_backup::{
 use ornis_local_call::Stream;
 use ornis_module::{Folder, Owner};
 use ornis_release_sheet::BackupMethod;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 
 /// The files of the state of `ornis` that are its record (ADM-6.4).
 const RECORD_FILES: [&str; 2] = ["record-head.json", "record.jsonl"];
@@ -160,15 +160,33 @@ impl Helper {
             return Err(Refusal::Unknown);
         }
         let exchange = row.exchange(Owner::Module(module))?;
-        let copied = self.copy_places(exchange, &row.places(module, sheet)?);
+        let places = row.places(module, sheet)?;
+        let copied = self.has_room(exchange, &places);
+        let copied = copied.and_then(|()| self.copy_places(exchange, &places));
         if copied.is_err() {
-            self.parts.places.empty(exchange)?;
+            empty_all(self.parts.places.as_ref(), [exchange])?;
         }
         copied
     }
 
+    /// Whether everything of `places` fits beside them (BKP-1.5), before anything is written: a file counts with the size
+    /// that it says, also one with holes, because its copy has none.
+    fn has_room(&self, exchange: &Folder, places: &[Place<'_>]) -> Result<(), Refusal> {
+        let doors = self.parts.places.as_ref();
+        let bytes = places.iter().try_fold(0_u64, |sum, (_, folder)| {
+            let bytes = doors.bytes(folder)?;
+            Ok::<_, BackupError>(sum.saturating_add(bytes))
+        })?;
+        if bytes > doors.room(exchange)? {
+            let full = BackupError::System(ErrorKind::StorageFull);
+            return Err(Refusal::Exchange(exchange.owner.as_str().to_owned(), full));
+        }
+        Ok(())
+    }
+
     fn copy_places(&self, exchange: &Folder, places: &[Place<'_>]) -> Result<(), Refusal> {
-        let mut filling = self.parts.places.close(exchange)?;
+        let of_exchange = |error| Refusal::Exchange(exchange.owner.as_str().to_owned(), error);
+        let mut filling = self.parts.places.close(exchange).map_err(of_exchange)?;
         for (name, folder) in places {
             filling.empty_folder(name)?;
             self.parts.places.read(folder, &|_| false, &mut |path, found| {
@@ -180,6 +198,6 @@ impl Helper {
             })?;
         }
         drop(filling);
-        Ok(self.parts.places.give(exchange)?)
+        self.parts.places.give(exchange).map_err(of_exchange)
     }
 }

@@ -8,6 +8,21 @@ use ornis_release_sheet::{BackupMethod, ReleaseSheet, StateRole};
 use ornis_services::Rows;
 use ornis_updater_files::Kept;
 
+/// Every exchange folder that an installation in `layout` may have, for who does not know which row it is.
+pub(crate) fn possible_exchanges(layout: &Layout) -> Vec<Folder> {
+    let modules = Module::ALL.into_iter().map(Owner::Module);
+    let owners = modules.chain([Owner::Provider]);
+    let folder = |owner: Owner| Folder {
+        path: layout.exchange(owner),
+        owner,
+        purpose: Purpose::Exchange,
+        accounts: vec![owner.service()],
+        readers: Vec::new(),
+        is_written: false,
+    };
+    owners.map(folder).collect()
+}
+
 /// The installed row.
 pub(crate) struct Row {
     /// Its version.
@@ -24,22 +39,24 @@ pub(crate) struct Row {
 pub(crate) type Place<'row> = (&'row str, &'row Folder);
 
 impl Row {
-    /// What `kept`, the folder of the updater, and `rows`, the programs, say.
-    pub fn read(layout: &Layout, kept: &Kept, rows: &dyn Rows) -> Result<Self, Refusal> {
-        let installed = kept.installed()?.ok_or(Refusal::Row)?;
+    /// What `kept`, the folder of the updater, and `rows`, the programs, say; `None` only when nothing is installed.
+    pub fn read(layout: &Layout, kept: &Kept, rows: &dyn Rows) -> Result<Option<Self>, Refusal> {
+        let Some(installed) = kept.installed()? else {
+            return Ok(None);
+        };
         let version = Version::parse(&installed.row).ok_or(Refusal::Row)?;
         let sheets = rows.sheets(&version).map_err(|_| Refusal::Row)?;
         let has_provider = rows.has_provider(&version) && installed.provider;
         let provider = has_provider.then(|| provider_of(kept, &version)).transpose()?;
         // The memory of the computer decides nothing about the folders.
         let installation = Installation::new(layout.clone(), sheets, 0).with_provider(has_provider.then_some(true));
-        Ok(Self {
+        Ok(Some(Self {
             name: kept.address()?.map(|address| address.installation).unwrap_or_default(),
             version,
             provider,
             folders: folders_of(&installation),
             installation,
-        })
+        }))
     }
 
     /// The modules, each with its sheet.

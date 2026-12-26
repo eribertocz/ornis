@@ -121,6 +121,8 @@ pub struct Pipe {
     pub gives: Vec<u8>,
     /// Whether the empty piece came, which ends the stream (ARC-1.3).
     pub is_over: bool,
+    /// Whether what it gives is cut: the caller leaves in place of the empty piece.
+    pub is_cut: bool,
     /// How many bytes the caller takes before it leaves.
     pub leaves_after: Option<usize>,
 }
@@ -139,6 +141,9 @@ impl Stream for Pipe {
     }
 
     fn receive(&mut self) -> std::io::Result<Vec<u8>> {
+        if self.gives.is_empty() && self.is_cut {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
         let rest = self.gives.split_off(self.gives.len().min(100_000));
         Ok(std::mem::replace(&mut self.gives, rest))
     }

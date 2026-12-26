@@ -66,7 +66,7 @@ pub use linux_mounts::{Mount, mount_of};
 pub use linux_open_folder::{OpenFolder, give_folder};
 pub use manager::{Phase, ServiceManager, Status};
 #[cfg(any(target_os = "linux", windows))]
-pub use open_folder::NameKind;
+pub use open_folder::{NameKind, Named, OpenFile};
 #[cfg(windows)]
 pub use ornis_windows::updater_has_settled;
 #[cfg(windows)]

@@ -2,7 +2,8 @@
 
 use crate::places::{Filling, LeftOut, Places, Visit};
 use crate::walk::Walk;
-use ornis_backup::{BackupError, Names};
+use ornis_backup::{BackupError, ManifestRoom, Names, copy_wiped};
+use ornis_durable::{RoomSource, SystemRoom};
 use ornis_module::{Folder, Purpose};
 use ornis_services::{Ground, OpenFolder};
 use std::fs::File;
@@ -72,7 +73,8 @@ impl SystemPlaces {
         OpenFolder::open(&folder.path).map_err(|error| of_disk(&error))
     }
 
-    /// Delete the folder `exchange` with everything in it, and make it again, for `purpose`.
+    /// Delete the folder `exchange` with everything in it, and make it again, for `purpose`. The removal closes it to its
+    /// module before it looks at what is in it, so the work has an end.
     fn renew(&self, exchange: &Folder, purpose: Purpose) -> Result<(), BackupError> {
         let new = Folder {
             purpose,
@@ -87,14 +89,30 @@ impl SystemPlaces {
 impl Places for SystemPlaces {
     fn read(&self, folder: &Folder, left_out: LeftOut<'_>, visit: Visit<'_>) -> Result<(), BackupError> {
         let level = self.open(folder)?;
-        let names = Names::default();
-        let mut walk = Walk { names, left_out, visit };
-        walk.through(&level, "").map(drop)
+        let mut walk = Walk {
+            owner: folder.owner.as_str(),
+            names: Names::default(),
+            left_out,
+            visit,
+            room: ManifestRoom::default(),
+        };
+        walk.through(level)
     }
 
     fn bytes(&self, folder: &Folder) -> Result<u64, BackupError> {
         let bytes = self.ground.bytes_in(&folder.path);
         bytes.map_err(|_| BackupError::System(ErrorKind::Other))
+    }
+
+    fn room(&self, folder: &Folder) -> Result<u64, BackupError> {
+        let room = SystemRoom::new(&folder.path).room();
+        room.map(|room| room.free)
+            .map_err(|_| BackupError::System(ErrorKind::Other))
+    }
+
+    fn is_there(&self, folder: &Folder) -> Result<bool, BackupError> {
+        let is_there = self.ground.has_folder(&folder.path);
+        is_there.map_err(|_| BackupError::System(ErrorKind::Other))
     }
 
     fn empty(&self, exchange: &Folder) -> Result<(), BackupError> {
@@ -141,8 +159,6 @@ impl Filling for Closed {
 
     fn file(&mut self, path: &str, content: &mut dyn Read) -> Result<(), BackupError> {
         let mut file = File::create_new(self.place(path)?).map_err(|error| of_disk(&error))?;
-        std::io::copy(content, &mut file)
-            .map(drop)
-            .map_err(|error| of_disk(&error))
+        copy_wiped(content, &mut file).map_err(|error| of_disk(&error))
     }
 }

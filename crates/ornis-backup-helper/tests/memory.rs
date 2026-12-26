@@ -1,5 +1,6 @@
 //! How much memory a large backup takes in both ends of the call together, over the real socket: less than 100 MB,
-//! whatever its size. This file has one test, because what is measured is the whole process.
+//! whatever its size, and with as many files as a manifest names less than the unit of the helper gives it. This file has
+//! one test, because what is measured is the whole process.
 #![cfg(target_os = "linux")]
 #![allow(
     clippy::expect_used,
@@ -20,28 +21,56 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use support::{ACCIPITER, TASK, World};
 
-/// The most memory of both ends.
+/// The most memory of both ends, for a few files of any size.
 const LIMIT: u64 = 100_000_000;
+/// The most memory for as many files as a manifest names: `MemoryMax` of the unit.
+const MOST: u64 = 512 << 20;
+/// How many of these files a manifest names, more or less: their names have 7 digits.
+const NAMED: u32 = 600_000;
 
-/// The folders in memory, and in one of them a file as large as asked, which is in no memory.
-struct WithALargeFile {
-    places: SimulatedPlaces,
-    folder: PathBuf,
-    bytes: u64,
+/// What the folder of a module has, which is in no memory.
+#[derive(Clone, Copy)]
+enum Content {
+    /// One file with so many bytes.
+    Large(u64),
+    /// So many empty files.
+    Many(u32),
 }
 
-impl Places for WithALargeFile {
+/// The folders in memory, and one of them with that content.
+struct WithContent {
+    places: SimulatedPlaces,
+    folder: PathBuf,
+    content: Content,
+}
+
+impl Places for WithContent {
     fn read(&self, folder: &Folder, left_out: LeftOut<'_>, visit: Visit<'_>) -> Result<(), BackupError> {
         if folder.path != self.folder {
             return self.places.read(folder, left_out, visit);
         }
-        let content = &mut std::io::repeat(7).take(self.bytes);
-        let bytes = self.bytes;
-        visit("large", Found::File { bytes, content })
+        match self.content {
+            Content::Large(bytes) => {
+                let content = &mut std::io::repeat(7).take(bytes);
+                visit("large", Found::File { bytes, content })
+            }
+            Content::Many(files) => (0..files).try_for_each(|number| {
+                let (bytes, content) = (0, &mut std::io::empty());
+                visit(&format!("{number:07}"), Found::File { bytes, content })
+            }),
+        }
     }
 
     fn bytes(&self, folder: &Folder) -> Result<u64, BackupError> {
         self.places.bytes(folder)
+    }
+
+    fn room(&self, folder: &Folder) -> Result<u64, BackupError> {
+        self.places.room(folder)
+    }
+
+    fn is_there(&self, folder: &Folder) -> Result<bool, BackupError> {
+        self.places.is_there(folder)
     }
 
     fn empty(&self, exchange: &Folder) -> Result<(), BackupError> {
@@ -83,15 +112,16 @@ fn most_memory() -> u64 {
         * 1024
 }
 
-/// `ORNIS_BACKUP_BYTES` makes it as large as one wants: 20 GB need that room in the temporary folder.
-#[test]
-#[ignore = "it needs a free 300 MB in the temporary folder: `just system` runs it"]
-fn bkp_1_3_a_backup_of_any_size_is_made_and_checked_in_less_than_100_mb() {
-    let asked = std::env::var("ORNIS_BACKUP_BYTES").ok();
-    let bytes = asked.map_or(300_000_000, |bytes| bytes.parse().expect("a number"));
+/// Make a backup of a module with `content` over the socket, and check it when it is made: how both ended, and the bytes of
+/// the file.
+fn make_and_check(content: Content) -> (Value, Option<Value>, u64) {
     let world = World::through(support::sheets(), support::updater_files(), 0, |places| {
         let folder = ornis_module::Layout::linux(std::path::Path::new("/")).exchange(ACCIPITER);
-        Arc::new(WithALargeFile { places, folder, bytes })
+        Arc::new(WithContent {
+            places,
+            folder,
+            content,
+        })
     });
     let _key = world.first_key();
     let copied = world.ask(&json!({ "kind": "copy", "module": "ceyx" }));
@@ -102,11 +132,11 @@ fn bkp_1_3_a_backup_of_any_size_is_made_and_checked_in_less_than_100_mb() {
     let mut receiver = SocketReceiver::listen(&folder.join("call"), own.uid(), own.gid()).expect("listening");
     let caller = SocketCaller::new(folder.join("call"), own.uid());
     let helper = world.helper;
-    let serving = std::thread::spawn(move || {
-        for _ in 0..2 {
-            let served = receiver.serve_next_with(&mut |_, message, stream| helper.answer(message, stream));
-            served.expect("served");
-        }
+    std::thread::spawn(move || {
+        while receiver
+            .serve_next_with(&mut |_, message, stream| helper.answer(message, stream))
+            .is_ok()
+        {}
     });
     let ask = |operation: Value, file: File| -> Value {
         let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
@@ -115,18 +145,38 @@ fn bkp_1_3_a_backup_of_any_size_is_made_and_checked_in_less_than_100_mb() {
     };
     let path = folder.join("backup.age");
     let made = ask(json!({ "kind": "backup" }), File::create_new(&path).expect("made"));
-    assert_eq!(made["outcome"], "done", "{made}");
-    assert!(std::fs::metadata(&path).expect("there").len() > bytes);
-    let checked = ask(
-        json!({ "kind": "check", "recovery": null }),
-        File::open(&path).expect("there"),
-    );
-    assert_eq!(
-        (&checked["outcome"], &checked["bytes"]),
-        (&made["outcome"], &made["bytes"])
-    );
-    serving.join().expect("ended");
+    let checked = (made["outcome"] == "done").then(|| {
+        ask(
+            json!({ "kind": "check", "recovery": null }),
+            File::open(&path).expect("there"),
+        )
+    });
+    let bytes = std::fs::metadata(&path).expect("there").len();
     std::fs::remove_dir_all(&folder).expect("removed");
+    (made, checked, bytes)
+}
+
+/// `ORNIS_BACKUP_BYTES` makes it as large as one wants: 20 GB need that room in the temporary folder.
+#[test]
+#[ignore = "it needs a free 400 MB in the temporary folder: `just system` runs it"]
+fn bkp_1_3_and_bkp_2_10_case_6k_a_backup_of_any_size_and_any_number_of_files_stays_in_its_memory() {
+    let asked = std::env::var("ORNIS_BACKUP_BYTES").ok();
+    let bytes = asked.map_or(300_000_000, |bytes| bytes.parse().expect("a number"));
+    let is_right = |made: &Value, checked: Option<Value>| {
+        let checked = checked.expect("made");
+        assert_eq!(made["outcome"], "done", "{made}");
+        assert_eq!(
+            (&checked["outcome"], &checked["bytes"]),
+            (&made["outcome"], &made["bytes"])
+        );
+    };
+    let (made, checked, size) = make_and_check(Content::Large(bytes));
+    is_right(&made, checked);
+    assert!(size > bytes);
     let most = most_memory();
     assert!(most < LIMIT, "{bytes} bytes in {most} bytes of memory");
+    let (made, checked, _) = make_and_check(Content::Many(NAMED));
+    is_right(&made, checked);
+    let most = most_memory();
+    assert!(most < MOST, "{NAMED} files in {most} bytes of memory");
 }

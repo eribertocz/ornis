@@ -11,7 +11,7 @@ use std::fmt;
 pub enum Refusal {
     /// The message is none that the helper reads.
     Invalid,
-    /// No row is installed, or its sheets cannot be read.
+    /// No row is installed, or what is known of it cannot be read.
     Row,
     /// The installed row has no such module, or it is not copied so.
     Unknown,
@@ -29,6 +29,8 @@ pub enum Refusal {
     Kept(DocumentError),
     /// The backup could not be made, or is not right.
     Backup(BackupError),
+    /// The exchange folder of this module, or of the provider, could not be emptied or filled.
+    Exchange(String, BackupError),
 }
 
 impl From<DocumentError> for Refusal {
@@ -58,9 +60,10 @@ impl Refusal {
             Self::NotChecked => (Refused, "not-checked", None),
             Self::Authority => (Failed, "authority", INCOMPLETE),
             Self::Kept(_) => (Failed, "kept", None),
+            Self::Exchange(..) => (Failed, "system", INCOMPLETE),
             Self::Backup(error) => match error {
                 BackupError::Name(_) => (Failed, "name", INCOMPLETE),
-                BackupError::Content(_) => (Failed, "content", INCOMPLETE),
+                BackupError::Content(_) | BackupError::Files(_) => (Failed, "content", INCOMPLETE),
                 BackupError::Checksum(_) => (Failed, "checksum", INCOMPLETE),
                 BackupError::Format => (Failed, "format", INCOMPLETE),
                 BackupError::Recipient => (Refused, "recipient", INCOMPLETE),
@@ -75,9 +78,13 @@ impl Refusal {
     pub fn answer(&self) -> Answer {
         let (outcome, reason, code) = self.told();
         let item = match self {
-            Self::Backup(BackupError::Name(item) | BackupError::Content(item) | BackupError::Checksum(item)) => {
-                Some(item.clone())
-            }
+            Self::Exchange(item, _)
+            | Self::Backup(
+                BackupError::Name(item)
+                | BackupError::Content(item)
+                | BackupError::Files(item)
+                | BackupError::Checksum(item),
+            ) => Some(item.clone()),
             _ => None,
         };
         Answer {
@@ -94,6 +101,7 @@ impl fmt::Display for Refusal {
         // For whoever looks for the cause in the log: the name of a file, never what is in it.
         match self {
             Self::Kept(error) => write!(formatter, "kept, {error}"),
+            Self::Exchange(module, error) => write!(formatter, "exchange of {module}, {error}"),
             Self::Backup(error) => write!(formatter, "{}, {error}", self.told().1),
             _ => formatter.write_str(self.told().1),
         }

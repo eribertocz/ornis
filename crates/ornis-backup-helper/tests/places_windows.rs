@@ -9,11 +9,11 @@
 #[path = "support/folders.rs"]
 mod folders;
 
-use folders::{Entry, folder, read};
+use folders::{Entry, folder, read, read_while};
 use ornis_backup::BackupError;
 use ornis_backup_helper::SystemPlaces;
 use ornis_module::Purpose;
-use ornis_services::WindowsGround;
+use ornis_services::{Ground, WindowsGround};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -92,4 +92,65 @@ fn prc_5_6_a_junction_swapped_during_the_read_never_gives_the_file_of_another() 
         let is_plain = |(_, content): &Entry| content.as_deref() != Some(b"SECRET");
         assert!(seen.iter().all(is_plain), "{seen:?}");
     });
+}
+
+fn icacls(path: &Path, arguments: &[&str]) {
+    let output = Command::new("icacls").arg(path).args(arguments).output().expect("ran");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stdout));
+}
+
+/// An account owns what it makes, and may deny it to everybody (PRC-5.4).
+#[test]
+fn prc_5_4_a_folder_and_a_file_that_deny_everybody_are_read_and_deleted() {
+    let world = World::new("denied");
+    let folder = world.0.join(r"place\folder");
+    for path in [folder.join("key"), folder.clone()] {
+        icacls(&path, &["/inheritance:r", "/deny", "*S-1-1-0:(F)"]);
+    }
+    assert!(
+        std::fs::read_dir(&folder).is_err(),
+        "without the privileges nobody reads it"
+    );
+    let plain = vec![("folder/key".to_owned(), Some(b"plain!".to_vec()))];
+    assert_eq!(world.read(), Ok(plain));
+    let place = the_place(&world);
+    assert_eq!(WindowsGround.bytes_in(&place.path), Ok(6));
+    assert_eq!(WindowsGround.remove(std::slice::from_ref(&place)), Ok(()));
+    assert!(!place.path.exists());
+}
+
+fn the_place(world: &World) -> ornis_module::Folder {
+    folder(world.0.join("place"), Purpose::Place(None))
+}
+
+/// Case 6l of `backup.md`.
+#[test]
+fn bkp_2_10_case_6l_a_file_written_again_while_it_is_read_fails_naming_it() {
+    let world = World::new("changed");
+    let path = world.0.join(r"place\folder\key");
+    let places = SystemPlaces::new(Arc::new(WindowsGround));
+    let change = || {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(&path, "after!").expect("written");
+    };
+    let refused = Err(BackupError::Content("folder/key".into()));
+    assert_eq!(read_while(&places, &the_place(&world), &change), refused);
+}
+
+/// As deep as a path of 4 096 bytes may be, on the small stack of a thread.
+#[test]
+fn prc_5_6_the_deepest_folder_is_read_and_emptied() {
+    let world = World::new("deep");
+    let place = the_place(&world);
+    std::fs::remove_dir_all(place.path.join("folder")).expect("removed");
+    let levels = 2000;
+    let mut deep = place.path.clone();
+    for _ in 0..levels {
+        deep.push("d");
+        std::fs::create_dir(&deep).expect("made");
+    }
+    assert_eq!(world.read(), Ok(vec![(vec!["d"; levels].join("/"), None)]));
+    assert_eq!(WindowsGround.bytes_in(&place.path), Ok(0));
+    assert_eq!(WindowsGround.remove(std::slice::from_ref(&place)), Ok(()));
+    assert!(!place.path.exists());
 }

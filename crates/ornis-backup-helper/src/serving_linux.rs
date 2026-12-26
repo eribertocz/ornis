@@ -11,10 +11,8 @@ const REST: Duration = Duration::from_secs(1);
 
 /// Serve the calls at `call` until the service manager ends the program; `false` when it could not begin.
 pub fn serve_here(helper: &Helper, call: &Path) -> bool {
-    if helper.start().is_err() {
-        // Its manager starts it again: until the folders are empty, no module finds what a cut left there.
-        return false;
-    }
+    // The log says what could not be emptied, which is of its module alone.
+    let _said = helper.start();
     let ornis = ornis_services::account(ServiceName::ornis().as_str());
     let Some(mut receiver) = ornis
         .ok()

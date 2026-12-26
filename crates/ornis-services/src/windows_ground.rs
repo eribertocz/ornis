@@ -163,7 +163,7 @@ impl Ground for WindowsGround {
     }
 
     fn bytes_in(&self, path: &Path) -> Result<u64, SystemError> {
-        Ok(crate::foreign::bytes_in(path)?)
+        Ok(crate::open_folder::bytes_in(path)?)
     }
 
     fn remove_secret(&self, folder: &Folder, name: &str) -> Result<(), SystemError> {

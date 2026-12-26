@@ -1,14 +1,16 @@
 //! Opening a backup for the restore test (BKP-3.1): the first reading checks it, and the second puts the part of each
 //! module where only that module and the system see it. The restore puts the other parts too, by the same two readings.
 
-use crate::helper::Helper;
+use crate::helper::{Helper, empty_all};
 use crate::kept::Keys;
 use crate::message::{Told, Typed};
 use crate::places::{Filling, Places};
 use crate::refusal::Refusal;
 use crate::row::Row;
 use crate::streams::Receiving;
-use ornis_backup::{BackupError, Checked, InstallationKey, Method, Opener, Place, RecoveryKey, read_backup};
+use ornis_backup::{
+    BackupError, Checked, InstallationKey, Method, Opener, Place, RecoveryKey, copy_wiped, read_backup,
+};
 use ornis_local_call::Stream;
 use ornis_module::Folder;
 use ornis_random::TaskIdentifier;
@@ -66,7 +68,7 @@ impl Place for Exchanges<'_> {
         match self.of(part)? {
             Some(filling) => filling.file(path, content),
             // A secret of the backup is read and compared, and written nowhere.
-            None => Ok(std::io::copy(content, &mut std::io::sink()).map(drop)?),
+            None => Ok(copy_wiped(content, &mut std::io::sink())?),
         }
     }
 
@@ -86,6 +88,10 @@ fn to_verify<'checked>(row: &Row, checked: &'checked Checked) -> Result<Vec<&'ch
     let of_modules = parts.filter(|part| part.name != ornis_backup::PROVIDER);
     let known = of_modules.map(|part| {
         let (_, sheet) = row.module(&part.name).map_err(|_| Refusal::Row)?;
+        // Its module put something there, or its place is an empty folder: with nothing, nobody has anything to verify.
+        if part.files.is_empty() {
+            return Err(BackupError::Checksum(part.name.clone()).into());
+        }
         // Only the version that made it checks it (DLV-10.5).
         let is_same = *sheet.version() == part.version;
         is_same.then_some(part.name.as_str()).ok_or(Refusal::Row)
@@ -104,7 +110,9 @@ impl Helper {
         self.forget_checked();
         let keys = self.parts.kept.keys()?.ok_or(Refusal::NoRecoveryKey)?;
         let key = Chosen::of(&keys, typed)?;
-        let checked = read_backup(Receiving::new(stream), key.opener(), &keys.signing.signer())?;
+        let mut receiving = Receiving::new(stream);
+        let checked = read_backup(&mut receiving, key.opener(), &keys.signing.signer())?;
+        receiving.end()?;
         let modules = to_verify(row, &checked)?.into_iter().map(str::to_owned).collect();
         let told = Told {
             bytes: Some(checked.manifest().bytes()),
@@ -134,7 +142,10 @@ impl Helper {
             folders: folders.collect::<Result<_, Refusal>>()?,
             filling: None,
         };
-        let put = checked.put(Receiving::new(stream), key.opener(), &mut exchanges);
+        let mut receiving = Receiving::new(stream);
+        let put = checked.put(&mut receiving, key.opener(), &mut exchanges);
+        // Without its end it was cut, also after the last file of a module.
+        let put = put.and_then(|()| receiving.end());
         let Exchanges { places, folders, .. } = exchanges;
         let given = put.and_then(|()| folders.values().try_for_each(|folder| places.give(folder)));
         if given.is_err() {
@@ -143,9 +154,8 @@ impl Helper {
         Ok(given?)
     }
 
-    /// Empty every exchange folder: every one is asked before the first failure is told.
+    /// Empty every exchange folder.
     pub(crate) fn clear(&self, row: &Row) -> Result<(), Refusal> {
-        let emptied: Vec<_> = row.exchanges().map(|folder| self.parts.places.empty(folder)).collect();
-        Ok(emptied.into_iter().collect::<Result<(), BackupError>>()?)
+        empty_all(self.parts.places.as_ref(), row.exchanges())
     }
 }

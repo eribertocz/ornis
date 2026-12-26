@@ -39,6 +39,8 @@ fn conforms(places: &dyn Places, put: &dyn Fn(&str, Thing), place: &Folder, exch
     let expected = expected.map(|(path, content)| (path.to_owned(), content));
     assert_eq!(read(places, place), Ok(expected.to_vec()));
     assert!(places.bytes(place).expect("counted") >= 27 + 4);
+    assert!(places.room(place).expect("counted") > 0);
+    assert_eq!(places.is_there(place), Ok(true));
     // Filled, given and read again; and then emptied.
     let mut filling = places.close(exchange).expect("closed");
     filling.empty_folder("one").expect("made");
@@ -52,6 +54,7 @@ fn conforms(places: &dyn Places, put: &dyn Fn(&str, Thing), place: &Folder, exch
         read(places, exchange),
         Ok(vec![("one/two/three".into(), content("abc"))])
     );
+    assert_eq!(places.is_there(exchange), Ok(true));
     // What an earlier use left goes first.
     drop(places.close(exchange).expect("closed"));
     places.give(exchange).expect("given");
@@ -77,6 +80,7 @@ fn prc_5_6_the_test_implementation_conforms() {
 /// The folders of this computer, which only root gives to another account.
 #[cfg(target_os = "linux")]
 mod linux {
+    use super::folders::read_while;
     use super::*;
     use ornis_backup_helper::SystemPlaces;
     use ornis_services::{Ground, LinuxGround};
@@ -361,5 +365,122 @@ mod linux {
         world.places.empty(&exchange).expect("emptied");
         assert_eq!(std::fs::read_dir(&exchange.path).expect("there").count(), 0);
         assert_eq!(std::fs::read(secrets.join("key")).expect("there"), b"SECRET");
+    }
+
+    /// Case 6l of `backup.md`: with the same size, and also when its account gives it back the time that it had.
+    #[test]
+    #[ignore = "it needs an administrator, to give files to another account: `just system` runs it"]
+    fn bkp_2_10_case_6l_a_file_written_again_while_it_is_read_fails_naming_it() {
+        let world = World::new("changed");
+        world.put("folder/data", &Thing::File(b"before".to_vec()));
+        let path = world.place().path.join("folder/data");
+        let written = std::fs::metadata(&path).and_then(|found| found.modified());
+        let written = written.expect("a time");
+        // The clock of the system does not tell two changes of the same instant apart.
+        let write = |text: &str| {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            std::fs::write(&path, text).expect("written");
+        };
+        let refused = Err(BackupError::Content("folder/data".into()));
+        let read = |change: &dyn Fn()| read_while(&world.places, &world.place(), change);
+        assert_eq!(read(&|| write("after!")), refused, "the same size");
+        assert_eq!(read(&|| write("longer than it was")), refused);
+        assert_eq!(read(&|| write("")), refused);
+        let hide = || {
+            write("hidden");
+            let file = std::fs::File::options().write(true).open(&path).expect("open");
+            file.set_modified(written).expect("set");
+        };
+        assert_eq!(read(&hide), refused, "with the time of before");
+        // Whoever replaces the file whole changes nothing of the one that is read.
+        let replace = || {
+            std::fs::write(world.root.join("new"), "another").expect("written");
+            chown(world.root.join("new"), Some(MODULE), Some(MODULE)).expect("given");
+            std::fs::rename(world.root.join("new"), &path).expect("replaced");
+        };
+        assert_eq!(read(&replace), Ok(()));
+    }
+
+    /// As deep as a path of 4 096 bytes may be, on the small stack of a thread.
+    #[test]
+    #[ignore = "it needs an administrator, to give files to another account: `just system` runs it"]
+    fn prc_5_6_the_deepest_folder_is_read_copied_and_emptied() {
+        const LEVELS: usize = 2000;
+        let world = World::new("deep");
+        let deep = vec!["d"; LEVELS].join("/");
+        let (place, exchange) = (world.place(), world.exchange());
+        std::fs::create_dir(&exchange.path).expect("made");
+        // By steps, because one whole path is longer than the system takes.
+        let mut level = std::fs::File::open(&place.path).expect("open");
+        for _ in 0..LEVELS {
+            use std::os::fd::AsRawFd;
+            let next = PathBuf::from(format!("/proc/self/fd/{}/d", level.as_raw_fd()));
+            std::fs::create_dir(&next).expect("made");
+            level = std::fs::File::open(&next).expect("open");
+        }
+        assert_eq!(read(&world.places, &place), Ok(vec![(deep, None)]));
+        assert_eq!(world.places.bytes(&place), Ok(0));
+        world.places.empty(&place).expect("emptied");
+        assert_eq!(read(&world.places, &place), Ok(vec![]));
+    }
+
+    /// What is counted goes through no link, and what is given is only what the system made.
+    #[test]
+    #[ignore = "it needs an administrator, to give files to another account: `just system` runs it"]
+    fn prc_5_6_no_link_is_counted_and_nothing_of_another_is_given() {
+        let world = World::new("counted");
+        std::fs::create_dir(world.root.join("secrets")).expect("made");
+        std::fs::write(world.root.join("secrets/key"), vec![7; 5000]).expect("written");
+        world.put("own", &Thing::File(vec![1; 30]));
+        symlink("../secrets", world.place().path.join("folder")).expect("a link");
+        symlink("../secrets/key", world.place().path.join("file")).expect("a link");
+        assert_eq!(world.places.bytes(&world.place()), Ok(30));
+        let exchange = world.exchange();
+        type Plant = fn(&Path);
+        let plants: [Plant; 3] = [
+            |path| symlink("/etc/shadow", path).expect("a link"),
+            |path| std::fs::hard_link(path.with_file_name("../../secrets/key"), path).expect("a name"),
+            |path| {
+                std::fs::write(path, "").expect("written");
+                chown(path, Some(MODULE + 1), None).expect("given");
+            },
+        ];
+        for plant in plants {
+            let mut filling = world.places.close(&exchange).expect("closed");
+            filling.empty_folder("in").expect("made");
+            plant(&exchange.path.join("in/planted"));
+            drop(filling);
+            assert!(world.places.give(&exchange).is_err());
+            let owner = std::fs::metadata(world.root.join("secrets/key")).expect("there").uid();
+            assert_eq!(owner, 0);
+        }
+        world.places.empty(&exchange).expect("emptied");
+    }
+
+    /// A module that was taken over goes on making files in what it had open before.
+    #[test]
+    #[ignore = "it needs an administrator, to give files to another account: `just system` runs it"]
+    fn prc_5_9_an_exchange_folder_that_its_module_never_stops_filling_is_emptied() {
+        let world = World::new("filled");
+        let exchange = world.exchange();
+        world.places.empty(&exchange).expect("made");
+        // An account without rights, in the folder where it is and in one inside.
+        let script =
+            "mkdir in && cd in && echo ready && while :; do mkdir -p a/b$i 2>/dev/null; : >f$i; i=$((i+1)); done";
+        let mut filling = Command::new("setpriv")
+            .args(["--reuid=977", "--regid=977", "--clear-groups", "sh", "-c", script])
+            .current_dir(&exchange.path)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("ran");
+        let mut ready = [0; 6];
+        std::io::Read::read_exact(filling.stdout.as_mut().expect("a pipe"), &mut ready).expect("it began");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let emptied = world.places.empty(&exchange);
+        filling.kill().expect("ended");
+        filling.wait().expect("ended");
+        assert_eq!(emptied, Ok(()));
+        assert_eq!(std::fs::read_dir(&exchange.path).expect("there").count(), 0);
     }
 }

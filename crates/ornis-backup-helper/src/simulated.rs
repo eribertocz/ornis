@@ -27,8 +27,21 @@ struct State {
     closed: Vec<PathBuf>,
     /// The bytes that may still be written.
     room: Option<usize>,
+    /// The folders that cannot be emptied, because their module holds something open.
+    held: Vec<PathBuf>,
     /// How many calls work before one fails.
     works: Option<usize>,
+}
+
+impl State {
+    /// Empty the folder `exchange`.
+    fn renew(&mut self, exchange: &Folder) -> Result<(), BackupError> {
+        if self.held.contains(&exchange.path) {
+            return Err(BackupError::System(ErrorKind::ResourceBusy));
+        }
+        self.folders.remove(&exchange.path);
+        Ok(())
+    }
 }
 
 /// The folders in memory. Its copies are the same.
@@ -55,6 +68,11 @@ impl SimulatedPlaces {
     /// Whether the folder `folder` is closed to its module.
     pub fn is_closed(&self, folder: &Path) -> bool {
         self.state().closed.iter().any(|closed| closed == folder)
+    }
+
+    /// Let nobody empty the folder `folder`.
+    pub fn hold(&self, folder: &Path) {
+        self.state().held.push(folder.to_owned());
     }
 
     /// Let only `bytes` more be written.
@@ -123,16 +141,25 @@ impl Places for SimulatedPlaces {
         Ok(bytes.sum())
     }
 
+    fn room(&self, _: &Folder) -> Result<u64, BackupError> {
+        let room = self.works()?.room;
+        Ok(room.map_or(u64::MAX, |room| room as u64))
+    }
+
+    fn is_there(&self, folder: &Folder) -> Result<bool, BackupError> {
+        Ok(self.works()?.folders.contains_key(&folder.path))
+    }
+
     fn empty(&self, exchange: &Folder) -> Result<(), BackupError> {
         let mut state = self.works()?;
-        state.folders.remove(&exchange.path);
+        state.renew(exchange)?;
         state.closed.retain(|closed| *closed != exchange.path);
         Ok(())
     }
 
     fn close(&self, exchange: &Folder) -> Result<Box<dyn Filling>, BackupError> {
         let mut state = self.works()?;
-        state.folders.remove(&exchange.path);
+        state.renew(exchange)?;
         state.closed.push(exchange.path.clone());
         Ok(Box::new(Closed(self.clone(), exchange.path.clone())))
     }

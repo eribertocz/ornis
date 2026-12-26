@@ -111,23 +111,3 @@ pub(crate) fn holds_another(path: &Path, folders: &[ornis_module::Folder]) -> st
     }
     Ok(false)
 }
-
-/// The bytes of the files under the folder `path`. An account may write in it meanwhile: what goes away is
-/// not counted, and no link is followed.
-#[cfg(any(target_os = "linux", windows))]
-pub(crate) fn bytes_in(path: &Path) -> std::io::Result<u64> {
-    let mut bytes = 0;
-    let mut folders = vec![path.to_owned()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder)?.flatten() {
-            // Of the entry itself, so that a link is only a link.
-            let Ok(found) = entry.metadata() else { continue };
-            if found.is_dir() {
-                folders.push(entry.path());
-            } else {
-                bytes += found.len();
-            }
-        }
-    }
-    Ok(bytes)
-}

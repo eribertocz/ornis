@@ -44,9 +44,8 @@ pub fn serve_here(running: &Running, layout: &Layout, own: fn(&Layout, Arc<dyn L
     let (Some(helper), Some(mut receiver)) = (own(layout, Arc::new(log)), receiver) else {
         return FAILED;
     };
-    if helper.start().is_err() {
-        return FAILED;
-    }
+    // The log says what could not be emptied, which is of its module alone.
+    let _said = helper.start();
     // The process ends with this function: what it was doing is begun again, and its folders are emptied at the start.
     let _serving = std::thread::spawn(move || {
         loop {

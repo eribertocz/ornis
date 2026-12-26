@@ -5,13 +5,13 @@ use crate::kept::Kept;
 use crate::message::{Answer, Ask, Outcome, Request, Told, parse};
 use crate::places::Places;
 use crate::refusal::Refusal;
-use crate::row::Row;
+use crate::row::{Row, possible_exchanges};
 use ornis_backup::Checked;
 use ornis_catalog::{LogKey, log_message};
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
 use ornis_local_call::Stream;
-use ornis_module::Layout;
+use ornis_module::{Folder, Layout};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_release_files::Platform;
 use ornis_services::Rows;
@@ -44,11 +44,24 @@ pub struct Parts {
     pub log: Arc<dyn Log>,
 }
 
+/// Empty `exchanges`: every one is asked before the first failure is told, with whose it is.
+pub(crate) fn empty_all<'folder>(
+    places: &dyn Places,
+    exchanges: impl IntoIterator<Item = &'folder Folder>,
+) -> Result<(), Refusal> {
+    let empty = |folder: &Folder| {
+        let emptied = places.empty(folder);
+        emptied.map_err(|error| Refusal::Exchange(folder.owner.as_str().to_owned(), error))
+    };
+    let emptied: Vec<_> = exchanges.into_iter().map(empty).collect();
+    emptied.into_iter().collect()
+}
+
 /// The helper. One request at a time.
 pub struct Helper {
     pub(crate) parts: Parts,
     /// The backup that was checked last, and the task that asked.
-    checked: Mutex<Option<(TaskIdentifier, Checked)>>,
+    checked: Mutex<Option<(TaskIdentifier, Arc<Checked>)>>,
 }
 
 impl Helper {
@@ -61,26 +74,41 @@ impl Helper {
     }
 
     fn row(&self) -> Result<Row, Refusal> {
-        Row::read(&self.parts.layout, &self.parts.updater, self.parts.rows.as_ref())
+        let row = Row::read(&self.parts.layout, &self.parts.updater, self.parts.rows.as_ref());
+        row?.ok_or(Refusal::Row)
     }
 
-    /// Empty what a power cut left in the exchange folders (PRC-5.9). It runs before the first request.
+    /// Empty what a power cut left in the exchange folders (PRC-5.9). It runs before the first request, and what it says
+    /// stops nothing: a folder that cannot be emptied is of one module, whose own requests fail too.
     pub fn start(&self) -> Result<(), Refusal> {
-        let done = match self.row() {
+        let row = Row::read(&self.parts.layout, &self.parts.updater, self.parts.rows.as_ref());
+        let done = match row {
             // Nothing is installed yet, so there is nothing to empty.
-            Err(Refusal::Row) => Ok(()),
-            row => row.and_then(|row| self.clear(&row)),
+            Ok(None) => Ok(()),
+            Ok(Some(row)) => self.clear(&row),
+            // Which modules there are is not known: what a cut left goes from every folder that there is.
+            Err(refusal) => self.empty_every_one().and(Err(refusal)),
         };
         self.say(None, "start", done.as_ref().err());
         done
     }
 
-    fn last_checked(&self) -> MutexGuard<'_, Option<(TaskIdentifier, Checked)>> {
+    /// Empty every exchange folder that exists, whatever is installed.
+    fn empty_every_one(&self) -> Result<(), Refusal> {
+        let places = self.parts.places.as_ref();
+        let folders = possible_exchanges(&self.parts.layout);
+        empty_all(
+            places,
+            folders.iter().filter(|folder| places.is_there(folder).unwrap_or(true)),
+        )
+    }
+
+    fn last_checked(&self) -> MutexGuard<'_, Option<(TaskIdentifier, Arc<Checked>)>> {
         self.checked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn remember_checked(&self, task: TaskIdentifier, checked: Checked) {
-        *self.last_checked() = Some((task, checked));
+        *self.last_checked() = Some((task, Arc::new(checked)));
     }
 
     pub(crate) fn forget_checked(&self) {
@@ -88,7 +116,7 @@ impl Helper {
     }
 
     /// The backup that `task` checked.
-    pub(crate) fn checked_by(&self, task: TaskIdentifier) -> Option<Checked> {
+    pub(crate) fn checked_by(&self, task: TaskIdentifier) -> Option<Arc<Checked>> {
         let checked = self.last_checked();
         checked
             .as_ref()
@@ -135,7 +163,7 @@ impl Helper {
             Ask::Measure {} => self.measure(&self.row()?),
             Ask::Empty { module } => {
                 let row = self.row()?;
-                Ok(self.parts.places.empty(row.exchange_of(module)?).map(nothing)?)
+                empty_all(self.parts.places.as_ref(), [row.exchange_of(module)?]).map(nothing)
             }
             Ask::Copy { module } => self.copy(&self.row()?, module).map(nothing),
             Ask::Backup {} => self.backup(&self.row()?, stream),

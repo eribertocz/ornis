@@ -1,5 +1,6 @@
 //! The stream of a call as something to write to and to read from.
 
+use ornis_backup::{BackupError, MANIFEST_LIMIT, copy_wiped};
 use ornis_local_call::{MESSAGE_LIMIT, Stream};
 use std::io::{Read, Write};
 
@@ -59,6 +60,16 @@ impl<'stream> Receiving<'stream> {
             piece: std::io::Cursor::default(),
             is_over: false,
         }
+    }
+}
+
+impl Receiving<'_> {
+    /// Read what is left, up to the empty piece that says that nothing was cut (ARC-1.3): without it nothing of the stream
+    /// is used. After the files only the manifest and its signature may come.
+    pub fn end(&mut self) -> Result<(), BackupError> {
+        let most = 2 * MANIFEST_LIMIT;
+        copy_wiped(&mut self.take(most), &mut std::io::sink())?;
+        self.is_over.then_some(()).ok_or(BackupError::Format)
     }
 }
 
