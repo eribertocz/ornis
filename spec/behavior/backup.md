@@ -91,6 +91,9 @@ Standard: the age file format (age-encryption.org/v1).
   of `<>"|?*` or a control character, that ends in a dot or a space, that is a reserved device name of
   Windows, or that differs from another only in case. A file with more than one hard link is refused
   as a link is (PRC-5.6). So is a component of more than 255 bytes, a path of more than 4 096, and a name that is not UTF-8. A restore applies the same checks.
+- **BKP-2.10.** **Its limits.** A manifest has at most 64 MiB. The backup fails as soon as the files found would pass it, naming the part (`ORN_BKP_INCOMPLETE`), and the reader stops at the same limit
+  before it has the manifest, so the memory that a backup takes does not depend on who wrote it. A file that changes while it is read fails the backup, naming the file.
+  Of a file of Windows only its content is kept, without its other streams: a module that keeps state in them cannot meet DLV-10.3.
 - **BKP-2.6.** Rotating the backup signing key (SEC-5.1) shows a printable sheet with the new check code only, because `ornis` no longer has the
   recovery key, which stays the same. Its QR code is `ORNIS1::<fingerprint>`: read in a restore, it fills only the check code, and the person scans the earlier
   sheet for the key; the order of the two does not matter, and the code of the sheet with the empty key wins. The code is no secret: nothing is typed to confirm it, and the console shows it again at
@@ -241,6 +244,8 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 6h | `ornis` asks for another recovery key before and after the confirmation; a backup before it | Made, and the first no longer counts; refused; refused | BKP-2.8 |
 | 6i | A header with the line of `-grease`; one with a third recipient, with one alone, and with one of the older kind | Opened; refused, three times | BKP-2.9 |
 | 6j | A component of 256 bytes, a path of 4 097 and a name that is not UTF-8 | Each fails naming the file | BKP-2.7 |
+| 6k | A module with so many files that the manifest passes 64 MiB; a stream of the same kind given to the check | Fails naming the module, with the good backups untouched; refused; both within the memory of the helper | BKP-2.10 |
+| 6l | A file that is written again, with the same size, while it is read | Fails naming the file | BKP-2.10 |
 | 7 | Restore without a fresh sign-in | `ORN_ACS_CONFIRMATION_REQUIRED` | BKP-5.2 |
 | 8 | Restore to yesterday | Outside seals show the recorded restore; archive kept; later record entries present | BKP-5.2 |
 | 9 | Move to a new computer, same address | Every passkey works; same audit chain | BKP-5.4 |
