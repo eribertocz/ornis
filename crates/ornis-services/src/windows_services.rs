@@ -7,8 +7,8 @@ use crate::manager::{Phase, ServiceManager, Status};
 use ornis_clock::Deadline;
 use ornis_module::{Hosted, Layout, Owner, Role, Service, ServiceName};
 use ornis_windows::{
-    Ended, NEVER_STARTED, Rights, ServiceSetup, delete_service, set_up_service, start_service, stop_and_wait,
-    view_service,
+    Ended, NEVER_STARTED, Rights, ServiceSetup, delete_service, has_ended, set_up_service, start_service,
+    stop_and_wait, view_service,
 };
 use std::path::Path;
 use std::time::Duration;
@@ -144,11 +144,11 @@ impl ServiceManager for WindowsServices {
             }
         }
         self.stop(name)?;
-        Err(SystemError::Failed(std::io::ErrorKind::TimedOut))
+        Err(SystemError::Failed(std::io::ErrorKind::TimedOut, None))
     }
 
     fn reload(&self, _: &ServiceName) -> Result<(), SystemError> {
-        Err(SystemError::Failed(std::io::ErrorKind::Unsupported))
+        Err(SystemError::Failed(std::io::ErrorKind::Unsupported, None))
     }
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
@@ -168,6 +168,10 @@ impl ServiceManager for WindowsServices {
             Some(_) => Phase::Failed,
         };
         Ok(Status { phase, exit })
+    }
+
+    fn has_ended(&self, name: &ServiceName) -> Result<bool, SystemError> {
+        has_ended(name.as_str())?.ok_or(SystemError::Unknown)
     }
 
     fn memory(&self, service: &Hosted) -> Option<u64> {

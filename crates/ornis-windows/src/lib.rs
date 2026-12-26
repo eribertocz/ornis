@@ -19,7 +19,7 @@ pub use system::accounts::{own_sid, sid_of_account};
 pub use system::adapters::{Adapter, AdapterKind, adapters};
 #[cfg(windows)]
 pub use system::configured::{
-    Ended, Rights, ServiceSetup, ServiceView, delete_service, set_up_service, stop_and_wait, view_service,
+    Ended, Rights, ServiceSetup, ServiceView, delete_service, has_ended, set_up_service, stop_and_wait, view_service,
 };
 #[cfg(windows)]
 pub use system::console::{SEPARATE_GROUP, have_console, send_break};

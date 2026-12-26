@@ -100,8 +100,7 @@ impl Updater {
         }
         let services = services_of(&self.installation(installed)?);
         for service in &services {
-            let phase = self.manager.status(&service.name)?.phase;
-            if !matches!(phase, Phase::Stopped | Phase::Failed) {
+            if !self.manager.has_ended(&service.name)? {
                 return Err(Refusal::ProviderRuns);
             }
         }

@@ -480,6 +480,18 @@ fn dlv_6_11_case_15p_only_the_keys_of_ornis_change_and_the_same_values_write_not
             world.manager.becomes(&service, Status { phase, exit: None });
             assert_eq!(configure(7443), Err(OfficeError::Running), "{service} {phase:?}");
         }
+        // It failed, and the system is about to start it again by itself.
+        world.manager.becomes(
+            &service,
+            Status {
+                phase: Phase::Failed,
+                exit: Some(1),
+            },
+        );
+        world.manager.starts_again(std::slice::from_ref(&service));
+        assert_eq!(configure(7443), Err(OfficeError::Running), "{service} starts again");
+        world.manager.starts_again(&[]);
+        assert_eq!(configure(9443), Ok(()), "{service} does not");
         world.manager.becomes(
             &service,
             Status {

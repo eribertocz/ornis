@@ -490,6 +490,27 @@ fn prc_6_2_case_41_the_job_object_has_the_limit_of_processes() {
     assert!(log.contains(&format!("{limits:?}")), "{log}");
 }
 
+/// What `ornis` waits for before it writes in a file that the module writes too.
+#[test]
+#[ignore = "it installs services in this computer: `just system` runs it"]
+fn dlv_6_11_a_service_that_the_system_starts_again_has_not_ended() {
+    let world = World::new();
+    let has_ended = |owner: Owner| world.manager.has_ended(&owner.service()).expect("known");
+    assert!(has_ended(FIRST), "nobody started it");
+    world.configure(FIRST, &[]);
+    world.start(FIRST);
+    world.until(FIRST, Phase::Running);
+    assert!(!has_ended(FIRST), "it runs");
+    world.manager.stop(&FIRST.service()).expect("stopped");
+    assert!(has_ended(FIRST), "it was stopped");
+    world.configure(FIRST, &["exit 3".into()]);
+    world.start(FIRST);
+    world.until(FIRST, Phase::Failed);
+    assert!(!has_ended(FIRST), "the system starts it again");
+    until("the system gives up", || has_ended(FIRST));
+    assert_eq!(world.status(FIRST).phase, Phase::Failed);
+}
+
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_2_6_case_3b_a_service_that_never_starts_leaves_the_others_working() {

@@ -63,7 +63,7 @@ impl Power {
 
     /// Do one call that changes something, for a door of the same computer.
     pub fn change<T>(&self, change: impl FnOnce() -> Result<T, SystemError>) -> Result<T, SystemError> {
-        const FAILED: SystemError = SystemError::Failed(ErrorKind::Other);
+        const FAILED: SystemError = SystemError::Failed(ErrorKind::Other, None);
         let fault = {
             let mut supply = self.supply();
             if supply.off {
@@ -100,6 +100,7 @@ pub struct SimulatedServices {
     people: Arc<Mutex<Vec<ServiceName>>>,
     settled: Arc<AtomicBool>,
     failing: Arc<Mutex<Vec<ServiceName>>>,
+    again: Arc<Mutex<Vec<ServiceName>>>,
     ran: Arc<Mutex<Vec<ServiceName>>>,
     reloaded: Arc<Mutex<Vec<ServiceName>>>,
 }
@@ -137,6 +138,11 @@ impl SimulatedServices {
     pub fn take(&self, name: ServiceName) {
         let mut people = self.people.lock().unwrap_or_else(PoisonError::into_inner);
         people.push(name);
+    }
+
+    /// Let the manager be about to start the services `names`, and no other, again after their failure.
+    pub fn starts_again(&self, names: &[ServiceName]) {
+        *self.again.lock().unwrap_or_else(PoisonError::into_inner) = names.to_vec();
     }
 
     /// Whether the updater has settled since the computer started.
@@ -293,6 +299,15 @@ impl ServiceManager for SimulatedServices {
 
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError> {
         self.set(name, Phase::Stopped)
+    }
+
+    fn has_ended(&self, name: &ServiceName) -> Result<bool, SystemError> {
+        let again = self.again.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(match self.status(name)?.phase {
+            Phase::Stopped => true,
+            Phase::Failed => !again.contains(name),
+            Phase::Starting | Phase::Running => false,
+        })
     }
 
     fn status(&self, name: &ServiceName) -> Result<Status, SystemError> {

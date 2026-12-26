@@ -76,7 +76,7 @@ impl From<NotVerified<Self>> for Refusal {
         match not_verified {
             NotVerified::File(name) => Self::Unverified(name),
             NotVerified::Row => Self::RowRefused,
-            NotVerified::Disk(kind) => Self::System(SystemError::Failed(kind)),
+            NotVerified::Disk(kind) => Self::System(SystemError::Failed(kind, None)),
             NotVerified::Copy(refusal) => refusal,
         }
     }

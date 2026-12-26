@@ -9,7 +9,7 @@ use ornis_module::{
     BindingError, Configuration, Installation, Layout, NotMerged, Owner, ServiceName, System, Values, configuration_of,
 };
 use ornis_random::TaskIdentifier;
-use ornis_services::{FOREIGN_LIMIT, Phase, SharedFolder, SystemError};
+use ornis_services::{FOREIGN_LIMIT, SharedFolder, SystemError};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -100,14 +100,14 @@ impl Office {
         }
     }
 
-    /// Whether the service of `owner` and every command of it are stopped. One that nobody installed yet is.
+    /// Whether the service of `owner` and every command of it are stopped: not one that is ending, nor one that its manager
+    /// starts again by itself. One that nobody installed yet is.
     fn is_stopped(&self, installation: &Installation, owner: Owner) -> Result<(), OfficeError> {
         let services = installation.services().into_iter();
         for service in services.filter(|service| service.owner == owner) {
-            match self.services.manager.status(&service.name) {
-                Err(SystemError::Unknown) => {}
-                Ok(status) if matches!(status.phase, Phase::Stopped | Phase::Failed) => {}
-                Ok(_) => return Err(OfficeError::Running),
+            match self.services.manager.has_ended(&service.name) {
+                Ok(true) | Err(SystemError::Unknown) => {}
+                Ok(false) => return Err(OfficeError::Running),
                 Err(error) => return Err(error.into()),
             }
         }
