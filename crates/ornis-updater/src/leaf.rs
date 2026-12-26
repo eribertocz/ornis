@@ -1,8 +1,6 @@
 //! The leaf of a service (PRC-5.7, 2; NET-2.7): its key is made here and never leaves but to its secret place.
 //! The issuing helper sees only a request, and gives the certificate.
 
-use crate::address::AddressRecord;
-use crate::kept::Installed;
 use crate::message::{Period, Told};
 use crate::refusal::Refusal;
 use crate::secrets::folder_of;
@@ -14,6 +12,8 @@ use ornis_local_call::Caller;
 use ornis_module::{Folder, Installation, Owner, SecretKind, provider_secret, secret_places};
 use ornis_names::{InstallationName, Service, ServiceName};
 use ornis_random::TaskIdentifier;
+use ornis_updater_files::AddressRecord;
+use ornis_updater_files::Installed;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 

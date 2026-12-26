@@ -2116,6 +2116,7 @@ dependencies = [
  "ornis-access",
  "ornis-acme",
  "ornis-authority",
+ "ornis-backup",
  "ornis-catalog",
  "ornis-certificates",
  "ornis-clock",
@@ -2196,6 +2197,44 @@ dependencies = [
  "rcgen",
  "rustls-pki-types",
  "x509-cert",
+ "zeroize",
+]
+
+[[package]]
+name = "ornis-backup"
+version = "0.2.2"
+dependencies = [
+ "age",
+ "aws-lc-rs",
+ "ornis-clock",
+ "ornis-findings",
+ "ornis-random",
+ "ornis-release-files",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "ornis-backup-helper"
+version = "0.2.2"
+dependencies = [
+ "ornis-backup",
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-compatibility",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-local-call",
+ "ornis-module",
+ "ornis-random",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-services",
+ "ornis-updater-files",
+ "ornis-windows",
+ "serde",
+ "serde_json",
  "zeroize",
 ]
 
@@ -2286,6 +2325,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]
@@ -2315,6 +2355,8 @@ dependencies = [
  "ornis-acme",
  "ornis-archive",
  "ornis-authority",
+ "ornis-backup",
+ "ornis-backup-helper",
  "ornis-bom",
  "ornis-certificates",
  "ornis-clock",
@@ -2404,6 +2446,7 @@ dependencies = [
  "ornis-clock",
  "ornis-windows",
  "rustix",
+ "zeroize",
 ]
 
 [[package]]
@@ -2629,10 +2672,22 @@ dependencies = [
  "ornis-services",
  "ornis-sigstore",
  "ornis-trust",
+ "ornis-updater-files",
  "ornis-windows",
  "serde",
  "serde_json",
  "zeroize",
+]
+
+[[package]]
+name = "ornis-updater-files"
+version = "0.2.2"
+dependencies = [
+ "ornis-durable",
+ "ornis-firewall",
+ "ornis-module",
+ "ornis-trust",
+ "serde",
 ]
 
 [[package]]

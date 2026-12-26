@@ -3,6 +3,7 @@
 use crate::deadline::Deadline;
 use crate::door::{CallError, Caller, CallerKind, Receiver, ServeCaller};
 use crate::framing::{check_size, read_message, write_message};
+use crate::stream::{Pieces, ServeStream, Timed, answer, ask};
 use crate::{ANSWER_TIME, MESSAGE_TIME};
 use rustix::net::sockopt::socket_peercred;
 use std::io::{ErrorKind, Read, Write};
@@ -53,6 +54,12 @@ impl Write for Limited {
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.stream.flush()
+    }
+}
+
+impl Timed for Limited {
+    fn begin_again(&mut self, time: Duration) {
+        self.deadline = Deadline::after(time);
     }
 }
 
@@ -113,8 +120,9 @@ fn check_folder(path: &Path) -> Result<(), CallError> {
         .ok_or(CallError::Unsafe)
 }
 
-impl Receiver for SocketReceiver {
-    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
+impl SocketReceiver {
+    /// The next connection, with its message and who sent it.
+    fn accept(&self) -> Result<(Limited, CallerKind, Vec<u8>), CallError> {
         let (stream, _) = self.listener.accept()?;
         let caller = match user_of(&stream)? {
             user if user == self.allowed => CallerKind::Account,
@@ -123,9 +131,21 @@ impl Receiver for SocketReceiver {
         };
         let mut stream = Limited::new(stream, MESSAGE_TIME);
         let message = read_message(&mut stream)?;
+        Ok((stream, caller, message))
+    }
+}
+
+impl Receiver for SocketReceiver {
+    fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
+        let (mut stream, caller, message) = self.accept()?;
         let answer = serve(caller, &message);
-        stream.deadline = Deadline::after(MESSAGE_TIME);
+        stream.begin_again(MESSAGE_TIME);
         write_message(&mut stream, &answer)
+    }
+
+    fn serve_next_with(&mut self, serve: ServeStream<'_>) -> Result<(), CallError> {
+        let (mut stream, caller, message) = self.accept()?;
+        answer(&mut stream, (caller, message), serve)
     }
 }
 
@@ -146,15 +166,26 @@ impl SocketCaller {
     }
 }
 
-impl Caller for SocketCaller {
-    fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
+impl SocketCaller {
+    /// A connection for `message`, whose other end runs as the account of the receiver.
+    fn connect(&self, message: &[u8]) -> Result<Limited, CallError> {
         check_size(message)?;
         let stream = UnixStream::connect(&self.path)?;
         if user_of(&stream)? != self.receiver {
             return Err(CallError::Taken);
         }
-        let mut stream = Limited::new(stream, ANSWER_TIME);
+        Ok(Limited::new(stream, ANSWER_TIME))
+    }
+}
+
+impl Caller for SocketCaller {
+    fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
+        let mut stream = self.connect(message)?;
         write_message(&mut stream, message)?;
         read_message(&mut stream)
+    }
+
+    fn call_with(&self, message: &[u8], pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        ask(&mut self.connect(message)?, message, pieces)
     }
 }

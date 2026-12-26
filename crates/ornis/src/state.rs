@@ -1,5 +1,6 @@
 //! The state folder (PRC-7.4): what `ornis` remembers between two starts.
 
+use crate::backup::BACKUPS_FILE;
 use crate::domain::{ORDERS_FILE, Orders};
 use crate::identity::LAST_ADMINISTRATOR_FILE;
 use ornis_access::PEOPLE_FILE;
@@ -19,7 +20,8 @@ use std::sync::{Arc, Mutex};
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// Every file of the state folder (PRC-7.4).
-const FILES: [&str; 13] = [
+const FILES: [&str; 14] = [
+    BACKUPS_FILE,
     HEAD_FILE,
     HOLD_FILE,
     JOURNAL_FILE,

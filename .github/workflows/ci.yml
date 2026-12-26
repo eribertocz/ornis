@@ -80,6 +80,13 @@ jobs:
         if: needs.changes.outputs.specification_only != 'true'
         working-directory: tools/ornis-sigstore
         run: go version
+      # Here first, because it is short: what a person opens a backup with, without Ornis (BKP-2.1, case 2).
+      - name: Check a backup with the standard tools
+        if: needs.changes.outputs.code == 'true'
+        timeout-minutes: 20
+        run: just standard-tools
+        env:
+          RUSTFLAGS: -D warnings
       # The tests against a real ACME authority and a real DNS server (decision 77): the programs come from the pins of
       # `tests/acme/programs.json`, and nothing opens one whose SHA-256 is another. Here first, because it is short.
       - name: Check against Pebble and BIND 9
@@ -111,11 +118,13 @@ jobs:
         # installation refuses such a folder (PRC-5.9, case 19g).
         # The firewalls that a person may use are installed and never started here: their tests start them in
         # a computer of their own (`tests/network/computers.rs`).
+        # The disks of exFAT and FAT32 are files of this computer (PRC-5.2, cases 22l and 22m).
         run: |
           sudo chmod 755 /opt
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod 755 /usr/sbin/policy-rc.d
-          sudo apt-get install -y -qq avahi-daemon dbus firewalld nftables ufw
+          sudo apt-get install -y -qq avahi-daemon dbus dosfstools exfatprogs firewalld nftables ntfs-3g ufw
+          sudo modprobe exfat || sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)"
           sudo rm /usr/sbin/policy-rc.d
           just system
         env:
@@ -181,6 +190,20 @@ jobs:
         env:
           ORNIS_CASE_3_REPORT: ${{ runner.temp }}/case-3-report.json
           RUSTFLAGS: -D warnings
+      # The commands are those of the `standard-tools` recipe: the `age` that a person opens a backup with, built from the
+      # source whose hashes are in `tests/age/go.sum` (BKP-2.1, case 2). A program of Windows needs its ending.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16  # v6.5.0
+        if: ${{ !cancelled() }}
+        with:
+          go-version-file: tests/age/go.mod
+          cache: false
+      - name: Test a backup with the standard tools
+        if: ${{ !cancelled() }}
+        run: |
+          go -C tests/age build -mod=readonly -trimpath -o "${RUNNER_TEMP}/age.exe" filippo.io/age/cmd/age
+          ORNIS_AGE="${RUNNER_TEMP}/age.exe" cargo test -p ornis-backup --test format --locked -- --ignored
+        env:
+          RUSTFLAGS: -D warnings
       - name: Install the pinned driver and Chromium
         if: runner.os == 'Windows' && !cancelled()
         working-directory: tests/identity
@@ -192,7 +215,7 @@ jobs:
       - name: Test with the rights of an administrator
         if: runner.os == 'Windows' && !cancelled()
         timeout-minutes: 25
-        run: cargo test -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
+        run: cargo test -p ornis-backup-helper -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
           RUSTFLAGS: -D warnings

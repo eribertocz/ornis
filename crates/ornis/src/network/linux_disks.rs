@@ -1,5 +1,6 @@
 //! The disks of Linux and its sleep, as the kernel and the settings show them to every account (INS-5.2).
 
+use ornis_services::mount_of;
 use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -8,33 +9,6 @@ use std::path::{Path, PathBuf};
 const BLOCKS: [&str; 2] = ["/sys/dev/block", "/sys/class/block"];
 /// The most layers between a folder and its disk.
 const LAYERS: u8 = 8;
-
-/// The file system of a folder: what it is made on, in the table of the mounts.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Mount {
-    /// The numbers of its device.
-    device: String,
-    /// What was mounted, such as `/dev/sda1` or `server:/backups`.
-    source: String,
-}
-
-/// The mount of `table`, the text of `/proc/self/mountinfo`, that holds `folder`: the deepest one, and the last of
-/// those at one place.
-fn mount_of(table: &str, folder: &Path) -> Option<Mount> {
-    let of_line = |line: &str| {
-        let (first, second) = line.split_once(" - ")?;
-        let fields: Vec<&str> = first.split(' ').collect();
-        // The kernel writes a space as `\\040`.
-        let place = PathBuf::from(fields.get(4)?.replace("\\040", " "));
-        let mount = Mount {
-            device: (*fields.get(2)?).to_owned(),
-            source: second.split(' ').nth(1)?.to_owned(),
-        };
-        folder.starts_with(&place).then(|| (place.components().count(), mount))
-    };
-    let mounts = table.lines().filter_map(of_line);
-    mounts.max_by_key(|(depth, _)| *depth).map(|(_, mount)| mount)
-}
 
 /// The folder of the kernel of the device of `folder`, or what was mounted there, when it is no device.
 fn device_of(folder: &Path) -> Option<Result<PathBuf, String>> {
@@ -146,19 +120,6 @@ mod tests {
         let _absent = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("made");
         std::fs::canonicalize(folder).expect("there")
-    }
-
-    #[test]
-    fn ins_5_2_the_mount_that_holds_a_folder() {
-        let table = "25 1 253:0 / / rw - ext4 /dev/mapper/root rw\n\
-                     30 25 8:17 / /mnt/my\\040disk rw,nosuid shared:1 - ext4 /dev/sdb1 rw\n\
-                     31 25 0:50 / /mnt/server rw - nfs4 server:/backups rw\ndamaged\n";
-        let source = |folder: &str| mount_of(table, Path::new(folder)).map(|mount| mount.source);
-        assert_eq!(source("/var/lib").as_deref(), Some("/dev/mapper/root"));
-        assert_eq!(source("/mnt/my disk/ornis").as_deref(), Some("/dev/sdb1"));
-        assert_eq!(source("/mnt/server/a").as_deref(), Some("server:/backups"));
-        assert_eq!(source("/mnt/serverless").as_deref(), Some("/dev/mapper/root"));
-        assert_eq!(mount_of("", Path::new("/")), None);
     }
 
     #[test]

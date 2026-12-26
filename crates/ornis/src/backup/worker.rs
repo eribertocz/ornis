@@ -1,0 +1,146 @@
+//! What makes the backups and tests them, in a thread of its own because it takes long.
+
+use super::choosing::{Chosen, Followed};
+use super::kept::{Backups as Known, Ended};
+use super::making::{Backups, NotMade};
+use super::told::{told_of, told_of_test};
+use crate::network::Change;
+use ornis_backup::BackupInstant;
+use ornis_notices::Cause;
+use ornis_record::Actor;
+use ornis_schedule::ASK_AGAIN;
+use ornis_task::{Engine, Failure};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, SystemTime};
+
+/// How often a person is asked to try the recovery key (BKP-3.2).
+const MONTH: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+/// How many times a backup waits a minute for another task before it is told as failed.
+const WAITS: usize = 15;
+
+/// Until when a backup that pauses may begin: never by day (PRC-4.1).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Limit {
+    /// The last instant.
+    pub until: SystemTime,
+    /// The quiet hour after it.
+    pub next: SystemTime,
+}
+
+/// What the thread is asked for.
+pub(super) enum Order {
+    /// A backup for this actor; with a limit when the schedule asks, and not a person.
+    Backup(Actor, Option<Limit>),
+    /// The test of the week.
+    Test,
+}
+
+/// Whether a person should try the recovery key: a month after the last time, once a test ended well.
+fn is_offer_due(known: &Known, now: SystemTime) -> bool {
+    let is_tested = known
+        .tested
+        .as_ref()
+        .is_some_and(|tested| tested.outcome == Ended::Good);
+    let is_old = |offered: BackupInstant| now.duration_since(offered.time()).is_ok_and(|since| since >= MONTH);
+    is_tested && known.offered.is_none_or(is_old)
+}
+
+/// What the thread has.
+pub(super) struct Worker {
+    pub backups: Backups,
+    pub engine: Engine,
+    pub is_busy: Arc<AtomicBool>,
+    /// The folder of the configuration, until it is in use.
+    pub chosen: Option<Chosen>,
+    /// Whether `ornis` has to start again to see it.
+    pub waits_for_a_start: Arc<AtomicBool>,
+}
+
+impl Worker {
+    /// Look at what is due whatever is asked, and do each of `ordered`, until nobody listens to the `changes`.
+    pub fn go_on(mut self, ordered: &Receiver<Order>, changes: &Sender<Vec<Change>>) {
+        while changes.send(self.look()).is_ok() {
+            match ordered.recv_timeout(ASK_AGAIN) {
+                Ok(order) => {
+                    if changes.send(self.follow(order)).is_err() {
+                        return;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// The services of a pause that ended, the copies that stayed, the folder of the configuration, and the notices of the
+    /// folder and of the key.
+    fn look(&mut self) -> Vec<Change> {
+        self.backups.doors.start_paused();
+        self.backups.doors.clear_what_stayed();
+        let mut changes = self.look_at_chosen();
+        let doors = &self.backups.doors;
+        let (known, now) = (doors.kept.now(), doors.clock.now());
+        let none_in = |folder: String| Cause::BackupNoneInFolder { folder };
+        let folder = known.folder.as_ref().map(|folder| folder.path.display().to_string());
+        changes.extend(match known.folder_without_any() {
+            Some(folder) => Some(Change::Found(none_in(folder))),
+            None => folder.map(none_in).map(Change::Solved),
+        });
+        if is_offer_due(&known, now) {
+            let offered = doors.kept.change(|kept| kept.offered = Some(BackupInstant::of(now)));
+            if offered.is_ok() {
+                // One that a person closed last month is another one now.
+                changes.push(Change::Solved(Cause::RecoveryKeyTest));
+                changes.push(Change::Found(Cause::RecoveryKeyTest));
+            }
+        }
+        changes
+    }
+
+    /// Try the folder of the configuration again, and tell while it cannot be used (BKP-1.7): the backups go on to the
+    /// earlier one, if there is one.
+    fn look_at_chosen(&mut self) -> Vec<Change> {
+        let Some(chosen) = &mut self.chosen else {
+            return Vec::new();
+        };
+        let followed = self.backups.doors.follow_configuration(chosen);
+        let folder = chosen.folder.display().to_string();
+        let is_waiting = followed == Followed::SeenAtTheNextStart;
+        self.waits_for_a_start.store(is_waiting, Ordering::SeqCst);
+        let absent = Cause::BackupFolderAbsent { folder };
+        if followed == Followed::InUse {
+            self.chosen = None;
+            vec![Change::Solved(absent)]
+        } else {
+            vec![Change::Found(absent)]
+        }
+    }
+
+    fn make(&self, actor: &Actor, limit: Option<Limit>) -> Vec<Change> {
+        for _ in 0..WAITS {
+            // Asked before each try: another task, or a computer that slept, may have taken the night.
+            let late = limit.filter(|limit| self.backups.doors.clock.now() > limit.until);
+            if let Some(Limit { next, .. }) = late {
+                return vec![Change::Happened(Cause::BackupMissed { next })];
+            }
+            let made = self.backups.make(&self.engine, actor.clone());
+            if made != Err(NotMade::Busy) {
+                return told_of(&self.backups, &made);
+            }
+            std::thread::sleep(ASK_AGAIN);
+        }
+        let busy = Failure::Disk(ornis_durable::DiskError::Refused);
+        told_of(&self.backups, &Err(NotMade::Failed(busy)))
+    }
+
+    fn follow(&self, order: Order) -> Vec<Change> {
+        let changes = match order {
+            Order::Backup(actor, limit) => self.make(&actor, limit),
+            Order::Test => told_of_test(&self.backups.test(None), false),
+        };
+        self.is_busy.store(false, Ordering::SeqCst);
+        changes
+    }
+}

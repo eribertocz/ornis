@@ -17,7 +17,8 @@ use ornis_certificates::SystemRoots;
 use ornis_clock::{SystemClock, SystemMonotonic, SystemZone};
 use ornis_durable::{Disk, StreamLog, SystemDisk, SystemRoom};
 #[cfg(any(target_os = "linux", windows))]
-use ornis_local_call::{CallError, Caller};
+use ornis_local_call::CallError;
+use ornis_local_call::Caller;
 #[cfg(any(target_os = "linux", windows))]
 use ornis_module::{Layout, Owner};
 #[cfg(target_os = "linux")]
@@ -121,6 +122,23 @@ impl Caller for IssuingHelper {
     }
 }
 
+/// The way to the backup helper, which runs as the system.
+#[cfg(target_os = "linux")]
+fn backup_helper(layout: &Layout) -> Arc<dyn Caller> {
+    Arc::new(ornis_local_call::SocketCaller::new(layout.backup_call(), 0))
+}
+
+/// The way to the backup helper, which runs as the system.
+#[cfg(windows)]
+fn backup_helper(layout: &Layout) -> Arc<dyn Caller> {
+    let name = layout.backup_call().display().to_string();
+    Arc::new(ornis_local_call::PipeCaller::new(name, SYSTEM))
+}
+
+/// The account of the system, with which the updater and the backup helper run.
+#[cfg(windows)]
+const SYSTEM: &str = "S-1-5-18";
+
 /// The office door, when `folders` are those of this computer (PRC-5.9). An `ornis` that a person runs
 /// on other folders has none.
 #[cfg(target_os = "linux")]
@@ -143,8 +161,6 @@ fn office_here(folders: &Folders) -> Option<Office> {
 /// on other folders has none.
 #[cfg(windows)]
 fn office_here(folders: &Folders) -> Option<Office> {
-    /// The account of the system, with which the updater runs.
-    const SYSTEM: &str = "S-1-5-18";
     let layout = Layout::windows(
         &ornis_windows::programs_folder().ok()?,
         &ornis_windows::data_folder().ok()?,
@@ -175,6 +191,14 @@ fn network_with(office: Option<&Office>) -> Option<NetworkDoors> {
     office.and(None)
 }
 
+/// The way to the backup helper, with the office door alone (INS-1.7).
+fn backup_helper_with(office: Option<&Office>) -> Option<Arc<dyn Caller>> {
+    #[cfg(any(target_os = "linux", windows))]
+    return office.map(|office| backup_helper(office.layout()));
+    #[cfg(not(any(target_os = "linux", windows)))]
+    office.and(None)
+}
+
 /// `run` on this system; [`FAILED`] when its parts cannot be made.
 fn run_here(folders: &Folders) -> u8 {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -191,6 +215,7 @@ fn run_here(folders: &Folders) -> u8 {
         randomness: Arc::new(SystemRandomness),
         watched: watched(folders),
         network: network_with(office.as_ref()),
+        backup_helper: backup_helper_with(office.as_ref()),
         office,
     };
     let mut errors = std::io::stderr();

@@ -1,6 +1,7 @@
 //! `ornis run` (PRC-7.5): from the configuration to the stop signal.
 
 use crate::arguments::Folders;
+use crate::backup::{BACKUPS_FILE, Backups, RunningBackups, backups_of};
 use crate::domain::OwnDomain;
 use crate::identity::{
     CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, PeopleAssistants, Places,
@@ -18,11 +19,12 @@ use ornis_clock::{Clock, Monotonic, ZoneSource};
 use ornis_configuration::{CONFIGURATION_FILE, Configuration, IdentityPath};
 use ornis_durable::{Disk, DocumentError, Level, SystemDisk};
 use ornis_findings::Code;
+use ornis_local_call::Caller;
 use ornis_module::ServiceName;
 use ornis_notices::Board;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
-use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError, Waiting};
+use ornis_task::{Assistant, Assistants, Engine, Parameters, Settled, TaskError, Waiting};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -51,12 +53,15 @@ pub struct Parts {
     pub office: Option<Office>,
     /// The doors of its network.
     pub network: Option<NetworkDoors>,
+    /// The way to the backup helper.
+    pub backup_helper: Option<Arc<dyn Caller>>,
 }
 
 /// The assistants of this version.
 struct OwnAssistants {
     people: Option<PeopleAssistants>,
     domain: Option<OwnDomain>,
+    backups: Option<Backups>,
 }
 
 impl Assistants for OwnAssistants {
@@ -65,7 +70,10 @@ impl Assistants for OwnAssistants {
             .domain
             .as_ref()
             .and_then(|domain| domain.again(identifier, parameters));
-        of_domain.or_else(|| self.people.as_ref()?.build(identifier, parameters))
+        let of_backups = || self.backups.as_ref()?.build(identifier, parameters);
+        of_domain
+            .or_else(of_backups)
+            .or_else(|| self.people.as_ref()?.build(identifier, parameters))
     }
 }
 
@@ -95,21 +103,25 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
     output.language = configuration.language.unwrap_or_else(language::of_system);
     let state = State::open(parts.state.clone(), parts.clock.as_ref());
     let state = state.map_err(|error| error.message(&folders.state));
-    let started = state.and_then(|state| {
+    let started = state.and_then(|mut state| {
         let engine = engine(&state, parts, output);
         let unknown = |error| told(error).message(&folders.state);
         let people = Opened::open(places(&configuration, parts, &state)).map_err(unknown)?;
         let assistants = OwnAssistants {
             people: people.assistants(),
             domain: OwnDomain::new(&configuration, parts, &state),
+            backups: backups_of(&configuration, parts, &state)
+                .map_err(|error| of_backups(error).message(&folders.state))?,
         };
-        settle(&engine, &assistants, folders, parts, output)?;
+        settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
         let following = people.start(&engine).map_err(unknown)?;
         let of_company = company(&configuration, &state).map_err(unknown)?;
+        let backups = follow_backups(&assistants, &configuration, parts, (&engine, &mut state));
         let people = People {
             assistants,
             following,
             of_company,
+            backups,
         };
         Ok((state, engine, people))
     });
@@ -133,6 +145,8 @@ struct People {
     assistants: OwnAssistants,
     following: Option<Following>,
     of_company: Option<CompanyAdministrators>,
+    /// The backups, which are followed beside them.
+    backups: Option<RunningBackups>,
 }
 
 impl People {
@@ -141,6 +155,26 @@ impl People {
         if let Some(change) = self.of_company.as_ref().and_then(|company| company.look(now)) {
             change.apply(board, now);
         }
+    }
+}
+
+/// The backups, followed from now on at the hour and in the folder of `configuration`.
+fn follow_backups(
+    assistants: &OwnAssistants,
+    configuration: &Configuration,
+    parts: &Parts,
+    (engine, state): (&Engine, &mut State),
+) -> Option<RunningBackups> {
+    let backups = assistants.backups.clone()?;
+    let chosen = (configuration.quiet_hour, configuration.backup.folder.clone());
+    RunningBackups::start(backups, engine.clone(), chosen, state, &parts.zone.zone()).ok()
+}
+
+/// The error of the state folder when what is known of the backups cannot be read.
+const fn of_backups(error: DocumentError) -> StateError {
+    match error {
+        DocumentError::Disk(_) => StateError::Unusable,
+        DocumentError::Format => StateError::Unknown(BACKUPS_FILE),
     }
 }
 
@@ -186,12 +220,15 @@ fn engine(state: &State, parts: &Parts, output: &Output<'_>) -> Engine {
 fn settle(
     engine: &Engine,
     assistants: &OwnAssistants,
-    folders: &Folders,
-    parts: &Parts,
+    (folders, parts): (&Folders, &Parts),
     output: &mut Output<'_>,
+    board: &mut Board,
 ) -> Result<(), ErrorMessage> {
     match engine.recover(assistants) {
-        Ok(_) => Ok(()),
+        Ok(settled) => {
+            tell_settled(assistants, settled.as_ref(), board, parts.clock.now());
+            Ok(())
+        }
         Err(TaskError::Unsettled { assistant }) => {
             output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
             Ok(())
@@ -201,6 +238,14 @@ fn settle(
             .with("task", running.assistant)
             .with("time", parts.zone.zone().written(running.expected_end))),
         Err(_) => Err(StateError::Unusable.message(&folders.state)),
+    }
+}
+
+/// Tell what the task that the last run left did, when it is a backup (BKP-1.6).
+fn tell_settled(assistants: &OwnAssistants, settled: Option<&Settled>, board: &mut Board, now: SystemTime) {
+    if let (Some(backups), Some(settled)) = (&assistants.backups, settled) {
+        let changes = backups.told_of_settled(settled).into_iter();
+        changes.for_each(|change| change.apply(board, now));
     }
 }
 
@@ -248,6 +293,9 @@ async fn go_on(
             }
             let known = following.people.people().answered().max(state.memory.trusted());
             services.clock_is_behind(known.is_some_and(|known| now + LATE < known));
+        }
+        if let Some(backups) = &people.backups {
+            backups.follow(state, parts.clock.now(), &parts.zone.zone());
         }
         people.look_at_company(&mut state.board, parts.clock.now());
         watch.look(state, parts.clock.as_ref(), parts.monotonic.as_ref());

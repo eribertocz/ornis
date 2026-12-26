@@ -132,6 +132,15 @@ impl Board {
             .retain(|notice| !matches!(notice.cause, Cause::RolesDiffer { .. }) || differs(&notice.cause));
     }
 
+    /// The folders of the backups that count are only `folders`: the notices of any other, which was in use or chosen
+    /// before, are solved (BKP-1.7, BKP-1.8).
+    pub fn keep_only_backup_folders(&mut self, folders: &[String]) {
+        self.notices.retain(|notice| match &notice.cause {
+            Cause::BackupFolderAbsent { folder } | Cause::BackupNoneInFolder { folder } => folders.contains(folder),
+            _ => true,
+        });
+    }
+
     /// Close the notice of `cause` for `viewer`, who sees it. It stays closed while its cause
     /// lasts; one that only tells of something done disappears.
     pub fn close(&mut self, cause: &Cause, viewer: &Viewer) -> Result<(), CannotClose> {

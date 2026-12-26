@@ -6,6 +6,8 @@ members = [
     "crates/ornis-acme",
     "crates/ornis-archive",
     "crates/ornis-authority",
+    "crates/ornis-backup",
+    "crates/ornis-backup-helper",
     "crates/ornis-bom",
     "crates/ornis-catalog",
     "crates/ornis-certificates",
@@ -42,6 +44,7 @@ members = [
     "crates/ornis-test-fixtures",
     "crates/ornis-trust",
     "crates/ornis-updater",
+    "crates/ornis-updater-files",
     "crates/ornis-windows",
 ]
 exclude = ["fuzz"]
@@ -64,12 +67,22 @@ strip = "symbols"
 
 # The check of the record is measured in the tests (ADM-6.2): what it runs is optimized as in a
 # release, so that the time measured is that of the program and not that of a debug build.
+# So is what encrypts a backup, whose tests read whole files many times.
 [profile.dev.package]
+age = { opt-level = 3 }
 aws-lc-rs = { opt-level = 3 }
+chacha20 = { opt-level = 3 }
+chacha20poly1305 = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
 jiff = { opt-level = 3 }
 jiff-core = { opt-level = 3 }
+keccak = { opt-level = 3 }
+ornis-backup = { opt-level = 3 }
+ml-kem = { opt-level = 3 }
+module-lattice = { opt-level = 3 }
 ornis-clock = { opt-level = 3 }
 ornis-record = { opt-level = 3 }
+poly1305 = { opt-level = 3 }
 serde_core = { opt-level = 3 }
 serde_json = { opt-level = 3 }
 

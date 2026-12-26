@@ -5,7 +5,7 @@ use crate::foreign::holds_another;
 use crate::ground::{Ground, Inside};
 use crate::windows_services::account;
 use ornis_module::{Folder, Purpose, ServiceName};
-use ornis_windows::{Allowed, allow, give_to_the_system, owner_of, rename_durably};
+use ornis_windows::{Allowed, allow, give_to_the_system, owner_of, remove_tree, rename_durably};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
@@ -20,6 +20,9 @@ pub(crate) const SYSTEM: [&str; 3] = [
 ];
 /// The attribute of a link, of any kind (`FILE_ATTRIBUTE_REPARSE_POINT`).
 const LINK: u32 = 0x400;
+
+/// How many things are deleted in one folder before it is a failure.
+const MOST: usize = 5_000_000;
 
 /// The folders of this computer.
 #[derive(Clone, Copy, Debug, Default)]
@@ -141,19 +144,7 @@ impl Ground for WindowsGround {
 
     fn remove(&self, folders: &[Folder]) -> Result<(), SystemError> {
         for folder in folders.iter().rev() {
-            let found = std::fs::symlink_metadata(&folder.path);
-            let is_link = found.is_ok_and(|found| found.file_attributes() & LINK != 0);
-            // An account may turn an empty folder of its own into a link: the link goes, not what it
-            // leads to.
-            let removed = if is_link {
-                std::fs::remove_dir(&folder.path)
-            } else {
-                std::fs::remove_dir_all(&folder.path)
-            };
-            match removed {
-                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
+            remove_tree(&folder.path, MOST)?;
         }
         Ok(())
     }
@@ -174,7 +165,7 @@ impl Ground for WindowsGround {
     }
 
     fn bytes_in(&self, path: &Path) -> Result<u64, SystemError> {
-        Ok(crate::foreign::bytes_in(path)?)
+        Ok(crate::open_folder::bytes_in(path)?)
     }
 
     fn remove_secret(&self, folder: &Folder, name: &str) -> Result<(), SystemError> {
@@ -218,7 +209,12 @@ impl Ground for WindowsGround {
         }
     }
 
-    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
-        crate::windows_chosen::make_inside(chosen, inside)
+    fn make_inside_a_disk(
+        &self,
+        chosen: &Path,
+        inside: &Inside<'_>,
+        may_lack_owners: bool,
+    ) -> Result<bool, SystemError> {
+        crate::windows_chosen::make_inside(chosen, inside, may_lack_owners)
     }
 }

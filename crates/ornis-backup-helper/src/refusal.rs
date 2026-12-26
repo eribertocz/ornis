@@ -1,0 +1,111 @@
+//! Why the helper did not do what was asked.
+
+use crate::message::{Answer, Outcome};
+use ornis_backup::BackupError;
+use ornis_durable::DocumentError;
+use ornis_findings::Code;
+use std::fmt;
+
+/// Why the helper did not do what was asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The message is none that the helper reads.
+    Invalid,
+    /// No row is installed, or what is known of it cannot be read.
+    Row,
+    /// The installed row has no such module, or it is not copied so.
+    Unknown,
+    /// The installation has no name yet: its address was never prepared.
+    NoAddress,
+    /// There is no recovery key, or no person confirmed it.
+    NoRecoveryKey,
+    /// A person confirmed the recovery key: it is not replaced.
+    Confirmed,
+    /// This task checked no backup.
+    NotChecked,
+    /// The issuing helper did not say which root there is.
+    Authority,
+    /// What the helper keeps could not be read or written.
+    Kept(DocumentError),
+    /// The backup could not be made, or is not right.
+    Backup(BackupError),
+    /// The exchange folder of this module, or of the provider, could not be emptied or filled.
+    Exchange(String, BackupError),
+}
+
+impl From<DocumentError> for Refusal {
+    fn from(error: DocumentError) -> Self {
+        Self::Kept(error)
+    }
+}
+
+impl From<BackupError> for Refusal {
+    fn from(error: BackupError) -> Self {
+        Self::Backup(error)
+    }
+}
+
+impl Refusal {
+    /// How the request ended, the word for it, and its code.
+    const fn told(&self) -> (Outcome, &'static str, Option<Code>) {
+        use Outcome::{Failed, Refused};
+        const INCOMPLETE: Option<Code> = Some(Code::BackupIncomplete);
+        match self {
+            Self::Invalid => (Refused, "invalid", None),
+            Self::Row => (Refused, "row", None),
+            Self::Unknown => (Refused, "unknown", None),
+            Self::NoAddress => (Refused, "no-address", None),
+            Self::NoRecoveryKey => (Refused, "no-recovery-key", None),
+            Self::Confirmed => (Refused, "confirmed", None),
+            Self::NotChecked => (Refused, "not-checked", None),
+            Self::Authority => (Failed, "authority", INCOMPLETE),
+            Self::Kept(_) => (Failed, "kept", None),
+            Self::Exchange(..) => (Failed, "system", INCOMPLETE),
+            Self::Backup(error) => match error {
+                BackupError::Name(_) => (Failed, "name", INCOMPLETE),
+                BackupError::Content(_) | BackupError::Files(_) => (Failed, "content", INCOMPLETE),
+                BackupError::Checksum(_) => (Failed, "checksum", INCOMPLETE),
+                BackupError::Format => (Failed, "format", INCOMPLETE),
+                BackupError::Recipient => (Refused, "recipient", INCOMPLETE),
+                BackupError::Key => (Refused, "key", Some(Code::BackupKeyWrong)),
+                BackupError::Signature => (Refused, "signature", Some(Code::BackupSignatureInvalid)),
+                BackupError::System(_) => (Failed, "system", None),
+            },
+        }
+    }
+
+    /// The answer that says it.
+    pub fn answer(&self) -> Answer {
+        let (outcome, reason, code) = self.told();
+        let item = match self {
+            Self::Exchange(item, _)
+            | Self::Backup(
+                BackupError::Name(item)
+                | BackupError::Content(item)
+                | BackupError::Files(item)
+                | BackupError::Checksum(item),
+            ) => Some(item.clone()),
+            _ => None,
+        };
+        Answer {
+            reason: Some(reason),
+            code: code.map(Code::as_str),
+            item,
+            ..Answer::new(outcome)
+        }
+    }
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // For whoever looks for the cause in the log: the name of a file, never what is in it.
+        match self {
+            Self::Kept(error) => write!(formatter, "kept, {error}"),
+            Self::Exchange(module, error) => write!(formatter, "exchange of {module}, {error}"),
+            Self::Backup(error) => write!(formatter, "{}, {error}", self.told().1),
+            _ => formatter.write_str(self.told().1),
+        }
+    }
+}
+
+impl std::error::Error for Refusal {}

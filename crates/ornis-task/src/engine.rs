@@ -166,6 +166,10 @@ impl Engine {
             step: step.identifier().to_owned(),
         };
         self.write_journal(task, applying)?;
+        if step.gives_services_back() {
+            self.remove(HOLD_FILE)?;
+            task.held = false;
+        }
         let applied = step.apply(&context);
         context.log_step(level_of(&applied), step.identifier(), "apply");
         applied?;

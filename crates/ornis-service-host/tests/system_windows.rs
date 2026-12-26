@@ -270,16 +270,28 @@ fn prc_5_4_case_19h_a_service_keeps_only_the_privileges_that_it_declares() {
         let kept: Vec<&str> = log.split_whitespace().filter(|word| word.starts_with("Se")).collect();
         assert_eq!(kept, ["SeChangeNotifyPrivilege"], "{log}");
     }
-    let of_the_updater = said("sc.exe", &["qprivs", "ornis-updater"]);
-    let kept: Vec<&str> = of_the_updater
-        .split_whitespace()
-        .filter(|word| word.starts_with("Se") && word.ends_with("Privilege"))
-        .collect();
-    assert_eq!(
-        kept,
-        ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"],
-        "{of_the_updater}"
-    );
+    for (service, declared) in [
+        (
+            "ornis-updater",
+            &["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"][..],
+        ),
+        (
+            "ornis-backup-helper",
+            &[
+                "SeBackupPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeRestorePrivilege",
+                "SeTakeOwnershipPrivilege",
+            ],
+        ),
+    ] {
+        let said = said("sc.exe", &["qprivs", service]);
+        let words = said.split_whitespace();
+        let kept: Vec<&str> = words
+            .filter(|word| word.starts_with("Se") && word.ends_with("Privilege"))
+            .collect();
+        assert_eq!(kept, declared, "{said}");
+    }
 }
 
 #[test]
@@ -493,7 +505,7 @@ fn prc_6_2_case_41_the_job_object_has_the_limit_of_processes() {
 /// What `ornis` waits for before it writes in a file that the module writes too.
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
-fn dlv_6_11_a_service_that_the_system_starts_again_has_not_ended() {
+fn dlv_6_11_case_15s_a_service_that_the_system_starts_again_has_not_ended() {
     let world = World::new();
     let has_ended = |owner: Owner| world.manager.has_ended(&owner.service()).expect("known");
     assert!(has_ended(FIRST), "nobody started it");

@@ -23,8 +23,14 @@ mod linux_files;
 #[cfg(target_os = "linux")]
 mod linux_ground;
 #[cfg(target_os = "linux")]
+mod linux_mounts;
+#[cfg(target_os = "linux")]
+mod linux_open_folder;
+#[cfg(target_os = "linux")]
 mod linux_removal;
 mod manager;
+#[cfg(any(target_os = "linux", windows))]
+mod open_folder;
 #[cfg(windows)]
 mod readable;
 mod rows;
@@ -40,17 +46,25 @@ mod windows_chosen;
 #[cfg(windows)]
 mod windows_ground;
 #[cfg(windows)]
+mod windows_open_folder;
+#[cfg(windows)]
 mod windows_services;
 
-pub use chosen::{is_in_a_disk, may_be_chosen, system_folders};
+pub use chosen::{is_hidden_from_ornis, is_in_a_disk, may_be_chosen, system_folders};
 pub use computer::{Computer, OldSystem, SimulatedComputer, ThisComputer, layout_here, memory_here};
 pub use disk_rows::DiskRows;
-pub use error::SystemError;
+pub use error::{SystemError, Unfit};
 pub use foreign::{FOREIGN_LIMIT, open_foreign, read_foreign, read_mark};
 pub use ground::{Ground, Inside};
 #[cfg(target_os = "linux")]
 pub use linux_ground::LinuxGround;
+#[cfg(target_os = "linux")]
+pub use linux_mounts::{Mount, mount_of};
+#[cfg(target_os = "linux")]
+pub use linux_open_folder::{OpenFolder, give_folder};
 pub use manager::{Phase, ServiceManager, Status};
+#[cfg(any(target_os = "linux", windows))]
+pub use open_folder::{NameKind, Named, OpenFile};
 #[cfg(windows)]
 pub use ornis_windows::updater_has_settled;
 #[cfg(windows)]
@@ -62,7 +76,7 @@ pub use simulated_ground::SimulatedGround;
 pub use simulated_rows::SimulatedRows;
 #[cfg(target_os = "linux")]
 pub use systemd::{Systemd, account, updater_has_settled};
-pub use unit::unit;
+pub use unit::{HELPER_OPEN_FILES, unit};
 
 /// Whether the updater has settled since the computer started: this system has no office door, and so no
 /// updater.
@@ -73,5 +87,7 @@ pub const fn updater_has_settled() -> bool {
 
 #[cfg(windows)]
 pub use windows_ground::WindowsGround;
+#[cfg(windows)]
+pub use windows_open_folder::OpenFolder;
 #[cfg(windows)]
 pub use windows_services::WindowsServices;

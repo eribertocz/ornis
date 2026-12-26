@@ -48,6 +48,12 @@ pub trait Step: Send + Sync {
         Vec::new()
     }
 
+    /// Whether the services of the steps before are given back when this one begins, although the task goes on: nothing
+    /// after it touches them. When a later step fails, they are held again only while the task is undone.
+    fn gives_services_back(&self) -> bool {
+        false
+    }
+
     /// The preconditions of the step that are not met, each with the step that fixes it
     /// (EXP-1.3). It changes nothing.
     fn check(&self, context: &Context<'_>) -> Vec<Failure>;

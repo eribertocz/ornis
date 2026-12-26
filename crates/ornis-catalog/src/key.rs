@@ -110,6 +110,12 @@ keys! {
     RECORD_CERTIFICATE_LOADED = "console.record.certificate-loaded";
     RECORD_DOMAIN_PERMISSION = "console.record.domain-permission";
     RECORD_TERMS_ACCEPTED = "console.record.terms-accepted";
+    NOTICE_RECOVERY_KEY_TEST = "notice.recovery-key-test";
+    NOTICE_BACKUP_NONE_IN_FOLDER = "notice.backup-none-in-folder";
+    FOLDER_NO_OWNERS = "folder.no-owners";
+    FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
+    FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
+    FOLDER_REFUSED_NOT_MOUNTED = "error.folder-refused.next.not-mounted-at-start";
 }
 
 keys! {
@@ -135,6 +141,9 @@ keys! {
     INSTALL_SPACE = "error.install.space";
     INSTALL_SYSTEM_VERSION = "error.install.system-version";
     FOLDER_REFUSED = "error.folder-refused";
+    BACKUP_INCOMPLETE = "error.backup-incomplete";
+    BACKUP_FOLDER_ABSENT = "error.backup-folder-absent";
+    BACKUP_TEST = "error.backup-test";
     LAST_ADMINISTRATOR = "error.last-administrator";
     CONFIRMATION_REQUIRED = "error.confirmation-required";
     ROLE_UNKNOWN = "error.role-unknown";

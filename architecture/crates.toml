@@ -120,6 +120,12 @@ depends_on = [
     "ornis-windows",
 ]
 
+# The files that the updater keeps, its journal among them, and their forms (PRC-5.8): whoever opens their folder has
+# the right.
+[crates.ornis-updater-files]
+layer = "tasks"
+depends_on = ["ornis-durable", "ornis-firewall", "ornis-module", "ornis-trust"]
+
 # The verification of the files of a row, which needs no right: the updater gives it the copies (INS-1.3).
 [crates.ornis-row-files]
 layer = "doors"
@@ -170,6 +176,11 @@ depends_on = ["ornis-windows"]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 
+# The format of a backup: its archive, its manifest, its encryption and its signature (BKP-2). It opens no file.
+[crates.ornis-backup]
+layer = "doors"
+depends_on = ["ornis-clock", "ornis-findings", "ornis-random", "ornis-release-files"]
+
 # The program `ornis` (PRC-1.2).
 [crates.ornis]
 layer = "programs"
@@ -177,6 +188,7 @@ depends_on = [
     "ornis-access",
     "ornis-acme",
     "ornis-authority",
+    "ornis-backup",
     "ornis-catalog",
     "ornis-certificates",
     "ornis-clock",
@@ -196,6 +208,7 @@ depends_on = [
     "ornis-ports",
     "ornis-random",
     "ornis-record",
+    "ornis-release-files",
     "ornis-release-sheet",
     "ornis-schedule",
     "ornis-services",
@@ -238,6 +251,27 @@ depends_on = [
     "ornis-windows",
 ]
 
+# The one program that reads the state and the secrets of every service, and gives them only encrypted (PRC-5.6).
+[crates.ornis-backup-helper]
+layer = "programs"
+depends_on = [
+    "ornis-backup",
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-compatibility",
+    "ornis-durable",
+    "ornis-findings",
+    "ornis-local-call",
+    "ornis-module",
+    "ornis-random",
+    "ornis-release-files",
+    "ornis-release-sheet",
+    "ornis-services",
+    "ornis-test-fixtures",
+    "ornis-updater-files",
+    "ornis-windows",
+]
+
 # The small privileged service with a closed list of operations (PRC-5.2).
 [crates.ornis-updater]
 layer = "programs"
@@ -262,6 +296,7 @@ depends_on = [
     "ornis-sigstore",
     "ornis-test-fixtures",
     "ornis-trust",
+    "ornis-updater-files",
     "ornis-windows",
 ]
 

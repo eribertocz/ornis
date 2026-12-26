@@ -9,7 +9,7 @@ mod support;
 use ornis_findings::Module;
 use ornis_local_call::CallerKind;
 use ornis_module::{Layout, Owner, ServiceName};
-use ornis_services::{Phase, ServiceManager, SystemError};
+use ornis_services::{Phase, ServiceManager, SystemError, Unfit};
 use ornis_updater::{INSTALLED_FILE, PERMISSION_FILE, Refusal, TABLE_FILE, is_in_a_disk, may_be_chosen};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -293,6 +293,35 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_a_plain_one_of_a_disk() {
     let answer = world.ask(&json!({ "kind": "allow-folder", "folder": linked, "usage": "seals" }));
     assert_eq!(answer["code"], "ORN_PRC_FOLDER_REFUSED");
     assert_eq!(world.manager.allowed().len(), 1);
+}
+
+/// The rule alone, against the ground in memory: the real disks are in `ornis-services`.
+#[test]
+fn prc_5_2_cases_22k_22l_and_22m_the_answer_says_which_disk_does_not_serve() {
+    let world = World::installed("disks");
+    let disk = if cfg!(windows) { "C:" } else { "" };
+    let ask = |folder: &str, usage: &str| {
+        let answer = world.ask(&json!({ "kind": "allow-folder", "folder": format!("{disk}{folder}"), "usage": usage }));
+        let said = |name: &str| answer[name].as_str().unwrap_or("none").to_owned();
+        (said("reason"), said("code"), answer["keeps_owners"].clone())
+    };
+    let no = |reason: &str| (reason.to_owned(), "ORN_PRC_FOLDER_REFUSED".to_owned(), Value::Null);
+    let made = |keeps_owners: bool| ("none".to_owned(), "none".to_owned(), json!(keeps_owners));
+    for (folder, unfit) in [
+        ("/mnt/exfat", Unfit::NoOwners),
+        ("/mnt/fat32", Unfit::Fat32),
+        ("/mnt/desktop", Unfit::NotMountedAtStart),
+    ] {
+        world.ground.unfit(format!("{disk}{folder}"), unfit);
+    }
+    assert_eq!(ask("/mnt/exfat", "seals"), no("folder-no-owners"));
+    for usage in ["backups", "seals"] {
+        assert_eq!(ask("/mnt/fat32", usage), no("folder-fat32"));
+        assert_eq!(ask("/mnt/desktop", usage), no("folder-not-mounted-at-start"));
+    }
+    assert!(world.ground.inside().is_empty() && world.manager.allowed().is_empty());
+    assert_eq!(ask("/mnt/exfat", "backups"), made(false));
+    assert_eq!(ask("/mnt/other", "backups"), made(true));
 }
 
 #[test]

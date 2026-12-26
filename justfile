@@ -61,7 +61,7 @@ system:
     if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo --preserve-env"
     fi
-    just _report system cargo test -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1 --skip real_program
+    just _report system cargo test -p ornis-backup-helper -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1 --skip real_program
 
 # The tests against Pebble and BIND 9, the programs of `tests/acme/programs.json`, which this gets first: only on Linux
 # x86-64 and with the rights of an administrator (NET-3, decision 77). Without a program they fail.
@@ -78,6 +78,17 @@ acme:
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo --preserve-env"
     fi
     just _report acme cargo test -p ornis-issuing-helper --test real_programs -p ornis --test real_authority --locked --no-fail-fast -- --ignored --test-threads=1
+
+# A backup opened with the standard `age`, built from the source whose hashes are in `tests/age/go.sum`, and with the `tar`
+# of the system (BKP-2.1, case 2).
+standard-tools:
+    #!/usr/bin/env bash
+    set -eu
+    folder="$(mktemp -d)"
+    trap 'rm -rf "${folder}"' EXIT
+    go -C tests/age build -mod=readonly -trimpath -o "${folder}/age" filippo.io/age/cmd/age
+    export ORNIS_AGE="${folder}/age"
+    just _report standard-tools cargo test -p ornis-backup --test format --locked -- --ignored
 
 # Every dependency approved in `deny.toml`; licences and advisories (ENG-1.5).
 dependencies:

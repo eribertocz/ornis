@@ -3,8 +3,9 @@
 
 use crate::layout::{Layout, System};
 use crate::name::Owner;
+use crate::role::{Role, Service};
 use crate::service::{HostedSettings, NewCertificate};
-use crate::services::{Installation, Role, Service};
+use crate::services::Installation;
 use ornis_durable::Version;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

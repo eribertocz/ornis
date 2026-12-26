@@ -47,6 +47,8 @@ allow = [
     "ornis-acme",
     "ornis-archive",
     "ornis-authority",
+    "ornis-backup",
+    "ornis-backup-helper",
     "ornis-bom",
     "ornis-catalog",
     "ornis-certificates",
@@ -84,6 +86,7 @@ allow = [
     "ornis-test-fixtures",
     "ornis-trust",
     "ornis-updater",
+    "ornis-updater-files",
     "ornis-windows",
     # serde (TEC-1, formats).
     "serde",

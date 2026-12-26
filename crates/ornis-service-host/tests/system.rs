@@ -6,174 +6,15 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_findings::Module;
+mod support;
+
 use ornis_module::{Folder, Installation, Layout, Owner, Purpose, folders_of};
-use ornis_release_sheet::{ReleaseSheet, SheetReader};
 use ornis_services::{Ground, Inside, LinuxGround, Phase, ServiceManager, Status, SystemError, Systemd};
-use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, symlink};
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
-
-const SERVICE: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/service-1-1.json");
-const FIRST: Owner = Owner::Module(Module::Accipiter);
-const SECOND: Owner = Owner::Module(Module::Ceyx);
-/// What a module that works does: it is ready while its file `ready` is there.
-const SERVES: &str = "trap 'exit 0' TERM; echo started; while :; do sleep 0.05; done";
-
-/// The sheet of an invented service whose program is a script.
-fn sheet(module: &str, script: &str) -> ReleaseSheet {
-    let mut sheet: Value = serde_json::from_str(&SERVICE.replace("accipiter", module)).expect("JSON");
-    sheet["commands"]["start"] = json!(["-c", script]);
-    sheet["commands"]["probe"] = json!(["-c", format!("test ! -e /etc/ornis/{module}/silent")]);
-    sheet["configuration"]["bindings"]["peer_places"] = json!([]);
-    sheet["resources"]["memory_mib"] = json!(32);
-    let bytes = serde_json::to_vec(&sheet).expect("JSON");
-    SheetReader::new()
-        .expect("a schema")
-        .read(&bytes)
-        .expect("a valid sheet")
-}
-
-/// An installation in this computer, removed when it drops.
-struct World {
-    installation: Installation,
-    manager: Systemd,
-}
-
-impl World {
-    fn new(first: &str, second: &str) -> Self {
-        let layout = Layout::linux(Path::new("/"));
-        let sheets = vec![sheet("accipiter", first), sheet("ceyx", second)];
-        let world = Self {
-            // So little memory that each limit is twice its need: 64 MiB.
-            installation: Installation::new(layout.clone(), sheets, 1),
-            manager: Systemd::new(layout.clone()),
-        };
-        let services = world.installation.services();
-        world.manager.install(&services).expect("installed");
-        LinuxGround.make(&folders_of(&world.installation)).expect("made");
-        let row = layout.programs().join("1.0.0");
-        for owner in [Owner::Ornis, FIRST, SECOND] {
-            std::fs::create_dir_all(row.join(owner.as_str())).expect("a folder");
-        }
-        std::fs::create_dir_all(row.join("services")).expect("a folder");
-        symlink("1.0.0", layout.current()).expect("a link");
-        let host = layout.program(Owner::Ornis, "ornis-service-host");
-        std::fs::copy(env!("CARGO_BIN_EXE_ornis-service-host"), host).expect("copied");
-        for owner in [FIRST, SECOND] {
-            std::fs::copy("/bin/sh", layout.program(owner, owner.as_str())).expect("copied");
-        }
-        for name in ["ornis", "ornis-updater"] {
-            let script = "#!/bin/sh\n[ \"$1\" = settle ] || exec sleep 1000\n";
-            let path = layout.program(Owner::Ornis, name);
-            std::fs::write(&path, script).expect("written");
-            std::fs::set_permissions(&path, PermissionsExt::from_mode(0o755)).expect("a mode");
-        }
-        for service in &services {
-            let hosted = serde_json::to_vec(&service.hosted).expect("JSON");
-            std::fs::write(layout.hosted(&service.name), hosted).expect("written");
-        }
-        world
-    }
-
-    fn start(&self, owner: Owner) {
-        self.manager.start(&owner.service()).expect("started");
-    }
-
-    fn status(&self, owner: Owner) -> Status {
-        self.manager.status(&owner.service()).expect("known")
-    }
-
-    /// Wait until `owner` is in `phase`.
-    fn until(&self, owner: Owner, phase: Phase) {
-        until(&format!("{owner:?} {phase:?}"), || self.status(owner).phase == phase);
-    }
-
-    fn silent(&self, owner: Owner, silent: bool) {
-        let file = self.installation.layout().configuration(owner).join("silent");
-        if silent {
-            std::fs::write(file, "").expect("written");
-        } else {
-            std::fs::remove_file(file).expect("removed");
-        }
-    }
-
-    fn hold(&self, folder: Owner, file: &str, services: &[&str]) {
-        let layout = self.installation.layout();
-        let folder = match folder {
-            Owner::Ornis => layout.state(Owner::Ornis),
-            _ => layout.updater(),
-        };
-        let hold = json!({ "version": 1, "task": "a", "services": services });
-        std::fs::write(folder.join(file), hold.to_string()).expect("written");
-    }
-}
-
-impl Drop for World {
-    fn drop(&mut self) {
-        // The updater ends by itself once it has removed the rest; the script in its place does not, and
-        // the next test would find the service running.
-        let stopped = Command::new("systemctl").args(["stop", "ornis-updater"]).status();
-        let is_stopped = stopped.is_ok_and(|status| status.success());
-        let removed = self.manager.remove(&self.installation.services());
-        let cleared = LinuxGround.remove(&folders_of(&self.installation));
-        if !std::thread::panicking() {
-            assert_eq!((is_stopped, removed, cleared), (true, Ok(()), Ok(())));
-        }
-    }
-}
-
-fn until(what: &str, done: impl Fn() -> bool) {
-    let started = Instant::now();
-    while !done() {
-        assert!(started.elapsed() < Duration::from_secs(30), "never: {what}");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-/// The processes of the service of `owner`: the host and its module.
-fn processes(owner: Owner) -> Vec<String> {
-    let name = owner.service();
-    let found = Command::new("pgrep").args(["-u", name.as_str()]).output().expect("ran");
-    let found = String::from_utf8(found.stdout).expect("text");
-    found.lines().map(str::to_owned).collect()
-}
-
-/// Run `script` as the account of `owner`, with the groups that systemd gives to `ornis`.
-fn as_account(owner: Owner, groups: &[u32], script: &str) -> bool {
-    let users = std::fs::read_to_string("/etc/passwd").expect("readable");
-    let line = users
-        .lines()
-        .find(|line| line.starts_with(&format!("{}:", owner.service())));
-    let fields: Vec<&str> = line.expect("an account").split(':').collect();
-    let (user, group): (u32, u32) = (fields[2].parse().expect("a user"), fields[3].parse().expect("a group"));
-    let groups: Vec<String> = groups.iter().map(u32::to_string).collect();
-    let groups = if groups.is_empty() {
-        "--clear-groups".to_owned()
-    } else {
-        format!("--groups={}", groups.join(","))
-    };
-    let mut command = Command::new("setpriv");
-    command.args([format!("--reuid={user}"), format!("--regid={group}"), groups]);
-    command.args(["/bin/sh", "-c", script]).current_dir("/");
-    command.output().expect("ran").status.success()
-}
-
-/// The group of the account of `owner`.
-fn group_of(owner: Owner) -> u32 {
-    let groups = std::fs::read_to_string("/etc/group").expect("readable");
-    let line = groups
-        .lines()
-        .find(|line| line.starts_with(&format!("{}:", owner.service())));
-    line.expect("a group")
-        .split(':')
-        .nth(2)
-        .expect("a number")
-        .parse()
-        .expect("a number")
-}
+use std::time::Duration;
+use support::{FIRST, SECOND, SERVES, World, as_account, group_of, processes, sheet, until};
 
 #[test]
 #[ignore = "it installs services in this computer: `just system` runs it"]
@@ -546,12 +387,19 @@ fn prc_6_1_case_11_a_service_over_its_limit_is_stopped_and_started_again() {
     let world = World::new(&script, SERVES);
     world.start(FIRST);
     until("the first run", || Path::new(place).exists());
+    let shown = |property: &str| {
+        let output = Command::new("systemctl")
+            .args(["show", "-p", property, "--value", "ornis-accipiter"])
+            .output();
+        let text = String::from_utf8(output.expect("ran").stdout).expect("text");
+        text.trim().to_owned()
+    };
+    // The first run counts as running too, until the system stops it: only the second one stays.
+    until("the second start", || {
+        shown("NRestarts").parse::<u32>().is_ok_and(|starts| starts >= 1)
+    });
     world.until(FIRST, Phase::Running);
-    let shown = Command::new("systemctl")
-        .args(["show", "-p", "MemoryMax", "--value", "ornis-accipiter"])
-        .output();
-    let shown = String::from_utf8(shown.expect("ran").stdout).expect("text");
-    assert_eq!(shown.trim(), (64_u64 << 20).to_string());
+    assert_eq!(shown("MemoryMax"), (64_u64 << 20).to_string());
     // It is enforced, not only written.
     let limit = std::fs::read_to_string("/sys/fs/cgroup/system.slice/ornis-accipiter.service/memory.max");
     assert_eq!(limit.expect("a limit").trim(), (64_u64 << 20).to_string());

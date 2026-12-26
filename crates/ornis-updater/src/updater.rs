@@ -1,6 +1,5 @@
 //! The updater: what it holds, and which operation does what (PRC-5.2).
 
-use crate::kept::{Installed, Kept};
 use crate::leaf::LeafIssuer;
 use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
 use crate::network::NetworkDoors;
@@ -11,9 +10,10 @@ use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
 use ornis_findings::Version;
 use ornis_local_call::CallerKind;
-use ornis_module::{Installation, Layout, Role, Service, System};
+use ornis_module::{Installation, Layout, Service, System};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_services::{Computer, Ground, Rows, ServiceManager};
+use ornis_updater_files::{Installed, Kept};
 use std::sync::Arc;
 
 /// The updater of one computer, with every door that it uses.
@@ -112,7 +112,7 @@ impl Updater {
             Operation::WriteSecret { module, secret } => {
                 return self.write_certificate(&installed, task, module, secret);
             }
-            Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
+            Operation::AllowFolder { folder, usage } => return self.allow_folder(&installed, folder, *usage),
             Operation::Provider { on } => self.turn_provider(&installed, *on),
             Operation::RenewProvider {} => self.renew_provider(&installed, task),
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
@@ -140,8 +140,7 @@ impl Updater {
             return Err(Refusal::NotOnThisSystem);
         }
         let services = self.installation(installed)?.services();
-        let is_a_helper = |role| matches!(role, Role::Updater | Role::IssuingHelper);
-        let known = |service: &&Service| service.name.as_str() == name && !is_a_helper(service.role);
+        let known = |service: &&Service| service.name.as_str() == name && !service.role.is_a_helper();
         let service = services.iter().find(known).ok_or(Refusal::Unknown)?;
         if action == Action::Reload {
             return Ok(self.manager.reload(&service.name)?);

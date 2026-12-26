@@ -81,10 +81,13 @@ fn without_links(options: &mut OpenOptions) -> &mut OpenOptions {
     std::os::windows::fs::OpenOptionsExt::custom_flags(options, OPEN_THE_LINK)
 }
 
-/// Make the system refuse to open a link with `options`.
+/// Make the system refuse to open a link with `options`, and never wait for the other end of a pipe.
 #[cfg(unix)]
 fn without_links(options: &mut OpenOptions) -> &mut OpenOptions {
-    let flag = rustix::fs::OFlags::NOFOLLOW.bits().cast_signed();
+    use rustix::fs::OFlags;
+    let flag = (OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY)
+        .bits()
+        .cast_signed();
     std::os::unix::fs::OpenOptionsExt::custom_flags(options, flag)
 }
 
@@ -155,7 +158,16 @@ impl Disk for SystemDisk {
         let file = if self.reads_links {
             File::open(path)
         } else {
-            open(OpenOptions::new().read(true), &path)
+            // The disk may be of anybody: a pipe or a device never ends.
+            let is_a_file = |file: &File| file.metadata().is_ok_and(|found| found.is_file());
+            let file = open(OpenOptions::new().read(true), &path);
+            file.and_then(|file| {
+                if is_a_file(&file) {
+                    Ok(file)
+                } else {
+                    Err(ErrorKind::PermissionDenied.into())
+                }
+            })
         };
         let file = found(file)?;
         Ok(file.map(|file| Box::new(file) as Box<dyn Read + Send>))

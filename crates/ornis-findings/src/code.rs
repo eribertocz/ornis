@@ -68,6 +68,18 @@ pub enum Code {
     ServiceDown,
     /// The folder chosen cannot be used for backups or seals (PRC-5.2).
     FolderRefused,
+    /// A part of a backup failed its check (BKP-1.6).
+    BackupIncomplete,
+    /// There is not enough room for a backup or for its test (BKP-1.5, BKP-3.1).
+    BackupSpace,
+    /// The backup folder cannot be reached (BKP-1.7).
+    BackupFolderAbsent,
+    /// The key does not open the backup (BKP-5.1).
+    BackupKeyWrong,
+    /// The manifest of a backup is not signed by the key expected (BKP-5.1).
+    BackupSignatureInvalid,
+    /// The restore test of a backup failed (BKP-3.3).
+    BackupTestFailed,
     /// A file to install failed its verification (INS-1.3).
     InstallUnverified,
     /// A folder of the installation was already there and is not of the system (PRC-5.9).
@@ -122,7 +134,7 @@ pub enum Code {
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 32] = [
+    pub const PLATFORM: [Self; 38] = [
         Self::ConfigurationInvalid,
         Self::TaskRunning,
         Self::StateUnusable,
@@ -130,6 +142,12 @@ impl Code {
         Self::AlreadyRunning,
         Self::ServiceDown,
         Self::FolderRefused,
+        Self::BackupIncomplete,
+        Self::BackupSpace,
+        Self::BackupFolderAbsent,
+        Self::BackupKeyWrong,
+        Self::BackupSignatureInvalid,
+        Self::BackupTestFailed,
         Self::InstallUnverified,
         Self::InstallFolderTaken,
         Self::PortInUse,
@@ -232,6 +250,19 @@ impl Code {
             Self::AcmeLimit => "ORN_NET_ACME_LIMIT",
             Self::DnsNotUpdated => "ORN_NET_DNS_NOT_UPDATED",
             Self::CertificateInvalid => "ORN_NET_CERTIFICATE_INVALID",
+            _ => self.of_backups(),
+        }
+    }
+
+    /// The text of a code of backups.
+    const fn of_backups(self) -> &'static str {
+        match self {
+            Self::BackupIncomplete => "ORN_BKP_INCOMPLETE",
+            Self::BackupSpace => "ORN_BKP_SPACE",
+            Self::BackupFolderAbsent => "ORN_BKP_FOLDER_ABSENT",
+            Self::BackupKeyWrong => "ORN_BKP_KEY_WRONG",
+            Self::BackupSignatureInvalid => "ORN_BKP_SIGNATURE_INVALID",
+            Self::BackupTestFailed => "ORN_BKP_TEST_FAILED",
             _ => self.of_people(),
         }
     }

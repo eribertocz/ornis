@@ -1,5 +1,6 @@
 //! The interface of a local call.
 
+use crate::stream::{Pieces, ServeStream};
 use std::fmt;
 use std::io::{Error, ErrorKind};
 
@@ -74,6 +75,12 @@ pub trait Caller: Send + Sync {
     /// Send `message` and wait for its answer. Nothing is sent before the system says that the
     /// other end runs as the account of the receiver.
     fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError>;
+
+    /// The same, to a receiver that serves with a stream: the pieces of both ends go through `pieces`. An error of
+    /// `pieces` ends the call.
+    fn call_with(&self, _message: &[u8], _pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        Err(CallError::Failed(ErrorKind::Unsupported))
+    }
 }
 
 /// The end that answers.
@@ -83,6 +90,12 @@ pub trait Receiver: Send {
     /// to that connection alone, which is closed with no answer: `serve` was not called, unless the
     /// caller left before its answer.
     fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError>;
+
+    /// The same, with a stream between the message and the answer. The memory of both is overwritten: a key may have
+    /// been in them. Whoever calls with [`Caller::call_with`] is served with this.
+    fn serve_next_with(&mut self, _serve: ServeStream<'_>) -> Result<(), CallError> {
+        Err(CallError::Failed(ErrorKind::Unsupported))
+    }
 
     /// The same, for a receiver that allows only its one account. The call of an administrator is not
     /// answered here, because `serve` would take it for one of that account.
