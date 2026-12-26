@@ -119,13 +119,16 @@ pub fn updater_files() -> ornis_updater_files::Kept {
 pub struct Pipe {
     pub sent: Vec<u8>,
     pub gives: Vec<u8>,
+    /// Whether the empty piece came, which ends the stream (ARC-1.3).
+    pub is_over: bool,
     /// How many bytes the caller takes before it leaves.
     pub leaves_after: Option<usize>,
 }
 
 impl Stream for Pipe {
     fn send(&mut self, piece: &[u8]) -> std::io::Result<()> {
-        assert!(!piece.is_empty() && piece.len() <= MESSAGE_LIMIT);
+        assert!(!self.is_over && piece.len() <= MESSAGE_LIMIT);
+        self.is_over = piece.is_empty();
         self.sent.extend_from_slice(piece);
         let has_left = self.leaves_after.is_some_and(|most| self.sent.len() > most);
         if has_left {
@@ -271,6 +274,7 @@ impl World {
     pub fn backup_only(&self) -> (Vec<u8>, Value) {
         let mut pipe = Pipe::default();
         let answer = self.ask_as(TASK, &json!({ "kind": "backup" }), &mut pipe);
+        assert_eq!(pipe.is_over, answer["outcome"] == "done", "only a whole one has its end");
         (pipe.sent, answer)
     }
 

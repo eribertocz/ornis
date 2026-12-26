@@ -18,6 +18,14 @@ impl<'stream> Sending<'stream> {
     }
 }
 
+impl Sending<'_> {
+    /// Give the last piece, and the empty one that says that nothing was cut (ARC-1.3).
+    pub fn end(mut self) -> std::io::Result<()> {
+        self.flush()?;
+        self.stream.send(&[])
+    }
+}
+
 impl Write for Sending<'_> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         if self.piece.len() == MESSAGE_LIMIT {

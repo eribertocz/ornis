@@ -131,8 +131,8 @@ impl Helper {
         making.of_ornis(authority)?;
         making.of_provider()?;
         making.of_modules()?;
-        let (manifest, mut sending) = making.writer.finish(&keys.signing)?;
-        sending.flush().map_err(BackupError::from)?;
+        let (manifest, sending) = making.writer.finish(&keys.signing)?;
+        sending.end().map_err(BackupError::from)?;
         Ok(Told {
             bytes: Some(manifest.bytes()),
             instant: Some(manifest.instant.written()),

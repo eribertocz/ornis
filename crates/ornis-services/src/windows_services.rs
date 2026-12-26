@@ -27,8 +27,16 @@ const STOP_MARGIN: Duration = Duration::from_secs(15);
 
 /// The only privilege of a service: to go through the folders above its own (PRC-5.4).
 const SERVICE: [&str; 1] = ["SeChangeNotifyPrivilege"];
-/// Those of the updater and of the backup helper: each also asks the system which account called it (ARC-1.3).
-const OF_THE_SYSTEM: [&str; 2] = ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"];
+/// Those of the updater: it also asks the system which account called it (ARC-1.3).
+const UPDATER: [&str; 2] = ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"];
+/// Those of the backup helper: to read the places of every account and to give them their owner (PRC-5.6). It knows who
+/// calls without any more.
+const READER: [&str; 4] = [
+    "SeBackupPrivilege",
+    "SeChangeNotifyPrivilege",
+    "SeRestorePrivilege",
+    "SeTakeOwnershipPrivilege",
+];
 
 /// The services of this computer.
 #[derive(Clone, Debug)]
@@ -65,10 +73,10 @@ impl WindowsServices {
             },
             is_of_the_system,
             starts_with_the_computer: service.role != Role::Command,
-            privileges: if is_of_the_system {
-                OF_THE_SYSTEM.to_vec()
-            } else {
-                SERVICE.to_vec()
+            privileges: match service.role {
+                Role::Updater => UPDATER.to_vec(),
+                Role::BackupHelper => READER.to_vec(),
+                _ => SERVICE.to_vec(),
             },
             stop: Duration::from_secs(service.hosted.stop_seconds.into()) + STOP_MARGIN,
             rights: if service.role.is_a_helper() {
