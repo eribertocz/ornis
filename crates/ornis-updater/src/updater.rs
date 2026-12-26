@@ -1,6 +1,5 @@
 //! The updater: what it holds, and which operation does what (PRC-5.2).
 
-use crate::kept::{Installed, Kept};
 use crate::leaf::LeafIssuer;
 use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
 use crate::network::NetworkDoors;
@@ -14,6 +13,7 @@ use ornis_local_call::CallerKind;
 use ornis_module::{Installation, Layout, Role, Service, System};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_services::{Computer, Ground, Rows, ServiceManager};
+use ornis_updater_files::{Installed, Kept};
 use std::sync::Arc;
 
 /// The updater of one computer, with every door that it uses.

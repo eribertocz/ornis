@@ -1,7 +1,6 @@
 //! The certificates that the installation does not sign (PRC-5.7, NET-3.6, NET-3.9): `ornis` brings them, and it was
 //! maybe taken over, so each is checked here again before it takes its place.
 
-use crate::kept::Installed;
 use crate::leaf::Places;
 use crate::message::{Period, Secret, Told};
 use crate::refusal::Refusal;
@@ -10,6 +9,7 @@ use ornis_certificates::{Accepted, Address, Expected, Files, Invalid, NAMES, Pla
 use ornis_module::{Folder, Owner};
 use ornis_random::TaskIdentifier;
 use ornis_services::Ground;
+use ornis_updater_files::Installed;
 use std::time::SystemTime;
 
 /// The secret folder of a service.

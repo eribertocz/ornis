@@ -27,6 +27,7 @@ ornis-row-files = { path = "../ornis-row-files" }
 ornis-services = { path = "../ornis-services" }
 ornis-sigstore = { path = "../ornis-sigstore" }
 ornis-trust = { path = "../ornis-trust" }
+ornis-updater-files = { path = "../ornis-updater-files" }
 serde.workspace = true
 serde_json.workspace = true
 zeroize = { workspace = true, features = ["alloc", "serde"] }

@@ -1,10 +1,10 @@
 //! Operation 8: a folder that a person chose for the backups or the seals (PRC-5.2).
 
-use crate::kept::Installed;
 use crate::message::Usage;
 use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_services::{Inside, SystemError, may_be_chosen, system_folders};
+use ornis_updater_files::Installed;
 use std::path::Path;
 
 impl Updater {

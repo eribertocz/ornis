@@ -23,6 +23,11 @@ fn contract(name: &str) -> Value {
     serde_json::from_slice(&std::fs::read(path).expect("a file of the contract")).expect("JSON")
 }
 
+/// The same of the files that it keeps, whose forms are beside the code of their own crate.
+fn kept_contract(name: &str) -> Value {
+    contract(&format!("../../ornis-updater-files/contract/{name}"))
+}
+
 fn requests() -> Vec<Value> {
     contract("examples/request-1.json").as_array().expect("a list").clone()
 }
@@ -198,9 +203,9 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
         ("address-1", world.kept(ADDRESS_FILE).expect("a file")),
     ];
     for (name, written) in files {
-        let schema = contract(&format!("{name}.schema.json"));
+        let schema = kept_contract(&format!("{name}.schema.json"));
         assert!(is_valid(&schema, &written), "{written}");
-        let example = contract(&format!("examples/{name}.json"));
+        let example = kept_contract(&format!("examples/{name}.json"));
         assert!(is_valid(&schema, &example), "{example}");
         let text = example.to_string();
         let read = match name {
@@ -213,5 +218,5 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
         assert!(read, "{name}");
     }
     let installed = world.kept(INSTALLED_FILE).expect("a file");
-    assert_eq!(installed, contract("examples/installed-1.json"));
+    assert_eq!(installed, kept_contract("examples/installed-1.json"));
 }

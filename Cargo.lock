@@ -2649,6 +2649,7 @@ dependencies = [
  "ornis-sigstore",
  "ornis-test-fixtures",
  "ornis-trust",
+ "ornis-updater-files",
  "ornis-windows",
  "rcgen",
  "rustls-pki-types",
@@ -2656,6 +2657,17 @@ dependencies = [
  "serde_json",
  "x509-cert",
  "zeroize",
+]
+
+[[package]]
+name = "ornis-updater-files"
+version = "0.2.2"
+dependencies = [
+ "ornis-durable",
+ "ornis-firewall",
+ "ornis-module",
+ "ornis-trust",
+ "serde",
 ]
 
 [[package]]

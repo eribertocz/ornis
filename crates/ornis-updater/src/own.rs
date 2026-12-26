@@ -1,6 +1,5 @@
 //! The updater of this computer, on the systems with the office door (INS-1.7).
 
-use crate::kept::Kept;
 use crate::leaf::HelperIssuer;
 use crate::network::NetworkDoors;
 use crate::updater::Updater;
@@ -10,6 +9,7 @@ use ornis_durable::{Log, SystemDisk};
 use ornis_module::Layout;
 use ornis_random::SystemRandomness;
 use ornis_services::{DiskRows, ThisComputer, memory_here};
+use ornis_updater_files::Kept;
 use std::sync::Arc;
 
 /// The doors of the network of this computer.
@@ -79,7 +79,8 @@ pub fn updater_here(layout: Layout, log: Arc<dyn Log>) -> Option<Updater> {
         ornis_services::WindowsGround,
     );
     #[cfg(windows)]
-    let disk = ornis_services::ReadableDisk::new(SystemDisk::new(layout.updater()), crate::kept::PERMISSION_FILE);
+    let disk =
+        ornis_services::ReadableDisk::new(SystemDisk::new(layout.updater()), ornis_updater_files::PERMISSION_FILE);
     #[cfg(target_os = "linux")]
     let disk = SystemDisk::new(layout.updater());
     Some(Updater {
