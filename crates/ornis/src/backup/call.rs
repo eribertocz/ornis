@@ -1,6 +1,6 @@
 //! The local call of the backup helper (PRC-5.6), as `ornis` asks: the schemas are in `ornis-backup-helper`.
 
-use ornis_durable::Version;
+use ornis_durable::{Version, Wiped};
 use ornis_local_call::{CallError, Caller, Pieces};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Serialize};
@@ -144,8 +144,8 @@ pub fn ask(
         task: task.to_string(),
         operation,
     };
-    let message = Zeroizing::new(serde_json::to_vec(&request).map_err(|_| HelperError::Answer)?);
-    let answer = Zeroizing::new(caller.call_with(&message, pieces).map_err(HelperError::Call)?);
+    let message = Wiped::json(&request).map_err(|_| HelperError::Answer)?;
+    let answer = Zeroizing::new(caller.call_with(message.as_ref(), pieces).map_err(HelperError::Call)?);
     let answer: Answer = serde_json::from_slice(&answer).map_err(|_| HelperError::Answer)?;
     match answer.outcome {
         Outcome::Done => Ok(answer),

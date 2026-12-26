@@ -1,7 +1,7 @@
 //! The local call of the helper (ARC-1.3): what `ornis` may ask. The schemas are in `contract/`. An unknown version,
 //! operation or field is refused.
 
-use ornis_durable::Version;
+use ornis_durable::{Version, Wiped};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::fmt;
@@ -100,8 +100,11 @@ impl TryFrom<Zeroizing<String>> for Typed {
 impl Typed {
     /// The key without spaces and in capitals, as it was given (BKP-5.1).
     pub fn text(&self) -> Zeroizing<String> {
+        // It never grows: a text that did would leave a part of the key where it was before.
+        let mut text = Zeroizing::new(String::with_capacity(self.0.len()));
         let letters = self.0.chars().filter(|letter| !letter.is_whitespace());
-        Zeroizing::new(letters.map(|letter| letter.to_ascii_uppercase()).collect())
+        letters.for_each(|letter| text.push(letter.to_ascii_uppercase()));
+        text
     }
 }
 
@@ -190,6 +193,6 @@ impl Answer {
     /// The answer as it travels.
     pub fn written(&self) -> Vec<u8> {
         // A structure of texts always has a JSON form.
-        serde_json::to_vec(self).unwrap_or_default()
+        Wiped::json(self).map(Wiped::take).unwrap_or_default()
     }
 }
