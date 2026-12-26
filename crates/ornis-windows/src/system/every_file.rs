@@ -27,8 +27,11 @@ impl OwnRights {
 
 impl Drop for OwnRights {
     fn drop(&mut self) {
-        // SAFETY: the call takes nothing. When it fails, the thread keeps rights that are of its own process.
-        let _back = unsafe { RevertToSelf() };
+        // SAFETY: the call takes nothing.
+        if unsafe { RevertToSelf() } == 0 {
+            // Whatever this thread opened next would be opened with every privilege.
+            std::process::abort();
+        }
     }
 }
 

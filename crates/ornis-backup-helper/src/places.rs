@@ -42,7 +42,8 @@ pub trait Places: Send + Sync {
     /// than a manifest names are refused before they are read, and the error names the owner of the folder (BKP-2.10).
     fn read(&self, folder: &Folder, left_out: LeftOut<'_>, visit: Visit<'_>) -> Result<(), BackupError>;
 
-    /// The bytes of the files in `folder`, more or less: a service may be writing there.
+    /// The bytes of the files in `folder`, more or less: a service may be writing there. More things than a manifest names
+    /// are refused as in a reading.
     fn bytes(&self, folder: &Folder) -> Result<u64, BackupError>;
 
     /// The bytes that still fit in the disk of `folder`.

@@ -3,10 +3,9 @@
 use crate::error::SystemError;
 use crate::foreign::holds_another;
 use crate::ground::{Ground, Inside};
-use crate::windows_removal::remove_tree;
 use crate::windows_services::account;
 use ornis_module::{Folder, Purpose, ServiceName};
-use ornis_windows::{Allowed, allow, give_to_the_system, owner_of, rename_durably};
+use ornis_windows::{Allowed, allow, give_to_the_system, owner_of, remove_tree, rename_durably};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::os::windows::fs::{FileTypeExt, MetadataExt};
@@ -21,6 +20,9 @@ pub(crate) const SYSTEM: [&str; 3] = [
 ];
 /// The attribute of a link, of any kind (`FILE_ATTRIBUTE_REPARSE_POINT`).
 const LINK: u32 = 0x400;
+
+/// How many things are deleted in one folder before it is a failure.
+const MOST: usize = 5_000_000;
 
 /// The folders of this computer.
 #[derive(Clone, Copy, Debug, Default)]
@@ -142,7 +144,7 @@ impl Ground for WindowsGround {
 
     fn remove(&self, folders: &[Folder]) -> Result<(), SystemError> {
         for folder in folders.iter().rev() {
-            remove_tree(&folder.path)?;
+            remove_tree(&folder.path, MOST)?;
         }
         Ok(())
     }

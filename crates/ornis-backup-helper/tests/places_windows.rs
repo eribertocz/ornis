@@ -123,10 +123,8 @@ fn prc_5_4_a_folder_and_a_file_that_deny_everybody_are_read_and_deleted() {
     for path in [folder.join("key"), folder.clone()] {
         icacls(&path, &["/inheritance:r", "/deny", "*S-1-1-0:(F)"]);
     }
-    assert!(
-        std::fs::read_dir(&folder).is_err(),
-        "without the privileges nobody reads it"
-    );
+    // Without asking for it as a backup does, the system says no whatever privileges are enabled.
+    assert!(std::fs::read(folder.join("key")).is_err(), "nobody reads it");
     let plain = vec![("folder/key".to_owned(), Some(b"plain!".to_vec()))];
     assert_eq!(world.read(), Ok(plain));
     let place = the_place(&world);
@@ -167,6 +165,22 @@ fn prc_5_6_the_deepest_folder_is_read_and_emptied() {
     }
     assert_eq!(world.read(), Ok(vec![(vec!["d"; levels].join("/"), None)]));
     assert_eq!(WindowsGround.bytes_in(&place.path), Ok(0));
+    assert_eq!(WindowsGround.remove(std::slice::from_ref(&place)), Ok(()));
+    assert!(!place.path.exists());
+}
+
+/// Names that the short form of a path takes for others: each folder is itself.
+#[test]
+fn prc_5_6_names_that_end_in_a_dot_or_a_space_are_counted_and_deleted_as_what_they_are() {
+    let world = World::new("dots");
+    let place = the_place(&world);
+    for (name, bytes) in [("a", 1), ("a.", 20), ("a ", 300)] {
+        // The path of the world has the prefix with which the system takes a name as it is.
+        std::fs::create_dir(place.path.join(name)).expect("made");
+        std::fs::write(place.path.join(name).join("copy"), vec![7; bytes]).expect("written");
+    }
+    assert_eq!(WindowsGround.bytes_in(&place.path), Ok(321 + 6));
+    assert!(matches!(world.read(), Err(BackupError::Name(_))), "they do not travel");
     assert_eq!(WindowsGround.remove(std::slice::from_ref(&place)), Ok(()));
     assert!(!place.path.exists());
 }

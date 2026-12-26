@@ -5,7 +5,7 @@ use crate::linux_open_folder::OpenFolder;
 #[cfg(windows)]
 use crate::windows_open_folder::OpenFolder;
 use std::ffi::OsString;
-use std::fs::{File, Metadata};
+use std::fs::File;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
 
@@ -40,30 +40,35 @@ struct Seen {
     bytes: u64,
     /// When its content changed last.
     written: (i64, i64),
-    /// When anything of it changed last, which its account cannot set; `None` where the system has no such time.
+    /// When anything of it changed last, which its account does not set as easily; `None` once it has no name.
     changed: Option<(i64, i64)>,
 }
 
 impl Seen {
     #[cfg(target_os = "linux")]
-    fn of(found: &Metadata) -> Self {
+    fn of(file: &File) -> std::io::Result<Self> {
         use std::os::unix::fs::MetadataExt;
-        Self {
+        let found = file.metadata()?;
+        Ok(Self {
             bytes: found.size(),
             written: (found.mtime(), found.mtime_nsec()),
             // Whoever replaces a file whole takes the name of the old one, which is a change of it and not of its content.
             changed: (found.nlink() > 0).then(|| (found.ctime(), found.ctime_nsec())),
-        }
+        })
     }
 
     #[cfg(windows)]
-    fn of(found: &Metadata) -> Self {
+    fn of(file: &File) -> std::io::Result<Self> {
         use std::os::windows::fs::MetadataExt;
-        Self {
+        let found = file.metadata()?;
+        // As on Linux: one whose name went was replaced whole.
+        let has_a_name = ornis_windows::names_of(file)? > 0;
+        let changed = has_a_name.then(|| ornis_windows::change_time_of(file)).transpose()?;
+        Ok(Self {
             bytes: found.file_size(),
             written: (found.last_write_time().cast_signed(), 0),
-            changed: None,
-        }
+            changed: changed.map(|time| (time, 0)),
+        })
     }
 
     fn is_the_same(self, before: Self) -> bool {
@@ -81,14 +86,14 @@ pub struct OpenFile {
 }
 
 impl OpenFile {
-    /// The open `file`, which is as `found` says.
-    pub(crate) fn new(file: File, found: &Metadata) -> Self {
-        let seen = Seen::of(found);
-        Self {
+    /// The open `file`, as it is now.
+    pub(crate) fn new(file: File) -> std::io::Result<Self> {
+        let seen = Seen::of(&file)?;
+        Ok(Self {
             file,
             seen,
             left: seen.bytes,
-        }
+        })
     }
 
     #[cfg(target_os = "linux")]
@@ -103,7 +108,7 @@ impl OpenFile {
 
     /// Whether everything was read, and nobody changed the file since it was opened.
     pub fn was_read_unchanged(&self) -> std::io::Result<bool> {
-        let now = Seen::of(&self.file.metadata()?);
+        let now = Seen::of(&self.file)?;
         Ok(self.left == 0 && now.is_the_same(self.seen))
     }
 }
@@ -116,26 +121,48 @@ impl Read for OpenFile {
     }
 }
 
-/// The folders in `folder`; the bytes of its files are added to `bytes`.
-fn look_in(folder: &OpenFolder, bytes: &mut u64) -> std::io::Result<Vec<OsString>> {
-    let mut folders = Vec::new();
+/// The most that the names of what is counted may take: an account decides how many there are, and those of the folders are
+/// in memory. Each counts less than in the manifest of a backup (BKP-2.10), so what passes this fits in none.
+const MOST: usize = 64 << 20;
+/// What each name takes besides its letters.
+const OF_EACH: usize = 98;
+
+/// What was counted.
+struct Counted {
+    bytes: u64,
+    /// What the names may still take.
+    left: usize,
+}
+
+/// The folders in `folder`; the bytes of its files are added to `counted`.
+fn look_in(folder: &OpenFolder, counted: &mut Counted) -> std::io::Result<Vec<OsString>> {
+    let (mut folders, mut is_too_much) = (Vec::new(), false);
     folder.each(&mut |named| {
+        let Some(left) = counted.left.checked_sub(OF_EACH + named.name.len()) else {
+            is_too_much = true;
+            return false;
+        };
+        counted.left = left;
         match named.kind {
             NameKind::Folder => folders.push(named.name),
-            NameKind::File => *bytes = bytes.saturating_add(named.bytes),
+            NameKind::File => counted.bytes = counted.bytes.saturating_add(named.bytes),
             NameKind::Other => {}
         }
         true
     })?;
+    if is_too_much {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
     Ok(folders)
 }
 
 /// The bytes of the files under the folder `path`, whose parent only the system writes. An account may write in it
 /// meanwhile: every folder is opened from the one that holds it, no link is followed, and what goes away is not counted.
+/// More names than a backup takes are [`ErrorKind::FileTooLarge`].
 pub(crate) fn bytes_in(path: &Path) -> std::io::Result<u64> {
-    let mut bytes = 0;
+    let mut counted = Counted { bytes: 0, left: MOST };
     let top = OpenFolder::to_look(path)?;
-    let inside = look_in(&top, &mut bytes)?;
+    let inside = look_in(&top, &mut counted)?;
     let mut levels = vec![(top, inside)];
     while let Some((folder, names)) = levels.last_mut() {
         let Some(name) = names.pop() else {
@@ -143,7 +170,7 @@ pub(crate) fn bytes_in(path: &Path) -> std::io::Result<u64> {
             continue;
         };
         let inside = folder.folder(&name).and_then(|inner| {
-            let inside = look_in(&inner, &mut bytes)?;
+            let inside = look_in(&inner, &mut counted)?;
             Ok((inner, inside))
         });
         match inside {
@@ -159,5 +186,5 @@ pub(crate) fn bytes_in(path: &Path) -> std::io::Result<u64> {
             Err(error) => return Err(error),
         }
     }
-    Ok(bytes)
+    Ok(counted.bytes)
 }

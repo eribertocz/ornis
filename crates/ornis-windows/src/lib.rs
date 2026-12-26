@@ -50,11 +50,13 @@ pub use system::memory::computer_memory;
 #[cfg(windows)]
 pub use system::permissions::{Access, Grant, protect};
 #[cfg(windows)]
-pub use system::pinned::{DiskFormat, PinnedFolder, is_in_a_local_disk, names_of, path_of};
+pub use system::pinned::{DiskFormat, PinnedFolder, change_time_of, is_in_a_local_disk, names_of, path_of};
 #[cfg(windows)]
 pub use system::pipe::{Accepted, PipeCallers, PipeEnd, PipeInstance};
 #[cfg(windows)]
 pub use system::registry::{say_settled, set_service_environment, smart_app_control, updater_has_settled};
+#[cfg(windows)]
+pub use system::removal::remove_tree;
 #[cfg(windows)]
 pub use system::roots::{distrust_roots, root_certificates, trust_root};
 #[cfg(windows)]

@@ -7,7 +7,7 @@
 
 use crate::open_folder::{NameKind, Named, OpenFile};
 use ornis_windows::{PinnedFolder, names_of, open_any, path_of};
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
@@ -25,6 +25,13 @@ pub struct OpenFolder {
     folder: PinnedFolder,
     /// The path that the system gives for it.
     path: PathBuf,
+}
+
+/// `path` in the form that the system takes as it is: any other loses the dot or the space at the end of a name.
+fn long_form(path: &Path) -> PathBuf {
+    let mut whole = OsString::from(r"\\?\");
+    whole.push(path);
+    PathBuf::from(whole)
 }
 
 impl OpenFolder {
@@ -49,7 +56,7 @@ impl OpenFolder {
 
     /// Give `visit` every name in it, until it says no more: who fills the folder decides how many there are.
     pub fn each(&self, visit: &mut dyn FnMut(Named) -> bool) -> std::io::Result<()> {
-        for entry in open_any(|| std::fs::read_dir(&self.path))? {
+        for entry in open_any(|| std::fs::read_dir(long_form(&self.path)))? {
             let entry = entry?;
             // Of the entry itself, so that a link is only a link.
             let found = match entry.metadata() {
@@ -75,20 +82,20 @@ impl OpenFolder {
 
     /// Open the folder `name` of it, and nothing that has its name but is none.
     pub fn folder(&self, name: &OsStr) -> std::io::Result<Self> {
-        let folder = Self::open(&self.path.join(name))?;
+        let folder = Self::open(&long_form(&self.path.join(name)))?;
         self.has(&folder.path, name)?;
         Ok(folder)
     }
 
     /// Open the regular file `name` of it: one with a single name.
     pub fn file(&self, name: &OsStr) -> std::io::Result<OpenFile> {
-        let path = self.path.join(name);
+        let path = long_form(&self.path.join(name));
         let file = open_any(|| OpenOptions::new().read(true).custom_flags(AS_IT_IS).open(&path))?;
         self.has(&path_of(&file)?, name)?;
         let found = file.metadata()?;
         // A second name may be that of a file of another place.
         if found.is_file() && found.file_attributes() & LINK == 0 && names_of(&file)? == 1 {
-            Ok(OpenFile::new(file, &found))
+            OpenFile::new(file)
         } else {
             Err(ErrorKind::InvalidData.into())
         }

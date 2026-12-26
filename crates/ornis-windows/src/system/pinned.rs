@@ -15,10 +15,10 @@ use windows_sys::Win32::Security::Authorization::{
 };
 use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID};
 use windows_sys::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW,
-    GetFileInformationByHandle, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, READ_CONTROL, WRITE_DAC,
-    WRITE_OWNER,
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FileBasicInfo, GetDriveTypeW, GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
+    GetVolumeInformationByHandleW, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
 };
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 
@@ -77,6 +77,18 @@ pub fn names_of(file: &File) -> io::Result<u32> {
     // SAFETY: the file is open, and `found` receives one structure.
     succeeded_or_last(unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut found) })?;
     Ok(found.nNumberOfLinks)
+}
+
+/// When anything of the open `file` changed last, its content or what the system says of it, as the file system counts. An
+/// account sets this time less easily than that of the last write.
+pub fn change_time_of(file: &File) -> io::Result<i64> {
+    let mut found = FILE_BASIC_INFO::default();
+    let size = u32::try_from(size_of::<FILE_BASIC_INFO>()).map_err(|_| io::ErrorKind::InvalidInput)?;
+    // SAFETY: the file is open, and `found` is one structure of `size` bytes of that class.
+    succeeded_or_last(unsafe {
+        GetFileInformationByHandleEx(file.as_raw_handle(), FileBasicInfo, (&raw mut found).cast(), size)
+    })?;
+    Ok(found.ChangeTime)
 }
 
 /// The last error of the system when `done` is 0.
@@ -174,12 +186,6 @@ impl PinnedFolder {
     /// is said, as [`allow`](super::folders::allow) does by a path.
     pub fn allow(&self, accounts: &[(&str, Allowed)]) -> io::Result<()> {
         list_for(accounts, true)?.give_to_open(self.0.as_raw_handle())
-    }
-
-    /// Close it to every account but the system and its administrators, who own it from here on: nobody else makes anything
-    /// in it, not even who has it open. What is already in it keeps its own list.
-    pub fn close(&self) -> io::Result<()> {
-        list_for(&[], true)?.give_to_this_alone(self.0.as_raw_handle())
     }
 }
 

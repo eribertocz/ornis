@@ -92,7 +92,7 @@ impl OpenFolder {
         // leaves one, but the file keeps the owner of whoever made it. Without a name, it was replaced meanwhile.
         let is_of_the_folder = found.nlink() <= 1 && self.owners.contains(&found.uid());
         if found.is_file() && is_of_the_folder {
-            Ok(OpenFile::new(file, &found))
+            OpenFile::new(file)
         } else {
             Err(ErrorKind::InvalidData.into())
         }

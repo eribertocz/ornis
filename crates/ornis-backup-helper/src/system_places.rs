@@ -5,7 +5,7 @@ use crate::walk::Walk;
 use ornis_backup::{BackupError, ManifestRoom, Names, copy_wiped};
 use ornis_durable::{RoomSource, SystemRoom};
 use ornis_module::{Folder, Purpose};
-use ornis_services::{Ground, OpenFolder};
+use ornis_services::{Ground, OpenFolder, SystemError};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -100,8 +100,11 @@ impl Places for SystemPlaces {
     }
 
     fn bytes(&self, folder: &Folder) -> Result<u64, BackupError> {
-        let bytes = self.ground.bytes_in(&folder.path);
-        bytes.map_err(|_| BackupError::System(ErrorKind::Other))
+        self.ground.bytes_in(&folder.path).map_err(|error| match error {
+            SystemError::Failed(ErrorKind::FileTooLarge, _) => BackupError::Files(folder.owner.as_str().to_owned()),
+            SystemError::Failed(kind, _) => BackupError::System(kind),
+            _ => BackupError::System(ErrorKind::Other),
+        })
     }
 
     fn room(&self, folder: &Folder) -> Result<u64, BackupError> {

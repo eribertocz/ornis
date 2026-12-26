@@ -21,6 +21,7 @@ pub mod permissions;
 pub mod pinned;
 pub mod pipe;
 pub mod registry;
+pub mod removal;
 pub mod roots;
 pub mod services;
 pub mod volume;
