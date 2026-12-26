@@ -1,6 +1,7 @@
 //! A disk in a file, for a computer that can be thrown away.
 #![allow(
     clippy::expect_used,
+    clippy::panic,
     dead_code,
     reason = "a test module: a failed expectation is a failed test, and each test file uses a part"
 )]
@@ -10,8 +11,12 @@ use std::process::Command;
 
 pub fn run(program: &str, arguments: &[&str]) {
     let output = Command::new(program).args(arguments).output().expect("ran");
-    let said = String::from_utf8_lossy(&output.stderr);
-    assert!(output.status.success(), "{program} {arguments:?}: {said}");
+    if !output.status.success() {
+        let said = String::from_utf8_lossy(&output.stderr);
+        let lines = Command::new("journalctl").args(["--no-pager", "--lines=20"]).output();
+        let lines = lines.map(|lines| String::from_utf8_lossy(&lines.stdout).into_owned());
+        panic!("{program} {arguments:?}: {said}\n{}", lines.unwrap_or_default());
+    }
 }
 
 /// A disk in a file, and the place where it is mounted.
@@ -29,9 +34,10 @@ impl Disk {
         let name = format!("ornis{name}{}", std::process::id());
         let disk = Self {
             file: Path::new("/srv").join(format!("{name}.disk")),
-            place: Path::new("/mnt").join(&name),
+            // Not in `/mnt`: a machine of CI has a disk of its own for it, which may not come.
+            place: Path::new("/srv").join(&name),
             options: "loop".into(),
-            unit: Path::new("/etc/systemd/system").join(format!("mnt-{name}.mount")),
+            unit: Path::new("/etc/systemd/system").join(format!("srv-{name}.mount")),
         };
         std::fs::create_dir_all(&disk.place).expect("made");
         let file = std::fs::File::create_new(&disk.file).expect("made");
@@ -82,7 +88,7 @@ impl Disk {
     /// Mount it when somebody uses its place, as the configuration of the system does.
     pub fn mount_when_used(&self) {
         self.mount_with_a_unit();
-        self.unmount();
+        run("systemctl", &["stop", self.unit()]);
         let text = format!(
             "[Automount]\nWhere={}\n[Install]\nWantedBy=local-fs.target\n",
             self.place()

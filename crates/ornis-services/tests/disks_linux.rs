@@ -25,18 +25,29 @@ fn make(chosen: &Path, services: &[Service]) -> Result<bool, SystemError> {
     LinuxGround.make_inside_a_disk(chosen, &inside, true)
 }
 
+/// The services in this computer, which go also when the test fails: the tests after it begin without them.
+struct Installed(Systemd, Vec<Service>);
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        let removed = self.0.remove(&self.1);
+        assert!(std::thread::panicking() || removed.is_ok(), "{removed:?}");
+    }
+}
+
 #[test]
 #[ignore = "it mounts disks in this computer: `just system` runs it"]
 fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_start() {
     let layout = Layout::linux(Path::new("/"));
     let services = support::installation_in(layout.clone()).services();
-    let manager = Systemd::new(layout);
-    manager.install(&services).expect("installed");
+    let installed = Installed(Systemd::new(layout), services);
+    let Installed(manager, services) = &installed;
+    manager.install(services).expect("installed");
     for (name, format) in [("exfat", "mkfs.exfat"), ("fat", "mkfs.vfat")] {
         let disk = Disk::new(name, format);
         disk.mount();
         assert_eq!(
-            make(&disk.place, &services),
+            make(&disk.place, services),
             Err(SystemError::Unfit(Unfit::NoOwners)),
             "{name}"
         );
@@ -44,7 +55,7 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
         disk.unmount();
         disk.mount_at_start();
         assert_eq!(
-            make(&disk.place, &services),
+            make(&disk.place, services),
             Err(SystemError::Unfit(Unfit::NoOwners)),
             "{name}"
         );
@@ -59,27 +70,27 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
     let ornis = ornis_services::account("ornis").expect("installed").0;
     disk.options = format!("loop,uid={ornis}");
     disk.mount_at_start();
-    assert_eq!(make(&disk.place, &services), Err(SystemError::Unfit(Unfit::NoOwners)));
+    assert_eq!(make(&disk.place, services), Err(SystemError::Unfit(Unfit::NoOwners)));
     assert!(!disk.place.join("ornis-backups").exists());
     drop(disk);
     let disk = Disk::new("own", "mkfs.ext4");
     disk.mount();
     let refused = Err(SystemError::Unfit(Unfit::NotMountedAtStart));
-    assert_eq!(make(&disk.place, &services), refused);
+    assert_eq!(make(&disk.place, services), refused);
     assert!(!disk.place.join("ornis-backups").exists());
     disk.unmount();
     // A line of `fstab` with `noauto`: it is there now, and not after the next start.
     disk.mount_with_a_unit();
-    assert_eq!(make(&disk.place, &services), refused);
+    assert_eq!(make(&disk.place, services), refused);
     disk.unmount();
     disk.mount_when_used();
-    assert_eq!(make(&disk.place, &services), Ok(true));
+    assert_eq!(make(&disk.place, services), Ok(true));
     drop(disk);
     let disk = Disk::new("start", "mkfs.ext4");
     disk.mount_at_start();
-    assert_eq!(make(&disk.place, &services), Ok(true));
+    assert_eq!(make(&disk.place, services), Ok(true));
     // Again, now that the folder is there; and nothing is left of what was tried.
-    assert_eq!(make(&disk.place, &services), Ok(true));
+    assert_eq!(make(&disk.place, services), Ok(true));
     assert_eq!(
         std::fs::read_dir(disk.place.join("ornis-backups"))
             .expect("readable")
@@ -88,5 +99,4 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
     );
     assert!(disk.place.join("ornis-backups").exists());
     drop(disk);
-    manager.remove(&services).expect("removed");
 }
