@@ -177,6 +177,11 @@ fn dlv_6_11_case_15q_a_key_of_ornis_that_the_module_changed_has_its_value_again(
     for text in [
         // Another role, another issuer, the same one twice, and one with another client.
         "roles = { \"office a\" = \"seer\", everybody = \"seer\", \"x,y\" = \"seer\" }\n",
+        // A comma in a quoted key, in a string and at the end of a comment separates nothing.
+        "roles = { \"office a\" = \"seer\", \"a,b\".x = 1 }\n",
+        "roles = { \"{,\".y = ',', 'c,\\'.\"d\\\",\".z = [ 1, { q = 2 } ], \"office a\" = \"seer\", \"a,b\".x = 1 }\n",
+        "identity.issuers = [\n  { id = \"bundled\" }, # one, two,\n  { id = \"other\" }\n]\n",
+        "identity.issuers = [\n  { id = \"bundled\" } # one, two,\n  , { id = \"\"\",\\\"\"\"\"\"\", x = ''','' ''' }\n]\n",
         "roles.\"office a\" = \"seer\"\nroles.everybody = \"seer\"\n",
         "[roles]\neverybody = \"seer\"\n[roles.deep.er]\nx = 1\n",
         "[[roles]]\nx = 1\n[[roles]]\n[roles.inner]\n",
@@ -215,6 +220,25 @@ fn dlv_6_11_what_the_module_has_in_an_entry_of_ornis_stays() {
     let issuers = &table(&merged)["identity"]["issuers"];
     assert_eq!(issuers[0]["own"].as_array().map(Vec::len), Some(3));
     assert_eq!(issuers[1]["id"].as_str(), Some("second"));
+    // Two more at once, among tables with a header and in brackets.
+    let third = Issuer {
+        identifier: IssuerIdentifier::new("third").expect("an identifier"),
+        ..two.issuers[0].clone()
+    };
+    two.issuers.push(third);
+    for text in [
+        FILE,
+        "identity.issuers = [ { id = \"bundled\" }, ]\n",
+        "identity.issuers = []\n",
+    ] {
+        let configuration = configuration(&two);
+        let merged = configuration.merged_into(text).expect("merged").expect("changed");
+        assert_eq!(configuration.merged_into(&merged), Ok(None), "{merged}");
+        let table = table(&merged);
+        let issuers = table["identity"]["issuers"].as_array().expect("a list");
+        let identifiers: Vec<_> = issuers.iter().filter_map(|issuer| issuer["id"].as_str()).collect();
+        assert_eq!(identifiers, ["bundled", "second", "third"], "{merged}");
+    }
     let mut none = values(1);
     none.issuers.clear();
     let merged = configuration(&none)
@@ -244,4 +268,24 @@ fn dlv_6_11_case_15q_a_file_that_is_not_toml_or_that_is_full_of_entries_is_refus
     let many: String = (0..5_000).map(|number| format!("x{number} = \"seer\"\n")).collect();
     let many = configuration.merged_into(&format!("[roles]\n{many}"));
     assert_eq!(many, Err(NotMerged::TooManyChanges));
+}
+
+/// The largest file that is read, with as many entries of the module as are put right: each reading takes its time, and all
+/// that is there goes in a few of them.
+#[test]
+fn dlv_6_11_a_large_file_with_many_entries_is_put_right() {
+    let many = |begin: &str, between: &str, end: &str| {
+        let roles: Vec<_> = (0..90).map(|number| format!("x{number} = \"seer\"")).collect();
+        format!("{begin}{}{end}", roles.join(between))
+    };
+    let own = format!("[own]\ntext = \"{}\"\n", "x".repeat(900_000));
+    for roles in [
+        many("[roles]\n", "\n", "\n"),
+        many("roles = { ", ", ", " }\n"),
+        many("roles.", "\nroles.", "\n"),
+        many("[[roles]]\n", "\n[[roles]]\n", "\n"),
+        many("[roles.", "\n[roles.", "\n").replace(" = \"seer\"", "]"),
+    ] {
+        assert!(merged(&format!("{roles}{own}"), 8443).ends_with(&own));
+    }
 }
