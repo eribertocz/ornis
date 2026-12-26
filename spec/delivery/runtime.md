@@ -94,6 +94,18 @@ beyond its release sheet and its published configuration reference.
   6. `issuer_keys.machine_clients` and `.agent_clients`: in the module that is called, the keys of the lists of client identifiers that it
      takes as work without a person and as agents that act for one. `ornis` writes in the first the clients of item 4, and in the second those of item 5 with their
      `client_id`, of every installed module whose `accepts` names this one. Without the lists, those clients are not made.
+- **DLV-6.10.** **Secrets that a person enters in the module.** From C6 1.3, a module that asks a person for a secret, as the password of a source, MAY declare
+  `configuration.bindings.own_secrets`: the key that takes the absolute path of a folder, as DLV-6.7 item 6 writes one. Only the account of the module opens that folder.
+  1. The module keeps each secret in one file of at most 64 KiB, whose name has 1 to 128 letters, digits, `-` and `_` and tells no secret. It writes the file whole
+     beside the old one, and then puts it in its place. It makes no folder and no link there.
+  2. This folder is not a place of `state[]` and is the one exception to DLV-9.2. The module never puts it in its own backup, nor asks for it in `verify_backup`.
+  3. `ornis` keeps the folder with the other secrets, copies it only encrypted (SEC-2.3), and restores and moves it with the installation. It never reads what a file means, shows none,
+     and "Rotate keys" changes none, because they are of the sources and not of the installation.
+  4. Without this key, a secret entered in the module is not in the backups, and the console says so.
+- **DLV-6.11.** **A configuration of two.** When the directory of the configuration is a place of the module (DLV-9.6), the file is of both. `ornis` writes in it only the keys of
+  DLV-6.6, while the module is stopped, and leaves every other key, comment and line as it was, byte for byte. When its keys already have their values it writes nothing. The module never
+  changes those keys; one that it changed gets its value again at the next writing. The module can put there whatever it wants, so `ornis` follows no link and reads at most
+  1 MiB; a file that is not valid TOML is left as it is, and the task stops with the finding of the configuration check (DLV-6.5).
 
 ## DLV-7 Start, stop and logs
 
@@ -317,6 +329,9 @@ These cases are run by `ornis` on every required platform when it admits a relea
 | 15f | `outside_place` set, and the module run for one seal | One more file in the folder; none changed | DLV-6.9 |
 | 15g | `network_proxy` set to a proxy of the test, with another module and an address outside called | Only the second passes by the proxy | DLV-6.9 |
 | 15h | A caller in `machine_clients`, one in `agent_clients` and one in neither, with good tokens | Each taken as its list says; the third as neither | DLV-6.9 |
+| 15p | A file of the module beside the bindings, with its own keys, tables, comments and blank lines; then another address, and then the same values again | Only the value of that key changes, byte by byte; the second time the file is not written | DLV-6.11 |
+| 15q | In that folder, `{configuration}` as a link to a file of the system, a file of 2 MiB, one that is not TOML, and one where the module changed a key of `ornis` | Refused and nothing followed nor changed, three times; the value is put back | DLV-6.11 |
+| 15r | A secret entered in a module with `own_secrets`; then a backup, a restore on another computer, and a search of the backup of the module for its value | It works there without entering it again; not found | DLV-6.10 |
 | 15i | Each order of DLV-7.9 twice; with an unknown person; with the service stopped; with the file of another order | 0 both times; 0; another listed code; another listed code and nothing changed | DLV-7.9, DLV-7.10 |
 | 15j | `end_sessions` for a person with an open session, and the next request of that session | Refused | DLV-7.9 |
 | 15k | Arguments, logs and output of every order searched for the subject, the issuer and the secret of the link | None found, but the link on standard output | DLV-7.9, DLV-7.10 |
