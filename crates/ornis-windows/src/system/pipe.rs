@@ -316,10 +316,9 @@ mod tests {
         let rights = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY;
         // SAFETY: the pseudo handle needs no closing; `own` receives a handle that is closed below.
         assert_ne!(unsafe { OpenProcessToken(GetCurrentProcess(), rights, &mut own) }, 0);
-        let none = std::ptr::null();
+        let (accounts, rights) = (std::ptr::null(), std::ptr::null());
         // SAFETY: `own` is open; no list is given, as the numbers say; `limited` receives a handle closed below.
-        let made =
-            unsafe { CreateRestrictedToken(own, LUA_TOKEN, 0, none, 0, std::ptr::null(), 0, none, &mut limited) };
+        let made = unsafe { CreateRestrictedToken(own, LUA_TOKEN, 0, accounts, 0, rights, 0, accounts, &mut limited) };
         assert_ne!(made, 0, "{}", io::Error::last_os_error());
         // SAFETY: `limited` is an open token of this account.
         let acts = unsafe { ImpersonateLoggedOnUser(limited) };
