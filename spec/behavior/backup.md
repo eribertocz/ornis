@@ -44,6 +44,16 @@ Standard: the age file format (age-encryption.org/v1).
   and the notice `notice.backup-none-in-folder` offer "Back up now". The numbers go from 1 to 31 daily and from 0 to 52 weekly. The page says how much room
   they need, by the size of the last good backup. With fewer, it says before the confirmation (ACS-3.5) how many are deleted, and they are deleted after the next good backup (BKP-1.1).
 
+- **BKP-1.9.** **What `ornis` knows of its backups** is in `backups.json`, in the state folder (PRC-7.4): `{"version":1,"folder":{"path":"<path>","identifier":"<32 hexadecimal digits>"} or null,"backups":[{"instant":"<instant>",
+  "folder":"<path>","bytes":<number>,"sha256":"<digest>","outcome":"good" or "failed","code":"<code>" or null}],"tested":{"instant":"<instant>","backup":"<instant>","outcome":"good" or "failed"} or null,"offered":"<instant>" or null,"paused":["<service>"]}`.
+  `offered` is the last notice of BKP-3.2, and `paused` what a pause has still to start again. `ornis` deletes only a file that this list names and whose content has that digest.
+- **BKP-1.10.** **Which folder it is.** When a folder is chosen, `ornis` writes in it `ornis-folder.json`, `{"version":1,"identifier":"<32 hexadecimal digits>"}`, drawn at random, and keeps the same in `backups.json`. Before each use both are
+  compared, and with another or none the folder is not there (BKP-1.7): another disk may hold an `ornis-backups` of its own. The file says nothing of the installation, and proves nothing against somebody who has the disk: that is
+  the work of the signature.
+- **BKP-1.11.** **The parts of `ornis`.** `ornis`: `configuration/` and `state/`, without `task.json`, `hold.json`, `lock`, `run.lock` and `reserve`, which are of the task that runs. `record`: `record.jsonl` and `record-head.json`. `authority`:
+  `root.pem` and `root-key.age`, which the backup helper asks of the issuing helper, and nothing without a local authority. `secrets`: a folder for each owner, the helpers included. `provider`: what its own command of export writes while it
+  runs, by the method `commands`, and nothing when it is off.
+
 ## BKP-2 Format, encryption and signature
 
 - **BKP-2.1.** A backup is one file `ornis-backup-<instant>.age`, with the instant in UTC as
@@ -65,6 +75,11 @@ Standard: the age file format (age-encryption.org/v1).
   The printable sheet holds the SHA-256 fingerprint of its public key beside the recovery key, and one QR
   code with both, which the page draws itself: the text `ORNIS1:<recovery key>:<fingerprint>`, with the fingerprint in 64 upper-case
   hexadecimal digits, all in the characters of the alphanumeric mode, so that the code is as large as it can be. The sheet says to scan it only from Ornis.
+- **BKP-2.8.** **The backup helper makes both keys.** It makes the recovery key, answers it to `ornis` once, to be shown, and keeps only its public half; the installation key never leaves it. While `ornis` has not said that a person confirmed the first
+  one (BKP-2.2) it may make another, which replaces it. After that it refuses, but for the rotation of BKP-2.5: an `ornis` that was taken over later cannot put a key of its own, with which it would read every secret of the next backup. Before the
+  confirmation no backup is made.
+- **BKP-2.9.** **The recipients.** The header has exactly two recipients of `mlkem768x25519`. Beside them it may have only the lines that the format of `age` adds so that readers do not depend on its form, whose type ends in `-grease` and which encrypt to nobody.
+  Any other kind, or another number, and the file is refused.
 - **BKP-2.4.** Accepted risk [Maintainer, decision 5]: losing the recovery key makes the backups
   useless once the computer is lost. The console states it when the key is shown.
 - **BKP-2.5.** "Rotate the recovery key" shows a new key and, after the next good backup, deletes
@@ -75,7 +90,7 @@ Standard: the age file format (age-encryption.org/v1).
   path cannot exist on every platform: a component that is `..`, that holds a backslash, a colon, any
   of `<>"|?*` or a control character, that ends in a dot or a space, that is a reserved device name of
   Windows, or that differs from another only in case. A file with more than one hard link is refused
-  as a link is (PRC-5.6). A restore applies the same checks.
+  as a link is (PRC-5.6). So is a component of more than 255 bytes, a path of more than 4 096, and a name that is not UTF-8. A restore applies the same checks.
 - **BKP-2.6.** Rotating the backup signing key (SEC-5.1) shows a printable sheet with the new check code only, because `ornis` no longer has the
   recovery key, which stays the same. Its QR code is `ORNIS1::<fingerprint>`: read in a restore, it fills only the check code, and the person scans the earlier
   sheet for the key; the order of the two does not matter, and the code of the sheet with the empty key wins. The code is no secret: nothing is typed to confirm it, and the console shows it again at
@@ -92,7 +107,7 @@ Standard: the age file format (age-encryption.org/v1).
   its part, and deletes the folder. It starts no module and touches nothing of the running
   installation. It needs as much free space as the backup and refuses with `ORN_BKP_SPACE`
   otherwise.
-- **BKP-3.2.** Once a month a lasting notice offers the administrator to repeat the test with the
+- **BKP-3.2.** Once a month a lasting notice (`notice.recovery-key-test`) offers the administrator to repeat the test with the
   recovery key, to prove that the key still opens the backups.
 - **BKP-3.3.** A failed test gives a severe notice (`ORN_BKP_TEST_FAILED`).
 
@@ -220,6 +235,12 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 6c | The disk of the folder taken out, then connected | `ORN_BKP_FOLDER_ABSENT`; the notice goes after the next good backup | BKP-1.7 |
 | 6d | Another disk took the letter or the place of the disk of the folder | `ORN_BKP_FOLDER_ABSENT`; nothing is written on it | BKP-1.7 |
 | 6d | On Linux, a module writes `..\..\x`, `a:b`, `CON`, and `A` beside `a` | Each fails naming the file | BKP-2.7 |
+| 6e | Another disk in the same place, with an `ornis-backups` of another installation | `ORN_BKP_FOLDER_ABSENT`; none of its files is changed or deleted | BKP-1.10 |
+| 6f | A file of the name of a backup that `backups.json` does not name, and one that it names with other content; then the deletion of the old ones | Both stay | BKP-1.9 |
+| 6g | A backup and the list of its parts, with and without a local authority and a provider | Exactly the files of BKP-1.11 | BKP-1.11 |
+| 6h | `ornis` asks for another recovery key before and after the confirmation; a backup before it | Made, and the first no longer counts; refused; refused | BKP-2.8 |
+| 6i | A header with the line of `-grease`; one with a third recipient, with one alone, and with one of the older kind | Opened; refused, three times | BKP-2.9 |
+| 6j | A component of 256 bytes, a path of 4 097 and a name that is not UTF-8 | Each fails naming the file | BKP-2.7 |
 | 7 | Restore without a fresh sign-in | `ORN_ACS_CONFIRMATION_REQUIRED` | BKP-5.2 |
 | 8 | Restore to yesterday | Outside seals show the recorded restore; archive kept; later record entries present | BKP-5.2 |
 | 9 | Move to a new computer, same address | Every passkey works; same audit chain | BKP-5.4 |
