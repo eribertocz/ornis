@@ -24,7 +24,7 @@ use ornis_module::ServiceName;
 use ornis_notices::Board;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
-use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError, Waiting};
+use ornis_task::{Assistant, Assistants, Engine, Parameters, Settled, TaskError, Waiting};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -113,7 +113,14 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
             backups: backups_of(&configuration, parts, &state)
                 .map_err(|error| of_backups(error).message(&folders.state))?,
         };
-        settle(&engine, &assistants, folders, parts, output)?;
+        let settled = settle(&engine, &assistants, folders, parts, output)?;
+        if let (Some(backups), Some(settled)) = (&assistants.backups, &settled) {
+            let now = parts.clock.now();
+            let changes = backups.told_of_settled(settled);
+            changes
+                .into_iter()
+                .for_each(|change| change.apply(&mut state.board, now));
+        }
         let following = people.start(&engine).map_err(unknown)?;
         let of_company = company(&configuration, &state).map_err(unknown)?;
         let backups = follow_backups(&assistants, &configuration, parts, (&engine, &mut state));
@@ -223,12 +230,12 @@ fn settle(
     folders: &Folders,
     parts: &Parts,
     output: &mut Output<'_>,
-) -> Result<(), ErrorMessage> {
+) -> Result<Option<Settled>, ErrorMessage> {
     match engine.recover(assistants) {
-        Ok(_) => Ok(()),
+        Ok(settled) => Ok(settled),
         Err(TaskError::Unsettled { assistant }) => {
             output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
-            Ok(())
+            Ok(None)
         }
         Err(TaskError::Unknown(file)) => Err(StateError::Unknown(file).message(&folders.state)),
         Err(TaskError::Busy(running)) => Err(ErrorMessage::new(ErrorKey::BUSY, Some(Code::TaskRunning.as_str()))

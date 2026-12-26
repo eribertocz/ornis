@@ -8,17 +8,19 @@ use crate::office::{Office, OfficeError};
 use crate::updater_call::{Action, Operation};
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::{Clock, Monotonic, ZoneSource};
-use ornis_durable::{Disk, DiskError, DocumentError, FileName, RoomSource, Version, replace_document};
+use ornis_durable::{Disk, DiskError, DocumentError, FileName, RoomSource, Sync as When, Version, replace_document};
 use ornis_findings::Code;
 use ornis_local_call::Caller;
 use ornis_module::{Hosted, Installation, ServiceName};
 use ornis_random::{Randomness, TaskIdentifier};
-use ornis_services::Phase;
+use ornis_record::{HEAD_FILE, RECORD_FILE, Record};
+use ornis_services::{Phase, SystemError};
 use ornis_task::Failure;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 /// The file that says which folder it is.
@@ -54,6 +56,12 @@ pub struct BackupDoors {
     pub installation: AskInstallation,
     /// The disk of the exchange folders.
     pub exchange: Arc<dyn RoomSource>,
+    /// The record, which writes nothing while it is copied.
+    pub record: Arc<Mutex<Record>>,
+    /// The exchange folder of `ornis`.
+    pub own_exchange: Arc<dyn Disk>,
+    /// Whether an exchange folder may still hold a copy.
+    pub has_copies: Arc<AtomicBool>,
     /// The clock.
     pub clock: Arc<dyn Clock + Send + Sync>,
     /// The clock of the waits.
@@ -85,6 +93,9 @@ pub(super) const FAILED: Failure = Failure::Disk(DiskError::Refused);
 fn folder_file() -> Result<FileName, DiskError> {
     FileName::new(FOLDER_FILE).ok_or(DiskError::Refused)
 }
+
+/// The bytes of the record that are in memory at once.
+const PIECE: usize = 64 * 1024;
 
 /// The most bytes of [`FOLDER_FILE`]: the disk may be of anybody.
 const FOLDER_FILE_LIMIT: u64 = 1024;
@@ -197,7 +208,7 @@ impl BackupDoors {
     }
 
     /// Start again, in their order, the services that the pause of a backup stopped (BKP-1.4). While a task holds them
-    /// they stay, and the next look tries again.
+    /// they stay. Each is asked for until it starts, and then never again: a person may stop it.
     pub fn start_paused(&self) {
         let paused = self.kept.now().paused;
         let Ok(task) = TaskIdentifier::draw(self.randomness.as_ref()) else {
@@ -206,15 +217,60 @@ impl BackupDoors {
         if paused.is_empty() || self.kept.is_held() {
             return;
         }
-        let service = |module: &String| ServiceName::try_from(format!("ornis-{module}")).ok();
-        let started = paused.iter().filter_map(service).filter(|service| {
-            // One that is no longer installed is started by nobody.
-            let is_known = self.office.services.manager.status(service).is_ok();
-            is_known && self.act(task, service, Action::Start).is_err()
-        });
-        if started.count() == 0 {
-            // On a full disk it is only asked again: a service that runs is no failure.
-            let _kept = self.kept.change(|kept| kept.paused.clear());
+        for module in paused {
+            let name = ServiceName::try_from(format!("ornis-{module}"));
+            let is_done = name.is_ok_and(|service| match self.office.services.manager.status(&service) {
+                // It is no longer installed.
+                Err(SystemError::Unknown) => true,
+                Err(_) => false,
+                Ok(_) => self.act(task, &service, Action::Start).is_ok(),
+            });
+            if is_done {
+                // On a full disk it is asked for again: a service that runs is no failure.
+                let _kept = self.kept.change(|kept| kept.paused.retain(|known| *known != module));
+            }
+        }
+    }
+
+    /// Copy the record to the exchange folder of `ornis`, while no entry is written (BKP-1.11).
+    pub(super) fn copy_record(&self) -> Result<(), DiskError> {
+        // Its lock: nobody writes an entry until both files are copied.
+        let record = self.record.lock().unwrap_or_else(PoisonError::into_inner);
+        let has_entries = record.head().0 > 0;
+        for name in [HEAD_FILE, RECORD_FILE] {
+            let name = FileName::new(name).ok_or(DiskError::Refused)?;
+            self.own_exchange.remove(&name)?;
+            let Some(mut content) = self.kept.state().reader(&name)? else {
+                // Before the first entry there is no file.
+                (!has_entries).then_some(()).ok_or(DiskError::Missing)?;
+                continue;
+            };
+            let mut piece = vec![0; PIECE];
+            loop {
+                let read = content.read(&mut piece)?;
+                let Some(read) = piece.get(..read).filter(|read| !read.is_empty()) else {
+                    break;
+                };
+                // A cut leaves nothing of it that counts.
+                self.own_exchange.append(&name, read, When::Later)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Empty every exchange folder. What stays is only a copy: it stops nothing, and is tried again.
+    pub(super) fn clear_copies(&self, task: TaskIdentifier) {
+        let is_clear = self.ask(task, &Ask::Clear {}).is_ok();
+        self.has_copies.store(!is_clear, Ordering::SeqCst);
+    }
+
+    /// The same when an earlier time failed, or `ornis` just started; not while a task uses the folders.
+    pub fn clear_what_stayed(&self) {
+        if !self.has_copies.load(Ordering::SeqCst) || self.kept.is_held() {
+            return;
+        }
+        if let Ok(task) = TaskIdentifier::draw(self.randomness.as_ref()) {
+            self.clear_copies(task);
         }
     }
 }

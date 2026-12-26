@@ -2,14 +2,17 @@
 
 use super::call::{Ask, HelperError};
 use super::doors::{BackupDoors, OWN_PART, absent, failure_of, incomplete};
+use super::keeping::delete_old;
 use super::kept::{Ended, KeptBackup};
-use super::steps::{Making, delete_old, steps};
+use super::steps::{Making, steps, unfinished};
+use super::told::told_of;
+use crate::network::Change;
 use ornis_backup::{BackupInstant, FileDigest, Kept};
 use ornis_durable::{DiskError, Room, RoomSource};
 use ornis_findings::Code;
 use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Actor, Target};
-use ornis_task::{Assistant, Assistants, Engine, Failure, Parameters, RoomNeeded, TaskError};
+use ornis_task::{Assistant, Assistants, Engine, Failure, Parameters, RoomNeeded, Settled, TaskError};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -121,7 +124,10 @@ impl Backups {
         let Some(folder) = self.doors.kept.now().folder else {
             return Err(NotMade::NotReady);
         };
-        let made = self.doors.folder().map_err(NotMade::Failed).and_then(|_| {
+        let made = self.doors.folder().map_err(NotMade::Failed).and_then(|(_, disk)| {
+            // What a disk that was pulled out still has of an earlier one takes the room of this one.
+            let unfinished = unfinished().and_then(|name| disk.remove(&name));
+            unfinished.map_err(|error| NotMade::Failed(error.into()))?;
             let task = TaskIdentifier::draw(self.doors.randomness.as_ref());
             let bytes = self.measured(task.map_err(|_| incomplete(OWN_PART))?)?;
             let room = self.room(folder.path.clone(), bytes);
@@ -137,14 +143,38 @@ impl Backups {
                 TaskError::Disk(error) => NotMade::Failed(error.into()),
                 _ => NotMade::Failed(incomplete(OWN_PART)),
             })?;
-            delete_old(&self.doors, self.keep);
             let last = self.doors.kept.now().last_good().cloned();
-            last.ok_or_else(|| absent(&folder.path).into())
+            let last = last.ok_or_else(|| absent(&folder.path))?;
+            delete_old(&self.doors, last.instant, self.keep);
+            Ok(last)
         });
         if let Err(NotMade::Failed(failure)) = &made {
             self.keep_failed(folder.path, failure);
         }
         made
+    }
+
+    /// What the task that the last run left says in the notices, now that it is `settled` (PRC-7.2): a backup that a cut
+    /// ended is one that failed (BKP-1.6).
+    pub fn told_of_settled(&self, settled: &Settled) -> Vec<Change> {
+        let Some(folder) = self
+            .doors
+            .kept
+            .now()
+            .folder
+            .filter(|_| settled.assistant == BACKUP_TASK)
+        else {
+            return Vec::new();
+        };
+        let made = match self.doors.kept.now().last_good().cloned() {
+            Some(made) if settled.finished => Ok(made),
+            _ => {
+                let failure = incomplete(OWN_PART);
+                self.keep_failed(folder.path, &failure);
+                Err(NotMade::Failed(failure))
+            }
+        };
+        told_of(self, &made)
     }
 
     /// Keep that a backup failed: its file is gone, and the good ones stay (BKP-1.1).

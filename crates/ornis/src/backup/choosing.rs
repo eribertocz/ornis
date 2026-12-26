@@ -7,7 +7,7 @@ use ornis_catalog::{ErrorKey, ErrorMessage, Key};
 use ornis_findings::Code;
 use ornis_module::{ServiceName, System};
 use ornis_random::TaskIdentifier;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Why a folder was not allowed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +16,35 @@ pub enum NotAllowed {
     Refused(ErrorMessage, Option<Key>),
     /// The updater did not answer.
     Updater(UpdaterError),
+}
+
+/// The folder of the configuration, until it is the one in use.
+pub(super) struct Chosen {
+    /// It.
+    pub folder: PathBuf,
+    /// Whether the updater made the folder of the backups in it.
+    is_allowed: bool,
+}
+
+impl Chosen {
+    /// The folder `folder`, which was not looked at yet.
+    pub const fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            is_allowed: false,
+        }
+    }
+}
+
+/// What came of the folder of the configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Followed {
+    /// The backups go there.
+    InUse,
+    /// It is made, and `ornis` sees it once it starts again.
+    SeenAtTheNextStart,
+    /// It cannot be used now.
+    Absent,
 }
 
 /// The next step of a refusal, by the word of the updater.
@@ -51,12 +80,25 @@ impl BackupDoors {
     }
 
     /// Use the folder `chosen` of the configuration, when it is another than the one in use. The backups of that one stay
-    /// where they are, and in the list. Whether `ornis` has to start again to see it.
-    pub(super) fn follow_configuration(&self, chosen: &Path) -> bool {
-        if self.kept.now().folder.is_some_and(|folder| folder.path == chosen) || self.adopt(chosen).is_ok() {
-            return false;
+    /// where they are, and in the list.
+    pub(super) fn follow_configuration(&self, chosen: &mut Chosen) -> Followed {
+        let is_in_use = self
+            .kept
+            .now()
+            .folder
+            .is_some_and(|folder| folder.path == chosen.folder);
+        if is_in_use || self.adopt(&chosen.folder).is_ok() {
+            return Followed::InUse;
         }
-        self.allow(chosen).is_ok() && self.adopt(chosen).is_err() && self.sees_folders_at_its_start()
+        // The updater makes it once: after that, it is there or its disk is gone.
+        chosen.is_allowed = chosen.is_allowed || self.allow(&chosen.folder).is_ok();
+        if chosen.is_allowed && self.adopt(&chosen.folder).is_ok() {
+            Followed::InUse
+        } else if chosen.is_allowed && self.sees_folders_at_its_start() {
+            Followed::SeenAtTheNextStart
+        } else {
+            Followed::Absent
+        }
     }
 
     /// Whether the service of `ornis` sees a new folder of a person only when it starts, as a unit of Linux.

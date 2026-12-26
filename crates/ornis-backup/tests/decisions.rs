@@ -38,7 +38,7 @@ fn failed(instant: BackupInstant) -> Good {
 #[test]
 fn bkp_1_1_the_last_7_days_and_the_last_of_each_of_4_weeks_before_them() {
     let all: Vec<Good> = (0..60).map(|day| good(night(day))).collect();
-    let deleted: BTreeSet<BackupInstant> = to_delete(&all, DEFAULT, &zone()).into_iter().collect();
+    let deleted: BTreeSet<BackupInstant> = to_delete(&all, night(59), DEFAULT, &zone()).into_iter().collect();
     let kept: Vec<u64> = (0..60).filter(|day| !deleted.contains(&night(*day))).collect();
     // Day 53 is a Friday: before it, the last of its own week is Thursday, and then come three Sundays.
     assert_eq!(kept, [34, 41, 48, 52, 53, 54, 55, 56, 57, 58, 59]);
@@ -46,7 +46,7 @@ fn bkp_1_1_the_last_7_days_and_the_last_of_each_of_4_weeks_before_them() {
     let mut left: Vec<Good> = Vec::new();
     for day in 0..60 {
         left.push(good(night(day)));
-        let deleted = to_delete(&left, DEFAULT, &zone());
+        let deleted = to_delete(&left, night(day), DEFAULT, &zone());
         left.retain(|backup| !deleted.contains(&backup.instant));
     }
     assert_eq!(left.len(), 11);
@@ -57,12 +57,12 @@ fn bkp_1_1_case_6b_seven_nights_that_fail_delete_nothing_and_the_next_good_one_d
     let week: Vec<Good> = (0..7).map(|day| good(night(day))).collect();
     let nights: Vec<Good> = (7..14).map(|day| failed(night(day))).collect();
     let mut all = [week, nights.clone()].concat();
-    assert_eq!(to_delete(&all, DEFAULT, &zone()), []);
+    assert_eq!(to_delete(&all, night(13), DEFAULT, &zone()), []);
     all.push(good(night(14)));
     let mut expected: Vec<BackupInstant> = nights.iter().map(|backup| backup.instant).collect();
     expected.sort();
     // The first of the seven days is the last one of no week before the others: its week has later ones.
-    let deleted = to_delete(&all, DEFAULT, &zone());
+    let deleted = to_delete(&all, night(14), DEFAULT, &zone());
     assert_eq!(deleted, [vec![], expected].concat());
 }
 
@@ -71,21 +71,54 @@ fn bkp_1_1_and_bkp_1_2_the_last_of_a_day_counts_by_the_day_of_the_zone() {
     // 23:30 and 00:30 in Bogota are one day in UTC and two there.
     let (late, early) = (at("2026-12-26T04:30:00.000Z"), at("2026-12-26T05:30:00.000Z"));
     let one = Kept { daily: 1, weekly: 0 };
-    assert_eq!(to_delete(&[good(late), good(early)], one, &zone()), [late]);
+    assert_eq!(to_delete(&[good(late), good(early)], early, one, &zone()), [late]);
     let two = Kept { daily: 2, weekly: 0 };
-    assert_eq!(to_delete(&[good(late), good(early)], two, &zone()), []);
+    assert_eq!(to_delete(&[good(late), good(early)], early, two, &zone()), []);
     // One made by hand at noon takes the place of that of the night.
     let noon = at("2026-12-26T17:00:00.000Z");
-    assert_eq!(to_delete(&[good(early), good(noon)], two, &zone()), [early]);
+    assert_eq!(to_delete(&[good(early), good(noon)], noon, two, &zone()), [early]);
 }
 
 #[test]
 fn bkp_1_8_fewer_backups_are_deleted_only_with_the_next_good_one() {
     let all: Vec<Good> = (0..7).map(|day| good(night(day))).collect();
     let fewer = Kept { daily: 2, weekly: 0 };
-    assert_eq!(to_delete(&all, fewer, &zone()).len(), 5);
+    assert_eq!(to_delete(&all, night(6), fewer, &zone()).len(), 5);
     let then = [all, vec![failed(night(7))]].concat();
-    assert_eq!(to_delete(&then, fewer, &zone()), []);
+    assert_eq!(to_delete(&then, night(7), fewer, &zone()), []);
+}
+
+/// A clock that was ahead: what it made neither takes the place of the new one nor stops the deletion.
+#[test]
+fn bkp_1_1_backups_of_a_later_instant_take_no_place_and_stay_until_their_date_passes() {
+    let one = Kept { daily: 1, weekly: 0 };
+    let new = night(10);
+    for ahead in [good(night(40)), failed(night(40))] {
+        let all = [good(night(9)), ahead, good(new), failed(night(8))];
+        assert_eq!(to_delete(&all, new, one, &zone()), [night(8), night(9)]);
+        // Once its date passed it is one like any other.
+        let later = [good(new), ahead, good(night(41))];
+        assert_eq!(to_delete(&later, night(41), one, &zone()), [new, night(40)]);
+    }
+}
+
+/// The night in which the clock of New York goes back, 1 November 2026: 25 hours are one day.
+#[test]
+fn bkp_1_1_the_days_of_the_choice_follow_the_change_of_the_hour() {
+    let zone = Zone::named("America/New_York").expect("a zone");
+    let made = [
+        "2026-10-31T06:30:00.000Z",
+        "2026-11-01T04:30:00.000Z",
+        "2026-11-02T04:30:00.000Z",
+        "2026-11-02T07:30:00.000Z",
+    ];
+    let [saturday, midnight, before_midnight, monday] = made.map(at);
+    let all = [saturday, midnight, before_midnight, monday].map(good);
+    // 00:30 and 23:30 of that Sunday are 24 hours apart, and one day.
+    let two = Kept { daily: 2, weekly: 0 };
+    assert_eq!(to_delete(&all, monday, two, &zone), [saturday, midnight]);
+    let three = Kept { daily: 3, weekly: 0 };
+    assert_eq!(to_delete(&all, monday, three, &zone), [midnight]);
 }
 
 struct Fixed(u64);

@@ -9,7 +9,9 @@
 mod support;
 
 use ornis::backup::UNFINISHED;
+use ornis::network::Change;
 use ornis_durable::Fault;
+use ornis_notices::Cause;
 use ornis_record::Actor;
 use ornis_services::SystemFault;
 use serde_json::json;
@@ -22,10 +24,26 @@ fn is_settled(world: &World, context: &str) -> bool {
     world.state.start_again();
     world.disk.start_again();
     world.disk.make_room();
+    world.state.make_room();
     world.computer().fails_at = None;
     let (backups, engine) = (world.backups_keeping(1, 0), world.engine());
-    engine.recover(&backups).expect("recovered");
+    if let Some(settled) = engine.recover(&backups).expect("recovered") {
+        // One that a cut ended is told, and in the list (BKP-1.6).
+        let told = backups.told_of_settled(&settled);
+        assert_eq!(
+            told == [Change::Happened(Cause::BackupFailed)],
+            !settled.finished,
+            "{context}: {told:?}"
+        );
+        let last = world.kept()["backups"].as_array().and_then(|all| all.last().cloned());
+        assert_eq!(
+            last.expect("one")["outcome"] == "failed",
+            !settled.finished,
+            "{context}"
+        );
+    }
     backups.doors.start_paused();
+    backups.doors.clear_what_stayed();
     for name in ["hold.json", "task.json"] {
         assert!(read(&world.state, name).is_none(), "{context}: {name}");
     }
@@ -80,7 +98,7 @@ fn at_every_call(test: &str, breaks: impl Fn(&World, usize)) -> (usize, usize) {
 
 #[test]
 fn arc_2_3_case_5_a_power_cut_at_every_write_of_the_state_is_finished_or_undone() {
-    for bytes in [0, usize::MAX] {
+    for bytes in [0, 10, usize::MAX] {
         let (_, undone) = at_every_call("cut-state", |world, call| {
             world.state.fault_at(call, Fault::CutAfter(bytes));
         });
@@ -90,7 +108,7 @@ fn arc_2_3_case_5_a_power_cut_at_every_write_of_the_state_is_finished_or_undone(
 
 #[test]
 fn arc_2_3_case_5_a_power_cut_at_every_write_of_the_folder_is_finished_or_undone() {
-    for bytes in [0, usize::MAX] {
+    for bytes in [0, 10, usize::MAX] {
         at_every_call("cut-folder", |world, call| {
             world.disk.fault_at(call, Fault::CutAfter(bytes));
         });
@@ -101,6 +119,9 @@ fn arc_2_3_case_5_a_power_cut_at_every_write_of_the_folder_is_finished_or_undone
 fn arc_4_4_every_door_that_fails_once_leaves_a_whole_backup_or_none() {
     at_every_call("fail-state", |world, call| world.state.fault_at(call, Fault::Fail));
     at_every_call("fail-folder", |world, call| world.disk.fault_at(call, Fault::Fail));
+    at_every_call("fill-state", |world, call| {
+        world.state.fault_at(call, Fault::FillAfter(10))
+    });
     at_every_call("fill-folder", |world, call| {
         world.disk.fault_at(call, Fault::FillAfter(10))
     });

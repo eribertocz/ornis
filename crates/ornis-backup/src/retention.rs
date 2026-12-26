@@ -29,20 +29,22 @@ fn week_of(date: Date) -> Option<Date> {
     Some(date.plus_days(-date.days_since(monday).rem_euclid(7)))
 }
 
-/// The backups of `all` to delete once the newest is good, with the days and the weeks of `zone` (PRC-4.3). When the
-/// newest is not good, none: neither a good one nor a failed one is deleted before there is a new good one.
-pub fn to_delete(all: &[Good], kept: Kept, zone: &Zone) -> Vec<BackupInstant> {
-    let mut sorted = all.to_vec();
+/// The backups of `all` to delete once the one of `newest`, which was just made, is good, with the days and the weeks of
+/// `zone` (PRC-4.3). When it is not good, none: neither a good one nor a failed one is deleted before there is a new good
+/// one. It always stays. Those of a later instant were made by a clock that was ahead: they take no place in the choice, and
+/// stay until their date passes.
+pub fn to_delete(all: &[Good], newest: BackupInstant, kept: Kept, zone: &Zone) -> Vec<BackupInstant> {
+    let mut sorted: Vec<Good> = all.iter().filter(|backup| backup.instant <= newest).copied().collect();
     sorted.sort_by_key(|backup| backup.instant);
-    if !sorted.last().is_some_and(|newest| newest.is_good) {
-        return Vec::new();
-    }
     let good = || {
         sorted
             .iter()
             .filter(|backup| backup.is_good)
             .map(|backup| backup.instant)
     };
+    if !good().any(|instant| instant == newest) {
+        return Vec::new();
+    }
     let day = |instant: BackupInstant| zone.local(instant.time()).0;
     // The later one of a day, and of a week, takes the place of the one before.
     let days: BTreeMap<Date, BackupInstant> = good().map(|instant| (day(instant), instant)).collect();
@@ -53,7 +55,8 @@ pub fn to_delete(all: &[Good], kept: Kept, zone: &Zone) -> Vec<BackupInstant> {
         .filter_map(|instant| Some((week_of(day(instant))?, instant)))
         .collect();
     let weeks = weeks.into_values().rev().take(kept.weekly);
-    let stay: BTreeSet<BackupInstant> = days.into_iter().map(|(_, instant)| instant).chain(weeks).collect();
+    let days = days.into_iter().map(|(_, instant)| instant);
+    let stay: BTreeSet<BackupInstant> = days.chain(weeks).chain([newest]).collect();
     let all = sorted.into_iter().map(|backup| backup.instant);
     all.filter(|instant| !stay.contains(instant)).collect()
 }

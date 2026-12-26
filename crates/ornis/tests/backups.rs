@@ -71,7 +71,7 @@ fn bkp_1_4_and_dlv_10_8_case_1_modules_that_work_while_they_run_need_no_pause() 
 }
 
 #[test]
-fn bkp_1_4_and_prc_7_8_case_1_the_pause_stops_in_order_and_starts_one_that_runs_for_ornis_only() {
+fn bkp_1_4_and_prc_7_8_cases_1_and_1c_the_pause_stops_in_order_and_starts_one_that_runs_for_ornis_only() {
     let world = every_form("pause");
     let backups = world.backups();
     assert!(backups.doors.plan().expect("a plan").pauses());
@@ -88,19 +88,20 @@ fn bkp_1_4_and_prc_7_8_case_1_the_pause_stops_in_order_and_starts_one_that_runs_
         "start ornis-accipiter-backup",
         "stop ornis-accipiter",
         "open []",
-        "start ornis-accipiter-verify-backup",
         "empty ceyx",
         "copy ceyx",
-        "start ornis-ceyx-verify-backup",
         "empty nucifraga",
         "start ornis-nucifraga-backup",
+        // Each left its copy: nothing more is needed of the services.
+        "start ornis-accipiter",
+        "start ornis-ceyx",
+        "start ornis-nucifraga",
+        "start ornis-accipiter-verify-backup",
+        "start ornis-ceyx-verify-backup",
         "start ornis-nucifraga-verify-backup",
         "backup",
         "check",
         "clear",
-        "start ornis-accipiter",
-        "start ornis-ceyx",
-        "start ornis-nucifraga",
     ];
     assert_eq!(world.done(), expected);
     assert_eq!(world.stopped(), Vec::<String>::new());

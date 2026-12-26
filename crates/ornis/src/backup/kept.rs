@@ -139,6 +139,11 @@ impl BackupsFile {
         })
     }
 
+    /// The state folder.
+    pub(super) fn state(&self) -> &dyn Disk {
+        self.disk.as_ref()
+    }
+
     fn lock(&self) -> MutexGuard<'_, Backups> {
         self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }

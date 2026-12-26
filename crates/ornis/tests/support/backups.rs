@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -319,6 +320,9 @@ pub struct World {
     pub helper: Arc<Helper>,
     pub installation: Installation,
     pub root: PathBuf,
+    /// The one that the last engine writes.
+    pub record: Mutex<Arc<Mutex<Record>>>,
+    pub own_exchange: SimulatedDisk,
 }
 
 impl World {
@@ -358,8 +362,12 @@ impl World {
             installation: InstallationKey::generate(),
             recovery: RecoveryKey::generate(),
         });
+        let state = SimulatedDisk::new();
+        let (record, _) = Record::open(Arc::new(state.clone())).expect("a record");
         let world = Self {
-            state: SimulatedDisk::new(),
+            record: Mutex::new(Arc::new(Mutex::new(record))),
+            own_exchange: SimulatedDisk::new(),
+            state,
             disk: SimulatedDisk::new(),
             volumes: SimulatedVolumes::default(),
             room: SimulatedRoom::new(PLENTY),
@@ -416,6 +424,9 @@ impl World {
                 kept: BackupsFile::open(Arc::new(self.state.clone())).expect("read"),
                 installation: Arc::new(move || Some(installation.clone())),
                 exchange: Arc::new(self.exchange.clone()),
+                record: locked(&self.record).clone(),
+                own_exchange: Arc::new(self.own_exchange.clone()),
+                has_copies: Arc::new(AtomicBool::new(true)),
                 clock: Arc::new(self.clock.clone()),
                 monotonic: Arc::new(self.clock.clone()),
                 zone: Arc::new(FixedZone(Zone::named("America/Bogota").expect("a zone"))),
@@ -427,12 +438,14 @@ impl World {
     pub fn engine(&self) -> Engine {
         let state: Arc<dyn Disk> = Arc::new(self.state.clone());
         let (record, _) = Record::open(state.clone()).expect("a record");
+        let record = Arc::new(Mutex::new(record));
+        *locked(&self.record) = record.clone();
         Engine {
             disk: state,
             clock: Arc::new(self.clock.clone()),
             randomness: Arc::new(CountingRandomness::starting_at(1)),
             log: Arc::new(MemoryLog::default()),
-            record: Arc::new(Mutex::new(record)),
+            record,
             waiting: Waiting::default(),
         }
     }

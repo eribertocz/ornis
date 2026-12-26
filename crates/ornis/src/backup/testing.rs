@@ -13,6 +13,8 @@ use ornis_findings::Code;
 use ornis_module::{Owner, ServiceName};
 use ornis_random::TaskIdentifier;
 use ornis_task::Failure;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use zeroize::Zeroizing;
 
 /// Why a test did not end well.
@@ -22,6 +24,8 @@ pub enum NotTested {
     NoBackup,
     /// The key that a person typed does not open it: nothing is said of the backup (`ORN_BKP_KEY_WRONG`).
     WrongKey,
+    /// The folder is not there: nothing is said of the backup (BKP-1.7).
+    NoFolder(PathBuf),
     /// It failed: why.
     Failed(Failure),
 }
@@ -62,7 +66,7 @@ impl BackupDoors {
         backup: &KeptBackup,
         recovery: Option<&Zeroizing<String>>,
     ) -> Result<(), NotTested> {
-        let (_, disk) = self.folder()?;
+        let (_, disk) = self.folder().map_err(|_| NotTested::NoFolder(backup.folder.clone()))?;
         let free = self.exchange.room()?.free;
         if free < backup.bytes {
             let code = Some(Code::BackupSpace.as_str());
@@ -113,9 +117,10 @@ impl Backups {
         let task = TaskIdentifier::draw(doors.randomness.as_ref()).map_err(|_| incomplete(OWN_PART))?;
         let tested = doors.test_of(task, &backup, recovery);
         // Whatever happened, no copy of the state stays.
-        let cleared = doors.ask(task, &Ask::Clear {}).map_err(|_| NotTested::Failed(failed()));
-        let ended = tested.and(cleared.map(drop));
-        if ended != Err(NotTested::WrongKey) {
+        doors.clear_copies(task);
+        let cleared = !doors.has_copies.load(Ordering::SeqCst);
+        let ended = tested.and(cleared.then_some(()).ok_or_else(|| failed().into()));
+        if !matches!(ended, Err(NotTested::WrongKey | NotTested::NoFolder(_))) {
             let tested = Tested {
                 instant: BackupInstant::of(doors.clock.now()),
                 backup: backup.instant,
