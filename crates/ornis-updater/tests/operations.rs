@@ -134,6 +134,8 @@ fn prc_2_5_case_4_and_case_22b_only_the_services_that_it_wrote_and_never_its_own
     assert_eq!((act("ornis-accipiter", "start"), phase()), (done(), Phase::Running));
     assert_eq!((act("ornis-accipiter", "stop"), phase()), (done(), Phase::Stopped));
     assert_eq!((act("ornis-accipiter", "restart"), phase()), (done(), Phase::Running));
+    assert_eq!((act("ornis-accipiter", "reload"), phase()), (done(), Phase::Running));
+    assert_eq!(world.manager.reloaded(), [ACCIPITER.service()]);
     assert_eq!(act("ornis-accipiter-version", "start"), done());
     let calls = world.power.calls();
     for wrong in [
@@ -176,13 +178,6 @@ fn prc_5_7_case_22f_a_secret_goes_only_where_the_sheet_says() {
     assert_eq!(told(&world, &client("bundled")), done());
     let place = "identity.issuers.bundled.client_secret";
     assert_eq!(content(place), Some((ACCIPITER, "of a client".into())));
-    let certificate = json!({ "kind": "certificate", "certificate": "a certificate", "key": "its key" });
-    assert_eq!(told(&world, &write("accipiter", certificate.clone())), done());
-    assert_eq!(content("server.tls.key"), Some((ACCIPITER, "its key".into())));
-    assert_eq!(
-        content("server.tls.certificate"),
-        Some((ACCIPITER, "a certificate".into()))
-    );
     let generated = |key: &str| write("accipiter", json!({ "kind": "generated", "key": key }));
     // Case 22i: a generated secret that exists is never replaced.
     let kept = content("keys.sessions");
@@ -197,10 +192,6 @@ fn prc_5_7_case_22f_a_secret_goes_only_where_the_sheet_says() {
         generated("server.tls.key"),
         generated("../../updater/installed.json"),
         generated("server.port"),
-        write("menura", certificate.clone()),
-        write("ceyx", certificate.clone()),
-        write("ornis", certificate.clone()),
-        write("../accipiter", certificate),
     ] {
         assert_eq!(told(&world, &wrong), refused("unknown"), "{wrong}");
     }

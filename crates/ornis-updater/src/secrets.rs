@@ -31,7 +31,6 @@ impl Updater {
         let owner = Owner::Module(module);
         let folder = folder_of(&installation, owner)?;
         let places = secret_places(sheet, owner, &self.layout);
-        let place_of = |kind| places.iter().find(|place| place.kind == kind).ok_or(Refusal::Unknown);
         match secret {
             Secret::Generated { key } => {
                 let place = places.iter().find(|place| place.key == *key).ok_or(Refusal::Unknown)?;
@@ -45,23 +44,12 @@ impl Updater {
             Secret::Client { issuer, value } => {
                 let issuer = IssuerIdentifier::new(issuer).ok_or(Refusal::Unknown)?;
                 let place = issuer_secret(sheet, owner, &self.layout, &issuer).ok_or(Refusal::Unknown)?;
-                Ok(self.ground.write_secrets(&folder, &[(&place.key, value.bytes())])?)
+                Ok(self
+                    .ground
+                    .write_secrets(&folder, &[(&place.key, value.text().as_bytes())])?)
             }
-            Secret::Certificate { certificate, key } => {
-                // Both places are known before the first write.
-                let (certificates, keys) = (
-                    place_of(SecretKind::Certificate)?,
-                    place_of(SecretKind::CertificateKey)?,
-                );
-                // Neither takes its place before both are written: a full disk leaves the old pair.
-                let files = [
-                    (keys.key.as_str(), key.bytes()),
-                    (&certificates.key, certificate.bytes()),
-                ];
-                Ok(self.ground.write_secrets(&folder, &files)?)
-            }
-            // It has its own way, because it answers more than the others.
-            Secret::Leaf { .. } | Secret::Given { .. } => Err(Refusal::Unknown),
+            // The certificates have their own ways, because they answer more than the others.
+            _ => Err(Refusal::Unknown),
         }
     }
 
@@ -81,7 +69,7 @@ impl Updater {
             .find(|(known, keys)| known.as_str() == owner && keys.contains(&key));
         let folder = folder_of(installation, known.ok_or(Refusal::Unknown)?.0)?;
         let written = match value {
-            Some(value) => self.ground.write_secrets(&folder, &[(key, value.bytes())]),
+            Some(value) => self.ground.write_secrets(&folder, &[(key, value.text().as_bytes())]),
             None => self.ground.remove_secret(&folder, key),
         };
         Ok(written?)

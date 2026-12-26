@@ -42,6 +42,9 @@ pub struct Remembered {
     /// When it last ran.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_run: Option<LastRun>,
+    /// From when on it does not wait for its quiet hour, for work that is asked for once and that something ends.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "optional_instant")]
+    pub ends: Option<SystemTime>,
 }
 
 /// Whether no day was missed: the document leaves it out.
@@ -76,6 +79,7 @@ impl Remembered {
             zone: quiet.zone.identifier(now),
             missed: 0,
             last_run: None,
+            ends: None,
         }
     }
 
@@ -96,6 +100,7 @@ impl Remembered {
         Self {
             missed: self.missed.saturating_add(missed),
             last_run: self.last_run,
+            ends: self.ends,
             ..Self::new(now, quiet)
         }
     }
@@ -137,14 +142,38 @@ impl Memory {
     /// the future, is known since `now`: it runs at the next quiet hour. So does work whose quiet
     /// hour or zone changed (PRC-4.5, PRC-4.6).
     pub fn of(&mut self, work: &Work, now: SystemTime, quiet: QuietTime<'_>) -> Remembered {
-        let known = self.work.get(work.identifier).filter(|known| !known.is_wrong(now));
-        let remembered = match known {
+        let remembered = match self.work.get(work.identifier) {
+            Some(known) if known.is_wrong(now) => Remembered {
+                ends: known.ends,
+                ..Remembered::new(now, quiet)
+            },
             Some(known) if known.counts_by(quiet) => known.clone(),
             Some(known) => known.changed(work, now, quiet),
             None => Remembered::new(now, quiet),
         };
         self.work.insert(work.identifier.to_owned(), remembered.clone());
         remembered
+    }
+
+    /// Ask once for `work`, seen at `now`: at its quiet hour, or before when `ends` comes first. Asked for again, the
+    /// earlier instant counts.
+    pub fn ask(&mut self, work: &Work, ends: SystemTime, now: SystemTime, quiet: QuietTime<'_>) {
+        let known = self.knows(work);
+        let remembered = self.of(work, now, quiet);
+        let before = remembered.ends.filter(|_| known);
+        let ends = Some(before.map_or(ends, |before| before.min(ends)));
+        self.work
+            .insert(work.identifier.to_owned(), Remembered { ends, ..remembered });
+    }
+
+    /// Whether `work` is remembered. Work that is asked for once, such as a restart, is remembered only until it ran.
+    pub fn knows(&self, work: &Work) -> bool {
+        self.work.contains_key(work.identifier)
+    }
+
+    /// Forget `work`, which was asked for once and ran.
+    pub fn forget(&mut self, work: &Work) {
+        self.work.remove(work.identifier);
     }
 
     /// `work` started at `now`: it does not run again on this local date.

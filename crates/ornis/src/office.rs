@@ -65,6 +65,9 @@ impl Office {
             let operation = Operation::Service { service, action };
             return ask(self.updater.as_ref(), task, &operation).map_err(OfficeError::Updater);
         }
+        if action == Action::Reload {
+            return Ok(self.services.manager.reload(service)?);
+        }
         if matches!(action, Action::Stop | Action::Restart) {
             self.services.manager.stop(service)?;
         }

@@ -10,6 +10,9 @@ use std::time::Duration;
 /// How long it rests after a failure of the system, which would come again at once.
 const REST: Duration = Duration::from_secs(1);
 
+/// How often it looks for challenge records that nobody uses.
+const SWEEP: Duration = Duration::from_secs(60);
+
 /// The receiver of the calls of `asker`.
 #[cfg(target_os = "linux")]
 fn listen(layout: &Layout, asker: Asker) -> Option<Box<dyn Receiver>> {
@@ -61,6 +64,13 @@ pub fn serve_here(helper: Helper, layout: &Layout) -> bool {
         return false;
     };
     let helper = Arc::new(helper);
+    let sweeping = helper.clone();
+    let _swept = std::thread::spawn(move || {
+        loop {
+            sweeping.sweep();
+            std::thread::sleep(SWEEP);
+        }
+    });
     let other = helper.clone();
     let _served = std::thread::spawn(move || serve(of_updater.as_mut(), &other, Asker::Updater));
     serve(of_ornis.as_mut(), &helper, Asker::Ornis);

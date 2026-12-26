@@ -341,6 +341,8 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     install(&layout);
     assert!(systemctl(&["start", "ornis-updater"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
+    // Until then it refuses every operation (PRC-5.5).
+    until("settled", || Path::new("/run/ornis-updater/settled").exists());
     let folder = std::fs::metadata("/run/ornis-updater").expect("readable");
     assert_eq!((folder.uid(), folder.mode() & 0o777), (0, 0o755));
 
@@ -421,6 +423,7 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     install(&layout);
     assert!(systemctl(&["start", "ornis-updater", "ornis-accipiter"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
+    until("settled", || Path::new("/run/ornis-updater/settled").exists());
     assert_eq!(outcome(&json!({ "kind": "uninstall" })), "done");
     until("everything is removed", has_nothing_of_ornis);
     std::fs::remove_file(CLIENT).expect("removed");

@@ -132,7 +132,8 @@
               "enum": [
                 "start",
                 "stop",
-                "restart"
+                "restart",
+                "reload"
               ]
             }
           }
@@ -213,12 +214,16 @@
                   "additionalProperties": false,
                   "required": [
                     "kind",
+                    "address",
                     "certificate",
                     "key"
                   ],
                   "properties": {
                     "kind": {
                       "const": "certificate"
+                    },
+                    "address": {
+                      "type": "string"
                     },
                     "certificate": {
                       "type": "string",
@@ -229,6 +234,94 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 65536
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "address",
+                    "loaded"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "previous-certificate"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "loaded": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "address"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "same-certificate"
+                    },
+                    "address": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "address"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "request"
+                    },
+                    "address": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "address",
+                    "certificate"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "issued"
+                    },
+                    "address": {
+                      "type": "string"
+                    },
+                    "certificate": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "address"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "in-place"
+                    },
+                    "address": {
+                      "type": "string"
                     }
                   }
                 },

@@ -387,3 +387,32 @@ fn prc_7_4_the_schema_of_the_schedule_names_its_fields() {
     let work = &schema["properties"]["work"]["additionalProperties"]["properties"];
     assert_eq!(names(&example["work"]["backup"]), names(work));
 }
+
+#[test]
+fn dlv_6_6_work_that_is_asked_for_once_keeps_the_earliest_instant_at_which_it_waits_no_longer() {
+    let work = Work {
+        identifier: "certificate-ceyx",
+        pauses: true,
+        every_days: 1,
+    };
+    let zones = ["UTC", "Europe/Madrid"].map(|name| Zone::named(name).expect("a zone"));
+    let hour = HourOfDay::parse("02:30").expect("an hour");
+    let quiet = |zone| QuietTime { hour, zone };
+    let now = at("2027-01-15T08:00");
+    let mut memory = Memory::default();
+    assert_eq!(memory.of(&work, now, quiet(&zones[0])).ends, None);
+    for (asked, kept) in [(9, 9), (5, 5), (7, 5)] {
+        memory.ask(&work, now + DAY * asked, now, quiet(&zones[0]));
+        assert_eq!(memory.of(&work, now, quiet(&zones[0])).ends, Some(now + DAY * kept));
+    }
+    // Also after another zone, a clock that was wrong and a new start.
+    let disk = SimulatedDisk::new();
+    memory.keep(&disk).expect("kept");
+    let mut memory = Memory::read(&disk).expect("read");
+    for (now, zone) in [(now, &zones[1]), (now - DAY * 90, &zones[1])] {
+        let ends = at("2027-01-15T08:00") + DAY * 5;
+        assert_eq!(memory.of(&work, now, quiet(zone)).ends, Some(ends));
+    }
+    memory.forget(&work);
+    assert!(!memory.knows(&work));
+}

@@ -34,11 +34,20 @@ pub fn is_valid(schema: &Value, value: &Value) -> bool {
                 .all(|(name, member)| known.get(name).is_none_or(|schema| is_valid(schema, member)))
         }),
         "additionalProperties" => {
-            assert_eq!(rule, &Value::Bool(false), "only closed objects");
-            let known = &members["properties"];
-            value
-                .as_object()
-                .is_none_or(|object| object.keys().all(|name| known.get(name).is_some()))
+            let known = members.get("properties");
+            let is_known = |name: &str| known.is_some_and(|known| known.get(name).is_some());
+            // Closed, or a map whose members are all of one schema.
+            let is_right = |member: &Value| match rule {
+                Value::Bool(open) => {
+                    assert!(!open, "only closed objects");
+                    false
+                }
+                schema => is_valid(schema, member),
+            };
+            value.as_object().is_none_or(|object| {
+                let others = object.iter().filter(|(name, _)| !is_known(name));
+                others.map(|(_, member)| member).all(is_right)
+            })
         }
         "minLength" => value
             .as_str()
@@ -71,8 +80,12 @@ fn is_of(kind: &Value, value: &Value) -> bool {
     }
 }
 
-/// The one form of pattern in use: `^[0-9a-f]{32}$`, an identifier of a task.
+/// The two forms of pattern in use: the identifier of a task, and the value of a challenge.
 fn matches_pattern(pattern: &str, text: &str) -> bool {
-    assert_eq!(pattern, "^[0-9a-f]{32}$");
-    text.len() == 32 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    let (length, is_letter): (usize, fn(u8) -> bool) = match pattern {
+        "^[0-9a-f]{32}$" => (32, |byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+        "^[A-Za-z0-9_-]{43}$" => (43, |byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
+        other => unreachable!("the pattern {other} is not known here"),
+    };
+    text.len() == length && text.bytes().all(is_letter)
 }

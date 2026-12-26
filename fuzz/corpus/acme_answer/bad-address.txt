@@ -1,0 +1,25 @@
+200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+{"newNonce": "hhority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+201
+https://authority.example/a/1
+
+{"status": "valid"}200
+
+
+{"newNonce": "https://authority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authoriority.example/n", "newAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revoewAccount": "https://authority.example/a", "newOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": "https://authority.example/t"}}200
+
+
+201
+https://authority.example/o/1
+
+{"status": "pending", "identifiers": [{"typeity.example/a", "newOrder": "https://auhtoriwOrder": "https://authority.example/o", "revokeCert": "https://authority.example/r", "keyChange": "https://authority.example/k", "renewalInfo": "https://authority.example/w", "meta": {"termsOfService": " "status": "pending"}]}

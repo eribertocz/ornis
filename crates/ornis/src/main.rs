@@ -12,6 +12,8 @@ use ornis::service_watch::Services;
 use ornis::stop::StopSignal;
 use ornis::watch::WatchedFolder;
 use ornis_catalog::Catalogs;
+#[cfg(any(target_os = "linux", windows))]
+use ornis_certificates::SystemRoots;
 use ornis_clock::{SystemClock, SystemMonotonic, SystemZone};
 use ornis_durable::{Disk, StreamLog, SystemDisk, SystemRoom};
 #[cfg(any(target_os = "linux", windows))]
@@ -72,6 +74,7 @@ fn network_here() -> NetworkDoors {
         has_own_responder: Arc::new(SystemResponders::needs_own),
         ports: Arc::new(ornis_ports::LinuxPorts::new(own.to_vec())),
         root: NetworkDoors::ROOT,
+        trusted: Arc::new(SystemRoots),
     }
 }
 
@@ -86,6 +89,7 @@ fn network_here() -> NetworkDoors {
         has_own_responder: Arc::new(SystemResponders::needs_own),
         ports: Arc::new(ornis_ports::WindowsPorts::new(programs)),
         root: NetworkDoors::ROOT,
+        trusted: Arc::new(SystemRoots),
     }
 }
 

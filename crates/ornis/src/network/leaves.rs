@@ -1,7 +1,7 @@
 //! The leaves of the services (NET-2.7): renewed at two thirds of their life, without a person. The updater
 //! makes the key and writes both files (PRC-5.7); here is only when to ask.
 
-use crate::network::watch::Change;
+use crate::network::{Change, Renewed};
 use crate::updater_call::{Operation, Secret, UpdaterError, ask_for};
 use ornis_authority::{RENEWAL_RETRY, RenewalFailure, Validity, renewal_due};
 use ornis_local_call::{CallError, Caller};
@@ -64,6 +64,12 @@ impl Leaves {
                 .ok()
                 .and_then(|answer| answer.certificate)
                 .map(Validity::from);
+            changes.extend(answer.as_ref().ok().filter(|answer| answer.is_new).map(|answer| {
+                Change::Renewed(Renewed {
+                    owner: owner.clone(),
+                    before: answer.before.map(|before| Validity::from(before).not_after),
+                })
+            }));
             let validity = period.or(known.and_then(|known| known.validity));
             let (next, change) = after(name, period, validity, now);
             changes.extend(change);

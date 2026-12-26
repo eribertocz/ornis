@@ -400,7 +400,9 @@ fn cfg_3_1_a_library_of_the_network_in_another_manifest_is_found() {
 }
 
 /// The libraries that only their doors name (TEC-1), so that another can take their place.
-const DOORS: [(&str, &[&str]); 6] = [
+const DOORS: [(&str, &[&str]); 8] = [
+    ("hickory-proto", &["ornis-issuing-helper"]),
+    ("instant-acme", &["ornis-acme"]),
     ("jiff", &["ornis-clock"]),
     ("jsonwebtoken", &["ornis-identity"]),
     ("lettre", &["ornis-mail"]),
@@ -527,6 +529,17 @@ fn arc_1_2_a_program_with_more_rights_is_small_enough_to_be_reviewed_whole() {
             let texts = files.map(|file| std::fs::read_to_string(file.path()).expect("one level of files"));
             let lines: usize = texts.map(|text| own_lines(&text)).sum();
             assert!(lines > 0 && lines <= PRIVILEGED_LINES, "{name} has {lines} lines");
+        }
+    }
+}
+
+#[test]
+fn arc_1_2_no_program_with_more_rights_uses_the_verifier_of_the_system_which_opens_addresses() {
+    for package in packages() {
+        let name = package["name"].as_str().expect("a name");
+        for (path, text) in code_of(&package).iter().filter(|_| PRIVILEGED.contains(&name)) {
+            // The roots that only `ornis`, without rights, may ask the system to bring.
+            assert!(!text.contains("SystemRoots"), "{}", path.display());
         }
     }
 }

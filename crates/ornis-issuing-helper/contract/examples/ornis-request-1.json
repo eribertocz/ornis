@@ -46,5 +46,61 @@
       "kind": "renew-intermediate",
       "recovery": "an example, not a key"
     }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "describe-permission"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "permit",
+      "permission": {
+        "server": "192.0.2.53:53",
+        "zone": "acme.example.net",
+        "address": "ornis.example.com",
+        "key_name": "ornis-key",
+        "algorithm": "hmac-sha256",
+        "key": "YW4gZXhhbXBsZSwgbm90IGEga2V5IGF0IGFsbCE="
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "undo-permit"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "add-challenge",
+      "name": "data.ornis.example.com",
+      "value": "LPJNul-wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "has-challenge",
+      "name": "data.ornis.example.com",
+      "value": "LPJNul-wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "remove-challenge",
+      "name": "data.ornis.example.com",
+      "value": "LPJNul-wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"
+    }
   }
 ]

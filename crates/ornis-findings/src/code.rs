@@ -88,6 +88,16 @@ pub enum Code {
     RenewalFailed,
     /// An added range is not a private one (NET-5.1).
     RangePublic,
+    /// The public authority did not answer (NET-3.1).
+    AcmeUnreachable,
+    /// The public authority refused the names or the account (NET-3.1).
+    AcmeRefused,
+    /// The public authority asks to wait (NET-3.1).
+    AcmeLimit,
+    /// The challenge record was refused or does not appear (NET-3.2).
+    DnsNotUpdated,
+    /// The certificate given or received does not serve (NET-3.1, NET-3.6).
+    CertificateInvalid,
     /// A role outside the four was asked for (ACS-1.1).
     RoleUnknown,
     /// The change would leave no active administrator (ACS-3.1).
@@ -112,7 +122,7 @@ pub enum Code {
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 27] = [
+    pub const PLATFORM: [Self; 32] = [
         Self::ConfigurationInvalid,
         Self::TaskRunning,
         Self::StateUnusable,
@@ -130,6 +140,11 @@ impl Code {
         Self::NameTaken,
         Self::RenewalFailed,
         Self::RangePublic,
+        Self::AcmeUnreachable,
+        Self::AcmeRefused,
+        Self::AcmeLimit,
+        Self::DnsNotUpdated,
+        Self::CertificateInvalid,
         Self::RoleUnknown,
         Self::LastAdministrator,
         Self::ConfirmationRequired,
@@ -212,6 +227,11 @@ impl Code {
             Self::NameTaken => "ORN_NET_NAME_TAKEN",
             Self::RenewalFailed => "ORN_NET_RENEWAL_FAILED",
             Self::RangePublic => "ORN_NET_RANGE_PUBLIC",
+            Self::AcmeUnreachable => "ORN_NET_ACME_UNREACHABLE",
+            Self::AcmeRefused => "ORN_NET_ACME_REFUSED",
+            Self::AcmeLimit => "ORN_NET_ACME_LIMIT",
+            Self::DnsNotUpdated => "ORN_NET_DNS_NOT_UPDATED",
+            Self::CertificateInvalid => "ORN_NET_CERTIFICATE_INVALID",
             _ => self.of_people(),
         }
     }

@@ -2,6 +2,7 @@
 //! port 80, the leaves of the services and their ports.
 
 pub mod address;
+mod background;
 pub mod checks;
 pub mod issuing_call;
 pub mod leaves;
@@ -9,6 +10,10 @@ pub mod leaves;
 mod linux_disks;
 pub mod names;
 pub mod root_file;
+mod running;
 mod watch;
 
-pub use watch::{Background, Change, MakePublisher, NetworkDoors, NetworkWatch};
+pub use background::{Background, Change, Look, Renewed, Waker, start};
+pub use running::RunningNetwork;
+pub use watch::{MakePublisher, NetworkDoors, NetworkWatch};
+pub(crate) use watch::{owners_of, ports_taken};

@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod address;
+mod certificate;
 mod checks;
 mod chosen;
 mod computer;
@@ -32,17 +33,21 @@ mod staged;
 mod updater;
 
 pub use address::{AddressRecord, Asked, Rule};
-pub use checks::{Computer, NEEDED_BYTES, OldSystem, SimulatedComputer, ThisComputer};
-pub use chosen::{is_in_a_disk, may_be_chosen};
-pub use computer::{layout_here, platform_here, verifier_here};
+pub use checks::NEEDED_BYTES;
+pub use computer::{platform_here, verifier_here};
 pub use installing::COPIES;
 pub use kept::{
     ADDRESS_FILE, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE, RENEWAL_FILE, Renewal, Step,
     TABLE_FILE, Task, Trust,
 };
 pub use leaf::{HelperAnswer, HelperIssuer, LeafIssuer};
-pub use message::{Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Usage, parse};
+pub use message::{
+    Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Told, Usage, parse,
+};
 pub use network::NetworkDoors;
+pub use ornis_services::{
+    Computer, OldSystem, SimulatedComputer, ThisComputer, is_in_a_disk, layout_here, may_be_chosen,
+};
 #[cfg(any(target_os = "linux", windows))]
 pub use own::updater_here;
 #[cfg(not(any(target_os = "linux", windows)))]

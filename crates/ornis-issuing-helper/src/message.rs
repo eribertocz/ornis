@@ -1,6 +1,7 @@
 //! The two local calls of the helper (ARC-1.3): what `ornis` may ask, and what the updater may. The schemas
 //! are in `contract/`. An unknown version, operation or field is refused.
 
+use crate::permission::{Permission, ToldPermission};
 use ornis_durable::Version;
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, de};
@@ -64,6 +65,36 @@ pub enum Ask {
         /// The recovery key.
         recovery: Typed,
     },
+    /// Of `ornis`: say which permission of the domain there is, without its key.
+    DescribePermission {},
+    /// Of `ornis`: take this permission of the domain, once the server accepted it (NET-3.8).
+    Permit {
+        /// The permission, with its key.
+        permission: Permission,
+    },
+    /// Of `ornis`: undo the permission that this same task gave.
+    UndoPermit {},
+    /// Of `ornis`: add the value of a challenge to the record of a name of the installation (NET-3.7).
+    AddChallenge {
+        /// The name of a service.
+        name: String,
+        /// The value.
+        value: String,
+    },
+    /// Of `ornis`: say whether the server answers that value.
+    HasChallenge {
+        /// The name of a service.
+        name: String,
+        /// The value.
+        value: String,
+    },
+    /// Of `ornis`: delete that value.
+    RemoveChallenge {
+        /// The name of a service.
+        name: String,
+        /// The value.
+        value: String,
+    },
     /// Of the updater: sign the request of a leaf (PRC-5.7).
     Sign {
         /// The certificate signing request, in PEM.
@@ -81,8 +112,27 @@ impl Ask {
             Self::Seal { .. } => "seal",
             Self::SealAgain { .. } => "seal-again",
             Self::RenewIntermediate { .. } => "renew-intermediate",
+            Self::DescribePermission {} => "describe-permission",
+            Self::Permit { .. } => "permit",
+            Self::UndoPermit {} => "undo-permit",
+            Self::AddChallenge { .. } => "add-challenge",
+            Self::HasChallenge { .. } => "has-challenge",
+            Self::RemoveChallenge { .. } => "remove-challenge",
             Self::Sign { .. } => "sign",
         }
+    }
+
+    /// Whether it is one of the permission of the domain, and not of the local authority.
+    pub const fn is_of_domain(&self) -> bool {
+        matches!(
+            self,
+            Self::DescribePermission {}
+                | Self::Permit { .. }
+                | Self::UndoPermit {}
+                | Self::AddChallenge { .. }
+                | Self::HasChallenge { .. }
+                | Self::RemoveChallenge { .. }
+        )
     }
 
     /// Whether `asker` may ask it. The updater learns which root there is from here, and not from `ornis`, which
@@ -184,6 +234,12 @@ pub struct Answer {
     pub authority: Option<Authority>,
     /// The leaf and the intermediate in PEM, for the updater.
     pub chain: Option<String>,
+    /// The permission of the domain without its key, when it was asked and there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub permission: Option<ToldPermission>,
+    /// Whether the server answers the value that was asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_there: Option<bool>,
 }
 
 impl Answer {
@@ -195,6 +251,8 @@ impl Answer {
             reason: None,
             authority,
             chain,
+            permission: None,
+            is_there: None,
         }
     }
 
@@ -206,6 +264,8 @@ impl Answer {
             reason: Some(reason),
             authority: None,
             chain: None,
+            permission: None,
+            is_there: None,
         }
     }
 

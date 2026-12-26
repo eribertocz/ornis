@@ -9,14 +9,20 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+hickory-proto.workspace = true
 ornis-authority = { path = "../ornis-authority" }
 ornis-catalog = { path = "../ornis-catalog" }
+ornis-certificates = { path = "../ornis-certificates" }
 ornis-clock = { path = "../ornis-clock" }
+ornis-configuration = { path = "../ornis-configuration" }
 ornis-durable = { path = "../ornis-durable" }
 ornis-names = { path = "../ornis-names" }
+ornis-outbound = { path = "../ornis-outbound" }
 ornis-random = { path = "../ornis-random" }
 serde.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+zeroize = { workspace = true, features = ["alloc"] }
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 ornis-local-call = { path = "../ornis-local-call" }
@@ -27,6 +33,10 @@ ornis-services = { path = "../ornis-services" }
 
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }
+
+[dev-dependencies]
+ornis-acme = { path = "../ornis-acme" }
+rcgen.workspace = true
 
 [lints]
 workspace = true

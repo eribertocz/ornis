@@ -44,10 +44,12 @@ allow = [
     # The workspace.
     "ornis",
     "ornis-access",
+    "ornis-acme",
     "ornis-archive",
     "ornis-authority",
     "ornis-bom",
     "ornis-catalog",
+    "ornis-certificates",
     "ornis-clock",
     "ornis-compatibility",
     "ornis-configuration",
@@ -423,7 +425,17 @@ allow = [
     "der",
     "der_derive",
     "flagset",
+    "pem-rfc7468",
     "spki",
+    # hickory-proto (TEC-1, DNS updates), in `ornis-issuing-helper` only: the signed updates of the challenge records.
+    "hickory-proto",
+    "critical-section",
+    "ipnet",
+    "tinyvec",
+    # instant-acme (TEC-1, the public authority), in `ornis-acme` only.
+    "instant-acme",
+    "http-body-util",
+    "httpdate",
     # mdns-sd (TEC-2), in `ornis-names` only, where no system responder runs, and on Windows (NET-2.1).
     "mdns-sd",
     "fastrand",

@@ -27,5 +27,35 @@
     "reason": "request",
     "authority": null,
     "chain": null
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "authority": null,
+    "chain": null,
+    "permission": {
+      "task": "000102030405060708090a0b0c0d0e0f",
+      "server": "192.0.2.53:53",
+      "zone": "acme.example.net",
+      "address": "ornis.example.com",
+      "key_name": "ornis-key",
+      "algorithm": "hmac-sha256"
+    }
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "authority": null,
+    "chain": null,
+    "is_there": false
+  },
+  {
+    "version": 1,
+    "outcome": "failed",
+    "reason": "dns-refused",
+    "authority": null,
+    "chain": null
   }
 ]

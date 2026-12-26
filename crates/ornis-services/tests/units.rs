@@ -134,13 +134,13 @@ fn prc_5_5_the_updater_settles_before_ornis_starts_and_opens_no_connection() {
 }
 
 #[test]
-fn prc_5_3_and_arc_1_2_case_11_the_issuing_helper_has_no_network_and_its_memory_never_reaches_the_disk() {
+fn prc_5_3_and_arc_1_2_case_11_the_issuing_helper_accepts_no_connection_and_its_memory_never_reaches_the_disk() {
     let unit = unit_of("ornis-issuing-helper");
     for (key, value) in [
         ("User", "ornis-issuing-helper"),
-        ("PrivateNetwork", "yes"),
-        ("RestrictAddressFamilies", "AF_UNIX"),
-        ("IPAddressDeny", "any"),
+        // It connects only to the DNS server of the customer, which its own door knows (CFG-3.4).
+        ("SocketBindDeny", "any"),
+        ("RestrictAddressFamilies", "AF_UNIX AF_INET AF_INET6 AF_NETLINK"),
         ("LimitCORE", "0"),
         ("MemorySwapMax", "0"),
         ("RuntimeDirectory", "ornis-issuing-helper"),

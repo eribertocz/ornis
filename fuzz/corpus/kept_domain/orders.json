@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "names": {
+    "data.ornis.example.com": {
+      "order": "https://authority.example/order/1",
+      "value": "kSbfqxrMXAbvBMc4lEaV7bRv0HeSmgS0zGUqzJ3xHF0",
+      "renewal": null,
+      "failures": 1,
+      "cause": {
+        "word": "dns-absent",
+        "name": null,
+        "from": null,
+        "until": null
+      },
+      "not_before": "2027-01-15T09:00:00.000Z",
+      "limited_until": "2027-01-15T11:30:00.000Z",
+      "is_new": false,
+      "replaced": null
+    },
+    "ornis.example.com": {
+      "order": null,
+      "value": null,
+      "renewal": {
+        "certificate": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "window": {
+          "start": "2027-03-14T08:00:00.000Z",
+          "end": "2027-03-16T08:00:00.000Z"
+        },
+        "at": "2027-03-15T02:11:09.250Z",
+        "ask_again": "2027-01-15T14:00:00.000Z"
+      },
+      "failures": 0,
+      "cause": null,
+      "not_before": "2027-01-16T08:00:00.000Z",
+      "limited_until": null,
+      "is_new": true,
+      "replaced": "2027-01-20T08:00:00.000Z"
+    }
+  }
+}

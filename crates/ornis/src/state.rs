@@ -1,5 +1,6 @@
 //! The state folder (PRC-7.4): what `ornis` remembers between two starts.
 
+use crate::domain::{ORDERS_FILE, Orders};
 use crate::identity::LAST_ADMINISTRATOR_FILE;
 use ornis_access::PEOPLE_FILE;
 use ornis_catalog::{ErrorKey, ErrorMessage};
@@ -18,7 +19,7 @@ use std::sync::{Arc, Mutex};
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// Every file of the state folder (PRC-7.4).
-const FILES: [&str; 12] = [
+const FILES: [&str; 13] = [
     HEAD_FILE,
     HOLD_FILE,
     JOURNAL_FILE,
@@ -26,6 +27,7 @@ const FILES: [&str; 12] = [
     LINKS_FILE,
     LOCK_FILE,
     NOTICES_FILE,
+    ORDERS_FILE,
     PEOPLE_FILE,
     RECORD_FILE,
     RESERVE_FILE,
@@ -86,6 +88,8 @@ pub struct State {
     pub board: Board,
     /// What the schedule remembers (PRC-4).
     pub memory: Memory,
+    /// What is left of the orders of certificates (PRC-7.13).
+    pub orders: Orders,
     /// The proof that no other `ornis` uses the folder, kept until this one ends (PRC-7.6).
     _alone: Lock,
 }
@@ -105,6 +109,7 @@ impl State {
         disk.keep_private(&files).map_err(|_| StateError::Unusable)?;
         let mut board = Board::read(disk.as_ref()).map_err(of_document(NOTICES_FILE))?;
         let memory = Memory::read(disk.as_ref()).map_err(of_document(SCHEDULE_FILE))?;
+        let orders = Orders::read(disk.as_ref()).map_err(of_document(ORDERS_FILE))?;
         let (record, examination) = Record::open(disk.clone()).map_err(|_| StateError::Unusable)?;
         if let Some(entry) = examination.altered {
             board.found(Cause::RecordAltered { entry }, clock.now());
@@ -120,6 +125,7 @@ impl State {
             record: Arc::new(Mutex::new(record)),
             board,
             memory,
+            orders,
             _alone: alone,
         })
     }

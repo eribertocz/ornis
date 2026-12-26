@@ -1,5 +1,7 @@
 //! What the helper does with a request.
 
+use crate::dns::DnsError;
+use crate::domain::Domain;
 use crate::kept::{Kept, KeptAuthority};
 use crate::message::{Answer, Ask, Asker, Authority, Outcome, Request, parse};
 use ornis_authority::{
@@ -39,6 +41,14 @@ pub enum Refusal {
     Kept(DocumentError),
     /// A key or a certificate could not be made.
     Signing,
+    /// A part of the permission of the domain does not have its form.
+    Permission,
+    /// This is no name of the installation, its record would be too long, or the value is none of a challenge.
+    Record,
+    /// So many values are not deleted yet that no other is added.
+    TooMany,
+    /// The DNS server did not do it.
+    Dns(DnsError),
 }
 
 impl From<DocumentError> for Refusal {
@@ -75,6 +85,11 @@ impl Refusal {
             Self::Request => (Outcome::Refused, "request"),
             Self::Kept(_) => (Outcome::Failed, "kept"),
             Self::Signing => (Outcome::Failed, "signing"),
+            Self::Permission => (Outcome::Refused, "permission"),
+            Self::Record => (Outcome::Refused, "record"),
+            Self::TooMany => (Outcome::Refused, "too-many"),
+            Self::Dns(DnsError::Refused) => (Outcome::Failed, "dns-refused"),
+            Self::Dns(DnsError::Unreachable) => (Outcome::Failed, "dns-unreachable"),
         }
     }
 }
@@ -91,6 +106,10 @@ impl fmt::Display for Refusal {
 /// The helper: its folder, its clock and its log. One request at a time.
 pub struct Helper {
     kept: Mutex<Kept>,
+    /// The permission of the domain apart: a server that does not answer never delays a leaf.
+    domain: Mutex<Domain>,
+    /// How the last look for records that nobody uses ended.
+    last_sweep: Mutex<Option<Result<bool, Refusal>>>,
     clock: Arc<dyn Clock + Send + Sync>,
     log: Arc<dyn Log>,
 }
@@ -131,9 +150,11 @@ impl Read {
 
 impl Helper {
     /// The helper that keeps its authority in `kept`.
-    pub fn new(kept: Kept, clock: Arc<dyn Clock + Send + Sync>, log: Arc<dyn Log>) -> Self {
+    pub fn new(kept: Kept, domain: Domain, clock: Arc<dyn Clock + Send + Sync>, log: Arc<dyn Log>) -> Self {
         Self {
             kept: Mutex::new(kept),
+            domain: Mutex::new(domain),
+            last_sweep: Mutex::default(),
             clock,
             log,
         }
@@ -163,12 +184,9 @@ impl Helper {
             self.say(None, "none", Some(Refusal::Invalid));
             return Answer::not_done(Outcome::Refused, Refusal::Invalid.told().1).written();
         };
-        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        // What an earlier failure left goes first: while an open root key cannot be erased, nothing is answered but
-        // that failure (NET-2.9). Only a new authority goes on, in the place of one that cannot be read.
-        let done = match Self::put_in_order(&kept) {
-            Err(refusal) if !matches!(operation, Ask::CreateAgain { .. }) => Err(refusal),
-            _ => self.operate(&kept, &operation),
+        let done = match self.of_domain(task, &operation) {
+            Some(done) => done,
+            None => self.of_authority(&operation),
         };
         self.say(Some(task), operation.name(), done.as_ref().err().copied());
         let answer = done.unwrap_or_else(|refusal| {
@@ -176,6 +194,51 @@ impl Helper {
             Answer::not_done(outcome, reason)
         });
         answer.written()
+    }
+
+    /// Delete the challenge records that no order uses (NET-3.7): at the start, and every minute while the server did not
+    /// answer.
+    pub fn sweep(&self) {
+        let swept = self.domain.lock().unwrap_or_else(PoisonError::into_inner).sweep();
+        let mut last = self.last_sweep.lock().unwrap_or_else(PoisonError::into_inner);
+        // A server that does not answer for a night is one line, and not one for each minute.
+        if swept != Ok(false) && *last != Some(swept) {
+            self.say(None, "sweep", swept.err());
+        }
+        *last = Some(swept);
+    }
+
+    /// Do `operation`, when it is one of the domain. No other waits for the domain, which a server that answers late holds.
+    fn of_domain(&self, task: TaskIdentifier, operation: &Ask) -> Option<Result<Answer, Refusal>> {
+        if !operation.is_of_domain() {
+            return None;
+        }
+        let mut domain = self.domain.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut answer = Answer::done(None, None);
+        let done = match operation {
+            Ask::DescribePermission {} => domain.describe().map(|told| answer.permission = told),
+            Ask::Permit { permission } => domain.permit(task, permission),
+            Ask::UndoPermit {} => domain.undo(task),
+            Ask::AddChallenge { name, value } => domain.add(name, value),
+            Ask::HasChallenge { name, value } => {
+                let has = domain.has(name, value);
+                has.map(|is_there| answer.is_there = Some(is_there))
+            }
+            Ask::RemoveChallenge { name, value } => domain.remove(name, value),
+            _ => return None,
+        };
+        Some(done.map(|()| answer))
+    }
+
+    /// Do `operation`, one of the local authority.
+    fn of_authority(&self, operation: &Ask) -> Result<Answer, Refusal> {
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        // What an earlier failure left goes first: while an open root key cannot be erased, nothing is answered but
+        // that failure (NET-2.9). Only a new authority goes on, in the place of one that cannot be read.
+        match Self::put_in_order(&kept) {
+            Err(refusal) if !matches!(operation, Ask::CreateAgain { .. }) => Err(refusal),
+            _ => self.operate(&kept, operation),
+        }
     }
 
     /// Write the line of a request: its name and how it ended, never what the message held.
@@ -193,7 +256,7 @@ impl Helper {
 
     fn operate(&self, kept: &Kept, operation: &Ask) -> Result<Answer, Refusal> {
         match operation {
-            Ask::Describe {} => {}
+            Ask::Sign { request } => return self.sign(kept, request),
             Ask::Create { installation } => self.create(kept, installation, false)?,
             Ask::CreateAgain { installation } => self.create(kept, installation, true)?,
             Ask::Seal { recipient } => Self::seal(kept, recipient)?,
@@ -215,7 +278,8 @@ impl Helper {
                     ..read.kept
                 })?;
             }
-            Ask::Sign { request } => return self.sign(kept, request),
+            // To say which one there is; those of the domain have their own way.
+            _ => {}
         }
         Ok(Answer::done(Some(read(kept)?.told()), None))
     }

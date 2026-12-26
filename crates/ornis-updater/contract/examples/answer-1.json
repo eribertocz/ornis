@@ -6,6 +6,10 @@
     "code": null,
     "address": null,
     "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
     "refused_by_others": null
   },
   {
@@ -15,6 +19,10 @@
     "code": "ORN_PRC_FOLDER_REFUSED",
     "address": null,
     "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
     "refused_by_others": null
   },
   {
@@ -24,6 +32,10 @@
     "code": "ORN_NET_NAME_TAKEN",
     "address": "192.168.1.40",
     "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
     "refused_by_others": null
   },
   {
@@ -36,6 +48,13 @@
       "from": "2027-01-15T07:55:00.000Z",
       "until": "2027-02-14T07:55:00.000Z"
     },
+    "is_new": true,
+    "before": {
+      "from": "2026-12-26T07:55:00.000Z",
+      "until": "2027-01-25T07:55:00.000Z"
+    },
+    "chain": null,
+    "request": null,
     "refused_by_others": null
   },
   {
@@ -45,6 +64,52 @@
     "code": null,
     "address": null,
     "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
     "refused_by_others": true
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "address": null,
+    "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": "-----BEGIN CERTIFICATE REQUEST-----\nan example\n-----END CERTIFICATE REQUEST-----\n",
+    "refused_by_others": null
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "address": null,
+    "certificate": {
+      "from": "2027-01-15T07:55:00.000Z",
+      "until": "2027-02-14T07:55:00.000Z"
+    },
+    "is_new": false,
+    "before": null,
+    "chain": "-----BEGIN CERTIFICATE-----\nan example\n-----END CERTIFICATE-----\n",
+    "request": null,
+    "refused_by_others": null
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "certificate-other-key",
+    "code": "ORN_NET_CERTIFICATE_INVALID",
+    "address": null,
+    "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
+    "refused_by_others": null
   }
 ]

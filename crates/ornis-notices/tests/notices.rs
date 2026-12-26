@@ -4,7 +4,7 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use ornis_catalog::{Catalogs, Key, Language};
+use ornis_catalog::{Catalogs, Key, Language, Message};
 use ornis_clock::{Clock, FixedClock, Zone, instant};
 use ornis_durable::{Disk, FileName, Room, SimulatedDisk};
 use ornis_notices::{
@@ -114,6 +114,11 @@ fn acs_3_7_case_6b_closing_what_another_administrator_did_solves_it() {
 }
 
 /// One cause of each row of the table of NTC-2.3.
+/// The certificate of a company, which ends at [`now`].
+fn company(level: CertificateLevel) -> Cause {
+    Cause::CompanyCertificate { level, end: now() }
+}
+
 fn every_cause() -> Vec<Cause> {
     let name = || "ornis.local".to_owned();
     vec![
@@ -122,6 +127,9 @@ fn every_cause() -> Vec<Cause> {
         Cause::RescueUsed,
         Cause::NoAdministrator,
         certificate(CertificateLevel::Ending),
+        company(CertificateLevel::Ending),
+        company(CertificateLevel::LastThird),
+        Cause::CertificateTerms,
         Cause::RowWithdrawn,
         Cause::NameTaken {
             name: name(),
@@ -212,7 +220,7 @@ fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
             (cause.key().identifier().to_owned(), (severity.to_owned(), place))
         })
         .collect();
-    assert_eq!(written.len(), 36);
+    assert_eq!(written.len(), 39);
     for (key, row) in written {
         assert_eq!(specified.get(&key), Some(&row), "{key}");
     }
@@ -559,5 +567,24 @@ fn prc_7_4_every_cause_is_written_with_the_fields_of_the_schema() {
         for name in notice["cause"].as_object().expect("an object").keys() {
             assert!(item["cause"]["properties"].get(name).is_some(), "{name}");
         }
+    }
+}
+
+#[test]
+fn net_3_6_the_notice_of_a_company_certificate_is_one_and_says_the_day_in_which_it_ends() {
+    let mut board = Board::default();
+    let administrator = administrator();
+    for level in [CertificateLevel::LastThird, CertificateLevel::Ending] {
+        board.found(company(level), now());
+    }
+    let seen = board.seen_by(&administrator);
+    assert_eq!(seen.len(), 1);
+    assert_eq!((seen[0].count, seen[0].cause.severity()), (1, Severity::Severe));
+    // The day is that of the zone of the computer.
+    let day = |zone: &str| Zone::named(zone).expect("a zone").local(now()).0.to_string();
+    for zone in ["UTC", "Asia/Tokyo"] {
+        let message = seen[0].cause.message(&Zone::named(zone).expect("a zone"));
+        let expected = Message::new(Key::NOTICE_CERTIFICATE_COMPANY_ENDING).with("date", day(zone));
+        assert_eq!(message, expected);
     }
 }

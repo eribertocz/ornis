@@ -21,6 +21,9 @@ pub struct Address {
     pub ranges: Vec<String>,
     /// Whether it is open to the internet (NET-5.2).
     pub is_exposed: bool,
+    /// Whether its names are those of a domain or of a company, and not `.local`: then there is no local authority, no
+    /// root to serve and no name to publish.
+    pub has_domain: bool,
 }
 
 /// Why an address was not prepared.
@@ -48,9 +51,18 @@ impl Address {
     /// The address of `configuration`; none before it has a name, and with the domain or the certificates of a
     /// customer, which have no local authority.
     pub fn of(configuration: &Configuration) -> Option<Self> {
+        Self::of_any(configuration).filter(|address| !address.has_domain)
+    }
+
+    /// The same for an own domain or a certificate of the company alone (NET-3), whose services listen on the same ports
+    /// behind the same firewall.
+    pub fn of_domain(configuration: &Configuration) -> Option<Self> {
+        Self::of_any(configuration).filter(|address| address.has_domain)
+    }
+
+    fn of_any(configuration: &Configuration) -> Option<Self> {
         let name = configuration.installation.name.as_ref()?;
         let is_for_others = configuration.installation.devices == Devices::OtherDevices;
-        (configuration.address.kind == AddressKind::Internal).then_some(())?;
         Some(Self {
             installation: InstallationName::parse(name.as_str()).ok()?,
             is_for_others,
@@ -61,6 +73,7 @@ impl Address {
                 .map(ToString::to_string)
                 .collect(),
             is_exposed: is_for_others && configuration.network.internet,
+            has_domain: configuration.address.kind != AddressKind::Internal,
         })
     }
 
@@ -81,14 +94,15 @@ impl Address {
             return Vec::new();
         }
         let services = Service::ALL.into_iter().map(Service::port);
-        services.chain([ROOT_PORT, NAMES_PORT]).collect()
+        let of_names: &[u16] = if self.has_domain { &[] } else { &[ROOT_PORT, NAMES_PORT] };
+        services.chain(of_names.iter().copied()).collect()
     }
 
-    /// What the updater is asked to prepare for it, where the authority has the root `root`, in PEM.
-    pub(crate) fn preparation(&self, root: &str) -> Operation {
+    /// What the updater is asked to prepare for it, where the local authority, if there is one, has the root `root`, in PEM.
+    pub(crate) fn preparation(&self, root: Option<&str>) -> Operation {
         Operation::PrepareAddress {
             installation: self.installation.as_str().to_owned(),
-            root: Some(root.to_owned()),
+            root: root.map(str::to_owned),
             ranges: self.ranges.clone(),
             ports: self.ports(),
             exposed: self.is_exposed,
@@ -133,7 +147,7 @@ impl Preparation<'_> {
             Ask::Create { installation }
         };
         let authority = issuing_call::ask(self.issuing, task, &operation)?.ok_or(IssuingError::Answer)?;
-        let operation = address.preparation(&authority.root);
+        let operation = address.preparation(Some(&authority.root));
         let refused_by_others = ask_for(self.updater, task, &operation)?.refused_by_others;
         for module in self.modules.iter().map(String::as_str).chain([Owner::Ornis.as_str()]) {
             // A module that is not installed yet, or without a certificate, has no leaf.
@@ -154,7 +168,7 @@ impl Preparation<'_> {
 
 /// Undo the preparation of `address` on this computer through `updater`: its root is not trusted, and its rules and
 /// names are removed (INS-6.3). Nothing of it may be served any more (NET-5.9): only the watch asks for it.
-pub(super) fn undo(updater: &dyn Caller, task: TaskIdentifier, address: &Address) -> Result<(), AddressError> {
+pub(crate) fn undo(updater: &dyn Caller, task: TaskIdentifier, address: &Address) -> Result<(), AddressError> {
     let operation = Operation::PrepareAddress {
         installation: address.installation.as_str().to_owned(),
         root: None,

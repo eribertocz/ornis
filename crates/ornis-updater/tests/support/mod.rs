@@ -9,6 +9,7 @@ pub mod network;
 pub mod schema;
 pub mod staging;
 
+use ornis_certificates::KnownRoots;
 use ornis_compatibility::{Project, identity};
 use ornis_durable::{Disk, DiskError, FileName, Lock, MemoryLog, SimulatedDisk, Sync};
 use ornis_findings::{Module, Version};
@@ -241,6 +242,8 @@ pub struct World {
     pub ground: SimulatedGround,
     pub rows: SimulatedRows,
     pub network: network::Network,
+    /// The roots that the computer trusts, besides that of the installation.
+    pub roots: KnownRoots,
     pub computer: Arc<SimulatedComputer>,
     pub log: MemoryLog,
     /// The root of the folders: only the hold of `ornis` is really there.
@@ -262,6 +265,7 @@ impl World {
             ground: SimulatedGround::new(power.clone()),
             rows: SimulatedRows::new(power.clone()),
             network: network::Network::new(&power),
+            roots: KnownRoots::default(),
             computer: Arc::default(),
             log: MemoryLog::default(),
             power,
@@ -291,6 +295,7 @@ impl World {
             network: self.network.doors(),
             computer: self.computer.clone(),
             issuer: Arc::new(self.network.clone()),
+            roots: Arc::new(self.roots.clone()),
             randomness: Arc::new(CountingRandomness::starting_at(0)),
             clock: Arc::new(self.network.clock.clone()),
             log: Arc::new(self.log.clone()),
@@ -300,7 +305,12 @@ impl World {
 
     /// The answer to `operation`.
     pub fn ask(&self, operation: &Value) -> Value {
-        let request = json!({ "version": 1, "task": TASK, "operation": operation });
+        self.ask_in(TASK, operation)
+    }
+
+    /// The answer to `operation` for the task `task`.
+    pub fn ask_in(&self, task: &str, operation: &Value) -> Value {
+        let request = json!({ "version": 1, "task": task, "operation": operation });
         self.ask_raw(request.to_string().as_bytes())
     }
 

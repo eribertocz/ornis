@@ -143,6 +143,16 @@ depends_on = ["ornis-windows"]
 layer = "doors"
 depends_on = ["ornis-windows"]
 
+# The door of the public authority: its account, its orders and its windows of renewal (NET-3.9).
+[crates.ornis-acme]
+layer = "doors"
+depends_on = ["ornis-clock", "ornis-configuration"]
+
+# The certificates that `ornis` does not sign, and the roots that this computer trusts (NET-3.6, NET-3.9).
+[crates.ornis-certificates]
+layer = "doors"
+depends_on = ["ornis-windows"]
+
 [crates.ornis-authority]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
@@ -152,8 +162,10 @@ depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 layer = "programs"
 depends_on = [
     "ornis-access",
+    "ornis-acme",
     "ornis-authority",
     "ornis-catalog",
+    "ornis-certificates",
     "ornis-clock",
     "ornis-compatibility",
     "ornis-configuration",
@@ -193,16 +205,21 @@ depends_on = [
 ]
 
 # The one program that holds the intermediate key of the local authority (PRC-5.3).
+# `ornis-acme` is only of its tests against Pebble and BIND 9 (`tests/acme/`).
 [crates.ornis-issuing-helper]
 layer = "programs"
 depends_on = [
+    "ornis-acme",
     "ornis-authority",
     "ornis-catalog",
+    "ornis-certificates",
     "ornis-clock",
+    "ornis-configuration",
     "ornis-durable",
     "ornis-local-call",
     "ornis-module",
     "ornis-names",
+    "ornis-outbound",
     "ornis-random",
     "ornis-services",
     "ornis-windows",
@@ -214,6 +231,7 @@ layer = "programs"
 depends_on = [
     "ornis-authority",
     "ornis-catalog",
+    "ornis-certificates",
     "ornis-clock",
     "ornis-compatibility",
     "ornis-delivery-check",

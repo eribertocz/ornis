@@ -138,6 +138,7 @@ fn watch(configuration: &str, updater: Arc<dyn Caller>) -> NetworkWatch {
     };
     let office = Office { services, updater };
     let doors = NetworkDoors {
+        trusted: Arc::new(ornis_certificates::SystemRoots),
         issuing: helper(&root_of(&installation())),
         interfaces: Arc::new(SystemInterfaces),
         publisher: Arc::new(publisher),

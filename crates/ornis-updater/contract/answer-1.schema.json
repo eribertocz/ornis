@@ -10,6 +10,10 @@
     "code",
     "address",
     "certificate",
+    "is_new",
+    "before",
+    "chain",
+    "request",
     "refused_by_others"
   ],
   "properties": {
@@ -26,6 +30,11 @@
     "reason": {
       "enum": [
         "already-installed",
+        "certificate-chain",
+        "certificate-dates",
+        "certificate-name-missing",
+        "certificate-other-key",
+        "certificate-unreadable",
         "folder-refused",
         "folder-taken",
         "invalid",
@@ -37,6 +46,8 @@
         "not-on-this-system",
         "not-signed",
         "port-in-use",
+        "provider-runs",
+        "provider-silent",
         "randomness",
         "range-public",
         "root-refused",
@@ -84,6 +95,48 @@
             }
           }
         }
+      ]
+    },
+    "is_new": {
+      "description": "Whether this operation made it: only for a leaf.",
+      "type": "boolean"
+    },
+    "before": {
+      "description": "The period of the leaf that it replaced.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "until"
+          ],
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "until": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "chain": {
+      "description": "The certificate with its intermediates, in PEM: never its key.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "request": {
+      "description": "The request to carry to a public authority, in PEM.",
+      "type": [
+        "string",
+        "null"
       ]
     },
     "refused_by_others": {

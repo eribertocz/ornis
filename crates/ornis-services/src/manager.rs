@@ -63,6 +63,10 @@ pub trait ServiceManager: Send + Sync {
         runs && (service.probe.is_none() || service.ready_mark().exists())
     }
 
+    /// Tell a service that runs to read its certificate again, with the signal of DLV-6.6: no connection in progress
+    /// ends. Windows has no such signal, and there it is [`std::io::ErrorKind::Unsupported`].
+    fn reload(&self, name: &ServiceName) -> Result<(), SystemError>;
+
     /// Stop a service, and wait until it has ended.
     fn stop(&self, name: &ServiceName) -> Result<(), SystemError>;
 

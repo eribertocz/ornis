@@ -1,13 +1,13 @@
 //! `ornis run` (PRC-7.5): from the configuration to the stop signal.
 
 use crate::arguments::Folders;
+use crate::domain::OwnDomain;
 use crate::identity::{
     CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, PeopleAssistants, Places,
 };
 use crate::language;
 use crate::memory_watch::MemoryWatch;
-use crate::network::address::Address;
-use crate::network::{Background, NetworkDoors, NetworkWatch};
+use crate::network::{NetworkDoors, RunningNetwork};
 use crate::office::{Office, is_unsettled};
 use crate::output::Output;
 use crate::service_watch::ServiceWatch;
@@ -54,11 +54,18 @@ pub struct Parts {
 }
 
 /// The assistants of this version.
-struct OwnAssistants(Option<PeopleAssistants>);
+struct OwnAssistants {
+    people: Option<PeopleAssistants>,
+    domain: Option<OwnDomain>,
+}
 
 impl Assistants for OwnAssistants {
     fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
-        self.0.as_ref()?.build(identifier, parameters)
+        let of_domain = self
+            .domain
+            .as_ref()
+            .and_then(|domain| domain.again(identifier, parameters));
+        of_domain.or_else(|| self.people.as_ref()?.build(identifier, parameters))
     }
 }
 
@@ -92,7 +99,10 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
         let engine = engine(&state, parts, output);
         let unknown = |error| told(error).message(&folders.state);
         let people = Opened::open(places(&configuration, parts, &state)).map_err(unknown)?;
-        let assistants = OwnAssistants(people.assistants());
+        let assistants = OwnAssistants {
+            people: people.assistants(),
+            domain: OwnDomain::new(&configuration, parts, &state),
+        };
         settle(&engine, &assistants, folders, parts, output)?;
         let following = people.start(&engine).map_err(unknown)?;
         let of_company = company(&configuration, &state).map_err(unknown)?;
@@ -112,7 +122,7 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
     };
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
-    let network = network(&configuration, parts);
+    let network = RunningNetwork::start(&configuration, parts, people.assistants.domain.as_ref());
     go_on(&mut state, &engine, parts, (network, &people), output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     STOPPED
@@ -207,22 +217,12 @@ fn tell_unsettled(parts: &Parts, output: &mut Output<'_>) {
     }
 }
 
-/// The watch of the address of `configuration`, when it has one of its own in the office door.
-fn network(configuration: &Configuration, parts: &Parts) -> Option<Background> {
-    let (address, office) = (Address::of(configuration)?, parts.office.clone()?);
-    let (clock, monotonic) = (parts.clock.clone(), parts.monotonic.clone());
-    let doors = parts.network.clone()?;
-    let watch = NetworkWatch::new(address, office, doors, clock, monotonic, parts.randomness.clone());
-    // Without a thread nothing of the network is watched; the services go on.
-    watch.start().ok()
-}
-
 /// Look every minute until `stop` ends, and go on with the task that waits (PRC-8.5).
 async fn go_on(
     state: &mut State,
     engine: &Engine,
     parts: &Parts,
-    (network, people): (Option<Background>, &People),
+    (network, people): (Option<RunningNetwork>, &People),
     output: &mut Output<'_>,
     stop: impl Future<Output = ()>,
 ) {
@@ -236,7 +236,7 @@ async fn go_on(
             memory.look(&office.services, &mut state.board, clock, monotonic);
         }
         if let Some(network) = &network {
-            network.apply(&mut state.board, parts.clock.now());
+            network.follow(state, parts.clock.now(), &parts.zone.zone());
         }
         if let Some(following) = &people.following {
             let now = parts.clock.now();

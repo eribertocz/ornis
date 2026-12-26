@@ -36,6 +36,9 @@ pub const fn text_of(action: Action) -> Option<Key> {
         Action::ChoiceNotWanted => Key::RECORD_NOT_WANTED,
         Action::TaskSettled => Key::RECORD_TASK_SETTLED,
         Action::RecordReviewed => Key::RECORD_REVIEWED,
+        Action::CertificateLoaded => Key::RECORD_CERTIFICATE_LOADED,
+        Action::DomainPermission => Key::RECORD_DOMAIN_PERMISSION,
+        Action::TermsAccepted => Key::RECORD_TERMS_ACCEPTED,
         Action::PersonJoined | Action::Backup => return None,
     })
 }

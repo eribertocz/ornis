@@ -27,5 +27,5 @@ pub use provider::{
     PROVIDER_PROGRAM, PROVIDER_SETTINGS, ProviderPlace, ProviderSettings, own_secret, provider_program, provider_secret,
 };
 pub use secrets::{IssuerIdentifier, SecretKind, SecretPlace, issuer_secret, secret_places};
-pub use service::{HOSTED_VERSION, Hosted, HostedSettings};
+pub use service::{HOSTED_VERSION, Hosted, HostedSettings, NewCertificate};
 pub use services::{Installation, Role, Service};

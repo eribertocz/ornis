@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "challenges.json, version 1 (NET-3.7, PRC-7.13)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "values"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "values": {
+      "description": "What was added to the DNS server, or was about to be, and is not deleted yet.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "challenge",
+          "written"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "server",
+              "zone",
+              "record",
+              "value"
+            ],
+            "properties": {
+              "server": {
+                "description": "The server that has it, with its port.",
+                "type": "string"
+              },
+              "zone": {
+                "description": "The zone of the record there.",
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              }
+            }
+          },
+          "written": {
+            "description": "When it was written down: RFC 3339, UTC, with milliseconds.",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

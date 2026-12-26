@@ -3,15 +3,15 @@
 
 use crate::address::AddressRecord;
 use crate::kept::Installed;
-use crate::message::Period;
+use crate::message::{Period, Told};
 use crate::refusal::Refusal;
 use crate::secrets::folder_of;
 use crate::updater::Updater;
 use ornis_authority::{Certificate, LeafRequest, SecretKey, Validity, renewal_due, sha256_fingerprint};
-use ornis_clock::instant;
+use ornis_certificates::Files;
 use ornis_findings::Module;
 use ornis_local_call::Caller;
-use ornis_module::{Folder, Owner, SecretKind, provider_secret, secret_places};
+use ornis_module::{Folder, Installation, Owner, SecretKind, provider_secret, secret_places};
 use ornis_names::{InstallationName, Service, ServiceName};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Serialize};
@@ -128,36 +128,31 @@ impl LeafIssuer for HelperIssuer {
     }
 }
 
-/// Where the leaf of a service goes.
-struct Places {
-    folder: Folder,
-    certificate: String,
-    key: String,
-    /// The file of the authorities that the module trusts, when its sheet has one.
-    authorities: Option<String>,
+/// Where the certificate of a service goes: its secret folder, and the names of the files.
+pub(crate) struct Places {
+    pub(crate) folder: Folder,
+    pub(crate) files: Files,
 }
 
 /// The period `validity`, as it travels.
 fn period_of(validity: Validity) -> Period {
-    Period {
-        from: instant::written(validity.not_before),
-        until: instant::written(validity.not_after),
-    }
+    Period::new(validity.not_before, validity.not_after)
 }
 
 impl Updater {
-    fn places_of(&self, installed: &Installed, name: &str) -> Result<Places, Refusal> {
-        let installation = self.installation(installed)?;
+    pub(crate) fn places_of(&self, installation: &Installation, name: &str) -> Result<Places, Refusal> {
         for (owner, [certificate, key], authorities) in [
             (Owner::Ornis, CONSOLE, None),
             (Owner::Provider, PROVIDER, Some(provider_secret::AUTHORITIES)),
         ] {
             if name == owner.as_str() {
                 return Ok(Places {
-                    folder: folder_of(&installation, owner)?,
-                    certificate: certificate.to_owned(),
-                    key: key.to_owned(),
-                    authorities: authorities.map(str::to_owned),
+                    folder: folder_of(installation, owner)?,
+                    files: Files {
+                        certificate: certificate.to_owned(),
+                        key: key.to_owned(),
+                        authorities: authorities.map(str::to_owned),
+                    },
                 });
             }
         }
@@ -175,10 +170,12 @@ impl Updater {
                 .map(|place| place.key.clone())
         };
         Ok(Places {
-            folder: folder_of(&installation, owner)?,
-            certificate: key_of(SecretKind::Certificate).ok_or(Refusal::Unknown)?,
-            key: key_of(SecretKind::CertificateKey).ok_or(Refusal::Unknown)?,
-            authorities: key_of(SecretKind::Authorities),
+            folder: folder_of(installation, owner)?,
+            files: Files {
+                certificate: key_of(SecretKind::Certificate).ok_or(Refusal::Unknown)?,
+                key: key_of(SecretKind::CertificateKey).ok_or(Refusal::Unknown)?,
+                authorities: key_of(SecretKind::Authorities),
+            },
         })
     }
 
@@ -208,10 +205,10 @@ impl Updater {
             let bytes = self.ground.read_secret(&places.folder.path.join(file))?;
             Ok(bytes.and_then(|bytes| String::from_utf8(bytes).ok()))
         };
-        let (Some(chain), Some(key)) = (read(&places.certificate)?, read(&places.key)?) else {
+        let (Some(chain), Some(key)) = (read(&places.files.certificate)?, read(&places.files.key)?) else {
             return Ok(None);
         };
-        if let Some(authorities) = &places.authorities
+        if let Some(authorities) = &places.files.authorities
             && read(authorities)?.as_deref() != Some(root.pem())
         {
             return Ok(None);
@@ -228,8 +225,8 @@ impl Updater {
         task: TaskIdentifier,
         name: &str,
         again: bool,
-    ) -> Result<Period, Refusal> {
-        let places = self.places_of(installed, name)?;
+    ) -> Result<Told, Refusal> {
+        let places = self.places_of(&self.installation(installed)?, name)?;
         let service = Service::of_owner(name).ok_or(Refusal::Unknown)?;
         let record = self.address()?;
         let label = InstallationName::parse(&record.installation).map_err(|_| Refusal::NoAddress)?;
@@ -239,7 +236,10 @@ impl Updater {
         );
         let there = self.kept_leaf(&places, &name, &root)?;
         if let Some(there) = there.filter(|there| !again && self.clock.now() < renewal_due(*there)) {
-            return Ok(period_of(there));
+            return Ok(Told {
+                certificate: Some(period_of(there)),
+                ..Told::default()
+            });
         }
         let asked = LeafRequest::new(&name).map_err(|_| not_signed("key"))?;
         let chain = self.issuer.sign(task, &asked.request)?;
@@ -247,13 +247,18 @@ impl Updater {
             .leaf_under(&chain, &asked.key, &name)
             .ok_or_else(|| not_signed("answer"))?;
         let mut files = vec![
-            (places.key.as_str(), asked.key.expose_pem().as_bytes()),
-            (places.certificate.as_str(), chain.as_bytes()),
+            (places.files.key.as_str(), asked.key.expose_pem().as_bytes()),
+            (places.files.certificate.as_str(), chain.as_bytes()),
         ];
-        if let Some(authorities) = &places.authorities {
+        if let Some(authorities) = &places.files.authorities {
             files.push((authorities, root.pem().as_bytes()));
         }
         self.ground.write_secrets(&places.folder, &files)?;
-        Ok(period_of(leaf))
+        Ok(Told {
+            certificate: Some(period_of(leaf)),
+            is_new: true,
+            before: there.map(period_of),
+            ..Told::default()
+        })
     }
 }

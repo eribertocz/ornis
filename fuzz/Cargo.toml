@@ -13,10 +13,12 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 ornis = { path = "../crates/ornis" }
 ornis-access = { path = "../crates/ornis-access" }
+ornis-acme = { path = "../crates/ornis-acme" }
 ornis-archive = { path = "../crates/ornis-archive" }
 ornis-authority = { path = "../crates/ornis-authority" }
 ornis-bom = { path = "../crates/ornis-bom" }
 ornis-compatibility = { path = "../crates/ornis-compatibility" }
+ornis-certificates = { path = "../crates/ornis-certificates" }
 ornis-clock = { path = "../crates/ornis-clock" }
 ornis-configuration = { path = "../crates/ornis-configuration" }
 ornis-durable = { path = "../crates/ornis-durable" }
@@ -251,6 +253,34 @@ bench = false
 [[bin]]
 name = "mail_answer"
 path = "fuzz_targets/mail_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "acme_answer"
+path = "fuzz_targets/acme_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dns_answer"
+path = "fuzz_targets/dns_answer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "domain_certificate"
+path = "fuzz_targets/domain_certificate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kept_domain"
+path = "fuzz_targets/kept_domain.rs"
 test = false
 doc = false
 bench = false

@@ -116,6 +116,15 @@ pub enum Action {
     /// An interrupted task was finished or undone (PRC-7.2).
     #[serde(rename = "task.settled")]
     TaskSettled,
+    /// The certificate of a company was loaded (NET-3.6).
+    #[serde(rename = "certificate.loaded")]
+    CertificateLoaded,
+    /// The permission to write in the domain changed (NET-3.8).
+    #[serde(rename = "domain.permission")]
+    DomainPermission,
+    /// The terms of the public authority were accepted (NET-3.9).
+    #[serde(rename = "terms.accepted")]
+    TermsAccepted,
     /// An administrator reviewed an altered record (ADM-6.5).
     #[serde(rename = "record.reviewed")]
     RecordReviewed,

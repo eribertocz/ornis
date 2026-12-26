@@ -104,6 +104,12 @@ keys! {
     RECORD_NOT_WANTED = "console.record.not-wanted";
     RECORD_TASK_SETTLED = "console.record.task-settled";
     RECORD_REVIEWED = "console.record.reviewed";
+    NOTICE_CERTIFICATE_COMPANY = "notice.certificate-company";
+    NOTICE_CERTIFICATE_COMPANY_ENDING = "notice.certificate-company-ending";
+    NOTICE_CERTIFICATE_TERMS = "notice.certificate-terms";
+    RECORD_CERTIFICATE_LOADED = "console.record.certificate-loaded";
+    RECORD_DOMAIN_PERMISSION = "console.record.domain-permission";
+    RECORD_TERMS_ACCEPTED = "console.record.terms-accepted";
 }
 
 keys! {
@@ -139,6 +145,17 @@ keys! {
     ISSUER_MISMATCH = "error.issuer-mismatch";
     ADDRESS_REFUSED = "error.address-refused";
     CLIENT_FAILED = "error.client-failed";
+    ACME_UNREACHABLE = "error.acme.unreachable";
+    ACME_REFUSED = "error.acme.refused";
+    ACME_TERMS = "error.acme.terms";
+    ACME_LIMIT = "error.acme.limit";
+    DNS_REFUSED = "error.dns.refused";
+    DNS_ABSENT = "error.dns.absent";
+    CERTIFICATE_UNREADABLE = "error.certificate.unreadable";
+    CERTIFICATE_OTHER_KEY = "error.certificate.other-key";
+    CERTIFICATE_NAME_MISSING = "error.certificate.name-missing";
+    CERTIFICATE_DATES = "error.certificate.dates";
+    CERTIFICATE_CHAIN = "error.certificate.chain";
 }
 
 keys! {

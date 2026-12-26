@@ -1,0 +1,53 @@
+{
+  "about": "The programs of the tests against a real ACME authority and a real DNS server, for Linux x86-64 (TEC-1, FLU-5.9). The SHA-256 are those that their publishers state: the release page of Pebble and the signed index of Ubuntu 24.04. They are never replaced by that of what was downloaded.",
+  "files": [
+    {
+      "name": "pebble",
+      "version": "2.9.0",
+      "address": "https://github.com/letsencrypt/pebble/releases/download/v2.9.0/pebble-linux-amd64.tar.gz",
+      "sha256": "ca8b055fb6caf44e48f8bdaf351a7c8a643d63efc88f40d70cc1444bce298c04"
+    },
+    {
+      "name": "bind9",
+      "version": "1:9.18.39-0ubuntu0.24.04.9",
+      "address": "https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/pool/main/b/bind9/bind9_9.18.39-0ubuntu0.24.04.9_amd64.deb",
+      "sha256": "0c0d0bdbb9c96bcd4771c8e9693cd7906f60af1c6bde5dffd616256345aac485"
+    },
+    {
+      "name": "bind9-libs",
+      "version": "1:9.18.39-0ubuntu0.24.04.9",
+      "address": "https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/pool/main/b/bind9/bind9-libs_9.18.39-0ubuntu0.24.04.9_amd64.deb",
+      "sha256": "8398995816db0090f7320717b6fade84f4c7ea353a04282fd4b29d1183b5b2b9"
+    },
+    {
+      "name": "libjson-c5",
+      "version": "0.17-1build1",
+      "address": "https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/pool/main/j/json-c/libjson-c5_0.17-1build1_amd64.deb",
+      "sha256": "3ac608d78e9e981e14ba7ceb141a46e3dd3ae8d6dbb3a7ecafd2698fe9930584"
+    },
+    {
+      "name": "liblmdb0",
+      "version": "0.9.31-1build1",
+      "address": "https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/pool/main/l/lmdb/liblmdb0_0.9.31-1build1_amd64.deb",
+      "sha256": "3439a5b9fd358df1619f7dca2d611195f22a7d7d83a3a968428ac1440f713b4e"
+    },
+    {
+      "name": "libmaxminddb0",
+      "version": "1.9.1-1build1",
+      "address": "https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/pool/main/libm/libmaxminddb/libmaxminddb0_1.9.1-1build1_amd64.deb",
+      "sha256": "7e0251548b110e498d9f695c2212b4241af611aec5f1d99c564e6abc7ec2df0b"
+    },
+    {
+      "name": "libnghttp2-14",
+      "version": "1.59.0-1ubuntu0.5",
+      "address": "https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/pool/main/n/nghttp2/libnghttp2-14_1.59.0-1ubuntu0.5_amd64.deb",
+      "sha256": "6df9ad33bf0962b5a1c290cf463920e5f1ca99a127e0084611faf8ddfa31d3c9"
+    },
+    {
+      "name": "libuv1t64",
+      "version": "1.48.0-1.1build1",
+      "address": "https://snapshot.ubuntu.com/ubuntu/20261224T000000Z/pool/main/libu/libuv1/libuv1t64_1.48.0-1.1build1_amd64.deb",
+      "sha256": "72a1856b30af1e533494ab90742a2446f4491b15ddebcade6661a6e8d61b4359"
+    }
+  ]
+}

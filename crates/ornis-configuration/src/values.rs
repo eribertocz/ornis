@@ -17,6 +17,13 @@ macro_rules! words {
                     _ => None,
                 }
             }
+
+            /// The word of the value.
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$name => $word,)*
+                }
+            }
         }
     };
 }
@@ -62,6 +69,16 @@ words! {
         Tls = "tls",
         /// TLS that SMTP asks for first; a server that does not offer it receives nothing.
         StartTls = "starttls",
+    }
+}
+
+words! {
+    /// How the updates of the DNS server are signed (NET-3.2).
+    DnsKeyAlgorithm {
+        /// HMAC with SHA-256.
+        HmacSha256 = "hmac-sha256",
+        /// HMAC with SHA-512.
+        HmacSha512 = "hmac-sha512",
     }
 }
 

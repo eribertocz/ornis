@@ -10,7 +10,9 @@ publish.workspace = true
 
 [dependencies]
 ornis-access = { path = "../ornis-access" }
+ornis-acme = { path = "../ornis-acme" }
 ornis-authority = { path = "../ornis-authority" }
+ornis-certificates = { path = "../ornis-certificates" }
 ornis-catalog = { path = "../ornis-catalog" }
 ornis-clock = { path = "../ornis-clock" }
 ornis-compatibility = { path = "../ornis-compatibility" }
@@ -37,14 +39,16 @@ rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["signal"] }
-zeroize.workspace = true
+zeroize = { workspace = true, features = ["alloc", "serde"] }
 
 [target.'cfg(windows)'.dependencies]
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
 rcgen.workspace = true
+rustls-pki-types.workspace = true
 toml.workspace = true
+x509-cert.workspace = true
 tokio = { workspace = true, features = ["net", "test-util"] }
 
 [lints]

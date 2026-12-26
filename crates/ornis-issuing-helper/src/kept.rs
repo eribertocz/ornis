@@ -3,6 +3,7 @@
 
 use ornis_authority::{Certificate, SecretKey};
 use ornis_durable::{Disk, DocumentError, FileName, Version, replace};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -84,9 +85,9 @@ impl Kept {
         Self { disk }
     }
 
-    /// The authority, or `None` when none was made.
-    pub fn authority(&self) -> Result<Option<KeptAuthority>, DocumentError> {
-        let Some(mut bytes) = self.disk.read(&name(AUTHORITY_FILE)?)? else {
+    /// The document of `file`, or `None` when there is none. It may hold a key: what was read is overwritten.
+    pub(crate) fn read<T: DeserializeOwned>(&self, file: &str) -> Result<Option<T>, DocumentError> {
+        let Some(mut bytes) = self.disk.read(&name(file)?)? else {
             return Ok(None);
         };
         let read = serde_json::from_slice(&bytes).map_err(|_| DocumentError::Format);
@@ -94,15 +95,30 @@ impl Kept {
         read
     }
 
-    /// Put `authority` in the place of the one before.
-    pub fn write_authority(&self, authority: &KeptAuthority) -> Result<(), DocumentError> {
+    /// Put `document` in the place of the one of `file`.
+    pub(crate) fn write<T: Serialize>(&self, file: &str, document: &T) -> Result<(), DocumentError> {
         // With its room from the beginning: a text that grows leaves copies.
         let mut bytes = Vec::with_capacity(LONGEST);
-        let written = serde_json::to_writer(&mut bytes, authority).map_err(|_| DocumentError::Format);
+        let written = serde_json::to_writer(&mut bytes, document).map_err(|_| DocumentError::Format);
         bytes.push(b'\n');
-        let written = written.and_then(|()| Ok(replace(self.disk.as_ref(), &name(AUTHORITY_FILE)?, &bytes)?));
+        let written = written.and_then(|()| Ok(replace(self.disk.as_ref(), &name(file)?, &bytes)?));
         wipe(&mut bytes);
         written
+    }
+
+    /// Delete `file`.
+    pub(crate) fn remove(&self, file: &str) -> Result<(), DocumentError> {
+        Ok(self.disk.remove(&name(file)?)?)
+    }
+
+    /// The authority, or `None` when none was made.
+    pub fn authority(&self) -> Result<Option<KeptAuthority>, DocumentError> {
+        self.read(AUTHORITY_FILE)
+    }
+
+    /// Put `authority` in the place of the one before.
+    pub fn write_authority(&self, authority: &KeptAuthority) -> Result<(), DocumentError> {
+        self.write(AUTHORITY_FILE, authority)
     }
 
     /// The open key of the root `root`, or `None` when it is not there.

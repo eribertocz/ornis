@@ -11,7 +11,7 @@
         "role.changed", "person.joined", "person.invited", "person.registering", "person.confirmed", "person.deactivated",
         "person.activated", "person.removed", "link.used", "link.cancelled", "passkey.added", "passkey.removed", "passkey.reviewed",
         "administrators.reviewed", "setting.changed", "archive.removed", "uninstall",
-        "upgrade", "backup", "restore", "rescue", "exposure.changed",
+        "upgrade", "backup", "restore", "rescue", "exposure.changed", "certificate.loaded", "domain.permission", "terms.accepted",
         "key.rotated", "choice.not_wanted", "task.settled", "record.reviewed"
       ]
     },

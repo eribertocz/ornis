@@ -80,6 +80,14 @@ jobs:
         if: needs.changes.outputs.specification_only != 'true'
         working-directory: tools/ornis-sigstore
         run: go version
+      # The tests against a real ACME authority and a real DNS server (decision 77): the programs come from the pins of
+      # `tests/acme/programs.json`, and nothing opens one whose SHA-256 is another. Here first, because it is short.
+      - name: Check against Pebble and BIND 9
+        if: needs.changes.outputs.code == 'true'
+        timeout-minutes: 20
+        run: just acme
+        env:
+          RUSTFLAGS: -D warnings
       - name: Check
         run: |
           if [ "${SPECIFICATION_ONLY}" = "true" ]; then just repository; else just check; fi

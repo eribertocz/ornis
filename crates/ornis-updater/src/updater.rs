@@ -1,18 +1,18 @@
 //! The updater: what it holds, and which operation does what (PRC-5.2).
 
-use crate::checks::Computer;
 use crate::kept::{Installed, Kept};
 use crate::leaf::LeafIssuer;
 use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
 use crate::network::NetworkDoors;
 use crate::refusal::Refusal;
 use ornis_catalog::{LogKey, log_message};
+use ornis_certificates::TrustedRoots;
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
 use ornis_findings::Version;
 use ornis_module::{Installation, Layout, Role, Service, System};
 use ornis_random::{Randomness, TaskIdentifier};
-use ornis_services::{Ground, Rows, ServiceManager};
+use ornis_services::{Computer, Ground, Rows, ServiceManager};
 use std::sync::Arc;
 
 /// The updater of one computer, with every door that it uses.
@@ -33,6 +33,8 @@ pub struct Updater {
     pub computer: Arc<dyn Computer>,
     /// Who signs the leaves.
     pub issuer: Arc<dyn LeafIssuer>,
+    /// The roots that this computer trusts, for the certificates that `ornis` does not sign.
+    pub roots: Arc<dyn TrustedRoots>,
     /// The source of the generated secrets.
     pub randomness: Arc<dyn Randomness + Send + Sync>,
     /// The clock of the lines.
@@ -56,16 +58,11 @@ impl Updater {
             return (Refusal::Invalid.answer().written(), false);
         };
         let done = self.operate(task, &operation);
-        let (done, told) = match done {
-            Ok(told) => (Ok(()), told),
-            Err(refusal) => (Err(refusal), Told::default()),
+        let (done, answer) = match done {
+            Ok(told) => (Ok(()), Answer::new(Outcome::Done, None, None, told)),
+            Err(refusal) => (Err(refusal.clone()), refusal.answer()),
         };
         self.say(Some(task), operation.name(), &done);
-        let mut answer = match &done {
-            Ok(()) => Answer::new(Outcome::Done, None, None),
-            Err(refusal) => refusal.answer(),
-        };
-        (answer.certificate, answer.refused_by_others) = (told.certificate, told.refused_by_others);
         (answer.written(), done.is_ok())
     }
 
@@ -105,14 +102,11 @@ impl Updater {
             Operation::Service { service, action } => self.act(&installed, service, *action),
             Operation::WriteSecret {
                 module,
-                secret: Secret::Leaf { again },
-            } => {
-                return Ok(Told {
-                    certificate: Some(self.write_leaf(&installed, task, module, *again)?),
-                    ..Told::default()
-                });
+                secret: secret @ (Secret::Generated { .. } | Secret::Client { .. } | Secret::Given { .. }),
+            } => self.write_secret(&installed, module, secret),
+            Operation::WriteSecret { module, secret } => {
+                return self.write_certificate(&installed, task, module, secret);
             }
-            Operation::WriteSecret { module, secret } => self.write_secret(&installed, module, secret),
             Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
             Operation::Provider { on } => self.turn_provider(&installed, *on),
             Operation::RenewProvider {} => self.renew_provider(&installed, task),
@@ -143,6 +137,9 @@ impl Updater {
         let services = self.installation(installed)?.services();
         let known = |service: &&Service| service.name.as_str() == name && service.role != Role::Updater;
         let service = services.iter().find(known).ok_or(Refusal::Unknown)?;
+        if action == Action::Reload {
+            return Ok(self.manager.reload(&service.name)?);
+        }
         if matches!(action, Action::Stop | Action::Restart) {
             self.manager.stop(&service.name)?;
         }
