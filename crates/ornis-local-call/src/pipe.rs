@@ -74,7 +74,7 @@ impl<End: Bytes> Write for Limited<End> {
     }
 }
 
-impl<End: Bytes> Timed for Limited<End> {
+impl<End: Bytes + Send> Timed for Limited<End> {
     fn begin_again(&mut self, time: Duration) {
         self.deadline = Deadline::after(time);
     }
