@@ -103,7 +103,7 @@ beyond its release sheet and its published configuration reference.
      and "Rotate keys" changes none, because they are of the sources and not of the installation.
   4. Without this key, a secret entered in the module is not in the backups, and the console says so.
 - **DLV-6.11.** **A configuration of two.** When the directory of the configuration is a place of the module (DLV-9.6), the file is of both. `ornis` writes in it only the keys of
-  DLV-6.6, while the module is stopped, and leaves every other key, comment and line as it was, byte for byte. When its keys already have their values it writes nothing. The module never
+  DLV-6.6, while the module is stopped (not one that is still ending, nor one that the system starts again by itself), and leaves every other key, comment and line as it was, byte for byte. When its keys already have their values it writes nothing. The module never
   changes those keys; one that it changed gets its value again at the next writing. The module can put there whatever it wants, so `ornis` follows no link and reads at most
   1 MiB; a file that is not valid TOML is left as it is, and the task stops with the finding of the configuration check (DLV-6.5).
 
@@ -331,6 +331,7 @@ These cases are run by `ornis` on every required platform when it admits a relea
 | 15h | A caller in `machine_clients`, one in `agent_clients` and one in neither, with good tokens | Each taken as its list says; the third as neither | DLV-6.9 |
 | 15p | A file of the module beside the bindings, with its own keys, tables, comments and blank lines; then another address, and then the same values again | Only the value of that key changes, byte by byte; the second time the file is not written | DLV-6.11 |
 | 15q | In that folder, `{configuration}` as a link to a file of the system, a file of 2 MiB, one that is not TOML, and one where the module changed a key of `ornis` | Refused and nothing followed nor changed, three times; the value is put back | DLV-6.11 |
+| 15s | The same change while the module is ending, and after a failure from which the system starts it again | Not written, and the task says that the module runs | DLV-6.11 |
 | 15r | A secret entered in a module with `own_secrets`; then a backup, a restore on another computer, and a search of the backup of the module for its value | It works there without entering it again; not found | DLV-6.10 |
 | 15i | Each order of DLV-7.9 twice; with an unknown person; with the service stopped; with the file of another order | 0 both times; 0; another listed code; another listed code and nothing changed | DLV-7.9, DLV-7.10 |
 | 15j | `end_sessions` for a person with an open session, and the next request of that session | Refused | DLV-7.9 |

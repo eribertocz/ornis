@@ -33,7 +33,7 @@ between them, and what every part owes to security, reliability, speed and obser
   its own code, tests, comments and blank lines not counted [Default], so that one person can review it whole. A test counts them.
 - **ARC-1.3.** **Local calls.** The programs talk over a Unix socket or a Windows named pipe that
   only the two accounts can open, and the receiver also checks the account of the caller through
-  the system. A message is one JSON object of at most 1 MiB with a `version`, valid against a
+  the system. The updater alone also accepts an administrator of the computer, only for what PRC-5.2 gives to one. A message is one JSON object of at most 1 MiB with a `version`, valid against a
   JSON Schema kept beside the code of the receiver, because it is internal to `ornis`: both sides
   come from the same row, except during an upgrade. An unknown version, operation or field is refused.
   Content that is large travels as a stream after its message, with its length declared.
