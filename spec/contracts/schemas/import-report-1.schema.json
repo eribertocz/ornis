@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/eribertocz/ornis/spec/contracts/schemas/import-report-1.schema.json",
+  "title": "What an import brings, C6 1.x",
+  "description": "The output of commands.describe_import (spec/delivery/runtime.md, DLV-10.11). Every text is shown as text, never as markup.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "module",
+    "from_version",
+    "bytes_needed",
+    "contents",
+    "missing_secrets",
+    "not_taken",
+    "problems"
+  ],
+  "properties": {
+    "format": {
+      "const": "1.0"
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "from_version": {
+      "description": "The version of the module that made the archive.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "bytes_needed": {
+      "description": "The room that the import needs in the places of the module, what it prepares aside included.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "contents": {
+      "description": "What it brings, in the order in which it is shown.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "count"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/both"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      }
+    },
+    "missing_secrets": {
+      "description": "The name of each secret that a person has to enter in the module; never its value.",
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "not_taken": {
+      "description": "Each key of the configuration of the archive whose value stays that of the installation.",
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "problems": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "blocks",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of the module.",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]{1,63}$"
+          },
+          "blocks": {
+            "description": "Whether import refuses while it stands.",
+            "type": "boolean"
+          },
+          "subject": {
+            "description": "What it is about, as a table, a source or a folder.",
+            "$ref": "#/$defs/text"
+          },
+          "message": {
+            "$ref": "#/$defs/both"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "both": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "en",
+        "es"
+      ],
+      "properties": {
+        "en": {
+          "$ref": "#/$defs/text"
+        },
+        "es": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    }
+  }
+}

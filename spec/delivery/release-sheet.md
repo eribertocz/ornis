@@ -34,7 +34,8 @@ knowledge of a module that the sheet could hold.
   without the program itself. The only placeholders are `{configuration}` (the path of the
   configuration file), `{destination}` and `{source}` (a directory for backup and restore), each
   written as a whole argument; from C6 1.2, `{file}` too (DLV-7.10), once in each order that
-  takes persons and in no other command. `ornis` never builds a command line of a module in any other way.
+  takes persons and in no other command; from C6 1.3, `{archive}` and `{key_file}` (DLV-10.11), each once in the two
+  commands of that rule and in no other. `ornis` never builds a command line of a module in any other way.
 - **DLV-5.7.** A version range is one or more comparators separated by a comma and a space.
   Each comparator is an operator (`=`, `>=`, `<=`, `>` or `<`) followed by a full version, for
   example `">=1.5.0, <2.0.0"`. No other form is accepted.
@@ -79,6 +80,7 @@ knowledge of a module that the sheet could hold.
 | `commands.apply_aliases`, `.undo_aliases` | list of strings with `{file}` | No; from C6 1.2, `service` only, both or none | The change of identity of persons, and its undo | DLV-7.9 |
 | `commands.count_private_loss` | list of strings | No; from C6 1.2, `service` only | How many persons a change of provider would cost their private content | DLV-7.9 |
 | `commands.first_administrator_link` | list of strings | No; from C6 1.2, `service` only | The link of the first administrator of the module | DLV-7.9 |
+| `commands.describe_import`, `.import` | list of strings with `{archive}` and `{key_file}` | No; from C6 1.3, both or none | What a file made by the module alone brings, without changing anything; bringing it to a module without state | DLV-10.11 |
 | `commands.serve` | list of strings | `tool`: optional | A long-running mode of a tool, supervised by `ornis` like a service | DLV-1.7 |
 | `configuration` | object or `null` | Yes | `null` when the module has no configuration file | DLV-6 |
 | `configuration.format` | `toml` | Yes | The file format | DLV-6.1 |
@@ -163,4 +165,6 @@ knowledge of a module that the sheet could hold.
 | 14h | `commands.end_sessions` without `{file}`, with it twice, or as `--file={file}`; `{file}` in `commands.start` or in `commands.count_private_loss` | `ORN_DLV_SHEET_INVALID` | DLV-5.6 |
 | 14i | `apply_aliases` without `undo_aliases`; a client identifier without its secret; an order in a `tool` | `ORN_DLV_SHEET_INVALID` | DLV-6.9, DLV-7.9 |
 | 14j | `backup.signature_path` = `//other.example`, `https://other.example`, `/a/../b` or `/a?b`; with the method `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.9 |
+| 14k | A sheet of C6 `1.3` without `describe_import` and `import`, and with both, in a `service` and in a `tool`; a sheet of `1.2` with both | Valid; `ORN_DLV_SHEET_INVALID` naming the field | DLV-5.2, DLV-10.11 |
+| 14l | One of the two without the other; `import` without `{key_file}`, with `{archive}` twice or as `--from={archive}`; `{archive}` in `commands.restore` | `ORN_DLV_SHEET_INVALID` | DLV-5.6, DLV-10.11 |
 | 15 | One `durable` place with `configuration_key` = `null` and `places` = `["directory"]` | Accepted; no finding | DLV-9.6 |
