@@ -36,7 +36,8 @@ between them, and what every part owes to security, reliability, speed and obser
   the system. The updater alone also accepts an administrator of the computer, only for what PRC-5.2 gives to one. A message is one JSON object of at most 1 MiB with a `version`, valid against a
   JSON Schema kept beside the code of the receiver, because it is internal to `ornis`: both sides
   come from the same row, except during an upgrade. An unknown version, operation or field is refused.
-  Content that is large travels as a stream after its message, with its length declared.
+  Content that is large travels as a stream after its message, with its length declared. One whose length is not known when it begins, as a backup,
+  travels in either direction in pieces of at most 1 MiB, each after its own length, and a piece of length 0 ends it: a stream without that piece was cut, and nothing of it is used.
 - **ARC-1.5.** **Calls between two rows.** From the start of an upgrade to its commit or its undo, each program of the new row accepts and speaks also the local
   calls of the row in service when the upgrade began, each version with its own schema. A row whose programs cannot do that does not name the
   earlier one in `upgrades_from`.

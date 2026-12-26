@@ -146,7 +146,8 @@ DLV-8).
   7. **Write one secret or one certificate** of a service (PRC-5.7).
   8. **Allow a folder** for backups or seals: it creates `ornis-backups` or `ornis-seals` inside the
      folder chosen, gives the account of `ornis` access to that new folder only, and adds only its path to the
-     unit. It refuses a link, a folder reached through one, the root of the system disk, and a folder
+     unit. When the folder is on a disk of its own, the unit names the place where that disk is mounted, so that a disk taken out and connected again is seen without a start of
+     `ornis`; a disk that is not there stops no start, and the rights of the folder go on being the limit of what `ornis` writes. It refuses a link, a folder reached through one, the root of the system disk, and a folder
      of the system, of programs, of state or of secrets, with `ORN_PRC_FOLDER_REFUSED`. It refuses also:
      - a folder that is not of a disk of this computer: on Windows, any path that does not begin with the
        letter of a disk, and the letter of a network drive. It is refused by its text, before anything is opened;
@@ -186,6 +187,8 @@ DLV-8).
   `PrivateTmp`, and write access only to the declared state; on Windows, each service runs as a
   virtual service account and secrets have explicit, non-inherited permissions; on macOS, each
   runs as its own `_ornis-<service>` user with files of mode `0600` and folders `0700`.
+  The backup helper is run by the system and keeps only what reading and writing the places of others needs: on Linux the capabilities for files, with no network of
+  any kind and nothing writable but those places, and on Windows the privileges for backup, restore and ownership.
   On Windows each service also declares to the system the only privileges that it keeps: `SeChangeNotifyPrivilege` for
   `ornis` and every module, so that none can take the identity of another program that calls it, and for the updater
   only those that its operations use.
@@ -253,6 +256,9 @@ DLV-8).
 | Issuing helper: service and account | `ornis-issuing-helper` | The same; `NT SERVICE\ornis-issuing-helper` |
 | Issuing helper: its folder, that only its account opens | `/var/lib/ornis/secrets/issuing-helper/` | `C:\ProgramData\Ornis\secrets\issuing-helper\` |
 | Issuing helper: its two calls | `/run/ornis-issuing-helper/ornis`, `/run/ornis-issuing-helper/updater` | `\\.\pipe\ornis-issuing-helper-ornis`, `\\.\pipe\ornis-issuing-helper-updater` |
+| Backup helper: service, run by the system | `ornis-backup-helper` | The same |
+| Backup helper: its folder, that only the system opens, with `keys.json` | `/var/lib/ornis/secrets/backup-helper/` | `C:\ProgramData\Ornis\secrets\backup-helper\` |
+| Backup helper: its call, that only `ornis` opens | `/run/ornis-backup-helper/call` | `\\.\pipe\ornis-backup-helper` |
 | Account | `ornis-<module>`, also for its commands; `ornis` | `NT SERVICE\<service>` |
 
   1. The folders of Windows are those that the system states for programs and for shared data, `C:` being only the usual disk.
@@ -293,7 +299,7 @@ DLV-8).
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
 - **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
   `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `schedule.json`,
-  `notices.json`, `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
+  `notices.json`, `backups.json` (BKP-1.9), `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
   highest table verified with its exact bytes, and `progress.json` (ADM-1.6). Each JSON file but the table is one object with `version`, `1`. The hold
   is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
   The journal names a step by its identifier, never by its position: a step that this version does not know keeps the hold (PRC-7.2). On Linux and
