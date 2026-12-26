@@ -476,29 +476,18 @@ fn dlv_6_11_case_15p_only_the_keys_of_ornis_change_and_the_same_values_write_not
         Owner::Module(Module::Ceyx).command("backup"),
     ] {
         world.manager.install(&installation.services()).expect("installed");
+        let becomes = |phase, exit| world.manager.becomes(&service, Status { phase, exit });
         for phase in [Phase::Running, Phase::Starting] {
-            world.manager.becomes(&service, Status { phase, exit: None });
+            becomes(phase, None);
             assert_eq!(configure(7443), Err(OfficeError::Running), "{service} {phase:?}");
         }
         // It failed, and the system is about to start it again by itself.
-        world.manager.becomes(
-            &service,
-            Status {
-                phase: Phase::Failed,
-                exit: Some(1),
-            },
-        );
+        becomes(Phase::Failed, Some(1));
         world.manager.starts_again(std::slice::from_ref(&service));
         assert_eq!(configure(7443), Err(OfficeError::Running), "{service} starts again");
         world.manager.starts_again(&[]);
         assert_eq!(configure(9443), Ok(()), "{service} does not");
-        world.manager.becomes(
-            &service,
-            Status {
-                phase: Phase::Stopped,
-                exit: None,
-            },
-        );
+        becomes(Phase::Stopped, None);
     }
     assert_eq!(read(), text.replacen("8443", "9443", 1));
 }
