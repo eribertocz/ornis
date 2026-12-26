@@ -7,7 +7,7 @@
 )]
 
 use ornis_backup::{Checked, Manifest, Opener, RecoveryKey, Signer, read_backup};
-use ornis_backup_helper::{Authority, Helper, Kept, Parts, SimulatedPlaces, Thing};
+use ornis_backup_helper::{Authority, Helper, Kept, Parts, Places, SimulatedPlaces, Thing};
 use ornis_clock::FixedClock;
 use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk, Version as DocumentVersion};
 use ornis_findings::{Module, Version};
@@ -157,6 +157,16 @@ impl World {
 
     /// The helper of the row `sheets`, whose randomness counts from `first`.
     pub fn with(sheets: Vec<ReleaseSheet>, updater: ornis_updater_files::Kept, first: u8) -> Self {
+        Self::through(sheets, updater, first, |places| Arc::new(places))
+    }
+
+    /// The same, whose folders the helper sees through what `door` makes of them.
+    pub fn through(
+        sheets: Vec<ReleaseSheet>,
+        updater: ornis_updater_files::Kept,
+        first: u8,
+        door: impl FnOnce(SimulatedPlaces) -> Arc<dyn Places>,
+    ) -> Self {
         let layout = Layout::linux(Path::new("/"));
         let (places, kept, log) = (
             SimulatedPlaces::default(),
@@ -167,7 +177,7 @@ impl World {
             layout: layout.clone(),
             updater,
             rows: Arc::new(rows(sheets)),
-            places: Arc::new(places.clone()),
+            places: door(places.clone()),
             kept: Kept::new(Arc::new(kept.clone())),
             authority: Box::new(|| {
                 Ok(Some(Authority {
