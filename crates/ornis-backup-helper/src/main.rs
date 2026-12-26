@@ -18,6 +18,16 @@ mod here {
     use ornis_services::DiskRows;
     use std::sync::Arc;
 
+    /// The platform of the computer where this program runs; `None` for one that has no office door.
+    fn platform() -> Option<Platform> {
+        match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("linux", "x86_64") => Some(Platform::LinuxX64),
+            ("linux", "aarch64") => Some(Platform::LinuxArm64),
+            ("windows", "x86_64") => Some(Platform::WindowsX64),
+            _ => None,
+        }
+    }
+
     /// Ask the issuing helper at the call of the system, as the updater does: the answer is not that of `ornis`.
     fn call(layout: &Layout, message: &[u8]) -> Result<Vec<u8>, CallError> {
         let (address, service) = (layout.issuing_call(false), Owner::IssuingHelper.service());
@@ -56,7 +66,7 @@ mod here {
             places: Arc::new(places),
             kept: Kept::new(Arc::new(SystemDisk::new(layout.secrets(Owner::BackupHelper)))),
             authority: Box::new(move || authority(&of_authority)),
-            platform: Platform::of_this_computer()?,
+            platform: platform()?,
             clock: Arc::new(SystemClock),
             randomness: Arc::new(SystemRandomness),
             log,

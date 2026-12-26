@@ -48,18 +48,6 @@ impl Platform {
         Self::WindowsX64,
     ];
 
-    /// The platform of the computer where this program runs; `None` for one that is not on the list.
-    pub fn of_this_computer() -> Option<Self> {
-        match (std::env::consts::OS, std::env::consts::ARCH) {
-            ("linux", "x86_64") => Some(Self::LinuxX64),
-            ("linux", "aarch64") => Some(Self::LinuxArm64),
-            ("macos", "x86_64") => Some(Self::MacosX64),
-            ("macos", "aarch64") => Some(Self::MacosArm64),
-            ("windows", "x86_64") => Some(Self::WindowsX64),
-            _ => None,
-        }
-    }
-
     /// The identifier of DLV-2.2, for example `linux-x86-64`.
     pub const fn as_str(self) -> &'static str {
         match self {
