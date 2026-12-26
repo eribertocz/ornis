@@ -113,8 +113,7 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
             backups: backups_of(&configuration, parts, &state)
                 .map_err(|error| of_backups(error).message(&folders.state))?,
         };
-        let settled = settle(&engine, &assistants, folders, parts, output)?;
-        tell_settled(&assistants, settled.as_ref(), &mut state.board, parts.clock.now());
+        settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
         let following = people.start(&engine).map_err(unknown)?;
         let of_company = company(&configuration, &state).map_err(unknown)?;
         let backups = follow_backups(&assistants, &configuration, parts, (&engine, &mut state));
@@ -221,15 +220,18 @@ fn engine(state: &State, parts: &Parts, output: &Output<'_>) -> Engine {
 fn settle(
     engine: &Engine,
     assistants: &OwnAssistants,
-    folders: &Folders,
-    parts: &Parts,
+    (folders, parts): (&Folders, &Parts),
     output: &mut Output<'_>,
-) -> Result<Option<Settled>, ErrorMessage> {
+    board: &mut Board,
+) -> Result<(), ErrorMessage> {
     match engine.recover(assistants) {
-        Ok(settled) => Ok(settled),
+        Ok(settled) => {
+            tell_settled(assistants, settled.as_ref(), board, parts.clock.now());
+            Ok(())
+        }
         Err(TaskError::Unsettled { assistant }) => {
             output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
-            Ok(None)
+            Ok(())
         }
         Err(TaskError::Unknown(file)) => Err(StateError::Unknown(file).message(&folders.state)),
         Err(TaskError::Busy(running)) => Err(ErrorMessage::new(ErrorKey::BUSY, Some(Code::TaskRunning.as_str()))
