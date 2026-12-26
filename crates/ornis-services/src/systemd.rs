@@ -1,5 +1,6 @@
 //! systemd, the service manager of Linux, and the accounts of its services (PRC-2.1, PRC-5.4).
 
+use crate::chosen::is_hidden_from_ornis;
 use crate::error::SystemError;
 use crate::linux_files::{replace_file, run};
 use crate::linux_mounts::mount_of;
@@ -266,13 +267,11 @@ impl ServiceManager for Systemd {
     }
 }
 
-/// The folders that the unit of `ornis` does not see as they are: a new mount in one of them never comes to it.
-const HIDDEN: [&str; 3] = ["/home", "/root", "/run/user"];
-
 /// The place `mounted`, when it is that of a disk of its own that the unit can name.
 fn place_of_a_disk(mounted: &Path) -> Option<String> {
-    let is_hidden = HIDDEN.iter().any(|hidden| mounted.starts_with(hidden));
-    let place = mounted.to_str().filter(|place| *place != "/" && !is_hidden);
+    let place = mounted
+        .to_str()
+        .filter(|place| *place != "/" && !is_hidden_from_ornis(mounted));
     place.map(str::to_owned)
 }
 

@@ -70,6 +70,12 @@ impl Running {
         seen.iter().map(|notice| notice.cause.clone()).collect()
     }
 
+    /// How often it started again.
+    fn starts(&self) -> usize {
+        let computer = self.world.computer();
+        computer.done.iter().filter(|done| *done == "start ornis").count()
+    }
+
     fn count(&self) -> usize {
         self.world.kept()["backups"].as_array().map_or(0, Vec::len)
     }
@@ -170,35 +176,31 @@ fn ntc_1_5_and_bkp_1_6_case_1_three_nights_that_fail_are_one_notice_until_the_ne
     });
 }
 
-/// The unit of Linux sees a disk that was not there at its start only once it starts again: `ornis` does it by itself, at
-/// most once a day.
+/// The unit of Linux sees a disk that comes later, as `disk_comes_back.rs` proves, but not in a folder that it hides: there
+/// `ornis` starts again by itself, at most once a day.
 #[test]
-fn bkp_1_7_case_6c_a_disk_that_was_not_there_at_the_start_is_looked_for_once_a_day() {
-    let world = pausing("absent");
-    world.volumes.take_out(Path::new(CHOSEN));
-    let mut ornis = Running::start(world, CHOSEN);
-    ornis.world.clock.advance(DAY);
-    ornis.follow();
-    let absent = Cause::BackupFolderAbsent { folder: CHOSEN.into() };
-    ornis.until("the notice", |ornis| ornis.causes() == [absent.clone()]);
-    let starts = |ornis: &Running| {
-        ornis
-            .world
-            .computer()
-            .done
-            .iter()
-            .filter(|done| *done == "start ornis")
-            .count()
-    };
-    assert_eq!(starts(&ornis), 1);
-    ornis
-        .world
-        .volumes
-        .connect(CHOSEN, ornis.world.disk.clone(), ornis.world.room.clone());
-    ornis.world.clock.advance(DAY);
-    ornis.follow();
-    ornis.until("the notice goes", |ornis| !ornis.causes().contains(&absent));
-    assert_eq!(starts(&ornis), 1);
+fn bkp_1_7_case_6c_a_disk_that_was_not_there_at_the_start_is_used_when_it_comes() {
+    for (folder, expected) in [(CHOSEN, 0), ("/home/ana/disk", 1)] {
+        let world = pausing("absent");
+        world.choose(folder, "00112233445566778899aabbccddeeff");
+        world.volumes.take_out(Path::new(CHOSEN));
+        let mut ornis = Running::start(world, folder);
+        ornis.world.clock.advance(DAY);
+        ornis.follow();
+        let absent = Cause::BackupFolderAbsent { folder: folder.into() };
+        ornis.until("the start", |ornis| ornis.starts() == expected);
+        if expected == 1 {
+            // A real one ends there: this one goes on in the same night.
+            ornis.follow();
+        }
+        ornis.until("the notice", |ornis| ornis.causes() == [absent.clone()]);
+        let (disk, room) = (ornis.world.disk.clone(), ornis.world.room.clone());
+        ornis.world.volumes.connect(folder, disk, room);
+        ornis.world.clock.advance(DAY);
+        ornis.follow();
+        ornis.until("the notice goes", |ornis| !ornis.causes().contains(&absent));
+        assert_eq!(ornis.starts(), expected);
+    }
 }
 
 #[test]

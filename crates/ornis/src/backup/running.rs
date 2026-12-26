@@ -94,10 +94,10 @@ impl RunningBackups {
         }
     }
 
-    /// Start `ornis` again to see a folder, when it did not today. Whether it does.
+    /// Start `ornis` again to see a folder, when it did not today and no task runs. Whether it does.
     fn start_again(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> bool {
         let last = state.memory.of(&START_AGAIN, now, quiet).last_run;
-        if last.is_some_and(|last| last.date == quiet.zone.local(now).0) {
+        if last.is_some_and(|last| last.date == quiet.zone.local(now).0) || self.backups.doors.has_a_task() {
             return false;
         }
         state.memory.ran(&START_AGAIN, now, quiet);
@@ -156,15 +156,17 @@ impl RunningBackups {
         is_now && self.start_again(state, now, quiet)
     }
 
-    /// Begin the backup of the night when it is due. Whether `ornis` starts again instead, because the disk of the folder was
-    /// not there at its start: then nothing else begins.
+    /// Begin the backup of the night when it is due. Whether `ornis` starts again instead, because the folder is in a
+    /// place where it sees a disk only then: nothing else begins.
     fn begin_backup(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> bool {
         let work = self.work();
         let Some(missed) = Self::due(&work, state, now, quiet).filter(|_| self.is_free()) else {
             return false;
         };
         let doors = &self.backups.doors;
-        if doors.sees_folders_at_its_start() && doors.folder().is_err() && self.start_again(state, now, quiet) {
+        let in_use = doors.kept.now().folder;
+        let is_hidden = in_use.is_some_and(|folder| doors.sees_a_disk_at_its_start(&folder.path));
+        if is_hidden && doors.folder().is_err() && self.start_again(state, now, quiet) {
             return true;
         }
         if missed > 0 {

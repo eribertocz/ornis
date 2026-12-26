@@ -50,7 +50,7 @@ mod windows_open_folder;
 #[cfg(windows)]
 mod windows_services;
 
-pub use chosen::{is_in_a_disk, may_be_chosen, system_folders};
+pub use chosen::{is_hidden_from_ornis, is_in_a_disk, may_be_chosen, system_folders};
 pub use computer::{Computer, OldSystem, SimulatedComputer, ThisComputer, layout_here, memory_here};
 pub use disk_rows::DiskRows;
 pub use error::{SystemError, Unfit};

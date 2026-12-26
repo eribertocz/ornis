@@ -4,9 +4,12 @@ use super::doors::BackupDoors;
 use crate::office::OfficeError;
 use crate::updater_call::{Action, Operation, UpdaterError, Usage, ask_for};
 use ornis_catalog::{ErrorKey, ErrorMessage, Key};
+use ornis_durable::{DiskError, FileName};
 use ornis_findings::Code;
 use ornis_module::{ServiceName, System};
 use ornis_random::TaskIdentifier;
+use ornis_services::is_hidden_from_ornis;
+use ornis_task::LOCK_FILE;
 use std::path::{Path, PathBuf};
 
 /// Why a folder was not allowed.
@@ -104,6 +107,17 @@ impl BackupDoors {
     /// Whether the service of `ornis` sees a new folder of a person only when it starts, as a unit of Linux.
     pub(super) fn sees_folders_at_its_start(&self) -> bool {
         self.office.layout().system() == System::Linux
+    }
+
+    /// Whether it sees a disk that comes in `folder` only when it starts: anywhere else its unit sees it at once.
+    pub(super) fn sees_a_disk_at_its_start(&self, folder: &Path) -> bool {
+        self.sees_folders_at_its_start() && is_hidden_from_ornis(folder)
+    }
+
+    /// Whether a task runs now. What cannot be known counts as one.
+    pub(super) fn has_a_task(&self) -> bool {
+        let lock = FileName::new(LOCK_FILE).ok_or(DiskError::Refused);
+        !matches!(lock.and_then(|lock| self.kept.state().lock(&lock)), Ok(Some(_)))
     }
 
     /// Start `ornis` itself again. It returns before that: `ornis` is stopped cleanly meanwhile.

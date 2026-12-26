@@ -330,8 +330,6 @@ fn bkp_3_1_and_bkp_1_7_without_its_folder_the_test_of_the_week_waits_and_the_fol
     ornis.world.clock.advance(DAY);
     ornis.follow(ornis.world.clock.now());
     let absent = Cause::BackupFolderAbsent { folder: CHOSEN.into() };
-    // The first night `ornis` starts again, and nothing else begins with it.
-    ornis.until("a start", |ornis| ornis.done_of("start ornis") == 1);
     ornis.until("it is told", |ornis| ornis.causes().contains(&absent));
     assert!(!ornis.causes().contains(&Cause::RestoreTestFailed));
     assert_eq!(ornis.world.kept()["tested"], json!(null));
@@ -376,6 +374,22 @@ fn prc_4_2_the_missed_days_count_once_while_something_else_runs() {
             .any(|cause| matches!(cause, Cause::BackupMissed { .. }))
     };
     assert!(!missed(&ornis), "told when it runs or waits");
+    drop(lock);
+}
+
+/// The start waits while a task runs, and that night does not count.
+#[test]
+fn bkp_1_7_ornis_does_not_start_again_while_a_task_runs() {
+    let world = without_a_pause("task-runs");
+    world.choose("/home/ana/disk", "00112233445566778899aabbccddeeff");
+    world.volumes.take_out(Path::new(CHOSEN));
+    let mut ornis = Running::start(world, "/home/ana/disk");
+    let state = ornis.world.state.clone();
+    let lock = state.lock(&FileName::new("lock").expect("a name"));
+    let night = ornis.world.clock.now() + DAY;
+    ornis.follow(night);
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(ornis.done_of("start ornis"), 0);
     drop(lock);
 }
 
