@@ -3,7 +3,7 @@
 use crate::permission::Checked;
 use ornis_durable::Version;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::time::SystemTime;
 
 /// The file of the values that were added and not deleted yet (PRC-7.13).
 pub const CHALLENGES_FILE: &str = "challenges.json";
@@ -22,6 +22,17 @@ pub struct Value {
     pub value: String,
 }
 
+/// A value and when it was written down.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Written {
+    /// The value.
+    pub challenge: Value,
+    /// The instant.
+    #[serde(with = "ornis_clock::instant")]
+    pub written: SystemTime,
+}
+
 /// The document of `challenges.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,7 +40,14 @@ pub struct Challenges {
     /// The version of the document.
     pub version: Version<1>,
     /// The values.
-    pub values: BTreeSet<Value>,
+    pub values: Vec<Written>,
+}
+
+impl Challenges {
+    /// Whether `value` is one of them.
+    pub fn has(&self, value: &Value) -> bool {
+        self.values.iter().any(|written| written.challenge == *value)
+    }
 }
 
 impl Value {

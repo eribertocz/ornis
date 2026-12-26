@@ -8,7 +8,7 @@
 #[path = "../../ornis-updater/tests/support/schema.rs"]
 mod schema;
 
-use ornis_clock::FixedClock;
+use ornis_clock::{Clock, FixedClock, ManualClock};
 use ornis_durable::{Disk, Fault, MemoryLog, SimulatedDisk};
 use ornis_issuing_helper::{
     Asker, CHALLENGES_FILE, Checked, DnsError, DnsFault, DnsServer, Domain, Helper, Kept, PERMISSION_FILE, SimulatedDns,
@@ -42,9 +42,18 @@ fn helper(disk: &SimulatedDisk, dns: &SimulatedDns, log: &MemoryLog) -> Helper {
 }
 
 fn helper_with(disk: &SimulatedDisk, dns: Arc<dyn DnsServer>, log: &MemoryLog) -> Helper {
+    helper_at(
+        &ManualClock::at(FixedClock::at_unix_seconds(1_800_000_000).now()),
+        disk,
+        dns,
+        log,
+    )
+}
+
+fn helper_at(clock: &ManualClock, disk: &SimulatedDisk, dns: Arc<dyn DnsServer>, log: &MemoryLog) -> Helper {
     let kept = Kept::new(Arc::new(disk.clone()));
-    let domain = Domain::new(kept.clone(), dns, Arc::new(SystemRandomness));
-    let clock = Arc::new(FixedClock::at_unix_seconds(1_800_000_000));
+    let clock = Arc::new(clock.clone());
+    let domain = Domain::new(kept.clone(), dns, Arc::new(SystemRandomness), clock.clone());
     Helper::new(kept, domain.waiting(Duration::ZERO), clock, Arc::new(log.clone()))
 }
 
@@ -332,6 +341,92 @@ fn net_3_7_3_a_value_is_deleted_from_the_server_that_has_it_also_after_another_p
     assert_eq!((world.dns.records().len(), world.values()), (0, 1));
     assert_eq!(second.records().len(), 1);
     assert!(!has_old(&world));
+}
+
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// An installation whose first server has a value and never answers again, with its clock and its second server.
+fn left_behind() -> (World, ManualClock, SimulatedDns) {
+    let mut world = World::permitted();
+    let (clock, second) = (
+        ManualClock::at(FixedClock::at_unix_seconds(1_800_000_000).now()),
+        SimulatedDns::default(),
+    );
+    let both = Both {
+        first: world.dns.clone(),
+        second: second.clone(),
+    };
+    world.helper = helper_at(&clock, &world.disk, Arc::new(both), &world.log);
+    for number in 0..16 {
+        let value = format!("{number:043}");
+        assert_eq!(world.ask(&challenge("add-challenge", NAME, &value)), "done");
+    }
+    world.dns.be_silent(true);
+    world.dns.calls();
+    (world, clock, second)
+}
+
+/// The permission of the server `server`, of the same zone, with the other key.
+fn permit_at(server: &str) -> Value {
+    let mut permission = permit("example.com", OTHER_KEY);
+    permission["permission"]["server"] = json!(server);
+    permission
+}
+
+#[test]
+fn net_3_7_case_6n_a_server_that_never_answers_again_stops_nothing_and_is_given_up_after_7_days() {
+    let (world, clock, second) = left_behind();
+    assert_eq!(world.ask(&permit_at("ns2.example.com:53")), "done");
+    assert_eq!(
+        world.dns.calls().len(),
+        1,
+        "it is waited for once, and not for each value"
+    );
+    for number in 100..130 {
+        let value = format!("{number:043}");
+        for kind in ["add-challenge", "remove-challenge"] {
+            assert_eq!(world.ask(&challenge(kind, NAME, &value)), "done", "{kind} {number}");
+        }
+    }
+    let has_old = || world.file(PERMISSION_FILE).expect("a file").to_string().contains(KEY);
+    clock.advance(DAY * 7 - Duration::from_secs(1));
+    world.helper.sweep();
+    assert_eq!((world.values(), has_old()), (16, true), "the 7 days have not passed");
+    clock.advance(DAY);
+    world.helper.sweep();
+    assert_eq!((world.values(), has_old()), (0, false));
+    assert_eq!(second.records(), []);
+}
+
+#[test]
+fn net_3_7_3_an_instant_in_the_future_is_that_of_a_clock_that_was_wrong() {
+    let (world, clock, _) = left_behind();
+    let right = clock.now();
+    assert_eq!(world.ask(&permit_at("ns2.example.com:53")), "done");
+    clock.move_system_clock(right - DAY * 90);
+    world.helper.sweep();
+    assert_eq!(world.values(), 16);
+    clock.advance(DAY * 7);
+    world.helper.sweep();
+    assert_eq!(world.values(), 0, "its time began when it was seen");
+}
+
+#[test]
+fn net_3_8_the_key_of_a_trial_that_was_refused_goes_whatever_another_server_does() {
+    let (world, _, second) = left_behind();
+    assert_eq!(world.ask(&permit_at("ns2.example.com:53")), "done");
+    second.accept(KEY_BYTES);
+    let tried = |world: &World| world.file(PERMISSION_FILE).expect("a file")["trying"].clone();
+    assert_eq!(world.ask(&permit_at("ns3.example.com:53")), "dns-refused");
+    assert_eq!((tried(&world), world.values()), (Value::Null, 16));
+    // One without an answer keeps its key only until its own record is deleted.
+    second.accept(OTHER_BYTES);
+    second.be_silent(true);
+    assert_eq!(world.ask(&permit_at("ns3.example.com:53")), "dns-unreachable");
+    assert_ne!(tried(&world), Value::Null);
+    second.be_silent(false);
+    world.helper.sweep();
+    assert_eq!((tried(&world), world.values()), (Value::Null, 16));
 }
 
 /// A server that answers nothing until the test ends.

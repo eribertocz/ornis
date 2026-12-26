@@ -9,6 +9,7 @@
     "algorithm": "hmac-sha256",
     "key": "YW4gZXhhbXBsZSwgbm90IGEga2V5IGF0IGFsbCE="
   },
+  "is_used": true,
   "before": null,
   "trying": null
 }

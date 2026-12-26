@@ -29,7 +29,7 @@ fn serve() -> u8 {
         Arc::new(SystemRandomness),
     );
     let dns = SignedDns::new(clock.clone(), randomness.clone());
-    let domain = Domain::new(kept.clone(), Arc::new(dns), randomness);
+    let domain = Domain::new(kept.clone(), Arc::new(dns), randomness, clock.clone());
     let helper = Helper::new(kept, domain, clock, Arc::new(log));
     // It only ends when it could not begin: the service manager tries again.
     u8::from(!serve_here(helper, &layout))

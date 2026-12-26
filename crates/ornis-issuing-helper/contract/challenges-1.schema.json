@@ -18,26 +18,40 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "server",
-          "zone",
-          "record",
-          "value"
+          "challenge",
+          "written"
         ],
         "properties": {
-          "server": {
-            "description": "The server that has it, with its port.",
-            "type": "string"
+          "challenge": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "server",
+              "zone",
+              "record",
+              "value"
+            ],
+            "properties": {
+              "server": {
+                "description": "The server that has it, with its port.",
+                "type": "string"
+              },
+              "zone": {
+                "description": "The zone of the record there.",
+                "type": "string"
+              },
+              "record": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              }
+            }
           },
-          "zone": {
-            "description": "The zone of the record there.",
+          "written": {
+            "description": "When it was written down: RFC 3339, UTC, with milliseconds.",
             "type": "string"
-          },
-          "record": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43}$"
           }
         }
       }

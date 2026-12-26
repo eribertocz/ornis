@@ -1,19 +1,22 @@
 //! What the helper does with the permission to write in the domain (NET-3.7, NET-3.8). It never trusts who asks: from the
 //! permission on, `ornis` gives only a name of the installation and a value, and the record is built here.
 
-use crate::challenges::{CHALLENGES_FILE, Challenges, Value};
+use crate::challenges::{CHALLENGES_FILE, Challenges, Value, Written};
 use crate::dns::{DnsError, DnsServer};
 use crate::helper::Refusal;
 use crate::kept::Kept;
 use crate::permission::{Checked, KeptPermission, PERMISSION_FILE, Permission, ToldPermission};
+use ornis_clock::Clock;
 use ornis_random::{Randomness, TaskIdentifier};
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// The letters of a value: a SHA-256 in base64url (RFC 8555, 8.4).
 const VALUE_LETTERS: usize = 43;
-/// The most values at once: each service has one, and its order one more while it is made again.
+/// How long after it was written down a value is asked to be deleted from a server that does not do it (NET-3.7, 3).
+const LONGEST_KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// The most values at once in one zone of a server: each service has one, and its order one more while it is made again.
 const MOST_VALUES: usize = 20;
 /// How often the server is asked for the record of the trial, and how long between two questions.
 const TRIAL_LOOKS: u32 = 10;
@@ -24,11 +27,10 @@ pub struct Domain {
     kept: Kept,
     dns: Arc<dyn DnsServer>,
     randomness: Arc<dyn Randomness + Send + Sync>,
+    clock: Arc<dyn Clock + Send + Sync>,
     trial_pause: Duration,
     /// Whether the permission was tried since this start: the file may come from a backup (PRC-7.13).
     is_tried: bool,
-    /// Whether it wrote a value since this start.
-    is_used: bool,
     /// The values of the orders that go on now: any other is a leftover.
     in_use: BTreeSet<Value>,
 }
@@ -55,14 +57,19 @@ fn record_of(permission: &Checked, name: &str) -> Result<String, Refusal> {
 
 impl Domain {
     /// What `kept` has, written through `dns`.
-    pub fn new(kept: Kept, dns: Arc<dyn DnsServer>, randomness: Arc<dyn Randomness + Send + Sync>) -> Self {
+    pub fn new(
+        kept: Kept,
+        dns: Arc<dyn DnsServer>,
+        randomness: Arc<dyn Randomness + Send + Sync>,
+        clock: Arc<dyn Clock + Send + Sync>,
+    ) -> Self {
         Self {
             kept,
             dns,
             randomness,
+            clock,
             trial_pause: TRIAL_PAUSE,
             is_tried: false,
-            is_used: false,
             in_use: BTreeSet::new(),
         }
     }
@@ -121,7 +128,7 @@ impl Domain {
             before: there.permission,
             ..KeptPermission::default()
         })?;
-        (self.is_tried, self.is_used) = (true, false);
+        self.is_tried = true;
         Ok(())
     }
 
@@ -184,16 +191,22 @@ impl Domain {
         Ok(self.kept.read(CHALLENGES_FILE)?.unwrap_or_default())
     }
 
-    /// Have `value` on the disk before it is added, so that a cut leaves none that nobody knows.
+    /// Have `value` on the disk before it is added, so that a cut leaves none that nobody knows. The same again begins its
+    /// time again. Those of another server or zone, which may never answer, take the place of none.
     fn write_down(&self, value: &Value) -> Result<(), Refusal> {
         let mut challenges = self.challenges()?;
-        if challenges.values.contains(value) {
-            return Ok(());
-        }
-        if challenges.values.len() >= MOST_VALUES {
+        challenges.values.retain(|written| written.challenge != *value);
+        let of_zone = |written: &&Written| {
+            let known = &written.challenge;
+            (&known.server, &known.zone) == (&value.server, &value.zone)
+        };
+        if challenges.values.iter().filter(of_zone).count() >= MOST_VALUES {
             return Err(Refusal::TooMany);
         }
-        challenges.values.insert(value.clone());
+        challenges.values.push(Written {
+            challenge: value.clone(),
+            written: self.clock.now(),
+        });
         Ok(self.kept.write(CHALLENGES_FILE, &challenges)?)
     }
 
@@ -205,7 +218,8 @@ impl Domain {
 
     fn forget(&self, value: &Value) -> Result<(), Refusal> {
         let mut challenges = self.challenges()?;
-        if challenges.values.remove(value) {
+        if challenges.has(value) {
+            challenges.values.retain(|written| written.challenge != *value);
             self.kept.write(CHALLENGES_FILE, &challenges)?;
         }
         Ok(())
@@ -231,7 +245,10 @@ impl Domain {
         self.write_down(&value)?;
         self.in_use.insert(value.clone());
         self.dns.add(&permission, &value.record, &value.value)?;
-        self.is_used = true;
+        let kept = self.permission()?;
+        if !kept.is_used {
+            self.keep(&KeptPermission { is_used: true, ..kept })?;
+        }
         self.forget_before()
     }
 
@@ -239,14 +256,15 @@ impl Domain {
     /// only that key deletes, it stays.
     fn forget_before(&self) -> Result<(), Refusal> {
         let kept = self.permission()?;
-        let Some(before) = kept.before.as_ref().filter(|_| self.is_used) else {
+        let Some(before) = kept.before.as_ref().filter(|_| kept.is_used) else {
             return Ok(());
         };
         let left = self.challenges()?.values;
         let (before, now) = (before.checked(), kept.permission.as_ref().and_then(Permission::checked));
         let is_of =
             |value: &Value, permission: &Option<Checked>| permission.as_ref().is_some_and(|one| value.is_of(one));
-        if left.iter().any(|value| is_of(value, &before) && !is_of(value, &now)) {
+        let is_needed = |value: &Value| is_of(value, &before) && !is_of(value, &now);
+        if left.iter().any(|written| is_needed(&written.challenge)) {
             return Ok(());
         }
         self.keep(&KeptPermission { before: None, ..kept })
@@ -265,40 +283,83 @@ impl Domain {
         let value = Self::asked(&permission, name, value)?;
         self.in_use.remove(&value);
         // One that this program never wrote down is not of it, and stays (NET-3.7).
-        if self.challenges()?.values.contains(&value) {
+        if self.challenges()?.has(&value) {
             self.delete(&permission, &value)?;
         }
         Ok(())
     }
 
+    /// The values that no order uses, with when each was written down: one of the future is of a clock that was wrong, and
+    /// its time begins now.
+    fn left(&self, now: SystemTime) -> Result<Vec<Written>, Refusal> {
+        let mut challenges = self.challenges()?;
+        let mut is_wrong = false;
+        for written in &mut challenges.values {
+            is_wrong |= written.written > now;
+            written.written = written.written.min(now);
+        }
+        if is_wrong {
+            self.kept.write(CHALLENGES_FILE, &challenges)?;
+        }
+        challenges
+            .values
+            .retain(|written| !self.in_use.contains(&written.challenge));
+        Ok(challenges.values)
+    }
+
     /// Delete the values that no order uses: what a cut left, or a server that did not answer then. Whether there was
     /// anything to do.
     pub fn sweep(&self) -> Result<bool, Refusal> {
-        let left: Vec<Value> = self.challenges()?.values.difference(&self.in_use).cloned().collect();
+        let now = self.clock.now();
+        let left = self.left(now)?;
         let kept = self.permission()?;
         if left.is_empty() && kept.trying.is_none() {
             return Ok(false);
         }
         let all = [&kept.permission, &kept.trying, &kept.before].into_iter().flatten();
         let all: Vec<Checked> = all.filter_map(Permission::checked).collect();
-        let mut done = Ok(());
-        for value in &left {
-            done = done.and(self.sweep_one(&all, value));
+        let (mut done, mut silent) = (Ok(()), BTreeSet::new());
+        for Written { challenge, written } in &left {
+            let mut swept = self.sweep_one(&all, challenge, &mut silent);
+            if swept.is_err() && *written + LONGEST_KEPT <= now {
+                swept = self.forget(challenge);
+            }
+            done = done.and(swept);
         }
-        done?;
-        if kept.trying.is_some() {
-            self.keep(&KeptPermission { trying: None, ..kept })?;
-        }
+        // Whatever happened to the others.
+        self.forget_trying(now)?;
         self.forget_before()?;
-        Ok(true)
+        done.map(|()| true)
     }
 
-    /// Delete `value` with the first of `permissions` that can.
-    fn sweep_one(&self, permissions: &[Checked], value: &Value) -> Result<(), Refusal> {
+    /// Forget the key of a trial that ended, once no value is left that it deletes.
+    fn forget_trying(&self, now: SystemTime) -> Result<(), Refusal> {
+        let kept = self.permission()?;
+        let Some(trying) = &kept.trying else { return Ok(()) };
+        let left = self.left(now)?;
+        let trying = trying.checked();
+        let is_of = |written: &Written| trying.as_ref().is_some_and(|trying| written.challenge.is_of(trying));
+        if left.iter().any(is_of) {
+            return Ok(());
+        }
+        self.keep(&KeptPermission { trying: None, ..kept })
+    }
+
+    /// Delete `value` with the first of `permissions` that can. A server that did not answer is `silent`, and is not
+    /// waited for again for each value: meanwhile no order goes on.
+    fn sweep_one(&self, permissions: &[Checked], value: &Value, silent: &mut BTreeSet<String>) -> Result<(), Refusal> {
+        const SILENT: Result<(), Refusal> = Err(Refusal::Dns(DnsError::Unreachable));
         let mut done = None;
         for permission in permissions.iter().filter(|permission| value.is_of(permission)) {
-            done = Some(self.delete(permission, value));
-            if done == Some(Ok(())) {
+            if silent.contains(&value.server) {
+                return SILENT;
+            }
+            let deleted = self.delete(permission, value);
+            if deleted == SILENT {
+                silent.insert(value.server.clone());
+            }
+            done = Some(deleted);
+            if deleted.is_ok() {
                 break;
             }
         }

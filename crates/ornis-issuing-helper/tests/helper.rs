@@ -84,7 +84,12 @@ impl World {
     fn helper(&self) -> Helper {
         let kept = Kept::new(Arc::new(self.disk.clone()));
         let dns = Arc::new(SimulatedDns::default());
-        let domain = Domain::new(kept.clone(), dns, Arc::new(CountingRandomness::starting_at(0)));
+        let domain = Domain::new(
+            kept.clone(),
+            dns,
+            Arc::new(CountingRandomness::starting_at(0)),
+            Arc::new(FixedClock::at_unix_seconds(1_800_000_000)),
+        );
         Helper::new(kept, domain, Arc::new(clock()), Arc::new(self.log.clone()))
     }
 

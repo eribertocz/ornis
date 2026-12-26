@@ -103,7 +103,12 @@ fn real_program_net_3_8_net_3_9_pebble_gives_a_certificate_through_the_delegated
     let bind = programs::bind(&folder, GOOD_KEY, &delegations());
     let pebble = programs::pebble(&folder, Some(DNS));
     let kept = Kept::new(Arc::new(SimulatedDisk::new()));
-    let mut domain = Domain::new(kept, Arc::new(signed()), Arc::new(SystemRandomness));
+    let mut domain = Domain::new(
+        kept,
+        Arc::new(signed()),
+        Arc::new(SystemRandomness),
+        Arc::new(SystemClock),
+    );
     let task = || TaskIdentifier::draw(&SystemRandomness).expect("a task");
     let refused = domain.permit(task(), &delegated(OTHER_KEY));
     assert_eq!(refused, Err(Refusal::Dns(DnsError::Refused)), "{}", bind.said());

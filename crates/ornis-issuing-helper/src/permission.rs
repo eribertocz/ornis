@@ -47,7 +47,10 @@ pub struct KeptPermission {
     pub task: String,
     /// The permission in use.
     pub permission: Option<Permission>,
-    /// The one before, until this one is used: its task may still be undone.
+    /// Whether a value was added with the one in use: its task has ended.
+    pub is_used: bool,
+    /// The one before, until this one is used, because its task may still be undone, and while a value is left that only its key
+    /// deletes.
     pub before: Option<Permission>,
     /// The one that is tried now, or whose trial a cut stopped: only its key deletes the record of that trial.
     pub trying: Option<Permission>,
