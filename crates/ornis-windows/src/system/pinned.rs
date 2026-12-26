@@ -17,7 +17,8 @@ use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INF
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
     FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW,
-    GetFileInformationByHandle, GetFinalPathNameByHandleW, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
+    GetFileInformationByHandle, GetFinalPathNameByHandleW, GetVolumeInformationByHandleW, READ_CONTROL, WRITE_DAC,
+    WRITE_OWNER,
 };
 use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABLE};
 
@@ -25,6 +26,18 @@ use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABL
 const LOOK: u32 = FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | READ_CONTROL;
 /// What one that is given to an account is opened for besides.
 const GIVE: u32 = WRITE_DAC | WRITE_OWNER;
+
+/// The flag of a file system that keeps an owner and a list for each file (`FILE_PERSISTENT_ACLS`).
+const KEEPS_OWNERS: u32 = 0x8;
+
+/// The disk of a folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiskFormat {
+    /// The name that the system gives to its file system, such as `NTFS`, `exFAT` or `FAT32`.
+    pub name: String,
+    /// Whether it keeps who owns each file, and who may do what with it.
+    pub keeps_owners: bool,
+}
 
 /// Whether `path` begins with the letter of a disk of this computer. It opens nothing.
 pub fn is_in_a_local_disk(path: &Path) -> bool {
@@ -106,6 +119,31 @@ impl PinnedFolder {
     /// The path that the system gives for it.
     pub fn path(&self) -> io::Result<PathBuf> {
         path_of(&self.0)
+    }
+
+    /// The format of the disk where it is.
+    pub fn disk_format(&self) -> io::Result<DiskFormat> {
+        // The longest name that the system gives has 261 units (`MAX_PATH` + 1).
+        let (mut name, mut flags) = ([0u16; 261], 0);
+        // SAFETY: the folder is open; `flags` receives one number, `name` has the 261 units that are said, and the system
+        // accepts none for what is not asked.
+        succeeded_or_last(unsafe {
+            GetVolumeInformationByHandleW(
+                self.0.as_raw_handle(),
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut flags,
+                name.as_mut_ptr(),
+                261,
+            )
+        })?;
+        let name = name.split(|unit| *unit == 0).next().unwrap_or_default();
+        Ok(DiskFormat {
+            name: String::from_utf16_lossy(name),
+            keeps_owners: flags & KEEPS_OWNERS != 0,
+        })
     }
 
     /// The security identifier of its owner, and its list as the system writes it.

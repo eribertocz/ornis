@@ -218,7 +218,12 @@ impl Ground for WindowsGround {
         }
     }
 
-    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
-        crate::windows_chosen::make_inside(chosen, inside)
+    fn make_inside_a_disk(
+        &self,
+        chosen: &Path,
+        inside: &Inside<'_>,
+        may_lack_owners: bool,
+    ) -> Result<bool, SystemError> {
+        crate::windows_chosen::make_inside(chosen, inside, may_lack_owners)
     }
 }

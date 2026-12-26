@@ -24,7 +24,7 @@ pub struct Systemd {
 }
 
 /// Run `systemctl` with `arguments`.
-fn systemctl(arguments: &[&str]) -> Result<String, SystemError> {
+pub(crate) fn systemctl(arguments: &[&str]) -> Result<String, SystemError> {
     run(SYSTEMCTL, "systemctl", arguments)
 }
 

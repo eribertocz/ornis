@@ -112,7 +112,7 @@ impl Updater {
             Operation::WriteSecret { module, secret } => {
                 return self.write_certificate(&installed, task, module, secret);
             }
-            Operation::AllowFolder { folder, usage } => self.allow_folder(&installed, folder, *usage),
+            Operation::AllowFolder { folder, usage } => return self.allow_folder(&installed, folder, *usage),
             Operation::Provider { on } => self.turn_provider(&installed, *on),
             Operation::RenewProvider {} => self.renew_provider(&installed, task),
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),

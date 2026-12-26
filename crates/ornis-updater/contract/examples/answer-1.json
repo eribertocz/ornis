@@ -10,7 +10,8 @@
     "before": null,
     "chain": null,
     "request": null,
-    "refused_by_others": null
+    "refused_by_others": null,
+    "keeps_owners": null
   },
   {
     "version": 1,
@@ -23,7 +24,8 @@
     "before": null,
     "chain": null,
     "request": null,
-    "refused_by_others": null
+    "refused_by_others": null,
+    "keeps_owners": null
   },
   {
     "version": 1,
@@ -36,7 +38,8 @@
     "before": null,
     "chain": null,
     "request": null,
-    "refused_by_others": null
+    "refused_by_others": null,
+    "keeps_owners": null
   },
   {
     "version": 1,
@@ -55,7 +58,8 @@
     },
     "chain": null,
     "request": null,
-    "refused_by_others": null
+    "refused_by_others": null,
+    "keeps_owners": null
   },
   {
     "version": 1,
@@ -68,7 +72,8 @@
     "before": null,
     "chain": null,
     "request": null,
-    "refused_by_others": true
+    "refused_by_others": true,
+    "keeps_owners": null
   },
   {
     "version": 1,
@@ -81,7 +86,8 @@
     "before": null,
     "chain": null,
     "request": "-----BEGIN CERTIFICATE REQUEST-----\nan example\n-----END CERTIFICATE REQUEST-----\n",
-    "refused_by_others": null
+    "refused_by_others": null,
+    "keeps_owners": null
   },
   {
     "version": 1,
@@ -97,7 +103,8 @@
     "before": null,
     "chain": "-----BEGIN CERTIFICATE-----\nan example\n-----END CERTIFICATE-----\n",
     "request": null,
-    "refused_by_others": null
+    "refused_by_others": null,
+    "keeps_owners": null
   },
   {
     "version": 1,
@@ -110,6 +117,63 @@
     "before": null,
     "chain": null,
     "request": null,
-    "refused_by_others": null
+    "refused_by_others": null,
+    "keeps_owners": null
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "address": null,
+    "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
+    "refused_by_others": null,
+    "keeps_owners": false
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "folder-no-owners",
+    "code": "ORN_PRC_FOLDER_REFUSED",
+    "address": null,
+    "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
+    "refused_by_others": null,
+    "keeps_owners": null
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "folder-fat32",
+    "code": "ORN_PRC_FOLDER_REFUSED",
+    "address": null,
+    "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
+    "refused_by_others": null,
+    "keeps_owners": null
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "folder-not-mounted-at-start",
+    "code": "ORN_PRC_FOLDER_REFUSED",
+    "address": null,
+    "certificate": null,
+    "is_new": false,
+    "before": null,
+    "chain": null,
+    "request": null,
+    "refused_by_others": null,
+    "keeps_owners": null
   }
 ]

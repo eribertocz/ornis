@@ -224,6 +224,8 @@ pub struct Answer {
     pub request: Option<String>,
     /// After an address was prepared, whether rules that a person wrote refuse the other devices (INS-5.2).
     pub refused_by_others: Option<bool>,
+    /// After a folder was allowed, whether its disk keeps who owns each file (PRC-5.2, operation 8).
+    pub keeps_owners: Option<bool>,
 }
 
 /// From when until when a certificate is valid.

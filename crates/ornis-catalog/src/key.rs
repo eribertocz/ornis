@@ -110,6 +110,10 @@ keys! {
     RECORD_CERTIFICATE_LOADED = "console.record.certificate-loaded";
     RECORD_DOMAIN_PERMISSION = "console.record.domain-permission";
     RECORD_TERMS_ACCEPTED = "console.record.terms-accepted";
+    FOLDER_NO_OWNERS = "folder.no-owners";
+    FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
+    FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
+    FOLDER_REFUSED_NOT_MOUNTED = "error.folder-refused.next.not-mounted-at-start";
 }
 
 keys! {

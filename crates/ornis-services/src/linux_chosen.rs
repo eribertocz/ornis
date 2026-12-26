@@ -1,12 +1,15 @@
 //! A folder inside one that a person chose, on Linux (PRC-5.2, operation 8). The unit of `ornis` finds it
 //! by its path at each start, so no account of the installation may ever put something else there.
 
-use crate::error::SystemError;
+use crate::error::{SystemError, Unfit};
 use crate::ground::Inside;
 use crate::linux_ground::{EVERYBODY_WRITES, GROUP_WRITES, SYSTEM};
+use crate::linux_mounts::check_disk;
 use crate::systemd::{account, group, names};
 use ornis_module::{Service, ServiceName};
-use rustix::fs::{Dir, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat};
+use rustix::fs::{
+    AtFlags, Dir, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat, unlinkat,
+};
 use std::io::Error;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::{Component, Path};
@@ -87,8 +90,8 @@ fn is_empty(folder: &OwnedFd) -> bool {
     })
 }
 
-/// Make the folder `inside` in `chosen`: see [`Ground::make_inside`](crate::Ground::make_inside).
-pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
+/// Make the folder `inside` in `chosen`: see [`Ground::make_inside_a_disk`](crate::Ground::make_inside_a_disk).
+pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
     let refused = || SystemError::Taken(chosen.to_owned());
     let accounts = Accounts::of(inside.services)?;
     let (user, group) = account(ServiceName::ornis().as_str())?;
@@ -97,6 +100,7 @@ pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<(), Syst
     if !(inside.may_be_chosen)(&opened) {
         return Err(refused());
     }
+    check_disk(&folder, &opened)?;
     match mkdirat(&folder, inside.name, Mode::from_raw_mode(PRIVATE)) {
         Ok(()) | Err(rustix::io::Errno::EXIST) => {}
         Err(error) => return Err(Error::from(error).into()),
@@ -107,14 +111,22 @@ pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<(), Syst
     let made = open_folder(&folder, inside.name).ok_or_else(refused)?;
     let found = fstat(&made).map_err(Error::from)?;
     if found.st_uid == user {
-        return Ok(());
+        return Ok(true);
     }
     if found.st_uid != SYSTEM || found.st_mode & RIGHTS != PRIVATE || !is_empty(&made) {
         return Err(refused());
     }
-    let give = fchown(&made, Some(Uid::from_raw(user)), Some(Gid::from_raw(group)))
+    let given = fchown(&made, Some(Uid::from_raw(user)), Some(Gid::from_raw(group)));
+    let is_given = given.is_ok() && fstat(&made).is_ok_and(|found| found.st_uid == user);
+    if !is_given {
+        // Another file system that keeps no owner, or that refuses this one: it is empty, and goes.
+        let _removed = unlinkat(&folder, inside.name, AtFlags::REMOVEDIR);
+        return Err(SystemError::Unfit(Unfit::NoOwners));
+    }
+    let give = given
         .and_then(|()| fchmod(&made, Mode::from_raw_mode(PRIVATE)))
         .and_then(|()| fsync(&made))
         .and_then(|()| fsync(&folder));
-    Ok(give.map_err(Error::from)?)
+    give.map_err(Error::from)?;
+    Ok(true)
 }

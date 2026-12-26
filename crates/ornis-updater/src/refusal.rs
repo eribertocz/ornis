@@ -5,7 +5,7 @@ use ornis_certificates::{Invalid, NotPlaced};
 use ornis_durable::DocumentError;
 use ornis_findings::Code;
 use ornis_random::RandomnessError;
-use ornis_services::{OldSystem, SystemError};
+use ornis_services::{OldSystem, SystemError, Unfit};
 use std::fmt;
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -41,8 +41,8 @@ pub enum Refusal {
     RowRefused,
     /// This folder was already there and is not of the system (PRC-5.9).
     FolderTaken(PathBuf),
-    /// The folder chosen cannot be used (PRC-5.2, operation 8).
-    FolderRefused,
+    /// The folder chosen cannot be used (PRC-5.2, operation 8), when it is so because of its disk.
+    FolderRefused(Option<Unfit>),
     /// This range is not a private one (NET-5.1).
     RangePublic(String),
     /// No address was prepared yet, so nothing has a name.
@@ -124,7 +124,10 @@ impl Refusal {
             Self::Unverified(_) => (Refused, "unverified"),
             Self::RowRefused => (Refused, "row-refused"),
             Self::FolderTaken(_) => (Refused, "folder-taken"),
-            Self::FolderRefused => (Refused, "folder-refused"),
+            Self::FolderRefused(None) => (Refused, "folder-refused"),
+            Self::FolderRefused(Some(Unfit::NoOwners)) => (Refused, "folder-no-owners"),
+            Self::FolderRefused(Some(Unfit::Fat32)) => (Refused, "folder-fat32"),
+            Self::FolderRefused(Some(Unfit::NotMountedAtStart)) => (Refused, "folder-not-mounted-at-start"),
             Self::RangePublic(_) => (Refused, "range-public"),
             Self::NoAddress => (Refused, "no-address"),
             Self::RootRefused => (Refused, "root-refused"),
@@ -145,7 +148,7 @@ impl Refusal {
         match self {
             Self::Unverified(_) => Some(Code::InstallUnverified),
             Self::FolderTaken(_) => Some(Code::InstallFolderTaken),
-            Self::FolderRefused => Some(Code::FolderRefused),
+            Self::FolderRefused(_) => Some(Code::FolderRefused),
             Self::RangePublic(_) => Some(Code::RangePublic),
             Self::NameTaken(_) => Some(Code::NameTaken),
             Self::PortInUse(..) => Some(Code::PortInUse),

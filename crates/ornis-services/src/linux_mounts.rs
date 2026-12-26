@@ -1,6 +1,15 @@
-//! The mounts of Linux, as the kernel shows them.
+//! The mounts of Linux, as the kernel shows them, and whether the system makes one at every start (PRC-5.2, operation 8).
 
+use crate::error::{SystemError, Unfit};
+use crate::systemd::systemctl;
+use rustix::fs::fstatfs;
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
+
+/// The numbers of the file systems that keep no owner of a file: FAT32 with its earlier kinds, and exFAT.
+const WITHOUT_OWNERS: [i128; 2] = [0x4D44, 0x2011_BAB0];
+/// Where the service manager keeps the mounts that a program asked for, which are gone at the next start.
+const TRANSIENT: &str = "/run/systemd/transient";
 
 /// The file system of a folder: what it is made on, in the table of the mounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,6 +50,39 @@ pub fn mount_of(table: &str, folder: &Path) -> Option<Mount> {
     mounts.max_by_key(|mount| mount.place.components().count())
 }
 
+/// Whether the unit file `fragment` of a mount, as the service manager names it, is one that is there at every start:
+/// a mount that a desktop made has none.
+fn is_of_the_configuration(fragment: &str) -> bool {
+    let fragment = fragment.trim();
+    !fragment.is_empty() && !Path::new(fragment).starts_with(TRANSIENT)
+}
+
+/// Whether the system itself mounts the disk of `folder`, a path that the kernel gave, at every start.
+fn is_mounted_at_start(folder: &Path) -> Result<bool, SystemError> {
+    let table = std::fs::read_to_string("/proc/self/mountinfo")?;
+    let unknown = || SystemError::from(std::io::Error::from(std::io::ErrorKind::NotFound));
+    let place = mount_of(&table, folder).ok_or_else(unknown)?.place;
+    if place == Path::new("/") {
+        // Without it there is no start.
+        return Ok(true);
+    }
+    let place = place.to_str().ok_or_else(unknown)?;
+    systemctl(&["show", "--property=FragmentPath", "--value", "--", place]).map(|found| is_of_the_configuration(&found))
+}
+
+/// Refuse the disk of the open `folder`, whose path is `path`, when it does not serve.
+pub(crate) fn check_disk(folder: &OwnedFd, path: &Path) -> Result<(), SystemError> {
+    let kind = fstatfs(folder).map_err(std::io::Error::from)?.f_type;
+    if WITHOUT_OWNERS.contains(&i128::from(kind)) {
+        return Err(SystemError::Unfit(Unfit::NoOwners));
+    }
+    if is_mounted_at_start(path)? {
+        Ok(())
+    } else {
+        Err(SystemError::Unfit(Unfit::NotMountedAtStart))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,5 +100,18 @@ mod tests {
         assert_eq!(source("/mnt/server/a").as_deref(), Some("server:/backups"));
         assert_eq!(source("/mnt/serverless").as_deref(), Some("/dev/mapper/root"));
         assert_eq!(mount_of("", Path::new("/")), None);
+    }
+
+    #[test]
+    fn prc_5_2_case_22m_only_a_mount_of_the_configuration_is_there_at_every_start() {
+        for right in [
+            "/run/systemd/generator/mnt-disk.mount\n",
+            "/etc/systemd/system/mnt-disk.mount",
+        ] {
+            assert!(is_of_the_configuration(right), "{right}");
+        }
+        for wrong in ["", "\n", "/run/systemd/transient/mnt-disk.mount\n"] {
+            assert!(!is_of_the_configuration(wrong), "{wrong}");
+        }
     }
 }

@@ -118,11 +118,13 @@ jobs:
         # installation refuses such a folder (PRC-5.9, case 19g).
         # The firewalls that a person may use are installed and never started here: their tests start them in
         # a computer of their own (`tests/network/computers.rs`).
+        # The disks of exFAT and FAT32 are files of this computer (PRC-5.2, cases 22l and 22m).
         run: |
           sudo chmod 755 /opt
           printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d > /dev/null
           sudo chmod 755 /usr/sbin/policy-rc.d
-          sudo apt-get install -y -qq avahi-daemon dbus firewalld nftables ufw
+          sudo apt-get install -y -qq avahi-daemon dbus dosfstools exfatprogs firewalld nftables ufw
+          sudo modprobe exfat || sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)"
           sudo rm /usr/sbin/policy-rc.d
           just system
         env:
