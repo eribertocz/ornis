@@ -7,6 +7,7 @@ members = [
     "crates/ornis-archive",
     "crates/ornis-authority",
     "crates/ornis-backup",
+    "crates/ornis-backup-helper",
     "crates/ornis-bom",
     "crates/ornis-catalog",
     "crates/ornis-certificates",

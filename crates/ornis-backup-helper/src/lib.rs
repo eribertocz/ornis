@@ -1,0 +1,45 @@
+//! The backup helper (PRC-5.6): the one program that reads the state and the secrets of every service. It gives them to
+//! `ornis` only inside a backup, encrypted to the two keys of BKP-2.2 and signed with a key that nobody else has, and
+//! it opens one again only for the weekly test.
+//!
+//! It trusts neither who calls nor what it reads. `ornis` asks for an operation, and the helper sees by itself which row
+//! is installed, which places its sheets declare and which keys count. A module that was taken over writes in its places:
+//! everything there is opened from a folder held open, no link is followed, and what is not a plain file of an account of
+//! that folder makes the backup fail, naming it. It runs no command and opens no connection.
+#![forbid(unsafe_code)]
+
+mod authority;
+mod checking;
+mod helper;
+mod kept;
+mod making;
+mod message;
+mod places;
+mod refusal;
+mod row;
+#[cfg(target_os = "linux")]
+mod serving_linux;
+#[cfg(windows)]
+mod serving_windows;
+mod simulated;
+mod streams;
+#[cfg(any(target_os = "linux", windows))]
+mod system_places;
+#[cfg(any(target_os = "linux", windows))]
+mod walk;
+
+pub use authority::Authority;
+pub use helper::{AskAuthority, Helper, Parts};
+pub use kept::{KEYS_FILE, Kept, Keys};
+pub use message::{Answer, Ask, Outcome, Request, Told, Typed, parse};
+pub use places::{Filling, Found, LeftOut, Places, Visit};
+pub use refusal::Refusal;
+#[cfg(target_os = "linux")]
+pub use serving_linux::serve_here;
+#[cfg(windows)]
+pub use serving_windows::serve_here;
+pub use simulated::{SimulatedPlaces, Thing};
+#[cfg(target_os = "linux")]
+pub use system_places::Accounts;
+#[cfg(any(target_os = "linux", windows))]
+pub use system_places::SystemPlaces;

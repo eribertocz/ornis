@@ -5,10 +5,13 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
+#[path = "../../ornis-updater/tests/support/schema.rs"]
+mod schema;
 mod support;
 
 use age::Encryptor;
 use ornis_backup::{BackupError, BackupInstant, Manifest, Opener, Place, archive_name, backup_name, read_backup};
+use schema::is_valid;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -77,11 +80,11 @@ fn bkp_2_1_a_backup_has_one_folder_for_each_part_then_the_manifest_and_its_signa
 #[test]
 fn bkp_2_1_the_manifest_has_exactly_the_fields_of_its_schema() {
     let keys = Keys::new();
-    let schema = jsonschema::validator_for(&schema()).expect("a schema");
+    let schema = schema();
     let written = serde_json::to_value(backup(&keys).0).expect("JSON");
-    assert!(schema.is_valid(&written), "{written}");
+    assert!(is_valid(&schema, &written), "{written}");
     let example: Value = serde_json::from_str(include_str!("../contract/examples/manifest-1.json")).expect("JSON");
-    assert!(schema.is_valid(&example));
+    assert!(is_valid(&schema, &example));
     let read = |value: &Value| Manifest::read(value.to_string().as_bytes());
     let known = read(&example).expect("read");
     assert_eq!(serde_json::to_value(&known).expect("JSON"), example);
@@ -112,7 +115,7 @@ fn bkp_2_1_the_manifest_has_exactly_the_fields_of_its_schema() {
     }
     let mut more = example.clone();
     more["invented"] = json!(1);
-    assert!(read(&more).is_none() && !schema.is_valid(&more));
+    assert!(read(&more).is_none() && !is_valid(&schema, &more));
 }
 
 #[test]
@@ -297,7 +300,7 @@ fn bkp_1_3_a_file_that_is_shorter_than_it_was_fails_naming_it() {
 
 /// The tar of the system reads what the standard `age` opens (case 2), with a key in a file that only this test reads.
 #[test]
-#[ignore = "it needs age 1.3 or later in the path; CI runs it with the pinned one"]
+#[ignore = "it needs the standard age 1.3 or later: `just standard-tools` runs it"]
 fn bkp_2_1_case_2_the_standard_tools_open_it() {
     use std::process::{Command, Stdio};
     let keys = Keys::new();
@@ -334,4 +337,23 @@ fn bkp_2_1_case_2_the_standard_tools_open_it() {
     }
     assert!(folder.join("out/manifest.sig").exists());
     std::fs::remove_dir_all(&folder).expect("removed");
+}
+
+/// The seed of the fuzz target `backup_archive`, which its key signs: written again when the format changes.
+#[test]
+fn arc_4_3_the_corpus_of_the_archive_is_a_right_one() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fuzz/corpus/backup_archive/right.tar"
+    );
+    let mut keys = Keys::new();
+    keys.signing = ornis_backup::SigningKey::parse(&"07".repeat(32)).expect("a key");
+    let mut small = files();
+    small[1].1[0].1.truncate(100);
+    let tar = opened(&keys, &try_backup(&keys, &small).expect("made").1);
+    if std::env::var_os("ORNIS_WRITE_CORPUS").is_some() {
+        std::fs::write(path, &tar).expect("written");
+    }
+    assert_eq!(std::fs::read(path).expect("the corpus"), tar);
+    assert!(ornis_backup::read_opened(&tar[..], &keys.signing.signer()).is_ok());
 }

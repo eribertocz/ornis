@@ -1,0 +1,195 @@
+//! The local call of the helper (ARC-1.3): what `ornis` may ask. The schemas are in `contract/`. An unknown version,
+//! operation or field is refused.
+
+use ornis_durable::Version;
+use ornis_random::TaskIdentifier;
+use serde::{Deserialize, Deserializer, Serialize, de};
+use std::fmt;
+use zeroize::Zeroizing;
+
+/// The most bytes of a recovery key as a person types it.
+const TYPED_LIMIT: usize = 1024;
+
+/// A request.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Request {
+    /// The version of the call.
+    pub version: Version<1>,
+    /// The identifier of the task that asks (ARC-4.1).
+    #[serde(deserialize_with = "read_task")]
+    pub task: TaskIdentifier,
+    /// What is asked.
+    pub operation: Ask,
+}
+
+/// What the helper does.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Ask {
+    /// Say which keys there are, never one of them.
+    Describe {},
+    /// Make the recovery key, and give it this one time. Another one only while no person confirmed it.
+    MakeRecoveryKey {},
+    /// A person confirmed that the recovery key is kept (BKP-2.2).
+    ConfirmRecoveryKey {},
+    /// Say how many bytes a backup would have now, more or less (BKP-1.5).
+    Measure {},
+    /// Empty the exchange folder of a module, before its command writes there and after (PRC-5.9).
+    Empty {
+        /// Its name, or `provider`.
+        module: String,
+    },
+    /// Copy the durable places of a stopped module to its exchange folder (DLV-10.7).
+    Copy {
+        /// Its name.
+        module: String,
+    },
+    /// Make the backup, of what the exchange folders hold and of everything of `ornis`, and give it as a stream.
+    Backup {},
+    /// Read the backup that comes as a stream, and check its signature and every checksum (BKP-3.1).
+    Check {
+        /// The recovery key, to prove that it still opens the backups (BKP-3.2); without it, that of the computer.
+        recovery: Option<Typed>,
+    },
+    /// Read the backup that this same task checked again, and put the part of each module in its exchange folder.
+    Open {
+        /// The key of the check.
+        recovery: Option<Typed>,
+    },
+    /// Empty every exchange folder.
+    Clear {},
+}
+
+impl Ask {
+    /// Its name in the log.
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Describe {} => "describe",
+            Self::MakeRecoveryKey {} => "make-recovery-key",
+            Self::ConfirmRecoveryKey {} => "confirm-recovery-key",
+            Self::Measure {} => "measure",
+            Self::Empty { .. } => "empty",
+            Self::Copy { .. } => "copy",
+            Self::Backup {} => "backup",
+            Self::Check { .. } => "check",
+            Self::Open { .. } => "open",
+            Self::Clear {} => "clear",
+        }
+    }
+}
+
+/// The recovery key that a person typed: never shown (PRI-6), and overwritten when it is dropped.
+#[derive(Deserialize)]
+#[serde(try_from = "Zeroizing<String>")]
+pub struct Typed(Zeroizing<String>);
+
+impl TryFrom<Zeroizing<String>> for Typed {
+    type Error = &'static str;
+
+    fn try_from(text: Zeroizing<String>) -> Result<Self, Self::Error> {
+        // The error does not say what the text was.
+        if text.len() > TYPED_LIMIT {
+            Err("too long")
+        } else {
+            Ok(Self(text))
+        }
+    }
+}
+
+impl Typed {
+    /// The key without spaces and in capitals, as it was given (BKP-5.1).
+    pub fn text(&self) -> Zeroizing<String> {
+        let letters = self.0.chars().filter(|letter| !letter.is_whitespace());
+        Zeroizing::new(letters.map(|letter| letter.to_ascii_uppercase()).collect())
+    }
+}
+
+impl fmt::Debug for Typed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Typed")
+    }
+}
+
+fn read_task<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TaskIdentifier, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    TaskIdentifier::parse(&text).ok_or_else(|| de::Error::custom("not an identifier"))
+}
+
+/// The request of `message`, or `None` when it is not one: the answer to whoever wrote it says nothing more.
+pub fn parse(message: &[u8]) -> Option<Request> {
+    serde_json::from_slice(message).ok()
+}
+
+/// How a request ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Outcome {
+    /// It is done.
+    Done,
+    /// It is not one of the list, or a check refused it: nothing changed.
+    Refused,
+    /// Something failed in the middle.
+    Failed,
+}
+
+/// What an answer says besides how it ended: only what was asked.
+#[derive(Default, Serialize)]
+pub struct Told {
+    /// The SHA-256 of the public signing key: the check code of the sheet, which is no secret (BKP-2.6).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fingerprint: Option<String>,
+    /// Whether a person confirmed the recovery key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_confirmed: Option<bool>,
+    /// The recovery key, only in the answer to who asked to make it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovery_key: Option<Zeroizing<String>>,
+    /// The bytes that a backup would have, or those of the files of the one that was made or checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    /// The instant of the backup that was made or checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instant: Option<String>,
+    /// The modules of that backup whose part has something to verify.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modules: Option<Vec<String>>,
+}
+
+/// The answer to every request.
+#[derive(Serialize)]
+pub struct Answer {
+    /// The version of the call.
+    pub version: Version<1>,
+    /// How it ended.
+    pub outcome: Outcome,
+    /// Why it did not: one word, for a program.
+    pub reason: Option<&'static str>,
+    /// The code of the registry, when it has one.
+    pub code: Option<&'static str>,
+    /// The file, the part or the module that is to blame, when it is known.
+    pub item: Option<String>,
+    /// What was asked.
+    #[serde(flatten)]
+    pub told: Told,
+}
+
+impl Answer {
+    /// The answer that something ended so.
+    pub fn new(outcome: Outcome) -> Self {
+        Self {
+            version: Version,
+            outcome,
+            reason: None,
+            code: None,
+            item: None,
+            told: Told::default(),
+        }
+    }
+
+    /// The answer as it travels.
+    pub fn written(&self) -> Vec<u8> {
+        // A structure of texts always has a JSON form.
+        serde_json::to_vec(self).unwrap_or_default()
+    }
+}

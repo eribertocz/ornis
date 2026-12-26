@@ -2199,11 +2199,34 @@ version = "0.2.2"
 dependencies = [
  "age",
  "aws-lc-rs",
- "jsonschema",
  "ornis-clock",
  "ornis-findings",
  "ornis-random",
  "ornis-release-files",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "ornis-backup-helper"
+version = "0.2.2"
+dependencies = [
+ "ornis-backup",
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-compatibility",
+ "ornis-durable",
+ "ornis-findings",
+ "ornis-local-call",
+ "ornis-module",
+ "ornis-random",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-services",
+ "ornis-test-fixtures",
+ "ornis-updater-files",
+ "ornis-windows",
  "serde",
  "serde_json",
  "zeroize",
@@ -2400,6 +2423,7 @@ dependencies = [
  "ornis-clock",
  "ornis-windows",
  "rustix",
+ "zeroize",
 ]
 
 [[package]]

@@ -1,0 +1,173 @@
+//! What the helper does with a request.
+
+use crate::authority::Authority;
+use crate::kept::Kept;
+use crate::message::{Answer, Ask, Outcome, Request, Told, parse};
+use crate::places::Places;
+use crate::refusal::Refusal;
+use crate::row::Row;
+use ornis_backup::Checked;
+use ornis_catalog::{LogKey, log_message};
+use ornis_clock::{Clock, instant};
+use ornis_durable::{Level, Log, LogLine};
+use ornis_local_call::Stream;
+use ornis_module::Layout;
+use ornis_random::{Randomness, TaskIdentifier};
+use ornis_release_files::Platform;
+use ornis_services::Rows;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// Who says which authority there is; `None` where there is none.
+pub type AskAuthority = Box<dyn Fn() -> Result<Option<Authority>, Refusal> + Send + Sync>;
+
+/// What the helper takes from the system.
+pub struct Parts {
+    /// The folders of the installation.
+    pub layout: Layout,
+    /// What the updater keeps, only to be read.
+    pub updater: ornis_updater_files::Kept,
+    /// The programs of the rows, only to read their sheets.
+    pub rows: Arc<dyn Rows>,
+    /// The folders that it reads and fills.
+    pub places: Arc<dyn Places>,
+    /// Its own keys.
+    pub kept: Kept,
+    /// The way to the issuing helper.
+    pub authority: AskAuthority,
+    /// This computer.
+    pub platform: Platform,
+    /// The clock.
+    pub clock: Arc<dyn Clock + Send + Sync>,
+    /// The source of randomness.
+    pub randomness: Arc<dyn Randomness + Send + Sync>,
+    /// The log.
+    pub log: Arc<dyn Log>,
+}
+
+/// The helper. One request at a time.
+pub struct Helper {
+    pub(crate) parts: Parts,
+    /// The backup that was checked last, and the task that asked.
+    checked: Mutex<Option<(TaskIdentifier, Checked)>>,
+}
+
+impl Helper {
+    /// The helper with `parts`.
+    pub const fn new(parts: Parts) -> Self {
+        Self {
+            parts,
+            checked: Mutex::new(None),
+        }
+    }
+
+    fn row(&self) -> Result<Row, Refusal> {
+        Row::read(&self.parts.layout, &self.parts.updater, self.parts.rows.as_ref())
+    }
+
+    /// Empty what a power cut left in the exchange folders (PRC-5.9). It runs before the first request.
+    pub fn start(&self) -> Result<(), Refusal> {
+        let done = match self.row() {
+            // Nothing is installed yet, so there is nothing to empty.
+            Err(Refusal::Row) => Ok(()),
+            row => row.and_then(|row| self.clear(&row)),
+        };
+        self.say(None, "start", done.as_ref().err());
+        done
+    }
+
+    fn last_checked(&self) -> MutexGuard<'_, Option<(TaskIdentifier, Checked)>> {
+        self.checked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn remember_checked(&self, task: TaskIdentifier, checked: Checked) {
+        *self.last_checked() = Some((task, checked));
+    }
+
+    pub(crate) fn forget_checked(&self) {
+        *self.last_checked() = None;
+    }
+
+    /// The backup that `task` checked.
+    pub(crate) fn checked_by(&self, task: TaskIdentifier) -> Option<Checked> {
+        let checked = self.last_checked();
+        checked
+            .as_ref()
+            .filter(|(known, _)| *known == task)
+            .map(|(_, checked)| checked.clone())
+    }
+
+    /// Answer one message, whose content comes and goes by `stream`. What is not exactly a request does nothing.
+    pub fn answer(&self, message: &[u8], stream: &mut dyn Stream) -> Vec<u8> {
+        let Some(Request { task, operation, .. }) = parse(message) else {
+            self.say(None, "none", Some(&Refusal::Invalid));
+            return Refusal::Invalid.answer().written();
+        };
+        let done = self.operate(task, &operation, stream);
+        self.say(Some(task), operation.name(), done.as_ref().err());
+        let answer = done.map_or_else(
+            |refusal| refusal.answer(),
+            |told| Answer {
+                told,
+                ..Answer::new(Outcome::Done)
+            },
+        );
+        answer.written()
+    }
+
+    fn operate(&self, task: TaskIdentifier, operation: &Ask, stream: &mut dyn Stream) -> Result<Told, Refusal> {
+        let nothing = |()| Told::default();
+        match operation {
+            Ask::Describe {} => self.describe(),
+            Ask::MakeRecoveryKey {} => {
+                if self.parts.kept.keys()?.is_some_and(|keys| keys.is_confirmed) {
+                    return Err(Refusal::Confirmed);
+                }
+                let recovery = self.parts.kept.make(self.parts.randomness.as_ref())?;
+                Ok(Told {
+                    recovery_key: Some(recovery.expose()),
+                    ..self.describe()?
+                })
+            }
+            Ask::ConfirmRecoveryKey {} => {
+                let is_there = self.parts.kept.confirm()?;
+                is_there.then(Told::default).ok_or(Refusal::NoRecoveryKey)
+            }
+            Ask::Measure {} => self.measure(&self.row()?),
+            Ask::Empty { module } => {
+                let row = self.row()?;
+                Ok(self.parts.places.empty(row.exchange_of(module)?).map(nothing)?)
+            }
+            Ask::Copy { module } => self.copy(&self.row()?, module).map(nothing),
+            Ask::Backup {} => self.backup(&self.row()?, stream),
+            Ask::Check { recovery } => self.check(&self.row()?, (task, recovery.as_ref()), stream),
+            Ask::Open { recovery } => self.open(&self.row()?, (task, recovery.as_ref()), stream).map(nothing),
+            Ask::Clear {} => {
+                self.forget_checked();
+                self.clear(&self.row()?).map(nothing)
+            }
+        }
+    }
+
+    /// Which keys there are, without any of them.
+    fn describe(&self) -> Result<Told, Refusal> {
+        let keys = self.parts.kept.keys()?;
+        Ok(Told {
+            is_confirmed: Some(keys.as_ref().is_some_and(|keys| keys.is_confirmed)),
+            fingerprint: keys.map(|keys| keys.signing.signer().fingerprint().to_hex()),
+            ..Told::default()
+        })
+    }
+
+    /// Write the line of a request: its name and how it ended, never what the message held.
+    fn say(&self, task: Option<TaskIdentifier>, operation: &str, refusal: Option<&Refusal>) {
+        let level = if refusal.is_some() { Level::Warn } else { Level::Info };
+        let outcome = refusal.map_or_else(|| "done".to_owned(), Refusal::to_string);
+        let values = [("operation", operation.to_owned()), ("outcome", outcome)];
+        self.parts.log.write(&LogLine {
+            timestamp: instant::written(self.parts.clock.now()),
+            level,
+            message: log_message(LogKey::OPERATION, &values),
+            task: task.map(|task| task.to_string()),
+        });
+    }
+}

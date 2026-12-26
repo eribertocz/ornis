@@ -1,0 +1,151 @@
+//! Opening a backup for the restore test (BKP-3.1): the first reading checks it, and the second puts the part of each
+//! module where only that module and the system see it. The restore puts the other parts too, by the same two readings.
+
+use crate::helper::Helper;
+use crate::kept::Keys;
+use crate::message::{Told, Typed};
+use crate::places::{Filling, Places};
+use crate::refusal::Refusal;
+use crate::row::Row;
+use crate::streams::Receiving;
+use ornis_backup::{BackupError, Checked, InstallationKey, Method, Opener, Place, RecoveryKey, read_backup};
+use ornis_local_call::Stream;
+use ornis_module::Folder;
+use ornis_random::TaskIdentifier;
+use std::collections::BTreeMap;
+use std::io::Read;
+
+/// The key of a test: that of the computer, or the one that a person typed.
+enum Chosen<'keys> {
+    Installation(&'keys InstallationKey),
+    Recovery(RecoveryKey),
+}
+
+impl<'keys> Chosen<'keys> {
+    fn of(keys: &'keys Keys, typed: Option<&Typed>) -> Result<Self, BackupError> {
+        match typed {
+            None => Ok(Self::Installation(&keys.installation)),
+            Some(typed) => RecoveryKey::parse(&typed.text()).map(Self::Recovery),
+        }
+    }
+
+    const fn opener(&self) -> Opener<'_> {
+        match self {
+            Self::Installation(key) => Opener::Installation(key),
+            Self::Recovery(key) => Opener::Recovery(key),
+        }
+    }
+}
+
+/// The exchange folders that are being filled, each closed to its module.
+struct Exchanges<'exchange> {
+    places: &'exchange dyn Places,
+    folders: BTreeMap<&'exchange str, &'exchange Folder>,
+    /// The part that comes now, and its folder; `None` for a part that no module verifies.
+    filling: Option<(String, Option<Box<dyn Filling>>)>,
+}
+
+impl Exchanges<'_> {
+    /// The folder of `part`, closed when its first file comes.
+    fn of(&mut self, part: &str) -> Result<Option<&mut Box<dyn Filling>>, BackupError> {
+        if self.filling.as_ref().is_none_or(|(known, _)| known != part) {
+            let folder = self.folders.get(part);
+            let closed = folder.map(|folder| self.places.close(folder)).transpose()?;
+            self.filling = Some((part.to_owned(), closed));
+        }
+        Ok(self.filling.as_mut().and_then(|(_, filling)| filling.as_mut()))
+    }
+}
+
+impl Place for Exchanges<'_> {
+    fn empty_folder(&mut self, part: &str, path: &str) -> Result<(), BackupError> {
+        self.of(part)?.map_or(Ok(()), |filling| filling.empty_folder(path))
+    }
+
+    fn file(&mut self, part: &str, path: &str, content: &mut dyn Read) -> Result<(), BackupError> {
+        match self.of(part)? {
+            Some(filling) => filling.file(path, content),
+            // A secret of the backup is read and compared, and written nowhere.
+            None => Ok(std::io::copy(content, &mut std::io::sink()).map(drop)?),
+        }
+    }
+
+    fn checked(&mut self) -> Result<(), BackupError> {
+        // No module opens the folder before the last file is checked, and one that is not empties it.
+        Ok(())
+    }
+}
+
+/// The modules whose part of `checked` has something to verify, with the version that is installed.
+fn to_verify<'checked>(row: &Row, checked: &'checked Checked) -> Result<Vec<&'checked str>, Refusal> {
+    let parts = checked
+        .manifest()
+        .parts
+        .iter()
+        .filter(|part| part.method != Method::None);
+    let of_modules = parts.filter(|part| part.name != ornis_backup::PROVIDER);
+    let known = of_modules.map(|part| {
+        let (_, sheet) = row.module(&part.name).map_err(|_| Refusal::Row)?;
+        // Only the version that made it checks it (DLV-10.5).
+        let is_same = *sheet.version() == part.version;
+        is_same.then_some(part.name.as_str()).ok_or(Refusal::Row)
+    });
+    known.collect()
+}
+
+impl Helper {
+    /// Read the backup that `stream` gives and check all of it. It is remembered for the second reading of `task`.
+    pub(crate) fn check(
+        &self,
+        row: &Row,
+        (task, typed): (TaskIdentifier, Option<&Typed>),
+        stream: &mut dyn Stream,
+    ) -> Result<Told, Refusal> {
+        self.forget_checked();
+        let keys = self.parts.kept.keys()?.ok_or(Refusal::NoRecoveryKey)?;
+        let key = Chosen::of(&keys, typed)?;
+        let checked = read_backup(Receiving::new(stream), key.opener(), &keys.signing.signer())?;
+        let modules = to_verify(row, &checked)?.into_iter().map(str::to_owned).collect();
+        let told = Told {
+            bytes: Some(checked.manifest().bytes()),
+            instant: Some(checked.manifest().instant.written()),
+            modules: Some(modules),
+            ..Told::default()
+        };
+        self.remember_checked(task, checked);
+        Ok(told)
+    }
+
+    /// Read the same backup again and put the part of each module in its exchange folder. When anything is another, no
+    /// folder keeps anything.
+    pub(crate) fn open(
+        &self,
+        row: &Row,
+        (task, typed): (TaskIdentifier, Option<&Typed>),
+        stream: &mut dyn Stream,
+    ) -> Result<(), Refusal> {
+        let checked = self.checked_by(task).ok_or(Refusal::NotChecked)?;
+        let keys = self.parts.kept.keys()?.ok_or(Refusal::NoRecoveryKey)?;
+        let key = Chosen::of(&keys, typed)?;
+        let modules = to_verify(row, &checked)?;
+        let folders = modules.iter().map(|name| Ok((*name, row.exchange_of(name)?)));
+        let mut exchanges = Exchanges {
+            places: self.parts.places.as_ref(),
+            folders: folders.collect::<Result<_, Refusal>>()?,
+            filling: None,
+        };
+        let put = checked.put(Receiving::new(stream), key.opener(), &mut exchanges);
+        let Exchanges { places, folders, .. } = exchanges;
+        let given = put.and_then(|()| folders.values().try_for_each(|folder| places.give(folder)));
+        if given.is_err() {
+            self.clear(row)?;
+        }
+        Ok(given?)
+    }
+
+    /// Empty every exchange folder: every one is asked before the first failure is told.
+    pub(crate) fn clear(&self, row: &Row) -> Result<(), Refusal> {
+        let emptied: Vec<_> = row.exchanges().map(|folder| self.parts.places.empty(folder)).collect();
+        Ok(emptied.into_iter().collect::<Result<(), BackupError>>()?)
+    }
+}

@@ -249,6 +249,27 @@ depends_on = [
     "ornis-windows",
 ]
 
+# The one program that reads the state and the secrets of every service, and gives them only encrypted (PRC-5.6).
+[crates.ornis-backup-helper]
+layer = "programs"
+depends_on = [
+    "ornis-backup",
+    "ornis-catalog",
+    "ornis-clock",
+    "ornis-compatibility",
+    "ornis-durable",
+    "ornis-findings",
+    "ornis-local-call",
+    "ornis-module",
+    "ornis-random",
+    "ornis-release-files",
+    "ornis-release-sheet",
+    "ornis-services",
+    "ornis-test-fixtures",
+    "ornis-updater-files",
+    "ornis-windows",
+]
+
 # The small privileged service with a closed list of operations (PRC-5.2).
 [crates.ornis-updater]
 layer = "programs"

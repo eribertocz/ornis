@@ -16,6 +16,8 @@ ornis-access = { path = "../crates/ornis-access" }
 ornis-acme = { path = "../crates/ornis-acme" }
 ornis-archive = { path = "../crates/ornis-archive" }
 ornis-authority = { path = "../crates/ornis-authority" }
+ornis-backup = { path = "../crates/ornis-backup" }
+ornis-backup-helper = { path = "../crates/ornis-backup-helper" }
 ornis-bom = { path = "../crates/ornis-bom" }
 ornis-compatibility = { path = "../crates/ornis-compatibility" }
 ornis-certificates = { path = "../crates/ornis-certificates" }
@@ -289,6 +291,27 @@ bench = false
 [[bin]]
 name = "shared_configuration"
 path = "fuzz_targets/shared_configuration.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "backup_archive"
+path = "fuzz_targets/backup_archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "backup_call"
+path = "fuzz_targets/backup_call.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "backup_manifest"
+path = "fuzz_targets/backup_manifest.rs"
 test = false
 doc = false
 bench = false

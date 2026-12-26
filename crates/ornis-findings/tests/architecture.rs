@@ -506,7 +506,7 @@ fn eng_1_2_and_eng_1_8_the_workspace_lints_forbid_unsafe_and_require_documentati
 }
 
 /// The programs with more rights than `ornis`, which one person must be able to review whole (ARC-1.2).
-const PRIVILEGED: [&str; 2] = ["ornis-updater", "ornis-issuing-helper"];
+const PRIVILEGED: [&str; 3] = ["ornis-updater", "ornis-issuing-helper", "ornis-backup-helper"];
 /// The most lines of its own code that each may have [Default].
 const PRIVILEGED_LINES: usize = 2_500;
 

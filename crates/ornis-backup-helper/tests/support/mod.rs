@@ -1,0 +1,299 @@
+//! An invented installation, whose folders are in memory, and the helper that reads them.
+#![allow(
+    clippy::expect_used,
+    clippy::panic,
+    dead_code,
+    reason = "a test module: a failed expectation is a failed test, and each test file uses a part"
+)]
+
+use ornis_backup::{Checked, Manifest, Opener, RecoveryKey, Signer, read_backup};
+use ornis_backup_helper::{Authority, Helper, Kept, Parts, SimulatedPlaces, Thing};
+use ornis_clock::FixedClock;
+use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk, Version as DocumentVersion};
+use ornis_findings::{Module, Version};
+use ornis_local_call::{MESSAGE_LIMIT, Stream};
+use ornis_module::{Installation, Layout, Owner};
+use ornis_random::CountingRandomness;
+use ornis_release_files::Platform;
+use ornis_release_sheet::{ReleaseSheet, SheetReader};
+use ornis_services::{Part, Power, RowFiles, Rows, SimulatedRows};
+use ornis_test_fixtures::Release;
+use ornis_updater_files::{AddressRecord, Installed};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// The task of the tests.
+pub const TASK: &str = "000102030405060708090a0b0c0d0e0f";
+/// Another one.
+pub const OTHER_TASK: &str = "f00102030405060708090a0b0c0d0e0f";
+/// The instant of the tests: 2026-12-26T07:30:00Z.
+pub const NOW: u64 = 1_798_270_200;
+
+pub fn version(text: &str) -> Version {
+    Version::parse(text).expect("a version")
+}
+
+fn sheet(release: Release) -> ReleaseSheet {
+    let files = release.build().expect("built");
+    let bytes = files.get(&files.sheet_name()).expect("a sheet");
+    SheetReader::new()
+        .expect("a schema")
+        .read(bytes)
+        .expect("a valid sheet")
+}
+
+/// The sheets of a row: a module with commands, one that is copied while it is stopped, with a place that is the folder of
+/// its configuration, and a tool without a durable place.
+pub fn sheets() -> Vec<ReleaseSheet> {
+    let place = |name: &str, role: &str, key: Value| json!({ "name": name, "places": ["directory"], "role": role, "configuration_key": key });
+    let commands = Release::service()
+        .with_version("1.2.3")
+        .with_sheet_value("/backup", json!({ "method": "commands" }));
+    let copied = Release::service()
+        .with_module("ceyx")
+        .with_version("0.9.0")
+        .with_sheet_value("/backup", json!({ "method": "stopped_copy" }))
+        .without_sheet_value("/commands/backup")
+        .without_sheet_value("/commands/restore")
+        .with_sheet_value(
+            "/state",
+            json!([
+                place("boards", "durable", json!("storage.boards")),
+                place("empty", "durable", json!("storage.empty")),
+                place("cache", "cache", json!("storage.cache")),
+                place("own", "durable", Value::Null),
+            ]),
+        );
+    let without = Release::tool()
+        .with_version("0.4.0")
+        .with_sheet_value("/backup", json!({ "method": "none" }));
+    vec![sheet(commands), sheet(copied), sheet(without)]
+}
+
+/// A row whose programs are in memory.
+pub fn rows(sheets: Vec<ReleaseSheet>) -> SimulatedRows {
+    let part = |sheet: ReleaseSheet| {
+        let module = Module::ALL
+            .into_iter()
+            .find(|module| module.as_str() == sheet.module().as_str());
+        Part {
+            owner: module.map_or(Owner::Ornis, Owner::Module),
+            archive: PathBuf::new(),
+            sheet,
+            sheet_bytes: Vec::new(),
+        }
+    };
+    let rows = SimulatedRows::new(Power::default());
+    let files = RowFiles {
+        parts: sheets.into_iter().map(part).collect(),
+        ..RowFiles::default()
+    };
+    rows.unpack(&version("0.3.0"), &files).expect("unpacked");
+    rows
+}
+
+/// What the updater keeps of it.
+pub fn updater_files() -> ornis_updater_files::Kept {
+    let kept = ornis_updater_files::Kept::new(Arc::new(SimulatedDisk::new()));
+    kept.write_installed(&Installed {
+        version: DocumentVersion,
+        row: "0.3.0".into(),
+        previous: None,
+        door: "system".into(),
+        provider: false,
+        complete: false,
+        trust: None,
+    })
+    .expect("kept");
+    let address = AddressRecord {
+        installation: "acme".into(),
+        ..AddressRecord::default()
+    };
+    kept.write_address(&address).expect("kept");
+    kept
+}
+
+/// The stream of a call, both ends in the test.
+#[derive(Default)]
+pub struct Pipe {
+    pub sent: Vec<u8>,
+    pub gives: Vec<u8>,
+    /// How many bytes the caller takes before it leaves.
+    pub leaves_after: Option<usize>,
+}
+
+impl Stream for Pipe {
+    fn send(&mut self, piece: &[u8]) -> std::io::Result<()> {
+        assert!(!piece.is_empty() && piece.len() <= MESSAGE_LIMIT);
+        self.sent.extend_from_slice(piece);
+        let has_left = self.leaves_after.is_some_and(|most| self.sent.len() > most);
+        if has_left {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn receive(&mut self) -> std::io::Result<Vec<u8>> {
+        let rest = self.gives.split_off(self.gives.len().min(100_000));
+        Ok(std::mem::replace(&mut self.gives, rest))
+    }
+}
+
+/// The helper with its installation.
+pub struct World {
+    pub layout: Layout,
+    pub places: SimulatedPlaces,
+    pub kept: SimulatedDisk,
+    pub log: Arc<MemoryLog>,
+    pub helper: Helper,
+}
+
+impl World {
+    pub fn new() -> Self {
+        Self::with(sheets(), updater_files(), 0)
+    }
+
+    /// The helper of the row `sheets`, whose randomness counts from `first`.
+    pub fn with(sheets: Vec<ReleaseSheet>, updater: ornis_updater_files::Kept, first: u8) -> Self {
+        let layout = Layout::linux(Path::new("/"));
+        let (places, kept, log) = (
+            SimulatedPlaces::default(),
+            SimulatedDisk::new(),
+            Arc::new(MemoryLog::default()),
+        );
+        let helper = Helper::new(Parts {
+            layout: layout.clone(),
+            updater,
+            rows: Arc::new(rows(sheets)),
+            places: Arc::new(places.clone()),
+            kept: Kept::new(Arc::new(kept.clone())),
+            authority: Box::new(|| {
+                Ok(Some(Authority {
+                    root: "THE ROOT".into(),
+                    sealed: Some("THE SEALED KEY".into()),
+                }))
+            }),
+            platform: Platform::LinuxX64,
+            clock: Arc::new(FixedClock::at_unix_seconds(NOW)),
+            randomness: Arc::new(CountingRandomness::starting_at(first)),
+            log: log.clone(),
+        });
+        let world = Self {
+            layout,
+            places,
+            kept,
+            log,
+            helper,
+        };
+        world.furnish();
+        world
+    }
+
+    /// Put in every folder what a running installation has.
+    fn furnish(&self) {
+        let ornis = Owner::Ornis;
+        let file = |folder: PathBuf, path: &str, text: &str| {
+            self.places.put(&folder, path, Thing::File(text.as_bytes().to_vec()));
+        };
+        file(self.layout.configuration(ornis), "ornis.toml", "language = 'es'");
+        for name in [
+            "people.json",
+            "task.json",
+            "hold.json",
+            "lock",
+            "run.lock",
+            "reserve",
+            "record.jsonl",
+        ] {
+            file(self.layout.state(ornis), name, name);
+        }
+        file(self.layout.state(ornis), "record-head.json", "head");
+        file(self.layout.state(ornis), "people.json.new", "half");
+        file(self.layout.secrets(ornis), "login-codes.json", "SECRET-OF-ORNIS");
+        file(self.layout.secrets(ACCIPITER), "session.key", "SECRET-OF-ACCIPITER");
+        file(
+            self.layout.secrets(Owner::IssuingHelper),
+            "authority.json",
+            "SECRET-OF-THE-ISSUER",
+        );
+        file(
+            self.layout.secrets(Owner::BackupHelper),
+            "keys.json",
+            "SECRET-OF-THE-BACKUPS",
+        );
+        let state = self.layout.state(CEYX);
+        file(state.join("boards"), "a/b.txt", "board");
+        file(state.join("boards"), "a.txt", "before the folder");
+        self.places.put(&state.join("boards"), "none", Thing::EmptyFolder);
+        file(state.join("cache"), "big", "not backed up");
+        file(self.layout.configuration(CEYX), "ceyx.toml", "its own");
+        file(self.layout.exchange(ACCIPITER), "audit.db", "what its command wrote");
+    }
+
+    pub fn ask_as(&self, task: &str, operation: &Value, pipe: &mut Pipe) -> Value {
+        let request = json!({ "version": 1, "task": task, "operation": operation }).to_string();
+        serde_json::from_slice(&self.helper.answer(request.as_bytes(), pipe)).expect("JSON")
+    }
+
+    pub fn ask(&self, operation: &Value) -> Value {
+        self.ask_as(TASK, operation, &mut Pipe::default())
+    }
+
+    /// Make the recovery key and confirm it, as the first start does.
+    pub fn first_key(&self) -> RecoveryKey {
+        let made = self.ask(&json!({ "kind": "make-recovery-key" }));
+        assert_eq!(made["outcome"], "done", "{made}");
+        assert_eq!(self.ask(&json!({ "kind": "confirm-recovery-key" }))["outcome"], "done");
+        RecoveryKey::parse(made["recovery_key"].as_str().expect("a key")).expect("a key")
+    }
+
+    /// A backup, once the stopped module is copied, and the answer.
+    pub fn backup(&self) -> (Vec<u8>, Value) {
+        assert_eq!(
+            self.ask(&json!({ "kind": "copy", "module": "ceyx" }))["outcome"],
+            "done"
+        );
+        self.backup_only()
+    }
+
+    pub fn backup_only(&self) -> (Vec<u8>, Value) {
+        let mut pipe = Pipe::default();
+        let answer = self.ask_as(TASK, &json!({ "kind": "backup" }), &mut pipe);
+        (pipe.sent, answer)
+    }
+
+    /// Who signs for this helper.
+    pub fn signer(&self) -> Signer {
+        let keys = Kept::new(Arc::new(self.kept.clone()))
+            .keys()
+            .expect("read")
+            .expect("keys");
+        keys.signing.signer()
+    }
+
+    pub fn read(&self, bytes: &[u8], key: &RecoveryKey) -> Checked {
+        read_backup(bytes, Opener::Recovery(key), &self.signer()).expect("a right backup")
+    }
+
+    /// Everything that the helper keeps, as text.
+    pub fn kept_text(&self) -> String {
+        let name = FileName::new("keys.json").expect("a name");
+        String::from_utf8(self.kept.read(&name).expect("read").unwrap_or_default()).expect("text")
+    }
+}
+
+pub const ACCIPITER: Owner = Owner::Module(Module::Accipiter);
+pub const CEYX: Owner = Owner::Module(Module::Ceyx);
+
+/// The paths of the files of the part `name`.
+pub fn paths<'manifest>(manifest: &'manifest Manifest, name: &str) -> Vec<&'manifest str> {
+    let part = manifest.part(name).expect("a part");
+    part.files.iter().map(|file| file.path.as_str()).collect()
+}
+
+/// The folders of the row of the tests.
+pub fn installation(layout: &Layout) -> Installation {
+    Installation::new(layout.clone(), sheets(), 0)
+}
