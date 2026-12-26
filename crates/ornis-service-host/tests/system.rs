@@ -387,12 +387,19 @@ fn prc_6_1_case_11_a_service_over_its_limit_is_stopped_and_started_again() {
     let world = World::new(&script, SERVES);
     world.start(FIRST);
     until("the first run", || Path::new(place).exists());
+    let shown = |property: &str| {
+        let output = Command::new("systemctl")
+            .args(["show", "-p", property, "--value", "ornis-accipiter"])
+            .output();
+        let text = String::from_utf8(output.expect("ran").stdout).expect("text");
+        text.trim().to_owned()
+    };
+    // The first run counts as running too, until the system stops it: only the second one stays.
+    until("the second start", || {
+        shown("NRestarts").parse::<u32>().is_ok_and(|starts| starts >= 1)
+    });
     world.until(FIRST, Phase::Running);
-    let shown = Command::new("systemctl")
-        .args(["show", "-p", "MemoryMax", "--value", "ornis-accipiter"])
-        .output();
-    let shown = String::from_utf8(shown.expect("ran").stdout).expect("text");
-    assert_eq!(shown.trim(), (64_u64 << 20).to_string());
+    assert_eq!(shown("MemoryMax"), (64_u64 << 20).to_string());
     // It is enforced, not only written.
     let limit = std::fs::read_to_string("/sys/fs/cgroup/system.slice/ornis-accipiter.service/memory.max");
     assert_eq!(limit.expect("a limit").trim(), (64_u64 << 20).to_string());
