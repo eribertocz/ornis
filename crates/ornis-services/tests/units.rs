@@ -184,6 +184,7 @@ fn prc_5_6_and_arc_1_2_case_11_the_backup_helper_has_no_network_and_writes_only_
             "CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID",
         ),
         ("LimitCORE", "0"),
+        ("MemoryMax", "512M"),
         ("MemorySwapMax", "0"),
         ("RuntimeDirectory", "ornis-backup-helper"),
         ("UMask", "0077"),

@@ -57,7 +57,8 @@ RuntimeDirectoryMode=0755
 
 /// What the backup helper has: the rights to read every folder and to give the copies their owner, and no network
 /// (ARC-1.2). Its memory holds keys, so it never reaches the disk; it has nothing to finish, so the signal of a stop
-/// ends it. A path of 4 096 bytes has at most 2 048 folders, each held open while what is in it is read.
+/// ends it. A path of 4 096 bytes has at most 2 048 folders, each held open while what is in it is read. The largest manifest
+/// (BKP-2.10) takes less than that memory.
 const READER: &str = "\
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID
 ProtectSystem=strict
@@ -69,6 +70,7 @@ IPAddressDeny=any
 MemoryDenyWriteExecute=yes
 LimitCORE=0
 LimitNOFILE=4096
+MemoryMax=512M
 MemorySwapMax=0
 SuccessExitStatus=143
 SystemCallFilter=@system-service
