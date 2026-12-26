@@ -270,16 +270,28 @@ fn prc_5_4_case_19h_a_service_keeps_only_the_privileges_that_it_declares() {
         let kept: Vec<&str> = log.split_whitespace().filter(|word| word.starts_with("Se")).collect();
         assert_eq!(kept, ["SeChangeNotifyPrivilege"], "{log}");
     }
-    let of_the_updater = said("sc.exe", &["qprivs", "ornis-updater"]);
-    let kept: Vec<&str> = of_the_updater
-        .split_whitespace()
-        .filter(|word| word.starts_with("Se") && word.ends_with("Privilege"))
-        .collect();
-    assert_eq!(
-        kept,
-        ["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"],
-        "{of_the_updater}"
-    );
+    for (service, declared) in [
+        (
+            "ornis-updater",
+            &["SeChangeNotifyPrivilege", "SeImpersonatePrivilege"][..],
+        ),
+        (
+            "ornis-backup-helper",
+            &[
+                "SeBackupPrivilege",
+                "SeChangeNotifyPrivilege",
+                "SeRestorePrivilege",
+                "SeTakeOwnershipPrivilege",
+            ],
+        ),
+    ] {
+        let said = said("sc.exe", &["qprivs", service]);
+        let words = said.split_whitespace();
+        let kept: Vec<&str> = words
+            .filter(|word| word.starts_with("Se") && word.ends_with("Privilege"))
+            .collect();
+        assert_eq!(kept, declared, "{said}");
+    }
 }
 
 #[test]

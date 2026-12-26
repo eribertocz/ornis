@@ -120,7 +120,7 @@ fn prc_5_6_case_25_and_sec_2_3_nothing_that_ornis_receives_holds_a_secret() {
 }
 
 #[test]
-fn bkp_2_2_the_recovery_key_is_given_once_and_replaced_only_until_a_person_confirms_it() {
+fn bkp_2_8_case_6h_the_recovery_key_is_given_once_and_replaced_only_until_a_person_confirms_it() {
     let world = World::new();
     let ask = |kind: &str| world.ask(&json!({ "kind": kind }));
     let refused = |answer: &Value| (answer["outcome"].clone(), answer["reason"].clone());

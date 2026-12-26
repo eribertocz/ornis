@@ -309,7 +309,7 @@ mod linux {
 
     #[test]
     #[ignore = "it needs an administrator, to give files to another account: `just system` runs it"]
-    fn prc_5_6_and_bkp_2_7_a_path_of_5000_characters_and_a_name_that_is_no_text_are_refused() {
+    fn prc_5_6_and_bkp_2_7_case_6j_a_path_of_5000_characters_and_a_name_that_is_no_text_are_refused() {
         use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
         let world = World::new("long");
         let step = "d".repeat(200);

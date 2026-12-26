@@ -92,3 +92,16 @@ fn bkp_2_7_a_backup_with_such_a_name_is_not_made() {
     all[5].1 = vec![("A", vec![1]), ("a", vec![2])];
     assert_eq!(try_backup(&keys, &all).err(), Some(BackupError::Name("a".into())));
 }
+
+#[test]
+fn bkp_2_7_case_6j_a_component_of_256_bytes_and_a_path_of_4097_are_refused() {
+    let refused = |path: &str| assert_eq!(Names::default().add(path), Err(BackupError::Name(path.to_owned())));
+    assert_eq!(Names::default().add(&"a".repeat(255)), Ok(()));
+    refused(&"a".repeat(256));
+    // The limit counts bytes, and not letters.
+    refused(&"ñ".repeat(128));
+    // Sixteen components of 255 bytes and their signs are 4 095 bytes.
+    let longest = vec!["a".repeat(255); 16].join("/");
+    assert_eq!((longest.len(), Names::default().add(&longest)), (4095, Ok(())));
+    refused(&format!("{longest}/b"));
+}

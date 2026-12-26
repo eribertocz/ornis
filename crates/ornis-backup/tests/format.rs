@@ -128,7 +128,7 @@ fn bkp_2_1_the_name_of_the_file_has_its_instant() {
 }
 
 #[test]
-fn bkp_2_2_case_2a_only_post_quantum_recipients_and_exactly_the_two() {
+fn bkp_2_2_case_2a_and_bkp_2_9_case_6i_only_post_quantum_recipients_and_exactly_the_two() {
     let keys = Keys::new();
     let bytes = backup(&keys).1;
     let end = bytes
