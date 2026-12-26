@@ -137,6 +137,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
   1. Every update has TSIG and goes by TCP to `address.dns_server`; an answer without a valid signature is a refusal. An update adds one value and never replaces those that it did not write.
   2. The record is ready when `address.dns_server` itself answers it. `ornis` asks every 5 seconds for at most 2 minutes [Default], and only then tells the authority. Otherwise it is `ORN_NET_DNS_NOT_UPDATED`, and the authority is told nothing.
   3. Each value is deleted when its order ends, well or badly. The helper writes it down before it adds it, so a power cut leaves none for longer than the next start.
+     A server that does not answer is asked again for 7 days [Default] after the value was written down. Then the helper forgets the value and the key that only that value kept. The values of another
+     server or zone stop no order and no new permission.
 - **NET-3.8.** **The permission.** `ornis` gives the key of the DNS permission to the issuing helper once, with the server, the zone, the name and the algorithm of the key, and `<address>`, and keeps no copy of the key. The helper
   tries it with a record of its own, which it adds, reads and deletes, before it takes the place of the one before. From then on it takes from `ornis` only a name of NET-4.1 and a value of 43 characters of base64url: it builds
   the name of the record itself, and refuses everything else (PRC-5.3).
@@ -149,7 +151,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
   3. **An order is kept** in its file before the challenge is written, so after a cut the same order goes on, and no new one is asked while it is alive.
   4. **When it fails.** A failed order is tried again after 1 hour, and then after twice the time before, at most once a day. When the authority says until when to wait, nothing is asked before that instant. In the first start a person sees the error at once, and
      "Try again" asks for a new order, at most 3 times in an hour: the public authorities close the door for longer to whoever goes on.
-- **NET-3.10.** **Renewal by window.** `ornis` asks the authority for the window of each certificate every 6 hours, or when it says, and takes one instant at random inside it. A window that is already past means now. When the authority offers none, or its answer
+- **NET-3.10.** **Renewal by window.** `ornis` asks the authority for the window of each certificate every 6 hours, or when it says, and takes one instant at random inside it. A window that is already past means now.
+  No instant is later than when one sixth of the life of the certificate is left [Default]: a window beyond it is cut there, so that a failure still has time. When the authority offers none, or its answer
   is not valid, NET-3.4 gives the instant. The new certificate says which one it replaces. A computer that slept through the instant renews when it wakes up.
   After a certificate is given, `ornis` by itself orders no other for that name during a day, whatever the window says; an administrator can.
 - **NET-3.5.** The guide warns to turn on the automatic renewal of the domain itself.
@@ -290,6 +293,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 6j | A window in the past, one without sense, none, and a computer asleep during its instant | Renewed now; at two thirds; at two thirds; when it wakes up | NET-3.10 |
 | 6l | Terms at a page of another host, at `http`, at `data:` and at `https://known.example@other.example/` | Shown and never asked for; the other three refused | NET-3.9 |
 | 6m | An authority that forgets the account; one whose window is always in the past, after a certificate was given | A person accepts again, same key; no order by itself for a day, and one of an administrator goes on | NET-3.9, NET-3.10 |
+| 6n | The server of the permission before never answers again: a new permission, 30 orders, and 8 days | Every order goes on; then no value and no key of before is left | NET-3.7 |
+| 6o | A window that begins in the last hour of the certificate, and one that begins before and ends there | Renewed when one sixth of its life is left; at an instant between its beginning and that one | NET-3.10 |
 | 6k | Every file, log and record searched for the key of the DNS permission after it is given, and after an order | Only in the folder of the issuing helper | NET-3.8 |
 | 7 | Pause | Ceyx's name serves the static page; no cookie set | NET-4.4 |
 | 8 | Request from a public address, not exposed | Refused | NET-5.1 |
