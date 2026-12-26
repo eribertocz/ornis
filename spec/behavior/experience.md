@@ -76,7 +76,7 @@ other behavior file.
 
 - **EXP-7.1.** The console MUST use only the interface design tokens Ceyx publishes
   (`ceyx.design_tokens`), never the chart palette, and MUST NOT contain a literal color, size,
-  typeface or duration (ENG-1.12).
+  typeface or duration (ENG-1.12). In its own screens the colors are those of EXP-7.8.
 - **EXP-7.2.** Inside Ceyx, the console piece receives the tokens live from the host. In its own
   screens, each `ornis` version carries the tokens of the Ceyx version of its row of the
   compatibility table. A missing token is requested from Ceyx, never invented.
@@ -111,6 +111,11 @@ other behavior file.
   5. **Movement.** On the first page that a person sees and on the end of the installation, `ornis-mark-moving` plays once, with the durations that the file has. It never stands for a wait. With reduced motion asked in the
      system, `ornis-mark` takes its place. Nowhere else does the logo move.
   6. **For whoever does not see it,** it says "Ornis" once; beside the written name it says nothing.
+- **EXP-7.8.** **The colors.** In its own screens, the console has the night palette of Ornis: `spec/behavior/brand/ornis-colors.json` gives, for each theme, the value of each color role of
+  `ceyx.design_tokens` that the console uses, and takes the place of the value of Ceyx. Everything else of that document stays: sizes, typefaces, durations. Inside Ceyx the piece has the colors of its host (EXP-7.2).
+  1. The night blue is for the brand, the actions, the links and the focus; it never says a state. A link in a text is underlined. The orange of the beak is not a color of the interface.
+  2. A role that the console uses and the file does not give fails the build. It is asked of the maintainer, never invented.
+  3. Each pair of text and ground that a screen draws has the contrast of WCAG 2.2 AA, and 7:1 in the two themes of high contrast.
 
 ## Test cases
 
@@ -123,6 +128,7 @@ other behavior file.
 | 5 | Every screen under the accessibility check, four themes, three sizes | No violation | EXP-5.1, EXP-5.2 |
 | 6 | Network capture of a full installation with every offer declined | Only connections of kind `always` | EXP-6.1 |
 | 7 | Scan of the console sources for literals | None | EXP-7.1 |
+| 7a | The console at its own address and inside a host with other colors; a role taken out of the file of colors | The night palette; the colors of the host; the build fails and names the role | EXP-7.8 |
 | 8 | Image test of each approved screen | Equal to the reference of its engine (TST-4.2) | EXP-7.3 |
 | 9 | Each task that a sketch shows, walked in the sketch and in the real console | The real one has no more questions, actions or typed fields | EXP-7.5 |
 | 10 | Every movement of the console, with the processor slowed 4 times; a second press in the middle of each; reduced motion | No frame over 50 ms, only `transform` and `opacity`; the second press acts at once; nothing moves and nothing is missing | EXP-7.6 |
