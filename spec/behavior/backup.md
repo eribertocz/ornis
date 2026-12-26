@@ -19,7 +19,8 @@ Standard: the age file format (age-encryption.org/v1).
   "Back up now" like any other. Daily: the last good one of each of the latest 7 days that have one.
   Weekly: the last good one of each of the latest 4 ISO weeks that have one, before those days. Days
   and weeks are those of PRC-4.3. Old backups are deleted only after a new good one, failed ones then
-  too; `ornis` deletes only files whose name and `installation` are its own.
+  too; `ornis` deletes only files whose name and `installation` are its own. The one just made always stays. One of a later instant than it, because the clock
+  was ahead, does not count and is not deleted until the clock passes it.
 - **BKP-1.2.** "Back up now" makes one at once.
 - **BKP-1.3.** A backup holds, for one instant: the durable places of every module, by its method
   (DLV-10.1), copied as opaque files that `ornis` never parses; the state of the bundled provider;
@@ -28,7 +29,8 @@ Standard: the age file format (age-encryption.org/v1).
   (PRC-5.6).
 - **BKP-1.4.** **Coherent instant.** A module whose `backup.while` is `running` or `both` (DLV-10.8), or that has no durable place, needs no pause. When
   one of the installation needs it, `ornis` stops the services in the order of PRC-2.4, the provider excepted, backs up each module, and starts them
-  again; one that is `running` is started for `ornis` only (PRC-7.8) for its command. The pause is stated before (EXP-2.3).
+  again; one that is `running` is started for `ornis` only (PRC-7.8) for its command. They start as soon as what each module gave is in its exchange folder: the encryption, the
+  writing and the check go on without a pause. A cleaning that fails never keeps them stopped: it is tried again later. The pause is stated before (EXP-2.3).
 - **BKP-1.5.** Before a backup, `ornis` checks that the folder has room for it; otherwise it refuses
   with `ORN_BKP_SPACE` and a severe notice. A lasting notice appears when the folder has room for
   fewer than 3 more backups.
@@ -50,7 +52,7 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-1.10.** **Which folder it is.** When a folder is chosen, `ornis` writes in it `ornis-folder.json`, `{"version":1,"identifier":"<32 hexadecimal digits>"}`, drawn at random, and keeps the same in `backups.json`. Before each use both are
   compared, and with another or none the folder is not there (BKP-1.7): another disk may hold an `ornis-backups` of its own. The file says nothing of the installation, and proves nothing against somebody who has the disk: that is
   the work of the signature.
-- **BKP-1.11.** **The parts of `ornis`.** `ornis`: `configuration/` and `state/`, without `task.json`, `hold.json`, `lock`, `run.lock` and `reserve`, which are of the task that runs. `record`: `record.jsonl` and `record-head.json`. `authority`:
+- **BKP-1.11.** **The parts of `ornis`.** `ornis`: `configuration/` and `state/`, without `task.json`, `hold.json`, `lock`, `run.lock` and `reserve`, which are of the task that runs. `record`: `record.jsonl` and `record-head.json`, both of one instant, from a copy that `ornis` makes in its own exchange folder with no entry written meanwhile. `authority`:
   `root.pem` and `root-key.age`, which the backup helper asks of the issuing helper, and nothing without a local authority. `secrets`: a folder for each owner, the helpers included. `provider`: what its own command of export writes while it
   runs, by the method `commands`, and nothing when it is off.
 
@@ -92,7 +94,8 @@ Standard: the age file format (age-encryption.org/v1).
   Windows, or that differs from another only in case. A file with more than one hard link is refused
   as a link is (PRC-5.6). So is a component of more than 255 bytes, a path of more than 4 096, and a name that is not UTF-8. A restore applies the same checks.
 - **BKP-2.10.** **Its limits.** A manifest has at most 64 MiB. The backup fails as soon as the files found would pass it, naming the part (`ORN_BKP_INCOMPLETE`), and the reader stops at the same limit
-  before it has the manifest, so the memory that a backup takes does not depend on who wrote it. A file that changes while it is read fails the backup, naming the file.
+  before it has the manifest, so the memory that a backup takes does not depend on who wrote it. A file that changes while it is read fails the backup, naming the file. Windows may tell the time of a
+  change only when the file is closed, so this is a help and not the proof: what makes a copy coherent is the method of the module (DLV-10.1).
   Of a file of Windows only its content is kept, without its other streams: a module that keeps state in them cannot meet DLV-10.3.
 - **BKP-2.6.** Rotating the backup signing key (SEC-5.1) shows a printable sheet with the new check code only, because `ornis` no longer has the
   recovery key, which stays the same. Its QR code is `ORNIS1::<fingerprint>`: read in a restore, it fills only the check code, and the person scans the earlier
@@ -227,6 +230,9 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | # | Case | Expected | Rule |
 |---|---|---|---|
 | 1 | Backup with every module `running` or `both`; with one that has no `backup.while` | No pause; a pause, stated before | BKP-1.4, DLV-10.8 |
+| 1b | A good backup of a later date, and one that failed; then a backup, with 1 daily and 0 weekly | The new one and the later good one stay, and the rest go as always | BKP-1.1 |
+| 1c | A backup with a pause whose writing takes long; one whose cleaning fails | The services run while it is written; they run, and the cleaning is tried again | BKP-1.4 |
+| 1d | Entries of the record written without rest during a backup | Good, and its record and head agree | BKP-1.11 |
 | 2 | `age -d -i <recovery> backup.age \| tar -t` on each platform, with `age` 1.3 or later | Lists the manifest and parts | BKP-2.1 |
 | 2a | The header of a backup and of the sealed root key; a backup whose header has a recipient of the older kind | Only `mlkem768x25519`; Refused, and nothing is restored | BKP-2.2, NET-2.9 |
 | 2b | The printed sheet read with a phone and with a computer: straight, turned, in poor light; a code of another product; the camera refused | Key and fingerprint filled in; ignored; the page says so and typing works | BKP-2.3, BKP-5.1 |
