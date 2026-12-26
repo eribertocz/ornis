@@ -9,7 +9,8 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::GENERIC_WRITE;
 use windows_sys::Win32::Storage::FileSystem::{
-    DELETE, FILE_RENAME_INFO, FILE_SHARE_READ, FileRenameInfo, GetDiskFreeSpaceExW, MOVE_FILE_FLAGS,
+    DELETE, FILE_DISPOSITION_INFO, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO,
+    FILE_SHARE_READ, FileDispositionInfo, FileRenameInfo, GetDiskFreeSpaceExW, MOVE_FILE_FLAGS,
     MOVEFILE_DELAY_UNTIL_REBOOT, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
     SetFileInformationByHandle,
 };
@@ -71,6 +72,29 @@ impl HeldFile {
             .access_mode(GENERIC_WRITE | DELETE)
             .share_mode(FILE_SHARE_READ);
         Ok(Self(options.open(path)?))
+    }
+
+    /// Open the file `path`, and itself when it is a link, only to look where it is and to delete it.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let mut options = std::fs::OpenOptions::new();
+        options
+            .access_mode(DELETE | FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+        Ok(Self(options.open(path)?))
+    }
+
+    /// Delete it, by what is open and not by its path.
+    pub fn delete(self) -> io::Result<()> {
+        let information = FILE_DISPOSITION_INFO { DeleteFile: 1 };
+        let size = u32::try_from(size_of::<FILE_DISPOSITION_INFO>());
+        let size = size.map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let (handle, information) = (self.0.as_raw_handle(), (&raw const information).cast());
+        // SAFETY: the file is open with the right to delete it, and `information` has `size` bytes of the class given.
+        if unsafe { SetFileInformationByHandle(handle, FileDispositionInfo, information, size) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 
     /// The open file.
@@ -219,6 +243,14 @@ mod tests {
         assert!(std::fs::remove_file(&new).is_err() && std::fs::rename(&new, folder.join("b")).is_err());
         held.rename(&old).expect("renamed");
         assert_eq!(std::fs::read(&old).expect("readable"), b"new");
+        assert!(!new.exists());
+        // One is deleted by what is open, whatever had its path before.
+        assert_eq!(HeldFile::open(&new).expect_err("none").kind(), io::ErrorKind::NotFound);
+        let mut held = HeldFile::open(&old).expect("open");
+        assert!(held.file().metadata().expect("readable").is_file());
+        held.delete().expect("deleted");
+        assert!(!old.exists());
+        HeldFile::create(&new).expect("made").delete().expect("deleted");
         assert!(!new.exists());
         std::fs::remove_dir_all(&folder).expect("removed");
     }

@@ -120,16 +120,28 @@ impl SharedFolder {
     /// Put a file with `bytes` in the place of `name`, in one step and on the disk when it returns. A link that has the name
     /// goes, and what it leads to stays as it is.
     pub fn replace(&self, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+        use ornis_windows::HeldFile;
         let new = unfinished(name);
-        match std::fs::remove_file(self.path.join(&new)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-            _ => {}
+        let path = self.path.join(&new);
+        match HeldFile::open(&path) {
+            Ok(mut left) => {
+                self.has(left.file(), &new)?;
+                left.delete()?;
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
-        // While it is held the folder is not empty, so from here on nobody turns it into a link.
-        let mut held = ornis_windows::HeldFile::create(&self.path.join(&new))?;
-        self.has(held.file(), &new)?;
-        held.file().write_all(bytes)?;
-        held.file().sync_all()?;
+        // While it is held the folder is not empty, so once it is seen here nobody turns the folder into a link.
+        let mut held = HeldFile::create(&path)?;
+        let written = self
+            .has(held.file(), &new)
+            .and_then(|()| held.file().write_all(bytes))
+            .and_then(|()| held.file().sync_all());
+        if let Err(error) = written {
+            // By what is open, wherever it is.
+            held.delete()?;
+            return Err(error);
+        }
         held.rename(&self.path.join(name))
     }
 }
