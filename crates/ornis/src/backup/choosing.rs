@@ -8,9 +8,11 @@ use ornis_durable::{DiskError, FileName};
 use ornis_findings::Code;
 use ornis_module::{ServiceName, System};
 use ornis_random::TaskIdentifier;
+use ornis_schedule::ASK_AGAIN;
 use ornis_services::is_hidden_from_ornis;
 use ornis_task::LOCK_FILE;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Why a folder was not allowed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,12 +23,19 @@ pub enum NotAllowed {
     Updater(UpdaterError),
 }
 
+/// The longest wait between two questions to the updater for a folder that it refuses.
+const LONGEST_WAIT: Duration = Duration::from_secs(60 * 60);
+
 /// The folder of the configuration, until it is the one in use.
 pub(super) struct Chosen {
     /// It.
     pub folder: PathBuf,
     /// Whether the updater made the folder of the backups in it.
     is_allowed: bool,
+    /// When the updater is asked next, on the clock of the waits, and how long after that again: each refusal leaves a line
+    /// in its log.
+    next: Duration,
+    wait: Duration,
 }
 
 impl Chosen {
@@ -35,6 +44,8 @@ impl Chosen {
         Self {
             folder,
             is_allowed: false,
+            next: Duration::ZERO,
+            wait: ASK_AGAIN,
         }
     }
 }
@@ -94,7 +105,12 @@ impl BackupDoors {
             return Followed::InUse;
         }
         // The updater makes it once: after that, it is there or its disk is gone.
-        chosen.is_allowed = chosen.is_allowed || self.allow(&chosen.folder).is_ok();
+        let now = self.monotonic.elapsed();
+        if !chosen.is_allowed && now >= chosen.next {
+            chosen.is_allowed = self.allow(&chosen.folder).is_ok();
+            chosen.next = now + chosen.wait;
+            chosen.wait = (chosen.wait * 2).min(LONGEST_WAIT);
+        }
         if chosen.is_allowed && self.adopt(&chosen.folder).is_ok() {
             Followed::InUse
         } else if chosen.is_allowed && self.sees_folders_at_its_start() {

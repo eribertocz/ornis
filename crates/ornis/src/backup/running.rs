@@ -134,10 +134,11 @@ impl RunningBackups {
         state.board.keep_only_backup_folders(&folders);
         let quiet = QuietTime { hour: self.hour, zone };
         let before = state.memory.clone();
-        // Before a folder is chosen nothing is due, and nothing is missed.
-        let starts =
-            self.starts_for_chosen(state, now, quiet) || in_use.is_some() && self.begin_backup(state, now, quiet);
-        if !starts && let Some(folder) = in_use {
+        // Nothing else begins with a start of `ornis`; and before a folder is chosen nothing is due, and nothing is missed.
+        if !self.starts_to_see(state, now, quiet)
+            && let Some(folder) = in_use
+        {
+            self.begin_backup(state, now, quiet);
             self.begin_test(state, now, quiet, folder);
         }
         if state.memory != before {
@@ -146,36 +147,37 @@ impl RunningBackups {
         }
     }
 
-    /// Whether `ornis` starts again now, at the quiet hour, to see the folder of the configuration.
-    fn starts_for_chosen(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> bool {
-        if !self.waits_for_a_start.load(Ordering::SeqCst) || !self.is_free() {
+    /// Whether `ornis` starts again now, because it sees a folder only then: that of the configuration, or the one in use
+    /// when its backup is due. Only at the quiet hour (BKP-1.7), which is looked at each time so that it is known when it
+    /// comes: a backup that runs late, by day, says that its folder is absent.
+    fn starts_to_see(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> bool {
+        let remembered = state.memory.of(&START_AGAIN, now, quiet);
+        let is_the_hour = matches!(decide(&START_AGAIN, &remembered, now, quiet), Decision::Run { .. });
+        if !is_the_hour || !self.is_free() {
             return false;
         }
-        let remembered = state.memory.of(&START_AGAIN, now, quiet);
-        let is_now = matches!(decide(&START_AGAIN, &remembered, now, quiet), Decision::Run { .. });
-        is_now && self.start_again(state, now, quiet)
+        let doors = &self.backups.doors;
+        let mut is_hidden = || {
+            let in_use = doors.kept.now().folder;
+            let is_hidden = in_use.is_some_and(|folder| doors.sees_a_disk_at_its_start(&folder.path));
+            is_hidden && Self::due(&self.work(), state, now, quiet).is_some() && doors.folder().is_err()
+        };
+        let is_needed = self.waits_for_a_start.load(Ordering::SeqCst) || is_hidden();
+        is_needed && self.start_again(state, now, quiet)
     }
 
-    /// Begin the backup of the night when it is due. Whether `ornis` starts again instead, because the folder is in a
-    /// place where it sees a disk only then: nothing else begins.
-    fn begin_backup(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> bool {
+    /// Begin the backup of the night when it is due.
+    fn begin_backup(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) {
         let work = self.work();
         let Some(missed) = Self::due(&work, state, now, quiet).filter(|_| self.is_free()) else {
-            return false;
+            return;
         };
-        let doors = &self.backups.doors;
-        let in_use = doors.kept.now().folder;
-        let is_hidden = in_use.is_some_and(|folder| doors.sees_a_disk_at_its_start(&folder.path));
-        if is_hidden && doors.folder().is_err() && self.start_again(state, now, quiet) {
-            return true;
-        }
         if missed > 0 {
             state.board.happened(Cause::BackupMissed { next: now }, missed, now);
         }
         state.memory.ran(&work, now, quiet);
         let limit = self.pauses.then(|| limit_of(now, quiet));
         self.order(Order::Backup(Actor::ORNIS, limit));
-        false
     }
 
     /// Begin the test of the week when it is due, after the backup of tonight, which is the one that is tested. Without its

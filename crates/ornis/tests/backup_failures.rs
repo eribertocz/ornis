@@ -377,6 +377,43 @@ fn prc_4_2_the_missed_days_count_once_while_something_else_runs() {
     drop(lock);
 }
 
+/// A backup that pauses nobody runs late, by day: the start that would show its folder waits for the quiet hour.
+#[test]
+fn bkp_1_7_case_6m_ornis_starts_again_at_the_quiet_hour_and_never_by_day() {
+    const HOME: &str = "/home/ana/disk";
+    let world = without_a_pause("by-day");
+    world.choose(HOME, "00112233445566778899aabbccddeeff");
+    world.volumes.take_out(Path::new(CHOSEN));
+    let mut ornis = Running::start(world, HOME);
+    // The computer was off at night: the first look is at midday.
+    ornis.world.clock.advance(DAY + Duration::from_secs(10 * 3600));
+    ornis.follow(ornis.world.clock.now());
+    let absent = Cause::BackupFolderAbsent { folder: HOME.into() };
+    ornis.until("it is told", |ornis| ornis.causes() == [absent.clone()]);
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(ornis.done_of("start ornis"), 0);
+    ornis.world.clock.advance(Duration::from_secs(14 * 3600));
+    ornis.until("the start", |ornis| ornis.done_of("start ornis") == 1);
+}
+
+/// Each refusal of the updater leaves a line in its log: it is asked less and less.
+#[test]
+fn bkp_1_7_a_folder_that_the_updater_refuses_is_asked_for_after_longer_and_longer_waits() {
+    let world = without_a_pause("refused");
+    world.computer().folder =
+        Some(json!({ "outcome": "refused", "reason": "folder-refused", "code": "ORN_PRC_FOLDER_REFUSED" }));
+    let mut ornis = Running::start(world, "/mnt/other");
+    // A look comes after each backup that a person asks for, here every minute.
+    for _ in 0..120 {
+        ornis.world.clock.advance(Duration::from_secs(60));
+        let looks = ornis.done_of("measure");
+        ornis.until("the thread is free", |ornis| ornis.backups.make_now(Actor::ORNIS));
+        ornis.until("a look", |ornis| ornis.done_of("measure") > looks);
+    }
+    let asked = ornis.done_of("allow \"/mnt/other\"");
+    assert!((5..=8).contains(&asked), "{asked} times in two hours");
+}
+
 /// The start waits while a task runs, and that night does not count.
 #[test]
 fn bkp_1_7_ornis_does_not_start_again_while_a_task_runs() {
