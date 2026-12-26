@@ -2,7 +2,7 @@
 
 use crate::PROVIDER_FOLDER;
 use crate::error::NotVerified;
-use ornis_compatibility::{BundledProvider, Row, Status, Table};
+use ornis_compatibility::{BundledProvider, Row, Status, Table, fit_findings, row_findings};
 use ornis_delivery_check::signer_policy;
 use ornis_findings::{Deliverer, Version};
 use ornis_release_files::{ChecksumsFile, FileKind, NamedFile, Platform, Sha256};
@@ -92,9 +92,17 @@ impl<E> FilesOfRow<'_, E> {
         if !self.may_be_installed(row) {
             return Err(NotVerified::Row);
         }
-        let mut parts = vec![self.part(Deliverer::Ornis, self.version)?];
+        // Nothing of its modules is read when it lacks one that every row has, or does not say which files are its own.
+        if !row.names_its_sheets() || !row_findings(&row.set).is_empty() {
+            return Err(NotVerified::Row);
+        }
+        let mut parts = vec![self.part((Deliverer::Ornis, self.version), None)?];
         for (module, version) in &row.set.modules {
-            parts.push(self.part(Deliverer::Module(*module), version)?);
+            parts.push(self.part((Deliverer::Module(*module), version), row.sheet(*module))?);
+        }
+        let sheets: Vec<&ReleaseSheet> = parts.iter().map(|part| &part.sheet).collect();
+        if !fit_findings(&sheets).is_empty() {
+            return Err(NotVerified::Row);
         }
         let provider = row.set.bundled_provider.as_ref();
         Ok(VerifiedFiles {
@@ -104,15 +112,22 @@ impl<E> FilesOfRow<'_, E> {
         })
     }
 
-    /// Copy the file `name` of a release of `deliverer` with its signature, and verify it.
+    /// Copy the file `name` of a release of `deliverer` with its signature, and verify it. One that is not `named`, when
+    /// the row names it, is refused whoever signed it, and before anything else is read (CMP-1.5).
     fn signed(
         &self,
-        folder: &str,
         name: &str,
         (deliverer, version): (Deliverer, &Version),
+        named: Option<Sha256>,
     ) -> Result<PathBuf, NotVerified<E>> {
         let unverified = || NotVerified::File(name.to_owned());
+        let folder = deliverer.as_str();
         let file = (self.copy)(folder, name)?;
+        if let Some(named) = named
+            && digest_of(&file)? != named
+        {
+            return Err(unverified());
+        }
         let signature = (self.copy)(folder, &format!("{name}{SIGNATURE}"))?;
         let policy = signer_policy(deliverer, version).ok_or_else(unverified)?;
         let request = Request::new(signature, self.trust, &file);
@@ -125,7 +140,7 @@ impl<E> FilesOfRow<'_, E> {
     /// The table of the row and its exact bytes.
     fn table(&self) -> Result<(Table, Vec<u8>), NotVerified<E>> {
         let name = format!("ornis-{}-compatibility.json", self.version.as_str());
-        let file = self.signed("ornis", &name, (Deliverer::Ornis, self.version))?;
+        let file = self.signed(&name, (Deliverer::Ornis, self.version), None)?;
         let bytes = read(&file).ok_or_else(|| NotVerified::File(name.clone()))?;
         let table = Table::read(&bytes).map_err(|_| NotVerified::File(name))?;
         Ok((table, bytes))
@@ -148,13 +163,17 @@ impl<E> FilesOfRow<'_, E> {
     }
 
     /// The verified files of one release: its sheet, its checksums and its archive for this computer,
-    /// which agree with each other and with the row.
-    fn part(&self, deliverer: Deliverer, version: &Version) -> Result<VerifiedPart, NotVerified<E>> {
-        let folder = deliverer.as_str();
+    /// which agree with each other and with the row. Its sheet is `named`, when the row names it.
+    fn part(
+        &self,
+        (deliverer, version): (Deliverer, &Version),
+        named: Option<Sha256>,
+    ) -> Result<VerifiedPart, NotVerified<E>> {
         let name = |kind| NamedFile::new(deliverer, version.clone(), kind).name();
-        let file = |kind| self.signed(folder, &name(kind), (deliverer, version));
-        let (sheet_file, checksums_file) = (file(FileKind::ReleaseSheet)?, file(FileKind::Checksums)?);
-        let archive = file(FileKind::Archive(self.platform))?;
+        let file = |kind, named| self.signed(&name(kind), (deliverer, version), named);
+        let sheet_file = file(FileKind::ReleaseSheet, named)?;
+        let checksums_file = file(FileKind::Checksums, None)?;
+        let archive = file(FileKind::Archive(self.platform), None)?;
         let archive_name = name(FileKind::Archive(self.platform));
         let unverified = |kind| NotVerified::File(name(kind));
         let sheet_bytes = read(&sheet_file).ok_or_else(|| unverified(FileKind::ReleaseSheet))?;

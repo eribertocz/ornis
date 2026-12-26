@@ -1,8 +1,9 @@
 //! A row of the table (CMP-1, "Fields" of `spec/platform/compatibility-table.md`).
 
 use crate::client::ClientAddresses;
+use crate::precedence;
 use ornis_findings::{Module, Version};
-use ornis_release_files::Platform;
+use ornis_release_files::{Platform, Sha256};
 
 /// A version of C6 as a row records it: `MAJOR.MINOR`, numbers without leading zeros.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -169,6 +170,9 @@ pub struct Row {
     pub status: Status,
     /// The platform set the installer of that release installs.
     pub set: PlatformSet,
+    /// The SHA-256 of the release sheet of each module (CMP-1.5), in byte order of the names; `None` in a row that does
+    /// not state them.
+    pub sheets: Option<Vec<(Module, Sha256)>>,
     /// The modules the row does not include (CMP-1.3), in byte order of the names.
     pub not_included: Vec<Module>,
     /// The commit of `ornis` that ran CMP-4.
@@ -177,7 +181,28 @@ pub struct Row {
     pub clients: Vec<(Module, ClientAddresses)>,
 }
 
+/// The numbers of the first version of `ornis` whose row names the sheets (CMP-1.5).
+const FIRST_WITH_SHEETS: (u64, u64, u64) = (0, 3, 0);
+
 impl Row {
+    /// The SHA-256 of the release sheet of `module`, the only one that is of this row (CMP-1.5).
+    pub fn sheet(&self, module: Module) -> Option<Sha256> {
+        let mut sheets = self.sheets.iter().flatten();
+        sheets.find_map(|(named, sheet)| (*named == module).then_some(*sheet))
+    }
+
+    /// Whether it names the release sheet of each module that it includes, and of no other (CMP-1.5).
+    pub fn names_its_sheets(&self) -> bool {
+        let included = self.set.modules.iter().map(|(module, _)| *module);
+        let sheets = self.sheets.as_ref();
+        sheets.is_some_and(|sheets| included.eq(sheets.iter().map(|(module, _)| *module)))
+    }
+
+    /// Whether it has to: every row from 0.3.0 on, the releases before each one included.
+    pub(crate) fn has_to_name_its_sheets(&self) -> bool {
+        precedence::parts(&self.ornis).is_none_or(|parts| parts.numbers >= FIRST_WITH_SHEETS)
+    }
+
     /// The addresses of the client of `module`; one without them gets no client.
     pub fn client(&self, module: Module) -> Option<&ClientAddresses> {
         let mut clients = self.clients.iter();

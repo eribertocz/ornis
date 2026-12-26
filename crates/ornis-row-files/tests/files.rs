@@ -188,3 +188,65 @@ fn prc_5_2_and_cmp_1_2_only_the_row_of_this_program_that_was_not_withdrawn_and_h
     is_unverified(&other, "menura-9.9.9-release.json");
     assert!(Path::new(&other.given()).exists());
 }
+
+/// Case 14: a tag that was moved and signed again after the admission, by the right workflow.
+#[test]
+fn cmp_1_5_case_14_a_release_signed_by_the_right_workflow_whose_sheet_is_not_the_one_of_the_row_is_refused() {
+    const SHEET: &str = "accipiter-0.9.0-release.json";
+    let good = files();
+    let moved = with("moved", Module::Accipiter, |release| {
+        release.with_sheet_value("/source/commit", json!("f".repeat(40)))
+    });
+    verified(&moved).expect("the row that names it");
+    // The table of the row that was admitted.
+    moved.sign_table(&table(&good, |_| {}), Project::Ornis);
+    is_unverified(&moved, SHEET);
+    // Nothing else of that module is even read before.
+    for file in std::fs::read_dir(moved.given().join("accipiter")).expect("a folder") {
+        let path = file.expect("a file").path();
+        if !path.ends_with(SHEET) {
+            std::fs::remove_file(path).expect("removed");
+        }
+    }
+    is_unverified(&moved, SHEET);
+}
+
+/// Case 15, the part of the updater.
+#[test]
+fn cmp_1_5_case_15_a_row_that_does_not_name_the_sheet_of_each_of_its_modules_is_refused() {
+    let files = files();
+    type Change<'change> = (&'change str, &'change dyn Fn(&mut Value));
+    let changes: [Change<'_>; 3] = [
+        ("no-sheets", &|row| {
+            drop(row.as_object_mut().expect("a row").remove("sheets"))
+        }),
+        ("one-missing", &|row| {
+            drop(row["sheets"].as_object_mut().expect("the sheets").remove("ceyx"));
+        }),
+        ("one-more", &|row| row["sheets"]["nucifraga"] = json!("0b".repeat(32))),
+    ];
+    for (test, change) in changes {
+        let staged = Staged::new(test, &files, &table(&files, |table| change(&mut table["rows"][0])));
+        assert_eq!(verified(&staged).err(), Some(NotVerified::Row), "{test}");
+    }
+}
+
+/// Case 16, the part of the updater: the table has a good signature, and so has every file.
+#[test]
+fn cmp_2_5_case_16_a_row_whose_releases_do_not_fit_or_without_ceyx_is_refused() {
+    let accepts = json!([{ "module": "accipiter", "versions": ">=2.0.0, <3.0.0", "contracts": [] }]);
+    let apart = with("apart", Module::Ceyx, |release| {
+        release.with_sheet_value("/accepts", accepts.clone())
+    });
+    assert_eq!(verified(&apart).err(), Some(NotVerified::Row));
+    let mut files = files();
+    files.retain(|files| files.module() != "ceyx");
+    let without = Staged::new(
+        "without-ceyx",
+        &files,
+        &table(&files, |table| {
+            table["rows"][0]["not_included"] = json!(["ceyx", "nucifraga"])
+        }),
+    );
+    assert_eq!(verified(&without).err(), Some(NotVerified::Row));
+}

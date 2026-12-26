@@ -59,8 +59,8 @@ fn cmp_1_4_a_minor_release_a_module_added_or_a_feature_is_a_minor() {
         Ok(VersionKind::Minor)
     );
     let added = set(|row| {
-        row["modules"]["menura"] = json!("1.7.0");
-        row["not_included"] = json!(["nucifraga"]);
+        row["modules"]["nucifraga"] = json!("0.1.0");
+        row["not_included"] = json!([]);
     });
     assert_eq!(
         version_kind(&previous, &added, OrnisChange::Invisible),
@@ -110,7 +110,7 @@ fn cmp_1_4_a_change_the_table_does_not_classify_gives_no_kind() {
     let removed = set(|row| {
         row["modules"]["mergus"] = json!(null);
         row["modules"].as_object_mut().expect("modules").remove("mergus");
-        row["not_included"] = json!(["menura", "mergus", "nucifraga"]);
+        row["not_included"] = json!(["mergus", "nucifraga"]);
     });
     assert_eq!(
         version_kind(&previous, &removed, OrnisChange::Invisible),

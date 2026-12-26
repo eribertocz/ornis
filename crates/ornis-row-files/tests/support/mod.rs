@@ -7,6 +7,7 @@
 
 use ornis_compatibility::{Project, identity};
 use ornis_findings::{Module, Version};
+use ornis_release_files::Sha256;
 use ornis_sigstore::{Request, SignerPolicy, Verdict, Verifier};
 use ornis_test_fixtures::{Release, ReleaseFiles, Signer};
 use serde_json::{Value, json};
@@ -31,9 +32,9 @@ pub fn signer(project: Project) -> Signer {
     )
 }
 
-/// The invented releases of the row: `ornis`, a service with a sheet of C6 1.1 and a tool with one of
-/// C6 1.0, each different from any published one.
-pub fn releases() -> [(Project, Release); 3] {
+/// The invented releases of the row: `ornis`, a service with a sheet of C6 1.1 and three tools with one of
+/// C6 1.0, each different from any published one. They fit (CMP-2).
+pub fn releases() -> [(Project, Release); 5] {
     let service: Value = serde_json::from_str(include_str!(
         "../../../../spec/contracts/examples/release-sheet-1/service-1-1.json"
     ))
@@ -56,6 +57,17 @@ pub fn releases() -> [(Project, Release); 3] {
         accipiter = accipiter.with_sheet_value(pointer, value);
     }
     let menura = Release::tool().with_sheet_value("/commands/serve", json!(["--forever"]));
+    // What the service reads of another module.
+    let mergus = Release::tool().with_module("mergus").with_version("0.9.0");
+    let mergus = mergus
+        .with_sheet_value("/provides", json!([{ "name": "manifest", "version": "1.4.0" }]))
+        .with_sheet_value(
+            "/state",
+            json!([{ "name": "published", "role": "durable", "configuration_key": "published.folder", "places": ["directory"] }]),
+        );
+    let ceyx = Release::tool()
+        .with_module("ceyx")
+        .with_sheet_value("/accepts", json!([]));
     [
         (Project::Ornis, ornis.signed_by(signer(Project::Ornis))),
         (
@@ -65,6 +77,14 @@ pub fn releases() -> [(Project, Release); 3] {
         (
             Project::Module(Module::Menura),
             menura.signed_by(signer(Project::Module(Module::Menura))),
+        ),
+        (
+            Project::Module(Module::Mergus),
+            mergus.signed_by(signer(Project::Module(Module::Mergus))),
+        ),
+        (
+            Project::Module(Module::Ceyx),
+            ceyx.signed_by(signer(Project::Module(Module::Ceyx))),
         ),
     ]
 }
@@ -84,10 +104,17 @@ pub fn table(files: &[ReleaseFiles], change: impl FnOnce(&mut Value)) -> Vec<u8>
         .filter(|files| files.module() != "ornis")
         .map(|files| (files.module().to_owned(), json!(files.version())))
         .collect();
+    let modules_of_the_row = files.iter().filter(|files| files.module() != "ornis");
+    let sheets: serde_json::Map<String, Value> = modules_of_the_row
+        .map(|files| {
+            let sheet = files.get(&files.sheet_name()).expect("a sheet");
+            (files.module().to_owned(), json!(Sha256::of(sheet).to_hex()))
+        })
+        .collect();
     let mut table = json!({ "table": 1, "rows": [{
         "ornis": ROW, "status": "current", "delivery_contract": "1.0",
-        "platforms": ["linux-x86-64", "windows-x86-64"], "modules": modules,
-        "not_included": ["ceyx", "mergus", "nucifraga"], "bundled_provider": null,
+        "platforms": ["linux-x86-64", "windows-x86-64"], "modules": modules, "sheets": sheets,
+        "not_included": ["nucifraga"], "bundled_provider": null,
         "tested_commit": "0123456789abcdef0123456789abcdef01234567",
     }]});
     change(&mut table);
@@ -104,7 +131,7 @@ impl TestVerifier {
         let file = std::fs::read(request.file()).ok()?;
         let name = request.file().file_name()?.to_str()?;
         let subject = &bundle["subject"];
-        let digest = ornis_release_files::Sha256::of(&file).to_hex();
+        let digest = Sha256::of(&file).to_hex();
         if subject["name"] != name || subject["sha256"] != digest {
             return Some(Verdict::SignatureInvalid);
         }
@@ -156,7 +183,7 @@ impl Staged {
         let sheet = signed.sheet_name();
         let bundle = signed.get(&format!("{sheet}.sigstore.json")).expect("a bundle");
         let mut bundle: Value = serde_json::from_slice(bundle).expect("JSON");
-        let digest = ornis_release_files::Sha256::of(table).to_hex();
+        let digest = Sha256::of(table).to_hex();
         bundle["invented_test_bundle"]["subject"] = json!({ "name": TABLE, "sha256": digest });
         let folder = self.given().join("ornis");
         std::fs::write(folder.join(TABLE), table).expect("written");

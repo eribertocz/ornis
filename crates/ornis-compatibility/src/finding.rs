@@ -12,7 +12,7 @@ pub enum CompatibilityCode {
     ContractAbsent,
     /// A place read by another module is not in the sheet of its owner (CMP-2.4).
     PlaceAbsent,
-    /// A row lacks Mergus, Accipiter or Ceyx (CMP-1.3).
+    /// A row lacks Mergus, Menura, Accipiter or Ceyx (CMP-1.3).
     RowIncomplete,
 }
 

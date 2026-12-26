@@ -11,8 +11,9 @@ use ornis_module::Layout;
 use ornis_release_files::Platform;
 use ornis_services::{DiskRows, Rows};
 use ornis_updater::{Refusal, RowSource};
+use serde_json::{Value, json};
 use support::staging::{Staged, source, verified};
-use support::{ROW, files, table, version};
+use support::{ROW, World, files, table, task, version};
 
 fn platform(name: &str) -> Platform {
     Platform::parse(name).expect("a platform")
@@ -50,7 +51,7 @@ fn ins_1_3_a_row_is_verified_on_each_platform_of_the_office_door() {
         let row = verified(&staged, platform(name)).expect("verified");
         assert_eq!(row.version, version(ROW));
         let owners: Vec<&str> = row.files.parts.iter().map(|part| part.owner.as_str()).collect();
-        assert_eq!(owners, ["ornis", "accipiter", "menura"]);
+        assert_eq!(owners, ["ornis", "accipiter", "ceyx", "menura", "mergus"]);
         assert!(
             row.files
                 .parts
@@ -58,8 +59,8 @@ fn ins_1_3_a_row_is_verified_on_each_platform_of_the_office_door() {
                 .all(|part| part.archive.starts_with(staged.0.join("copies")))
         );
     }
-    // Four files of each release, the sheet, the checksums, the archive and their signatures, and the table.
-    assert_eq!(read_files(&staged).len(), 3 * 6 + 2);
+    // Three files of each release, the sheet, the checksums, the archive and their signatures, and the table.
+    assert_eq!(read_files(&staged).len(), 5 * 6 + 2);
     source(&staged, linux()).clear().expect("cleared");
     assert!(!staged.0.join("copies").exists());
 }
@@ -123,4 +124,41 @@ fn prc_5_5_case_13_a_file_replaced_after_the_check_is_never_installed() {
     rows.unpack(&row.version, &row.files).expect("unpacked");
     assert!(!support::is_in(layout.programs(), b"of an attacker"));
     assert!(layout.row(&row.version).join("accipiter/accipiter").is_file());
+}
+
+/// Cases 14 to 16 of `compatibility-table.md`: the whole operation is refused, and nothing is installed.
+#[test]
+fn cmp_1_5_cmp_2_5_cases_14_15_and_16_a_row_that_was_refused_leaves_nothing() {
+    const SHEET: &str = "mergus-0.9.0-release.json";
+    type Change<'change> = (&'change str, &'change dyn Fn(&mut Value), Refusal);
+    let changes: [Change<'_>; 3] = [
+        (
+            "another-sheet",
+            &|row| row["sheets"]["mergus"] = json!("0f".repeat(32)),
+            Refusal::Unverified(SHEET.into()),
+        ),
+        (
+            "without-sheets",
+            &|row| drop(row.as_object_mut().expect("a row").remove("sheets")),
+            Refusal::RowRefused,
+        ),
+        (
+            "without-ceyx",
+            &|row| {
+                for field in ["modules", "sheets"] {
+                    row[field].as_object_mut().expect("an object").remove("ceyx");
+                }
+                row["not_included"] = json!(["ceyx", "nucifraga"]);
+            },
+            Refusal::RowRefused,
+        ),
+    ];
+    let files = files();
+    for (test, change, refusal) in changes {
+        let staged = Staged::new(test, &files, &table(&files, |table| change(&mut table["rows"][0])));
+        let world = World::new(test);
+        let installed = world.updater().install(task(), &source(&staged, linux()));
+        assert_eq!(installed, Err(refusal), "{test}");
+        assert!(world.is_bare() && !staged.0.join("copies").exists(), "{test}");
+    }
 }

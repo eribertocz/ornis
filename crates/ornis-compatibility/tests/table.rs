@@ -30,8 +30,8 @@ fn cmp_1_1_a_row_is_one_platform_set() {
     let row = &table.rows()[0];
     assert_eq!(row.set.delivery_contract.text(), "1.0");
     assert_eq!(row.set.release(Module::Accipiter), Some(&version("0.6.0")));
-    assert_eq!(row.set.release(Module::Menura), None);
-    assert_eq!(row.set.modules.len(), 3);
+    assert_eq!(row.set.release(Module::Nucifraga), None);
+    assert_eq!(row.set.modules.len(), 4);
     assert!(row.set.bundled_provider.is_some());
     assert_eq!(table.rows()[1].set.bundled_provider, None);
 }
@@ -67,35 +67,127 @@ fn cmp_1_2_the_version_of_ornis_identifies_the_row() {
     assert_eq!(read(&twice), Err(TableError::DuplicateRow { row: 1 }));
 }
 
-#[test]
-fn cmp_1_3_test_case_4_a_row_without_accipiter_is_incomplete() {
+/// The example, whose first row does not include `module`.
+fn without(module: &str) -> Value {
     let mut table = example();
-    table["rows"][0]["modules"]
-        .as_object_mut()
-        .expect("modules")
-        .remove("accipiter");
-    table["rows"][0]["not_included"] = json!(["accipiter", "menura", "nucifraga"]);
-    let table = read(&table).expect("a valid table");
-    let findings = row_findings(&table.rows()[0].set);
-    assert_eq!(findings.len(), 1);
-    assert_eq!(findings[0].code, CompatibilityCode::RowIncomplete);
-    assert_eq!(findings[0].code.as_str(), "ORN_CMP_ROW_INCOMPLETE");
-    assert_eq!(findings[0].missing, ModuleName(Module::Accipiter));
+    let row = &mut table["rows"][0];
+    for field in ["modules", "sheets"] {
+        row[field].as_object_mut().expect("an object").remove(module);
+    }
+    row["not_included"] = json!([module, "nucifraga"]);
+    table
 }
 
 #[test]
-fn cmp_1_3_a_row_with_mergus_accipiter_and_ceyx_is_complete() {
+fn cmp_1_3_test_case_4_a_row_without_accipiter_and_one_without_menura_are_incomplete() {
+    for module in [Module::Accipiter, Module::Menura, Module::Mergus, Module::Ceyx] {
+        let table = read(&without(module.as_str())).expect("a valid table");
+        let findings = row_findings(&table.rows()[0].set);
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].code, CompatibilityCode::RowIncomplete);
+        assert_eq!(findings[0].code.as_str(), "ORN_CMP_ROW_INCOMPLETE");
+        assert_eq!(findings[0].missing, ModuleName(module));
+    }
+}
+
+#[test]
+fn cmp_1_3_a_row_with_the_four_modules_is_complete() {
     let table = read(&example()).expect("a valid table");
     assert!(row_findings(&table.rows()[0].set).is_empty());
+}
+
+/// Case 15: the writer refuses the three rows, and whoever reads them knows it.
+#[test]
+fn cmp_1_5_case_15_a_row_names_the_sheet_of_each_of_its_modules_and_of_no_other() {
+    let changes: [&dyn Fn(&mut Value); 3] = [
+        &|row| drop(row.as_object_mut().expect("a row").remove("sheets")),
+        &|row| drop(row["sheets"].as_object_mut().expect("the sheets").remove("ceyx")),
+        &|row| row["sheets"]["nucifraga"] = json!("0b".repeat(32)),
+    ];
+    for (number, change) in changes.into_iter().enumerate() {
+        for ornis in ["0.3.0", "0.3.0-rc.1"] {
+            let mut table = example();
+            table["rows"][1]["ornis"] = json!(ornis);
+            change(&mut table["rows"][1]);
+            let written = SourceTable::read(table.to_string().as_bytes());
+            assert_eq!(written, Err(TableError::SheetsNotStated { row: 1 }), "{number}");
+            let read = read(&table).expect("it is read");
+            assert!(read.rows()[0].names_its_sheets() && !read.rows()[1].names_its_sheets());
+        }
+    }
+    let table = read(&example()).expect("a valid table");
+    let sheet = table.rows()[0].sheet(Module::Ceyx).expect("a sheet");
+    assert_eq!(sheet.to_hex(), "0c".repeat(32));
+    assert_eq!(table.rows()[0].sheet(Module::Nucifraga), None);
+}
+
+#[test]
+fn cmp_1_5_a_row_from_before_the_sheets_is_read_and_published() {
+    let mut table = example();
+    table["rows"][1]["ornis"] = json!("0.2.9");
+    table["rows"][1].as_object_mut().expect("a row").remove("sheets");
+    let source = SourceTable::read(table.to_string().as_bytes()).expect("written");
+    assert_eq!(source.table().rows()[1].sheets, None);
+    let published = ornis_compatibility::table_json(source.table()).expect("JSON");
+    assert_eq!(Table::read(published.as_bytes()).as_ref(), Ok(source.table()));
+}
+
+#[test]
+fn cmp_1_5_a_sheet_that_is_no_digest_or_of_no_module_is_refused() {
+    for (module, digest) in [
+        ("ceyx", json!("0C".repeat(32))),
+        ("ceyx", json!("0c")),
+        ("other", json!("0c".repeat(32))),
+    ] {
+        let mut table = example();
+        table["rows"][0]["sheets"][module] = digest;
+        assert_eq!(read(&table), Err(TableError::Invalid { row: Some(0) }));
+    }
+    let text = EXAMPLE.replacen(
+        "\"sheets\": {",
+        &format!("\"sheets\": {{ \"ceyx\": \"{}\",", "0c".repeat(32)),
+        1,
+    );
+    assert_eq!(Table::read(text.as_bytes()), Err(TableError::Invalid { row: Some(0) }));
+}
+
+/// The scopes of a client (ACS-1.11): the writer refuses a client without them, and a reader gives it none.
+#[test]
+fn acs_1_11_a_client_states_the_scopes_that_it_asks_for() {
+    let table = with_clients();
+    let written = SourceTable::read(table.to_string().as_bytes()).expect("written");
+    let scopes = |table: &Table, module| -> Vec<&'static str> {
+        let client = table.rows()[0].client(module).expect("a client");
+        client.scopes.iter().map(|scope| scope.as_str()).collect()
+    };
+    assert_eq!(
+        scopes(written.table(), Module::Ceyx),
+        ["accipiter:discover", "accipiter:query"]
+    );
+    let mut without = with_clients();
+    let client = without["rows"][0]["clients"]["ceyx"].as_object_mut();
+    client.expect("a client").remove("scopes");
+    let written = SourceTable::read(without.to_string().as_bytes());
+    assert_eq!(written, Err(TableError::ScopesNotStated { row: 0 }));
+    assert_eq!(scopes(&read(&without).expect("read"), Module::Ceyx), Vec::<&str>::new());
+    for wrong in [
+        json!([]),
+        json!(["accipiter:everything"]),
+        json!(["accipiter:query", "accipiter:query"]),
+    ] {
+        let mut table = with_clients();
+        table["rows"][0]["clients"]["ceyx"]["scopes"] = wrong;
+        assert_eq!(read(&table), Err(TableError::Invalid { row: Some(0) }));
+    }
 }
 
 #[test]
 fn cmp_1_3_a_row_states_every_module_it_does_not_include() {
     let mut unstated = example();
-    unstated["rows"][0]["not_included"] = json!(["menura"]);
+    unstated["rows"][0]["not_included"] = json!([]);
     assert_eq!(read(&unstated), Err(TableError::ModulesNotStated { row: 0 }));
     let mut both = example();
-    both["rows"][0]["not_included"] = json!(["ceyx", "menura", "nucifraga"]);
+    both["rows"][0]["not_included"] = json!(["ceyx", "nucifraga"]);
     assert_eq!(read(&both), Err(TableError::ModulesNotStated { row: 0 }));
 }
 
@@ -147,9 +239,10 @@ fn with_clients() -> Value {
     row["bundled_provider"]["files"] = platforms.iter().map(file).collect();
     row["clients"] = json!({
         "nucifraga": { "redirect_paths": ["/back"], "sign_out_paths": [], "back_channel_logout_path": null,
-            "offline_access": false },
+            "offline_access": false, "scopes": ["accipiter:audit"] },
         "ceyx": { "redirect_paths": ["/signin/return"], "sign_out_paths": ["/"],
-            "back_channel_logout_path": "/backchannel-logout", "offline_access": true },
+            "back_channel_logout_path": "/backchannel-logout", "offline_access": true,
+            "scopes": ["accipiter:discover", "accipiter:query"] },
     });
     table
 }

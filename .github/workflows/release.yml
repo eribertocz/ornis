@@ -16,7 +16,8 @@ on:
       - "tools/ornis-sigstore/go.mod"
       - "tools/ornis-sigstore/go.sum"
       - "compatibility/**"
-      - "crates/ornis-compatibility/examples/**"
+      - "crates/ornis-compatibility/**"
+      - "scripts/watch/published.py"
       - "spec/contracts/schemas/**"
 
 permissions:
@@ -62,9 +63,28 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+  # CMP-2.5: every row that is not withdrawn against the sheets that its modules published, on each change of the table
+  # and before a release. A finding stops both.
+  table:
+    needs: tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ needs.tag.outputs.commit }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
+      - name: Check the rows against the published sheets
+        run: |
+          mkdir "${RUNNER_TEMP}/sheets"
+          python3 -I scripts/watch/published.py compatibility/table.json "${RUNNER_TEMP}/sheets"
+          cargo run --quiet --locked -p ornis-compatibility --example check -- compatibility/table.json "${RUNNER_TEMP}/sheets"
+
   # Step 2: the programs of every platform of DLV-2.2, reproducibly, with `--locked`.
   build:
-    needs: tag
+    needs: [tag, table]
     strategy:
       fail-fast: true
       matrix:
