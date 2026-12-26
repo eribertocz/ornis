@@ -2695,6 +2695,7 @@ dependencies = [
  "ornis-updater-files",
  "ornis-windows",
  "rcgen",
+ "rustls",
  "rustls-pki-types",
  "serde",
  "serde_json",

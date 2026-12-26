@@ -39,6 +39,7 @@ ornis-windows = { path = "../ornis-windows" }
 ornis-compatibility = { path = "../ornis-compatibility" }
 ornis-test-fixtures = { path = "../ornis-test-fixtures" }
 rcgen.workspace = true
+rustls.workspace = true
 rustls-pki-types.workspace = true
 x509-cert.workspace = true
 
