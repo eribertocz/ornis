@@ -1,0 +1,24 @@
+[package]
+name = "ornis-row-files"
+description = "The files of a row of ornis, verified offline: the signature of each, the program of the provider, and that they agree with each other and with the row (INS-1.3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-compatibility = { path = "../ornis-compatibility" }
+ornis-delivery-check = { path = "../ornis-delivery-check" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-release-files = { path = "../ornis-release-files" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+ornis-sigstore = { path = "../ornis-sigstore" }
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

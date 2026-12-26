@@ -6,143 +6,32 @@
 )]
 
 pub mod network;
+#[path = "../../../ornis-row-files/tests/support/mod.rs"]
+pub mod row;
 pub mod schema;
 pub mod staging;
 
 use ornis_certificates::KnownRoots;
-use ornis_compatibility::{Project, identity};
 use ornis_durable::{Disk, DiskError, FileName, Lock, MemoryLog, SimulatedDisk, Sync};
-use ornis_findings::{Module, Version};
+use ornis_findings::Module;
 use ornis_module::{Layout, Owner};
 use ornis_random::{CountingRandomness, TaskIdentifier};
 use ornis_release_sheet::SheetReader;
 use ornis_services::{Part, Power, RowFiles, SimulatedGround, SimulatedRows, SimulatedServices, SystemError};
-use ornis_sigstore::{Request, SignerPolicy, Verdict, Verifier};
-use ornis_test_fixtures::{Release, ReleaseFiles, Signer};
+use ornis_test_fixtures::ReleaseFiles;
 use ornis_updater::{Kept, Refusal, RowSource, SimulatedComputer, Updater, VerifiedRow};
 use serde_json::{Value, json};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// The version of the invented row.
-pub const ROW: &str = "0.3.0";
+pub use row::{ROW, TestVerifier, files, table, version};
+
 /// The task of the tests.
 pub const TASK: &str = "000102030405060708090a0b0c0d0e0f";
 
-pub fn version(text: &str) -> Version {
-    Version::parse(text).expect("a version")
-}
-
 pub fn task() -> TaskIdentifier {
     TaskIdentifier::parse(TASK).expect("an identifier")
-}
-
-/// The signer that CMP-6 records for `project`.
-pub fn signer(project: Project) -> Signer {
-    let known = identity(project);
-    let workflow = known.release_workflow.expect("a workflow");
-    Signer::new(
-        known.repository,
-        workflow,
-        known.repository_identifier,
-        known.owner_identifier(),
-    )
-}
-
-/// The invented releases of the row: `ornis`, a service with a sheet of C6 1.1 and a tool with one of
-/// C6 1.0, each different from any published one.
-pub fn releases() -> [(Project, Release); 3] {
-    let service: Value = serde_json::from_str(include_str!(
-        "../../../../spec/contracts/examples/release-sheet-1/service-1-1.json"
-    ))
-    .expect("JSON");
-    let program = |name: &str, role: &str| json!({ "name": name, "role": role });
-    let ornis = Release::ornis().with_version(ROW).with_sheet_value(
-        "/programs",
-        json!([
-            program("ornis", "main"),
-            program("ornis-updater", "helper"),
-            program("ornis-service-host", "helper")
-        ]),
-    );
-    let mut accipiter = Release::service().with_sheet_value("/delivery_contract", json!("1.1"));
-    for (pointer, value) in [
-        ("/configuration/bindings", service["configuration"]["bindings"].clone()),
-        ("/commands/start", json!(["serve", "--odd", "{configuration}"])),
-        ("/stop_seconds", json!(7)),
-    ] {
-        accipiter = accipiter.with_sheet_value(pointer, value);
-    }
-    let menura = Release::tool().with_sheet_value("/commands/serve", json!(["--forever"]));
-    [
-        (Project::Ornis, ornis.signed_by(signer(Project::Ornis))),
-        (
-            Project::Module(Module::Accipiter),
-            accipiter.signed_by(signer(Project::Module(Module::Accipiter))),
-        ),
-        (
-            Project::Module(Module::Menura),
-            menura.signed_by(signer(Project::Module(Module::Menura))),
-        ),
-    ]
-}
-
-/// The invented releases, built.
-pub fn files() -> Vec<ReleaseFiles> {
-    releases()
-        .into_iter()
-        .map(|(_, release)| release.build().expect("built"))
-        .collect()
-}
-
-/// The table with the row, changed by `change`.
-pub fn table(files: &[ReleaseFiles], change: impl FnOnce(&mut Value)) -> Vec<u8> {
-    let modules: serde_json::Map<String, Value> = files
-        .iter()
-        .filter(|files| files.module() != "ornis")
-        .map(|files| (files.module().to_owned(), json!(files.version())))
-        .collect();
-    let mut table = json!({ "table": 1, "rows": [{
-        "ornis": ROW, "status": "current", "delivery_contract": "1.0",
-        "platforms": ["linux-x86-64", "windows-x86-64"], "modules": modules,
-        "not_included": ["ceyx", "mergus", "nucifraga"], "bundled_provider": null,
-        "tested_commit": "0123456789abcdef0123456789abcdef01234567",
-    }]});
-    change(&mut table);
-    serde_json::to_vec(&table).expect("JSON")
-}
-
-/// A verifier that reads the invented bundles of the fixtures.
-pub struct TestVerifier;
-
-impl TestVerifier {
-    fn verdict(request: &Request, policy: &SignerPolicy) -> Option<Verdict> {
-        let bundle: Value = serde_json::from_slice(&std::fs::read(request.bundle()).ok()?).ok()?;
-        let bundle = bundle.get("invented_test_bundle")?;
-        let file = std::fs::read(request.file()).ok()?;
-        let name = request.file().file_name()?.to_str()?;
-        let subject = &bundle["subject"];
-        let digest = ornis_release_files::Sha256::of(&file).to_hex();
-        if subject["name"] != name || subject["sha256"] != digest {
-            return Some(Verdict::SignatureInvalid);
-        }
-        let identifier = policy.repository_identifier().to_string();
-        let signer = &bundle["signer"];
-        let expected = signer["subject"].as_str() == Some(policy.subject().as_str())
-            && signer["repository_identifier"].as_str() == Some(identifier.as_str());
-        Some(if expected {
-            Verdict::Verified
-        } else {
-            Verdict::SignerUnexpected
-        })
-    }
-}
-
-impl Verifier for TestVerifier {
-    fn verify(&self, request: &Request, policy: &SignerPolicy) -> Verdict {
-        Self::verdict(request, policy).unwrap_or(Verdict::SignatureInvalid)
-    }
 }
 
 /// The folder of the updater in the computer of `power`: every change is one call that may fail or be

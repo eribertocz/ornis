@@ -120,6 +120,19 @@ depends_on = [
     "ornis-windows",
 ]
 
+# The verification of the files of a row, which needs no right: the updater gives it the copies (INS-1.3).
+[crates.ornis-row-files]
+layer = "doors"
+depends_on = [
+    "ornis-compatibility",
+    "ornis-delivery-check",
+    "ornis-findings",
+    "ornis-release-files",
+    "ornis-release-sheet",
+    "ornis-sigstore",
+    "ornis-test-fixtures",
+]
+
 [crates.ornis-mail]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-notices"]
@@ -234,7 +247,6 @@ depends_on = [
     "ornis-certificates",
     "ornis-clock",
     "ornis-compatibility",
-    "ornis-delivery-check",
     "ornis-durable",
     "ornis-findings",
     "ornis-firewall",
@@ -245,6 +257,7 @@ depends_on = [
     "ornis-random",
     "ornis-release-files",
     "ornis-release-sheet",
+    "ornis-row-files",
     "ornis-services",
     "ornis-sigstore",
     "ornis-test-fixtures",

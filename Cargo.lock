@@ -2524,6 +2524,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-row-files"
+version = "0.2.2"
+dependencies = [
+ "ornis-compatibility",
+ "ornis-delivery-check",
+ "ornis-findings",
+ "ornis-release-files",
+ "ornis-release-sheet",
+ "ornis-sigstore",
+ "ornis-test-fixtures",
+ "serde_json",
+]
+
+[[package]]
 name = "ornis-schedule"
 version = "0.2.2"
 dependencies = [
@@ -2619,7 +2633,6 @@ dependencies = [
  "ornis-certificates",
  "ornis-clock",
  "ornis-compatibility",
- "ornis-delivery-check",
  "ornis-durable",
  "ornis-findings",
  "ornis-firewall",
@@ -2630,6 +2643,7 @@ dependencies = [
  "ornis-random",
  "ornis-release-files",
  "ornis-release-sheet",
+ "ornis-row-files",
  "ornis-services",
  "ornis-sigstore",
  "ornis-test-fixtures",

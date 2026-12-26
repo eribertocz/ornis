@@ -33,6 +33,7 @@ members = [
     "crates/ornis-record",
     "crates/ornis-release-files",
     "crates/ornis-release-sheet",
+    "crates/ornis-row-files",
     "crates/ornis-schedule",
     "crates/ornis-service-host",
     "crates/ornis-services",
