@@ -5,13 +5,12 @@ use crate::archive::{Entry, next_entry, padding};
 use crate::error::BackupError;
 use crate::header::read_header;
 use crate::keys::{InstallationKey, RecoveryKey, Signer};
+use crate::limit::{MANIFEST_LIMIT, ManifestRoom};
 use crate::manifest::{FileEntry, MANIFEST_FILE, Manifest, SIGNATURE_FILE};
 use age::{DecryptError, Decryptor};
 use ornis_release_files::Sha256;
 use std::io::Read;
 
-/// The most bytes of a manifest: that of some 300 000 files.
-const MANIFEST_LIMIT: u64 = 64 << 20;
 /// The bytes of the signature.
 const SIGNATURE_BYTES: u64 = 64;
 
@@ -187,25 +186,35 @@ fn content(
 
 /// The whole content of an entry of `bytes`.
 fn text(input: &mut dyn Read, bytes: u64) -> Result<Vec<u8>, BackupError> {
-    let mut whole = Vec::new();
+    // The caller checked that it is no more than what a manifest may have.
+    let mut whole = Vec::with_capacity(usize::try_from(bytes).unwrap_or_default());
     content(input, bytes, |content| Ok(content.read_to_end(&mut whole).map(drop)?))?;
     Ok(whole)
 }
 
 /// What the first reading found before the manifest: each part with its files.
 #[derive(Default)]
-struct Found(Vec<(String, Vec<FileEntry>)>);
+struct Found {
+    parts: Vec<(String, Vec<FileEntry>)>,
+    /// What a manifest that names them all still takes: this reading stops where no manifest would (BKP-2.10).
+    room: ManifestRoom,
+}
 
 impl Found {
     /// Take the entry `entry`, whose content has the checksum `sha256`.
     fn add(&mut self, entry: &Entry, sha256: Sha256) -> Result<(), BackupError> {
         let (part, path) = entry.path.split_once('/').ok_or(BackupError::Format)?;
+        let too_many = || BackupError::Files(part.to_owned());
         if path.is_empty() {
-            self.0.push((part.to_owned(), Vec::new()));
-            return Ok(());
+            self.parts.push((part.to_owned(), Vec::new()));
+            let has_room = self.room.take_part(part);
+            return has_room.then_some(()).ok_or_else(too_many);
+        }
+        if !self.room.take_path(path) {
+            return Err(too_many());
         }
         // Each is in the folder that was begun last.
-        let last = self.0.last_mut().filter(|(known, _)| known == part);
+        let last = self.parts.last_mut().filter(|(known, _)| known == part);
         last.ok_or(BackupError::Format)?.1.push(FileEntry {
             path: path.to_owned(),
             bytes: entry.bytes,
@@ -218,7 +227,7 @@ impl Found {
     fn differs_from(&self, manifest: &Manifest) -> Option<BackupError> {
         let whole = |part: &str, file: &FileEntry| BackupError::Checksum(format!("{part}/{}", file.path));
         for (index, part) in manifest.parts.iter().enumerate() {
-            let Some((name, files)) = self.0.get(index).filter(|(name, _)| *name == part.name) else {
+            let Some((name, files)) = self.parts.get(index).filter(|(name, _)| *name == part.name) else {
                 return Some(BackupError::Checksum(part.name.clone()));
             };
             for place in 0..files.len().max(part.files.len()) {
@@ -229,7 +238,7 @@ impl Found {
                 }
             }
         }
-        let is_more = self.0.len() > manifest.parts.len();
+        let is_more = self.parts.len() > manifest.parts.len();
         is_more.then_some(BackupError::Format)
     }
 }
@@ -250,7 +259,7 @@ pub fn read_opened(mut opened: impl Read, signer: &Signer) -> Result<Checked, Ba
             break is_small.then_some(entry.bytes).ok_or(BackupError::Format)?;
         }
         let digest = content(&mut opened, entry.bytes, |content| {
-            Ok(std::io::copy(content, &mut std::io::sink()).map(drop)?)
+            Ok(crate::writing::copy_wiped(content, &mut std::io::sink())?)
         })?;
         if entry.path.ends_with('/') && entry.bytes != 0 {
             return Err(BackupError::Format);
@@ -275,5 +284,53 @@ pub fn read_opened(mut opened: impl Read, signer: &Signer) -> Result<Checked, Ba
     match found.differs_from(&manifest) {
         Some(error) => Err(error),
         None => Ok(Checked(manifest)),
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::expect_used,
+    reason = "tests: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+mod tests {
+    use super::*;
+    use ornis_random::SystemRandomness;
+
+    /// An archive that never ends: one empty folder after the other, each with a long path, and no manifest.
+    struct Endless {
+        instant: crate::BackupInstant,
+        long: String,
+        given: u64,
+        now: std::io::Cursor<Vec<u8>>,
+    }
+
+    impl Read for Endless {
+        fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+            if self.now.position() == self.now.get_ref().len() as u64 {
+                let path = match self.given {
+                    0 => "ceyx/".to_owned(),
+                    number => format!("ceyx/{number:08}/{}/", self.long),
+                };
+                self.now = std::io::Cursor::new(Entry { path, bytes: 0 }.header(self.instant));
+                self.given += 1;
+            }
+            self.now.read(bytes)
+        }
+    }
+
+    /// The reader: it stops before any manifest comes.
+    #[test]
+    fn bkp_2_10_case_6k_a_stream_with_more_files_than_a_manifest_names_is_refused_before_it_comes() {
+        let signer = crate::SigningKey::draw(&SystemRandomness).expect("drawn").signer();
+        let instant = ornis_clock::instant::read("2026-12-26T07:30:00.000Z").expect("an instant");
+        let mut endless = Endless {
+            instant: crate::BackupInstant::of(instant),
+            long: vec!["a".repeat(250); 15].join("/"),
+            given: 0,
+            now: std::io::Cursor::default(),
+        };
+        let refused = read_opened(&mut endless, &signer);
+        assert_eq!(refused, Err(BackupError::Files("ceyx".into())));
+        assert!(endless.given * endless.long.len() as u64 <= MANIFEST_LIMIT);
     }
 }

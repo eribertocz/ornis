@@ -80,7 +80,8 @@ fn bkp_2_7_case_6d_two_names_that_differ_only_in_case_are_refused_in_one_folder_
         assert_eq!(names.add(two), Err(BackupError::Name(two.into())), "{one} {two}");
     }
     let mut names = Names::default();
-    for path in ["x/A", "y/a", "straße", "strasse", "x/B"] {
+    // In the order of a backup, where everything of a folder comes together.
+    for path in ["strasse", "straße", "x/A", "x/B", "x/B/A", "y/A"] {
         assert_eq!(names.add(path), Ok(()), "{path}");
     }
 }

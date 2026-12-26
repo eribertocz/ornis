@@ -2,7 +2,7 @@
 //! refuses it too.
 
 use crate::BackupError;
-use std::collections::HashMap;
+use std::collections::HashSet;
 
 /// The most bytes of one component of a path.
 pub const COMPONENT_LIMIT: usize = 255;
@@ -47,11 +47,20 @@ fn compared(component: &str) -> String {
     component.chars().map(upper).collect()
 }
 
-/// The names of one part, given one path after the other.
+/// One folder of the path that was given last.
+#[derive(Debug, Default)]
+struct Level {
+    /// The names in it so far, as they are compared.
+    known: HashSet<String>,
+    /// The last of them, as it was written.
+    last: String,
+}
+
+/// The names of one part, given one path after the other in the order of the backup, where everything of a folder comes
+/// together: only the names of the folders of the last path are kept.
 #[derive(Debug, Default)]
 pub struct Names {
-    /// Each folder and each file as it is compared, and as it was written.
-    known: HashMap<String, String>,
+    levels: Vec<Level>,
 }
 
 impl Names {
@@ -59,26 +68,23 @@ impl Names {
     /// folder only in case.
     pub fn add(&mut self, path: &str) -> Result<(), BackupError> {
         let refused = || BackupError::Name(path.to_owned());
-        if path.len() > PATH_LIMIT {
+        if path.len() > PATH_LIMIT || !path.split('/').all(travels) {
             return Err(refused());
         }
-        let (mut as_compared, mut end) = (String::new(), 0);
-        for component in path.split('/') {
-            if !travels(component) {
+        for (depth, component) in path.split('/').enumerate() {
+            if self.levels.get(depth).is_some_and(|level| level.last == component) {
+                continue;
+            }
+            // What was below is of another folder.
+            self.levels.truncate(depth + 1);
+            if self.levels.len() == depth {
+                self.levels.push(Level::default());
+            }
+            let level = self.levels.last_mut().ok_or_else(refused)?;
+            if !level.known.insert(compared(component)) {
                 return Err(refused());
             }
-            end += component.len();
-            as_compared.push_str(&compared(component));
-            let written = path.get(..end).ok_or_else(refused)?;
-            match self.known.get(&as_compared) {
-                Some(known) if known != written => return Err(refused()),
-                Some(_) => {}
-                None => {
-                    self.known.insert(as_compared.clone(), written.to_owned());
-                }
-            }
-            as_compared.push('/');
-            end += 1;
+            component.clone_into(&mut level.last);
         }
         Ok(())
     }

@@ -10,6 +10,8 @@ pub enum BackupError {
     Name(String),
     /// This file could not be read whole, or changed while it was read.
     Content(String),
+    /// This part has more files than a manifest may name (BKP-2.10).
+    Files(String),
     /// The checksum, the size or the place of this file is not the one of the manifest (BKP-1.6).
     Checksum(String),
     /// The file is no backup of this format, or was cut.
@@ -39,6 +41,7 @@ impl fmt::Display for BackupError {
         match self {
             Self::Name(path) => write!(formatter, "the name cannot exist on every platform: {path:?}"),
             Self::Content(path) => write!(formatter, "the file changed or could not be read: {path:?}"),
+            Self::Files(part) => write!(formatter, "more files than a backup takes: {part:?}"),
             Self::Checksum(path) => write!(formatter, "the file is not the one of the manifest: {path:?}"),
             Self::Format => formatter.write_str("not a whole backup of this format"),
             Self::Recipient => formatter.write_str("encrypted to a recipient of another kind"),

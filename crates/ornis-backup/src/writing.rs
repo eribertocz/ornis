@@ -4,6 +4,7 @@ use crate::archive::{BLOCK, Entry, padding};
 use crate::error::BackupError;
 use crate::instant::BackupInstant;
 use crate::keys::{Recipient, SigningKey};
+use crate::limit::ManifestRoom;
 use crate::manifest::{
     FileEntry, MANIFEST_FILE, MANIFEST_VERSION, Manifest, Method, OWN, Part, SIGNATURE_FILE, is_a_part,
 };
@@ -14,6 +15,10 @@ use aws_lc_rs::digest;
 use ornis_findings::Version;
 use ornis_release_files::{Platform, Sha256};
 use std::io::{Read, Write};
+use zeroize::Zeroizing;
+
+/// The bytes that are in memory at once.
+const PIECE: usize = 64 * 1024;
 
 /// What the manifest says of the whole backup.
 #[derive(Clone, Debug)]
@@ -33,8 +38,10 @@ pub struct BackupWriter<W: Write> {
     output: StreamWriter<W>,
     manifest: Manifest,
     names: Names,
-    /// One piece of a file at a time.
-    piece: Vec<u8>,
+    /// What the manifest still takes.
+    room: ManifestRoom,
+    /// One piece of a file at a time, which may hold a secret.
+    piece: Zeroizing<Vec<u8>>,
 }
 
 /// The digest of what was read.
@@ -80,6 +87,19 @@ impl FileDigest {
     }
 }
 
+/// Write everything of `content`, which may hold a secret, to `output`, and overwrite the memory that it went through.
+pub fn copy_wiped(content: &mut dyn Read, output: &mut dyn Write) -> std::io::Result<()> {
+    let mut piece = Zeroizing::new(vec![0; PIECE]);
+    loop {
+        match content.read(&mut piece) {
+            Ok(0) => return Ok(()),
+            Ok(read) => output.write_all(piece.get(..read).unwrap_or_default())?,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 impl<W: Write> BackupWriter<W> {
     /// Begin a backup that only the two `recipients` open: the installation key and the recovery key.
     pub fn begin(output: W, recipients: [&Recipient; 2], about: About) -> Result<Self, BackupError> {
@@ -89,18 +109,24 @@ impl<W: Write> BackupWriter<W> {
             EncryptError::Io(error) => error.into(),
             _ => BackupError::Key,
         })?;
+        let manifest = Manifest {
+            manifest: MANIFEST_VERSION,
+            installation: about.installation,
+            instant: about.instant,
+            row: about.row,
+            platform: about.platform,
+            parts: Vec::new(),
+        };
+        let mut room = ManifestRoom::default();
+        if !room.take_exactly(&manifest) {
+            return Err(BackupError::Format);
+        }
         Ok(Self {
             output: encryptor.wrap_output(output)?,
-            manifest: Manifest {
-                manifest: MANIFEST_VERSION,
-                installation: about.installation,
-                instant: about.instant,
-                row: about.row,
-                platform: about.platform,
-                parts: Vec::new(),
-            },
+            manifest,
             names: Names::default(),
-            piece: vec![0; 64 * 1024],
+            room,
+            piece: Zeroizing::new(vec![0; PIECE]),
         })
     }
 
@@ -112,12 +138,16 @@ impl<W: Write> BackupWriter<W> {
             return Err(BackupError::Name(name.to_owned()));
         }
         self.names = Names::default();
-        self.manifest.parts.push(Part {
+        let part = Part {
             name: name.to_owned(),
             version,
             method,
             files: Vec::new(),
-        });
+        };
+        if !self.room.take_exactly(&part) {
+            return Err(BackupError::Files(name.to_owned()));
+        }
+        self.manifest.parts.push(part);
         self.header(format!("{name}/"), 0)
     }
 
@@ -126,13 +156,22 @@ impl<W: Write> BackupWriter<W> {
         Ok(self.output.write_all(&header)?)
     }
 
-    /// Whether `path` may come now in this part, and the whole path of the tar.
-    fn begin_file(&mut self, path: &str) -> Result<String, BackupError> {
+    /// Whether `path`, of `bytes`, may come now in this part, and the whole path of the tar.
+    fn begin_file(&mut self, path: &str, bytes: u64) -> Result<String, BackupError> {
         let part = self.manifest.parts.last().ok_or(BackupError::Format)?;
         self.names.add(path.strip_suffix('/').unwrap_or(path))?;
         // The caller gives them in byte order.
         if part.files.last().is_some_and(|last| last.path.as_str() >= path) {
             return Err(BackupError::Name(path.to_owned()));
+        }
+        let entry = FileEntry {
+            path: path.to_owned(),
+            bytes,
+            // Every checksum is as long as this one.
+            sha256: Sha256::of(&[]),
+        };
+        if !self.room.take_exactly(&entry) {
+            return Err(BackupError::Files(part.name.clone()));
         }
         Ok(format!("{}/{path}", part.name))
     }
@@ -147,7 +186,7 @@ impl<W: Write> BackupWriter<W> {
     /// Add the empty folder `path` to this part, without the `/` at its end.
     pub fn empty_folder(&mut self, path: &str) -> Result<(), BackupError> {
         let path = format!("{path}/");
-        let whole = self.begin_file(&path)?;
+        let whole = self.begin_file(&path, 0)?;
         self.header(whole, 0)?;
         self.end_file(&path, 0, Sha256::of(&[]));
         Ok(())
@@ -155,7 +194,7 @@ impl<W: Write> BackupWriter<W> {
 
     /// Add the file `path` to this part: the first `bytes` of `content`. Less than that is an error.
     pub fn file(&mut self, path: &str, bytes: u64, content: &mut dyn Read) -> Result<(), BackupError> {
-        let whole = self.begin_file(path)?;
+        let whole = self.begin_file(path, bytes)?;
         self.header(whole, bytes)?;
         let changed = || BackupError::Content(path.to_owned());
         let mut context = digest::Context::new(&digest::SHA256);

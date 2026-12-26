@@ -10,7 +10,10 @@ mod schema;
 mod support;
 
 use age::Encryptor;
-use ornis_backup::{BackupError, BackupInstant, Manifest, Opener, Place, archive_name, backup_name, read_backup};
+use ornis_backup::{
+    BackupError, BackupInstant, BackupWriter, MANIFEST_LIMIT, Manifest, Method, Opener, Place, archive_name,
+    backup_name, read_backup,
+};
 use schema::is_valid;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -279,13 +282,39 @@ fn bkp_2_1_the_second_reading_gives_every_file_and_stops_at_the_first_that_is_an
     assert!(!place.placed.contains_key("ceyx/a.txt"));
 }
 
+/// The writer: the manifest that it would sign is one that its own reader refuses.
+#[test]
+fn bkp_2_10_case_6k_more_files_than_a_manifest_takes_fail_naming_the_part() {
+    let keys = Keys::new();
+    let recipients = (keys.installation.recipient(), keys.recovery.recipient());
+    let begun = BackupWriter::begin(std::io::sink(), [&recipients.0, &recipients.1], about());
+    let mut writer = begun.expect("begun");
+    let version = || support::version("0.3.0");
+    for part in ["ornis", "record", "authority", "secrets", "provider", "ceyx"] {
+        writer.part(part, version(), Method::None).expect("begun");
+    }
+    // Long paths reach the limit with fewer files.
+    let long = vec!["a".repeat(250); 15].join("/");
+    let added = |number: u32| writer.empty_folder(&format!("{number:08}/{long}"));
+    let refused = (0..100_000)
+        .map(added)
+        .position(|added| added == Err(BackupError::Files("ceyx".into())));
+    let number = refused.expect("refused at the limit") as u64;
+    let taken = number * (long.len() as u64 + 9);
+    assert!(taken < MANIFEST_LIMIT && taken > MANIFEST_LIMIT / 10 * 9, "{number}");
+    // What came before it is still a backup, whose manifest fits.
+    let (manifest, _) = writer.finish(&keys.signing).expect("made");
+    let bytes = serde_json::to_vec(&manifest).expect("JSON").len() as u64;
+    assert!(bytes <= MANIFEST_LIMIT && bytes > MANIFEST_LIMIT - 8192, "{bytes}");
+}
+
 #[test]
 fn bkp_1_3_a_file_that_is_shorter_than_it_was_fails_naming_it() {
     let keys = Keys::new();
     let recipients = (keys.installation.recipient(), keys.recovery.recipient());
-    let writer = ornis_backup::BackupWriter::begin(Vec::new(), [&recipients.0, &recipients.1], about());
+    let writer = BackupWriter::begin(Vec::new(), [&recipients.0, &recipients.1], about());
     let mut writer = writer.expect("begun");
-    let part = |name| (name, support::version("0.3.0"), ornis_backup::Method::None);
+    let part = |name| (name, support::version("0.3.0"), Method::None);
     let (name, version, method) = part("ornis");
     writer.part(name, version, method).expect("begun");
     let short = writer.file("state/people.json", 5, &mut &b"abc"[..]);

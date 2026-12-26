@@ -14,6 +14,7 @@ mod error;
 mod header;
 mod instant;
 mod keys;
+mod limit;
 mod manifest;
 mod names;
 mod reading;
@@ -24,6 +25,7 @@ mod writing;
 pub use error::BackupError;
 pub use instant::{BackupInstant, archive_name, backup_name};
 pub use keys::{InstallationKey, Recipient, RecoveryKey, Signer, SigningKey};
+pub use limit::{MANIFEST_LIMIT, ManifestRoom};
 pub use manifest::{
     AUTHORITY, FileEntry, MANIFEST_FILE, MANIFEST_VERSION, Manifest, Method, ORNIS, PROVIDER, Part, RECORD, SECRETS,
     SIGNATURE_FILE,
@@ -32,4 +34,4 @@ pub use names::{COMPONENT_LIMIT, Names, PATH_LIMIT};
 pub use reading::{Checked, Opener, Place, read_backup, read_opened};
 pub use retention::{Good, Kept, to_delete};
 pub use sheet::{RecoveryGroups, sheet_code};
-pub use writing::{About, BackupWriter, FileDigest};
+pub use writing::{About, BackupWriter, FileDigest, copy_wiped};
