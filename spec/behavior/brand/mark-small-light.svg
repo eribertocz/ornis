@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="9 5 87 87" role="img" aria-label="Ornis">
-  <defs>
-    <linearGradient id="body" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#2b7de9"/><stop offset="1" stop-color="#0f4fae"/></linearGradient>
-  </defs>
-  <path d="M72 26C82 26 90.5 31 96 39.5C89 44.5 83 46 76 46Z" fill="#f47230"/>
-  <path d="M46 12a36 36 0 0 1 0 72H12.2A2.2 2.2 0 0 1 10 81.8V48a36 36 0 0 1 36-36Z" fill="url(#body)"/>
-  <path d="M10 81.8V80a30 30 0 0 1 30-30h18v4a30 30 0 0 1-30 30H12.2A2.2 2.2 0 0 1 10 81.8Z" fill="#8fbff8"/>
-  <circle cx="61" cy="33" r="6.5" fill="#ffffff"/>
-</svg>
