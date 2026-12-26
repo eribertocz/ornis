@@ -149,15 +149,7 @@ fn net_3_10_without_a_window_or_with_one_without_sense_two_thirds_of_the_life_de
         assert_eq!((renewal.at, renewal.window), (now + DAY * 30, None), "{window:?}");
         assert_eq!(renewal.ask_again, now + HOUR * 6);
     }
-    // One that goes on after the certificate is cut to its life, and one before it is now.
-    let long = renewal_of(
-        ("mark", validity),
-        window(now + DAY * 44, now + DAY * 900),
-        None,
-        now,
-        &SystemRandomness,
-    );
-    assert!(long.at >= now + DAY * 44 && long.at <= now + DAY * 45);
+    // One before the certificate is now.
     let old = SystemTime::UNIX_EPOCH;
     let past = renewal_of(("mark", validity), window(old, old + DAY), None, now, &SystemRandomness);
     assert_eq!(past.at, now);
@@ -521,4 +513,30 @@ fn prc_7_13_the_cause_of_a_failure_is_kept_whole() {
     }
     let unknown = r#"{"word":"acme-limit","name":null,"from":null,"until":null}"#;
     assert!(serde_json::from_str::<Trouble>(unknown).is_err());
+}
+
+#[test]
+fn net_3_10_case_6o_no_renewal_is_later_than_when_one_sixth_of_the_life_is_left() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    let validity = Validity {
+        not_before: now,
+        not_after: now + DAY * 45,
+    };
+    let latest = now + DAY * 45 / 6 * 5;
+    let at = |start, end| {
+        let window = Window {
+            start,
+            end,
+            ask_again: None,
+        };
+        renewal_of(("mark", validity), Some(window), None, now, &SystemRandomness).at
+    };
+    let end = validity.not_after;
+    assert_eq!(at(end - HOUR, end), latest);
+    for _ in 0..50 {
+        for end in [end, end + DAY * 900] {
+            let drawn = at(now + DAY * 30, end);
+            assert!(drawn >= now + DAY * 30 && drawn <= latest, "{drawn:?}");
+        }
+    }
 }

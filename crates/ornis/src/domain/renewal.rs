@@ -21,8 +21,8 @@ fn one_of(start: SystemTime, end: SystemTime, randomness: &dyn Randomness) -> Op
 }
 
 /// The renewal of `certificate`, the SHA-256 of one valid for `validity`, after the authority answered `window` at `now`.
-/// `before` is what was decided for it before. A window is cut to the life of the certificate, and one
-/// that begins after it has no sense.
+/// `before` is what was decided for it before. A window is cut to the life of the certificate but its last sixth, so that
+/// a failure still has time (NET-3.10), and one that begins after that life has no sense.
 pub fn renewal_of(
     (certificate, validity): (&str, Validity),
     window: Option<Window>,
@@ -34,8 +34,9 @@ pub fn renewal_of(
     let ask_again = now + wait.clamp(ASK_WITHIN.0, ASK_WITHIN.1);
     let window = window.filter(|window| window.start < window.end && window.start < validity.not_after);
     let kept = window.map(|window| {
-        let start = window.start.max(validity.not_before);
-        let end = window.end.min(validity.not_after).max(start);
+        let latest = validity.not_after - validity.life() / 6;
+        let start = window.start.max(validity.not_before).min(latest);
+        let end = window.end.min(latest).max(start);
         KeptWindow { start, end }
     });
     // The same window keeps its instant: one that is drawn at each question would move without end.
