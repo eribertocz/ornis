@@ -104,6 +104,11 @@ fn icacls(path: &Path, arguments: &[&str]) {
 fn prc_5_4_a_folder_and_a_file_that_deny_everybody_are_read_and_deleted() {
     let world = World::new("denied");
     let folder = world.0.join(r"place\folder");
+    // An account may also say that its files are only to be read.
+    for path in [folder.join("key"), folder.clone()] {
+        let marked = Command::new("attrib").arg("+R").arg(path).status().expect("ran");
+        assert!(marked.success());
+    }
     for path in [folder.join("key"), folder.clone()] {
         icacls(&path, &["/inheritance:r", "/deny", "*S-1-1-0:(F)"]);
     }
