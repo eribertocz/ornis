@@ -219,6 +219,22 @@ fn bkp_1_6_case_4_a_module_whose_copy_does_not_verify_makes_the_backup_fail_with
     assert_eq!(world.files(), Vec::<String>::new());
 }
 
+/// The helper says which module has more files than a manifest names; the good backup of before stays.
+#[test]
+fn bkp_2_10_case_6k_a_module_with_too_many_files_leaves_the_good_backups_untouched() {
+    let world = without_a_pause("many");
+    let good = world.backups().make(&world.engine(), Actor::ORNIS).expect("made");
+    let before = world.files();
+    let refused = json!({ "reason": "content", "code": "ORN_BKP_INCOMPLETE", "item": "ceyx" });
+    world.computer().refused.insert("backup".into(), refused);
+    assert_eq!(item(world.backups().make(&world.engine(), Actor::ORNIS)), "ceyx");
+    assert_eq!(
+        (world.files(), world.kept()["backups"][0]["outcome"].clone()),
+        (before, json!("good"))
+    );
+    assert_eq!(world.kept()["backups"][0]["sha256"], json!(good.sha256));
+}
+
 /// A stream without its end was cut, and nothing of it is used (ARC-1.3).
 #[test]
 fn arc_1_3_and_bkp_1_6_a_stream_that_is_cut_leaves_no_backup() {
