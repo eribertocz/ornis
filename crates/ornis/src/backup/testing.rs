@@ -74,7 +74,15 @@ impl BackupDoors {
             let answer = ask(self.helper.as_ref(), task, operation, &mut Reading::new(file));
             answer.map_err(|error| of_helper(&error, recovery))
         };
-        let key = || recovery.cloned();
+        // Without what a person types between the groups, nothing of it is written in another way, which whoever reads the
+        // message would keep apart; and it never grows, so no part of it stays where it was before.
+        let key = || {
+            recovery.map(|typed| {
+                let mut key = Zeroizing::new(String::with_capacity(typed.len()));
+                key.extend(typed.chars().filter(|letter| !letter.is_whitespace()));
+                key
+            })
+        };
         let checked = ask_with(&Ask::Check { recovery: key() })?;
         if checked.instant != Some(backup.instant.written()) {
             return Err(failed().into());
