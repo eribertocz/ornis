@@ -37,6 +37,8 @@ struct CreateFile {
     disk: Arc<dyn Disk>,
     /// Whether it touches a service.
     touches: bool,
+    /// Whether the services are given back when it begins.
+    gives_back: bool,
     extra: Extra,
 }
 
@@ -50,6 +52,10 @@ impl Step for CreateFile {
             .touches
             .then(|| ServiceName::new(&format!("service-{}", self.name)));
         service.flatten().into_iter().collect()
+    }
+
+    fn gives_services_back(&self) -> bool {
+        self.gives_back
     }
 
     fn check(&self, context: &Context<'_>) -> Vec<Failure> {
@@ -84,6 +90,8 @@ pub struct World {
     pub finish_from: usize,
     /// The position of the first step that touches a service.
     pub touches_from: usize,
+    /// The step that gives the services back, after which none is touched.
+    pub gives_back: Option<&'static str>,
     pub extra: Extra,
 }
 
@@ -108,6 +116,7 @@ impl World {
             engine,
             finish_from,
             touches_from: 1,
+            gives_back: None,
             extra: Arc::new(|_, _, _| Ok(())),
         }
     }
@@ -138,7 +147,8 @@ impl World {
         let step = |name| {
             Box::new(CreateFile {
                 name,
-                touches: touches(name),
+                touches: touches(name) && (self.gives_back.is_none() || name == "one"),
+                gives_back: self.gives_back == Some(name),
                 disk: self.work.clone(),
                 extra: self.extra.clone(),
             }) as Box<dyn Step>
