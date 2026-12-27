@@ -158,14 +158,14 @@ knowledge of a module that the sheet could hold.
 | 13 | `stop_seconds` = 301 | `ORN_DLV_SHEET_INVALID` | DLV-7.3 |
 | 14 | Two places with `configuration_key` = `null`, or one with `places` = `["directory", "object_store"]` | `ORN_DLV_SHEET_INVALID` | DLV-9.6 |
 | 14b | A sheet of C6 `1.1` without the fields of DLV-6.8 and DLV-10.8, and with the four | Valid | DLV-5.2 |
-| 14c | A sheet of C6 `1.0` with `peer_places` | `ORN_DLV_SHEET_INVALID` | DLV-5.2 |
+| 14c | A sheet of C6 `1.0`, with `peer_places` and without | `ORN_DLV_CONTRACT_UNKNOWN`, and nothing else | DLV-1.11 |
 | 14d | `peer_places` that names the module of the sheet | `ORN_DLV_SHEET_INVALID` | DLV-6.8 |
-| 14e | A sheet of C6 `1.0` with `backup.while`; one of `1.1` with it and the method `stopped_copy` or `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.8 |
-| 14f | A sheet of C6 `1.2` without the fields of DLV-6.9, DLV-7.9 and DLV-10.9, and with all of them; the examples of `1.0` and `1.1` | Valid | DLV-5.2 |
-| 14g | A sheet of C6 `1.0` and one of `1.1`, with each of those fields | `ORN_DLV_SHEET_INVALID` naming the field | DLV-5.2 |
+| 14e | A sheet with `backup.while` and the method `stopped_copy` or `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.8 |
+| 14f | A sheet of C6 `1.2` without the fields of DLV-6.9, DLV-7.9 and DLV-10.9, and with all of them | Valid | DLV-5.2 |
+| 14g | A sheet of C6 `1.1`, for the check that reads `1.2` | `ORN_DLV_CONTRACT_UNKNOWN`, and nothing else | DLV-1.11 |
 | 14h | `commands.end_sessions` without `{file}`, with it twice, or as `--file={file}`; `{file}` in `commands.start` or in `commands.count_private_loss` | `ORN_DLV_SHEET_INVALID` | DLV-5.6 |
 | 14i | `apply_aliases` without `undo_aliases`; a client identifier without its secret; an order in a `tool` | `ORN_DLV_SHEET_INVALID` | DLV-6.9, DLV-7.9 |
 | 14j | `backup.signature_path` = `//other.example`, `https://other.example`, `/a/../b` or `/a?b`; with the method `none` | `ORN_DLV_SHEET_INVALID` | DLV-10.9 |
-| 14k | A sheet of C6 `1.3` without `describe_import`, `import` and `own_secrets`, and with them, in a `service` and in a `tool`; a sheet of `1.2` with each | Valid; `ORN_DLV_SHEET_INVALID` naming the field | DLV-5.2, DLV-6.10, DLV-10.11 |
+| 14k | A sheet of C6 `1.3` without `describe_import`, `import` and `own_secrets`, and with them, in a `service` and in a `tool`; a sheet of `1.2`, for the check that reads `1.3` | Valid; `ORN_DLV_CONTRACT_UNKNOWN` | DLV-5.2, DLV-1.11, DLV-6.10, DLV-10.11 |
 | 14l | One of the two without the other; `import` without `{key_file}`, with `{archive}` twice or as `--from={archive}`; `{archive}` in `commands.restore` | `ORN_DLV_SHEET_INVALID` | DLV-5.6, DLV-10.11 |
 | 15 | One `durable` place with `configuration_key` = `null` and `places` = `["directory"]` | Accepted; no finding | DLV-9.6 |
