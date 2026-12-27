@@ -81,7 +81,8 @@ fn sec_5_3_the_real_provider_publishes_another_key_after_its_command_and_only_th
     provider.start(true);
     assert_eq!(published(&provider), before, "nothing changed");
     provider.stop();
-    assert!(provider.run(&command).status.success());
+    let changed = provider.run_stopped(&command);
+    assert!(changed.status.success(), "{changed:?}");
     provider.start(true);
     assert_ne!(published(&provider), before);
 }

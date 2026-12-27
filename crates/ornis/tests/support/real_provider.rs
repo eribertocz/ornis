@@ -199,6 +199,20 @@ impl RealProvider {
         command.args(arguments).output().expect("the command runs")
     }
 
+    /// The same once it is stopped. After an end by force, the only one of a test on Windows, it counts as running for 90 seconds,
+    /// as for a start.
+    pub fn run_stopped(&self, arguments: &[&str]) -> std::process::Output {
+        let limit = Deadline::after(Duration::from_secs(150));
+        loop {
+            let output = self.run(arguments);
+            let is_held = String::from_utf8_lossy(&output.stderr).contains("must be stopped first");
+            if !is_held || limit.remaining().is_none() {
+                return output;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
     /// The way to it, through the real door of the outbound connections.
     pub fn way(&self) -> ProviderOfThisComputer {
         let configuration = Configuration::parse(b"").expect("the defaults");
