@@ -259,6 +259,7 @@ DLV-8).
 | Backup helper: service, run by the system | `ornis-backup-helper` | The same |
 | Backup helper: its folder, that only the system opens, with `keys.json` | `/var/lib/ornis/secrets/backup-helper/` | `C:\ProgramData\Ornis\secrets\backup-helper\` |
 | Backup helper: its call, that only `ornis` opens | `/run/ornis-backup-helper/call` | `\\.\pipe\ornis-backup-helper` |
+| Backup helper: its call for BKP-2.11, that only an administrator of the computer opens | `/run/ornis-backup-helper/administrator` | `\\.\pipe\ornis-backup-helper-administrator` |
 | Account | `ornis-<module>`, also for its commands; `ornis` | `NT SERVICE\<service>` |
 
   1. The folders of Windows are those that the system states for programs and for shared data, `C:` being only the usual disk.
