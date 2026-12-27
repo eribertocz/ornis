@@ -9,6 +9,7 @@ use ornis_certificates::Address;
 use ornis_clock::ZoneSource;
 use ornis_durable::DiskError;
 use ornis_local_call::Caller;
+use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Target, TargetMember};
 use ornis_task::{Assistant, Context, Failure, Parameters, Step};
 use std::sync::Arc;
@@ -19,6 +20,8 @@ pub const PERMISSION_TASK: &str = "domain-permission";
 /// The time that it should take: the helper tries the key with a record of its own.
 const EXPECTED: Duration = Duration::from_secs(30);
 const ZONE: &str = "zone";
+/// The failure of something that a person cannot correct in what it gave.
+const FAILED: Failure = Failure::Disk(DiskError::Refused);
 
 /// What gives the permission of the domain.
 #[derive(Clone)]
@@ -70,35 +73,61 @@ impl DomainPermission {
     }
 }
 
+impl DomainPermission {
+    fn told(&self, given: Option<&Permission>, trouble: &Trouble) -> Failure {
+        let address = given.and_then(|given| Address::parse(&given.address));
+        let message = |address: Address| -> Option<ErrorMessage> {
+            trouble.message(address.as_str(), &address, &self.zone.zone())
+        };
+        address.and_then(message).map_or(FAILED, Failure::Error)
+    }
+
+    fn refused(&self, given: &Permission, error: &IssuingError) -> Failure {
+        match error {
+            IssuingError::Refused(reason) if reason == "dns-unreachable" => self.told(Some(given), &Trouble::DnsAbsent),
+            IssuingError::Refused(reason) if ["dns-refused", "permission", "record"].contains(&reason.as_str()) => {
+                self.told(Some(given), &Trouble::DnsRefused)
+            }
+            _ => FAILED,
+        }
+    }
+
+    /// Why `given` cannot be a permission. The helper asks the same again: here a person reads it before anything is done.
+    pub fn unmet(&self, given: &Permission) -> Option<Failure> {
+        let is_right = Address::parse(&given.address).is_some_and(|address| {
+            ornis_configuration::DnsName::parse(&given.zone).is_some() && delegations(&address, &given.zone).is_some()
+        });
+        (!is_right).then(|| self.told(Some(given), &Trouble::DnsRefused))
+    }
+
+    /// Give `given` to the helper, for `task`. After a cut there is none: the helper has it already, or it did not come.
+    pub fn give(&self, task: TaskIdentifier, given: Option<&Permission>) -> Result<(), Failure> {
+        let Some(given) = given else { return self.is_of(task) };
+        let permission = given.clone();
+        let asked = ask_for(self.issuing.as_ref(), task, &Ask::Permit { permission });
+        asked.map(drop).map_err(|error| self.refused(given, &error))
+    }
+
+    /// Whether the permission that is there is the one that `task` gave.
+    pub fn is_of(&self, task: TaskIdentifier) -> Result<(), Failure> {
+        let asked = ask_for(self.issuing.as_ref(), task, &Ask::DescribePermission {});
+        let there = asked.map_err(|_| FAILED)?.permission;
+        let is_of_task = there.is_some_and(|there| there.task == task.to_string());
+        is_of_task.then_some(()).ok_or(FAILED)
+    }
+
+    /// Bring back the permission that `task` replaced.
+    pub fn undo(&self, task: TaskIdentifier) -> Result<(), Failure> {
+        let undone = ask_for(self.issuing.as_ref(), task, &Ask::UndoPermit {});
+        undone.map(drop).map_err(|_| FAILED)
+    }
+}
+
 /// The one step: the helper tries the permission and keeps it.
 struct Give {
     door: DomainPermission,
     /// The permission; none after a cut.
     given: Option<Permission>,
-}
-
-/// The failure of something that a person cannot correct in what it gave.
-const FAILED: Failure = Failure::Disk(DiskError::Refused);
-
-impl Give {
-    fn told(&self, trouble: &Trouble) -> Failure {
-        let given = self.given.as_ref();
-        let address = given.and_then(|given| Address::parse(&given.address));
-        let message = |address: Address| -> Option<ErrorMessage> {
-            trouble.message(address.as_str(), &address, &self.door.zone.zone())
-        };
-        address.and_then(message).map_or(FAILED, Failure::Error)
-    }
-
-    fn refused(&self, error: &IssuingError) -> Failure {
-        match error {
-            IssuingError::Refused(reason) if reason == "dns-unreachable" => self.told(&Trouble::DnsAbsent),
-            IssuingError::Refused(reason) if ["dns-refused", "permission", "record"].contains(&reason.as_str()) => {
-                self.told(&Trouble::DnsRefused)
-            }
-            _ => FAILED,
-        }
-    }
 }
 
 impl Step for Give {
@@ -107,35 +136,19 @@ impl Step for Give {
     }
 
     fn check(&self, _: &Context<'_>) -> Vec<Failure> {
-        let Some(given) = &self.given else { return Vec::new() };
-        // The helper asks the same again: here a person reads it before anything is done.
-        let is_right = Address::parse(&given.address).is_some_and(|address| {
-            ornis_configuration::DnsName::parse(&given.zone).is_some() && delegations(&address, &given.zone).is_some()
-        });
-        if is_right {
-            Vec::new()
-        } else {
-            vec![self.told(&Trouble::DnsRefused)]
-        }
+        let unmet = self.given.as_ref().and_then(|given| self.door.unmet(given));
+        unmet.into_iter().collect()
     }
 
     fn apply(&self, context: &Context<'_>) -> Result<(), Failure> {
-        let Some(permission) = self.given.clone() else {
-            return self.verify(context);
-        };
-        let given = ask_for(self.door.issuing.as_ref(), context.task(), &Ask::Permit { permission });
-        given.map(drop).map_err(|error| self.refused(&error))
+        self.door.give(context.task(), self.given.as_ref())
     }
 
     fn verify(&self, context: &Context<'_>) -> Result<(), Failure> {
-        let asked = ask_for(self.door.issuing.as_ref(), context.task(), &Ask::DescribePermission {});
-        let there = asked.map_err(|_| FAILED)?.permission;
-        let is_of_task = there.is_some_and(|there| there.task == context.task().to_string());
-        is_of_task.then_some(()).ok_or(FAILED)
+        self.door.is_of(context.task())
     }
 
     fn undo(&self, context: &Context<'_>) -> Result<(), Failure> {
-        let undone = ask_for(self.door.issuing.as_ref(), context.task(), &Ask::UndoPermit {});
-        undone.map(drop).map_err(|_| FAILED)
+        self.door.undo(context.task())
     }
 }

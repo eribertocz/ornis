@@ -31,14 +31,14 @@ pub enum Ask {
     /// Seal it to a new recovery key, with the old one (BKP-2.5).
     SealAgain {
         /// The recovery key of before.
-        recovery: String,
+        recovery: Zeroizing<String>,
         /// The public half of the new one.
         recipient: String,
     },
     /// Make a new intermediate, with the recovery key (SEC-5.1).
     RenewIntermediate {
         /// The recovery key.
-        recovery: String,
+        recovery: Zeroizing<String>,
     },
     /// Say which permission of the domain there is, without its key (NET-3.8).
     DescribePermission {},
@@ -112,16 +112,6 @@ pub struct ToldPermission {
     pub key_name: String,
     /// Its algorithm.
     pub algorithm: String,
-}
-
-impl Drop for Ask {
-    fn drop(&mut self) {
-        if let Self::SealAgain { recovery, .. } | Self::RenewIntermediate { recovery } = self {
-            let mut bytes = std::mem::take(recovery).into_bytes();
-            bytes.fill(0);
-            std::hint::black_box(&bytes);
-        }
-    }
 }
 
 impl fmt::Debug for Ask {

@@ -97,11 +97,11 @@ fn arc_1_3_every_call_to_the_issuing_helper_is_of_its_schema() {
             recipient: text("age1"),
         },
         Ask::SealAgain {
-            recovery: text("AGE-SECRET"),
+            recovery: text("AGE-SECRET").into(),
             recipient: text("age1"),
         },
         Ask::RenewIntermediate {
-            recovery: text("AGE-SECRET"),
+            recovery: text("AGE-SECRET").into(),
         },
         Ask::DescribePermission {},
         Ask::Permit {
