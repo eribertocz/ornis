@@ -401,11 +401,11 @@ fn bkp_4_7_it_is_stamped_every_night_with_a_new_entry_and_at_once_after_a_rotati
 fn bkp_4_7_nothing_is_stamped_while_a_task_runs() {
     let world = World::new();
     let mut following = Following::stamps(&world);
-    let lock = FileName::new("lock").expect("a name");
-    let task = world.disk.lock(&lock).expect("readable").expect("free");
+    let journal = FileName::new("task.json").expect("a name");
+    world.disk.write(&journal, b"{}").expect("written");
     world.write(&following.state, Action::KeyRotated, Outcome::Done);
     assert_eq!(following.asked_now(), 0);
-    drop(task);
+    world.disk.remove(&journal).expect("removed");
     following.until("once it ended", |_| world.lines().len() == 2);
 }
 

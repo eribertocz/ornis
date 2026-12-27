@@ -8,7 +8,7 @@ use ornis_durable::{Disk, DiskError, FileName};
 use ornis_notices::Cause;
 use ornis_record::{Action, Entry, Outcome};
 use ornis_schedule::{Decision, QuietTime, Work, decide};
-use ornis_task::LOCK_FILE;
+use ornis_task::JOURNAL_FILE;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -57,8 +57,8 @@ fn is_urgent(entry: &Entry) -> bool {
 /// Whether a task runs now; what cannot be known counts as one. A backup copies the record first and then the rest of the state
 /// folder: a stamp of an entry that came meanwhile would say, after a restore, that the record was altered.
 fn has_a_task(state: &dyn Disk) -> bool {
-    let lock = FileName::new(LOCK_FILE).ok_or(DiskError::Refused);
-    !matches!(lock.and_then(|lock| state.lock(&lock)), Ok(Some(_)))
+    let journal = FileName::new(JOURNAL_FILE).ok_or(DiskError::Refused);
+    !matches!(journal.and_then(|journal| state.reader(&journal)), Ok(None))
 }
 
 impl RunningSeals {
