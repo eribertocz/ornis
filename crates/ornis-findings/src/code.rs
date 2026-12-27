@@ -76,6 +76,8 @@ pub enum Code {
     BackupFolderAbsent,
     /// The key does not open the backup (BKP-5.1).
     BackupKeyWrong,
+    /// No time-stamping service answers (BKP-4.2).
+    BackupSealsUnreachable,
     /// The manifest of a backup is not signed by the key expected (BKP-5.1).
     BackupSignatureInvalid,
     /// The restore test of a backup failed (BKP-3.3).
@@ -134,7 +136,7 @@ pub enum Code {
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 38] = [
+    pub const PLATFORM: [Self; 39] = [
         Self::ConfigurationInvalid,
         Self::TaskRunning,
         Self::StateUnusable,
@@ -146,6 +148,7 @@ impl Code {
         Self::BackupSpace,
         Self::BackupFolderAbsent,
         Self::BackupKeyWrong,
+        Self::BackupSealsUnreachable,
         Self::BackupSignatureInvalid,
         Self::BackupTestFailed,
         Self::InstallUnverified,
@@ -261,6 +264,7 @@ impl Code {
             Self::BackupSpace => "ORN_BKP_SPACE",
             Self::BackupFolderAbsent => "ORN_BKP_FOLDER_ABSENT",
             Self::BackupKeyWrong => "ORN_BKP_KEY_WRONG",
+            Self::BackupSealsUnreachable => "ORN_BKP_SEALS_UNREACHABLE",
             Self::BackupSignatureInvalid => "ORN_BKP_SIGNATURE_INVALID",
             Self::BackupTestFailed => "ORN_BKP_TEST_FAILED",
             _ => self.of_people(),

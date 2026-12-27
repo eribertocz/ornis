@@ -186,3 +186,6 @@
 "recovery-key.on-computer.failed" = "Nothing changed. Ornis does not answer on this computer, or it has no recovery key yet."
 "recovery-key.on-computer.close" = "Press Enter to close this window."
 "console.record.key-reviewed" = "Change of the recovery key reviewed"
+"error.seals-unreachable.happened" = "No time-stamping service gave a right answer. Nothing was turned on."
+"error.seals-unreachable.next" = "Check the connection to the internet and try again, or skip this step and turn it on later."
+"notice.outside-copy-stopped" = "The outside copy of the seals has not worked since {time}."

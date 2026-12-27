@@ -42,7 +42,7 @@ impl Cause {
             Self::ClockMoved => (Key::NOTICE_CLOCK_MOVED, Severe, "clock"),
             Self::SecondPasskey { .. } => (Key::NOTICE_SECOND_PASSKEY, Attention, "account"),
             Self::SecondAdministrator => (Key::NOTICE_SECOND_ADMINISTRATOR, Attention, "people"),
-            Self::OutsideCopy => (Key::NOTICE_OUTSIDE_COPY, Attention, "seals"),
+            Self::OutsideCopy | Self::OutsideCopyStopped { .. } => self.row_of_seals(),
             Self::NoDevice => (Key::NOTICE_NO_DEVICE, Attention, "devices"),
             Self::NoVersionCheck => (Key::NOTICE_NO_VERSION_CHECK, Attention, "versions"),
             Self::MemoryNearLimit { .. } => (Key::NOTICE_MEMORY_NEAR_LIMIT, Attention, "services"),
@@ -77,6 +77,15 @@ impl Cause {
             Key::NOTICE_PORT_TAKEN
         };
         (key, Severity::Severe, "address")
+    }
+
+    /// The row of a cause of the outside copy of the seals.
+    const fn row_of_seals(&self) -> Row {
+        let key = match self {
+            Self::OutsideCopy => Key::NOTICE_OUTSIDE_COPY,
+            _ => Key::NOTICE_OUTSIDE_COPY_STOPPED,
+        };
+        (key, Severity::Attention, "seals")
     }
 
     /// The row of a cause of the backups; the last one is that of any other, which never asks for it.

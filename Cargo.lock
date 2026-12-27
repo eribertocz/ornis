@@ -2109,6 +2109,7 @@ dependencies = [
 name = "ornis"
 version = "0.2.3"
 dependencies = [
+ "aws-lc-rs",
  "ornis-access",
  "ornis-acme",
  "ornis-authority",
@@ -2136,6 +2137,7 @@ dependencies = [
  "ornis-release-files",
  "ornis-release-sheet",
  "ornis-schedule",
+ "ornis-seals",
  "ornis-services",
  "ornis-task",
  "ornis-windows",

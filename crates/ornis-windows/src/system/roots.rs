@@ -3,10 +3,12 @@
 use crate::system::accounts::wide;
 use std::io;
 use windows_sys::Win32::Security::Cryptography::{
-    CERT_CONTEXT, CERT_QUERY_ENCODING_TYPE, CERT_STORE_ADD_NEW, CERT_STORE_OPEN_EXISTING_FLAG,
-    CERT_STORE_PROV_SYSTEM_W, CERT_STORE_READONLY_FLAG, CERT_SYSTEM_STORE_LOCAL_MACHINE,
-    CertAddEncodedCertificateToStore, CertCloseStore, CertDeleteCertificateFromStore, CertDuplicateCertificateContext,
-    CertEnumCertificatesInStore, CertOpenStore, HCERTSTORE, X509_ASN_ENCODING,
+    CERT_CHAIN_CONTEXT, CERT_CHAIN_PARA, CERT_CONTEXT, CERT_QUERY_ENCODING_TYPE, CERT_STORE_ADD_ALWAYS,
+    CERT_STORE_ADD_NEW, CERT_STORE_OPEN_EXISTING_FLAG, CERT_STORE_PROV_MEMORY, CERT_STORE_PROV_SYSTEM_W,
+    CERT_STORE_READONLY_FLAG, CERT_SYSTEM_STORE_LOCAL_MACHINE, CertAddEncodedCertificateToStore, CertCloseStore,
+    CertDeleteCertificateFromStore, CertDuplicateCertificateContext, CertEnumCertificatesInStore,
+    CertFreeCertificateChain, CertFreeCertificateContext, CertGetCertificateChain, CertOpenStore, HCERTSTORE,
+    X509_ASN_ENCODING,
 };
 
 /// The form of a certificate.
@@ -70,6 +72,56 @@ pub fn root_certificates() -> io::Result<Vec<Vec<u8>>> {
         Ok(())
     })?;
     Ok(roots)
+}
+
+/// Let Windows bring into its store the public root of the chain of `leaf` through `others`, all in DER: it does it the first
+/// time that a chain needs one, and may ask outside of the computer for it. What it thinks of the chain says nothing here.
+pub fn bring_root_of(leaf: &[u8], others: &[Vec<u8>]) -> io::Result<()> {
+    // SAFETY: a store in memory takes no name.
+    let store = unsafe { CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, std::ptr::null()) };
+    if store.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let store = Roots(store);
+    let add = |der: &[u8], added: *mut *mut CERT_CONTEXT| {
+        let length = u32::try_from(der.len()).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        // SAFETY: the store is open, `der` has `length` bytes, and `added` is empty or a place for one certificate.
+        let is_added = unsafe {
+            CertAddEncodedCertificateToStore(store.0, ENCODING, der.as_ptr(), length, CERT_STORE_ADD_ALWAYS, added)
+        };
+        (is_added != 0).then_some(()).ok_or_else(io::Error::last_os_error)
+    };
+    for other in others {
+        add(other, std::ptr::null_mut())?;
+    }
+    let mut end: *mut CERT_CONTEXT = std::ptr::null_mut();
+    add(leaf, &raw mut end)?;
+    let asked = CERT_CHAIN_PARA {
+        cbSize: u32::try_from(size_of::<CERT_CHAIN_PARA>()).map_err(io::Error::other)?,
+        ..Default::default()
+    };
+    let mut chain: *mut CERT_CHAIN_CONTEXT = std::ptr::null_mut();
+    // SAFETY: `end` is the certificate that was added to the open store, `asked` says its size, no time means now, and the chain
+    // and the certificate are freed once, here.
+    unsafe {
+        let nothing = std::ptr::null();
+        let engine = std::ptr::null_mut();
+        CertGetCertificateChain(
+            engine,
+            end,
+            nothing,
+            store.0,
+            &raw const asked,
+            0,
+            nothing.cast(),
+            &raw mut chain,
+        );
+        if !chain.is_null() {
+            CertFreeCertificateChain(chain);
+        }
+        CertFreeCertificateContext(end);
+    }
+    Ok(())
 }
 
 /// Trust the root `der`. One that is there already is a failure.

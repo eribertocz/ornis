@@ -18,6 +18,7 @@ pub mod office;
 pub mod output;
 pub mod rotation;
 pub mod run;
+pub mod seals;
 pub mod service_watch;
 pub mod state;
 pub mod stop;

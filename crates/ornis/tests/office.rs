@@ -596,5 +596,6 @@ fn prc_5_5_case_3e_and_prc_2_6_the_program_tells_what_is_wrong_and_goes_on() {
         "{messages:?}"
     );
     assert!(has("Accipiter has not answered since 2027-01-15"), "{messages:?}");
-    assert_eq!(notices(&folders), []);
+    // Nobody chose an outside copy of the seals yet (BKP-4.4).
+    assert_eq!(notices(&folders), [Cause::OutsideCopy]);
 }

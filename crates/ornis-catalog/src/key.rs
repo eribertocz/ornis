@@ -123,6 +123,7 @@ keys! {
     RECOVERY_KEY_FAILED = "recovery-key.on-computer.failed";
     RECOVERY_KEY_CLOSE = "recovery-key.on-computer.close";
     RECORD_KEY_REVIEWED = "console.record.key-reviewed";
+    NOTICE_OUTSIDE_COPY_STOPPED = "notice.outside-copy-stopped";
     FOLDER_NO_OWNERS = "folder.no-owners";
     FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
     FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
@@ -140,6 +141,7 @@ keys! {
     BUSY = "error.busy";
     TASK_UNSETTLED = "task.unsettled";
     TASK_UNFINISHED = "task.unfinished";
+    SEALS_UNREACHABLE = "error.seals-unreachable";
     TASK_NO_ROOM = "task.no-room";
     RECOVERY_KEY_OTHER = "error.recovery-key-other";
     RECOVERY_KEY_GROUP = "error.recovery-key-group";

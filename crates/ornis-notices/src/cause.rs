@@ -116,6 +116,12 @@ pub enum Cause {
     SecondAdministrator,
     /// The seals have no outside copy.
     OutsideCopy,
+    /// The outside copy does not work (BKP-4.7).
+    OutsideCopyStopped {
+        /// When it worked for the last time, or was turned on.
+        #[serde(with = "ornis_clock::instant")]
+        since: SystemTime,
+    },
     /// The backup folder has little room.
     BackupRoomLow,
     /// No other device arrived yet.
@@ -260,6 +266,7 @@ impl Cause {
             | (Self::CompanyCertificate { .. }, Self::CompanyCertificate { .. })
             | (Self::BackupMissed { .. }, Self::BackupMissed { .. })
             | (Self::PublicAddress { .. }, Self::PublicAddress { .. })
+            | (Self::OutsideCopyStopped { .. }, Self::OutsideCopyStopped { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
             _ => self == other,
         }
@@ -296,7 +303,9 @@ impl Cause {
             | Self::BackupNoneInFolder { folder } => message.with("folder", folder),
             Self::MemoryNearLimit { service } => message.with("service", service),
             Self::CompanyCertificate { end, .. } => message.with("date", zone.local(*end).0.to_string()),
-            Self::BackupMissed { next } => message.with("time", zone.written(*next)),
+            Self::BackupMissed { next: time } | Self::OutsideCopyStopped { since: time } => {
+                message.with("time", zone.written(*time))
+            }
             Self::RecordAltered { entry } => message.with("entry", entry.to_string()),
             _ => message,
         }

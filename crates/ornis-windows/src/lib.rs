@@ -58,7 +58,7 @@ pub use system::registry::{say_settled, set_service_environment, smart_app_contr
 #[cfg(windows)]
 pub use system::removal::remove_tree;
 #[cfg(windows)]
-pub use system::roots::{distrust_roots, root_certificates, trust_root};
+pub use system::roots::{bring_root_of, distrust_roots, root_certificates, trust_root};
 #[cfg(windows)]
 pub use system::services::{install_service, remove_service, service_process, start_service};
 #[cfg(windows)]

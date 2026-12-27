@@ -187,3 +187,6 @@
 "recovery-key.on-computer.failed" = "Nada cambió. Ornis no responde en esta computadora, o todavía no tiene clave de recuperación."
 "recovery-key.on-computer.close" = "Pulse Intro para cerrar esta ventana."
 "console.record.key-reviewed" = "Cambio de la clave de recuperación revisado"
+"error.seals-unreachable.happened" = "Ningún servicio de sellado de tiempo dio una respuesta correcta. No se activó nada."
+"error.seals-unreachable.next" = "Compruebe la conexión a internet e inténtelo de nuevo, u omita este paso y actívelo más tarde."
+"notice.outside-copy-stopped" = "La copia externa de los sellos no funciona desde {time}."

@@ -43,6 +43,7 @@
               "service": { "type": "string" },
               "next": { "$ref": "#/$defs/instant" },
               "end": { "$ref": "#/$defs/instant" },
+              "since": { "$ref": "#/$defs/instant" },
               "entry": { "type": "integer", "minimum": 1 },
               "count": { "type": "integer", "minimum": 1 },
               "action": { "type": "string", "pattern": "^console\\.record\\.[a-z-]+$" }

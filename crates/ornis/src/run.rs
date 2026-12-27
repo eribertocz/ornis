@@ -12,11 +12,12 @@ use crate::network::{NetworkDoors, RunningNetwork};
 use crate::office::{Office, is_unsettled};
 use crate::output::Output;
 use crate::rotation::{Rotations, rotations_of};
+use crate::seals::{RunningSeals, seals_of};
 use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
 use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
-use ornis_clock::{Clock, Monotonic, ZoneSource};
+use ornis_clock::{Clock, Monotonic, Zone, ZoneSource};
 use ornis_configuration::{CONFIGURATION_FILE, Configuration, IdentityPath};
 use ornis_durable::{Disk, DocumentError, Level, SystemDisk};
 use ornis_findings::Code;
@@ -161,10 +162,11 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
             following,
             of_company,
             backups,
+            seals: seals_of(&configuration, parts, &state),
         };
         Ok((state, engine, people))
     });
-    let (mut state, engine, people) = match started {
+    let (mut state, engine, mut people) = match started {
         Ok(started) => started,
         Err(message) => {
             output.error(&message);
@@ -174,7 +176,7 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
     let network = RunningNetwork::start(&configuration, parts, people.assistants.domain.as_ref());
-    go_on(&mut state, &engine, parts, (network, &people), output, stop).await;
+    go_on(&mut state, &engine, parts, (network, &mut people), output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     STOPPED
 }
@@ -186,13 +188,18 @@ struct People {
     of_company: Option<CompanyAdministrators>,
     /// The backups, which are followed beside them.
     backups: Option<RunningBackups>,
+    /// The outside copy of the record.
+    seals: Option<RunningSeals>,
 }
 
 impl People {
-    /// Whether an administrator of the company still signs in (ACS-5.3).
-    fn look_at_company(&self, board: &mut Board, now: SystemTime) {
+    /// Follow the outside copy, and look whether an administrator of the company still signs in (ACS-5.3).
+    fn look_beside(&mut self, state: &mut State, now: SystemTime, zone: &Zone) {
+        if let Some(seals) = &mut self.seals {
+            seals.follow(state, now, zone);
+        }
         if let Some(change) = self.of_company.as_ref().and_then(|company| company.look(now)) {
-            change.apply(board, now);
+            change.apply(&mut state.board, now);
         }
     }
 }
@@ -303,7 +310,7 @@ async fn go_on(
     state: &mut State,
     engine: &Engine,
     parts: &Parts,
-    (network, people): (Option<RunningNetwork>, &People),
+    (network, people): (Option<RunningNetwork>, &mut People),
     output: &mut Output<'_>,
     stop: impl Future<Output = ()>,
 ) {
@@ -333,7 +340,7 @@ async fn go_on(
         if let Some(backups) = &people.backups {
             backups.follow(state, parts.clock.now(), &parts.zone.zone());
         }
-        people.look_at_company(&mut state.board, parts.clock.now());
+        people.look_beside(state, parts.clock.now(), &parts.zone.zone());
         watch.look(state, parts.clock.as_ref(), parts.monotonic.as_ref());
         if let Some(office) = &parts.office {
             for down in services.look(&office.services, parts.clock.as_ref(), parts.monotonic.as_ref()) {

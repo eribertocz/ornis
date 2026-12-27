@@ -159,6 +159,7 @@ fn every_cause() -> Vec<Cause> {
         },
         Cause::SecondAdministrator,
         Cause::OutsideCopy,
+        Cause::OutsideCopyStopped { since: now() },
         certificate(CertificateLevel::LastThird),
         Cause::BackupRoomLow,
         disk(DiskLevel::Low),
@@ -226,7 +227,7 @@ fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
             (cause.key().identifier().to_owned(), (severity.to_owned(), place))
         })
         .collect();
-    assert_eq!(written.len(), 43);
+    assert_eq!(written.len(), 44);
     for (key, row) in written {
         assert_eq!(specified.get(&key), Some(&row), "{key}");
     }
