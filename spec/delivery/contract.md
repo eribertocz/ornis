@@ -31,7 +31,8 @@ other files of this directory. What a module publishes for one version under the
   (`requests/`). The major version that makes it mandatory is published at least 90 days
   [Default] after that minor version.
   From `ornis` 1.0.0,
-  `ornis` keeps accepting the packages of the versions before until its own next major version, and at least 90 days [Default] (RDM-4.15).
+  `ornis` keeps accepting, with a warning, the packages of the versions of C6 before, in every version until its own next major one. That one accepts
+  only the new version of C6 (RDM-4.15).
 - **DLV-1.5.** Every release declares, in its release sheet, the one C6 version it meets
   (DLV-5). A release meets C6 `X.Y` when it meets every mandatory requirement of `X.Y`.
 - **DLV-1.11.** **One version of C6 before 1.0.0.** Before its 1.0.0, each version of `ornis` reads one version of C6 and no other, minor versions

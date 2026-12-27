@@ -154,9 +154,10 @@ A version is released only when every gate that applies to it passes on the tag 
   and what to write (CFG-1.5), without knowing the former form: the person corrects the file by hand [Maintainer, decision 89].
 - **RDM-4.15.** **From 1.0.0, compatibility.** What is replaced keeps working, with a warning that names the new form, until the next major
   version: what 1.4 replaces works in every 1.x and is removed in 2.0.0. Only a major version removes anything; it is announced at least one minor
-  version before, and removes all the code of the former form [Maintainer, decision 89].
+  version before. The major version removes all the code of the former form and the tests of compatibility of the versions before, which
+  start again from it, and one form is left: using the former one is the error of RDM-4.14 [Maintainer, decision 89].
 - **RDM-4.16.** **Always, contracts.** What another project reads (a contract, a schema, an interface) has its own version. It does not break
   without a new version of it, sent before to the projects that use it (DLV-1.4 for C6, CMP-7.4 for the table). Before 1.0.0 `ornis` reads one
-  version of each contract, the one in force, and no other (DLV-1.11) [Maintainer, decision 89].
+  version of each contract, the one in force, and no other (DLV-1.11); from 1.0.0, a major version starts again with only the new one, and the projects that use the contract are told at least one version before [Maintainer, decision 89].
 - **RDM-4.17.** **Always, data.** No version loses data of the user: an upgrade takes them to the new version (DLV-11 for a module, UPG-1.23 for
   `ornis`). This is for data, never for what a person writes by hand, such as `ornis.toml` [Maintainer, decision 89].

@@ -8,7 +8,8 @@
    the reader of the former form, its warnings and any converter. No command converts it. Using the former form is an ordinary error with the file, the
    line and what to write; the person corrects it by hand. The release notes say what changed and how it is written now.
 2. **From 1.0.0 there is.** What is replaced keeps working, with a warning that names the new form, until the next major version. Only a major
-   version removes anything, announced at least one minor version before, and it removes all the code of the former form.
+   version removes anything, announced at least one minor version before. It removes all the code of the former form, accepts only the new version of
+   each contract, and deletes the tests of compatibility of the versions before, which start again.
 3. **Always.** The data of the user are never lost: an upgrade takes them to the new version. What another project reads has its own version,
    and does not break without a new one and without telling the projects that use it before.
 
