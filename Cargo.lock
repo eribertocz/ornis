@@ -2420,6 +2420,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-key-rotation"
+version = "0.2.3"
+dependencies = [
+ "ornis-catalog",
+ "ornis-random",
+]
+
+[[package]]
 name = "ornis-local-call"
 version = "0.2.3"
 dependencies = [

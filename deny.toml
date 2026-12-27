@@ -63,6 +63,7 @@ allow = [
     "ornis-identity",
     "ornis-image",
     "ornis-issuing-helper",
+    "ornis-key-rotation",
     "ornis-local-call",
     "ornis-macos",
     "ornis-mail",

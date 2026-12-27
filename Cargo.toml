@@ -22,6 +22,7 @@ members = [
     "crates/ornis-identity",
     "crates/ornis-image",
     "crates/ornis-issuing-helper",
+    "crates/ornis-key-rotation",
     "crates/ornis-local-call",
     "crates/ornis-macos",
     "crates/ornis-module",
