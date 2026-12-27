@@ -48,8 +48,9 @@ Standard: the age file format (age-encryption.org/v1).
   they need, by the size of the last good backup. With fewer, it says before the confirmation (ACS-3.5) how many are deleted, and they are deleted after the next good backup (BKP-1.1).
 
 - **BKP-1.9.** **What `ornis` knows of its backups** is in `backups.json`, in the state folder (PRC-7.4): `{"version":1,"folder":{"path":"<path>","identifier":"<32 hexadecimal digits>"} or null,"backups":[{"instant":"<instant>",
-  "folder":"<path>","bytes":<number>,"sha256":"<digest>","outcome":"good" or "failed","code":"<code>" or null}],"tested":{"instant":"<instant>","backup":"<instant>","outcome":"good" or "failed"} or null,"offered":"<instant>" or null,"paused":["<service>"]}`.
-  `offered` is the last notice of BKP-3.2, and `paused` what a pause has still to start again. `ornis` deletes only a file that this list names and whose content has that digest.
+  "folder":"<path>","bytes":<number>,"sha256":"<digest>","outcome":"good" or "failed","code":"<code>" or null,
+  "check_code":"<64 hexadecimal digits>" or null,"recovery":"<SHA-256 of the text of its recipient>" or null}],"tested":{"instant":"<instant>","backup":"<instant>","outcome":"good" or "failed"} or null,"offered":"<instant>" or null,"paused":["<service>"]}`.
+  `check_code` is the fingerprint of BKP-2.3 and `recovery` says for which recovery key it was made; the backup helper tells both, and they are `null` in one that failed. `offered` is the last notice of BKP-3.2, and `paused` what a pause has still to start again. `ornis` deletes only a file that this list names and whose content has that digest.
 - **BKP-1.10.** **Which folder it is.** When a folder is chosen, `ornis` writes in it `ornis-folder.json`, `{"version":1,"identifier":"<32 hexadecimal digits>"}`, drawn at random, and keeps the same in `backups.json`. Before each use both are
   compared, and with another or none the folder is not there (BKP-1.7): another disk may hold an `ornis-backups` of its own. The file says nothing of the installation, and proves nothing against somebody who has the disk: that is
   the work of the signature.
@@ -87,7 +88,8 @@ Standard: the age file format (age-encryption.org/v1).
   useless once the computer is lost. The console states it when the key is shown.
 - **BKP-2.5.** "Rotate the recovery key" shows a new key and, after the next good backup, deletes
   every backup made for the old one, after a confirmation (ACS-3.5) that says so. Without the old key, which is the usual reason to rotate,
-  NET-2.9 applies.
+  NET-2.9 applies. After each good backup, every other one of its folder with another `recovery` (BKP-1.9) is deleted, whatever BKP-1.1 keeps, an archive of BKP-5.2 too, also when a cut came in between. Those of an earlier folder (BKP-1.8) are not
+  touched, because its disk may not be there: the outcome names that folder and says that its backups still open with the earlier key.
 - **BKP-2.11.** **Who allows a new recovery key.** Once there is a confirmed key, the backup helper makes another only with one of these two, which it checks by itself:
   1. **The key in use.** The console asks for it, scanned from the sheet or typed as in a restore, and the helper compares it with the recipient that it keeps. Another one is refused (`ORN_BKP_KEY_WRONG`) and nothing changes.
      Whoever has it can already read the backups, so it gives nothing new.
@@ -99,7 +101,8 @@ Standard: the age file format (age-encryption.org/v1).
   The new key waits beside the one in use, which stays in force until a person confirms the new one (BKP-2.2): before that, a cut or a cancellation leaves everything as it was, and the one that waits is deleted, at the latest at the end of
   the task. Until the confirmation, the same permission also makes another that replaces the one that waits. With the confirmation, the root key is sealed to the new one first (NET-2.9), and then the helper puts it in force; what is
   cut between the two is finished at the next start, without asking for any key. The next backup is encrypted to the new one, and only a good one deletes the earlier ones (BKP-2.5). The key typed is held only in memory, and forgotten
-  when the task ends. An `ornis` that was already taken over still sees the key that a person types and the one that it shows: BKP-2.11 stops it from doing this alone. The rotation is recorded (ADM-6.1), saying which of the two allowed it, and is a severe notice to every administrator (`notice.recovery-key-changed`).
+  when the task ends. An `ornis` that was already taken over still sees the key that a person types and the one that it shows: BKP-2.11 stops it from doing this alone. The rotation is recorded (ADM-6.1), saying which of the two allowed it, and is a severe notice to every administrator (`notice.recovery-key-changed`), solved when one marks it as reviewed, which is an entry of the record.
+  The command reads one line: `yes`, `y`, `sí`, `si` or `s`, in capitals or not, is yes, and anything else is no. Its exit code is 0 when it is allowed, 1 when it is not, and 2 with wrong arguments.
 
 - **BKP-2.7.** **Names that travel.** A backup fails, naming the file (`ORN_BKP_INCOMPLETE`), when a
   path cannot exist on every platform: a component that is `..`, that holds a backslash, a colon, any
@@ -114,7 +117,7 @@ Standard: the age file format (age-encryption.org/v1).
   recovery key, which stays the same. Its QR code is `ORNIS1::<fingerprint>`: read in a restore, it fills only the check code, and the person scans the earlier
   sheet for the key; the order of the two does not matter, and the code of the sheet with the empty key wins. The code is no secret: nothing is typed to confirm it, and the console shows it again at
   any time. The new signing key signs from the next good backup after the person says that the sheet is kept; until then the earlier key signs, and a lasting
-  notice says so (`notice.check-code-not-kept`). The new installation key counts from the next good backup, without a sheet. The backups
+  notice says so (`notice.check-code-not-kept`). The new installation key counts from the next good backup, without a sheet. The backup helper keeps the earlier keys until it has itself checked, whole, a backup made with the new ones; until then it opens a backup with either. The backups
   made before stay valid: they open with the recovery key and are checked with the fingerprint of
   the sheet of their time, which the console names for each backup, until BKP-1.1 deletes them. The
   screen says to keep the earlier sheet until that day.
@@ -140,6 +143,15 @@ Standard: the age file format (age-encryption.org/v1).
   offered as "a copy", not as independent proof, unless it is append-only storage. When neither service answers
   while they are turned on, `ORN_BKP_SEALS_UNREACHABLE`: nothing is turned on and the person may skip (BKP-4.4).
 - **BKP-4.3.** The head of the record of `ornis` (ADM-6.2) is stamped with the seals.
+- **BKP-4.7.** **The stamps of the record.** What is stamped is the `head` of `record-head.json`, and nothing else leaves; the seals of Accipiter stay its own (OPEN-10, BKP-4.5).
+  - *When.* Once a day at the quiet hour when the record has a new entry, and after a rescue, a restore and a rotation. It pauses nobody, so a missed one runs at the next start.
+  - *Which answer is right.* It is granted; it has the same digest, SHA-256 or stronger, and the same nonce; it is signed by a certificate for time stamps alone, with a chain to a root that this computer trusts, and brings its certificates, so
+    that it can be checked later without asking anybody. Any other is refused and not kept. No redirect is followed, an answer has at most 64 KiB, and a question ends in 30 seconds [Default].
+  - *Turning it on.* One service that answers right is enough, and the outcome names the other.
+  - *Where they are.* `stamps.jsonl`, in the state folder (PRC-7.4) and so in every backup, only added to, one line for each: `{"version":1,"entry":<n>,"head":"<sha256>","instant":"<instant of the answer>","service":"<address>","token":"<base64 of the token>"}`.
+    A stamp of an entry whose digest is no longer that of the record is an alteration of the record (ADM-6.5).
+  - *With a folder.* A new file `ornis-seals/ornis/head-<entry>.json` with the bytes of `record-head.json`. No file is ever replaced.
+  - *When it stops.* After 3 days [Default] without any, `notice.outside-copy-stopped`, which goes with the next one.
 - **BKP-4.4.** If skipped, a lasting notice stays until it is turned on or marked "Not wanted";
   that choice is recorded.
 - **BKP-4.5.** **Every module that seals.** When the person chose a folder in BKP-4.2, each module with `outside_place` (DLV-6.9) receives a folder of its
@@ -284,6 +296,11 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 16 | Undo a restore over a running installation | State of the archive back | BKP-5.5 |
 | 16b | Both time-stamping services without answer at the first start | `ORN_BKP_SEALS_UNREACHABLE`; the step can be skipped, with its lasting notice | BKP-4.2 |
 | 17 | First start that skips the outside copy; then a time-stamping service whose answer does not match the seal | Lasting notice; answer refused | BKP-4.2, BKP-4.4 |
+| 17b | An answer with another nonce, with another digest, of a certificate for something else, of a root that is not trusted, cut, of 65 KiB, with a redirect, and one that never ends; one of the two services right | Refused, and nothing kept, each time; turned on, naming the other | BKP-4.7 |
+| 17c | The record written again with a chain that is right, after a stamp | The severe notice of an altered record | BKP-4.7, ADM-6.5 |
+| 17d | No service answers for 3 days, and then one does | The notice, and it goes | BKP-4.7 |
+| 14d | A rotation of the signing key and of the installation key, and a backup that fails, one that is cut and one that is good | The earlier keys open and sign until the good one is checked by the helper; then only the new ones | BKP-2.6 |
+| 15f | Backups with the earlier recovery key in the folder in use and in an earlier one; then a good one with the new key, cut before the deletion | Deleted at the next look; the others stay, and the outcome names their folder | BKP-2.5 |
 | 18 | On Monday A is the only administrator; on Tuesday A names B and B removes A; restore to Monday | Services held until an administrator is named or created; then A removed | BKP-5.6 |
 | 19 | A passkey removed and a key rotated after X | The passkey is refused; the key is rotated again | BKP-5.6 |
 | 20 | Restore at the first start of a new computer | Steps in the order of BKP-5.7; one authority, one recovery key, those of the backup | BKP-5.7 |

@@ -87,7 +87,7 @@ These keys are added by the issue that uses them, and are unknown (CFG-1.1) unti
 | `address.dns_key_name` | DNS name | — | NET-3.2 |
 | `address.dns_key_algorithm` | `hmac-sha256` \| `hmac-sha512` | `hmac-sha256` | NET-3.2 |
 | `seals.folder` | path | — | BKP-4.2 |
-| `seals.timestamp_services` | list of two addresses | — | BKP-4.2 |
+| `seals.timestamp_services` | list of two addresses, `https` or `http`, without user, password, query or fragment, on two hosts | — | BKP-4.2 |
 | `mail.security` | `tls` \| `starttls` | `tls` | ACS-6.2 |
 | `mail.sender` | mail address | — | ACS-6.2 |
 | `mail.user` | text | — | ACS-6.2 |
@@ -118,11 +118,13 @@ The answers file of INS-3.4 has the same keys.
 | 3 | The ACME authority | `chosen` (own domain) | What ACME requires (NET-3) |
 | 4 | The customer's DNS provider | `chosen` (own domain) | The challenge records (NET-3.2) |
 | 5 | The identity provider | `always` | Discovery, keys, administration (IDP) |
-| 6 | Two RFC 3161 time-stamping services, or the chosen folder | `chosen` | Seal hashes only (BKP-4) |
+| 6 | Two RFC 3161 time-stamping services, or the chosen folder. The only row that may use `http`: the answer is signed (BKP-4.7) | `chosen` | Seal hashes only (BKP-4) |
 | 7 | The customer's mail server | `chosen` | Invitations and notices (NTC-1.2) |
 
 - **CFG-3.4.** The program refuses any host outside the rows. Those of rows 3, 4 and 6 are given at
   start from the configuration; without them, the row is closed.
+- **CFG-3.8.** **What the system does by itself.** Windows brings into its store, from its maker, a public root that a chain needs: that is a connection of the system, not of
+  `ornis`, and follows the settings of the system. `ornis` never lets the system follow an address that a certificate names (Authority Information Access): who sent it chose that address.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
 - **CFG-3.6.** CFG-3.2 holds for every port, and has two exceptions, both direct:
   1. a connection to a loopback address of this computer. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4);
