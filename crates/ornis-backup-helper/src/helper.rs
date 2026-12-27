@@ -157,7 +157,7 @@ impl Helper {
             Ask::AllowNewRecoveryKey {} => self.allow_new_recovery_key().map(nothing),
             Ask::MakeComputerKeys {} => self.make_computer_keys(task),
             Ask::KeepCheckCode { fingerprint } => self.keep_check_code(fingerprint).map(nothing),
-            Ask::SettleComputerKeys {} => self.settle_computer_keys().map(nothing),
+            Ask::SettleComputerKeys { backup } => self.settle_computer_keys(backup).map(nothing),
             Ask::Measure {} => self.measure(&self.row()?),
             Ask::Empty { module } => {
                 let row = self.row()?;

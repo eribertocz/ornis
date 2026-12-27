@@ -70,7 +70,7 @@
           "required": [
             "key",
             "is_used",
-            "is_proved"
+            "proved_by"
           ],
           "properties": {
             "key": {
@@ -81,9 +81,12 @@
               "description": "Whether the next backup is made with it.",
               "type": "boolean"
             },
-            "is_proved": {
-              "description": "Whether the helper checked, whole, a backup made with it.",
-              "type": "boolean"
+            "proved_by": {
+              "description": "The instants of the backups made with it that the helper checked, whole.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },
@@ -97,7 +100,7 @@
           "required": [
             "key",
             "is_used",
-            "is_proved"
+            "proved_by"
           ],
           "properties": {
             "key": {
@@ -108,9 +111,12 @@
               "description": "Whether the next backup is made with it.",
               "type": "boolean"
             },
-            "is_proved": {
-              "description": "Whether the helper checked, whole, a backup made with it.",
-              "type": "boolean"
+            "proved_by": {
+              "description": "The instants of the backups made with it that the helper checked, whole.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         }

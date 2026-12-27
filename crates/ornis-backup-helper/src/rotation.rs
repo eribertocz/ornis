@@ -27,17 +27,21 @@ impl KeptKeys {
         until.is_some_and(|until| until.duration_since(now).is_ok_and(|left| left <= ALLOWED))
     }
 
-    /// Put each key that is proved in force: the earlier one is forgotten.
-    fn settle(&mut self) {
-        let Some(waiting) = &mut self.waiting else { return };
+    /// Put each key that the backup of the instant `backup` proved in force: the earlier one is forgotten. Whether there was any.
+    fn settle(&mut self, backup: &str) -> bool {
+        let Some(waiting) = &mut self.waiting else { return false };
+        let mut is_any = false;
         for (waiting, in_use) in [
             (&mut waiting.installation, &mut self.installation_key),
             (&mut waiting.signing, &mut self.signing_key),
         ] {
-            if let Some(proved) = waiting.take_if(|waiting| waiting.is_proved) {
+            let is_proved = |waiting: &mut WaitingKey| waiting.proved_by.iter().any(|known| known == backup);
+            if let Some(proved) = waiting.take_if(is_proved) {
                 *in_use = proved.key;
+                is_any = true;
             }
         }
+        is_any
     }
 }
 
@@ -46,7 +50,7 @@ impl WaitingKey {
         Self {
             key,
             is_used,
-            is_proved: false,
+            proved_by: Vec::new(),
         }
     }
 }
@@ -152,8 +156,6 @@ impl Helper {
             if kept.waiting.as_ref().is_some_and(|waiting| waiting.task == task) {
                 return Ok(false);
             }
-            // The last good backup may be of a key that waited until now.
-            kept.settle();
             kept.waiting = Some(WaitingKeys {
                 task,
                 installation: Some(WaitingKey::new(InstallationKey::generate().expose(), true)),
@@ -177,9 +179,9 @@ impl Helper {
         })
     }
 
-    /// Note that a whole backup was right that the keys at these places opened and signed: the first is the one that waits,
+    /// Note that the backup of the instant `backup` was whole and right, that the keys at these places opened and signed: the first is the one that waits,
     /// when there are two.
-    pub(crate) fn prove(&self, opened_by: Option<usize>, signed_by: usize) -> Result<(), Refusal> {
+    pub(crate) fn prove(&self, backup: &str, opened_by: Option<usize>, signed_by: usize) -> Result<(), Refusal> {
         self.change(|kept| {
             let Some(waiting) = &mut kept.waiting else {
                 return Ok(false);
@@ -190,23 +192,18 @@ impl Helper {
                 (&mut waiting.signing, Some(signed_by)),
             ] {
                 let proved = waiting.as_mut().filter(|waiting| waiting.is_used && place == Some(0));
-                if let Some(proved) = proved {
-                    is_new |= !std::mem::replace(&mut proved.is_proved, true);
+                if let Some(proved) = proved.filter(|proved| proved.proved_by.iter().all(|known| known != backup)) {
+                    proved.proved_by.push(backup.to_owned());
+                    is_new = true;
                 }
             }
             Ok(is_new)
         })
     }
 
-    /// Put the keys that a right backup proved in force, once `ornis` keeps that backup. Without one, nothing.
-    pub(crate) fn settle_computer_keys(&self) -> Result<(), Refusal> {
-        self.change(|kept| {
-            let is_proved = |waiting: &Option<WaitingKey>| waiting.as_ref().is_some_and(|waiting| waiting.is_proved);
-            let waiting = kept.waiting.as_ref();
-            let is_any = waiting.is_some_and(|waiting| is_proved(&waiting.installation) || is_proved(&waiting.signing));
-            kept.settle();
-            Ok(is_any)
-        })
+    /// Put the keys that the backup of the instant `backup` proved in force, once `ornis` keeps that one. With another, nothing.
+    pub(crate) fn settle_computer_keys(&self, backup: &str) -> Result<(), Refusal> {
+        self.change(|kept| Ok(kept.settle(backup)))
     }
 
     /// Do `change` to the keys, and write them when it says that it changed something.

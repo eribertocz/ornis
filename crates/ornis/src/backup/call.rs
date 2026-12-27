@@ -33,7 +33,10 @@ pub enum Ask {
         fingerprint: String,
     },
     /// Put the keys that wait in force, once a good backup of them is kept.
-    SettleComputerKeys {},
+    SettleComputerKeys {
+        /// The instant of that backup.
+        backup: String,
+    },
     /// How many bytes a backup would have.
     Measure {},
     /// Empty the exchange folder of a module.

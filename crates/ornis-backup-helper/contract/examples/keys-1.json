@@ -11,12 +11,14 @@
     "installation": {
       "key": "another invented identity of age",
       "is_used": true,
-      "is_proved": false
+      "proved_by": [
+        "2026-12-26T07:30:00Z"
+      ]
     },
     "signing": {
       "key": "another invented seed",
       "is_used": false,
-      "is_proved": false
+      "proved_by": []
     }
   },
   "waiting_recovery": {

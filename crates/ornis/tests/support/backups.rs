@@ -233,7 +233,10 @@ impl Helper {
             _ => json!({ "outcome": "failed", "reason": "format", "code": "ORN_BKP_INCOMPLETE" }),
         })?;
         let opened_by = typed.is_none().then_some(checked.opened_by());
-        keys.prove([opened_by, Some(checked.signed_by())]);
+        keys.prove(
+            &checked.manifest().instant.written(),
+            [opened_by, Some(checked.signed_by())],
+        );
         let manifest = checked.manifest();
         let modules = manifest.parts.iter().filter(|part| part.method != Method::None);
         let modules: Vec<&str> = modules.map(|part| part.name.as_str()).collect();

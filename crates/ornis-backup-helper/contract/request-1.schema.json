@@ -124,15 +124,20 @@
           }
         },
         {
-          "description": "Put the keys that wait in force, once the helper checked a backup made with them.",
+          "description": "Put the keys that wait in force, once ornis keeps a backup made with them that the helper checked.",
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "kind"
+            "kind",
+            "backup"
           ],
           "properties": {
             "kind": {
               "const": "settle-computer-keys"
+            },
+            "backup": {
+              "description": "The instant of that backup.",
+              "type": "string"
             }
           }
         },

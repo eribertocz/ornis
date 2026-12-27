@@ -62,8 +62,10 @@ fn rotate(world: &World, task: &str) -> Value {
     made
 }
 
-fn settle(world: &World) {
-    assert_eq!(world.ask(&json!({ "kind": "settle-computer-keys" }))["outcome"], "done");
+/// `ornis` keeps the backup that has this `answer`.
+fn settle(world: &World, answer: &Value) {
+    let asked = json!({ "kind": "settle-computer-keys", "backup": answer["instant"] });
+    assert_eq!(world.ask(&asked)["outcome"], "done");
 }
 
 fn keep_sheet(world: &World, code: &Value) -> Value {
@@ -194,7 +196,7 @@ fn bkp_2_6_case_14b_the_new_signing_key_waits_until_its_sheet_is_kept() {
     let (backup, answer) = world.backup();
     assert_eq!(answer["fingerprint"], earlier, "nobody said that the sheet is kept");
     assert_eq!(check(&world, &backup)["outcome"], "done");
-    settle(&world);
+    settle(&world, &answer);
     assert_eq!(describe(&world)["waiting_fingerprint"], new);
     // The sheet of another rotation is not the one that waits.
     assert_eq!(keep_sheet(&world, &earlier)["outcome"], "refused");
@@ -202,7 +204,7 @@ fn bkp_2_6_case_14b_the_new_signing_key_waits_until_its_sheet_is_kept() {
     let (next, answer) = world.backup();
     assert_eq!(answer["fingerprint"], new);
     assert_eq!(check(&world, &next)["outcome"], "done");
-    settle(&world);
+    settle(&world, &answer);
     let told = describe(&world);
     assert_eq!(told["fingerprint"], new);
     assert!(told.get("waiting_fingerprint").is_none());
@@ -217,27 +219,31 @@ fn bkp_2_6_case_14b_the_new_signing_key_waits_until_its_sheet_is_kept() {
 fn bkp_2_6_case_14d_and_sec_5_3_an_earlier_key_is_forgotten_only_after_a_whole_backup_of_the_new_one() {
     let world = World::new();
     let _key = world.first_key();
-    let (old, _) = world.backup();
+    let (old, of_old) = world.backup();
+    world.clock.forward(24 * 60 * MINUTE);
     let before = world.kept_text();
     let made = rotate(&world, OTHER_TASK);
     keep_sheet(&world, &made["waiting_fingerprint"]);
     // `ornis` says that a backup was right, and none was.
-    settle(&world);
+    settle(&world, &of_old);
     assert_eq!(
         check(&world, &old)["outcome"],
         "done",
         "the earlier keys are still there"
     );
-    settle(&world);
-    let (new, _) = world.backup();
+    settle(&world, &of_old);
+    let (new, of_new) = world.backup();
     let cut = check(&world, &new[..new.len() - 40]);
     assert_eq!(cut["outcome"], "failed");
-    settle(&world);
+    settle(&world, &of_old);
     assert_eq!(check(&world, &old)["outcome"], "done");
     // It is right, and until it has its name the one of before is the last good one.
     assert_eq!(check(&world, &new)["outcome"], "done");
     assert_eq!(check(&world, &old)["outcome"], "done");
-    settle(&world);
+    // A cut undid it: what `ornis` still keeps is the one of before, which proves no new key.
+    settle(&world, &of_old);
+    assert_eq!(check(&world, &old)["outcome"], "done");
+    settle(&world, &of_new);
     assert_eq!(check(&world, &new)["outcome"], "done");
     assert_eq!(check(&world, &old)["code"], "ORN_BKP_KEY_WRONG");
     let earlier: Value = serde_json::from_str(&before).expect("JSON");
@@ -260,8 +266,9 @@ fn sec_5_3_the_same_task_makes_the_keys_of_the_computer_once_and_another_one_mak
     );
     // The last good backup is of the key that waited, and stays readable after another rotation.
     keep_sheet(&world, &first["waiting_fingerprint"]);
-    let (backup, _) = world.backup();
+    let (backup, answer) = world.backup();
     assert_eq!(check(&world, &backup)["outcome"], "done");
+    settle(&world, &answer);
     let second = rotate(&world, "0f0e0d0c0b0a09080706050403020100");
     assert_ne!(second["waiting_fingerprint"], first["waiting_fingerprint"]);
     assert_eq!(second["fingerprint"], first["waiting_fingerprint"]);

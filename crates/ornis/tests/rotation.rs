@@ -290,6 +290,54 @@ fn bkp_2_6_case_14b_the_check_code_is_a_notice_until_its_sheet_is_kept_and_then_
     assert_eq!(codes.iter().collect::<BTreeSet<_>>().len(), 2);
 }
 
+/// The first backup after a rotation, with a fault at every call: the last good one that is left opens in this computer, also
+/// after the next start and after another rotation.
+#[test]
+fn bkp_2_6_case_14d_a_backup_that_fails_after_a_rotation_never_takes_the_keys_of_the_one_that_is_left() {
+    std::thread::scope(|scope| {
+        for fault in Broken::ALL {
+            scope.spawn(move || first_backup_with(fault));
+        }
+    });
+}
+
+fn first_backup_with(fault: Broken) {
+    let mut undone = 0;
+    for call in 0..400 {
+        let world = World::new(&format!("backup-{fault:?}"));
+        let running = world.start();
+        running
+            .backups
+            .make(&running.engine, Actor::ORNIS)
+            .expect("the earlier one");
+        let code = running.rotate(order(&world, false)).expect("rotated").check_code;
+        let code = code.expect("a check code");
+        assert!(running.rotations.keep_check_code(&code).is_some());
+        world.computer.clock.advance(support::rotating::backups::DAY);
+        let calls = world.faults.calls();
+        world.faults.at(call, fault);
+        let made = running.backups.make(&running.engine, Actor::ORNIS);
+        let is_over = world.faults.calls() - calls <= call;
+        let context = format!("{fault:?} at the call {call}: {made:?}");
+        world.faults.start_again();
+        drop(running);
+        world.computer.state.start_again();
+        let running = world.start();
+        running.engine.recover(&running.backups).expect("settled");
+        running.backups.doors.start_paused();
+        running.backups.end_the_last();
+        let last = running.backups.doors.kept.now().last_good().cloned().expect("one");
+        undone += usize::from(last.check_code.as_ref() != Some(&code));
+        assert_eq!(running.backups.test(None), Ok(()), "{context}");
+        running.rotate(order(&world, false)).expect("another rotation");
+        assert_eq!(running.backups.test(None), Ok(()), "{context}, after another rotation");
+        if is_over {
+            break;
+        }
+    }
+    assert!(undone > 5, "{fault:?}: {undone}");
+}
+
 #[test]
 fn sec_2_2_and_eng_1_15_no_key_of_a_rotation_is_in_a_log_a_file_or_an_error() {
     let world = World::new("shown");

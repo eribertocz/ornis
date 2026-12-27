@@ -17,7 +17,7 @@ struct Waiting {
     signing: Option<SigningKey>,
     is_sheet_kept: bool,
     /// Whether a right backup was made with each.
-    is_proved: [bool; 2],
+    proved_by: [Vec<String>; 2],
 }
 
 /// Every key of the helper.
@@ -74,11 +74,13 @@ impl Keys {
     }
 
     /// A right backup was opened and signed by the keys at these places.
-    pub fn prove(&mut self, places: [Option<usize>; 2]) {
+    pub fn prove(&mut self, backup: &str, places: [Option<usize>; 2]) {
         let (_, waits) = self.next();
         if let Some(waiting) = &mut self.waiting {
-            for ((proved, place), waits) in waiting.is_proved.iter_mut().zip(places).zip(waits) {
-                *proved |= waits && place == Some(0);
+            for ((proved, place), waits) in waiting.proved_by.iter_mut().zip(places).zip(waits) {
+                if waits && place == Some(0) {
+                    proved.push(backup.to_owned());
+                }
             }
         }
     }
@@ -124,9 +126,9 @@ impl Keys {
         Ok(told)
     }
 
-    fn settle(&mut self) {
+    fn settle(&mut self, backup: &str) {
         let Some(waiting) = &mut self.waiting else { return };
-        let [installation, signing] = waiting.is_proved;
+        let [installation, signing] = [0, 1].map(|key| waiting.proved_by[key].iter().any(|known| known == backup));
         if let Some(key) = waiting.installation.take_if(|_| installation) {
             self.installation = key;
         }
@@ -151,7 +153,6 @@ impl Keys {
             }
             "make-computer-keys" => {
                 if self.waiting.as_ref().is_none_or(|waiting| waiting.task != task) {
-                    self.settle();
                     self.drawn += 1;
                     let signing = SigningKey::draw(&CountingRandomness::starting_at(self.drawn)).expect("a key");
                     self.waiting = Some(Waiting {
@@ -159,7 +160,7 @@ impl Keys {
                         installation: Some(InstallationKey::generate()),
                         signing: Some(signing),
                         is_sheet_kept: false,
-                        is_proved: [false; 2],
+                        proved_by: Default::default(),
                     });
                 }
             }
@@ -174,7 +175,7 @@ impl Keys {
                     None => return Some(Err(refused("unknown", None))),
                 }
             }
-            "settle-computer-keys" => self.settle(),
+            "settle-computer-keys" => self.settle(operation["backup"].as_str().expect("an instant")),
             _ => return None,
         }
         Some(Ok(self.describe()))

@@ -19,7 +19,13 @@ impl Finished for BackupKeys {
         "backup-keys"
     }
 
+    /// The last good backup may be of keys that wait since another rotation: they take their place first, or nobody could open
+    /// it in this computer any more.
     fn finish(&self, task: TaskIdentifier) -> Done {
+        if let Some(last) = self.0.kept.now().last_good() {
+            let backup = last.instant.written();
+            ask(&self.0, task, &Ask::SettleComputerKeys { backup })?;
+        }
         ask(&self.0, task, &Ask::MakeComputerKeys {}).map(drop)
     }
 }

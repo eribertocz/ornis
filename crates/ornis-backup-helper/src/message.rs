@@ -50,8 +50,11 @@ pub enum Ask {
         /// The check code.
         fingerprint: String,
     },
-    /// Put the keys that wait in force, once a right backup was made with them.
-    SettleComputerKeys {},
+    /// Put the keys that wait in force, once the right backup that was made with them is kept.
+    SettleComputerKeys {
+        /// The instant of that backup.
+        backup: String,
+    },
     /// Say how many bytes a backup would have now, more or less (BKP-1.5).
     Measure {},
     /// Empty the exchange folder of a module, before its command writes there and after (PRC-5.9).
@@ -91,7 +94,7 @@ impl Ask {
             Self::AllowNewRecoveryKey {} => "allow-new-recovery-key",
             Self::MakeComputerKeys {} => "make-computer-keys",
             Self::KeepCheckCode { .. } => "keep-check-code",
-            Self::SettleComputerKeys {} => "settle-computer-keys",
+            Self::SettleComputerKeys { .. } => "settle-computer-keys",
             Self::Measure {} => "measure",
             Self::Empty { .. } => "empty",
             Self::Copy { .. } => "copy",

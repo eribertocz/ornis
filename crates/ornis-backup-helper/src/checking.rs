@@ -120,11 +120,12 @@ impl Helper {
         let signers: Vec<Signer> = keys.signings.iter().map(SigningKey::signer).collect();
         let checked = read_backup(&mut receiving, &key.openers(), &signers)?;
         receiving.end()?;
-        self.prove(key.place(&checked), checked.signed_by())?;
+        let instant = checked.manifest().instant.written();
+        self.prove(&instant, key.place(&checked), checked.signed_by())?;
         let modules = to_verify(row, &checked)?.into_iter().map(str::to_owned).collect();
         let told = Told {
             bytes: Some(checked.manifest().bytes()),
-            instant: Some(checked.manifest().instant.written()),
+            instant: Some(instant),
             modules: Some(modules),
             ..Told::default()
         };

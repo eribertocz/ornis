@@ -48,8 +48,8 @@ pub struct WaitingKey {
     pub key: Zeroizing<String>,
     /// Whether the next backup is made with it: that of the signature, once a person said that its sheet is kept.
     pub is_used: bool,
-    /// Whether the helper checked, whole, a backup that was made with it.
-    pub is_proved: bool,
+    /// The instants of the backups made with it that the helper checked, whole. One that `ornis` did not keep proves nothing.
+    pub proved_by: Vec<String>,
 }
 
 /// The two keys that a rotation made, each until it takes its place.
