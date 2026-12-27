@@ -1,7 +1,6 @@
 //! Operation 4 and what operation 10 does with the firewall (PRC-5.2, PRC-7.8): the root, the rules and the
 //! names of this computer, each through its door, with the record of [`AddressRecord`] ahead of every change.
 
-use crate::address::{AddressRecord, Asked};
 use crate::message::Address;
 use crate::refusal::Refusal;
 use crate::updater::Updater;
@@ -14,6 +13,7 @@ use ornis_ports::Ports;
 use ornis_random::TaskIdentifier;
 use ornis_services::SystemError;
 use ornis_trust::{Root, TrustError, TrustStore};
+use ornis_updater_files::{AddressRecord, Asked};
 use std::io::ErrorKind;
 use std::sync::Arc;
 

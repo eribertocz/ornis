@@ -163,6 +163,56 @@ fn prc_7_3_a_task_that_cannot_be_undone_keeps_its_hold_and_stops_every_other() {
     assert!(later.exists(HOLD_FILE));
 }
 
+/// A task that goes on after what its services do: they are held again only while it is undone.
+#[test]
+fn prc_7_3_a_step_that_gives_the_services_back_ends_the_hold_before_the_task_ends() {
+    let disk = SimulatedDisk::new();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (held, state) = (seen.clone(), disk.clone());
+    let fails = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let is_failing = fails.clone();
+    let mut world = world(&disk).touching_all().with(move |step, phase, _| {
+        if phase == "check" {
+            return Ok(());
+        }
+        let hold = state.read(&file(HOLD_FILE)).expect("readable").is_some();
+        held.lock().expect("no panic").push(format!("{phase} {step} {hold}"));
+        let is_last = step == "three" && phase == "apply" && is_failing.load(std::sync::atomic::Ordering::SeqCst);
+        if is_last { Err(error()) } else { Ok(()) }
+    });
+    world.gives_back = Some("two");
+    world
+        .engine
+        .run(&world, &world.assistant(), Actor::ORNIS)
+        .expect("done");
+    let said = std::mem::take(&mut *seen.lock().expect("no panic"));
+    let expected = [
+        "apply one true",
+        "verify one true",
+        "apply two false",
+        "verify two false",
+        "apply three false",
+        "verify three false",
+    ];
+    assert_eq!(said, expected);
+    fails.store(true, std::sync::atomic::Ordering::SeqCst);
+    world
+        .engine
+        .run(&world, &world.assistant(), Actor::ORNIS)
+        .expect_err("undone");
+    let said = std::mem::take(&mut *seen.lock().expect("no panic"));
+    assert_eq!(
+        said[4..],
+        [
+            "apply three false",
+            "undo three false",
+            "undo two false",
+            "undo one true"
+        ]
+    );
+    assert!(!world.exists(HOLD_FILE) && !world.exists(JOURNAL_FILE));
+}
+
 #[test]
 fn adm_7_1_case_8_a_second_task_is_refused_naming_the_first_and_its_end() {
     let disk = SimulatedDisk::new();

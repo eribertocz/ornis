@@ -40,7 +40,8 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-1.7.** When the folder cannot be reached, for example a disk taken out, the backup fails with
   `ORN_BKP_FOLDER_ABSENT` and `notice.backup-folder-absent`. `ornis` never writes elsewhere in its place, nor makes the
   folder again: another disk may have taken the letter or the place of the first. Once the disk is back, the next backup works, and
-  the notice goes, without anybody starting anything again.
+  the notice goes, without anybody starting anything again. On Linux the unit of `ornis` hides `/home`, `/root` and `/run/user`, so a disk mounted below one of them after its start is not seen: when that is where the
+  folder is and a backup is due, `ornis` asks the updater to start it again, at the quiet hour, at most once a day and never while a task runs, and then makes the backup.
 - **BKP-1.8.** **Another folder, or fewer backups.** A new folder is checked as at the first start (PRC-5.2) before anything changes. The backups of the
   earlier folder stay there: `ornis` neither moves nor deletes them, and the page says where they are. Until the new folder holds a good backup, the page
   and the notice `notice.backup-none-in-folder` offer "Back up now". The numbers go from 1 to 31 daily and from 0 to 52 weekly. The page says how much room
@@ -243,6 +244,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 6b | Seven nights that fail after a week of good backups | The seven good ones stay | BKP-1.1 |
 | 6c | The disk of the folder taken out, then connected | `ORN_BKP_FOLDER_ABSENT`; the notice goes after the next good backup | BKP-1.7 |
 | 6d | Another disk took the letter or the place of the disk of the folder | `ORN_BKP_FOLDER_ABSENT`; nothing is written on it | BKP-1.7 |
+| 6m | On Linux, a disk mounted after the start of `ornis`, away from those three folders and below `/home` | Used with no start; used after one start, at the quiet hour | BKP-1.7 |
 | 6d | On Linux, a module writes `..\..\x`, `a:b`, `CON`, and `A` beside `a` | Each fails naming the file | BKP-2.7 |
 | 6e | Another disk in the same place, with an `ornis-backups` of another installation | `ORN_BKP_FOLDER_ABSENT`; none of its files is changed or deleted | BKP-1.10 |
 | 6f | A file of the name of a backup that `backups.json` does not name, and one that it names with other content; then the deletion of the old ones | Both stay | BKP-1.9 |

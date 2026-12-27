@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "keys.json of the backup helper, version 1 (BKP-2.2, BKP-2.3)",
+  "description": "In a folder that only the system opens. The recovery key is never in it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "installation_key",
+    "signing_key",
+    "recovery"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "installation_key": {
+      "description": "The post-quantum identity of age of the computer.",
+      "type": "string"
+    },
+    "signing_key": {
+      "description": "The seed of the Ed25519 key, 64 lower-case hexadecimal digits.",
+      "type": "string"
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recipient",
+        "is_confirmed"
+      ],
+      "properties": {
+        "recipient": {
+          "description": "The public half of the recovery key.",
+          "type": "string"
+        },
+        "is_confirmed": {
+          "description": "Whether a person confirmed that it is kept: then it is not replaced.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -12,6 +12,7 @@ publish.workspace = true
 ornis-access = { path = "../ornis-access" }
 ornis-acme = { path = "../ornis-acme" }
 ornis-authority = { path = "../ornis-authority" }
+ornis-backup = { path = "../ornis-backup" }
 ornis-certificates = { path = "../ornis-certificates" }
 ornis-catalog = { path = "../ornis-catalog" }
 ornis-clock = { path = "../ornis-clock" }
@@ -45,6 +46,7 @@ zeroize = { workspace = true, features = ["alloc", "serde"] }
 ornis-windows = { path = "../ornis-windows" }
 
 [dev-dependencies]
+ornis-release-files = { path = "../ornis-release-files" }
 rcgen.workspace = true
 rustls-pki-types.workspace = true
 toml.workspace = true

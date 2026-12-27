@@ -97,3 +97,12 @@ pub fn system_folders() -> Vec<PathBuf> {
 pub const fn system_folders() -> Vec<PathBuf> {
     Vec::new()
 }
+
+/// The folders that the unit of `ornis` does not see as they are on Linux.
+const HIDDEN: [&str; 3] = ["/home", "/root", "/run/user"];
+
+/// Whether `folder` is in one of them: a disk that comes there after the start of `ornis` never comes to its unit, as it does
+/// anywhere else.
+pub fn is_hidden_from_ornis(folder: &Path) -> bool {
+    HIDDEN.iter().any(|hidden| folder.starts_with(hidden))
+}

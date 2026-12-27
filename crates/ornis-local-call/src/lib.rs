@@ -8,6 +8,9 @@
 //! A receiver allows one account. One that is made with `listen_also_to_administrators` allows the
 //! administrators of the computer too, and says which of both called (PRC-5.2, operation 5).
 //!
+//! A large content travels as a stream of [`Pieces`] between the message and its answer: with
+//! [`Caller::call_with`] at one end and [`Receiver::serve_next_with`] at the other.
+//!
 //! What a message means belongs to the receiver, which keeps its schema beside its code.
 #![forbid(unsafe_code)]
 
@@ -18,6 +21,7 @@ mod framing;
 mod simulated;
 #[cfg(target_os = "linux")]
 mod socket;
+mod stream;
 
 #[cfg(windows)]
 mod pipe;
@@ -29,6 +33,7 @@ pub use pipe::{PipeCaller, PipeReceiver};
 pub use simulated::{SimulatedCaller, SimulatedReceiver, simulated_line};
 #[cfg(target_os = "linux")]
 pub use socket::{SocketCaller, SocketReceiver};
+pub use stream::{Pieces, ServeStream, Stream};
 
 use std::time::Duration;
 

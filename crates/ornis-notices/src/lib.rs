@@ -6,6 +6,7 @@
 //! (ARC-2.5) with its schema and an example in `contract/`.
 #![forbid(unsafe_code)]
 
+mod action_text;
 mod board;
 mod cause;
 mod disk;

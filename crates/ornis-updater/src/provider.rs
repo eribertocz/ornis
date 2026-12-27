@@ -4,7 +4,6 @@
 //! and with its own account, to a new folder that takes the place of the old one. There is always one whole
 //! folder in use: what is undone gives the old one back, and what is finished deletes it.
 
-use crate::kept::{Installed, Renewal};
 use crate::refusal::Refusal;
 use crate::secrets::folder_of;
 use crate::updater::Updater;
@@ -15,6 +14,7 @@ use ornis_module::{
 };
 use ornis_random::TaskIdentifier;
 use ornis_services::Phase;
+use ornis_updater_files::{Installed, Renewal};
 use std::time::Duration;
 
 /// The longest wait until the provider answers from its new folder.

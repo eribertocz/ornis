@@ -2,14 +2,65 @@
 
 use crate::door::{CallError, Caller, CallerKind, Receiver, ServeCaller};
 use crate::framing::{read_message, write_message};
+use crate::stream::{Pieces, ServeStream, Timed, answer, ask};
+use std::io::{ErrorKind, Read, Write};
 use std::sync::mpsc::{Receiver as Queue, Sender, channel};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
-/// A connection: the account of its caller, what it wrote, and where the answer goes.
+/// One end of a connection in memory.
+pub(crate) struct End {
+    /// Before `written`, because it goes first: whoever reads that the other end is gone can write nothing to it any more.
+    others: Queue<Vec<u8>>,
+    written: Sender<Vec<u8>>,
+    /// What arrived and was not read yet.
+    left: Vec<u8>,
+}
+
+impl End {
+    pub(crate) fn pair() -> (Self, Self) {
+        let ((one, others_of_two), (two, others_of_one)) = (channel(), channel());
+        let end = |written, others| Self {
+            written,
+            others,
+            left: Vec::new(),
+        };
+        (end(one, others_of_one), end(two, others_of_two))
+    }
+}
+
+impl Read for End {
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        while self.left.is_empty() {
+            // The other end is gone: the end of what it wrote.
+            let Ok(arrived) = self.others.recv() else { return Ok(0) };
+            self.left = arrived;
+        }
+        let read = self.left.as_slice().read(bytes)?;
+        self.left.drain(..read);
+        Ok(read)
+    }
+}
+
+impl Write for End {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let sent = self.written.send(bytes.to_vec());
+        sent.map(|()| bytes.len()).map_err(|_| ErrorKind::BrokenPipe.into())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Timed for End {
+    fn begin_again(&mut self, _: Duration) {}
+}
+
+/// A connection: the account of its caller, and the end of the receiver.
 struct Connection {
     account: String,
-    written: Vec<u8>,
-    answer: Sender<Vec<u8>>,
+    end: End,
 }
 
 /// The end that asks, in memory.
@@ -51,25 +102,41 @@ impl SimulatedReceiver {
         self.administrator = Some(account.to_owned());
         self
     }
+
+    /// The next connection, and who is at its other end.
+    fn accept(&self) -> Result<(CallerKind, End), CallError> {
+        let connection = self.connections.recv().map_err(|_| CallError::Absent)?;
+        if connection.account == self.allowed {
+            Ok((CallerKind::Account, connection.end))
+        } else if self.administrator.as_ref() == Some(&connection.account) {
+            Ok((CallerKind::Administrator, connection.end))
+        } else {
+            Err(CallError::Stranger)
+        }
+    }
 }
 
 impl SimulatedCaller {
-    /// Send `bytes` as they are, which a caller that does not keep the form of a message may do.
-    pub fn call_raw(&self, bytes: &[u8]) -> Result<Vec<u8>, CallError> {
+    fn connect(&self) -> Result<End, CallError> {
         if self.receiver != self.expected {
             return Err(CallError::Taken);
         }
-        let (answer, answers) = channel();
-        let connection = Connection {
-            account: self.account.clone(),
-            written: bytes.to_vec(),
-            answer,
-        };
+        let (own, end) = End::pair();
+        let account = self.account.clone();
         let connections = self.connections.lock().unwrap_or_else(PoisonError::into_inner);
-        connections.send(connection).map_err(|_| CallError::Absent)?;
-        drop(connections);
-        let answer = answers.recv().map_err(|_| CallError::Closed)?;
-        read_message(&mut answer.as_slice())
+        connections
+            .send(Connection { account, end })
+            .map_err(|_| CallError::Absent)?;
+        Ok(own)
+    }
+
+    /// Send `bytes` as they are, which a caller that does not keep the form of a message may do.
+    pub fn call_raw(&self, bytes: &[u8]) -> Result<Vec<u8>, CallError> {
+        let mut end = self.connect()?;
+        end.write_all(bytes)?;
+        // It writes nothing more.
+        end.written = channel().0;
+        read_message(&mut end)
     }
 }
 
@@ -79,21 +146,23 @@ impl Caller for SimulatedCaller {
         write_message(&mut bytes, message)?;
         self.call_raw(&bytes)
     }
+
+    fn call_with(&self, message: &[u8], pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        crate::framing::check_size(message)?;
+        ask(&mut self.connect()?, message, pieces)
+    }
 }
 
 impl Receiver for SimulatedReceiver {
     fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
-        let connection = self.connections.recv().map_err(|_| CallError::Absent)?;
-        let caller = if connection.account == self.allowed {
-            CallerKind::Account
-        } else if self.administrator.as_ref() == Some(&connection.account) {
-            CallerKind::Administrator
-        } else {
-            return Err(CallError::Stranger);
-        };
-        let message = read_message(&mut connection.written.as_slice())?;
-        let mut answer = Vec::new();
-        write_message(&mut answer, &serve(caller, &message))?;
-        connection.answer.send(answer).map_err(|_| CallError::Closed)
+        let (caller, mut end) = self.accept()?;
+        let message = read_message(&mut end)?;
+        write_message(&mut end, &serve(caller, &message))
+    }
+
+    fn serve_next_with(&mut self, serve: ServeStream<'_>) -> Result<(), CallError> {
+        let (caller, mut end) = self.accept()?;
+        let message = read_message(&mut end)?;
+        answer(&mut end, (caller, message), serve)
     }
 }

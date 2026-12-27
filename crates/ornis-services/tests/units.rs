@@ -51,7 +51,7 @@ fn prc_5_4_and_arc_2_4_no_unit_has_a_text_of_a_sheet_and_every_one_is_closed() {
         for (key, value) in [("NoNewPrivileges", "yes"), ("PrivateTmp", "yes")] {
             assert_eq!(values(&unit, key), [value], "{}", service.name);
         }
-        if service.name.as_str() != "ornis-updater" {
+        if !service.role.is_of_the_system() {
             assert_eq!(values(&unit, "ProtectSystem"), ["strict"]);
             // Only a port that Linux keeps for the system needs one: 80 of `ornis` (NET-4.5).
             let low = if service.name.as_str() == "ornis" {
@@ -65,7 +65,7 @@ fn prc_5_4_and_arc_2_4_no_unit_has_a_text_of_a_sheet_and_every_one_is_closed() {
         }
         let run = format!("{HOST} run /opt/ornis/programs/current/services/{}.json", service.name);
         let runs_the_host = values(&unit, "ExecStart") == [run];
-        assert_eq!(runs_the_host, service.name.as_str() != "ornis-updater");
+        assert_eq!(runs_the_host, !service.role.is_of_the_system());
     }
 }
 
@@ -166,6 +166,35 @@ fn prc_5_3_and_arc_1_2_case_11_the_issuing_helper_accepts_no_connection_and_its_
         "-/var/log/ornis/issuing-helper",
     ];
     assert_eq!(values(&unit, "ReadWritePaths"), writes);
+}
+
+#[test]
+fn prc_5_6_and_arc_1_2_case_11_the_backup_helper_has_no_network_and_writes_only_where_the_copies_are() {
+    let unit = unit_of("ornis-backup-helper");
+    for (key, value) in [
+        (
+            "ExecStart",
+            "/opt/ornis/programs/current/ornis/ornis-backup-helper serve",
+        ),
+        ("PrivateNetwork", "yes"),
+        ("RestrictAddressFamilies", "AF_UNIX"),
+        ("ProtectSystem", "strict"),
+        (
+            "CapabilityBoundingSet",
+            "CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID",
+        ),
+        ("LimitCORE", "0"),
+        ("LimitNOFILE", "4096"),
+        ("MemoryMax", "512M"),
+        ("MemorySwapMax", "0"),
+        ("RuntimeDirectory", "ornis-backup-helper"),
+        ("UMask", "0077"),
+    ] {
+        assert_eq!(values(&unit, key), [value], "{key}");
+    }
+    let writes = ["-/var/lib/ornis/secrets/backup-helper", "-/var/lib/ornis/exchange"];
+    assert_eq!(values(&unit, "ReadWritePaths"), writes);
+    assert_eq!(values(&unit, "User"), Vec::<&str>::new(), "it is of the system");
 }
 
 /// The exposure that `systemd-analyze` gives to `unit`, in tenths, or `None` without that program.

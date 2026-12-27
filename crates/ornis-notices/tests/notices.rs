@@ -191,6 +191,10 @@ fn every_cause() -> Vec<Cause> {
         Cause::BackupFolderAbsent {
             folder: "/backups".into(),
         },
+        Cause::BackupNoneInFolder {
+            folder: "/backups".into(),
+        },
+        Cause::RecoveryKeyTest,
     ]
 }
 
@@ -220,7 +224,7 @@ fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
             (cause.key().identifier().to_owned(), (severity.to_owned(), place))
         })
         .collect();
-    assert_eq!(written.len(), 39);
+    assert_eq!(written.len(), 41);
     for (key, row) in written {
         assert_eq!(specified.get(&key), Some(&row), "{key}");
     }

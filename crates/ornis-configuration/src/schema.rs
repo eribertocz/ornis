@@ -219,8 +219,8 @@ impl Configuration {
             },
             backup: Backup {
                 folder: keys.text("backup.folder", folder),
-                daily_kept: keys.number("backup.daily_kept", 1, u32::MAX, 7),
-                weekly_kept: keys.number("backup.weekly_kept", 0, u32::MAX, 4),
+                daily_kept: keys.number("backup.daily_kept", 1, 31, 7),
+                weekly_kept: keys.number("backup.weekly_kept", 0, 52, 4),
             },
             quiet_hour: keys.text("schedule.quiet_hour", HourOfDay::parse).unwrap_or(QUIET_HOUR),
             outside_copy: keys.text("seals.outside_copy", OutsideCopy::parse),

@@ -27,6 +27,7 @@ ornis-row-files = { path = "../ornis-row-files" }
 ornis-services = { path = "../ornis-services" }
 ornis-sigstore = { path = "../ornis-sigstore" }
 ornis-trust = { path = "../ornis-trust" }
+ornis-updater-files = { path = "../ornis-updater-files" }
 serde.workspace = true
 serde_json.workspace = true
 zeroize = { workspace = true, features = ["alloc", "serde"] }
@@ -38,6 +39,7 @@ ornis-windows = { path = "../ornis-windows" }
 ornis-compatibility = { path = "../ornis-compatibility" }
 ornis-test-fixtures = { path = "../ornis-test-fixtures" }
 rcgen.workspace = true
+rustls.workspace = true
 rustls-pki-types.workspace = true
 x509-cert.workspace = true
 

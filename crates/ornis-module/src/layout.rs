@@ -23,6 +23,7 @@ pub struct Layout {
     logs: PathBuf,
     call: PathBuf,
     issuing_calls: [PathBuf; 2],
+    backup_call: PathBuf,
 }
 
 impl Layout {
@@ -36,6 +37,7 @@ impl Layout {
             logs: root.join("var/log/ornis"),
             call: root.join("run/ornis-updater/call"),
             issuing_calls: ["ornis", "updater"].map(|asker| root.join("run/ornis-issuing-helper").join(asker)),
+            backup_call: root.join("run/ornis-backup-helper/call"),
         }
     }
 
@@ -54,6 +56,7 @@ impl Layout {
                 r"\\.\pipe\ornis-issuing-helper-ornis".into(),
                 r"\\.\pipe\ornis-issuing-helper-updater".into(),
             ],
+            backup_call: r"\\.\pipe\ornis-backup-helper".into(),
         }
     }
 
@@ -175,5 +178,10 @@ impl Layout {
     /// updater.
     pub fn issuing_call(&self, is_of_ornis: bool) -> &Path {
         &self.issuing_calls[usize::from(!is_of_ornis)]
+    }
+
+    /// The address of the local call of the backup helper, which is of `ornis` alone.
+    pub fn backup_call(&self) -> &Path {
+        &self.backup_call
     }
 }

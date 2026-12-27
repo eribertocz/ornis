@@ -48,6 +48,7 @@ pub struct Program {
     pub log: MemoryLog,
     pub office: Option<Office>,
     pub network: Option<NetworkDoors>,
+    pub backup_helper: Option<Arc<dyn ornis_local_call::Caller>>,
 }
 
 impl Program {
@@ -58,6 +59,7 @@ impl Program {
             log: MemoryLog::default(),
             office: None,
             network: None,
+            backup_helper: None,
         }
     }
 
@@ -87,6 +89,7 @@ impl Program {
             }],
             office: self.office.clone(),
             network: self.network.clone(),
+            backup_helper: self.backup_helper.clone(),
         };
         let mut shown = Vec::new();
         let mut output = Output {

@@ -55,6 +55,18 @@ pub trait Ground: Send + Sync {
 
     /// Make the folder `inside` in `chosen`, a folder of a person, for the account of `ornis` alone. A
     /// `chosen` that is a link or is reached through one, that may not be chosen, or that an account of
-    /// the installation owns or can replace is [`SystemError::Taken`].
-    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError>;
+    /// the installation owns or can replace is [`SystemError::Taken`]; one of a disk that does not serve is
+    /// [`SystemError::Unfit`], and nothing is made there.
+    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
+        self.make_inside_a_disk(chosen, inside, false).map(drop)
+    }
+
+    /// The same. With `may_lack_owners`, a disk of Windows that keeps no owner of its files serves too, which is only for
+    /// what is encrypted and signed. Whether the disk keeps them: without that, the new folder has no rights of its own.
+    fn make_inside_a_disk(
+        &self,
+        chosen: &Path,
+        inside: &Inside<'_>,
+        may_lack_owners: bool,
+    ) -> Result<bool, SystemError>;
 }

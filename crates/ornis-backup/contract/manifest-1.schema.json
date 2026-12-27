@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "manifest.json of a backup, version 1 (BKP-2.1)",
+  "description": "manifest.sig beside it is the Ed25519 signature of its exact bytes, 64 bytes. The fingerprint of the sheet is the SHA-256 of the 32 bytes of the public key. The first five parts are ornis, record, authority, secrets and provider, in the order of the tar; each other one is a module.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest",
+    "installation",
+    "instant",
+    "row",
+    "platform",
+    "parts"
+  ],
+  "properties": {
+    "manifest": {
+      "const": 1
+    },
+    "installation": {
+      "type": "string"
+    },
+    "instant": {
+      "description": "RFC 3339, UTC, seconds.",
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 20
+    },
+    "row": {
+      "type": "string",
+      "minLength": 1
+    },
+    "platform": {
+      "enum": [
+        "linux-x86-64",
+        "linux-arm64",
+        "macos-x86-64",
+        "macos-arm64",
+        "windows-x86-64"
+      ]
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version",
+          "method",
+          "files"
+        ],
+        "properties": {
+          "name": {
+            "description": "Lower-case letters, digits and hyphens.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method": {
+            "enum": [
+              "commands",
+              "stopped_copy",
+              "none"
+            ]
+          },
+          "files": {
+            "description": "By path in byte order. A path that ends in / is an empty folder, with 0 bytes.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "bytes",
+                "sha256"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4097
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sha256": {
+                  "description": "64 lower-case hexadecimal digits.",
+                  "type": "string",
+                  "minLength": 64,
+                  "maxLength": 64
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -174,13 +174,14 @@ fn prc_5_7_the_secret_places_are_those_of_the_sheet() {
 fn prc_1_1_and_prc_2_4_case_3_every_service_its_account_and_its_order() {
     let services = installation().services();
     let names: Vec<&str> = services.iter().map(|service| service.name.as_str()).collect();
-    let running = &names[..6];
+    let running = &names[..7];
     assert_eq!(
         running,
         [
             "ornis-updater",
             "ornis",
             "ornis-issuing-helper",
+            "ornis-backup-helper",
             "ornis-accipiter",
             "ornis-nucifraga",
             "ornis-menura"

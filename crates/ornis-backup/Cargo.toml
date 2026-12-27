@@ -1,0 +1,23 @@
+[package]
+name = "ornis-backup"
+description = "The format of a backup of ornis: its archive, its manifest with its signature, its encryption, the names that travel, and which backups are kept (BKP)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+age.workspace = true
+aws-lc-rs.workspace = true
+ornis-clock = { path = "../ornis-clock" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-random = { path = "../ornis-random" }
+ornis-release-files = { path = "../ornis-release-files" }
+serde.workspace = true
+serde_json.workspace = true
+zeroize = { workspace = true, features = ["alloc"] }
+
+[lints]
+workspace = true

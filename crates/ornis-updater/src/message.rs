@@ -353,6 +353,9 @@ pub struct Told {
     /// After an address was prepared, whether rules that a person wrote refuse the devices that it lets in (INS-5.2);
     /// none where nobody can say it.
     pub refused_by_others: Option<bool>,
+    /// After a folder was allowed, whether its disk keeps who owns each file: without that, the person reads it before
+    /// the folder is used.
+    pub keeps_owners: Option<bool>,
 }
 
 impl Answer {

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "installation_key": "an invented identity of age",
+  "signing_key": "an invented seed",
+  "recovery": {
+    "recipient": "an invented recipient of age",
+    "is_confirmed": true
+  }
+}

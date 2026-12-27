@@ -14,7 +14,8 @@
     "before",
     "chain",
     "request",
-    "refused_by_others"
+    "refused_by_others",
+    "keeps_owners"
   ],
   "properties": {
     "version": {
@@ -35,6 +36,9 @@
         "certificate-name-missing",
         "certificate-other-key",
         "certificate-unreadable",
+        "folder-fat32",
+        "folder-no-owners",
+        "folder-not-mounted-at-start",
         "folder-refused",
         "folder-taken",
         "invalid",
@@ -141,6 +145,13 @@
       ]
     },
     "refused_by_others": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "keeps_owners": {
+      "description": "After a folder was allowed, whether its disk keeps who owns each file.",
       "type": [
         "boolean",
         "null"

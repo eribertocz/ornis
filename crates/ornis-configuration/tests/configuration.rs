@@ -57,8 +57,8 @@ fn values(key: &str) -> (Vec<String>, Vec<&'static str>) {
                 "'https://id example.com'",
             ],
         ),
-        "backup.daily_kept" => (&["1", "4000"], &["0", "-1", "1.0", "'7'", "99999999999"]),
-        "backup.weekly_kept" => (&["0", "12"], &["-1", "true"]),
+        "backup.daily_kept" => (&["1", "31"], &["0", "32", "-1", "1.0", "'7'", "99999999999"]),
+        "backup.weekly_kept" => (&["0", "52"], &["-1", "53", "true"]),
         "schedule.quiet_hour" => (
             &["'00:00'", "'23:59'"],
             &["'24:00'", "'2:30'", "'02:30:00'", "02:30:00", "230"],
