@@ -194,6 +194,59 @@
                   }
                 },
                 {
+                  "description": "Another client secret, in a rotation: the one that is there is kept until the same task ends it.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "issuer",
+                    "value"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "rotated-client"
+                    },
+                    "issuer": {
+                      "description": "The issuer entry, or null for the client of ornis itself in the bundled provider.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 65536
+                    }
+                  }
+                },
+                {
+                  "description": "Bring back the client secrets that this same task replaced.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "undo-rotated"
+                    }
+                  }
+                },
+                {
+                  "description": "Forget them: the new ones work.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "const": "settle-rotated"
+                    }
+                  }
+                },
+                {
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
