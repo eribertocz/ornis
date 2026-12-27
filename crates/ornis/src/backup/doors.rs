@@ -154,7 +154,7 @@ impl BackupDoors {
     }
 
     /// Ask the helper for `operation`, which has no stream.
-    pub(super) fn ask(&self, task: TaskIdentifier, operation: &Ask) -> Result<Answer, HelperError> {
+    pub fn ask(&self, task: TaskIdentifier, operation: &Ask) -> Result<Answer, HelperError> {
         ask(self.helper.as_ref(), task, operation, &mut NoPieces)
     }
 

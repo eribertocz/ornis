@@ -145,13 +145,22 @@ impl Backups {
             })?;
             let last = self.doors.kept.now().last_good().cloned();
             let last = last.ok_or_else(|| absent(&folder.path))?;
-            delete_old(&self.doors, last.instant, self.keep);
+            delete_old(&self.doors, &last, self.keep);
+            self.settle_keys();
             Ok(last)
         });
         if let Err(NotMade::Failed(failure)) = &made {
             self.keep_failed(folder.path, failure);
         }
         made
+    }
+
+    /// Let the keys that a rotation made take their place, now that a good backup of them is kept (BKP-2.6). Without an answer
+    /// they wait for the next one.
+    fn settle_keys(&self) {
+        if let Ok(task) = TaskIdentifier::draw(self.doors.randomness.as_ref()) {
+            let _waits = self.doors.ask(task, &Ask::SettleComputerKeys {});
+        }
     }
 
     /// What the task that the last run left says in the notices, now that it is `settled` (PRC-7.2): a backup that a cut
@@ -187,6 +196,8 @@ impl Backups {
             sha256: nothing.unwrap_or_default(),
             outcome: Ended::Failed,
             code: Some(code_of(failure).to_owned()),
+            check_code: None,
+            recovery: None,
         };
         // On a full disk the notice says it.
         let _kept = self.doors.kept.change(|kept| kept.backups.push(failed));

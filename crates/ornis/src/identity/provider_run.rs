@@ -274,6 +274,13 @@ impl ProviderRun {
         self.start_again(task, false)
     }
 
+    /// Stop it and make another key in the place of the one that signs its tokens (SEC-5.1). It stays stopped.
+    pub fn rotate_key(&self, task: TaskIdentifier) -> Result<(), RunError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        self.host.stop(task)?;
+        Ok(self.host.rotate_key(task)?)
+    }
+
     /// Whether its last start was one of a preparation, which nobody ends any more: a cut left it.
     pub fn is_in_preparation(&self) -> bool {
         let settings = self.host.settings();

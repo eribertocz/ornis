@@ -11,6 +11,7 @@ use crate::memory_watch::MemoryWatch;
 use crate::network::{NetworkDoors, RunningNetwork};
 use crate::office::{Office, is_unsettled};
 use crate::output::Output;
+use crate::rotation::{Rotations, rotations_of};
 use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
 use crate::watch::{Watch, WatchedFolder};
@@ -62,6 +63,7 @@ struct OwnAssistants {
     people: Option<PeopleAssistants>,
     domain: Option<OwnDomain>,
     backups: Option<Backups>,
+    rotations: Option<Rotations>,
 }
 
 impl Assistants for OwnAssistants {
@@ -71,9 +73,55 @@ impl Assistants for OwnAssistants {
             .as_ref()
             .and_then(|domain| domain.again(identifier, parameters));
         let of_backups = || self.backups.as_ref()?.build(identifier, parameters);
+        let of_rotations = || self.rotations.as_ref()?.build(identifier, parameters);
         of_domain
             .or_else(of_backups)
+            .or_else(of_rotations)
             .or_else(|| self.people.as_ref()?.build(identifier, parameters))
+    }
+}
+
+impl OwnAssistants {
+    /// Those of `configuration`, with the people as the disk has them.
+    fn of(configuration: &Configuration, parts: &Parts, state: &State, people: &Opened) -> Result<Self, DocumentError> {
+        let domain = OwnDomain::new(configuration, parts, state);
+        let backups = backups_of(configuration, parts, state)?;
+        let doors = (backups.as_ref(), domain.as_ref());
+        Ok(Self {
+            rotations: rotations_of(configuration, parts, doors, people.provider_keys()),
+            people: people.assistants(),
+            domain,
+            backups,
+        })
+    }
+
+    /// Go on with the task that waits. One that still waits, or that another task delays, is tried again at the next look.
+    fn go_on(&self, engine: &Engine, board: &mut Board, now: SystemTime) {
+        if let (Ok(Some(settled)), Some(rotations)) = (engine.go_on_waiting(self), &self.rotations) {
+            let changes = rotations.told_of_settled(&settled).into_iter();
+            changes.for_each(|change| change.apply(board, now));
+        }
+    }
+
+    /// Forget a new recovery key that nobody has seen since this program started, unless a task still puts it in force, and
+    /// show whether the sheet of a new check code is missing.
+    fn look_at_keys(&self, engine: &Engine, board: &mut Board, now: SystemTime) {
+        let Some(rotations) = &self.rotations else { return };
+        if !engine.has_a_task() {
+            rotations.forget_new_recovery_key();
+        }
+        rotations.look().into_iter().for_each(|change| change.apply(board, now));
+    }
+
+    /// What the task `settled`, which the last run left, says in the notices.
+    fn tell_settled(&self, settled: &Settled, board: &mut Board, now: SystemTime) {
+        let of_backups = self.backups.iter().flat_map(|backups| backups.told_of_settled(settled));
+        let of_rotations = self
+            .rotations
+            .iter()
+            .flat_map(|rotations| rotations.told_of_settled(settled));
+        let changes: Vec<_> = of_backups.chain(of_rotations).collect();
+        changes.into_iter().for_each(|change| change.apply(board, now));
     }
 }
 
@@ -107,13 +155,10 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
         let engine = engine(&state, parts, output);
         let unknown = |error| told(error).message(&folders.state);
         let people = Opened::open(places(&configuration, parts, &state)).map_err(unknown)?;
-        let assistants = OwnAssistants {
-            people: people.assistants(),
-            domain: OwnDomain::new(&configuration, parts, &state),
-            backups: backups_of(&configuration, parts, &state)
-                .map_err(|error| of_backups(error).message(&folders.state))?,
-        };
+        let assistants = OwnAssistants::of(&configuration, parts, &state, &people);
+        let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
         settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
+        assistants.look_at_keys(&engine, &mut state.board, parts.clock.now());
         let following = people.start(&engine).map_err(unknown)?;
         let of_company = company(&configuration, &state).map_err(unknown)?;
         let backups = follow_backups(&assistants, &configuration, parts, (&engine, &mut state));
@@ -226,10 +271,11 @@ fn settle(
 ) -> Result<(), ErrorMessage> {
     match engine.recover(assistants) {
         Ok(settled) => {
-            tell_settled(assistants, settled.as_ref(), board, parts.clock.now());
+            let settled = settled.iter();
+            settled.for_each(|settled| assistants.tell_settled(settled, board, parts.clock.now()));
             Ok(())
         }
-        Err(TaskError::Unsettled { assistant }) => {
+        Err(TaskError::Unsettled { assistant } | TaskError::Unfinished { assistant }) => {
             output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
             Ok(())
         }
@@ -238,14 +284,6 @@ fn settle(
             .with("task", running.assistant)
             .with("time", parts.zone.zone().written(running.expected_end))),
         Err(_) => Err(StateError::Unusable.message(&folders.state)),
-    }
-}
-
-/// Tell what the task that the last run left did, when it is a backup (BKP-1.6).
-fn tell_settled(assistants: &OwnAssistants, settled: Option<&Settled>, board: &mut Board, now: SystemTime) {
-    if let (Some(backups), Some(settled)) = (&assistants.backups, settled) {
-        let changes = backups.told_of_settled(settled).into_iter();
-        changes.for_each(|change| change.apply(board, now));
     }
 }
 
@@ -305,8 +343,7 @@ async fn go_on(
                 output.error_with(|catalog| down.message(catalog, &zone));
             }
         }
-        // One that still waits, or that another task delays, is tried again at the next look.
-        let _waits = engine.go_on_waiting(&people.assistants);
+        people.assistants.go_on(engine, &mut state.board, parts.clock.now());
         if tokio::time::timeout(ASK_AGAIN, stop.as_mut()).await.is_ok() {
             return;
         }

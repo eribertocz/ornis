@@ -2110,6 +2110,7 @@ dependencies = [
  "ornis-findings",
  "ornis-firewall",
  "ornis-identity",
+ "ornis-key-rotation",
  "ornis-local-call",
  "ornis-mail",
  "ornis-module",

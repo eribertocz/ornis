@@ -5,10 +5,14 @@
     reason = "test support, not used whole by every test program"
 )]
 
+#[path = "faults.rs"]
+pub mod faults;
+
+use faults::Faults;
 use ornis::identity::{ProviderAddress, ProviderHost, ProviderPhase, ProviderRun};
 use ornis::office::OfficeError;
-use ornis_identity::Secret;
 use ornis_identity::exchange::{Answer, LocalProvider, NoAnswer, Request};
+use ornis_identity::{Answered, ProviderError, Secret};
 use ornis_module::Layout;
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_services::SystemError;
@@ -30,6 +34,7 @@ struct State {
     asked: Vec<String>,
     fails: Option<&'static str>,
     signing_key: u32,
+    faults: Faults,
 }
 
 /// A service in memory. Its copies are the same.
@@ -70,6 +75,10 @@ impl SimulatedHost {
         self.state().key.clone()
     }
 
+    pub fn is_ready(&self) -> bool {
+        self.phase() == ProviderPhase::Ready
+    }
+
     /// How many keys signed its tokens before this one.
     pub fn signing_key(&self) -> u32 {
         self.state().signing_key
@@ -79,7 +88,26 @@ impl SimulatedHost {
         self.state().settings.as_ref()?.get(name).cloned()
     }
 
+    /// The same service, whose calls `faults` counts and breaks.
+    pub fn with(faults: Faults) -> Self {
+        let host = Self::default();
+        host.state().faults = faults;
+        host
+    }
+
+    /// One call to the provider itself, counted with those of its service.
+    pub fn counted<T>(&self, done: impl FnOnce() -> Answered<T>) -> Answered<T> {
+        let faults = self.state().faults.clone();
+        faults.call(|| Err(ProviderError::Unreachable), done)
+    }
+
     fn call(&self, name: &str, change: impl FnOnce(&mut State)) -> Result<(), OfficeError> {
+        let faults = self.state().faults.clone();
+        let broken = || Err(OfficeError::System(SystemError::Failed(ErrorKind::Other, None)));
+        faults.call(broken, || self.do_it(name, change))
+    }
+
+    fn do_it(&self, name: &str, change: impl FnOnce(&mut State)) -> Result<(), OfficeError> {
         let mut state = self.state();
         state.asked.push(name.to_owned());
         if state.fails == Some(name) {

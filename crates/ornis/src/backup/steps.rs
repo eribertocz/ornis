@@ -11,6 +11,7 @@ use ornis_backup::{BackupInstant, PROVIDER};
 use ornis_durable::{DiskError, FileName};
 use ornis_module::Owner;
 use ornis_random::TaskIdentifier;
+use ornis_release_files::Sha256;
 use ornis_release_sheet::BackupWhile;
 use ornis_task::{Context, Failure, ServiceName, Step};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -214,7 +215,8 @@ fn write(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
         (Ok(_), Ok(written)) => written,
         _ => return Err(answer.map_or_else(failed, |_| incomplete(OWN_PART))),
     };
-    let instant = answer.ok().and_then(|answer| BackupInstant::read(&answer.instant?));
+    let answer = answer.map_err(failed)?;
+    let instant = answer.instant.as_deref().and_then(BackupInstant::read);
     let instant = instant.ok_or_else(|| incomplete(OWN_PART))?;
     let mut reading = Reading::new(disk.reader(&unfinished()?)?.ok_or(DiskError::Missing)?);
     let checked = ask(
@@ -234,6 +236,10 @@ fn write(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
         sha256,
         outcome: Ended::Good,
         code: None,
+        check_code: answer.fingerprint,
+        recovery: answer
+            .recipient
+            .map(|recipient| Sha256::of(recipient.as_bytes()).to_hex()),
     });
     Ok(())
 }

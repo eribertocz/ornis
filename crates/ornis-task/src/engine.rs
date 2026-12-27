@@ -38,6 +38,11 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// Whether a task is left that did not end. What cannot be known counts as one.
+    pub fn has_a_task(&self) -> bool {
+        !matches!(self.read_journal(), Ok(None))
+    }
+
     /// Run `assistant` for `actor`: check every precondition, then do and verify each step. When
     /// it returns an error other than [`TaskError::Unsettled`], the installation is as before. A
     /// task that waits ends first (PRC-8.5): `assistants` builds it again.

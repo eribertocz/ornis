@@ -40,6 +40,14 @@ pub enum Ask {
         /// The recovery key.
         recovery: Zeroizing<String>,
     },
+    /// Keep the authority as it is now, so that this task may bring it back (SEC-5.3).
+    KeepAuthority {},
+    /// Bring back the authority that this task kept.
+    UndoAuthority {},
+    /// Forget it: the new one works.
+    ForgetAuthority {},
+    /// Say which task replaced the authority that is kept, once its root key is sealed.
+    DescribeChange {},
     /// Say which permission of the domain there is, without its key (NET-3.8).
     DescribePermission {},
     /// Try this permission, and take it in the place of the one before.
@@ -152,6 +160,7 @@ struct Answer {
     _chain: Option<String>,
     permission: Option<ToldPermission>,
     is_there: Option<bool>,
+    replaced_by: Option<String>,
 }
 
 /// What the helper told when it did what was asked.
@@ -163,6 +172,8 @@ pub struct Told {
     pub permission: Option<ToldPermission>,
     /// Whether the DNS server answers the value that was asked.
     pub is_there: bool,
+    /// The task that replaced the authority that is kept, when it was asked and one did.
+    pub replaced_by: Option<String>,
 }
 
 /// Why the helper did not do it.
@@ -201,6 +212,7 @@ pub fn read(answer: &[u8]) -> Result<Told, IssuingError> {
             authority: answer.authority,
             permission: answer.permission,
             is_there: answer.is_there.unwrap_or_default(),
+            replaced_by: answer.replaced_by,
         }),
         ("refused" | "failed", Some(reason)) => Err(IssuingError::Refused(reason)),
         _ => Err(IssuingError::Answer),

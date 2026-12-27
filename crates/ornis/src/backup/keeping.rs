@@ -92,16 +92,18 @@ fn forget_without_file(making: &Making) -> Result<(), Failure> {
         .change(|kept| kept.backups.retain(|known| !is_it(known)))?)
 }
 
-/// Delete the old backups (BKP-1.1), once that of `made` is good: only what the list names and has the content that it says (BKP-1.9). One that cannot
+/// Delete the old backups (BKP-1.1), and those of an earlier recovery key (BKP-2.5), once `made` is good: only what the list names and has the content that it says (BKP-1.9). One that cannot
 /// be deleted now stays in the list, for the next time. It is no step of the task: once one is deleted, the new one is not
 /// undone any more.
-pub(super) fn delete_old(doors: &BackupDoors, made: BackupInstant, keep: Kept) {
+pub(super) fn delete_old(doors: &BackupDoors, made: &KeptBackup, keep: Kept) {
     let Ok((folder, disk)) = doors.folder() else {
         return;
     };
     let kept = doors.kept.now();
-    let old = to_delete(&kept.to_decide(), made, keep, &doors.zone.zone());
-    let gone = |backup: &&KeptBackup| old.contains(&backup.instant) && delete(disk.as_ref(), backup).is_ok();
+    let old = to_delete(&kept.to_decide(), made.instant, keep, &doors.zone.zone());
+    let is_of_another = |backup: &KeptBackup| backup.recovery.is_some() && backup.recovery != made.recovery;
+    let is_old = |backup: &KeptBackup| old.contains(&backup.instant) || is_of_another(backup);
+    let gone = |backup: &&KeptBackup| is_old(backup) && delete(disk.as_ref(), backup).is_ok();
     let gone: Vec<BackupInstant> = kept.here().filter(gone).map(|backup| backup.instant).collect();
     let is_gone = |path: &PathBuf, instant| *path == folder.path && gone.contains(&instant);
     // On a full disk the list still names files that are gone, which is no failure at the next time.

@@ -14,10 +14,24 @@ use zeroize::Zeroizing;
 pub enum Ask {
     /// Which keys there are.
     Describe {},
-    /// Make the recovery key, and give it this one time (BKP-2.8).
-    MakeRecoveryKey {},
+    /// Make the recovery key, and give it this one time (BKP-2.8). Once there is a confirmed one, the new one waits.
+    MakeRecoveryKey {
+        /// The key in use, as a person typed it; without it, an administrator of the computer allows the new one (BKP-2.11).
+        recovery: Option<Zeroizing<String>>,
+    },
     /// A person confirmed it (BKP-2.2).
     ConfirmRecoveryKey {},
+    /// Forget the recovery key that waits.
+    ForgetRecoveryKey {},
+    /// Make a new installation key and a new signing key, which wait (SEC-5.1).
+    MakeComputerKeys {},
+    /// A person said that the sheet of this check code is kept (BKP-2.6).
+    KeepCheckCode {
+        /// The check code.
+        fingerprint: String,
+    },
+    /// Put the keys that wait in force, once a good backup of them is kept.
+    SettleComputerKeys {},
     /// How many bytes a backup would have.
     Measure {},
     /// Empty the exchange folder of a module.
@@ -72,6 +86,16 @@ pub enum Outcome {
     Failed,
 }
 
+/// Which of the two of BKP-2.11 allowed a new recovery key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AllowedBy {
+    /// Who has the key in use.
+    Key,
+    /// An administrator of the computer.
+    Administrator,
+}
+
 /// The answer of the helper.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,10 +110,22 @@ pub struct Answer {
     pub code: Option<String>,
     /// The file, the part or the module that is to blame.
     pub item: Option<String>,
-    /// The check code of the sheet.
+    /// The check code of the sheet, or that of the backup that was made.
     pub fingerprint: Option<String>,
     /// Whether a person confirmed the recovery key.
     pub is_confirmed: Option<bool>,
+    /// The check code of the signing key that waits.
+    pub waiting_fingerprint: Option<String>,
+    /// Whether a person said that its sheet is kept.
+    pub is_sheet_kept: Option<bool>,
+    /// The public half of the recovery key in use, or of the one of the backup that was made.
+    pub recipient: Option<String>,
+    /// That of the recovery key that waits.
+    pub waiting_recipient: Option<String>,
+    /// Who allowed that one.
+    pub allowed_by: Option<AllowedBy>,
+    /// Whether an administrator of the computer allows a new recovery key now.
+    pub is_allowed: Option<bool>,
     /// The recovery key, only when it was made now.
     pub recovery_key: Option<Zeroizing<String>>,
     /// The bytes that a backup would have, or those of the files of one.

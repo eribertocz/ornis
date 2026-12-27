@@ -15,6 +15,7 @@ pub mod memory_watch;
 pub mod network;
 pub mod office;
 pub mod output;
+pub mod rotation;
 pub mod run;
 pub mod service_watch;
 pub mod state;

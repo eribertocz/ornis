@@ -2,6 +2,7 @@
 
 use crate::identity::service::{PeopleError, PeopleService};
 use ornis_access::{ConfirmationRequired, ConfirmedAction, FreshSignIn, Provider, Subject, confirms};
+use ornis_record::Actor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
@@ -27,6 +28,22 @@ impl Confirmed {
         let is_this = self.action == action && self.on.as_ref() == on;
         let is_new = is_this && !self.was_used.swap(true, Ordering::AcqRel);
         is_new.then_some(()).ok_or(ConfirmationRequired)
+    }
+}
+
+/// Who does an action on nobody, such as a rotation: its confirmation is already spent on it.
+#[derive(Debug)]
+pub struct Authorized {
+    action: ConfirmedAction,
+    actor: Actor,
+}
+
+impl Authorized {
+    /// Who does it, when it is `action`.
+    pub fn actor_of(self, action: ConfirmedAction) -> Result<Actor, ConfirmationRequired> {
+        (self.action == action)
+            .then_some(self.actor)
+            .ok_or(ConfirmationRequired)
     }
 }
 
@@ -57,6 +74,17 @@ impl Asker {
 }
 
 impl PeopleService {
+    /// Spend `confirmed` on `action`, which is on nobody.
+    pub fn authorize(
+        &self,
+        confirmed: &Confirmed,
+        action: ConfirmedAction,
+    ) -> Result<Authorized, ConfirmationRequired> {
+        confirmed.spend(action, None)?;
+        let actor = self.actor(confirmed.by());
+        Ok(Authorized { action, actor })
+    }
+
     /// Take `sign_in` as the confirmation of `action` on the person `on`, which `person` asked for at `asked`. Its passkeys are
     /// looked at first: with one that `ornis` does not know it confirms nothing, and that one is removed.
     pub fn confirm(

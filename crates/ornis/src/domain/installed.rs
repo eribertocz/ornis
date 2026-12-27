@@ -34,7 +34,7 @@ pub struct OwnDomain {
     /// What the console shows of the certificates of the public authority.
     pub shown: Shown,
     /// Whether the certificates come from the public authority.
-    is_public: bool,
+    pub is_public: bool,
     doors: PublicDoors,
     orders: Orders,
 }

@@ -27,7 +27,7 @@ pub use changes::{Invitation, PeopleAssistants};
 pub use codes::{CODE_LENGTH, CODES_FILE, Codes, OpenCode, VOIDED_BEFORE};
 pub use company_administrators::{CompanyAdministrators, LAST_ADMINISTRATOR_FILE};
 pub use company_way::{MakeDoor, ProviderElsewhere};
-pub use confirming::{Asker, Confirmed};
+pub use confirming::{Asker, Authorized, Confirmed};
 pub use connection::{
     ProviderInUse, Reached, clients_of, issuer_of, notified_hosts, plan_of, roles_of, without_client,
 };
