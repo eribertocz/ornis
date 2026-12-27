@@ -80,6 +80,7 @@ allow = [
     "ornis-release-sheet",
     "ornis-row-files",
     "ornis-schedule",
+    "ornis-seals",
     "ornis-service-host",
     "ornis-services",
     "ornis-sigstore",
@@ -433,6 +434,8 @@ allow = [
     "flagset",
     "pem-rfc7468",
     "spki",
+    # cms (TEC-1, time stamps), in `ornis-seals` only: the answers of a time-stamping service.
+    "cms",
     # hickory-proto (TEC-1, DNS updates), in `ornis-issuing-helper` only: the signed updates of the challenge records.
     "hickory-proto",
     "critical-section",
