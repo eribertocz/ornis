@@ -125,6 +125,8 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `task.undone` | | "The task {task} was interrupted and undone. Nothing changed." | "La tarea {task} se interrumpió y se deshizo. Nada cambió." |
 | `task.unsettled.happened` | | "The task {task} could not be undone completely." | "La tarea {task} no se pudo deshacer por completo." |
 | `task.unsettled.next` | | "Restart the computer to try again. The services that the task stopped stay stopped until it is undone." | "Reinicie la computadora para intentarlo de nuevo. Los servicios que la tarea detuvo siguen detenidos hasta que se deshaga." |
+| `task.unfinished.happened` | | "The task {task} is not finished yet." | "La tarea {task} todavía no ha terminado." |
+| `task.unfinished.next` | | "Ornis tries again every minute. The services that the task stopped stay stopped until it ends." | "Ornis lo intenta de nuevo cada minuto. Los servicios que la tarea detuvo siguen detenidos hasta que termine." |
 | `task.no-room.happened` | the code of the task | "There is not enough disk space: {needed} are needed and {free} are free." | "No hay suficiente espacio en el disco: se necesitan {needed} y hay {free} libres." |
 | `task.no-room.next` | | "Free some space on the disk, and try again." | "Libere espacio en el disco e inténtelo de nuevo." |
 | `task.wait` | | "Do not use Ornis until this ends." | "No use Ornis hasta que esto termine." |
@@ -152,6 +154,8 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.backup-test.next` | | "Make a backup now. If it fails again, create the diagnostic report." | "Haga una copia ahora. Si vuelve a fallar, cree el informe de diagnóstico." |
 | `error.backup-row.happened` | `ORN_BKP_ROW_UNKNOWN` | "This backup was made with the version {row}, which this one cannot restore. Nothing changed." | "Esta copia de seguridad se hizo con la versión {row}, y esta no puede restaurarla. Nada cambió." |
 | `error.backup-row.next` | | "Install the version {row} on an empty computer and restore the backup there. Then update that installation." | "Instale la versión {row} en una computadora vacía y restaure allí la copia. Después actualice esa instalación." |
+| `error.seals-unreachable.happened` | `ORN_BKP_SEALS_UNREACHABLE` | "No time-stamping service gave a right answer. Nothing was turned on." | "Ningún servicio de sellado de tiempo dio una respuesta correcta. No se activó nada." |
+| `error.seals-unreachable.next` | | "Check the connection to the internet and try again, or skip this step and turn it on later." | "Compruebe la conexión a internet e inténtelo de nuevo, u omita este paso y actívelo más tarde." |
 | `error.backup-address.happened` | `ORN_BKP_ADDRESS_UNSUPPORTED` | "This backup uses an address that works only inside an office, and a server needs an own domain. Nothing changed." | "Esta copia de seguridad usa una dirección que solo funciona dentro de una oficina, y un servidor necesita un dominio propio. Nada cambió." |
 | `error.backup-address.next` | | "In the office installation, change the address to an own domain. Then make a new backup and restore it here." | "En la instalación de la oficina, cambie la dirección a un dominio propio. Después haga una copia nueva y restáurela aquí." |
 | `error.engine.absent.happened` | `ORN_INS_ENGINE_UNSUPPORTED` | "No container engine was found." | "No se encontró un motor de contenedores." |
@@ -214,6 +218,7 @@ notice, with the same cause (NTC-1.8).
 | `notice.backup-none-in-folder` | attention | `backups` | "The new backup folder {folder} has no backup yet. Make one now." | "La carpeta nueva {folder} todavía no tiene ninguna copia de seguridad. Haga una ahora." |
 | `notice.check-code-not-kept` | attention | `backups` | "Keep the new check code of the backups. Until then, the earlier one is used." | "Guarde el código nuevo de comprobación de las copias. Hasta entonces se usa el anterior." |
 | `notice.recovery-key-changed` | severe | `backups` | "The recovery key was changed. If it was not you, look at the record of Ornis." | "Se cambió la clave de recuperación. Si no fue usted, mire el registro de Ornis." |
+| `notice.outside-copy-stopped` | attention | `seals` | "The outside copy of the seals has not worked since {time}." | "La copia externa de los sellos no funciona desde {time}." |
 | `notice.disk-low` | attention | `disk` | "The disk of {folder} is running out of space." | "El disco de {folder} se está quedando sin espacio." |
 | `notice.no-device` | attention | `devices` | "No other device has arrived yet." | "Todavía no llegó ningún otro dispositivo." |
 | `notice.no-version-check` | attention | `versions` | "The versions were not checked for 14 days." | "Hace 14 días que no se comprueban las versiones." |
@@ -344,6 +349,7 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.record.passkey-added` | "Second passkey registered" | "Segunda llave de acceso registrada" |
 | `console.record.passkey-removed` | "Passkey removed" | "Llave de acceso quitada" |
 | `console.record.passkey-reviewed` | "Removed passkey reviewed" | "Llave de acceso quitada, revisada" |
+| `console.record.key-reviewed` | "Change of the recovery key reviewed" | "Cambio de la clave de recuperación revisado" |
 | `console.record.administrators-reviewed` | "Administrators reviewed" | "Administradores revisados" |
 | `console.record.setting-changed` | "Setting changed: {item}" | "Ajuste cambiado: {item}" |
 | `console.record.archive-removed` | "Archive of a restore deleted" | "Archivo de una restauración eliminado" |
@@ -366,6 +372,11 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `recovery-key.on-computer.ask` | "Allow a new recovery key? Every device will have to trust the new certificate, and the earlier backups are deleted after the next good one." | "¿Permitir una clave de recuperación nueva? Cada dispositivo tendrá que confiar en el certificado nuevo, y las copias anteriores se borran después de la próxima correcta." |
 | `recovery-key.on-computer.ask-public` | "Allow a new recovery key? The earlier backups are deleted after the next good one." | "¿Permitir una clave de recuperación nueva? Las copias anteriores se borran después de la próxima correcta." |
 | `recovery-key.on-computer.done` | "Allowed for 15 minutes. Go back to the page of Ornis." | "Permitido durante 15 minutos. Vuelva a la página de Ornis." |
+| `recovery-key.on-computer.answer` | "Type yes and press Enter to allow it." | "Escriba sí y pulse Intro para permitirla." |
+| `recovery-key.on-computer.declined` | "Nothing changed." | "Nada cambió." |
+| `recovery-key.on-computer.refused` | "Nothing changed. Only an administrator of this computer can allow it." | "Nada cambió. Solo un administrador de esta computadora puede permitirla." |
+| `recovery-key.on-computer.failed` | "Nothing changed. Ornis does not answer on this computer, or it has no recovery key yet." | "Nada cambió. Ornis no responde en esta computadora, o todavía no tiene clave de recuperación." |
+| `recovery-key.on-computer.close` | "Press Enter to close this window." | "Pulse Intro para cerrar esta ventana." |
 
 ## Log messages
 

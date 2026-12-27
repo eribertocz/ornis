@@ -123,6 +123,15 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
   beforehand: the certificate of the devices (the root), with what every device must then do, and the recovery key (BKP-2.5). Before the start it states
   the pause (EXP-2.3) and that every person signs in again. The rotation ends every session, because a copied key may have made one. An interrupted rotation ends, after the start
   of PRC-7.2, with every key new or every key as before, never with two parts that do not know each other; an old value is deleted only when its new one works.
+- **SEC-5.4.** **The order of "Rotate keys".** With a local authority, the page says beforehand that the sheet is needed, because a new intermediate asks for the recovery key (NET-2.9): another key is `ORN_BKP_KEY_WRONG` and nothing changes, and
+  "I have lost the key" goes to BKP-2.5, which makes a new authority too. Then, with the modules stopped:
+  1. what can be undone: the DNS permission when the person gives a new one, the authority with its leaves, and the client secrets, added in the provider beside the earlier ones. Each is tried. Whoever holds a key keeps
+     the one before, for this task alone, and brings it back or forgets it when the task asks, never saying its value (PRC-5.2, operation 7; PRC-5.3). A cut or a failure here undoes the task;
+  2. the signing key of the bundled provider, whose program replaces it with the provider stopped and has no way back. After a cut or a failure in this step, the provider starts for this computer only: while its public
+     keys are those of before, nothing changed and the task is undone. Otherwise the task is only finished, at the next start and, without a restart, every minute (`task.unfinished.*`);
+  3. every session ended, the keys of the backups (BKP-2.6), the earlier values forgotten, and the services open.
+
+  The outcome names, never as a failure, what only a person can change: the DNS permission when no new one was given, and the client secrets of a company provider or of a bridge.
 - **SEC-5.2.** Every rotation is recorded and the guide holds the steps for a suspected compromise.
 
 ## Test cases
@@ -134,3 +143,6 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | 3 | Each row of SEC-3 | Its named rule has a test | SEC-3 |
 | 4 | Rotate keys, then sign in, query and restore | Everything works with the new keys; old ones refused, except to read the backups of their time (BKP-2.6) | SEC-5.1 |
 | 5 | Rotate keys with a session open in another browser; `ornis` ended by force after each step | That session is refused; all new or all as before, and everything works | SEC-5.3 |
+| 5b | The command of the provider fails before it changes its key, after it, and with the provider unable to start | Undone, and the services open; finished; tried every minute, and finished once it starts | SEC-5.4 |
+| 5c | "Rotate keys" with the key of another installation; with a company provider and an own domain, without a new DNS permission | `ORN_BKP_KEY_WRONG`, nothing changed; done, naming the two that a person has to change | SEC-5.4 |
+| 5d | `ornis` asks the updater or the issuing helper to bring back an earlier key without that task, or after its end | Nothing comes back, and the key in use stays | SEC-5.4 |
