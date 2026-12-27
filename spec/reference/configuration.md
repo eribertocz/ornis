@@ -61,7 +61,7 @@ These keys are added by the issue that uses them, and are unknown (CFG-1.1) unti
 | `address.dns_key_name` | DNS name | — | NET-3.2 |
 | `address.dns_key_algorithm` | `hmac-sha256` \| `hmac-sha512` | `hmac-sha256` | NET-3.2 |
 | `seals.folder` | path | — | BKP-4.2 |
-| `seals.timestamp_services` | list of two addresses | — | BKP-4.2 |
+| `seals.timestamp_services` | list of two addresses, `https` or `http`, without user, password, query or fragment, on two hosts | — | BKP-4.2 |
 | `mail.security` | `tls` \| `starttls` | `tls` | ACS-6.2 |
 | `mail.sender` | mail address | — | ACS-6.2 |
 | `mail.user` | text | — | ACS-6.2 |
@@ -92,7 +92,7 @@ The answers file of INS-3.4 has the same keys.
 | 3 | The ACME authority | `chosen` (own domain) | What ACME requires (NET-3) |
 | 4 | The customer's DNS provider | `chosen` (own domain) | The challenge records (NET-3.2) |
 | 5 | The identity provider | `always` | Discovery, keys, administration (IDP) |
-| 6 | Two RFC 3161 time-stamping services, or the chosen folder | `chosen` | Seal hashes only (BKP-4) |
+| 6 | Two RFC 3161 time-stamping services, or the chosen folder. The only row that may use `http`: the answer is signed (BKP-4.7) | `chosen` | Seal hashes only (BKP-4) |
 | 7 | The customer's mail server | `chosen` | Invitations and notices (NTC-1.2) |
 
 - **CFG-3.4.** The program refuses any host outside the rows. Those of rows 3, 4 and 6 are given at
