@@ -388,6 +388,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
+name = "cms"
+version = "0.3.0-rc.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d089eddc8a5c984d82fcf1427367a6fa0d019d5af04b6e3197e86c8989533b8d"
+dependencies = [
+ "const-oid",
+ "der",
+ "spki",
+ "x509-cert",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2126,6 +2138,7 @@ dependencies = [
  "ornis-findings",
  "ornis-firewall",
  "ornis-identity",
+ "ornis-key-rotation",
  "ornis-local-call",
  "ornis-mail",
  "ornis-module",
@@ -2136,8 +2149,10 @@ dependencies = [
  "ornis-ports",
  "ornis-random",
  "ornis-record",
+ "ornis-release-files",
  "ornis-release-sheet",
  "ornis-schedule",
+ "ornis-seals",
  "ornis-services",
  "ornis-task",
  "ornis-windows",
@@ -2379,6 +2394,7 @@ dependencies = [
  "ornis-record",
  "ornis-release-files",
  "ornis-release-sheet",
+ "ornis-seals",
  "ornis-updater",
  "serde_json",
  "tar",
@@ -2437,6 +2453,14 @@ dependencies = [
  "serde_json",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "ornis-key-rotation"
+version = "0.2.3"
+dependencies = [
+ "ornis-catalog",
+ "ornis-random",
 ]
 
 [[package]]
@@ -2601,6 +2625,18 @@ dependencies = [
  "ornis-clock",
  "ornis-durable",
  "serde",
+]
+
+[[package]]
+name = "ornis-seals"
+version = "0.2.3"
+dependencies = [
+ "aws-lc-rs",
+ "cms",
+ "ornis-random",
+ "rustls-pki-types",
+ "rustls-webpki",
+ "x509-cert",
 ]
 
 [[package]]

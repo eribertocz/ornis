@@ -214,7 +214,7 @@ fn bkp_2_6_case_14b_the_new_signing_key_waits_until_its_sheet_is_kept() {
 }
 
 #[test]
-fn bkp_2_6_and_sec_5_3_an_earlier_key_is_forgotten_only_after_a_whole_backup_of_the_new_one() {
+fn bkp_2_6_case_14d_and_sec_5_3_an_earlier_key_is_forgotten_only_after_a_whole_backup_of_the_new_one() {
     let world = World::new();
     let _key = world.first_key();
     let (old, _) = world.backup();

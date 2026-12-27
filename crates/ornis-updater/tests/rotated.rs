@@ -56,7 +56,7 @@ fn with_secrets(test: &str) -> World {
 }
 
 #[test]
-fn sec_5_3_a_client_secret_comes_back_or_is_forgotten_only_for_the_task_that_replaced_it() {
+fn sec_5_4_case_5d_a_client_secret_comes_back_or_is_forgotten_only_for_the_task_that_replaced_it() {
     let world = with_secrets("rotated");
     let before = secrets(&world);
     for module in ["accipiter", SECOND] {

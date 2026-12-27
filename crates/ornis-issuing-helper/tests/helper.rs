@@ -506,7 +506,7 @@ fn changes() -> [Vec<Value>; 3] {
 }
 
 #[test]
-fn sec_5_3_the_task_that_changed_the_authority_brings_it_back_without_the_recovery_key() {
+fn sec_5_4_case_5d_the_task_that_changed_the_authority_brings_it_back_without_the_recovery_key() {
     let (keep, undo) = (json!({ "kind": "keep-authority" }), json!({ "kind": "undo-authority" }));
     let change = json!({ "kind": "describe-change" });
     assert_eq!(World::office().ask(&keep), refused("not-sealed"));
@@ -538,7 +538,7 @@ fn sec_5_3_the_task_that_changed_the_authority_brings_it_back_without_the_recove
 }
 
 #[test]
-fn sec_5_3_what_a_task_forgets_never_comes_back_and_its_keys_are_nowhere() {
+fn sec_5_4_case_5d_what_a_task_forgets_never_comes_back_and_its_keys_are_nowhere() {
     let world = World::sealed();
     let earlier = world.authority().expect("an authority").intermediate_key;
     let earlier = earlier.text().lines().nth(1).expect("a line").to_owned();

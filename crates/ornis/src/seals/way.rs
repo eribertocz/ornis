@@ -8,22 +8,31 @@ use rustls::ClientConfig;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// What a service may take and send (BKP-4.7) [Default].
-const LIMITS: Limits = Limits {
-    time: Duration::from_secs(30),
-    body: LONGEST_ANSWER,
-};
+/// How long a question may take, whatever the service does (BKP-4.7) [Default].
+const LONGEST_QUESTION: Duration = Duration::from_secs(30);
 
 /// The services, wherever they are.
 pub struct StampsElsewhere {
     door: MakeDoor,
     tls: Arc<ClientConfig>,
+    limits: Limits,
 }
 
 impl StampsElsewhere {
     /// Those that prove their names with `tls`, when their addresses are of `https`, through the doors that `door` makes.
     pub const fn new(door: MakeDoor, tls: Arc<ClientConfig>) -> Self {
-        Self { door, tls }
+        let limits = Limits {
+            time: LONGEST_QUESTION,
+            body: LONGEST_ANSWER,
+        };
+        Self { door, tls, limits }
+    }
+
+    /// The same, whose questions end within `time`.
+    #[must_use]
+    pub const fn within(mut self, time: Duration) -> Self {
+        self.limits.time = time;
+        self
     }
 
     async fn exchange(&self, address: &StampAddress, question: &[u8]) -> Result<http::Answer, ExchangeError> {
@@ -50,14 +59,14 @@ impl StampsElsewhere {
         .header("content-type", "application/timestamp-query")
         .header("accept", "application/timestamp-reply");
         if !address.is_secure {
-            return door.exchange_signed(&to, &sent, LIMITS).await;
+            return door.exchange_signed(&to, &sent, self.limits).await;
         }
         let asked = Exchange {
             to: &to,
             condition: None,
             server: None,
             tls: &self.tls,
-            limits: LIMITS,
+            limits: self.limits,
         };
         door.exchange(asked, &sent).await
     }
