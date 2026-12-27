@@ -81,4 +81,8 @@ fn cmp_6_every_project_has_its_own_identity() {
         identity(Project::Module(Module::Menura)).release_workflow,
         Some(".github/workflows/release-distribution.yml")
     );
+    assert_eq!(
+        identity(Project::Module(Module::Nucifraga)).release_workflow,
+        Some(".github/workflows/release.yml")
+    );
 }

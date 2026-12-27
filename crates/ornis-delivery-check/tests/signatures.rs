@@ -188,7 +188,6 @@ fn dlv_4_3_the_identity_is_the_one_cmp_6_records() {
     );
     assert_eq!(policy.repository_identifier(), 1_486_249_629);
     assert_eq!(policy.owner_identifier(), 63_833_131);
-    assert_eq!(signer_policy(Deliverer::Module(Module::Nucifraga), &version), None);
 }
 
 #[test]
@@ -238,6 +237,59 @@ fn dlv_4_3_a_menura_signature_from_release_yml_is_rejected() {
             .iter()
             .all(|(code, rule, _)| *code == Code::SignerUnexpected && rule == "DLV-4.3")
     );
+}
+
+/// A release of Nucifraga, signed by the given workflow of its repository.
+fn nucifraga_release(release_workflow: &str, reference: Option<&str>) -> Release {
+    let signer = ornis_test_fixtures::Signer::new(
+        "https://github.com/eribertocz/nucifraga",
+        release_workflow,
+        1_486_250_199,
+        63_833_131,
+    );
+    let signer = match reference {
+        Some(reference) => signer.with_reference(reference),
+        None => signer,
+    };
+    Release::service()
+        .with_module("nucifraga")
+        .with_version("0.1.0")
+        .signed_by(signer)
+}
+
+/// Every file of the release has a signature of another identity than the one CMP-6 records.
+fn assert_every_signer_is_unexpected(name: &str, release: Release) {
+    let (_, findings) = check(name, release, &TestVerifier::default());
+    assert_eq!(findings.len(), 10);
+    assert!(
+        findings
+            .iter()
+            .all(|(code, rule, _)| *code == Code::SignerUnexpected && rule == "DLV-4.3")
+    );
+}
+
+#[test]
+fn dlv_4_3_a_nucifraga_signature_from_release_yml_on_its_tag_is_accepted() {
+    let release = nucifraga_release(".github/workflows/release.yml", None);
+    let verifier = TestVerifier::default();
+    let (_, findings) = check("nucifraga-release", release, &verifier);
+    assert_eq!(findings, []);
+    let requests = verifier.requests.borrow();
+    assert_eq!(requests.len(), 10);
+    let subject = "https://github.com/eribertocz/nucifraga/.github/workflows/release.yml@refs/tags/v0.1.0";
+    assert!(requests.iter().all(|(_, policy)| policy == subject));
+}
+
+#[test]
+fn dlv_4_3_a_nucifraga_signature_from_another_workflow_is_rejected() {
+    let release = nucifraga_release(".github/workflows/ci.yml", None);
+    assert_every_signer_is_unexpected("nucifraga-workflow", release);
+}
+
+#[test]
+fn dlv_4_3_a_nucifraga_signature_from_a_branch_is_rejected() {
+    let release = nucifraga_release(".github/workflows/release.yml", Some("refs/heads/main"));
+    assert_every_signer_is_unexpected("nucifraga-branch", release);
 }
 
 #[test]
