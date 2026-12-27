@@ -12,6 +12,16 @@ impl EntryDigest {
     /// What the first entry holds as the digest of the previous one.
     pub const NONE: Self = Self([0; 32]);
 
+    /// The digest whose bytes are `bytes`, as a time stamp has it (BKP-4.3).
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Its bytes, which a time-stamping service signs.
+    pub const fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     /// The digest of `bytes`.
     pub(crate) fn of(bytes: &[u8]) -> Self {
         Self::from_digest(aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes))

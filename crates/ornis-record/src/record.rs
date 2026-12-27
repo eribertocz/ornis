@@ -4,6 +4,7 @@ use crate::digest::{EntryDigest, RunningDigest};
 use crate::entry::{Action, Entry, NewEntry};
 use crate::examination::{Ending, Examination, Reading, examine};
 use crate::head::Head;
+use crate::outside::{Outside, first_unlike};
 use ornis_clock::Clock;
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Sync, read_document, replace_document};
 use ornis_random::TaskIdentifier;
@@ -155,6 +156,17 @@ impl Record {
     /// The number of the last entry and its digest, which the seals stamp (BKP-4.3).
     pub const fn head(&self) -> (u64, EntryDigest) {
         (self.entries, self.head)
+    }
+
+    /// The first entry that is not as one of `known`, what somebody outside of the computer signed: the record was altered,
+    /// although its chain is right (ADM-6.5, BKP-4.7).
+    pub fn first_unlike(&self, known: &[Outside]) -> Result<Option<u64>, RecordError> {
+        if known.is_empty() {
+            return Ok(None);
+        }
+        let reader = self.disk.reader(&self.file)?;
+        let reader = reader.unwrap_or_else(|| Box::new(std::io::empty()));
+        Ok(first_unlike(reader, known).map_err(DiskError::from)?)
     }
 
     /// Whether the last entry is `action` of the task `task`: a task that was interrupted just

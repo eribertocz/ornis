@@ -7,8 +7,9 @@
 use ornis_clock::{Clock, FixedClock};
 use ornis_durable::{Disk, DiskError, Fault, FileName, SimulatedDisk, Sync};
 use ornis_random::{CountingRandomness, TaskIdentifier};
-use ornis_record::{Action, Actor, HEAD_FILE, NewEntry, Outcome, RECORD_FILE, Record, Target, TargetMember};
+use ornis_record::{Action, Actor, HEAD_FILE, NewEntry, Outcome, Outside, RECORD_FILE, Record, Target, TargetMember};
 use std::sync::Arc;
+use std::time::Duration;
 
 fn file(name: &str) -> FileName {
     FileName::new(name).expect("a file name")
@@ -530,4 +531,45 @@ fn adm_6_2_100_000_entries_are_checked_in_less_than_2_seconds() {
     assert_eq!(examine(&all), (100_000, None));
     let time = start.elapsed();
     assert!(time.as_millis() < 2_000, "{time:?}");
+}
+
+/// Case 17c of `backup.md`: a record that was written again has a right chain, and what was signed outside says otherwise.
+#[test]
+fn bkp_4_7_case_17c_an_entry_that_is_not_as_it_was_stamped_is_an_alteration_until_a_review() {
+    let open = |disk: &SimulatedDisk| Record::open(Arc::new(disk.clone())).expect("a record");
+    let at = |seconds| clock().now() + Duration::from_secs(seconds);
+    let (record, _) = open(&disk_with(3));
+    let stamp = |record: &Record, instant| {
+        let (entry, head) = record.head();
+        Outside { entry, head, instant }
+    };
+    let known = [stamp(&open(&disk_with(2)).0, at(0)), stamp(&record, at(1))];
+    assert_eq!(record.first_unlike(&known), Ok(None));
+    assert_eq!(record.first_unlike(&[]), Ok(None));
+    // Written again from the second entry on, with a chain that is right.
+    let again = disk_with(1);
+    let (mut record, _) = open(&again);
+    for _ in 0..4 {
+        record.append(&clock(), backup("another")).expect("written");
+    }
+    let (record, examination) = open(&again);
+    assert_eq!(examination.altered, None, "the chain alone does not see it");
+    assert_eq!(record.first_unlike(&known), Ok(Some(2)));
+    assert_eq!(record.first_unlike(&known[1..]), Ok(Some(3)));
+    // Fewer entries than were stamped.
+    let shorter = disk_with(1);
+    let (mut record, _) = open(&shorter);
+    assert_eq!(record.first_unlike(&known[1..]), Ok(Some(2)));
+    // An administrator reviewed it: what was signed before is known, and what is signed later counts.
+    let later = FixedClock::at_unix_seconds(1_800_000_100);
+    record.append(&later, review()).expect("written");
+    record.append(&later, backup("more")).expect("written");
+    assert_eq!(record.first_unlike(&known), Ok(None));
+    let wrong = Outside {
+        instant: at(200),
+        ..known[1]
+    };
+    assert_eq!(record.first_unlike(&[known[0], wrong]), Ok(Some(3)));
+    let right = stamp(&record, at(200));
+    assert_eq!(record.first_unlike(&[right]), Ok(None));
 }
