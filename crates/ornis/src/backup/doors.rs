@@ -2,7 +2,7 @@
 
 use super::call::{Answer, Ask, HelperError, NoPieces, ask};
 use super::kept::{BackupsFile, KeptFolder};
-use super::plan::Plan;
+use super::plan::{Paused, Plan};
 use super::volumes::Volumes;
 use crate::office::{Office, OfficeError};
 use crate::updater_call::{Action, Operation};
@@ -14,7 +14,7 @@ use ornis_local_call::Caller;
 use ornis_module::{Hosted, Installation, ServiceName};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::{HEAD_FILE, RECORD_FILE, Record};
-use ornis_services::SystemError;
+use ornis_services::{Phase, SystemError};
 use ornis_task::Failure;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
@@ -196,6 +196,34 @@ impl BackupDoors {
     pub(super) fn permit(&self, task: TaskIdentifier, services: Vec<String>) -> Result<(), OfficeError> {
         let operation = Operation::OpenForOrnis { services };
         crate::updater_call::ask(self.office.updater.as_ref(), task, &operation).map_err(OfficeError::Updater)
+    }
+
+    /// Stop `services`, the last that starts first, once it is written which ones have to start again.
+    pub fn pause(&self, task: TaskIdentifier, services: &[Paused]) -> Result<(), Failure> {
+        let manager = &self.office.services.manager;
+        let runs = |service: &&Paused| {
+            let status = manager.status(&service.hosted.service);
+            // One that somebody stopped stays so.
+            !status.is_ok_and(|status| status.phase == Phase::Stopped)
+        };
+        let running = services.iter().filter(runs).map(|service| service.module.clone());
+        let running: Vec<String> = running.collect();
+        if !running.is_empty() {
+            self.kept.change(|kept| {
+                // Those of a pause that a cut left still wait.
+                let left = running.into_iter().filter(|module| !kept.paused.contains(module));
+                let left: Vec<String> = left.collect();
+                kept.paused.extend(left);
+            })?;
+        }
+        for service in services.iter().rev() {
+            let name = &service.hosted.service;
+            let stopped = self.act(task, name, Action::Stop);
+            stopped.map_err(|_| incomplete(&service.module))?;
+            let has_ended = manager.has_ended(name).unwrap_or(false);
+            has_ended.then_some(()).ok_or_else(|| incomplete(&service.module))?;
+        }
+        Ok(())
     }
 
     /// Start again, in their order, the services that the pause of a backup stopped (BKP-1.4). While a task holds them

@@ -12,7 +12,6 @@ use ornis_durable::{DiskError, FileName};
 use ornis_module::Owner;
 use ornis_random::TaskIdentifier;
 use ornis_release_sheet::BackupWhile;
-use ornis_services::Phase;
 use ornis_task::{Context, Failure, ServiceName, Step};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -114,37 +113,8 @@ fn check_folder(making: &Making) -> Vec<Failure> {
     making.doors.folder().err().into_iter().collect()
 }
 
-/// Stop the services, the last that starts first, once it is written which ones have to start again.
 fn pause(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
-    let manager = &making.doors.office.services.manager;
-    let runs = |service: &&super::plan::Paused| {
-        let status = manager.status(&service.hosted.service);
-        // One that somebody stopped stays so.
-        !status.is_ok_and(|status| status.phase == Phase::Stopped)
-    };
-    let running: Vec<String> = making
-        .plan
-        .services
-        .iter()
-        .filter(runs)
-        .map(|service| service.module.clone())
-        .collect();
-    if !running.is_empty() {
-        making.doors.kept.change(|kept| {
-            // Those of a pause that a cut left still wait.
-            let left = running.into_iter().filter(|module| !kept.paused.contains(module));
-            let left: Vec<String> = left.collect();
-            kept.paused.extend(left);
-        })?;
-    }
-    for service in making.plan.services.iter().rev() {
-        let name = &service.hosted.service;
-        let stopped = making.doors.act(task, name, Action::Stop);
-        stopped.map_err(|_| incomplete(&service.module))?;
-        let has_ended = manager.has_ended(name).unwrap_or(false);
-        has_ended.then_some(()).ok_or_else(|| incomplete(&service.module))?;
-    }
-    Ok(())
+    making.doors.pause(task, &making.plan.services)
 }
 
 /// Let each module, and the provider while it is on, put its state in its exchange folder.
