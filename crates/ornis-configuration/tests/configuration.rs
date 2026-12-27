@@ -64,6 +64,25 @@ fn values(key: &str) -> (Vec<String>, Vec<&'static str>) {
             &["'24:00'", "'2:30'", "'02:30:00'", "02:30:00", "230"],
         ),
         "seals.outside_copy" => (&["'folder'", "'timestamp'", "'not_wanted'"], &["'Not wanted'"]),
+        "seals.timestamp_services" => (
+            &[
+                "['https://stamp.example.com', 'http://stamp.example.org/tsa']",
+                "['HTTP://10.0.0.5:3180/a', 'https://[2001:db8::1]:8443/']",
+            ],
+            &[
+                "'https://stamp.example.com'",
+                "[]",
+                "['https://stamp.example.com']",
+                "['https://one.example.com', 'https://two.example.com', 'https://three.example.com']",
+                "['https://stamp.example.com/a', 'http://STAMP.example.com/b']",
+                "['ftp://one.example.com', 'https://two.example.com']",
+                "['https://user@one.example.com', 'https://two.example.com']",
+                "['https://one.example.com/?a=1', 'https://two.example.com']",
+                "['https://one.example.com/#a', 'https://two.example.com']",
+                "['http://one.example.com:0', 'https://two.example.com']",
+                "[1, 2]",
+            ],
+        ),
         "upgrades.security_at_night" | "exposure.internet" | "connections.version_check" => {
             (&["true", "false"], &["'true'", "1"])
         }
@@ -116,11 +135,11 @@ fn values(key: &str) -> (Vec<String>, Vec<&'static str>) {
                 "''",
             ],
         ),
-        "backup.folder" => (&[], &["'relative'", "''"]),
+        "backup.folder" | "seals.folder" => (&[], &["'relative'", "''"]),
         _ => (&["'group-1'", "'A group, with \u{e1}'"], &["''", "' '", "7"]),
     };
     let mut valid: Vec<String> = valid.iter().map(|value| (*value).to_owned()).collect();
-    if key == "backup.folder" {
+    if ["backup.folder", "seals.folder"].contains(&key) {
         valid.push(format!("'{FOLDER}'"));
     }
     (valid, invalid.to_vec())
@@ -175,6 +194,8 @@ fn cfg_1_1_the_keys_are_those_of_the_specification() {
             "address.dns_key_name",
             "address.dns_key_algorithm",
             "identity.console_client",
+            "seals.folder",
+            "seals.timestamp_services",
             "mail.security",
             "mail.sender",
             "mail.user"
@@ -217,7 +238,7 @@ fn cfg_1_1_an_empty_file_means_every_default() {
         );
         assert_eq!(configuration.quiet_hour.to_string(), "02:30");
         assert_eq!(
-            (configuration.outside_copy, configuration.security_at_night),
+            (configuration.seals.outside_copy, configuration.security_at_night),
             (None, true)
         );
         assert_eq!(configuration.token_lifetime_seconds, 300);
@@ -261,7 +282,7 @@ fn cfg_1_1_the_values_of_a_whole_file_are_read() {
         ("https://id.example.com/one", 443, "/one")
     );
     assert_eq!(configuration.roles.auditor.as_deref(), Some("g-1"));
-    assert_eq!(configuration.outside_copy, Some(OutsideCopy::Timestamp));
+    assert_eq!(configuration.seals.outside_copy, Some(OutsideCopy::Timestamp));
     let mail = configuration.mail.server.expect("a server");
     assert_eq!((mail.host.to_string(), mail.port), ("mail.example.com".to_owned(), 465));
 }
