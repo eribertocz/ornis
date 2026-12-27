@@ -9,9 +9,13 @@ use ornis_module::{
     BindingError, Configuration, Installation, Layout, NotMerged, Owner, ServiceName, System, Values, configuration_of,
 };
 use ornis_random::TaskIdentifier;
-use ornis_services::{FOREIGN_LIMIT, SharedFolder, SystemError};
+use ornis_services::{FOREIGN_LIMIT, Phase, SharedFolder, SystemError};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// How often `ornis` looks at what a command does.
+const LOOK: Duration = Duration::from_millis(500);
 
 /// The office door of this computer.
 #[derive(Clone)]
@@ -82,6 +86,21 @@ impl Office {
             self.services.manager.start(service)?;
         }
         Ok(())
+    }
+
+    /// Run the command `service` of a module or of the provider to its end. It has no limit of time but its own.
+    pub fn run(&self, task: TaskIdentifier, service: &ServiceName) -> Result<(), OfficeError> {
+        self.act(task, service, Action::Start)?;
+        loop {
+            let status = self.services.manager.status(service)?;
+            match status.phase {
+                Phase::Starting | Phase::Running => std::thread::sleep(LOOK),
+                Phase::Stopped if status.exit.is_none_or(|code| code == 0) => return Ok(()),
+                Phase::Stopped | Phase::Failed => {
+                    return Err(SystemError::Failed(std::io::ErrorKind::Other, None).into());
+                }
+            }
+        }
     }
 
     /// Write the configuration of `module`, only with the keys of its sheet (DLV-6.6). A module without

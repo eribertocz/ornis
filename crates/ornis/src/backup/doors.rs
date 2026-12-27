@@ -14,7 +14,7 @@ use ornis_local_call::Caller;
 use ornis_module::{Hosted, Installation, ServiceName};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::{HEAD_FILE, RECORD_FILE, Record};
-use ornis_services::{Phase, SystemError};
+use ornis_services::SystemError;
 use ornis_task::Failure;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
@@ -174,16 +174,7 @@ impl BackupDoors {
 
     /// Run the command `service` to its end. It has no limit of time but its own.
     pub(super) fn run(&self, task: TaskIdentifier, service: &ServiceName) -> Result<(), Failure> {
-        let failed = || incomplete(service.as_str());
-        self.act(task, service, Action::Start).map_err(|_| failed())?;
-        loop {
-            let status = self.office.services.manager.status(service).map_err(|_| failed())?;
-            match status.phase {
-                Phase::Starting | Phase::Running => std::thread::sleep(LOOK),
-                Phase::Stopped if status.exit.is_none_or(|code| code == 0) => return Ok(()),
-                Phase::Stopped | Phase::Failed => return Err(failed()),
-            }
-        }
+        self.office.run(task, service).map_err(|_| incomplete(service.as_str()))
     }
 
     /// Start the held service `hosted` of `module` for `ornis` only (PRC-7.8), and wait until it is ready.
