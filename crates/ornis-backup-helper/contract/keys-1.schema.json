@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "keys.json of the backup helper, version 1 (BKP-2.2, BKP-2.3)",
+  "title": "keys.json of the backup helper, version 1 (BKP-2.2, BKP-2.3, BKP-2.6, BKP-2.11)",
   "description": "In a folder that only the system opens. The recovery key is never in it.",
   "type": "object",
   "additionalProperties": false,
@@ -8,7 +8,10 @@
     "version",
     "installation_key",
     "signing_key",
-    "recovery"
+    "recovery",
+    "waiting",
+    "waiting_recovery",
+    "allowed_until"
   ],
   "properties": {
     "version": {
@@ -35,10 +38,114 @@
           "type": "string"
         },
         "is_confirmed": {
-          "description": "Whether a person confirmed that it is kept: then it is not replaced.",
+          "description": "Whether a person confirmed that it is kept: then only BKP-2.11 replaces it.",
           "type": "boolean"
         }
       }
+    },
+    "waiting": {
+      "description": "The keys of the computer that a rotation made, each until it takes its place.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "installation",
+        "signing"
+      ],
+      "properties": {
+        "task": {
+          "description": "The task that made them: 32 lower-case hexadecimal digits.",
+          "type": "string"
+        },
+        "installation": {
+          "description": "The installation key that waits.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "is_used",
+            "is_proved"
+          ],
+          "properties": {
+            "key": {
+              "description": "As the one in use.",
+              "type": "string"
+            },
+            "is_used": {
+              "description": "Whether the next backup is made with it.",
+              "type": "boolean"
+            },
+            "is_proved": {
+              "description": "Whether the helper checked, whole, a backup made with it.",
+              "type": "boolean"
+            }
+          }
+        },
+        "signing": {
+          "description": "The signing key that waits.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "is_used",
+            "is_proved"
+          ],
+          "properties": {
+            "key": {
+              "description": "As the one in use.",
+              "type": "string"
+            },
+            "is_used": {
+              "description": "Whether the next backup is made with it.",
+              "type": "boolean"
+            },
+            "is_proved": {
+              "description": "Whether the helper checked, whole, a backup made with it.",
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "waiting_recovery": {
+      "description": "The recovery key that waits until a person confirms it.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "recipient",
+        "allowed_by"
+      ],
+      "properties": {
+        "recipient": {
+          "description": "Its public half.",
+          "type": "string"
+        },
+        "allowed_by": {
+          "enum": [
+            "key",
+            "administrator"
+          ]
+        }
+      }
+    },
+    "allowed_until": {
+      "description": "Until when an administrator of the computer allows one new recovery key: RFC 3339, UTC, milliseconds.",
+      "type": [
+        "string",
+        "null"
+      ]
     }
   }
 }

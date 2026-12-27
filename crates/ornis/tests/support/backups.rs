@@ -217,7 +217,7 @@ impl Helper {
         let opener = typed
             .as_ref()
             .map_or(Opener::Installation(&self.installation), Opener::Recovery);
-        let checked = read_backup(&bytes[..], opener, &self.signing.signer()).map_err(|error| match error {
+        let checked = read_backup(&bytes[..], &[opener], &[self.signing.signer()]).map_err(|error| match error {
             ornis_backup::BackupError::Key => wrong(),
             _ => json!({ "outcome": "failed", "reason": "format", "code": "ORN_BKP_INCOMPLETE" }),
         })?;

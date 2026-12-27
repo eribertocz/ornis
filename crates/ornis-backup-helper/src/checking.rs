@@ -9,7 +9,8 @@ use crate::refusal::Refusal;
 use crate::row::Row;
 use crate::streams::Receiving;
 use ornis_backup::{
-    BackupError, Checked, InstallationKey, Method, Opener, Place, RecoveryKey, copy_wiped, read_backup,
+    BackupError, Checked, InstallationKey, Method, Opener, Place, RecoveryKey, Signer, SigningKey, copy_wiped,
+    read_backup,
 };
 use ornis_local_call::Stream;
 use ornis_module::Folder;
@@ -17,25 +18,30 @@ use ornis_random::TaskIdentifier;
 use std::collections::BTreeMap;
 use std::io::Read;
 
-/// The key of a test: that of the computer, or the one that a person typed.
+/// The key of a test: those of the computer, or the one that a person typed.
 enum Chosen<'keys> {
-    Installation(&'keys InstallationKey),
+    Installation(&'keys [InstallationKey]),
     Recovery(RecoveryKey),
 }
 
 impl<'keys> Chosen<'keys> {
     fn of(keys: &'keys Keys, typed: Option<&Typed>) -> Result<Self, BackupError> {
         match typed {
-            None => Ok(Self::Installation(&keys.installation)),
+            None => Ok(Self::Installation(&keys.installations)),
             Some(typed) => RecoveryKey::parse(&typed.text()).map(Self::Recovery),
         }
     }
 
-    const fn opener(&self) -> Opener<'_> {
+    fn openers(&self) -> Vec<Opener<'_>> {
         match self {
-            Self::Installation(key) => Opener::Installation(key),
-            Self::Recovery(key) => Opener::Recovery(key),
+            Self::Installation(keys) => keys.iter().map(Opener::Installation).collect(),
+            Self::Recovery(key) => vec![Opener::Recovery(key)],
         }
+    }
+
+    /// The place of the key of the computer that opened `checked`; none for that of a person.
+    fn place(&self, checked: &Checked) -> Option<usize> {
+        matches!(self, Self::Installation(_)).then_some(checked.opened_by())
     }
 }
 
@@ -111,8 +117,10 @@ impl Helper {
         let keys = self.parts.kept.keys()?.ok_or(Refusal::NoRecoveryKey)?;
         let key = Chosen::of(&keys, typed)?;
         let mut receiving = Receiving::new(stream);
-        let checked = read_backup(&mut receiving, key.opener(), &keys.signing.signer())?;
+        let signers: Vec<Signer> = keys.signings.iter().map(SigningKey::signer).collect();
+        let checked = read_backup(&mut receiving, &key.openers(), &signers)?;
         receiving.end()?;
+        self.prove(key.place(&checked), checked.signed_by())?;
         let modules = to_verify(row, &checked)?.into_iter().map(str::to_owned).collect();
         let told = Told {
             bytes: Some(checked.manifest().bytes()),
@@ -143,7 +151,7 @@ impl Helper {
             filling: None,
         };
         let mut receiving = Receiving::new(stream);
-        let put = checked.put(&mut receiving, key.opener(), &mut exchanges);
+        let put = checked.put(&mut receiving, &key.openers(), &mut exchanges);
         // Without its end it was cut, also after the last file of a module.
         let put = put.and_then(|()| receiving.end());
         let Exchanges { places, folders, .. } = exchanges;

@@ -25,6 +25,7 @@
       "enum": [
         null,
         "invalid",
+        "wrong-caller",
         "row",
         "unknown",
         "no-address",
@@ -59,10 +60,37 @@
       ]
     },
     "fingerprint": {
-      "description": "The SHA-256 of the public signing key, 64 lower-case hexadecimal digits.",
+      "description": "The SHA-256 of the public signing key, or of the one of the backup that was made: 64 lower-case hexadecimal digits.",
       "type": "string"
     },
     "is_confirmed": {
+      "type": "boolean"
+    },
+    "waiting_fingerprint": {
+      "description": "The same of the signing key that waits.",
+      "type": "string"
+    },
+    "is_sheet_kept": {
+      "description": "Whether a person said that the sheet of that one is kept.",
+      "type": "boolean"
+    },
+    "recipient": {
+      "description": "The public half of the recovery key in use, or of the one of the backup that was made.",
+      "type": "string"
+    },
+    "waiting_recipient": {
+      "description": "That of the recovery key that waits.",
+      "type": "string"
+    },
+    "allowed_by": {
+      "description": "Who allowed that one.",
+      "enum": [
+        "key",
+        "administrator"
+      ]
+    },
+    "is_allowed": {
+      "description": "Whether an administrator of the computer allows a new recovery key now.",
       "type": "boolean"
     },
     "recovery_key": {

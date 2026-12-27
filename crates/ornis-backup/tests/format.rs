@@ -75,7 +75,7 @@ fn bkp_2_1_a_backup_has_one_folder_for_each_part_then_the_manifest_and_its_signa
     assert_eq!(manifest.instant, at("2026-12-26T07:30:00.000Z"));
     assert_eq!(keys.read(&bytes).expect("right").manifest(), &manifest);
     let recovery = Opener::Recovery(&keys.recovery);
-    assert!(read_backup(&bytes[..], recovery, &keys.signing.signer()).is_ok());
+    assert!(read_backup(&bytes[..], &[recovery], &[keys.signing.signer()]).is_ok());
     // The same input, clock and randomness give the same bytes: only what the library encrypts differs (ENG-1.7).
     assert_eq!(opened(&keys, &backup(&keys).1), tar);
 }
@@ -165,7 +165,10 @@ fn bkp_2_3_case_3_a_backup_that_somebody_else_made_or_changed_is_not_signed() {
     let (_, bytes) = backup(&keys);
     let signer = other.signing.signer();
     let opener = Opener::Installation(&keys.installation);
-    assert_eq!(read_backup(&bytes[..], opener, &signer), Err(BackupError::Signature));
+    assert_eq!(
+        read_backup(&bytes[..], &[opener], &[signer]),
+        Err(BackupError::Signature)
+    );
     assert_eq!(other.read(&bytes), Err(BackupError::Key));
     let tar = opened(&keys, &bytes);
     let place = |path: &str| {
@@ -257,7 +260,7 @@ fn bkp_2_1_the_second_reading_gives_every_file_and_stops_at_the_first_that_is_an
     let checked = keys.read(&bytes).expect("right");
     let opener = Opener::Installation(&keys.installation);
     let mut place = InMemory::default();
-    checked.put(&bytes[..], opener, &mut place).expect("put");
+    checked.put(&bytes[..], &[opener], &mut place).expect("put");
     let expected: BTreeMap<String, Vec<u8>> = files()
         .into_iter()
         .flat_map(|(part, files)| {
@@ -272,7 +275,7 @@ fn bkp_2_1_the_second_reading_gives_every_file_and_stops_at_the_first_that_is_an
     other[3].1[0].1 = b"the-secret-of-ceyx".to_vec();
     let other = try_backup(&keys, &other).expect("made").1;
     let mut place = InMemory::default();
-    let put = checked.put(&other[..], opener, &mut place);
+    let put = checked.put(&other[..], &[opener], &mut place);
     assert_eq!(put, Err(BackupError::Checksum("secrets/ceyx/session-key".into())));
     assert!(place.placed.contains_key("authority/root.pem"));
     assert!(
@@ -384,5 +387,5 @@ fn arc_4_3_the_corpus_of_the_archive_is_a_right_one() {
         std::fs::write(path, &tar).expect("written");
     }
     assert_eq!(std::fs::read(path).expect("the corpus"), tar);
-    assert!(ornis_backup::read_opened(&tar[..], &keys.signing.signer()).is_ok());
+    assert!(ornis_backup::read_opened(&tar[..], &[keys.signing.signer()]).is_ok());
 }

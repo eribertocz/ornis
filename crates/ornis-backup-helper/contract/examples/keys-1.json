@@ -5,5 +5,23 @@
   "recovery": {
     "recipient": "an invented recipient of age",
     "is_confirmed": true
-  }
+  },
+  "waiting": {
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "installation": {
+      "key": "another invented identity of age",
+      "is_used": true,
+      "is_proved": false
+    },
+    "signing": {
+      "key": "another invented seed",
+      "is_used": false,
+      "is_proved": false
+    }
+  },
+  "waiting_recovery": {
+    "recipient": "another invented recipient of age",
+    "allowed_by": "administrator"
+  },
+  "allowed_until": "2026-12-26T07:45:00.000Z"
 }

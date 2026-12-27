@@ -21,6 +21,21 @@
     "reason": null,
     "code": null,
     "item": null,
+    "fingerprint": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+    "is_confirmed": true,
+    "waiting_fingerprint": "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+    "is_sheet_kept": false,
+    "recipient": "an invented recipient of age",
+    "waiting_recipient": "another invented recipient of age",
+    "allowed_by": "key",
+    "is_allowed": false
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "item": null,
     "bytes": 20000000000,
     "instant": "2026-12-26T07:30:00Z",
     "modules": [

@@ -11,6 +11,7 @@ use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 /// The two accounts of the socket open it, and no other.
 const SOCKET_MODE: u32 = 0o660;
@@ -138,7 +139,10 @@ impl SocketReceiver {
 impl Receiver for SocketReceiver {
     fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
         let (mut stream, caller, message) = self.accept()?;
-        let answer = serve(caller, &message);
+        let message = Zeroizing::new(message);
+        // A recovery key may be in either.
+        let answer = Zeroizing::new(serve(caller, &message));
+        drop(message);
         stream.begin_again(MESSAGE_TIME);
         write_message(&mut stream, &answer)
     }

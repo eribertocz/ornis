@@ -31,7 +31,11 @@ impl Keys {
     }
 
     pub fn read(&self, bytes: &[u8]) -> Result<Checked, BackupError> {
-        read_backup(bytes, Opener::Installation(&self.installation), &self.signing.signer())
+        read_backup(
+            bytes,
+            &[Opener::Installation(&self.installation)],
+            &[self.signing.signer()],
+        )
     }
 }
 

@@ -24,6 +24,7 @@ pub struct Layout {
     call: PathBuf,
     issuing_calls: [PathBuf; 2],
     backup_call: PathBuf,
+    backup_administrator_call: PathBuf,
 }
 
 impl Layout {
@@ -38,6 +39,7 @@ impl Layout {
             call: root.join("run/ornis-updater/call"),
             issuing_calls: ["ornis", "updater"].map(|asker| root.join("run/ornis-issuing-helper").join(asker)),
             backup_call: root.join("run/ornis-backup-helper/call"),
+            backup_administrator_call: root.join("run/ornis-backup-helper/administrator"),
         }
     }
 
@@ -57,6 +59,7 @@ impl Layout {
                 r"\\.\pipe\ornis-issuing-helper-updater".into(),
             ],
             backup_call: r"\\.\pipe\ornis-backup-helper".into(),
+            backup_administrator_call: r"\\.\pipe\ornis-backup-helper-administrator".into(),
         }
     }
 
@@ -183,5 +186,10 @@ impl Layout {
     /// The address of the local call of the backup helper, which is of `ornis` alone.
     pub fn backup_call(&self) -> &Path {
         &self.backup_call
+    }
+
+    /// The call of the backup helper that only an administrator of the computer opens (BKP-2.11).
+    pub fn backup_administrator_call(&self) -> &Path {
+        &self.backup_administrator_call
     }
 }
