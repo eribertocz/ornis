@@ -112,6 +112,8 @@ keys! {
     RECORD_TERMS_ACCEPTED = "console.record.terms-accepted";
     NOTICE_RECOVERY_KEY_TEST = "notice.recovery-key-test";
     NOTICE_BACKUP_NONE_IN_FOLDER = "notice.backup-none-in-folder";
+    NOTICE_CHECK_CODE_NOT_KEPT = "notice.check-code-not-kept";
+    NOTICE_RECOVERY_KEY_CHANGED = "notice.recovery-key-changed";
     FOLDER_NO_OWNERS = "folder.no-owners";
     FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
     FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
@@ -129,6 +131,8 @@ keys! {
     BUSY = "error.busy";
     TASK_UNSETTLED = "task.unsettled";
     TASK_NO_ROOM = "task.no-room";
+    RECOVERY_KEY_OTHER = "error.recovery-key-other";
+    RECOVERY_KEY_GROUP = "error.recovery-key-group";
     STATE_UNUSABLE = "error.state.unusable";
     STATE_UNKNOWN = "error.state.unknown";
     ALREADY_RUNNING = "error.already-running";

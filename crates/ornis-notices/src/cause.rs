@@ -199,6 +199,10 @@ pub enum Cause {
     },
     /// A month passed since a person last proved that the recovery key opens the backups (BKP-3.2).
     RecoveryKeyTest,
+    /// The sheet of the new check code is not kept yet (BKP-2.6).
+    CheckCodeNotKept,
+    /// The recovery key was changed (BKP-2.11).
+    RecoveryKeyChanged,
 }
 
 /// The key of a cause, its severity and its place: one row of the table of NTC-2.3.
@@ -213,8 +217,8 @@ impl Cause {
             | Self::BackupRoomLow
             | Self::BackupMissed { .. }
             | Self::BackupFolderAbsent { .. }
-            | Self::BackupNoneInFolder { .. }
-            | Self::RecoveryKeyTest => self.row_of_backups(),
+            | Self::BackupNoneInFolder { .. } => self.row_of_backups(),
+            Self::RecoveryKeyTest | Self::CheckCodeNotKept | Self::RecoveryKeyChanged => self.row_of_backups(),
             Self::RescueUsed => (Key::NOTICE_RESCUE_USED, Severe, "people"),
             Self::NoAdministrator => (Key::NOTICE_NO_ADMINISTRATOR, Severe, "people"),
             Self::Certificate { level, .. } => match level {
@@ -286,6 +290,8 @@ impl Cause {
             Self::BackupRoomLow => (Key::NOTICE_BACKUP_ROOM_LOW, Attention),
             Self::BackupMissed { .. } => (Key::NOTICE_BACKUP_MISSED, Attention),
             Self::BackupNoneInFolder { .. } => (Key::NOTICE_BACKUP_NONE_IN_FOLDER, Attention),
+            Self::CheckCodeNotKept => (Key::NOTICE_CHECK_CODE_NOT_KEPT, Attention),
+            Self::RecoveryKeyChanged => (Key::NOTICE_RECOVERY_KEY_CHANGED, Severe),
             _ => (Key::NOTICE_RECOVERY_KEY_TEST, Attention),
         };
         (key, severity, "backups")
