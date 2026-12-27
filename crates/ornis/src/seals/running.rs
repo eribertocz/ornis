@@ -4,9 +4,11 @@ use super::copying::{Copies, NotCopied};
 use crate::state::State;
 use ornis_clock::{HourOfDay, Monotonic, Zone};
 use ornis_configuration::OutsideCopy;
+use ornis_durable::{Disk, DiskError, FileName};
 use ornis_notices::Cause;
 use ornis_record::{Action, Entry, Outcome};
 use ornis_schedule::{Decision, QuietTime, Work, decide};
+use ornis_task::LOCK_FILE;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -50,6 +52,13 @@ fn is_urgent(entry: &Entry) -> bool {
     let is_done = entry.target.known.outcome() != Some(Outcome::Undone);
     let action = entry.action.known();
     is_done && matches!(action, Some(Action::Rescue | Action::Restore | Action::KeyRotated))
+}
+
+/// Whether a task runs now; what cannot be known counts as one. A backup copies the record first and then the rest of the state
+/// folder: a stamp of an entry that came meanwhile would say, after a restore, that the record was altered.
+fn has_a_task(state: &dyn Disk) -> bool {
+    let lock = FileName::new(LOCK_FILE).ok_or(DiskError::Refused);
+    !matches!(lock.and_then(|lock| state.lock(&lock)), Ok(Some(_)))
 }
 
 impl RunningSeals {
@@ -142,7 +151,7 @@ impl RunningSeals {
             state.memory.ran(&WORKED, now, quiet);
             return;
         }
-        if self.is_busy {
+        if self.is_busy || has_a_task(state.disk.as_ref()) {
             // The one that goes on began before.
             self.again = Some(self.monotonic.elapsed());
             return;

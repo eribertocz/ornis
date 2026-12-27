@@ -396,6 +396,19 @@ fn bkp_4_7_it_is_stamped_every_night_with_a_new_entry_and_at_once_after_a_rotati
     assert!(entries.is_sorted());
 }
 
+/// A backup reads the record first, and then the rest of the state folder, which has the stamps.
+#[test]
+fn bkp_4_7_nothing_is_stamped_while_a_task_runs() {
+    let world = World::new();
+    let mut following = Following::stamps(&world);
+    let lock = FileName::new("lock").expect("a name");
+    let task = world.disk.lock(&lock).expect("readable").expect("free");
+    world.write(&following.state, Action::KeyRotated, Outcome::Done);
+    assert_eq!(following.asked_now(), 0);
+    drop(task);
+    following.until("once it ended", |_| world.lines().len() == 2);
+}
+
 #[test]
 fn bkp_4_7_case_17d_three_days_without_an_answer_are_a_notice_that_goes_with_the_next_one() {
     let world = World::new();
