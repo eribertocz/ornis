@@ -78,6 +78,7 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | T41 | A release published again under the same version after its admission | The row holds the digest of each release sheet (CMP-1.5) |
 | T42 | A module taken over after its installation | Its own account and limits (PRC-5.4, PRC-6); a token with only the scopes that its client asks for (ACS-1.11); an administrator stops the service or pauses Ornis (PRC-3) |
 | T43 | `ornis` taken over deletes the installation | The updater accepts "uninstall" only from an administrator of the computer (PRC-5.2) |
+| T44 | `ornis` taken over replaces the recovery key with one of its own and reads the next backups | The backup helper asks for the key in use, or for an administrator of the computer (BKP-2.11) |
 
 ## SEC-4 Accepted risks and out of scope
 

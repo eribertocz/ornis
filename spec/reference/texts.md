@@ -69,6 +69,8 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.passkey-not-created.next` | | "Try again and accept when the device asks." | "Inténtelo de nuevo y acepte cuando el dispositivo pregunte." |
 | `error.recovery-key-group.happened` | | "That is not group {number} of the recovery key." | "Ese no es el grupo {number} de la clave de recuperación." |
 | `error.recovery-key-group.next` | | "Look at the sheet and type the group again." | "Mire la hoja y escriba el grupo de nuevo." |
+| `error.recovery-key-other.happened` | `ORN_BKP_KEY_WRONG` | "That is not the recovery key in use. Nothing changed." | "Esa no es la clave de recuperación en uso. Nada cambió." |
+| `error.recovery-key-other.next` | | "Look for the latest sheet and scan or type its key. If you do not have it, choose \"I have lost the key\"." | "Busque la hoja más reciente y escanee o escriba su clave. Si no la tiene, elija \"Perdí la clave\"." |
 | `error.last-administrator.happened` | `ORN_ACS_LAST_ADMINISTRATOR` | "Only {name} manages Ornis and can sign in. Nothing changed." | "Solo {name} administra Ornis y puede entrar. Nada cambió." |
 | `error.last-administrator.next` | | "Name another administrator first, and try again." | "Nombre antes a otra persona como administradora e inténtelo de nuevo." |
 | `error.confirmation-required.happened` | `ORN_ACS_CONFIRMATION_REQUIRED` | "This change needs you to sign in again. Nothing changed." | "Para este cambio tiene que volver a entrar. Nada cambió." |
@@ -211,6 +213,7 @@ notice, with the same cause (NTC-1.8).
 | `notice.recovery-key-test` | attention | `backups` | "Check that your recovery key still opens the backups. Have the recovery sheet at hand." | "Compruebe que su clave de recuperación todavía abre las copias de seguridad. Tenga a mano la hoja de recuperación." |
 | `notice.backup-none-in-folder` | attention | `backups` | "The new backup folder {folder} has no backup yet. Make one now." | "La carpeta nueva {folder} todavía no tiene ninguna copia de seguridad. Haga una ahora." |
 | `notice.check-code-not-kept` | attention | `backups` | "Keep the new check code of the backups. Until then, the earlier one is used." | "Guarde el código nuevo de comprobación de las copias. Hasta entonces se usa el anterior." |
+| `notice.recovery-key-changed` | severe | `backups` | "The recovery key was changed. If it was not you, look at the record of Ornis." | "Se cambió la clave de recuperación. Si no fue usted, mire el registro de Ornis." |
 | `notice.disk-low` | attention | `disk` | "The disk of {folder} is running out of space." | "El disco de {folder} se está quedando sin espacio." |
 | `notice.no-device` | attention | `devices` | "No other device has arrived yet." | "Todavía no llegó ningún otro dispositivo." |
 | `notice.no-version-check` | attention | `versions` | "The versions were not checked for 14 days." | "Hace 14 días que no se comprueban las versiones." |
@@ -356,6 +359,13 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `uninstall.last-step.why` | "It is done there so that nobody can delete Ornis from another place." | "Se hace allí para que nadie pueda borrar Ornis desde otro lugar." |
 | `uninstall.on-computer.backup` | "The last good backup is of {moment}, in {folder}. It is kept." | "La última copia de seguridad correcta es de {moment}, en {folder}. Se conserva." |
 | `uninstall.on-computer.no-backup` | "There is no backup. If you go on, the data of Ornis is lost." | "No hay ninguna copia de seguridad. Si continúa, los datos de Ornis se pierden." |
+| `recovery-key.lost.title` | "One step on the computer of Ornis" | "Un paso en la computadora de Ornis" |
+| `recovery-key.lost.windows` | "On that computer, press the Windows key and R, paste this and press Enter: {command}" | "En esa computadora, pulse la tecla Windows y R, pegue esto y pulse Intro: {command}" |
+| `recovery-key.lost.linux` | "On that computer, open a terminal and type: {command}" | "En esa computadora, abra una terminal y escriba: {command}" |
+| `recovery-key.lost.why` | "It is done there so that nobody can change the key from another place. This page goes on by itself." | "Se hace allí para que nadie pueda cambiar la clave desde otro lugar. Esta página sigue sola." |
+| `recovery-key.on-computer.ask` | "Allow a new recovery key? Every device will have to trust the new certificate, and the earlier backups are deleted after the next good one." | "¿Permitir una clave de recuperación nueva? Cada dispositivo tendrá que confiar en el certificado nuevo, y las copias anteriores se borran después de la próxima correcta." |
+| `recovery-key.on-computer.ask-public` | "Allow a new recovery key? The earlier backups are deleted after the next good one." | "¿Permitir una clave de recuperación nueva? Las copias anteriores se borran después de la próxima correcta." |
+| `recovery-key.on-computer.done` | "Allowed for 15 minutes. Go back to the page of Ornis." | "Permitido durante 15 minutos. Vuelva a la página de Ornis." |
 
 ## Log messages
 

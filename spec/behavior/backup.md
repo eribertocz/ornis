@@ -79,7 +79,7 @@ Standard: the age file format (age-encryption.org/v1).
   code with both, which the page draws itself: the text `ORNIS1:<recovery key>:<fingerprint>`, with the fingerprint in 64 upper-case
   hexadecimal digits, all in the characters of the alphanumeric mode, so that the code is as large as it can be. The sheet says to scan it only from Ornis.
 - **BKP-2.8.** **The backup helper makes both keys.** It makes the recovery key, answers it to `ornis` once, to be shown, and keeps only its public half; the installation key never leaves it. While `ornis` has not said that a person confirmed the first
-  one (BKP-2.2) it may make another, which replaces it. After that it refuses, but for the rotation of BKP-2.5: an `ornis` that was taken over later cannot put a key of its own, with which it would read every secret of the next backup. Before the
+  one (BKP-2.2) it may make another, which replaces it. After that it refuses, but for the rotation that BKP-2.11 allows: an `ornis` that was taken over later cannot put a key of its own, with which it would read every secret of the next backup. Before the
   confirmation no backup is made.
 - **BKP-2.9.** **The recipients.** The header has exactly two recipients of `mlkem768x25519`. Beside them it may have only the lines that the format of `age` adds so that readers do not depend on its form, whose type ends in `-grease` and which encrypt to nobody.
   Any other kind, or another number, and the file is refused.
@@ -88,6 +88,18 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-2.5.** "Rotate the recovery key" shows a new key and, after the next good backup, deletes
   every backup made for the old one, after a confirmation (ACS-3.5) that says so. Without the old key, which is the usual reason to rotate,
   NET-2.9 applies.
+- **BKP-2.11.** **Who allows a new recovery key.** Once there is a confirmed key, the backup helper makes another only with one of these two, which it checks by itself:
+  1. **The key in use.** The console asks for it, scanned from the sheet or typed as in a restore, and the helper compares it with the recipient that it keeps. Another one is refused (`ORN_BKP_KEY_WRONG`) and nothing changes.
+     Whoever has it can already read the backups, so it gives nothing new.
+  2. **An administrator of the computer**, when that key is lost: `ornis allow-new-recovery-key`, on the computer of the installation, or on the host in the server door. On Windows the box "Run" of the system is enough, and it asks by itself for the
+     permission of an administrator, in the dialog of the system, and keeps its window open until the person closes it. It says what will follow (NET-2.9) and asks once. The helper has a second call for this alone, with this one operation, only on a connection whose
+     caller the system reports as root or as an elevated administrator. It writes a line in its log, and allows one new key, once, during 15 minutes [Default], also after a restart of the helper. The console shows
+     that command with a button to copy it, and goes on by itself when it is allowed.
+
+  The new key waits beside the one in use, which stays in force until a person confirms the new one (BKP-2.2): before that, a cut or a cancellation leaves everything as it was, and the one that waits is deleted, at the latest at the end of
+  the task. Until the confirmation, the same permission also makes another that replaces the one that waits. With the confirmation, the root key is sealed to the new one first (NET-2.9), and then the helper puts it in force; what is
+  cut between the two is finished at the next start, without asking for any key. The next backup is encrypted to the new one, and only a good one deletes the earlier ones (BKP-2.5). The key typed is held only in memory, and forgotten
+  when the task ends. An `ornis` that was already taken over still sees the key that a person types and the one that it shows: BKP-2.11 stops it from doing this alone. The rotation is recorded (ADM-6.1), saying which of the two allowed it, and is a severe notice to every administrator (`notice.recovery-key-changed`).
 
 - **BKP-2.7.** **Names that travel.** A backup fails, naming the file (`ORN_BKP_INCOMPLETE`), when a
   path cannot exist on every platform: a component that is `..`, that holds a backslash, a colon, any
@@ -219,7 +231,7 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | `ORN_BKP_INCOMPLETE` | BKP-1.6 | A part failed its check |
 | `ORN_BKP_SPACE` | BKP-1.5, BKP-3.1, BKP-5.2 | Not enough room |
 | `ORN_BKP_FOLDER_ABSENT` | BKP-1.7 | The backup folder cannot be reached |
-| `ORN_BKP_KEY_WRONG` | BKP-5.1 | The key does not open the backup |
+| `ORN_BKP_KEY_WRONG` | BKP-5.1, BKP-2.11 | The key does not open the backup |
 | `ORN_BKP_SIGNATURE_INVALID` | BKP-5.1 | The manifest is not signed by the fingerprint given |
 | `ORN_BKP_ROW_UNKNOWN` | BKP-5.3 | The backup names a row this `ornis` does not know |
 | `ORN_BKP_ADDRESS_UNSUPPORTED` | BKP-5.8 | The backup has an internal address, which the server door does not offer |
@@ -266,6 +278,9 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 14c | In a restore, scan the sheet of the check code and then the earlier sheet, and the other way round | The key of the earlier sheet and the check code of the new one, both times | BKP-2.6 |
 | 15b | Another folder; one without room; fewer backups, confirmed and cancelled | The earlier files stay, and the notice goes after a good backup; refused and nothing changed; deleted only after the next good one; none deleted | BKP-1.8 |
 | 15 | Rotate the recovery key | New key shown; old backups deleted only after the next good one | BKP-2.5 |
+| 15c | A new recovery key asked with the key in use, with that of another installation, and with none; `ornis allow-new-recovery-key` run by an administrator, by another person and by the account of `ornis` | Made; `ORN_BKP_KEY_WRONG` and nothing changed; refused; allowed once; refused; refused | BKP-2.11 |
+| 15d | After that command: two new keys confirmed one after the other; one asked after 15 minutes; one after a restart of the helper in that time | Only the first; refused; made | BKP-2.11 |
+| 15e | A rotation cut before the confirmation, between the new seal of the root key and the helper, and before the next backup | The key in use as before and no other; the new one everywhere, without asking for a key; the earlier backups there, and they open with their key | BKP-2.11, BKP-2.5 |
 | 16 | Undo a restore over a running installation | State of the archive back | BKP-5.5 |
 | 16b | Both time-stamping services without answer at the first start | `ORN_BKP_SEALS_UNREACHABLE`; the step can be skipped, with its lasting notice | BKP-4.2 |
 | 17 | First start that skips the outside copy; then a time-stamping service whose answer does not match the seal | Lasting notice; answer refused | BKP-4.2, BKP-4.4 |
