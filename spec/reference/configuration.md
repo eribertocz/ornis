@@ -97,6 +97,8 @@ The answers file of INS-3.4 has the same keys.
 
 - **CFG-3.4.** The program refuses any host outside the rows. Those of rows 3, 4 and 6 are given at
   start from the configuration; without them, the row is closed.
+- **CFG-3.8.** **What the system does by itself.** Windows brings into its store, from its maker, a public root that a chain needs: that is a connection of the system, not of
+  `ornis`, and follows the settings of the system. `ornis` never lets the system follow an address that a certificate names (Authority Information Access): who sent it chose that address.
 - **CFG-3.2.** Every connection goes through `network.proxy` when set.
 - **CFG-3.6.** CFG-3.2 holds for every port, and has two exceptions, both direct:
   1. a connection to a loopback address of this computer. A proxy would reach its own, and would see what the bundled provider receives (IDP-4.4);
