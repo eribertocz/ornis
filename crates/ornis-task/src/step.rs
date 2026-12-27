@@ -54,6 +54,13 @@ pub trait Step: Send + Sync {
         false
     }
 
+    /// Whether the step is past the point where the task can be undone: what a step before it did cannot be brought back. When
+    /// one fails the task waits and goes on from it, with its services held, until it ends. Every step after it is such a one
+    /// too, and an interrupted task is finished from there.
+    fn is_only_finished(&self) -> bool {
+        false
+    }
+
     /// The preconditions of the step that are not met, each with the step that fixes it
     /// (EXP-1.3). It changes nothing.
     fn check(&self, context: &Context<'_>) -> Vec<Failure>;

@@ -136,6 +136,9 @@ impl Engine {
             let to_undo = position + usize::from(held.is_ok() || began);
             let done = held.map_err(Failure::from);
             if let Err(failure) = done.and_then(|()| self.do_step(task, step.as_ref())) {
+                if step.is_only_finished() {
+                    return Err(self.wait(task));
+                }
                 self.undo(assistant, task, to_undo)?;
                 return Err(TaskError::Undone(failure));
             }
@@ -146,6 +149,9 @@ impl Engine {
             Outcome::Done
         };
         if let Err(error) = self.write_journal(task, Progress::Settling { outcome }) {
+            if assistant.steps.iter().any(|step| step.is_only_finished()) {
+                return Err(self.wait(task));
+            }
             self.undo(assistant, task, assistant.steps.len())?;
             return Err(TaskError::Undone(error.into()));
         }
@@ -217,6 +223,14 @@ impl Engine {
         ended.map_err(|_| self.leave(task))?;
         self.waiting.clear();
         Ok(())
+    }
+
+    /// Leave a task that can only be finished to be gone on with from where it is.
+    fn wait(&self, task: &Task) -> TaskError {
+        self.waiting.put(task);
+        TaskError::Unfinished {
+            assistant: task.journal.assistant.clone(),
+        }
     }
 
     /// Leave the task to be gone on with later (PRC-8.5): the error of one that is not settled.

@@ -39,6 +39,8 @@ struct CreateFile {
     touches: bool,
     /// Whether the services are given back when it begins.
     gives_back: bool,
+    /// Whether the task is not undone any more once it began.
+    is_only_finished: bool,
     extra: Extra,
 }
 
@@ -56,6 +58,10 @@ impl Step for CreateFile {
 
     fn gives_services_back(&self) -> bool {
         self.gives_back
+    }
+
+    fn is_only_finished(&self) -> bool {
+        self.is_only_finished
     }
 
     fn check(&self, context: &Context<'_>) -> Vec<Failure> {
@@ -92,6 +98,8 @@ pub struct World {
     pub touches_from: usize,
     /// The step that gives the services back, after which none is touched.
     pub gives_back: Option<&'static str>,
+    /// The position of the first step that can only be finished.
+    pub only_finished_from: usize,
     pub extra: Extra,
 }
 
@@ -117,6 +125,7 @@ impl World {
             finish_from,
             touches_from: 1,
             gives_back: None,
+            only_finished_from: STEPS.len(),
             extra: Arc::new(|_, _, _| Ok(())),
         }
     }
@@ -149,6 +158,7 @@ impl World {
                 name,
                 touches: touches(name) && (self.gives_back.is_none() || name == "one"),
                 gives_back: self.gives_back == Some(name),
+                is_only_finished: STEPS.iter().skip(self.only_finished_from).any(|step| *step == name),
                 disk: self.work.clone(),
                 extra: self.extra.clone(),
             }) as Box<dyn Step>
