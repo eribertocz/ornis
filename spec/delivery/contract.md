@@ -29,10 +29,16 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-1.4.** A requirement that will become mandatory MUST first appear, marked "announced",
   in a minor version of the current major version, and MUST be sent to every module as a request
   (`requests/`). The major version that makes it mandatory is published at least 90 days
-  [Default] after that minor version, and `ornis` keeps accepting packages that meet the previous
-  major version for at least 90 days [Default] more.
+  [Default] after that minor version.
+  From `ornis` 1.0.0,
+  `ornis` keeps accepting, with a warning, the packages of the versions of C6 before, in every version until its own next major one. That one accepts
+  only the new version of C6 (RDM-4.15).
 - **DLV-1.5.** Every release declares, in its release sheet, the one C6 version it meets
   (DLV-5). A release meets C6 `X.Y` when it meets every mandatory requirement of `X.Y`.
+- **DLV-1.11.** **One version of C6 before 1.0.0.** Before its 1.0.0, each version of `ornis` reads one version of C6 and no other, minor versions
+  included: a sheet of any other is `ORN_DLV_CONTRACT_UNKNOWN`. `ornis` 0.3.0 reads C6 1.1. The version of `ornis` that moves to another one first
+  publishes a pre-release with the `ornis-delivery` that reads it, and asks every module of its row for a release that declares it, so that
+  each can check its own before the row is made [Maintainer, decision 89].
 - **DLV-1.6.** `ornis` asks a module for something only through C6: a new need first enters a
   version of C6, then becomes a request (PRI-12). A disagreement between `ornis` and a module is
   settled by the maintainer, with the recommendation of both specification authors.
@@ -218,7 +224,7 @@ other files of this directory. What a module publishes for one version under the
 
 | # | Case | Expected result | Rule |
 |---|---|---|---|
-| 1 | A release whose sheet declares C6 `1.0` and that has archives for the four required platforms only | Meets DLV-2 | DLV-2.1, DLV-2.2 |
+| 1 | A release whose sheet declares C6 `1.1` and that has archives for the four required platforms only | Meets DLV-2 | DLV-2.1, DLV-2.2 |
 | 2 | The same release without `windows-x86-64` | `ORN_DLV_MISSING_PLATFORM` naming `windows-x86-64` | DLV-2.1 |
 | 3 | An extra archive for `linux-arm64` | Accepted; no finding | DLV-2.1 |
 | 4 | An archive named `mergus-0.8.0-x86_64-unknown-linux-musl.tar.gz` | `ORN_DLV_FILE_NAME` | DLV-3.2 |

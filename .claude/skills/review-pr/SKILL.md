@@ -26,6 +26,7 @@ Only the specification author reviews, and never a pull request it wrote code in
    - **Boundaries:** dependency direction and libraries behind their door
      (`spec/engineering/standards.md`); no module code imported, only published contracts;
      clock and randomness only through their interfaces.
+   - **One form:** before 1.0.0, no code that exists only for a form that was replaced (PRI-13).
    - **Standards:** sizes, names, typed errors with codes of `spec/reference/codes.md`, texts
      as catalog keys; no size exception added; no check weakened.
    - **Determinism:** no unordered iteration into output; reproducible build kept.

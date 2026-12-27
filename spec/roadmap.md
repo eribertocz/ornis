@@ -18,8 +18,8 @@ against the neighbors' published releases at the start of each version (RDM-2.3)
 | 0.2.1 | Patch (RDM-4.6): on Windows, the names of the practical test are published by the own responder, so that the devices find them, and `start` says why it cannot go on (ports, names, network). The devices are tested with this version [Maintainer, decision 56] | None |
 | 0.2.2 | Patch (RDM-4.6): `ornis-delivery` refuses images and archives that two programs read in two ways, by links, whiteouts or their envelope (DLV-3.8 to DLV-3.11), within limits of time and memory (DLV-14.11). By exception to RDM-4.6 it also knows C6 1.1, whose fields are optional: the modules that 0.3.0 waits for can only declare them once a published check accepts them. No target date: it ships when its issue is merged [decision 68] | None |
 | 0.2.3 | Patch (RDM-4.6): Nucifraga's release workflow recorded in CMP-6, so that `ornis-delivery` accepts its signatures. It knows C6 1.1, as 0.2.2 does. No target date: it ships when its issue is merged, before 0.3.0 [decision 88] | None |
-| 0.3.0 | The office door on Windows and Linux (the trial door comes in the first row that meets INS-2.2); installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5. The chain of the published programs (XMC-3) [decisions 82 to 84]. No target date yet (RDM-4.13), after Ceyx 0.5.0; then the pilot, whose dates are set with it [Maintainer, decision 59] | Ceyx 0.5.0, the first that shows a figure; Mergus 0.9.1, the first with files; Accipiter 0.9.0, if it reads the manifest 1.5.0 that this Mergus writes, or the first that does; the Menura program that this Mergus accepts. Each a C6 release |
-| 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers), and `ornis-delivery` knowing C6 1.2 [decision 69]. Target 2027-01-04 [Maintainer, decision 49] | A C6 release of every module installed |
+| 0.3.0 | The office door on Windows and Linux (the trial door comes in the first row that meets INS-2.2); installation on one computer: first start, bundled provider, certificates, backups, rescue; the installation console; then the pilot of RDM-3.5. The chain of the published programs (XMC-3) [decisions 82 to 84]. No target date yet (RDM-4.13), after Ceyx 0.5.0; then the pilot, whose dates are set with it [Maintainer, decision 59] | Ceyx 0.5.0, the first that shows a figure; the first Mergus from 0.10.0; the first Accipiter from 0.9.0 that reads the manifest which this Mergus writes; the Menura program that this Mergus accepts. Each declares C6 1.1 (DLV-1.11) |
+| 0.4.0 | Upgrade with rollback, cross-module conformance C2, the server door (containers), and `ornis-delivery` reading C6 1.2 [decision 69], in a pre-release first (DLV-1.11). Target 2027-01-04 [Maintainer, decision 49] | A C6 release of every module installed |
 | 0.5.0 | Growth to several computers, moving, change of identity provider; starts only after the pilot report (RDM-3.5). Target 2027-01-28, after Accipiter 0.12.0 [Maintainer, decision 49] Also the check of C6 1.3 [decision 70]. Every tool that only tests has its SHA-256 in the repository (CIN-1.4) [decision 87]. **Work made with Mergus alone** comes to an installation whose Mergus is empty [decision 85]: `ornis` stops it, keeps a copy, gives the file to its commands of DLV-10.11, shows what they answer, and leaves all as it was when something fails; Mergus does the rest. At the end it says that the model still has to be put in use and the permissions given. | Accipiter 0.12.0 (move from a local directory to object storage); the alias requests to Accipiter and Ceyx; Mergus 0.12, whose sheet declares C6 1.3 in its first version after the check that knows it |
 | 0.6.0 | Day-to-day administration as a piece hosted inside Ceyx, with lasting notices. Target 2027-03-05, after Ceyx 0.17.0 [Maintainer, decision 49] Also what C6 1.3 brings to the console: guests of Ceyx, reading by program, only reading for all the platform, and the events of `ornis` [decision 70]. **Groups of the company**, beside those of the roles; they give no role and no entry, and what data each one sees is of Ceyx and Accipiter [Maintainer, 2026-12-25]: with the bundled provider, a preparation makes empty groups with fixed codes, 1,000 free ones [Default], and an administrator gives one a name, renames it, removes it and puts persons in it. `ornis` keeps the name, a removed code is never used again, and more are added without installing again. With the provider of a company, whose groups are made there, an administrator adds one to the list by hand, with its code and its name. Ceyx receives the whole list, with a number that only grows and the state of each group, by C6 1.3; a person who leaves a group can have its sessions ended at once by C6 1.2 (OPEN-2). "People and roles" says, when a person joins another group, that this can also take a column away from it (Menura 1.9.0). Ceyx accepted the list, as an order to its running service from its 0.17.0, and ends sessions from its 0.15.0 (eribertocz/ceyx#614). After a restore of `ornis` its number is still above every one sent, and no code that was free in the backup is given. **To be confirmed:** a trial with the program of Ceyx. The evidence is in #342. | Ceyx 0.16.0 (host); the Ceyx requests for lasting notices and "People and roles" |
 | Not numbered | Nucifraga in the installation: its clients, roles, adding it to an installation that exists, and what [`requests/nucifraga.md`](requests/nucifraga.md) accepts. The maintainer gives it a number and a date once Nucifraga has published a release that needs it; C6 1.2 is specified; the rules that use it (PRC-1.6, BKP-4.5, BKP-4.6, BKP-5.9, BKP-5.10, IDP-6.6, IDP-7.9, IDP-8.7, NET-5.8) come here | Nucifraga 0.3.0 |
@@ -110,8 +110,8 @@ A version is released only when every gate that applies to it passes on the tag 
 
 ## RDM-4 Release policy
 
-- **RDM-4.1.** Versions follow semantic versioning. Before 1.0.0 a minor version may change a
-  contract, and the change is listed in its release notes. C6 has its own version (DLV-1).
+- **RDM-4.1.** Versions follow semantic versioning. Before 1.0.0 a minor version may remove
+  or replace a form of `ornis` at once (RDM-4.14). A contract has its own version and never changes this way (RDM-4.16).
 - **RDM-4.2.** Each minor version has one theme, planned in RDM-1 before work starts.
 - **RDM-4.3.** An item ships only when it is merged, tested and documented. An unfinished item
   moves to the next version; it is never shipped half-done.
@@ -124,10 +124,10 @@ A version is released only when every gate that applies to it passes on the tag 
   compatibility table that carries a security fix of a neighbor or of the bundled identity
   provider within the committed time (7 days severe, 30 days other). It never adds a feature.
 - **RDM-4.7.** No maintenance branches: only the latest version is supported.
-- **RDM-4.8.** A breaking change of a contract after 1.0.0 is a major version, announced at
-  least one minor version ahead (DLV-1.4 for C6).
+- **RDM-4.8.** From 1.0.0, only a major version of `ornis` removes or breaks anything, announced at least one minor version ahead
+  (RDM-4.15).
 - **RDM-4.9.** Every release publishes notes written for its users: added, changed, fixed,
-  deprecated; the row of the compatibility table; whether the upgrade pauses the service and
+  replaced, with what changed and how it is written now; the row of the compatibility table; whether the upgrade pauses the service and
   for how long. The notes of the repository are in English (FLU-10.1); the summary the console
   shows before an upgrade is the `summary` of the row, in Spanish and English (CMP-7.3).
 - **RDM-4.10.** Before tagging, the RDM-1 row of the version and its rule scope list exactly
@@ -149,3 +149,15 @@ A version is released only when every gate that applies to it passes on the tag 
   date until its first two issues are merged. The specification author then proposes one from their
   measured times and the dates of the neighbors, and with it the new dates of the pilot and of every
   later version, whose dates in RDM-1 are provisional until then [Maintainer, decision 59].
+- **RDM-4.14.** **Before 1.0.0, one form.** What a version replaces is removed in that same version, with all the code that exists only for it:
+  its reader, its warnings and any converter. No command converts it. Using the former form is an ordinary error that names the file, the line
+  and what to write (CFG-1.5), without knowing the former form: the person corrects the file by hand [Maintainer, decision 89].
+- **RDM-4.15.** **From 1.0.0, compatibility.** What is replaced keeps working, with a warning that names the new form, until the next major
+  version: what 1.4 replaces works in every 1.x and is removed in 2.0.0. Only a major version removes anything; it is announced at least one minor
+  version before. The major version removes all the code of the former form and the tests of compatibility of the versions before, which
+  start again from it, and one form is left: using the former one is the error of RDM-4.14 [Maintainer, decision 89].
+- **RDM-4.16.** **Always, contracts.** What another project reads (a contract, a schema, an interface) has its own version. It does not break
+  without a new version of it, sent before to the projects that use it (DLV-1.4 for C6, CMP-7.4 for the table). Before 1.0.0 `ornis` reads one
+  version of each contract, the one in force, and no other (DLV-1.11); from 1.0.0, a major version starts again with only the new one, and the projects that use the contract are told at least one version before [Maintainer, decision 89].
+- **RDM-4.17.** **Always, data.** No version loses data of the user: an upgrade takes them to the new version (DLV-11 for a module, UPG-1.23 for
+  `ornis`). This is for data, never for what a person writes by hand, such as `ornis.toml` [Maintainer, decision 89].

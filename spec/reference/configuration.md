@@ -24,6 +24,32 @@ connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
   letters, digits and hyphens; `backup.folder`, an absolute path.
 - **CFG-1.4.** **The keys of the server door.** The keys `server.*` are valid only in the server door, which needs `server.address`, one address for all, or
   `server.addresses.<service>`, one for each service of NET-4.1 in the row, never both. There `address.kind` has no default and is not `internal` (INS-4.5).
+- **CFG-1.5.** **What to write.** For each key that is not valid, the error names the file, the line where the key is, the key and what to write
+  there, never the value (CFG-1.2). For an unknown key, `{keys}` holds the keys of CFG-2 that begin with its longest part, up to a dot, with which a
+  known key begins; when there is none, the first part of every key. They are in byte order, each once, separated by a comma and a space. For
+  a value, `{forms}` holds the forms of its key in this table. No code knows a key or a value that a version removed (RDM-4.14).
+
+| Keys | `{forms}` |
+|---|---|
+| Those with a list of values in CFG-2 | Each value between double quotes, in the order of CFG-2, separated by a comma and a space |
+| Those that are `true` or `false` | `true, false` |
+| `installation.name` | `"ornis-company"` |
+| `address.domain`, `address.dns_zone` | `"company.example"` |
+| `address.dns_key_name` | `"ornis-key.company.example"` |
+| `address.dns_provider` | `"rfc2136"` |
+| `address.acme_directory`, `identity.issuer`, `network.proxy` | `"https://name.company.example"` |
+| `address.dns_server` | `"192.0.2.10", "192.0.2.10:53"` |
+| `roles.<role>.group`, `identity.console_client`, `mail.user` | `"name"` |
+| `backup.folder`, `seals.folder` | `"/srv/copies", 'D:\copies'` |
+| `backup.daily_kept` | `1, 2, 3 …` |
+| `backup.weekly_kept` | `0, 1, 2 …` |
+| `schedule.quiet_hour` | `"02:30"` |
+| `seals.timestamp_services` | `["http://one.example", "http://two.example"]` |
+| `access.token_lifetime_seconds` | `60 … 300` |
+| `network.internal_ranges` | `["10.0.0.0/8", "fd00::/8"]` |
+| `mail.server` | `"mail.company.example", "mail.company.example:465"` |
+| `mail.sender` | `"ornis@company.example"` |
+| `server.address`, `server.addresses.<service>` | `"192.0.2.10"` |
 
 ## CFG-2 Keys
 
