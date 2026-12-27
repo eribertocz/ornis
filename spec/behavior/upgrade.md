@@ -93,6 +93,9 @@ and the commitment for security fixes.
 - **UPG-1.21.** **An undo is no tampering.** Accipiter may have sealed what the undo then removes. So, before it undoes step 6, `ornis` writes in its record
   and in the outside copy of the seals the undo and the instant of the pause. A gap between the seals and the audit that begins at that instant is
   shown as a known undo, as BKP-5.2 does with a restore. Without an answer from outside, the undo goes on, and it is sent when there is one.
+- **UPG-1.23.** **The data of `ornis`.** `ornis.toml`, which the first start and the console write, and the state of `ornis` are data (RDM-4.17). The new
+  `ornis` writes in its form, during step 4, what a file of the row before says otherwise, and keeps each value; an undo returns the files
+  as they were. When a value has no place in the new form, step 1 stops before any change and names the file, the line and what to write (CFG-1.5).
 
 ## UPG-2 Finding a new row
 
@@ -182,3 +185,4 @@ and the commitment for security fixes.
 | 23 | Return, only of programs, over a key that the upgrade renamed | The earlier program starts with its own key | UPG-1.9 |
 | 25 | A row whose upgrade has one more step, and one whose has one less; a power cut after each step | Before the commit, the previous row works; after it, the new one; no hold left | UPG-1.22 |
 | 24 | A power cut just after the commit, then a return | Restored from the backup of that upgrade, not of the one before | UPG-1.9 |
+| 26 | A row that renames a key of `ornis.toml`, applied and then undone; one whose new form has no place for a value | Each value kept, under the new key; the file as before, byte for byte; nothing changed, with the file, the line and what to write | UPG-1.23 |

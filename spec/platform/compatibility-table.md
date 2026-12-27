@@ -27,7 +27,7 @@ Accipiter); it adds the one thing no module can state alone: that the whole work
   data for Accipiter, Accipiter and Ceyx. It includes Nucifraga when it has an admitted release that fits the row
   (CMP-2). A row states which modules it does not include. A row without one of the four is
   `ORN_CMP_ROW_INCOMPLETE`. [Default]
-- **CMP-1.5.** **A row names files, not only versions.** From 0.3.0, for each module it holds the SHA-256 of its release sheet, `sheets`, whose `files` holds that of every file of the release (DLV-5.4). The
+- **CMP-1.5.** **A row names files, not only versions.** For each module it holds the SHA-256 of its release sheet, `sheets`, whose `files` holds that of every file of the release (DLV-5.4). The
   updater compares it with the sheet that it was given, before it reads anything else of that module, and another one is refused as a file that is not verified (INS-1.3), whoever signed it: a tag
   that was moved and signed again after the admission would give files that nobody tested.
 - **CMP-1.4.** The version of `ornis` follows the change from the previous row [Default]:
@@ -151,7 +151,7 @@ The table is one JSON object, valid against
 [`../contracts/schemas/compatibility-table-1.schema.json`](../contracts/schemas/compatibility-table-1.schema.json),
 with `table` set to `1` and the list `rows`. The examples are in
 [`../contracts/examples/compatibility-table-1/`](../contracts/examples/compatibility-table-1/): `table-from-0-4-0.json` has the fields of
-CMP-7.3; `table.json` was written before them and shows only the form.
+CMP-7.3; `table.json` has those of 0.3.0.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -161,11 +161,11 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | `rows[].delivery_contract` | `MAJOR.MINOR` | The C6 version of admission |
 | `rows[].platforms` | list of platform identifiers | The platforms where CMP-4 passed with every door that INS-1.7 gives them |
 | `rows[].modules` | object, module name → version | The releases of the row |
-| `rows[].sheets` | object, module name → SHA-256 | The release sheet of each module of `modules`, with the same names (CMP-1.5); from 0.3.0 |
+| `rows[].sheets` | object, module name → SHA-256 | The release sheet of each module of `modules`, with the same names (CMP-1.5) |
 | `rows[].not_included` | list of module names | CMP-1.3 |
-| `rows[].bundled_provider` | `{name, version, signer, files}` or `null` | The bundled provider of the row, `null` before IDP-5 passes. `files` is a list of `{platform, name, sha256}`, one for each platform of the row; a row with a provider and without them is not installed (IDP-4.3) |
+| `rows[].bundled_provider` | `{name, version, signer, files}` or `null` | The bundled provider of the row, `null` before IDP-5 passes. `files` is a list of `{platform, name, sha256}`, one for each platform of the row (IDP-4.3) |
 | `rows[].configuration_names` | object, module name → file name; optional | The name of the configuration file of a module that finds it by its name, as `project.toml` of Mergus (PRC-5.9); one that is absent uses `<module>.toml` |
-| `rows[].clients` | object, module name → `{redirect_paths, sign_out_paths, back_channel_logout_path, offline_access, scopes}` | The addresses of the client of each module that signs persons in (IDP-7.10), and the scopes that it asks for (ACS-1.11); the writer refuses a client without `scopes`, and a reader gives it none; from 0.3.0 |
+| `rows[].clients` | object, module name → `{redirect_paths, sign_out_paths, back_channel_logout_path, offline_access, scopes}` | The addresses of the client of each module that signs persons in (IDP-7.10), and the scopes that it asks for (ACS-1.11); each client has `scopes` |
 | `rows[].tested_commit` | 40 hexadecimal digits | The commit of `ornis` that ran CMP-4 |
 | `rows[].summary` | `{es, en}`, plain text, at most 600 characters each | What the row brings, for UPG-1.2 |
 | `rows[].pause_minutes` | integer | Twice the longest pause of the candidate run (CMP-4.4), rounded up, so that a slower computer does not pass it [Default] |
@@ -206,5 +206,5 @@ CMP-7.3; `table.json` was written before them and shows only the form.
 | 12 | A table with a field, in the table and in a row, that the reader does not know | Read; the writer refuses it | CMP-7.4 |
 | 13 | A row of 0.4.0 without `pause_minutes` | Refused by the writer | CMP-7.3 |
 | 14 | A release of the right version, signed by the right workflow, whose sheet is not the one of the row | Refused by the updater, naming the sheet; nothing installed | CMP-1.5 |
-| 15 | A row of 0.3.0 without `sheets`, with one missing and with one of a module that it does not include | Refused by the writer and by the updater | CMP-1.5 |
+| 15 | A row without `sheets`, with one missing and with one of a module that it does not include; a provider without `files`; a client without `scopes` | Refused by every reader | CMP-1.5, IDP-4.3, ACS-1.11 |
 | 16 | A row whose releases do not fit, or without Ceyx, in a table with a good signature | CI fails; the updater refuses it before any change | CMP-2.5 |

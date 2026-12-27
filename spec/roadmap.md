@@ -110,8 +110,8 @@ A version is released only when every gate that applies to it passes on the tag 
 
 ## RDM-4 Release policy
 
-- **RDM-4.1.** Versions follow semantic versioning. Before 1.0.0 a minor version may change a
-  contract, and the change is listed in its release notes. C6 has its own version (DLV-1).
+- **RDM-4.1.** Versions follow semantic versioning. Before 1.0.0 a minor version may remove
+  or replace a form of `ornis` at once (RDM-4.14). A contract has its own version and never changes this way (RDM-4.16).
 - **RDM-4.2.** Each minor version has one theme, planned in RDM-1 before work starts.
 - **RDM-4.3.** An item ships only when it is merged, tested and documented. An unfinished item
   moves to the next version; it is never shipped half-done.
@@ -124,10 +124,10 @@ A version is released only when every gate that applies to it passes on the tag 
   compatibility table that carries a security fix of a neighbor or of the bundled identity
   provider within the committed time (7 days severe, 30 days other). It never adds a feature.
 - **RDM-4.7.** No maintenance branches: only the latest version is supported.
-- **RDM-4.8.** A breaking change of a contract after 1.0.0 is a major version, announced at
-  least one minor version ahead (DLV-1.4 for C6).
+- **RDM-4.8.** From 1.0.0, only a major version of `ornis` removes or breaks anything, announced at least one minor version ahead
+  (RDM-4.15).
 - **RDM-4.9.** Every release publishes notes written for its users: added, changed, fixed,
-  deprecated; the row of the compatibility table; whether the upgrade pauses the service and
+  replaced, with what changed and how it is written now; the row of the compatibility table; whether the upgrade pauses the service and
   for how long. The notes of the repository are in English (FLU-10.1); the summary the console
   shows before an upgrade is the `summary` of the row, in Spanish and English (CMP-7.3).
 - **RDM-4.10.** Before tagging, the RDM-1 row of the version and its rule scope list exactly
@@ -149,3 +149,14 @@ A version is released only when every gate that applies to it passes on the tag 
   date until its first two issues are merged. The specification author then proposes one from their
   measured times and the dates of the neighbors, and with it the new dates of the pilot and of every
   later version, whose dates in RDM-1 are provisional until then [Maintainer, decision 59].
+- **RDM-4.14.** **Before 1.0.0, one form.** What a version replaces is removed in that same version, with all the code that exists only for it:
+  its reader, its warnings and any converter. No command converts it. Using the former form is an ordinary error that names the file, the line
+  and what to write (CFG-1.5), without knowing the former form: the person corrects the file by hand [Maintainer, decision 89].
+- **RDM-4.15.** **From 1.0.0, compatibility.** What is replaced keeps working, with a warning that names the new form, until the next major
+  version: what 1.4 replaces works in every 1.x and is removed in 2.0.0. Only a major version removes anything; it is announced at least one minor
+  version before, and removes all the code of the former form [Maintainer, decision 89].
+- **RDM-4.16.** **Always, contracts.** What another project reads (a contract, a schema, an interface) has its own version. It does not break
+  without a new version of it, sent before to the projects that use it (DLV-1.4 for C6, CMP-7.4 for the table). Reading each version of a
+  contract that is still in force is not a former form (RDM-4.14) [Maintainer, decision 89].
+- **RDM-4.17.** **Always, data.** No version loses data of the user: an upgrade takes them to the new version (DLV-11 for a module, UPG-1.23 for
+  `ornis`). The code that does it stays while a path of UPG-1.16 needs it, and is not a former form either [Maintainer, decision 89].

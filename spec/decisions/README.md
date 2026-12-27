@@ -11,3 +11,4 @@ this directory under **Read**: every decision is already written into the rules 
 | [0004](0004-time-zones.md) | The library of time zones | TEC-1, PRC-4.3 |
 | [0005](0005-mail-and-tokens.md) | The libraries for mail and for tokens | TEC-1, ACS-6.2, ADM-1 |
 | [0006](0006-recovery-sheet-code.md) | The library that draws and reads the code of the recovery sheet | TEC-1, BKP-2.3, BKP-5.1 |
+| [0007](0007-one-form-before-1-0.md) | One form before 1.0.0, compatibility from 1.0.0 | PRI-13, RDM-4, CFG-1.5, UPG-1.23, CMP-1.5 |

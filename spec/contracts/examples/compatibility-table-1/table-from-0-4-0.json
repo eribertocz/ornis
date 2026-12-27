@@ -14,6 +14,11 @@
         "ceyx": "0.4.0",
         "mergus": "0.9.0"
       },
+      "sheets": {
+        "accipiter": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "ceyx": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "mergus": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+      },
       "not_included": [
         "menura",
         "nucifraga"
@@ -21,7 +26,35 @@
       "bundled_provider": {
         "name": "pocket-id",
         "version": "1.0.0",
-        "signer": "https://github.com/example/pocket-id/.github/workflows/release.yml@refs/tags/v1.0.0"
+        "signer": "https://github.com/example/pocket-id/.github/workflows/release.yml@refs/tags/v1.0.0",
+        "files": [
+          {
+            "platform": "linux-x86-64",
+            "name": "pocket-id-linux-x86-64",
+            "sha256": "0101010101010101010101010101010101010101010101010101010101010101"
+          },
+          {
+            "platform": "windows-x86-64",
+            "name": "pocket-id-windows-x86-64.exe",
+            "sha256": "0202020202020202020202020202020202020202020202020202020202020202"
+          }
+        ]
+      },
+      "clients": {
+        "ceyx": {
+          "redirect_paths": [
+            "/callback"
+          ],
+          "sign_out_paths": [
+            "/"
+          ],
+          "back_channel_logout_path": null,
+          "offline_access": false,
+          "scopes": [
+            "accipiter:discover",
+            "accipiter:query"
+          ]
+        }
       },
       "tested_commit": "0123456789abcdef0123456789abcdef01234567",
       "summary": {
@@ -49,11 +82,32 @@
         "ceyx": "0.4.0",
         "mergus": "0.9.0"
       },
+      "sheets": {
+        "accipiter": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "ceyx": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+        "mergus": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+      },
       "not_included": [
         "menura",
         "nucifraga"
       ],
       "bundled_provider": null,
+      "clients": {
+        "ceyx": {
+          "redirect_paths": [
+            "/callback"
+          ],
+          "sign_out_paths": [
+            "/"
+          ],
+          "back_channel_logout_path": null,
+          "offline_access": false,
+          "scopes": [
+            "accipiter:discover",
+            "accipiter:query"
+          ]
+        }
+      },
       "tested_commit": "89abcdef0123456789abcdef0123456789abcdef",
       "withdrawn_for": [
         "GHSA-xxxx-xxxx-xxxx"
