@@ -75,7 +75,7 @@ pub const IDENTITIES: [Identity; 6] = [
         project: Project::Module(Module::Nucifraga),
         repository: "https://github.com/eribertocz/nucifraga",
         repository_identifier: 1_486_250_199,
-        release_workflow: None,
+        release_workflow: Some(RELEASE_WORKFLOW),
     },
 ];
 
