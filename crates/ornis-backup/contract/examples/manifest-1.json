@@ -1,0 +1,101 @@
+{
+  "manifest": 1,
+  "installation": "ornis-acme",
+  "instant": "2026-12-26T07:30:00Z",
+  "row": "0.3.0",
+  "platform": "linux-x86-64",
+  "parts": [
+    {
+      "name": "ornis",
+      "version": "0.3.0",
+      "method": "none",
+      "files": [
+        {
+          "path": "configuration/ornis.toml",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        },
+        {
+          "path": "state/people.json",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        }
+      ]
+    },
+    {
+      "name": "record",
+      "version": "0.3.0",
+      "method": "none",
+      "files": [
+        {
+          "path": "record-head.json",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        },
+        {
+          "path": "record.jsonl",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        }
+      ]
+    },
+    {
+      "name": "authority",
+      "version": "0.3.0",
+      "method": "none",
+      "files": [
+        {
+          "path": "root-key.age",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        },
+        {
+          "path": "root.pem",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        }
+      ]
+    },
+    {
+      "name": "secrets",
+      "version": "0.3.0",
+      "method": "none",
+      "files": [
+        {
+          "path": "ceyx/session.key",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        }
+      ]
+    },
+    {
+      "name": "provider",
+      "version": "2.6.0",
+      "method": "commands",
+      "files": [
+        {
+          "path": "data.zip",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        }
+      ]
+    },
+    {
+      "name": "ceyx",
+      "version": "0.9.0",
+      "method": "stopped_copy",
+      "files": [
+        {
+          "path": "boards/",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "data/index",
+          "bytes": 12,
+          "sha256": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"
+        }
+      ]
+    }
+  ]
+}

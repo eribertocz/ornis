@@ -6,13 +6,11 @@
 //! Its operations with steps have a journal, so that a power cut leaves nothing half done (PRC-5.5).
 #![forbid(unsafe_code)]
 
-mod address;
 mod certificate;
 mod checks;
 mod chosen;
 mod computer;
 mod installing;
-mod kept;
 mod leaf;
 mod message;
 mod network;
@@ -32,14 +30,9 @@ mod serving;
 mod staged;
 mod updater;
 
-pub use address::{AddressRecord, Asked, Rule};
 pub use checks::NEEDED_BYTES;
 pub use computer::{platform_here, verifier_here};
 pub use installing::COPIES;
-pub use kept::{
-    ADDRESS_FILE, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE, RENEWAL_FILE, Renewal, Step,
-    TABLE_FILE, Task, Trust,
-};
 pub use leaf::{HelperAnswer, HelperIssuer, LeafIssuer};
 pub use message::{
     Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Told, Usage, parse,
@@ -47,6 +40,10 @@ pub use message::{
 pub use network::NetworkDoors;
 pub use ornis_services::{
     Computer, OldSystem, SimulatedComputer, ThisComputer, is_in_a_disk, layout_here, may_be_chosen,
+};
+pub use ornis_updater_files::{
+    ADDRESS_FILE, AddressRecord, Asked, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE,
+    RENEWAL_FILE, Renewal, Rule, Step, TABLE_FILE, Task, Trust,
 };
 #[cfg(any(target_os = "linux", windows))]
 pub use own::updater_here;

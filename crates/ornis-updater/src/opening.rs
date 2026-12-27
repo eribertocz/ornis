@@ -1,11 +1,11 @@
 //! Operation 10: held services opened for `ornis` only, and the end of that (PRC-7.8).
 
-use crate::kept::Installed;
 use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_module::{Hold, Owner};
 use ornis_random::TaskIdentifier;
 use ornis_services::{FOREIGN_LIMIT, read_foreign};
+use ornis_updater_files::Installed;
 use std::collections::BTreeSet;
 
 impl Updater {

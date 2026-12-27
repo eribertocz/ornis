@@ -14,6 +14,7 @@ mod layout;
 mod memory;
 mod name;
 mod provider;
+mod role;
 mod secrets;
 mod service;
 mod services;
@@ -28,7 +29,8 @@ pub use name::{NameError, Owner, ServiceName};
 pub use provider::{
     PROVIDER_PROGRAM, PROVIDER_SETTINGS, ProviderPlace, ProviderSettings, own_secret, provider_program, provider_secret,
 };
+pub use role::{Role, Service};
 pub use secrets::{IssuerIdentifier, SecretKind, SecretPlace, issuer_secret, secret_places};
 pub use service::{HOSTED_VERSION, Hosted, HostedSettings, NewCertificate};
-pub use services::{Installation, Role, Service};
+pub use services::Installation;
 pub use shared::NotMerged;

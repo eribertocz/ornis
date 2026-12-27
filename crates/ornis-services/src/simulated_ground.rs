@@ -1,6 +1,6 @@
 //! The folders and the secret files in memory, for tests.
 
-use crate::error::SystemError;
+use crate::error::{SystemError, Unfit};
 use crate::ground::{Ground, Inside};
 use crate::simulated::Power;
 use ornis_module::{Folder, Owner};
@@ -18,6 +18,7 @@ struct State {
     filled: Vec<PathBuf>,
     held: BTreeMap<PathBuf, String>,
     spellings: BTreeMap<PathBuf, PathBuf>,
+    unfit: BTreeMap<PathBuf, Unfit>,
 }
 
 /// The ground in memory. Its copies are the same.
@@ -63,6 +64,11 @@ impl SimulatedGround {
     /// Let `path` be another spelling of the folder `real`.
     pub fn spell(&self, path: impl Into<PathBuf>, real: impl Into<PathBuf>) {
         self.state().spellings.insert(path.into(), real.into());
+    }
+
+    /// Let the disk of the folder `path` of a person not serve.
+    pub fn unfit(&self, path: impl Into<PathBuf>, unfit: Unfit) {
+        self.state().unfit.insert(path.into(), unfit);
     }
 
     /// The folders of the system that still hold what is not of the installation.
@@ -199,7 +205,12 @@ impl Ground for SimulatedGround {
         Ok(self.state().secrets.get(path).map(|(_, bytes)| bytes.clone()))
     }
 
-    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
+    fn make_inside_a_disk(
+        &self,
+        chosen: &Path,
+        inside: &Inside<'_>,
+        may_lack_owners: bool,
+    ) -> Result<bool, SystemError> {
         self.power.change(|| {
             self.refuse_taken(chosen)?;
             let mut state = self.state();
@@ -208,8 +219,12 @@ impl Ground for SimulatedGround {
             if is_of_ornis || !(inside.may_be_chosen)(&real) {
                 return Err(SystemError::Taken(chosen.to_owned()));
             }
+            let unfit = state.unfit.get(chosen).copied();
+            if let Some(unfit) = unfit.filter(|unfit| *unfit != Unfit::NoOwners || !may_lack_owners) {
+                return Err(SystemError::Unfit(unfit));
+            }
             state.inside.push(chosen.join(inside.name));
-            Ok(())
+            Ok(unfit.is_none())
         })
     }
 }

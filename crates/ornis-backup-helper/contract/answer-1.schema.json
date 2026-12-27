@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "An answer of the backup helper, version 1 (PRC-5.6)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "outcome",
+    "reason",
+    "code",
+    "item"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "outcome": {
+      "enum": [
+        "done",
+        "refused",
+        "failed"
+      ]
+    },
+    "reason": {
+      "enum": [
+        null,
+        "invalid",
+        "row",
+        "unknown",
+        "no-address",
+        "no-recovery-key",
+        "confirmed",
+        "not-checked",
+        "authority",
+        "kept",
+        "name",
+        "content",
+        "checksum",
+        "format",
+        "recipient",
+        "key",
+        "signature",
+        "system"
+      ]
+    },
+    "code": {
+      "enum": [
+        null,
+        "ORN_BKP_INCOMPLETE",
+        "ORN_BKP_KEY_WRONG",
+        "ORN_BKP_SIGNATURE_INVALID"
+      ]
+    },
+    "item": {
+      "description": "The file, the part or the module that is to blame.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "fingerprint": {
+      "description": "The SHA-256 of the public signing key, 64 lower-case hexadecimal digits.",
+      "type": "string"
+    },
+    "is_confirmed": {
+      "type": "boolean"
+    },
+    "recovery_key": {
+      "description": "Only in the answer to make-recovery-key.",
+      "type": "string"
+    },
+    "bytes": {
+      "type": "integer"
+    },
+    "instant": {
+      "description": "Of the backup that was made or checked, in seconds.",
+      "type": "string"
+    },
+    "modules": {
+      "description": "Those whose part has something to verify.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

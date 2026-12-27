@@ -9,6 +9,8 @@
 #[cfg(target_os = "linux")]
 #[path = "../../../tests/network/computers.rs"]
 mod computers;
+#[path = "support/pages.rs"]
+mod pages;
 
 use ornis_authority::{AuthorityLifetimes, create_authority};
 use ornis_clock::SystemClock;
@@ -16,6 +18,7 @@ use ornis_names::{
     HostsFile, InstallationName, Service, ServiceName, SystemHosts, hosts_lines, with_names, without_lines,
 };
 use ornis_trust::{Kept, Root, TrustStore};
+use pages::Pages;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -42,24 +45,15 @@ const BROWSERS: [&str; 3] = [
 ];
 
 #[cfg(target_os = "linux")]
-fn doors() -> (Box<dyn TrustStore>, SystemHosts, &'static str) {
-    (
-        Box::new(ornis_trust::LinuxTrust),
-        SystemHosts::new("/etc/hosts"),
-        "openssl",
-    )
+fn doors() -> (Box<dyn TrustStore>, SystemHosts) {
+    (Box::new(ornis_trust::LinuxTrust), SystemHosts::new("/etc/hosts"))
 }
 
 #[cfg(windows)]
-fn doors() -> (Box<dyn TrustStore>, SystemHosts, &'static str) {
+fn doors() -> (Box<dyn TrustStore>, SystemHosts) {
     let windows = ornis_windows::windows_folder().expect("a folder");
     let hosts = SystemHosts::new(windows.join(r"System32\drivers\etc\hosts"));
-    // The one that comes with Git.
-    (
-        Box::new(ornis_trust::WindowsTrust),
-        hosts,
-        r"C:\Program Files\Git\usr\bin\openssl.exe",
-    )
+    (Box::new(ornis_trust::WindowsTrust), hosts)
 }
 
 /// A program that ends with the test, with those that it started.
@@ -87,7 +81,7 @@ struct Changed {
 
 impl Drop for Changed {
     fn drop(&mut self) {
-        let (trust, hosts, _) = doors();
+        let (trust, hosts) = doors();
         let _forgotten = trust.forget(&self.trusted);
         if let Ok(text) = hosts.read() {
             let _written = hosts.write(&without_lines(&text, &self.lines));
@@ -130,22 +124,16 @@ fn open(program: &str, profile: &Path, address: &str) -> Running {
 }
 
 /// Whether the browser `program` asks the server for a page: it does only when it trusts the certificate.
-fn trusts(program: &str, folder: &Path, host: &str, number: usize) -> bool {
+fn trusts(program: &str, (pages, folder): (&Pages, &Path), host: &str, number: usize) -> bool {
     let (page, profile) = (format!("page-{number}"), folder.join(format!("profile-{number}")));
     std::fs::create_dir_all(&profile).expect("a folder");
-    // The server writes only the pages that it has.
-    std::fs::write(folder.join(&page), "HTTP/1.0 200 ok\r\n\r\n").expect("written");
-    let is_asked = || {
-        let said = std::fs::read(folder.join("server.txt")).expect("readable");
-        String::from_utf8_lossy(&said).contains(&format!("FILE:{page}"))
-    };
     let _browser = open(program, &profile, &format!("https://{host}:{PORT}/{page}"));
     let (started, longest) = (
         Instant::now(),
         if number.is_multiple_of(2) { REFUSING } else { LONGEST },
     );
     while started.elapsed() < longest {
-        if is_asked() {
+        if pages.was_asked_for(&page) {
             return true;
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -153,35 +141,46 @@ fn trusts(program: &str, folder: &Path, host: &str, number: usize) -> bool {
     false
 }
 
-/// What the browser `program` writes while it opens the page again, to be read when it should trust the root.
+/// The most letters that are shown of what a browser writes: its end, where the cause is.
+const SHOWN: usize = 20_000;
+
+/// The end of `text`, without the lines that say only which settings nobody chose.
+fn end_of(text: &str) -> String {
+    let lines = text.lines().filter(|line| !line.contains("Skipping unset preference"));
+    let text = lines.collect::<Vec<_>>().join("\n");
+    let skipped = text.chars().count().saturating_sub(SHOWN);
+    text.chars().skip(skipped).collect()
+}
+
+/// What the browser `program` writes while it opens the page again, and the errors of its network log, to be read when it
+/// should trust the root.
 fn told(program: &str, folder: &Path, host: &str) -> String {
     let (profile, file) = (folder.join("profile-told"), folder.join("told.txt"));
+    let network = folder.join("network.json");
     let _earlier = std::fs::remove_dir_all(&profile);
+    let _earlier = std::fs::remove_file(&network);
     std::fs::create_dir_all(&profile).expect("a folder");
     let version = Command::new(program).arg("--version").output().expect("ran").stdout;
     let output = std::fs::File::create(&file).expect("a file");
     let errors = output.try_clone().expect("a file");
-    let mut command = command(program, &profile, &format!("https://{host}:{PORT}/page-1"));
-    command.args(["--enable-logging=stderr", "--vmodule=*policy*=2,*cert*=2,*trust*=2"]);
+    let mut command = command(program, &profile, &format!("https://{host}:{PORT}/page-told"));
+    if !program.contains("firefox") {
+        command.args(["--enable-logging=stderr", "--vmodule=*policy*=2,*cert*=2,*trust*=2"]);
+        command.arg(format!("--log-net-log={}", network.display()));
+    }
     let quiet = command.stdin(Stdio::null()).stdout(output).stderr(errors);
-    let _browser = Running(quiet.spawn().expect("started"));
+    let browser = Running(quiet.spawn().expect("started"));
     std::thread::sleep(REFUSING);
-    let said = std::fs::read(&file).expect("readable");
-    let said: String = String::from_utf8_lossy(&said).chars().take(20_000).collect();
-    format!("{program} {}\n{said}", String::from_utf8_lossy(&version))
-}
-
-/// The server of a page with a real leaf, which writes every page that it is asked for.
-fn serve(openssl: &str, folder: &Path) -> Running {
-    let output = std::fs::File::create(folder.join("server.txt")).expect("a file");
-    let errors = output.try_clone().expect("a file");
-    let mut command = Command::new(openssl);
-    command
-        .current_dir(folder)
-        .args(["s_server", "-HTTP", "-cert", "leaf.pem", "-cert_chain", "leaf.pem"]);
-    command.args(["-key", "key.pem", "-accept", &PORT.to_string()]);
-    let server = command.stdin(Stdio::null()).stdout(output).stderr(errors).spawn();
-    Running(server.expect("openssl is installed"))
+    drop(browser);
+    let read = |file: &Path| String::from_utf8_lossy(&std::fs::read(file).unwrap_or_default()).into_owned();
+    // Each event is one line, and one that failed has its number.
+    let network = read(&network);
+    let failed: Vec<&str> = network.lines().filter(|line| line.contains("\"net_error\":")).collect();
+    let (version, said) = (String::from_utf8_lossy(&version), end_of(&read(&file)));
+    format!(
+        "{program} {version}\n{said}\n--- errors of its network\n{}\n",
+        end_of(&failed.join("\n"))
+    )
 }
 
 #[test]
@@ -199,9 +198,7 @@ fn net_2_5_every_browser_that_is_installed_trusts_the_root() {
     let leaf = made.intermediate.issue_leaf(&host, &SystemClock).expect("signed");
     let folder = std::env::temp_dir().join(format!("ornis-browsers-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder");
-    std::fs::write(folder.join("leaf.pem"), leaf.chain_pem()).expect("written");
-    std::fs::write(folder.join("key.pem"), leaf.key().expose_pem()).expect("written");
-    let (trust, hosts, openssl) = doors();
+    let (trust, hosts) = doors();
     let root = Root {
         der: made.root.der(),
         pem: made.root.pem(),
@@ -213,7 +210,7 @@ fn net_2_5_every_browser_that_is_installed_trusts_the_root() {
     };
     let text = with_names(&hosts.read().expect("read"), &installation, &[]).expect("free names");
     hosts.write(&text).expect("written");
-    let _server = serve(openssl, &folder);
+    let pages = Pages::serve(PORT, leaf.chain_pem(), leaf.key().expose_pem());
 
     let installed: Vec<&str> = BROWSERS
         .into_iter()
@@ -228,7 +225,7 @@ fn net_2_5_every_browser_that_is_installed_trusts_the_root() {
     }
     for (number, browser) in installed.iter().enumerate() {
         assert!(
-            !trusts(browser, &folder, &host, number * 2),
+            !trusts(browser, (&pages, &folder), &host, number * 2),
             "{browser} without the root"
         );
     }
@@ -244,15 +241,16 @@ fn net_2_5_every_browser_that_is_installed_trusts_the_root() {
     let untrusting: Vec<&&str> = installed
         .iter()
         .enumerate()
-        .filter(|(number, browser)| !trusts(browser, &folder, &host, number * 2 + 1))
+        .filter(|(number, browser)| !trusts(browser, (&pages, &folder), &host, number * 2 + 1))
         .map(|(_, browser)| browser)
         .collect();
-    let said = std::fs::read(folder.join("server.txt")).expect("readable");
+    // Before the browsers are opened again.
+    let said = pages.said().join("\n");
     let told: Vec<String> = untrusting.iter().map(|browser| told(browser, &folder, &host)).collect();
     let told = told.concat();
     assert!(
         untrusting.is_empty(),
-        "{untrusting:?} of {installed:?}: {}\n{told}",
-        String::from_utf8_lossy(&said)
+        "{untrusting:?} of {installed:?}: {said}\n{told}\n--- the server, to the end\n{}",
+        pages.said().join("\n")
     );
 }

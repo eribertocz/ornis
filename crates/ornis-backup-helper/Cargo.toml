@@ -1,0 +1,36 @@
+[package]
+name = "ornis-backup-helper"
+description = "The program that reads the state and the secrets of every service, and gives them to ornis only encrypted and signed: it follows no link, trusts no caller and opens no connection (PRC-5.6)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-backup = { path = "../ornis-backup" }
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-compatibility = { path = "../ornis-compatibility" }
+ornis-durable = { path = "../ornis-durable" }
+ornis-findings = { path = "../ornis-findings" }
+ornis-local-call = { path = "../ornis-local-call" }
+ornis-module = { path = "../ornis-module" }
+ornis-random = { path = "../ornis-random" }
+ornis-release-files = { path = "../ornis-release-files" }
+ornis-release-sheet = { path = "../ornis-release-sheet" }
+ornis-services = { path = "../ornis-services" }
+ornis-updater-files = { path = "../ornis-updater-files" }
+serde.workspace = true
+serde_json.workspace = true
+zeroize = { workspace = true, features = ["alloc", "serde"] }
+
+[target.'cfg(windows)'.dependencies]
+ornis-windows = { path = "../ornis-windows" }
+
+[dev-dependencies]
+ornis-test-fixtures = { path = "../ornis-test-fixtures" }
+
+[lints]
+workspace = true

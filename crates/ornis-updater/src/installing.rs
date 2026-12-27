@@ -1,6 +1,5 @@
 //! The first row, the uninstallation, and what a power cut left of both (PRC-5.5, PRC-5.8).
 
-use crate::kept::{Installed, Journal, Step, Task};
 use crate::refusal::Refusal;
 use crate::staged::{Leftovers, RowSource};
 use crate::updater::Updater;
@@ -9,6 +8,7 @@ use ornis_findings::Version;
 use ornis_module::{Folder, Installation, Owner, Purpose, Role, Service, ServiceName, folders_of};
 use ornis_random::TaskIdentifier;
 use ornis_services::SystemError;
+use ornis_updater_files::{Installed, Journal, Step, Task};
 use std::io::ErrorKind;
 
 /// The door of this version (INS-1.7).

@@ -1,0 +1,45 @@
+[
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "item": null
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "item": null,
+    "fingerprint": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+    "is_confirmed": true
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "item": null,
+    "bytes": 20000000000,
+    "instant": "2026-12-26T07:30:00Z",
+    "modules": [
+      "accipiter",
+      "ceyx"
+    ]
+  },
+  {
+    "version": 1,
+    "outcome": "failed",
+    "reason": "content",
+    "code": "ORN_BKP_INCOMPLETE",
+    "item": "boards/link"
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "key",
+    "code": "ORN_BKP_KEY_WRONG",
+    "item": null
+  }
+]

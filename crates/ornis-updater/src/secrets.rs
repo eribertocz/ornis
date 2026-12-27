@@ -1,7 +1,6 @@
 //! Operation 7: writing one secret or one certificate (PRC-5.7), in the place that the sheet of the
 //! installed row declares and never in one that `ornis` gives.
 
-use crate::kept::Installed;
 use crate::message::{Secret, SecretText};
 use crate::refusal::Refusal;
 use crate::updater::Updater;
@@ -11,6 +10,7 @@ use ornis_module::{
     own_secret, provider_secret, secret_places,
 };
 use ornis_release_sheet::ReleaseSheet;
+use ornis_updater_files::Installed;
 
 /// The secret folder of `owner`.
 pub(crate) fn folder_of(installation: &Installation, owner: Owner) -> Result<Folder, Refusal> {

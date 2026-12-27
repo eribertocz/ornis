@@ -147,6 +147,28 @@ fn link(target: &std::path::Path, link: &std::path::Path) -> bool {
     return std::os::windows::fs::symlink_file(target, link).is_ok();
 }
 
+/// The disk of the backups may be of anybody: what is no file is refused, and nobody waits for the other end of a pipe.
+#[cfg(unix)]
+#[test]
+fn prc_7_11_a_pipe_or_a_folder_in_the_place_of_a_file_is_refused_at_once() {
+    let folder = new_folder("pipes");
+    let made = std::process::Command::new("mkfifo").arg(folder.join("pipe")).status();
+    assert!(made.expect("ran").success());
+    std::fs::create_dir(folder.join("folder")).expect("made");
+    let (said, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let disk = SystemDisk::new(&folder);
+        for wrong in ["pipe", "folder"] {
+            let wrong = name(wrong);
+            let refused = disk.reader(&wrong).is_err() && disk.append(&wrong, b"x", Sync::Later).is_err();
+            said.send(refused && disk.write(&wrong, b"x").is_err()).expect("heard");
+        }
+    });
+    for _ in 0..2 {
+        assert_eq!(heard.recv_timeout(Duration::from_secs(20)), Ok(true));
+    }
+}
+
 #[test]
 fn prc_7_11_no_file_is_opened_through_a_link() {
     let folder = new_folder("links");

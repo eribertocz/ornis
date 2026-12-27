@@ -131,7 +131,7 @@ impl Ground for LinuxGround {
     }
 
     fn bytes_in(&self, path: &Path) -> Result<u64, SystemError> {
-        Ok(crate::foreign::bytes_in(path)?)
+        Ok(crate::open_folder::bytes_in(path)?)
     }
 
     fn remove_secret(&self, folder: &Folder, name: &str) -> Result<(), SystemError> {
@@ -175,7 +175,12 @@ impl Ground for LinuxGround {
         }
     }
 
-    fn make_inside(&self, chosen: &Path, inside: &Inside<'_>) -> Result<(), SystemError> {
+    fn make_inside_a_disk(
+        &self,
+        chosen: &Path,
+        inside: &Inside<'_>,
+        _may_lack_owners: bool,
+    ) -> Result<bool, SystemError> {
         crate::linux_chosen::make_inside(chosen, inside)
     }
 }

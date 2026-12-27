@@ -2,13 +2,19 @@
 
 use crate::error::SystemError;
 use rustix::fd::{AsFd, OwnedFd};
-use rustix::fs::{AtFlags, CWD, Dir, Mode, OFlags, openat, renameat, unlinkat};
+use rustix::fs::{AtFlags, CWD, Dir, Gid, Mode, OFlags, Uid, fchmod, fchown, openat, renameat, unlinkat};
 use rustix::io::Errno;
 use std::ffi::CString;
 use std::io::Error;
 use std::path::Path;
 
-/// The names in the open folder `folder`.
+/// How many names are read at once: an account decides how many there are.
+const BATCH: usize = 10_000;
+/// How many are deleted before it is a failure: an account that is taken over may make them as fast as they go, in what it
+/// has open since before. The next call goes on.
+const MOST: u64 = 5_000_000;
+
+/// The first names in the open folder `folder`.
 fn names(folder: &OwnedFd) -> Result<Vec<CString>, Errno> {
     let mut names = Vec::new();
     for entry in Dir::read_from(folder)? {
@@ -16,8 +22,21 @@ fn names(folder: &OwnedFd) -> Result<Vec<CString>, Errno> {
         if !matches!(entry.file_name().to_bytes(), b"." | b"..") {
             names.push(entry.file_name().to_owned());
         }
+        if names.len() == BATCH {
+            break;
+        }
     }
     Ok(names)
+}
+
+/// Close the open `folder` to every account but the system: from here on nobody else puts anything in it, not even one that
+/// has it open. Who deletes a folder of its own, without the rights of the system, cannot give it away and needs not to.
+fn close(folder: &OwnedFd) -> Result<(), Errno> {
+    match fchown(folder, Some(Uid::ROOT), Some(Gid::ROOT)) {
+        Err(Errno::PERM) => {}
+        given => given?,
+    }
+    fchmod(folder, Mode::RWXU)
 }
 
 /// Open the folder `name` of `folder`, unless it is a link.
@@ -48,26 +67,58 @@ fn lift(from: &OwnedFd, name: &CString, top: &OwnedFd, next: &mut u64) -> Result
     }
 }
 
-/// Delete everything in `top`. Each folder inside is emptied of its files, and its own folders are moved
-/// up: however deep they are, only two are ever open, and no path is ever long.
-fn empty(top: &OwnedFd) -> Result<(), Errno> {
-    let mut next = 0;
+/// What is being emptied.
+struct Emptying<'top> {
+    top: &'top OwnedFd,
+    /// The number of the next name in it.
+    next: u64,
+    /// How many names may still be deleted.
+    left: u64,
+}
+
+impl Emptying<'_> {
+    /// Delete `name` of `folder` unless it is a folder: whether it is one.
+    fn delete(&mut self, folder: &OwnedFd, name: &CString) -> Result<bool, Errno> {
+        self.left = self.left.checked_sub(1).ok_or(Errno::BUSY)?;
+        unlink_file(folder, name)
+    }
+
+    /// Delete the folder `name` of the top, whose files go and whose own folders are moved up.
+    fn delete_folder(&mut self, name: &CString) -> Result<(), Errno> {
+        let folder = open(self.top, name)?;
+        close(&folder)?;
+        loop {
+            let found = names(&folder)?;
+            if found.is_empty() {
+                return unlinkat(self.top, name, AtFlags::REMOVEDIR);
+            }
+            for inner in found {
+                if self.delete(&folder, &inner)? {
+                    lift(&folder, &inner, self.top, &mut self.next)?;
+                }
+            }
+        }
+    }
+}
+
+/// Delete everything in `top`. Each folder inside is closed and emptied of its files, and its own folders are moved up:
+/// however deep they are, only two are ever open, and no path is ever long.
+fn empty(top: &OwnedFd, most: u64) -> Result<(), Errno> {
+    close(top)?;
+    let mut emptying = Emptying {
+        top,
+        next: 0,
+        left: most,
+    };
     loop {
         let found = names(top)?;
         if found.is_empty() {
             return Ok(());
         }
         for name in found {
-            if !unlink_file(top, &name)? {
-                continue;
+            if emptying.delete(top, &name)? {
+                emptying.delete_folder(&name)?;
             }
-            let folder = open(top, &name)?;
-            for inner in names(&folder)? {
-                if unlink_file(&folder, &inner)? {
-                    lift(&folder, &inner, top, &mut next)?;
-                }
-            }
-            unlinkat(top, &name, AtFlags::REMOVEDIR)?;
         }
     }
 }
@@ -80,7 +131,7 @@ pub(crate) fn remove_tree(path: &Path) -> Result<bool, SystemError> {
         // A link or a file with that name.
         Err(Errno::NOTDIR | Errno::LOOP) => unlinkat(CWD, path, AtFlags::empty()),
         Err(error) => Err(error),
-        Ok(folder) => empty(&folder).and_then(|()| unlinkat(CWD, path, AtFlags::REMOVEDIR)),
+        Ok(folder) => empty(&folder, MOST).and_then(|()| unlinkat(CWD, path, AtFlags::REMOVEDIR)),
     };
     removed.map_err(Error::from)?;
     Ok(true)
@@ -119,5 +170,20 @@ mod tests {
         assert_eq!(remove_tree(&deep), Ok(true));
         assert!(kept.join("file").exists() && !deep.exists());
         std::fs::remove_dir_all(&folder).expect("removed");
+    }
+
+    /// A folder that somebody fills as fast as it is emptied: this one stands for it with more names than the limit.
+    #[test]
+    fn prc_5_8_the_work_on_a_folder_that_never_gets_empty_ends_and_the_next_call_goes_on() {
+        let folder = std::env::temp_dir().join(format!("ornis-endless-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("in/deeper")).expect("made");
+        for number in 0..20 {
+            std::fs::write(folder.join(format!("in/deeper/{number}")), "").expect("written");
+        }
+        let top = open(CWD, &folder).expect("open");
+        assert_eq!(empty(&top, 10), Err(Errno::BUSY));
+        assert_eq!(empty(&top, 10), Err(Errno::BUSY));
+        assert_eq!(empty(&top, 10), Ok(()));
+        std::fs::remove_dir(&folder).expect("empty");
     }
 }
