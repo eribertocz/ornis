@@ -26,7 +26,7 @@ pub use system::console::{SEPARATE_GROUP, have_console, send_break};
 #[cfg(windows)]
 pub use system::disk::{HeldFile, delete_or_set_aside, disk_room, rename_durably};
 #[cfg(windows)]
-pub use system::elevation::is_elevated_administrator;
+pub use system::elevation::{is_elevated_administrator, run_as_administrator};
 #[cfg(windows)]
 pub use system::every_file::{file_privileges_in_use, open_any, put_file_privileges_out_of_use};
 #[cfg(windows)]

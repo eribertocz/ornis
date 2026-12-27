@@ -114,6 +114,9 @@ keys! {
     NOTICE_BACKUP_NONE_IN_FOLDER = "notice.backup-none-in-folder";
     NOTICE_CHECK_CODE_NOT_KEPT = "notice.check-code-not-kept";
     NOTICE_RECOVERY_KEY_CHANGED = "notice.recovery-key-changed";
+    RECOVERY_KEY_ASK = "recovery-key.on-computer.ask";
+    RECOVERY_KEY_ASK_PUBLIC = "recovery-key.on-computer.ask-public";
+    RECOVERY_KEY_ALLOWED = "recovery-key.on-computer.done";
     FOLDER_NO_OWNERS = "folder.no-owners";
     FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
     FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";

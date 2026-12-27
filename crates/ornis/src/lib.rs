@@ -13,6 +13,7 @@ pub mod language;
 pub mod mail_way;
 pub mod memory_watch;
 pub mod network;
+pub mod new_recovery_key;
 pub mod office;
 pub mod output;
 pub mod rotation;

@@ -4,6 +4,8 @@
 use ornis::arguments::{Command, Folders, USAGE, parse};
 use ornis::language;
 use ornis::network::NetworkDoors;
+#[cfg(any(target_os = "linux", windows))]
+use ornis::new_recovery_key::{Ended, Person, allow, question};
 use ornis::office::Office;
 use ornis::output::Output;
 use ornis::run::{FAILED, Parts, STOPPED, WRONG_ARGUMENTS, run};
@@ -199,6 +201,74 @@ fn backup_helper_with(office: Option<&Office>) -> Option<Arc<dyn Caller>> {
     office.and(None)
 }
 
+/// The way to the call of the backup helper that is only of an administrator.
+#[cfg(target_os = "linux")]
+fn administrator_here() -> Option<(Layout, Arc<dyn Caller>)> {
+    let layout = Layout::linux(Path::new("/"));
+    let caller = ornis_local_call::SocketCaller::new(layout.backup_administrator_call(), 0);
+    Some((layout, Arc::new(caller)))
+}
+
+/// The way to the call of the backup helper that is only of an administrator.
+#[cfg(windows)]
+fn administrator_here() -> Option<(Layout, Arc<dyn Caller>)> {
+    let layout = Layout::windows(
+        &ornis_windows::programs_folder().ok()?,
+        &ornis_windows::data_folder().ok()?,
+    );
+    let name = layout.backup_administrator_call().display().to_string();
+    Some((layout, Arc::new(ornis_local_call::PipeCaller::new(name, SYSTEM))))
+}
+
+/// `allow-new-recovery-key` as an administrator of Windows, for whom this program starts itself again: from the box "Run" it is
+/// not one yet (BKP-2.11).
+#[cfg(windows)]
+fn allow_new_recovery_key() -> u8 {
+    if ornis_windows::is_elevated_administrator() {
+        let code = allow_as_administrator();
+        // The window is of this program alone, and stays until the person closes it.
+        let _closed = std::io::stdin().read_line(&mut String::new());
+        return code;
+    }
+    let program = std::env::current_exe();
+    let ended = program.and_then(|program| ornis_windows::run_as_administrator(&program, "allow-new-recovery-key"));
+    ended.ok().and_then(|code| u8::try_from(code).ok()).unwrap_or(FAILED)
+}
+
+/// `allow-new-recovery-key` as whoever runs it: the backup helper answers only to root.
+#[cfg(target_os = "linux")]
+fn allow_new_recovery_key() -> u8 {
+    allow_as_administrator()
+}
+
+/// Ask the person, and then the backup helper.
+#[cfg(any(target_os = "linux", windows))]
+fn allow_as_administrator() -> u8 {
+    let catalogs = Catalogs::read().ok();
+    let catalog = catalogs
+        .as_ref()
+        .and_then(|catalogs| catalogs.of(language::of_system()));
+    let (Some(catalog), Some((layout, helper))) = (catalog, administrator_here()) else {
+        return FAILED;
+    };
+    let mut person = Person {
+        catalog,
+        input: &mut std::io::stdin().lock(),
+        output: &mut std::io::stdout(),
+    };
+    let asked = question(&layout.configuration_file(Owner::Ornis));
+    match allow(&mut person, asked, helper.as_ref(), &SystemRandomness) {
+        Ended::Allowed => STOPPED,
+        Ended::Declined | Ended::NotAllowed => FAILED,
+    }
+}
+
+/// This system has no backup helper (INS-1.7).
+#[cfg(not(any(target_os = "linux", windows)))]
+fn allow_new_recovery_key() -> u8 {
+    FAILED
+}
+
 /// `run` on this system; [`FAILED`] when its parts cannot be made.
 fn run_here(folders: &Folders) -> u8 {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -238,6 +308,7 @@ fn run_here(folders: &Folders) -> u8 {
 fn main() -> ExitCode {
     let code = match parse(std::env::args_os().skip(1)) {
         Some(Command::Run(folders)) => run_here(&folders),
+        Some(Command::AllowNewRecoveryKey) => allow_new_recovery_key(),
         Some(Command::Version) => {
             let written = writeln!(std::io::stdout(), "ornis {}", env!("CARGO_PKG_VERSION"));
             if written.is_ok() { STOPPED } else { FAILED }

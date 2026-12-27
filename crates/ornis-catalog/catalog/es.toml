@@ -176,3 +176,6 @@
 "error.recovery-key-group.next" = "Mire la hoja y escriba el grupo de nuevo."
 "notice.check-code-not-kept" = "Guarde el código nuevo de comprobación de las copias. Hasta entonces se usa el anterior."
 "notice.recovery-key-changed" = "Se cambió la clave de recuperación. Si no fue usted, mire el registro de Ornis."
+"recovery-key.on-computer.ask" = "¿Permitir una clave de recuperación nueva? Cada dispositivo tendrá que confiar en el certificado nuevo, y las copias anteriores se borran después de la próxima correcta."
+"recovery-key.on-computer.ask-public" = "¿Permitir una clave de recuperación nueva? Las copias anteriores se borran después de la próxima correcta."
+"recovery-key.on-computer.done" = "Permitido durante 15 minutos. Vuelva a la página de Ornis."

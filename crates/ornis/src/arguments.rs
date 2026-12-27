@@ -12,6 +12,8 @@ pub const USAGE: &str = "ornis run --configuration <folder> --state <folder>\nor
 pub enum Command {
     /// `run`: start and go on until the stop signal.
     Run(Folders),
+    /// `allow-new-recovery-key`: an administrator of the computer allows one new recovery key (BKP-2.11).
+    AllowNewRecoveryKey,
     /// `--version`.
     Version,
 }
@@ -32,6 +34,9 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Option<Command> {
     let first = arguments.next()?;
     if first == "--version" {
         return arguments.next().is_none().then_some(Command::Version);
+    }
+    if first == "allow-new-recovery-key" {
+        return arguments.next().is_none().then_some(Command::AllowNewRecoveryKey);
     }
     if first != "run" {
         return None;

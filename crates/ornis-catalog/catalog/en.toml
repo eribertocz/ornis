@@ -175,3 +175,6 @@
 "error.recovery-key-group.next" = "Look at the sheet and type the group again."
 "notice.check-code-not-kept" = "Keep the new check code of the backups. Until then, the earlier one is used."
 "notice.recovery-key-changed" = "The recovery key was changed. If it was not you, look at the record of Ornis."
+"recovery-key.on-computer.ask" = "Allow a new recovery key? Every device will have to trust the new certificate, and the earlier backups are deleted after the next good one."
+"recovery-key.on-computer.ask-public" = "Allow a new recovery key? The earlier backups are deleted after the next good one."
+"recovery-key.on-computer.done" = "Allowed for 15 minutes. Go back to the page of Ornis."

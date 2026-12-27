@@ -21,6 +21,8 @@ pub enum Ask {
     },
     /// A person confirmed it (BKP-2.2).
     ConfirmRecoveryKey {},
+    /// Allow one new recovery key for a while: only an administrator of the computer asks it (BKP-2.11).
+    AllowNewRecoveryKey {},
     /// Forget the recovery key that waits.
     ForgetRecoveryKey {},
     /// Make a new installation key and a new signing key, which wait (SEC-5.1).
