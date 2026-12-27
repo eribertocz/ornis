@@ -3,12 +3,12 @@
 use crate::system::accounts::wide;
 use std::io;
 use windows_sys::Win32::Security::Cryptography::{
-    CERT_CHAIN_CONTEXT, CERT_CHAIN_PARA, CERT_CONTEXT, CERT_QUERY_ENCODING_TYPE, CERT_STORE_ADD_ALWAYS,
-    CERT_STORE_ADD_NEW, CERT_STORE_OPEN_EXISTING_FLAG, CERT_STORE_PROV_MEMORY, CERT_STORE_PROV_SYSTEM_W,
-    CERT_STORE_READONLY_FLAG, CERT_SYSTEM_STORE_LOCAL_MACHINE, CertAddEncodedCertificateToStore, CertCloseStore,
-    CertDeleteCertificateFromStore, CertDuplicateCertificateContext, CertEnumCertificatesInStore,
-    CertFreeCertificateChain, CertFreeCertificateContext, CertGetCertificateChain, CertOpenStore, HCERTSTORE,
-    X509_ASN_ENCODING,
+    CERT_CHAIN_CONTEXT, CERT_CHAIN_DISABLE_AIA, CERT_CHAIN_PARA, CERT_CONTEXT, CERT_QUERY_ENCODING_TYPE,
+    CERT_STORE_ADD_ALWAYS, CERT_STORE_ADD_NEW, CERT_STORE_OPEN_EXISTING_FLAG, CERT_STORE_PROV_MEMORY,
+    CERT_STORE_PROV_SYSTEM_W, CERT_STORE_READONLY_FLAG, CERT_SYSTEM_STORE_LOCAL_MACHINE,
+    CertAddEncodedCertificateToStore, CertCloseStore, CertDeleteCertificateFromStore, CertDuplicateCertificateContext,
+    CertEnumCertificatesInStore, CertFreeCertificateChain, CertFreeCertificateContext, CertGetCertificateChain,
+    CertOpenStore, HCERTSTORE, X509_ASN_ENCODING,
 };
 
 /// The form of a certificate.
@@ -75,7 +75,9 @@ pub fn root_certificates() -> io::Result<Vec<Vec<u8>>> {
 }
 
 /// Let Windows bring into its store the public root of the chain of `leaf` through `others`, all in DER: it does it the first
-/// time that a chain needs one, and may ask outside of the computer for it. What it thinks of the chain says nothing here.
+/// time that a chain needs one, from its own list of roots. It never asks an address that a certificate names for an issuer that
+/// is missing: nobody trusts the chain yet, and a stranger would choose where Windows connects. What it thinks of the chain says
+/// nothing here.
 pub fn bring_root_of(leaf: &[u8], others: &[Vec<u8>]) -> io::Result<()> {
     // SAFETY: a store in memory takes no name.
     let store = unsafe { CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, std::ptr::null()) };
@@ -112,7 +114,7 @@ pub fn bring_root_of(leaf: &[u8], others: &[Vec<u8>]) -> io::Result<()> {
             nothing,
             store.0,
             &raw const asked,
-            0,
+            CERT_CHAIN_DISABLE_AIA,
             nothing.cast(),
             &raw mut chain,
         );

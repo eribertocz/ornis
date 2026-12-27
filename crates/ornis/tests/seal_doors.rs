@@ -240,3 +240,35 @@ fn bkp_4_7_the_roots_of_the_system_are_read_whole() {
     let Ok(roots) = StoredRoots.roots(&[]) else { return };
     assert!(roots.len() > 10 && roots.iter().all(|root| root.starts_with(&[0x30, 0x82])));
 }
+
+/// The issuer of the chain is missing, and its certificate names an address where it would be: Windows does not ask there, because
+/// a stranger may have written it (ENG-1.14).
+#[cfg(windows)]
+#[test]
+fn eng_1_14_and_bkp_4_7_windows_never_connects_to_an_address_that_a_certificate_names() {
+    use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, CustomExtension, DnType, IsCa, KeyPair};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    listener.set_nonblocking(true).expect("it does not wait");
+    let address = format!("http://{}/issuer.cer", listener.local_addr().expect("an address"));
+    // AuthorityInfoAccess, with the address of the issuer.
+    let place = authority::tagged(0x86, address.as_bytes());
+    let kind = authority::tagged(0x06, &[0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02]);
+    let access = authority::tagged(0x30, &authority::tagged(0x30, &[kind, place].concat()));
+    let mut root = CertificateParams::default();
+    root.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    root.distinguished_name
+        .push(DnType::CommonName, "an issuer that nobody brings");
+    let root = CertifiedIssuer::self_signed(root, KeyPair::generate().expect("a key")).expect("a root");
+    let mut leaf = CertificateParams::default();
+    leaf.extended_key_usages = vec![authority::time_stamps()];
+    leaf.custom_extensions = vec![CustomExtension::from_oid_content(&[1, 3, 6, 1, 5, 5, 7, 1, 1], access)];
+    let leaf = leaf
+        .signed_by(&KeyPair::generate().expect("a key"), &root)
+        .expect("a certificate");
+    let roots = StoredRoots
+        .roots(&[leaf.der().to_vec()])
+        .expect("the roots of the system");
+    assert!(!roots.is_empty());
+    let asked = listener.accept().expect_err("nobody connects");
+    assert_eq!(asked.kind(), std::io::ErrorKind::WouldBlock);
+}
