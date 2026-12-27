@@ -220,6 +220,7 @@ DLV-8).
      request to the authority;
   3. the client secret of a service, or the key of a company certificate (NET-3.6), is received from
      `ornis`, which keeps no copy.
+  4. in a rotation, the updater keeps the client secret that it replaces until that task ends (SEC-5.4).
 
   The file is written whole beside the old one, given its owner and permissions, and then takes its
   place. The secrets of `ornis` itself are in its own secret folder, that only its account reads.
@@ -300,7 +301,7 @@ DLV-8).
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
 - **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
   `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `schedule.json`,
-  `notices.json`, `backups.json` (BKP-1.9), `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
+  `notices.json`, `backups.json` (BKP-1.9), `stamps.jsonl` (BKP-4.7), `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
   highest table verified with its exact bytes, and `progress.json` (ADM-1.6). Each JSON file but the table is one object with `version`, `1`. The hold
   is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
   The journal names a step by its identifier, never by its position: a step that this version does not know keeps the hold (PRC-7.2). On Linux and
@@ -315,7 +316,7 @@ DLV-8).
   possible and nothing that would make either of them false is done.
 - **PRC-7.5.** **Command line.** `ornis run --configuration <folder> --state <folder>`, both
   mandatory, and `ornis --version`. Exit codes: 0, stopped cleanly; 1, the configuration or the start
-  failed; 2, wrong arguments, with only the two command lines on standard error. An error of `run` is one log line on standard output, and also its
+  failed; 2, wrong arguments, with only the command lines of `ornis`, one in each line, on standard error. `ornis allow-new-recovery-key` is of BKP-2.11. An error of `run` is one log line on standard output, and also its
   text on standard error when that is a terminal.
 - **PRC-7.6.** **One at a time.** Before it reads anything else of the state folder, `ornis run` takes the exclusive lock
   of the system on `run.lock` and keeps it until it ends; the system frees it if the process dies. A second
