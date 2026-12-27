@@ -69,6 +69,8 @@ How the specification author works, and every lesson of the work, each as one ru
 - Never subscribe to an implementer's pull request while its session works: the events of a pull
   request go to one session only, and the implementer stops hearing its CI. Subscribe once it is
   archived.
+- The maintainer never has to say that something was merged. Subscribe to a pull request before giving its link; to that of an
+  implementer, once its session is archived. While a link waits, check it too every 30 minutes: the notice of a merge may not come.
 - Put the whole scope in the issue before the session starts. A point added while it runs is not
   read: archive the session when its work is pushed and start one for the point.
 - Never give the maintainer a time without measuring the steps it is made of; say what is not
