@@ -1,13 +1,13 @@
 //! `ornis allow-new-recovery-key` (BKP-2.11): an administrator of the computer allows one new recovery key, once and for a
 //! while. The backup helper decides, by who the system says that calls; this program only asks the person and sends it.
 
-use crate::backup::{Ask, NoPieces, ask};
+use crate::backup::{Ask, HelperError, NoPieces, ask};
 use crate::network::address::Address;
 use ornis_catalog::{Catalog, Key, Message};
 use ornis_configuration::Configuration;
-use ornis_local_call::Caller;
+use ornis_local_call::{CallError, Caller};
 use ornis_random::{Randomness, TaskIdentifier};
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, ErrorKind, Read, Write};
 use std::path::Path;
 
 /// The most bytes of an answer that are read.
@@ -22,8 +22,22 @@ pub enum Ended {
     Allowed,
     /// The person did not say yes: nobody was asked.
     Declined,
-    /// The helper did not allow it, or did not answer.
-    NotAllowed,
+    /// The system does not let this account reach the helper.
+    Refused,
+    /// The helper did not answer, or has no recovery key yet.
+    Failed,
+}
+
+impl Ended {
+    /// What the person reads.
+    const fn text(self) -> Key {
+        match self {
+            Self::Allowed => Key::RECOVERY_KEY_ALLOWED,
+            Self::Declined => Key::RECOVERY_KEY_DECLINED,
+            Self::Refused => Key::RECOVERY_KEY_REFUSED,
+            Self::Failed => Key::RECOVERY_KEY_FAILED,
+        }
+    }
 }
 
 /// Whether the line `answer` allows it.
@@ -54,7 +68,7 @@ pub struct Person<'person> {
 
 impl Person<'_> {
     /// Write the text of `key`; whether it is written.
-    fn tell(&mut self, key: Key) -> bool {
+    pub fn tell(&mut self, key: Key) -> bool {
         let text = self.catalog.render(&Message::new(key));
         writeln!(self.output, "{text}")
             .and_then(|()| self.output.flush())
@@ -67,20 +81,37 @@ impl Person<'_> {
         let read = (&mut *self.input).take(ANSWER_LIMIT).read_line(&mut line);
         read.is_ok_and(|bytes| bytes > 0).then_some(line)
     }
+
+    /// Keep the window open until the person closes it: a line, or the end of the input.
+    pub fn close(&mut self) {
+        if self.tell(Key::RECOVERY_KEY_CLOSE) {
+            let _closed = self.line();
+        }
+    }
 }
 
 /// Ask `person` once with `question`, and then the backup helper at the other end of `helper`.
 pub fn allow(person: &mut Person<'_>, question: Key, helper: &dyn Caller, randomness: &dyn Randomness) -> Ended {
     // Nobody allows what could not be read.
-    let answered = person.tell(question).then(|| person.line()).flatten();
-    if !answered.is_some_and(|answer| is_yes(&answer)) {
-        return Ended::Declined;
+    let is_read = person.tell(question) && person.tell(Key::RECOVERY_KEY_ANSWER);
+    let answered = is_read.then(|| person.line()).flatten();
+    let ended = if answered.is_some_and(|answer| is_yes(&answer)) {
+        ask_helper(helper, randomness)
+    } else {
+        Ended::Declined
+    };
+    person.tell(ended.text());
+    ended
+}
+
+fn ask_helper(helper: &dyn Caller, randomness: &dyn Randomness) -> Ended {
+    let Ok(task) = TaskIdentifier::draw(randomness) else {
+        return Ended::Failed;
+    };
+    match ask(helper, task, &Ask::AllowNewRecoveryKey {}, &mut NoPieces) {
+        Ok(_) => Ended::Allowed,
+        // The system does not open the call to another account, or the helper ends the connection of a stranger.
+        Err(HelperError::Call(CallError::Closed | CallError::Failed(ErrorKind::PermissionDenied))) => Ended::Refused,
+        Err(_) => Ended::Failed,
     }
-    let allowed = TaskIdentifier::draw(randomness)
-        .is_ok_and(|task| ask(helper, task, &Ask::AllowNewRecoveryKey {}, &mut NoPieces).is_ok());
-    if !allowed {
-        return Ended::NotAllowed;
-    }
-    person.tell(Key::RECOVERY_KEY_ALLOWED);
-    Ended::Allowed
 }

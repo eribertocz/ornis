@@ -13,6 +13,8 @@ use ornis_findings::Code;
 use ornis_identity::IdentityProvider;
 use ornis_notices::{Person, Role, Viewer};
 use ornis_one_time_link::LinkError;
+use ornis_random::TaskIdentifier;
+use ornis_record::{Action, Actor, NewEntry, Outcome, Target, TargetMember};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -137,6 +139,40 @@ fn idp_4_11_case_5v_an_unknown_passkey_is_told_whoever_finds_it() {
         .expect("reviewed");
     running.look();
     assert_eq!(removed(&running), 0);
+}
+
+/// The change of the recovery key is a severe notice of every administrator until one of them reviews it (BKP-2.11).
+#[test]
+fn bkp_2_11_the_change_of_the_recovery_key_is_told_until_an_administrator_reviews_it() {
+    let (world, mut running) = World::with(&["ana", "leo"], &[("mia", Assignment::Reader)]);
+    running.look();
+    let entry = |item: &str, outcome| NewEntry {
+        actor: Actor::ORNIS,
+        action: Action::KeyRotated,
+        target: Target::new().with(TargetMember::Item, item).with_outcome(outcome),
+        task: TaskIdentifier::parse("000102030405060708090a0b0c0d0e0f").expect("an identifier"),
+    };
+    let record = |running: &Running, item, outcome| {
+        let mut record = running.engine.record.lock().expect("no panic");
+        record.append(&world.clock, entry(item, outcome)).expect("recorded");
+    };
+    let key = "notice.recovery-key-changed";
+    record(&running, "keys", Outcome::Done);
+    record(&running, "recovery-key", Outcome::Undone);
+    running.look();
+    assert_eq!(told(&running, "ana", key), 0);
+    record(&running, "recovery-key", Outcome::Finished);
+    running.look();
+    assert_eq!((told(&running, "ana", key), told(&running, "leo", key)), (1, 1));
+    assert!(running.people.review_recovery_key(&Running::signed_in("mia")).is_err());
+    running.look();
+    assert_eq!(told(&running, "ana", key), 1);
+    running
+        .people
+        .review_recovery_key(&Running::signed_in("leo"))
+        .expect("reviewed");
+    running.look();
+    assert_eq!((told(&running, "ana", key), told(&running, "leo", key)), (0, 0));
 }
 
 /// Case 9f: what cannot be corrected keeps the person out of its group and the notice open.

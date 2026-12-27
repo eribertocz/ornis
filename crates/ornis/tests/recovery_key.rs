@@ -100,6 +100,23 @@ fn bkp_2_5_case_15_a_new_recovery_key_and_the_next_good_backup_deletes_the_earli
     }
 }
 
+/// The disk of an earlier folder may not be there: nobody deletes its backups, and the person reads which folder it is.
+#[test]
+fn bkp_2_5_and_bkp_1_8_the_backups_of_an_earlier_folder_stay_and_the_folder_is_named() {
+    let world = World::new("folders");
+    let running = world.start();
+    first_backup(&running);
+    let earlier = running.backups.doors.kept.now().folder.expect("a folder").path;
+    let another = |kept: &mut ornis::backup::KeptBackups| {
+        let folder = kept.folder.as_mut().expect("a folder");
+        folder.path = "/another/folder".into();
+    };
+    running.backups.doors.kept.change(another).expect("kept");
+    let new = running.new_key(allowed(&world, AllowedBy::Key)).expect("a key");
+    let rotated = running.confirm(&new).expect("rotated");
+    assert_eq!(rotated.earlier_folders, [earlier]);
+}
+
 #[test]
 fn bkp_2_11_case_15c_only_the_key_in_use_or_an_administrator_allows_a_new_one() {
     let world = World::new("allowed");

@@ -117,6 +117,12 @@ keys! {
     RECOVERY_KEY_ASK = "recovery-key.on-computer.ask";
     RECOVERY_KEY_ASK_PUBLIC = "recovery-key.on-computer.ask-public";
     RECOVERY_KEY_ALLOWED = "recovery-key.on-computer.done";
+    RECOVERY_KEY_ANSWER = "recovery-key.on-computer.answer";
+    RECOVERY_KEY_DECLINED = "recovery-key.on-computer.declined";
+    RECOVERY_KEY_REFUSED = "recovery-key.on-computer.refused";
+    RECOVERY_KEY_FAILED = "recovery-key.on-computer.failed";
+    RECOVERY_KEY_CLOSE = "recovery-key.on-computer.close";
+    RECORD_KEY_REVIEWED = "console.record.key-reviewed";
     FOLDER_NO_OWNERS = "folder.no-owners";
     FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
     FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
@@ -133,6 +139,7 @@ keys! {
     CONFIGURATION_UNREADABLE = "error.configuration.unreadable";
     BUSY = "error.busy";
     TASK_UNSETTLED = "task.unsettled";
+    TASK_UNFINISHED = "task.unfinished";
     TASK_NO_ROOM = "task.no-room";
     RECOVERY_KEY_OTHER = "error.recovery-key-other";
     RECOVERY_KEY_GROUP = "error.recovery-key-group";

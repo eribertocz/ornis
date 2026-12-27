@@ -33,7 +33,7 @@ pub use connection::{
 };
 pub use errors::{client_failed, not_in_group, not_recognized, role_unknown};
 pub use installed::{Following, IdentityError, Installed, Opened, Places};
-pub use news::{News, Sensitive, letters, tell, text_of};
+pub use news::{News, RECOVERY_KEY, Sensitive, letters, tell, text_of};
 pub use outbox::Outbox;
 pub use own_secrets::OwnSecrets;
 pub use people_file::PeopleFile;

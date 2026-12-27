@@ -36,6 +36,8 @@ struct State {
     signing_key: u32,
     /// Whether the command that changes it changes it, although it fails.
     command: Option<bool>,
+    /// Whether it does not start any more once that command ran.
+    is_dead: bool,
     faults: Faults,
 }
 
@@ -84,6 +86,11 @@ impl SimulatedHost {
     /// Every time from now on, the command of the key fails: `with` says whether it changes the key.
     pub fn break_the_command(&self, with: Option<bool>) {
         self.state().command = with;
+    }
+
+    /// From now on it does not start any more after that command, or it does again.
+    pub fn is_dead_after_the_command(&self, is_dead: bool) {
+        self.state().is_dead = is_dead;
     }
 
     /// How many keys signed its tokens before this one.
@@ -154,7 +161,13 @@ impl ProviderHost for SimulatedHost {
 
     fn start(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
         self.call("start", |state| {
-            state.phase = Some(state.starts.pop_front().unwrap_or(ProviderPhase::Ready));
+            let is_dead = state.is_dead && state.signing_key > 0;
+            let usual = if is_dead {
+                ProviderPhase::Stopped
+            } else {
+                ProviderPhase::Ready
+            };
+            state.phase = Some(state.starts.pop_front().unwrap_or(usual));
         })
     }
 

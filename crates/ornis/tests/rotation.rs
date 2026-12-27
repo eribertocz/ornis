@@ -14,7 +14,7 @@ use ornis_access::ConfirmedAction;
 use ornis_catalog::ErrorKey;
 use ornis_notices::Cause;
 use ornis_record::{Action, Actor, TargetMember};
-use ornis_task::Failure;
+use ornis_task::{Failure, TaskError};
 use std::collections::BTreeSet;
 use support::rotating::host::faults::Broken;
 use support::rotating::{World, permission};
@@ -121,7 +121,7 @@ fn sec_5_3_the_provider_that_fails_at_any_call_leaves_every_key_new_or_every_key
 
 /// The keys that the provider publishes decide, and not how its command ended.
 #[test]
-fn sec_5_3_a_command_of_the_provider_that_fails_undoes_the_rotation_only_when_its_key_is_the_same() {
+fn sec_5_4_case_5b_the_keys_that_the_provider_publishes_say_whether_the_rotation_is_undone_or_finished() {
     let world = World::new("command");
     let running = world.start();
     world.host.break_the_command(Some(false));
@@ -132,6 +132,27 @@ fn sec_5_3_a_command_of_the_provider_that_fails_undoes_the_rotation_only_when_it
     world.host.break_the_command(Some(true));
     running.rotate(order(&world, false)).expect("its key is another one");
     assert!(is_new(&world, "another key"));
+    // It does not start after its command: it is tried every minute, and ends once it does.
+    let world = World::new("does-not-start");
+    let running = world.start();
+    world.host.break_the_command(Some(true));
+    world.host.is_dead_after_the_command(true);
+    let rotated = running.rotate(order(&world, false));
+    assert!(
+        matches!(rotated, Err(NotRotated::Task(TaskError::Unfinished { .. }))),
+        "{rotated:?}"
+    );
+    let gone_on = running.engine.go_on_waiting(&running.rotations);
+    assert!(matches!(gone_on, Err(TaskError::Unfinished { .. })), "{gone_on:?}");
+    assert!(!world.computer.stopped().is_empty(), "the modules stay stopped");
+    world.host.is_dead_after_the_command(false);
+    let settled = running
+        .engine
+        .go_on_waiting(&running.rotations)
+        .expect("it starts")
+        .expect("one");
+    running.rotations.backups.start_paused();
+    assert!(settled.finished && is_new(&world, "it started"));
     // Nobody knows its keys now: nothing begins.
     let world = World::new("silent");
     let running = world.start();
@@ -141,7 +162,7 @@ fn sec_5_3_a_command_of_the_provider_that_fails_undoes_the_rotation_only_when_it
 }
 
 #[test]
-fn net_2_9_with_a_local_authority_nothing_begins_without_the_recovery_key_in_use() {
+fn sec_5_4_case_5c_and_net_2_9_with_a_local_authority_nothing_begins_without_the_recovery_key_in_use() {
     let world = World::new("key");
     let running = world.start();
     let other = ornis_backup::RecoveryKey::generate().expose();

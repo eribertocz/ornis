@@ -145,14 +145,25 @@ impl Backups {
             })?;
             let last = self.doors.kept.now().last_good().cloned();
             let last = last.ok_or_else(|| absent(&folder.path))?;
-            delete_old(&self.doors, &last, self.keep);
-            self.settle_keys();
+            self.leave_only_the_new(&last);
             Ok(last)
         });
         if let Err(NotMade::Failed(failure)) = &made {
             self.keep_failed(folder.path, failure);
         }
         made
+    }
+
+    /// What follows the good backup `last`, and no task undoes.
+    fn leave_only_the_new(&self, last: &KeptBackup) {
+        delete_old(&self.doors, last, self.keep);
+        self.settle_keys();
+    }
+
+    /// The same, when a cut came between a good backup and the end of it (BKP-2.5).
+    pub(super) fn end_the_last(&self) {
+        let last = self.doors.kept.now().last_good().cloned();
+        last.iter().for_each(|last| self.leave_only_the_new(last));
     }
 
     /// Let the keys that a rotation made take their place, now that a good backup of them is kept (BKP-2.6). Without an answer

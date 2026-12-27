@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 /// What standard error shows for wrong arguments: the command lines, which are no sentence of a
 /// language.
-pub const USAGE: &str = "ornis run --configuration <folder> --state <folder>\nornis --version\n";
+pub const USAGE: &str =
+    "ornis run --configuration <folder> --state <folder>\nornis --version\nornis allow-new-recovery-key\n";
 
 /// What the arguments ask for.
 #[derive(Clone, Debug, PartialEq, Eq)]

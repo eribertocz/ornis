@@ -97,9 +97,8 @@ impl OwnAssistants {
 
     /// Go on with the task that waits. One that still waits, or that another task delays, is tried again at the next look.
     fn go_on(&self, engine: &Engine, board: &mut Board, now: SystemTime) {
-        if let (Ok(Some(settled)), Some(rotations)) = (engine.go_on_waiting(self), &self.rotations) {
-            let changes = rotations.told_of_settled(&settled).into_iter();
-            changes.for_each(|change| change.apply(board, now));
+        if let (Ok(Some(_)), Some(rotations)) = (engine.go_on_waiting(self), &self.rotations) {
+            rotations.look().into_iter().for_each(|change| change.apply(board, now));
         }
     }
 
@@ -116,12 +115,7 @@ impl OwnAssistants {
     /// What the task `settled`, which the last run left, says in the notices.
     fn tell_settled(&self, settled: &Settled, board: &mut Board, now: SystemTime) {
         let of_backups = self.backups.iter().flat_map(|backups| backups.told_of_settled(settled));
-        let of_rotations = self
-            .rotations
-            .iter()
-            .flat_map(|rotations| rotations.told_of_settled(settled));
-        let changes: Vec<_> = of_backups.chain(of_rotations).collect();
-        changes.into_iter().for_each(|change| change.apply(board, now));
+        of_backups.for_each(|change| change.apply(board, now));
     }
 }
 
@@ -275,8 +269,12 @@ fn settle(
             settled.for_each(|settled| assistants.tell_settled(settled, board, parts.clock.now()));
             Ok(())
         }
-        Err(TaskError::Unsettled { assistant } | TaskError::Unfinished { assistant }) => {
+        Err(TaskError::Unsettled { assistant }) => {
             output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
+            Ok(())
+        }
+        Err(TaskError::Unfinished { assistant }) => {
+            output.error(&ErrorMessage::new(ErrorKey::TASK_UNFINISHED, None).with("task", assistant));
             Ok(())
         }
         Err(TaskError::Unknown(file)) => Err(StateError::Unknown(file).message(&folders.state)),

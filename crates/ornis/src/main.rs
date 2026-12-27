@@ -220,46 +220,62 @@ fn administrator_here() -> Option<(Layout, Arc<dyn Caller>)> {
     Some((layout, Arc::new(ornis_local_call::PipeCaller::new(name, SYSTEM))))
 }
 
-/// `allow-new-recovery-key` as an administrator of Windows, for whom this program starts itself again: from the box "Run" it is
-/// not one yet (BKP-2.11).
+/// `allow-new-recovery-key` on Windows, where this program starts itself again as an administrator: from the box "Run" it is not
+/// one yet (BKP-2.11). Its window is of this program alone, and stays until the person closes it.
 #[cfg(windows)]
 fn allow_new_recovery_key() -> u8 {
     if ornis_windows::is_elevated_administrator() {
-        let code = allow_as_administrator();
-        // The window is of this program alone, and stays until the person closes it.
-        let _closed = std::io::stdin().read_line(&mut String::new());
-        return code;
+        return with_person(|person| {
+            let code = allow_as_administrator(person);
+            person.close();
+            code
+        });
     }
     let program = std::env::current_exe();
     let ended = program.and_then(|program| ornis_windows::run_as_administrator(&program, "allow-new-recovery-key"));
-    ended.ok().and_then(|code| u8::try_from(code).ok()).unwrap_or(FAILED)
+    match ended {
+        Ok(code) => u8::try_from(code).unwrap_or(FAILED),
+        Err(_) => with_person(|person| {
+            person.tell(ornis_catalog::Key::RECOVERY_KEY_REFUSED);
+            person.close();
+            FAILED
+        }),
+    }
 }
 
 /// `allow-new-recovery-key` as whoever runs it: the backup helper answers only to root.
 #[cfg(target_os = "linux")]
 fn allow_new_recovery_key() -> u8 {
-    allow_as_administrator()
+    with_person(allow_as_administrator)
 }
 
-/// Ask the person, and then the backup helper.
+/// Do `act` with the person at this computer, in the language of the system; [`FAILED`] without its texts.
 #[cfg(any(target_os = "linux", windows))]
-fn allow_as_administrator() -> u8 {
+fn with_person(act: impl FnOnce(&mut Person<'_>) -> u8) -> u8 {
     let catalogs = Catalogs::read().ok();
     let catalog = catalogs
         .as_ref()
         .and_then(|catalogs| catalogs.of(language::of_system()));
-    let (Some(catalog), Some((layout, helper))) = (catalog, administrator_here()) else {
+    catalog.map_or(FAILED, |catalog| {
+        act(&mut Person {
+            catalog,
+            input: &mut std::io::stdin().lock(),
+            output: &mut std::io::stdout(),
+        })
+    })
+}
+
+/// Ask the person, and then the backup helper.
+#[cfg(any(target_os = "linux", windows))]
+fn allow_as_administrator(person: &mut Person<'_>) -> u8 {
+    let Some((layout, helper)) = administrator_here() else {
+        person.tell(ornis_catalog::Key::RECOVERY_KEY_FAILED);
         return FAILED;
     };
-    let mut person = Person {
-        catalog,
-        input: &mut std::io::stdin().lock(),
-        output: &mut std::io::stdout(),
-    };
     let asked = question(&layout.configuration_file(Owner::Ornis));
-    match allow(&mut person, asked, helper.as_ref(), &SystemRandomness) {
+    match allow(person, asked, helper.as_ref(), &SystemRandomness) {
         Ended::Allowed => STOPPED,
-        Ended::Declined | Ended::NotAllowed => FAILED,
+        Ended::Declined | Ended::Refused | Ended::Failed => FAILED,
     }
 }
 

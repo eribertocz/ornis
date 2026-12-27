@@ -12,13 +12,14 @@ use ornis_catalog::{Catalogs, Key, Language, Message};
 use ornis_local_call::{CallError, Caller, Pieces};
 use ornis_random::CountingRandomness;
 use serde_json::{Value, json};
+use std::io::ErrorKind;
 use std::sync::Mutex;
 
 const REQUEST: &str = include_str!("../../ornis-backup-helper/contract/request-1.schema.json");
 
-/// The backup helper, which answers `outcome`; without one nobody receives.
+/// The backup helper, which answers with this outcome, or the error of the call.
 struct Helper {
-    outcome: Option<&'static str>,
+    outcome: Result<&'static str, CallError>,
     asked: Mutex<Vec<Value>>,
 }
 
@@ -31,13 +32,12 @@ impl Caller for Helper {
         let message = serde_json::from_slice(message).expect("JSON");
         self.asked.lock().expect("no panic").push(message);
         let answer = |outcome| json!({ "version": 1, "outcome": outcome, "reason": null, "code": null, "item": null });
-        let answer = self.outcome.map(|outcome| answer(outcome).to_string().into_bytes());
-        answer.ok_or(CallError::Absent)
+        self.outcome.map(|outcome| answer(outcome).to_string().into_bytes())
     }
 }
 
 /// How the command ends when the person types `typed`, what the person read, and what the helper was asked.
-fn typed(typed: &str, outcome: Option<&'static str>) -> (Ended, String, Vec<Value>) {
+fn typed(typed: &str, outcome: Result<&'static str, CallError>) -> (Ended, String, Vec<Value>) {
     let catalogs = Catalogs::read().expect("the catalogs");
     let helper = Helper {
         outcome,
@@ -65,23 +65,40 @@ fn text(key: Key) -> String {
     format!("{}\n", catalog.render(&Message::new(key)))
 }
 
+/// What the person reads when the command ends with the text of `last`.
+fn said(last: Key) -> String {
+    text(Key::RECOVERY_KEY_ASK) + &text(Key::RECOVERY_KEY_ANSWER) + &text(last)
+}
+
 #[test]
 fn bkp_2_11_case_15c_the_command_says_what_follows_asks_once_and_asks_the_helper_only_after_a_yes() {
-    let (ended, read, asked) = typed("yes\n", Some("done"));
-    let both = text(Key::RECOVERY_KEY_ASK) + &text(Key::RECOVERY_KEY_ALLOWED);
-    assert_eq!((ended, read), (Ended::Allowed, both));
+    let (ended, read, asked) = typed("yes\n", Ok("done"));
+    assert_eq!((ended, read), (Ended::Allowed, said(Key::RECOVERY_KEY_ALLOWED)));
     let schema: Value = serde_json::from_str(REQUEST).expect("JSON");
     assert!(asked.len() == 1 && schema::is_valid(&schema, &asked[0]), "{asked:?}");
     assert_eq!(asked[0]["operation"], json!({ "kind": "allow-new-recovery-key" }));
     // The helper, that does not see an administrator, or nobody that answers.
-    for outcome in [Some("refused"), Some("failed"), None] {
+    let (failed, refused) = (Key::RECOVERY_KEY_FAILED, Key::RECOVERY_KEY_REFUSED);
+    for (outcome, expected, text) in [
+        (Ok("refused"), Ended::Failed, failed),
+        (Ok("failed"), Ended::Failed, failed),
+        (Err(CallError::Absent), Ended::Failed, failed),
+        (Err(CallError::Taken), Ended::Failed, failed),
+        (Err(CallError::Closed), Ended::Refused, refused),
+        (
+            Err(CallError::Failed(ErrorKind::PermissionDenied)),
+            Ended::Refused,
+            refused,
+        ),
+    ] {
         let (ended, read, _) = typed("yes\n", outcome);
-        assert_eq!((ended, read), (Ended::NotAllowed, text(Key::RECOVERY_KEY_ASK)));
+        assert_eq!((ended, read), (expected, said(text)));
     }
     let long = "y".repeat(100_000);
     for other in ["no\n", "\n", "", "yes no\n", "yesterday\n", &long, "no\nyes\n"] {
-        let (ended, _, asked) = typed(other, Some("done"));
+        let (ended, read, asked) = typed(other, Ok("done"));
         assert_eq!((ended, asked), (Ended::Declined, vec![]));
+        assert_eq!(read, said(Key::RECOVERY_KEY_DECLINED));
     }
 }
 
@@ -175,9 +192,8 @@ mod system {
         });
         std::fs::remove_dir_all(folder).expect("removed");
         std::fs::remove_dir_all(&programs).expect("removed");
-        assert_eq!(refused, (false, text(Key::RECOVERY_KEY_ASK)));
-        let both = text(Key::RECOVERY_KEY_ASK) + &text(Key::RECOVERY_KEY_ALLOWED);
-        assert_eq!(allowed, (true, both));
+        assert_eq!(refused, (false, said(Key::RECOVERY_KEY_REFUSED)));
+        assert_eq!(allowed, (true, said(Key::RECOVERY_KEY_ALLOWED)));
         assert_eq!(asked.into_inner().expect("no panic").len(), 1);
     }
 
