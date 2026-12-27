@@ -145,4 +145,4 @@ Every file of [`../behavior/`](../behavior/), [`../delivery/contract.md`](../del
 | 5 | Rotate keys with a session open in another browser; `ornis` ended by force after each step | That session is refused; all new or all as before, and everything works | SEC-5.3 |
 | 5b | The command of the provider fails before it changes its key, after it, and with the provider unable to start | Undone, and the services open; finished; tried every minute, and finished once it starts | SEC-5.4 |
 | 5c | "Rotate keys" with the key of another installation; with a company provider and an own domain, without a new DNS permission | `ORN_BKP_KEY_WRONG`, nothing changed; done, naming the two that a person has to change | SEC-5.4 |
-| 5d | `ornis` asks the updater or the issuing helper to bring back an earlier key without that task, or after its end | Refused | SEC-5.4 |
+| 5d | `ornis` asks the updater or the issuing helper to bring back an earlier key without that task, or after its end | Nothing comes back, and the key in use stays | SEC-5.4 |
