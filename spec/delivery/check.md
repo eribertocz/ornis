@@ -170,8 +170,8 @@ does once running is checked by `ornis` when it admits a release into the compat
 
 | # | Case | Expected result | Rule |
 |---|---|---|---|
-| 1 | A fixture release that meets C6 1.0 | Exit 0; empty findings | DLV-14.7 |
-| 2 | A sheet declaring `delivery_contract` `9.0` | Exit 1; only `ORN_DLV_CONTRACT_UNKNOWN` | DLV-14.3 |
+| 1 | A fixture release that meets C6 1.1 | Exit 0; empty findings | DLV-14.7 |
+| 2 | A sheet declaring `delivery_contract` `9.0`; one of `1.0` | Exit 1; only `ORN_DLV_CONTRACT_UNKNOWN` | DLV-14.3 |
 | 3 | The same fixture checked on two platforms | Byte-identical reports | DLV-14.6 |
 | 4 | Two findings in two files | Sorted by file, then rule | DLV-14.5 |
 | 4b | A sheet missing | `module`, `version` and `delivery_contract` are `null`; the file is the expected sheet name | DLV-14.5 |
@@ -181,7 +181,7 @@ does once running is checked by `ornis` when it admits a release into the compat
 | 4h | An archive named for `0.2.1` beside the sheet of `0.2.0` | `ORN_DLV_VERSION_MISMATCH` naming the archive; the archive is not checked further | DLV-14.14 |
 | 4i | An unknown option | Exit 2; nothing on standard output; the three synopses on standard error | DLV-14.13 |
 | 4j | `ornis-delivery --version` | Exit 0; standard output is `ornis-delivery <version>` and a line end | DLV-14.16 |
-| 4k | A fixture release of `ornis` that meets C6 1.0, with the sheet of DLV-14.16 | Exit 0; empty findings | DLV-14.16 |
+| 4k | A fixture release of `ornis` that meets C6 1.1, with the sheet of DLV-14.16 | Exit 0; empty findings | DLV-14.16 |
 | 4l | `check --release ornis 0.1.0` with a stub of the GitHub API | The files are listed from the repository `ornis` | DLV-14.16, DLV-14.2 |
 | 4d | An empty directory | One `ORN_DLV_SHEET_MISSING` whose file is `<module>-<version>-release.json` | DLV-14.5, DLV-5.1 |
 | 4c | Two findings of one file with rules `DLV-14.3` and `DLV-5.4` | `DLV-14.3` first (byte order) | DLV-14.5 |

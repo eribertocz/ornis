@@ -580,7 +580,7 @@
       "needs": {
         "module": "mergus",
         "version": "0.9.1",
-        "what": "A release under C6 1.0, with its files"
+        "what": "A release with its files; its sheet declares C6 1.1 in the row of 0.3.0"
       },
       "needed_by": null,
       "promised": {

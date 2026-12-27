@@ -1,7 +1,7 @@
 # 2. Principles
 
 Every implementer reads this page. Each principle is a rule of its own, approved by the
-maintainer as rules R10 to R18 of the platform architecture (2026-12-17). The last column names
+maintainer as rules R10 to R18 of the platform architecture (2026-12-17), and PRI-13 by decision 89. The last column names
 the files that refine it; "—" means no file refines it yet.
 
 | ID | Principle | Rule | Refined in |
@@ -18,6 +18,7 @@ the files that refine it; "—" means no file refines it yet.
 | **PRI-10** | What is undefined is not invented | A behavior this specification does not define is a specification defect: it is reported and decided, never settled in code. | FLU-7.2 |
 | **PRI-11** | Moving is restoring a backup | Moving an installation from one computer to a server uses the same mechanism as the daily backup, which includes the database of the bundled provider. What is tested every day is what is used to move. | DLV-10, BKP-5 |
 | **PRI-12** | The consumer writes the delivery contract | C6 is written here, in English, with a version number. A module is asked for something new only through a new version of C6, never outside it. | DLV-1 |
+| **PRI-13** | One form before 1.0.0, compatibility from 1.0.0 | Before its 1.0.0, `ornis` MUST NOT keep, read, convert or warn about a form that it replaced: the version that replaces it removes it, with all its code. From 1.0.0, a replaced form MUST work, with a warning, until the next major version, which removes it. In both, the data of the user are never lost and a contract never breaks without its own new version. | RDM-4.14 to RDM-4.17, CFG-1.5, UPG-1.23 |
 
 - **PRI-0.** If a rule in another file seems to contradict a principle, that is a specification
   defect: the implementer stops and reports it (FLU-7.2).

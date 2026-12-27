@@ -115,6 +115,8 @@ Nobody reads an implementer's chat. What counts is the issue, the pull request a
 - Never build a screen to sign in or to manage people: those belong to the identity provider.
   The only screens of `ornis` are those of the installation console.
 - Never open an outbound connection the specification does not list (ENG-1.14).
+- Before 1.0.0, never keep, read, convert or warn about a form that was replaced: remove it with all
+  its code. Data of the user and versions of a contract are another matter (PRI-13).
 - Never add a finding code, a contract field or a text the specification does not give.
 - Never commit secrets, generated files or commented-out code.
 - Never touch a file the issue does not list under "Files".
