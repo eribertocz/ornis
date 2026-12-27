@@ -67,7 +67,7 @@ export const test = base.extend({
       // Before anybody is signed in, the language is that of the browser.
       await page.addInitScript((code) => Object.defineProperty(navigator, "languages", { configurable: true, get: () => [code] }), language);
       const path = typeof what === "string" ? (STORIES[what]?.[0] ?? MOVING[what].path) : what.path;
-      await page.goto(server.address + path);
+      await arrive(page, server.address + path);
       if (typeof what === "string" && MOVING[what]) {
         await MOVING[what].then(page, server);
         await page.evaluate(() => document.fonts.ready);
@@ -83,10 +83,21 @@ export const test = base.extend({
   },
 });
 
-/** Waits until the page has its data and its typeface. */
+/**
+ * Goes to an address, and waits until the page itself says that it is there and whole. `Cross-Origin-Opener-Policy` makes Firefox
+ * move the page to another process, and there its driver sometimes loses the message that the page arrived: `goto`, and every wait
+ * of a locator after it, then waits for ever for a page that a person already reads. When `goto` says that it failed, it failed.
+ */
+async function arrive(page, address) {
+  await page.evaluate(() => void (globalThis.isBefore = true));
+  const isThere = page.waitForFunction(() => globalThis.isBefore === undefined && document.readyState === "complete");
+  await Promise.race([isThere, page.goto(address).then(() => isThere)]);
+}
+
+/** Waits until the page has its data and its typeface. It asks the page and no locator, for the reason that `arrive` gives. */
 export async function ready(page) {
-  await page.locator("h1").first().waitFor();
-  await expect(page.locator(".waiting")).toHaveCount(0);
+  await page.waitForFunction(() => document.querySelector("h1")?.checkVisibility({ visibilityProperty: true }) === true);
+  await page.waitForFunction(() => document.querySelector(".waiting") === null, null, { timeout: 5_000 });
   await page.evaluate(() => document.fonts.ready);
 }
 
