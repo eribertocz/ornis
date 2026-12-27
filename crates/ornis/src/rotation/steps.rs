@@ -32,6 +32,10 @@ impl Step for PartStep {
         self.0.is_only_finished()
     }
 
+    fn did_nothing(&self, context: &Context<'_>) -> bool {
+        self.0.did_nothing(context.task())
+    }
+
     fn check(&self, context: &Context<'_>) -> Vec<Failure> {
         self.0.check(context.task()).into_iter().map(failure).collect()
     }

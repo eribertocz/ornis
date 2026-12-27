@@ -67,6 +67,44 @@ fn sec_5_3_the_steps_before_it_are_undone_as_always() {
     assert!(!world.is_done() && !world.exists(JOURNAL_FILE));
 }
 
+/// The step says that it did nothing: the task is undone, by the program that ran it, by its look of every minute, or by the
+/// next start.
+#[test]
+fn sec_5_3_a_step_that_did_nothing_is_undone_although_it_is_only_finished() {
+    let fails = |step: &str, phase: &str, _: &ornis_task::Context<'_>| {
+        let fails = (step, phase) == ("two", "apply");
+        if fails { Err(error()) } else { Ok(()) }
+    };
+    for when in ["at once", "later", "at the next start"] {
+        let disk = SimulatedDisk::new();
+        let mut world = world(&disk).with(fails);
+        world.did_nothing = when == "at once";
+        let ran = world.engine.run(&world, &world.assistant(), Actor::ORNIS);
+        if when == "at once" {
+            assert_eq!(ran, Err(TaskError::Undone(error())));
+        } else {
+            assert_eq!(ran, Err(unfinished()));
+            world.did_nothing = true;
+        }
+        if when == "later" {
+            let settled = world.engine.go_on_waiting(&world).expect("undone").expect("it ended");
+            assert!(!settled.finished);
+        }
+        if when == "at the next start" {
+            let mut next = World::start(Arc::new(disk.clone()), 1);
+            (next.only_finished_from, next.did_nothing) = (1, true);
+            let settled = next.engine.recover(&next).expect("undone").expect("it ended");
+            assert!(!settled.finished);
+        }
+        assert!(
+            !world.is_done() && !world.exists(HOLD_FILE) && !world.exists(JOURNAL_FILE),
+            "{when}"
+        );
+        let outcomes: Vec<String> = world.recorded().into_iter().map(|(_, outcome)| outcome).collect();
+        assert_eq!(outcomes, ["undone"], "{when}");
+    }
+}
+
 /// A step that fails also after the next start waits there too, and the program goes on.
 #[test]
 fn sec_5_3_and_prc_7_2_a_start_finishes_it_or_waits_again() {

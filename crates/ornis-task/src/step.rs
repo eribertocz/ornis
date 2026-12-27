@@ -61,6 +61,12 @@ pub trait Step: Send + Sync {
         false
     }
 
+    /// Whether a step that is only finished did nothing, although it failed or was cut: the task is then undone, as one that fails
+    /// before it. It is asked only then; who cannot say it for sure says no.
+    fn did_nothing(&self, _context: &Context<'_>) -> bool {
+        false
+    }
+
     /// The preconditions of the step that are not met, each with the step that fixes it
     /// (EXP-1.3). It changes nothing.
     fn check(&self, context: &Context<'_>) -> Vec<Failure>;

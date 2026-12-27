@@ -36,6 +36,8 @@ const EXPECTED: Duration = Duration::from_secs(5 * 60);
 /// What the journal keeps of the first: whether the root changes too, and whether there is a new permission of the domain.
 const ROOT: &str = "root";
 const PERMISSION: &str = "permission";
+/// The parameter with the digest of the keys of the provider.
+const PUBLISHED: &str = "published_keys";
 /// And of the second: the public half of the new recovery key, and who allowed it.
 const RECIPIENT: &str = "recipient";
 const ALLOWED_BY: &str = "allowed_by";
@@ -69,17 +71,20 @@ pub struct Order {
 }
 
 /// What an order changes besides what every rotation does. The journal has it, so that a start builds the same steps.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Wanted {
     has_root: bool,
     has_permission: bool,
+    /// The digest of the keys that the provider published before the rotation: after a cut they say whether its key changed.
+    published: Option<String>,
 }
 
 impl Wanted {
-    const fn of(order: &Order) -> Self {
+    fn of(order: &Order, provider: Option<&ProviderKeys>) -> Self {
         Self {
             has_root: order.with_root,
             has_permission: order.permission.is_some(),
+            published: provider.and_then(|provider| provider.run.published_keys().ok()),
         }
     }
 
@@ -88,12 +93,18 @@ impl Wanted {
         Some(Self {
             has_root: is(ROOT)?,
             has_permission: is(PERMISSION)?,
+            published: parameters.get(PUBLISHED).cloned(),
         })
     }
 
-    fn parameters(self) -> Parameters {
+    fn parameters(&self) -> Parameters {
         let known = [(ROOT, self.has_root), (PERMISSION, self.has_permission)];
-        known.map(|(name, value)| (name.to_owned(), value.to_string())).into()
+        let known = known.map(|(name, value)| (name, value.to_string())).into_iter();
+        let published = self.published.iter().map(|published| (PUBLISHED, published.clone()));
+        known
+            .chain(published)
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect()
     }
 }
 
@@ -124,7 +135,7 @@ pub struct Rotated {
 pub enum NotRotated {
     /// The action was not confirmed (ACS-3.5).
     Unconfirmed,
-    /// There is no confirmed recovery key yet, or its holder does not answer: nothing changed.
+    /// There is no confirmed recovery key yet, or its holder or the provider does not answer: nothing changed.
     NotReady,
     /// The group is not the one that was asked: what a person reads. Nothing changed.
     WrongGroup(ErrorMessage),
@@ -210,7 +221,10 @@ impl Rotations {
         }
         if let Some(provider) = &self.provider {
             parts.change(Arc::new(ClientSecrets(provider.clone())));
-            parts.finish(Arc::new(SigningKey(provider.clone())));
+            parts.finish(Arc::new(SigningKey {
+                keys: provider.clone(),
+                before: wanted.published.clone(),
+            }));
             parts.finish(Arc::new(EndSessions(provider.clone())));
         }
         parts.finish(Arc::new(BackupKeys(self.backups.clone())));
@@ -299,7 +313,10 @@ impl Rotations {
             let KeyError(message) = wrong_key();
             return Err(NotRotated::Refused(message.into_iter().map(Failure::Error).collect()));
         }
-        let (wanted, still) = (Wanted::of(&order), self.still(&order));
+        let (wanted, still) = (Wanted::of(&order, self.provider.as_deref()), self.still(&order));
+        if self.provider.is_some() && wanted.published.is_none() {
+            return Err(NotRotated::NotReady);
+        }
         let assistant = self.of_keys(wanted, order, in_use).ok_or(NotRotated::NotReady)?;
         let task = self.run((engine, assistants), &assistant, actor)?;
         let told = self.describe();

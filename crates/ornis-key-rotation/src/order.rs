@@ -72,7 +72,7 @@ impl Order {
         self.add(Kind::Change(key), false);
     }
 
-    /// Do `last`: from it on nothing is undone.
+    /// Do `last`: from it on nothing is undone, unless it says that it did nothing.
     pub fn finish(&mut self, last: Arc<dyn Finished>) {
         self.finish_from_here();
         self.add(Kind::Finish(last), true);
@@ -119,6 +119,11 @@ impl Part {
     /// Whether the rotation is not undone any more once it began.
     pub const fn is_only_finished(&self) -> bool {
         self.is_only_finished
+    }
+
+    /// Whether nothing of it happened, although it failed or was cut.
+    pub fn did_nothing(&self, task: TaskIdentifier) -> bool {
+        matches!(&self.kind, Kind::Finish(last) if last.did_nothing(task))
     }
 
     /// What keeps it from being done.

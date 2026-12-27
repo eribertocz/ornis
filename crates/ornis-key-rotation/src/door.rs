@@ -39,6 +39,12 @@ pub trait Finished: Send + Sync {
 
     /// Do it. The same again brings the same end.
     fn finish(&self, task: TaskIdentifier) -> Done;
+
+    /// Whether nothing of it happened, although it failed or was cut: the rotation is then undone. Who cannot say it for sure says
+    /// no.
+    fn did_nothing(&self, _task: TaskIdentifier) -> bool {
+        false
+    }
 }
 
 /// The services of the modules, which stop while their keys change (EXP-2.3).

@@ -119,6 +119,27 @@ fn sec_5_3_the_provider_that_fails_at_any_call_leaves_every_key_new_or_every_key
     }
 }
 
+/// The keys that the provider publishes decide, and not how its command ended.
+#[test]
+fn sec_5_3_a_command_of_the_provider_that_fails_undoes_the_rotation_only_when_its_key_is_the_same() {
+    let world = World::new("command");
+    let running = world.start();
+    world.host.break_the_command(Some(false));
+    let rotated = running.rotate(order(&world, false));
+    assert!(rotated.as_ref().is_err_and(support::is_undone), "{rotated:?}");
+    assert!(!is_new(&world, "the same key"));
+    assert!(!running.engine.has_a_task());
+    world.host.break_the_command(Some(true));
+    running.rotate(order(&world, false)).expect("its key is another one");
+    assert!(is_new(&world, "another key"));
+    // Nobody knows its keys now: nothing begins.
+    let world = World::new("silent");
+    let running = world.start();
+    world.host.becomes(ornis::identity::ProviderPhase::Off);
+    assert_eq!(running.rotate(order(&world, false)), Err(NotRotated::NotReady));
+    assert!(world.computer.done().iter().all(|done| !done.starts_with("stop")));
+}
+
 #[test]
 fn net_2_9_with_a_local_authority_nothing_begins_without_the_recovery_key_in_use() {
     let world = World::new("key");

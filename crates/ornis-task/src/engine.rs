@@ -141,7 +141,7 @@ impl Engine {
             let to_undo = position + usize::from(held.is_ok() || began);
             let done = held.map_err(Failure::from);
             if let Err(failure) = done.and_then(|()| self.do_step(task, step.as_ref())) {
-                if step.is_only_finished() {
+                if step.is_only_finished() && !step.did_nothing(&self.context(task.journal.task)) {
                     return Err(self.wait(task));
                 }
                 self.undo(assistant, task, to_undo)?;

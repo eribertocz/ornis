@@ -1,5 +1,7 @@
 //! The published keys of a provider, and the ID tokens that they sign.
 
+use crate::encoding::base64url;
+use aws_lc_rs::digest::{SHA256, digest};
 use jsonwebtoken::jwk::{AlgorithmParameters, EllipticCurve, Jwk, PublicKeyUse};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use ornis_access::FreshSignIn;
@@ -127,13 +129,25 @@ fn algorithms(key: &Jwk) -> &'static [Algorithm] {
     }
 }
 
+/// The keys of a JSON Web Key Set, whatever each of them is.
+#[derive(Deserialize)]
+struct Set {
+    keys: Vec<Value>,
+}
+
+/// The SHA-256 of the JSON Web Key Set `bytes`, the same in whatever order its keys and their members come, in base64url; `None`
+/// when it is not one, or has no key.
+pub fn digest_of_keys(bytes: &[u8]) -> Option<String> {
+    let set: Set = serde_json::from_slice(bytes).ok()?;
+    let mut keys: Vec<String> = set.keys.iter().map(Value::to_string).collect();
+    keys.sort_unstable();
+    let digest = digest(&SHA256, keys.join("\n").as_bytes());
+    (!keys.is_empty()).then(|| base64url(digest.as_ref()))
+}
+
 impl Keys {
     /// The keys of the JSON Web Key Set `bytes`, or `None` when none of them can sign an ID token.
     pub fn read(bytes: &[u8]) -> Option<Self> {
-        #[derive(Deserialize)]
-        struct Set {
-            keys: Vec<Value>,
-        }
         let set: Set = serde_json::from_slice(bytes).ok()?;
         let known = set.keys.into_iter().take(MOST_KEYS);
         let known = known.filter_map(|key| serde_json::from_value::<Jwk>(key).ok());

@@ -10,7 +10,7 @@ use ornis_access::{Provider, confirms};
 use ornis_configuration::HttpsAddress;
 use ornis_identity::encoding::{base64url, code_challenge, query_value};
 use ornis_identity::exchange::{Answer, NoAnswer, Request};
-use ornis_identity::{Attempt, Identity, Keys, SignInError, TokenRefused};
+use ornis_identity::{Attempt, Identity, Keys, SignInError, TokenRefused, digest_of_keys};
 use ornis_random::CountingRandomness;
 use serde_json::{Value, json};
 
@@ -249,4 +249,20 @@ fn idp_2_2_the_keys_are_read_again_when_the_provider_changed_them() {
     };
     let state = attempt.state.expose().to_owned();
     assert!(party.finish(&attempt, (&state, "c"), &send, now()).is_ok());
+}
+
+#[test]
+fn sec_5_3_the_digest_of_the_keys_changes_only_with_a_key() {
+    let (one, other) = (Signer::new(), Signer::new());
+    let digest = |keys: Value| digest_of_keys(json!({ "keys": keys }).to_string().as_bytes());
+    let both = digest(json!([one.key("one"), other.key("two")]));
+    assert_eq!(both, digest(json!([other.key("two"), one.key("one")])), "in any order");
+    assert!(both.as_ref().is_some_and(|digest| digest.len() == 43));
+    for another in [json!([one.key("one")]), json!([one.key("one"), other.key("three")])] {
+        assert_ne!(digest(another), both);
+    }
+    assert_eq!(
+        (digest(json!([])), digest_of_keys(b"{}"), digest_of_keys(b"no")),
+        (None, None, None)
+    );
 }

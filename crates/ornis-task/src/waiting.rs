@@ -104,8 +104,8 @@ impl Engine {
             let assistant = self.built(assistants, &task.journal);
             let known = assistant.and_then(|assistant| Some((assistant.position(step)?, assistant)));
             let (position, assistant) = known.ok_or_else(|| task.unsettled())?;
-            self.go_on(&assistant, &mut task, position)?;
-            return Ok(Some(task.settled(true)));
+            let finished = self.finish_from(&assistant, &mut task, position)?;
+            return Ok(Some(task.settled(finished)));
         }
         let finished = matches!(task.journal.progress, Progress::Settling { outcome } if outcome != Outcome::Undone);
         if task.to_undo > 0 {

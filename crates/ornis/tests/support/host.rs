@@ -34,6 +34,8 @@ struct State {
     asked: Vec<String>,
     fails: Option<&'static str>,
     signing_key: u32,
+    /// Whether the command that changes it changes it, although it fails.
+    command: Option<bool>,
     faults: Faults,
 }
 
@@ -77,6 +79,11 @@ impl SimulatedHost {
 
     pub fn is_ready(&self) -> bool {
         self.phase() == ProviderPhase::Ready
+    }
+
+    /// Every time from now on, the command of the key fails: `with` says whether it changes the key.
+    pub fn break_the_command(&self, with: Option<bool>) {
+        self.state().command = with;
     }
 
     /// How many keys signed its tokens before this one.
@@ -158,9 +165,11 @@ impl ProviderHost for SimulatedHost {
     fn rotate_key(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
         // The real one refuses while the provider runs.
         let is_stopped = self.phase() == ProviderPhase::Stopped;
-        self.call("rotate key", |state| state.signing_key += u32::from(is_stopped))?;
-        let running = OfficeError::Running;
-        is_stopped.then_some(()).ok_or(running)
+        let broken = self.state().command;
+        let does = is_stopped && broken != Some(false);
+        self.call("rotate key", |state| state.signing_key += u32::from(does))?;
+        let fails = OfficeError::Running;
+        (is_stopped && broken.is_none()).then_some(()).ok_or(fails)
     }
 
     fn renew(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
@@ -181,12 +190,18 @@ impl ProviderHost for SimulatedHost {
 /// The way to it: it answers while it is ready.
 impl LocalProvider for SimulatedHost {
     fn exchange(&self, request: &Request) -> Result<Answer, NoAnswer> {
-        assert_eq!((request.method.as_str(), request.target.as_str()), ("GET", "/healthz"));
+        assert_eq!(request.method, "GET");
         let is_ready = self.phase() == ProviderPhase::Ready;
-        let answer = Answer {
+        let mut answer = Answer {
             status: 204,
             ..Answer::default()
         };
+        if request.target == "/.well-known/jwks.json" {
+            answer.body = format!(r#"{{"keys":[{{"kid":"{}"}}]}}"#, self.signing_key()).into_bytes();
+            answer.status = 200;
+        } else {
+            assert_eq!(request.target, "/healthz");
+        }
         is_ready.then_some(answer).ok_or(NoAnswer::Silent)
     }
 }

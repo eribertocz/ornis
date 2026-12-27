@@ -189,16 +189,40 @@ impl Changed for ClientSecrets {
 }
 
 /// The key that signs the tokens. The provider has no way back to the earlier one.
-pub struct SigningKey(pub Arc<ProviderKeys>);
+pub struct SigningKey {
+    /// The provider.
+    pub keys: Arc<ProviderKeys>,
+    /// The digest of the keys that it published before the rotation.
+    pub before: Option<String>,
+}
+
+impl SigningKey {
+    /// Whether the provider, started for this computer only, publishes the keys of before.
+    fn is_as_before(&self, task: TaskIdentifier) -> Result<bool, KeyError> {
+        let mut published = None;
+        self.keys.with(task, |_| {
+            published = Some(self.keys.run.published_keys().map_err(failed)?);
+            Ok(())
+        })?;
+        Ok(published == self.before)
+    }
+}
 
 impl Finished for SigningKey {
     fn identifier(&self) -> &'static str {
         "provider-key"
     }
 
+    /// The keys that the provider publishes say whether it was done, and not how its command ended.
     fn finish(&self, task: TaskIdentifier) -> Done {
-        self.0.leave();
-        self.0.run.rotate_key(task).map_err(failed)
+        self.keys.leave();
+        let _ended = self.keys.run.rotate_key(task);
+        let is_as_before = self.is_as_before(task)?;
+        (!is_as_before).then_some(()).ok_or(FAILED)
+    }
+
+    fn did_nothing(&self, task: TaskIdentifier) -> bool {
+        self.is_as_before(task).unwrap_or(false)
     }
 }
 
