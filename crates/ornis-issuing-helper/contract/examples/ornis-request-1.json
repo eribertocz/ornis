@@ -51,6 +51,34 @@
     "version": 1,
     "task": "000102030405060708090a0b0c0d0e0f",
     "operation": {
+      "kind": "keep-authority"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "undo-authority"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "forget-authority"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "describe-change"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
       "kind": "describe-permission"
     }
   },
