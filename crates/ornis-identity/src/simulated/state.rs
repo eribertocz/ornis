@@ -3,6 +3,7 @@
 use super::ProviderFault;
 use crate::door::{Answered, Event, ProviderError};
 use crate::plan::Plan;
+use crate::secret::Secret;
 use ornis_access::{ObservedGroup, ObservedPasskey, ObservedScopes, Subject, claim_for};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
@@ -31,6 +32,8 @@ pub(super) struct State {
     pub people: BTreeMap<Subject, Someone>,
     pub groups: BTreeMap<String, ObservedGroup>,
     pub clients: BTreeSet<String>,
+    /// The secrets of each client, from the earliest to the latest.
+    pub secrets: BTreeMap<String, Vec<String>>,
     pub codes: Vec<Code>,
     pub events: Vec<Event>,
     /// The scopes of a person after each change, `None` while no client gives it a token.
@@ -48,6 +51,12 @@ impl State {
     pub fn new_text(&mut self, kind: &str) -> String {
         self.made += 1;
         format!("{kind}-{:06}", self.made)
+    }
+
+    /// Whether `secret` is one of `client`.
+    pub fn takes(&self, client: &str, secret: &Secret) -> bool {
+        let known = self.secrets.get(client);
+        known.is_some_and(|known| known.iter().any(|known| known == secret.expose()))
     }
 
     pub fn someone(&mut self, subject: &Subject) -> Answered<&mut Someone> {

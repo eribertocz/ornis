@@ -193,6 +193,12 @@ impl RealProvider {
         }
     }
 
+    /// Run one of its commands, with its settings and its state.
+    pub fn run(&self, arguments: &[&str]) -> std::process::Output {
+        let mut command = self.command(false);
+        command.args(arguments).output().expect("the command runs")
+    }
+
     /// The way to it, through the real door of the outbound connections.
     pub fn way(&self) -> ProviderOfThisComputer {
         let configuration = Configuration::parse(b"").expect("the defaults");

@@ -29,6 +29,7 @@ struct State {
     starts: VecDeque<ProviderPhase>,
     asked: Vec<String>,
     fails: Option<&'static str>,
+    signing_key: u32,
 }
 
 /// A service in memory. Its copies are the same.
@@ -67,6 +68,11 @@ impl SimulatedHost {
     /// The key that it has now.
     pub fn key(&self) -> Option<String> {
         self.state().key.clone()
+    }
+
+    /// How many keys signed its tokens before this one.
+    pub fn signing_key(&self) -> u32 {
+        self.state().signing_key
     }
 
     pub fn setting(&self, name: &str) -> Option<String> {
@@ -119,6 +125,14 @@ impl ProviderHost for SimulatedHost {
 
     fn stop(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
         self.call("stop", |state| state.phase = Some(ProviderPhase::Stopped))
+    }
+
+    fn rotate_key(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
+        // The real one refuses while the provider runs.
+        let is_stopped = self.phase() == ProviderPhase::Stopped;
+        self.call("rotate key", |state| state.signing_key += u32::from(is_stopped))?;
+        let running = OfficeError::Running;
+        is_stopped.then_some(()).ok_or(running)
     }
 
     fn renew(&self, _: TaskIdentifier) -> Result<(), OfficeError> {

@@ -3,7 +3,7 @@
 use super::SimulatedProvider;
 use super::state::{Code, Someone};
 use crate::door::{
-    Account, Answered, Event, EventKind, IdentityProvider, NewAccount, Preparation, ProviderError, Voided,
+    Account, Answered, Event, EventKind, IdentityProvider, NewAccount, Preparation, ProviderError, Voided, WhichSecret,
 };
 use crate::plan::{ADMINISTRATION_CLIENT, Plan, SETUP_PERSON};
 use crate::secret::Secret;
@@ -194,6 +194,30 @@ impl Preparation for SimulatedProvider {
         })
     }
 
+    fn add_secret(&self, client: &str, secret: &Secret) -> Answered<()> {
+        self.call(|state, _| {
+            let known = state.secrets.get_mut(client).ok_or(ProviderError::Missing)?;
+            known.drain(..known.len().saturating_sub(1));
+            known.push(secret.expose().to_owned());
+            Ok(())
+        })
+    }
+
+    fn keep_secret(&self, client: &str, kept: WhichSecret) -> Answered<()> {
+        self.call(|state, _| {
+            let known = state.secrets.get_mut(client).ok_or(ProviderError::Missing)?;
+            match kept {
+                WhichSecret::Earliest => known.truncate(1),
+                WhichSecret::Latest => drop(known.drain(..known.len().saturating_sub(1))),
+            }
+            Ok(())
+        })
+    }
+
+    fn takes_secret(&self, client: &str, secret: &Secret) -> Answered<bool> {
+        self.call(|state, _| Ok(state.takes(client, secret)))
+    }
+
     fn prepare(&self, plan: &Plan) -> Answered<()> {
         self.close()?;
         for assignment in Assignment::ALL {
@@ -223,6 +247,14 @@ impl Preparation for SimulatedProvider {
                 !state.clients.contains(ADMINISTRATION_CLIENT),
                 "it is no client of a person"
             );
+            let of_clients = plan
+                .clients
+                .iter()
+                .map(|client| (client.identifier.as_str(), client.secret.as_ref()));
+            for (client, secret) in of_clients.chain([(ADMINISTRATION_CLIENT, Some(&plan.administration_secret))]) {
+                let secrets = secret.iter().map(|secret| secret.expose().to_owned()).collect();
+                state.secrets.insert(client.to_owned(), secrets);
+            }
             state.plan = Some(plan.clone());
             Ok(())
         })

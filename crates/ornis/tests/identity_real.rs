@@ -28,6 +28,7 @@ fn arc_2_2_idp_4_4_the_real_provider_passes_the_suite_of_the_door() {
         "with nobody the first visitor would own it (IDP-4.10)"
     );
     conformance::a_preparation_can_run_again(&provider.preparation(), &plan);
+    conformance::a_client_has_two_secrets_until_one_of_them_goes(&provider.preparation(), &plan);
     provider.stop();
 
     provider.start(false);

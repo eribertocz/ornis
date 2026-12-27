@@ -4,7 +4,7 @@
 use ornis_access::{Assignment, ObservedScopes, Scope, Subject};
 use ornis_identity::{
     ADMINISTRATION_CLIENT, CONSOLE_CLIENT, Client, EventKind, IdentityProvider, Interface, NewAccount, Plan,
-    Preparation, ProviderError, SETUP_PERSON, Secret, Voided, console_client,
+    Preparation, ProviderError, SETUP_PERSON, Secret, Voided, WhichSecret, console_client,
 };
 use std::time::{Duration, SystemTime};
 
@@ -62,6 +62,36 @@ pub fn a_preparation_can_run_again(preparation: &dyn Preparation, plan: &Plan) {
     for run in 1..=2 {
         assert_eq!(preparation.close(), Ok(()), "run {run}");
         assert_eq!(preparation.prepare(plan), Ok(()), "run {run}");
+    }
+}
+
+/// A rotation of the secrets of the clients of `plan` (SEC-5.3): the new one beside the earlier one, and then one alone.
+pub fn a_client_has_two_secrets_until_one_of_them_goes(preparation: &dyn Preparation, plan: &Plan) {
+    let of_modules = plan.clients.iter().filter_map(|client| {
+        let secret = client.secret.clone()?;
+        Some((client.identifier.as_str(), secret))
+    });
+    let clients = of_modules.chain([(ADMINISTRATION_CLIENT, plan.administration_secret.clone())]);
+    for (client, earlier) in clients {
+        let takes = |secret: &Secret| preparation.takes_secret(client, secret);
+        let new = Secret::new(format!("another-invented-secret-of-{client}"));
+        assert_eq!((takes(&earlier), takes(&new)), (Ok(true), Ok(false)), "{client}");
+        for kept in [WhichSecret::Earliest, WhichSecret::Latest] {
+            assert_eq!(preparation.add_secret(client, &new), Ok(()));
+            assert_eq!((takes(&earlier), takes(&new)), (Ok(true), Ok(true)), "{client}");
+            for _ in 0..2 {
+                assert_eq!(preparation.keep_secret(client, kept), Ok(()));
+            }
+            let is_earliest = kept == WhichSecret::Earliest;
+            assert_eq!(
+                (takes(&earlier), takes(&new)),
+                (Ok(is_earliest), Ok(!is_earliest)),
+                "{client}"
+            );
+        }
+        // As the plan says again, for the rest of the suite.
+        assert_eq!(preparation.add_secret(client, &earlier), Ok(()));
+        assert_eq!(preparation.keep_secret(client, WhichSecret::Latest), Ok(()));
     }
 }
 
