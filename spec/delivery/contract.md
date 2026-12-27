@@ -29,8 +29,9 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-1.4.** A requirement that will become mandatory MUST first appear, marked "announced",
   in a minor version of the current major version, and MUST be sent to every module as a request
   (`requests/`). The major version that makes it mandatory is published at least 90 days
-  [Default] after that minor version, and `ornis` keeps accepting packages that meet the previous
-  major version for at least 90 days [Default] more.
+  [Default] after that minor version.
+  Before `ornis` 1.0.0, the version of `ornis` that knows it accepts no package of the previous major version (RDM-4.14). From 1.0.0,
+  `ornis` keeps accepting those packages until its own next major version, and at least 90 days [Default] (RDM-4.15).
 - **DLV-1.5.** Every release declares, in its release sheet, the one C6 version it meets
   (DLV-5). A release meets C6 `X.Y` when it meets every mandatory requirement of `X.Y`.
 - **DLV-1.6.** `ornis` asks a module for something only through C6: a new need first enters a
