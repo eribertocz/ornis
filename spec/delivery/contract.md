@@ -76,9 +76,9 @@ other files of this directory. What a module publishes for one version under the
 - **DLV-2.1.** There is one platform list for the whole platform. Every release MUST publish one
   archive for every platform that the C6 version it declares requires. A release MAY publish
   archives for more platforms; `ornis` ignores them.
-- **DLV-2.2.** Platforms of C6 1.0 (approved by the maintainer on 2026-12-19):
+- **DLV-2.2.** Platforms of C6 (approved by the maintainer on 2026-12-19):
 
-| Identifier | System and processor | C6 1.0 | Reference systems (oldest supported) |
+| Identifier | System and processor | C6 | Reference systems (oldest supported) |
 |---|---|---|---|
 | `linux-x86-64` | Linux on 64-bit x86 | Required | Ubuntu 22.04, Debian 12, Red Hat Enterprise Linux 9 |
 | `linux-arm64` | Linux on 64-bit ARM | Recommended (SHOULD). Announced: required in C6 2.0 (DLV-1.4) | Same as `linux-x86-64` |

@@ -45,7 +45,7 @@ beyond its release sheet and its published configuration reference.
   installation does without it. Every other key keeps the module's default, so every other key
   MUST have one with which the module starts: a file that holds only the bindings and the keys
   of `state[]` passes the configuration check (DLV-6.5). A choice of the company that is not a
-  binding, such as a time zone or a retention, keeps that default in C6 1.0; `ornis` neither
+  binding, such as a time zone or a retention, keeps that default; `ornis` neither
   asks for it nor writes it.
 - **DLV-6.7.** **What `ornis` writes in each binding.**
   1. `public_url`: the `https` base address of the service, as the installation names it (NET).
