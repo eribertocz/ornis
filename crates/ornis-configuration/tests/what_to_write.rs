@@ -204,8 +204,11 @@ fn cfg_1_5_two_wrong_keys_of_a_file_each_have_their_line() {
                 .to_owned(),
         ]
     );
+    // The same values in the other language, and no value of the file.
     let spanish = lines("es");
-    assert!(spanish[1].starts_with("La línea 2 del archivo ornis.toml tiene un valor que no es válido"));
+    assert!(
+        spanish[1].contains(" 2 ") && spanish[1].contains("schedule.quiet_hour") && spanish[1].contains("\"02:30\"")
+    );
     assert!(
         spanish
             .iter()
