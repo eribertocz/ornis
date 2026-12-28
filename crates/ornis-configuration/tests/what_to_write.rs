@@ -229,7 +229,7 @@ fn read_by(code: &str) -> Vec<String> {
 
 /// `KEYS` is the only list: the code reads each of its keys once, and no other.
 #[test]
-fn pri_13_no_code_names_a_key_that_is_not_in_the_list() {
+fn pri_13_rdm_4_14_no_code_names_a_key_that_is_not_in_the_list() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let files = std::fs::read_dir(source).expect("the code");
     let code = files.map(|file| std::fs::read_to_string(file.expect("a file").path()).expect("readable"));
