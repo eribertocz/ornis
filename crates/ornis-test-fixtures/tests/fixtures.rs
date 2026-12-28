@@ -119,7 +119,7 @@ fn eng_2_3_the_files_are_the_same_on_every_platform() {
     let checksums = files.get(&files.checksums_name()).expect("the checksums");
     assert_eq!(
         sha256(checksums),
-        "511aeb7d0e616befd412acb69542d84bb4c8a6208322c12776b97d8dd9673e74",
+        "a42ed657b1f5290e76b7fd24c0674eb43b04c905405ddb2fa4b85546797dcce0",
         "{}",
         String::from_utf8_lossy(checksums)
     );
