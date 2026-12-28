@@ -1,5 +1,5 @@
 {
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "module": "ornis",
   "version": "0.1.0",
   "kind": "tool",

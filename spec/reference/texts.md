@@ -24,10 +24,6 @@ invalid keys give one text for each, in the order of CFG-1.1.
 
 | Key | Code | English | Spanish |
 |---|---|---|---|
-| `error.configuration.unknown-key.happened` | `ORN_CFG_INVALID` | "The file {file} has a key that does not exist: {key}." | "El archivo {file} tiene una clave que no existe: {key}." |
-| `error.configuration.unknown-key.next` | | "Remove the key or correct its name, and start again." | "Elimine la clave o corrija su nombre, e inicie de nuevo." |
-| `error.configuration.invalid-value.happened` | `ORN_CFG_INVALID` | "The key {key} of the file {file} has a value that is not valid." | "La clave {key} del archivo {file} tiene un valor que no es válido." |
-| `error.configuration.invalid-value.next` | | "Correct the value of the key, and start again." | "Corrija el valor de la clave, e inicie de nuevo." |
 | `error.configuration.key-unknown.happened` | `ORN_CFG_INVALID` | "Line {line} of the file {file} has a key that does not exist: {key}." | "La línea {line} del archivo {file} tiene una clave que no existe: {key}." |
 | `error.configuration.key-unknown.next` | | "Write one of these in its place, or remove it, and start again: {keys}" | "Escriba una de estas en su lugar, o elimínela, e inicie de nuevo: {keys}" |
 | `error.configuration.value-invalid.happened` | `ORN_CFG_INVALID` | "Line {line} of the file {file} has a value that is not valid for the key {key}." | "La línea {line} del archivo {file} tiene un valor que no es válido para la clave {key}." |
