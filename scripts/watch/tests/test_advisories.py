@@ -158,6 +158,13 @@ class PublishedSheetsTest(unittest.TestCase):
                 self.assertEqual(published.main([str(source), str(sheets)], files.get), 0)
                 self.assertEqual([path.name for path in sheets.iterdir()], expected)
 
+    def test_cmp_1_5_case_15_a_row_that_does_not_name_the_sheet_of_a_module_stops_it(self):
+        for change in (lambda row: row.pop("sheets"), lambda row: row["sheets"].pop("ceyx")):
+            without = table(Releases())
+            change(without["rows"][0])
+            with self.assertRaises(KeyError):
+                published.releases_of(without)
+
     def test_cmp_2_5_the_check_runs_on_each_change_of_the_table_and_stops_a_release(self):
         workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
         self.assertIn('- "compatibility/**"', workflow.split("\npermissions:")[0])
