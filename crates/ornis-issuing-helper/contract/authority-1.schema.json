@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "authority.json of ornis-issuing-helper, version 1 (PRC-5.3, NET-2.9)",
+  "title": "authority.json of ornis-issuing-helper, version 1 (PRC-5.3, NET-2.9, SEC-5.3)",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -9,7 +9,8 @@
     "root",
     "intermediate",
     "intermediate_key",
-    "sealed_root_key"
+    "sealed_root_key",
+    "before"
   ],
   "properties": {
     "version": {
@@ -32,6 +33,42 @@
         "string",
         "null"
       ]
+    },
+    "before": {
+      "description": "The authority that a task may still bring back.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "task",
+        "installation",
+        "root",
+        "intermediate",
+        "intermediate_key",
+        "sealed_root_key"
+      ],
+      "properties": {
+        "task": {
+          "type": "string"
+        },
+        "installation": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "intermediate": {
+          "type": "string"
+        },
+        "intermediate_key": {
+          "type": "string"
+        },
+        "sealed_root_key": {
+          "type": "string"
+        }
+      }
     }
   }
 }

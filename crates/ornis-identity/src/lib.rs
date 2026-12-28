@@ -21,8 +21,10 @@ mod simulated;
 
 pub use clients::{ClientFailed, Required, checklist, test_client};
 pub use discovery::{Discovered, Document, NotRecognized, OtherWay, bundled, is_allowed, recognize};
-pub use door::{Account, Answered, Event, EventKind, IdentityProvider, NewAccount, Preparation, ProviderError, Voided};
-pub use keys::{Expected, Identity, Keys, TokenRefused};
+pub use door::{
+    Account, Answered, Event, EventKind, IdentityProvider, NewAccount, Preparation, ProviderError, Voided, WhichSecret,
+};
+pub use keys::{Expected, Identity, Keys, TokenRefused, digest_of_keys};
 pub use plan::{
     ADMINISTRATION_CLIENT, ADMINISTRATION_PERMISSIONS, CONSOLE_CLIENT, Client, Interface, Plan, SETUP_PERSON,
     TOKEN_MINUTES, console_client, token_minutes,

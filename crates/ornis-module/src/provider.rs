@@ -140,6 +140,9 @@ impl Layout {
     }
 }
 
+/// The name of its command that makes another signing key, the only one that no renewal of its folder runs.
+pub const ROTATE_KEY: &str = "rotate_key";
+
 /// How many seconds a copy of its data may take: then it is ended, and the renewal undone.
 const LONGEST_COPY: u16 = 150;
 
@@ -192,9 +195,9 @@ impl Installation {
         }
     }
 
-    /// The service of the provider, and those of its two commands: the copy of its data to a file, and from the
-    /// file to a new folder.
-    pub(crate) fn provider_services(&self) -> [Service; 3] {
+    /// The service of the provider, and those of its commands: the copy of its data to a file, from the file to a new
+    /// folder, and another key in the place of the one that signs its tokens, for which it has to be stopped (SEC-5.1).
+    pub(crate) fn provider_services(&self) -> [Service; 4] {
         let owner = Owner::Provider;
         let file = self.layout().exchange(owner).join("data.zip").display().to_string();
         let mut service = self.provider_with(ProviderPlace::Current, Vec::new());
@@ -204,7 +207,7 @@ impl Installation {
         service.hosted.new_certificate = Some(NewCertificate::Restart);
         let command = |name: &str, place, arguments: &[&str]| {
             let arguments = arguments.iter().map(|argument| (*argument).to_owned());
-            let mut command = self.provider_with(place, arguments.chain([file.clone()]).collect());
+            let mut command = self.provider_with(place, arguments.collect());
             command.name = owner.command(name);
             command.hosted.service = command.name.clone();
             command.role = Role::Command;
@@ -213,8 +216,14 @@ impl Installation {
         };
         [
             service,
-            command("export", ProviderPlace::Current, &["export", "--path"]),
-            command("import", ProviderPlace::New, &["import", "--yes", "--path"]),
+            command("export", ProviderPlace::Current, &["export", "--path", &file]),
+            command("import", ProviderPlace::New, &["import", "--yes", "--path", &file]),
+            command(
+                ROTATE_KEY,
+                ProviderPlace::Current,
+                // The tokens that the earlier key signed are not taken any more: somebody may have it.
+                &["key-rotate", "--yes", "--discard-old-keys"],
+            ),
         ]
     }
 }

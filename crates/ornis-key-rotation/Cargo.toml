@@ -1,0 +1,16 @@
+[package]
+name = "ornis-key-rotation"
+description = "The doors of who holds each key of an installation, and the order in which a rotation changes them: every key is new or every key is as before (SEC-5, BKP-2.11)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-random = { path = "../ornis-random" }
+
+[lints]
+workspace = true

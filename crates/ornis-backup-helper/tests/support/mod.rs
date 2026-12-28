@@ -8,10 +8,10 @@
 
 use ornis_backup::{Checked, Manifest, Opener, RecoveryKey, Signer, read_backup};
 use ornis_backup_helper::{Authority, Helper, Kept, Parts, Places, SimulatedPlaces, Thing};
-use ornis_clock::FixedClock;
+use ornis_clock::{Clock, FixedClock};
 use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk, Version as DocumentVersion};
 use ornis_findings::{Module, Version};
-use ornis_local_call::{MESSAGE_LIMIT, Stream};
+use ornis_local_call::{CallerKind, MESSAGE_LIMIT, Stream};
 use ornis_module::{Installation, Layout, Owner};
 use ornis_random::CountingRandomness;
 use ornis_release_files::Platform;
@@ -22,6 +22,8 @@ use ornis_updater_files::{AddressRecord, Installed};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::SystemTime;
 
 /// The task of the tests.
 pub const TASK: &str = "000102030405060708090a0b0c0d0e0f";
@@ -149,8 +151,30 @@ impl Stream for Pipe {
     }
 }
 
+/// A clock that the test moves.
+#[derive(Default)]
+pub struct Moved(AtomicI64);
+
+impl Moved {
+    pub fn forward(&self, seconds: i64) {
+        self.0.fetch_add(seconds, Ordering::SeqCst);
+    }
+
+    pub fn back(&self, seconds: i64) {
+        self.0.fetch_sub(seconds, Ordering::SeqCst);
+    }
+}
+
+impl Clock for Moved {
+    fn now(&self) -> SystemTime {
+        FixedClock::at_unix_seconds(NOW.saturating_add_signed(self.0.load(Ordering::SeqCst))).now()
+    }
+}
+
 /// The helper with its installation.
 pub struct World {
+    pub clock: Arc<Moved>,
+
     pub layout: Layout,
     pub places: SimulatedPlaces,
     pub kept: SimulatedDisk,
@@ -176,6 +200,7 @@ impl World {
         door: impl FnOnce(SimulatedPlaces) -> Arc<dyn Places>,
     ) -> Self {
         let layout = Layout::linux(Path::new("/"));
+        let clock = Arc::new(Moved::default());
         let (places, kept, log) = (
             SimulatedPlaces::default(),
             SimulatedDisk::new(),
@@ -194,11 +219,12 @@ impl World {
                 }))
             }),
             platform: Platform::LinuxX64,
-            clock: Arc::new(FixedClock::at_unix_seconds(NOW)),
+            clock: clock.clone(),
             randomness: Arc::new(CountingRandomness::starting_at(first)),
             log: log.clone(),
         });
         let world = Self {
+            clock,
             layout,
             places,
             kept,
@@ -252,8 +278,17 @@ impl World {
     }
 
     pub fn ask_as(&self, task: &str, operation: &Value, pipe: &mut Pipe) -> Value {
+        self.ask_of(CallerKind::Account, task, operation, pipe)
+    }
+
+    fn ask_of(&self, caller: CallerKind, task: &str, operation: &Value, pipe: &mut Pipe) -> Value {
         let request = json!({ "version": 1, "task": task, "operation": operation }).to_string();
-        serde_json::from_slice(&self.helper.answer(request.as_bytes(), pipe)).expect("JSON")
+        serde_json::from_slice(&self.helper.answer(caller, request.as_bytes(), pipe)).expect("JSON")
+    }
+
+    /// What the second call answers to an administrator of the computer.
+    pub fn administrator(&self, operation: &Value) -> Value {
+        self.ask_of(CallerKind::Administrator, TASK, operation, &mut Pipe::default())
     }
 
     pub fn ask(&self, operation: &Value) -> Value {
@@ -262,7 +297,7 @@ impl World {
 
     /// Make the recovery key and confirm it, as the first start does.
     pub fn first_key(&self) -> RecoveryKey {
-        let made = self.ask(&json!({ "kind": "make-recovery-key" }));
+        let made = self.ask(&json!({ "kind": "make-recovery-key", "recovery": null }));
         assert_eq!(made["outcome"], "done", "{made}");
         assert_eq!(self.ask(&json!({ "kind": "confirm-recovery-key" }))["outcome"], "done");
         RecoveryKey::parse(made["recovery_key"].as_str().expect("a key")).expect("a key")
@@ -303,11 +338,11 @@ impl World {
             .keys()
             .expect("read")
             .expect("keys");
-        keys.signing.signer()
+        keys.signings[0].signer()
     }
 
     pub fn read(&self, bytes: &[u8], key: &RecoveryKey) -> Checked {
-        read_backup(bytes, Opener::Recovery(key), &self.signer()).expect("a right backup")
+        read_backup(bytes, &[Opener::Recovery(key)], &[self.signer()]).expect("a right backup")
     }
 
     /// Everything that the helper keeps, as text.

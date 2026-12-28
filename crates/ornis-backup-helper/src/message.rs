@@ -1,7 +1,9 @@
 //! The local call of the helper (ARC-1.3): what `ornis` may ask. The schemas are in `contract/`. An unknown version,
 //! operation or field is refused.
 
+use crate::kept::AllowedBy;
 use ornis_durable::{Version, Wiped};
+use ornis_local_call::CallerKind;
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, de};
 use std::fmt;
@@ -29,10 +31,30 @@ pub struct Request {
 pub enum Ask {
     /// Say which keys there are, never one of them.
     Describe {},
-    /// Make the recovery key, and give it this one time. Another one only while no person confirmed it.
-    MakeRecoveryKey {},
-    /// A person confirmed that the recovery key is kept (BKP-2.2).
+    /// Make the recovery key, and give it this one time. Once a person confirmed the first one, another one waits beside it,
+    /// and only as BKP-2.11 allows.
+    MakeRecoveryKey {
+        /// The recovery key in use; without it, an administrator of the computer has to allow the new one.
+        recovery: Option<Typed>,
+    },
+    /// A person confirmed that the recovery key is kept (BKP-2.2): the one that waits, when there is one.
     ConfirmRecoveryKey {},
+    /// Forget the recovery key that waits.
+    ForgetRecoveryKey {},
+    /// Of an administrator of the computer alone: allow one new recovery key (BKP-2.11).
+    AllowNewRecoveryKey {},
+    /// Make a new installation key and a new signing key, which wait (SEC-5.1). The same task makes them once.
+    MakeComputerKeys {},
+    /// A person said that the sheet of this check code is kept (BKP-2.6).
+    KeepCheckCode {
+        /// The check code.
+        fingerprint: String,
+    },
+    /// Put the keys that wait in force, once the right backup that was made with them is kept.
+    SettleComputerKeys {
+        /// The instant of that backup.
+        backup: String,
+    },
     /// Say how many bytes a backup would have now, more or less (BKP-1.5).
     Measure {},
     /// Empty the exchange folder of a module, before its command writes there and after (PRC-5.9).
@@ -66,8 +88,13 @@ impl Ask {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Describe {} => "describe",
-            Self::MakeRecoveryKey {} => "make-recovery-key",
+            Self::MakeRecoveryKey { .. } => "make-recovery-key",
             Self::ConfirmRecoveryKey {} => "confirm-recovery-key",
+            Self::ForgetRecoveryKey {} => "forget-recovery-key",
+            Self::AllowNewRecoveryKey {} => "allow-new-recovery-key",
+            Self::MakeComputerKeys {} => "make-computer-keys",
+            Self::KeepCheckCode { .. } => "keep-check-code",
+            Self::SettleComputerKeys { .. } => "settle-computer-keys",
             Self::Measure {} => "measure",
             Self::Empty { .. } => "empty",
             Self::Copy { .. } => "copy",
@@ -76,6 +103,11 @@ impl Ask {
             Self::Open { .. } => "open",
             Self::Clear {} => "clear",
         }
+    }
+
+    /// Whether `caller` may ask it: each of the two calls has its own list, and none is in both (BKP-2.11).
+    pub const fn is_open_to(&self, caller: CallerKind) -> bool {
+        matches!(self, Self::AllowNewRecoveryKey {}) == matches!(caller, CallerKind::Administrator)
     }
 }
 
@@ -139,12 +171,31 @@ pub enum Outcome {
 /// What an answer says besides how it ended: only what was asked.
 #[derive(Default, Serialize)]
 pub struct Told {
-    /// The SHA-256 of the public signing key: the check code of the sheet, which is no secret (BKP-2.6).
+    /// The SHA-256 of the public signing key, or of the one of the backup that was made: the check code of the sheet, which
+    /// is no secret (BKP-2.6).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<String>,
     /// Whether a person confirmed the recovery key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_confirmed: Option<bool>,
+    /// The check code of the signing key that waits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_fingerprint: Option<String>,
+    /// Whether a person said that its sheet is kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_sheet_kept: Option<bool>,
+    /// The public half of the recovery key in use, or of the one of the backup that was made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recipient: Option<String>,
+    /// That of the recovery key that waits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting_recipient: Option<String>,
+    /// Who allowed that one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allowed_by: Option<AllowedBy>,
+    /// Whether an administrator of the computer allows a new recovery key now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_allowed: Option<bool>,
     /// The recovery key, only in the answer to who asked to make it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recovery_key: Option<Zeroizing<String>>,

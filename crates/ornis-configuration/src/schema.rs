@@ -1,6 +1,6 @@
 //! The keys of CFG-2: the one schema of `ornis.toml` and of the answers file.
 
-use crate::address::{DnsName, DnsServer, Host, HttpsAddress, MailServer};
+use crate::address::{DnsName, DnsServer, Host, HttpsAddress, MailServer, StampAddress};
 use crate::keys::Keys;
 use crate::problem::ConfigurationError;
 use crate::ranges::NetworkRange;
@@ -23,7 +23,7 @@ const QUIET_HOUR: HourOfDay = match HourOfDay::new(2, 30) {
 };
 
 /// Every key of CFG-2, in its order.
-pub const KEYS: [&str; 33] = [
+pub const KEYS: [&str; 35] = [
     "language",
     "installation.name",
     "installation.devices",
@@ -47,6 +47,8 @@ pub const KEYS: [&str; 33] = [
     "backup.weekly_kept",
     "schedule.quiet_hour",
     "seals.outside_copy",
+    "seals.folder",
+    "seals.timestamp_services",
     "upgrades.security_at_night",
     "exposure.internet",
     "access.token_lifetime_seconds",
@@ -150,6 +152,17 @@ pub struct Network {
     pub version_check: bool,
 }
 
+/// The outside copy of the seals (BKP-4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seals {
+    /// `seals.outside_copy`.
+    pub outside_copy: Option<OutsideCopy>,
+    /// `seals.folder`.
+    pub folder: Option<PathBuf>,
+    /// `seals.timestamp_services`: two, on two hosts.
+    pub timestamp_services: Option<[StampAddress; 2]>,
+}
+
 /// A valid configuration, with the defaults of CFG-2 where the file has no key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Configuration {
@@ -167,8 +180,8 @@ pub struct Configuration {
     pub backup: Backup,
     /// `schedule.quiet_hour`.
     pub quiet_hour: HourOfDay,
-    /// `seals.outside_copy`.
-    pub outside_copy: Option<OutsideCopy>,
+    /// The outside copy of the seals.
+    pub seals: Seals,
     /// `upgrades.security_at_night`.
     pub security_at_night: bool,
     /// `access.token_lifetime_seconds`.
@@ -192,6 +205,14 @@ fn folder(text: &str) -> Option<PathBuf> {
 fn ranges(value: &Value) -> Option<Vec<NetworkRange>> {
     let ranges = value.as_array()?.iter();
     ranges.map(|range| NetworkRange::parse(range.as_str()?)).collect()
+}
+
+/// Two services on two hosts, so that one alone neither fails for both nor signs for both.
+fn timestamp_services(value: &Value) -> Option<[StampAddress; 2]> {
+    let services = value.as_array()?.iter();
+    let services: Option<Vec<StampAddress>> = services.map(|one| StampAddress::parse(one.as_str()?)).collect();
+    let services: [StampAddress; 2] = services?.try_into().ok()?;
+    (services[0].host != services[1].host).then_some(services)
 }
 
 impl Configuration {
@@ -223,7 +244,11 @@ impl Configuration {
                 weekly_kept: keys.number("backup.weekly_kept", 0, 52, 4),
             },
             quiet_hour: keys.text("schedule.quiet_hour", HourOfDay::parse).unwrap_or(QUIET_HOUR),
-            outside_copy: keys.text("seals.outside_copy", OutsideCopy::parse),
+            seals: Seals {
+                outside_copy: keys.text("seals.outside_copy", OutsideCopy::parse),
+                folder: keys.text("seals.folder", folder),
+                timestamp_services: keys.take("seals.timestamp_services", timestamp_services),
+            },
             security_at_night: keys.flag("upgrades.security_at_night", true),
             token_lifetime_seconds: keys.number("access.token_lifetime_seconds", 60, 300, 300),
             network: network(&mut keys),

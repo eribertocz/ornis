@@ -3,6 +3,7 @@
 use crate::backup::BACKUPS_FILE;
 use crate::domain::{ORDERS_FILE, Orders};
 use crate::identity::LAST_ADMINISTRATOR_FILE;
+use crate::seals::{STAMPS_FILE, altered_by_a_stamp};
 use ornis_access::PEOPLE_FILE;
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::Clock;
@@ -20,7 +21,7 @@ use std::sync::{Arc, Mutex};
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// Every file of the state folder (PRC-7.4).
-const FILES: [&str; 14] = [
+const FILES: [&str; 15] = [
     BACKUPS_FILE,
     HEAD_FILE,
     HOLD_FILE,
@@ -35,6 +36,7 @@ const FILES: [&str; 14] = [
     RESERVE_FILE,
     RUN_LOCK_FILE,
     SCHEDULE_FILE,
+    STAMPS_FILE,
 ];
 
 /// The files that say that a folder is one of `ornis` (PRC-7.11).
@@ -113,7 +115,9 @@ impl State {
         let memory = Memory::read(disk.as_ref()).map_err(of_document(SCHEDULE_FILE))?;
         let orders = Orders::read(disk.as_ref()).map_err(of_document(ORDERS_FILE))?;
         let (record, examination) = Record::open(disk.clone()).map_err(|_| StateError::Unusable)?;
-        if let Some(entry) = examination.altered {
+        // A record that was written again has a right chain: what was signed outside says it (BKP-4.7).
+        let of_a_stamp = altered_by_a_stamp(&record, &disk).map_err(|_| StateError::Unusable)?;
+        if let Some(entry) = examination.altered.into_iter().chain(of_a_stamp).min() {
             board.found(Cause::RecordAltered { entry }, clock.now());
             board.keep(disk.as_ref()).map_err(of_document(NOTICES_FILE))?;
         }

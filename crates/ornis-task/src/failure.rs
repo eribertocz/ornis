@@ -72,6 +72,12 @@ pub enum TaskError {
         /// The identifier of the assistant of the task.
         assistant: String,
     },
+    /// A step failed that can only be finished ([`Step::is_only_finished`](crate::Step::is_only_finished)). Its journal and its
+    /// hold stay, and the engine goes on with it until it ends.
+    Unfinished {
+        /// The identifier of the assistant of the task.
+        assistant: String,
+    },
     /// This file of the state folder, the journal or the hold, is damaged or of a version that
     /// this program does not know (PRC-7.6). It stays as it is.
     Unknown(&'static str),
@@ -95,6 +101,7 @@ impl fmt::Display for TaskError {
             Self::Undone(_) => "a step failed and the task was undone",
             Self::Repeated(_) => "two steps of the assistant have the same identifier",
             Self::Unsettled { .. } => "the task could not be undone completely",
+            Self::Unfinished { .. } => "the task goes on later",
             Self::Unknown(_) => "a file of the state folder is damaged or of an unknown version",
             Self::Disk(_) => "the state folder failed",
             Self::Randomness => "no identifier could be drawn",

@@ -2,6 +2,7 @@
 
 use crate::identity::assistant::{PERSON_TASK, PersonChange};
 use crate::identity::confirming::Asker;
+use crate::identity::news::RECOVERY_KEY;
 use crate::identity::service::{PeopleError, PeopleService, Shared};
 use ornis_access::{
     Assignment, ConfirmedAction, Invited, People, Person, ProductRole, Refused, Standing, Subject, user_name,
@@ -283,6 +284,14 @@ impl PeopleService {
             Action::PasskeyReviewed,
             self.target(subject),
         )
+    }
+
+    /// The notice of another recovery key was read, and `asker` knows who changed it (BKP-2.11).
+    pub fn review_recovery_key(&self, asker: &Asker) -> Result<(), PeopleError> {
+        let _turn = self.turn();
+        self.require_administrator(asker.subject())?;
+        let target = Target::new().with(TargetMember::Item, RECOVERY_KEY);
+        self.record(self.actor(asker.subject()), Action::KeyReviewed, target)
     }
 
     /// Ask the provider for the passkeys of every active administrator but `subject`, before one is taken away: a person

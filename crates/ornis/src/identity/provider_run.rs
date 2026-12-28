@@ -5,7 +5,7 @@ use crate::identity::provider_host::{ProviderHost, ProviderPhase};
 use crate::office::OfficeError;
 use ornis_clock::Deadline;
 use ornis_identity::exchange::{LocalProvider, Request};
-use ornis_identity::{ProviderError, Secret, Settings};
+use ornis_identity::{ProviderError, Secret, Settings, digest_of_keys};
 use ornis_module::{Layout, PROVIDER_SETTINGS, ProviderPlace, provider_secret};
 use ornis_random::{Randomness, RandomnessError, TaskIdentifier};
 use std::collections::{BTreeMap, BTreeSet};
@@ -220,6 +220,19 @@ impl ProviderRun {
         Err(RunError::Silent)
     }
 
+    /// The digest of the public keys with which it signs now.
+    pub fn published_keys(&self) -> Result<String, RunError> {
+        let request = Request {
+            method: "GET".to_owned(),
+            target: "/.well-known/jwks.json".to_owned(),
+            ..Request::default()
+        };
+        let answer = self.way.exchange(&request).map_err(|_| RunError::Silent)?;
+        let keys = Some(answer).filter(|answer| answer.status == 200);
+        let digest = keys.and_then(|answer| digest_of_keys(&answer.body));
+        digest.ok_or(RunError::Provider(ProviderError::Unintelligible))
+    }
+
     /// Whether it answers at its address, with a certificate of its name.
     fn answers(&self) -> bool {
         let request = Request {
@@ -272,6 +285,13 @@ impl ProviderRun {
         close(key)?;
         self.host.give_key(task, None)?;
         self.start_again(task, false)
+    }
+
+    /// Stop it and make another key in the place of the one that signs its tokens (SEC-5.1). It stays stopped.
+    pub fn rotate_key(&self, task: TaskIdentifier) -> Result<(), RunError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        self.host.stop(task)?;
+        Ok(self.host.rotate_key(task)?)
     }
 
     /// Whether its last start was one of a preparation, which nobody ends any more: a cut left it.

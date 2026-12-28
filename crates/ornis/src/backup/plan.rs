@@ -58,9 +58,17 @@ impl Plan {
             .iter()
             .any(|module| matches!(module.how, How::Copy | How::Command(BackupWhile::Stopped)));
         // The bundled provider goes on: it exports its data while it runs (BKP-1.11).
-        let of_modules = |service: &ornis_module::Service| {
-            needs_pause && service.role == Role::Module && matches!(service.owner, Owner::Module(_))
-        };
+        let services = needs_pause.then(|| Self::services_of(installation));
+        Self {
+            modules,
+            services: services.unwrap_or_default(),
+        }
+    }
+
+    /// The services of the modules of `installation`, in the order in which they start.
+    pub fn services_of(installation: &Installation) -> Vec<Paused> {
+        let of_modules =
+            |service: &ornis_module::Service| service.role == Role::Module && matches!(service.owner, Owner::Module(_));
         let services = installation.services().into_iter().filter(of_modules);
         let services = services.filter_map(|service| {
             Some(Paused {
@@ -68,10 +76,7 @@ impl Plan {
                 hosted: service.hosted,
             })
         });
-        Self {
-            modules,
-            services: services.collect(),
-        }
+        services.collect()
     }
 
     /// Whether it stops Ornis meanwhile (EXP-2.3).

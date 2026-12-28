@@ -4,5 +4,13 @@
   "root": "an example",
   "intermediate": "an example",
   "intermediate_key": "an example, not a key",
-  "sealed_root_key": "an example"
+  "sealed_root_key": "an example",
+  "before": {
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "installation": "office",
+    "root": "another example",
+    "intermediate": "another example",
+    "intermediate_key": "another example, not a key",
+    "sealed_root_key": "another example"
+  }
 }

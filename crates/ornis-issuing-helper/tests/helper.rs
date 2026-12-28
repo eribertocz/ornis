@@ -487,3 +487,99 @@ fn arc_1_3_both_calls_and_the_document_have_the_form_of_their_schemas() {
     assert!(is_valid(&schema, &written));
     assert!(clock().now() > std::time::SystemTime::UNIX_EPOCH);
 }
+
+const OTHER_TASK: &str = "f00102030405060708090a0b0c0d0e0f";
+
+/// `operation` as the task `task` asks for it.
+fn ask_as(world: &World, task: &str, operation: &Value) -> Value {
+    let message = json!({ "version": 1, "task": task, "operation": operation }).to_string();
+    world.raw(Asker::Ornis, message.as_bytes())
+}
+
+/// What a rotation asks for, with the recovery key and without it.
+fn changes() -> [Vec<Value>; 3] {
+    [
+        vec![json!({ "kind": "renew-intermediate", "recovery": RECOVERY.trim() })],
+        vec![json!({ "kind": "seal-again", "recovery": RECOVERY.trim(), "recipient": recipient(OTHER) })],
+        vec![json!({ "kind": "create-again", "installation": "office" }), seal(OTHER)],
+    ]
+}
+
+#[test]
+fn sec_5_4_case_5d_the_task_that_changed_the_authority_brings_it_back_without_the_recovery_key() {
+    let (keep, undo) = (json!({ "kind": "keep-authority" }), json!({ "kind": "undo-authority" }));
+    let change = json!({ "kind": "describe-change" });
+    assert_eq!(World::office().ask(&keep), refused("not-sealed"));
+    assert_eq!(World::new().ask(&keep), refused("absent"));
+    for (index, operations) in changes().iter().enumerate() {
+        for done in 0..=operations.len() {
+            let world = World::sealed();
+            let before = world.files();
+            // Twice, as a task that repeats a step.
+            for _ in 0..2 {
+                assert_eq!(world.ask(&keep)["outcome"], "done");
+            }
+            for operation in &operations[..done] {
+                assert_eq!(world.ask(operation)["outcome"], "done");
+            }
+            let is_sealed_again = index > 0 && done == operations.len();
+            assert_eq!(world.ask(&change)["replaced_by"].is_string(), is_sealed_again);
+            // Another task neither brings it back nor forgets it.
+            for kind in ["undo-authority", "forget-authority"] {
+                assert_eq!(ask_as(&world, OTHER_TASK, &json!({ "kind": kind }))["outcome"], "done");
+            }
+            for _ in 0..2 {
+                assert_eq!(world.ask(&undo)["outcome"], "done");
+            }
+            assert_eq!(world.files(), before, "{index}: as it was");
+            assert_eq!(world.sign(&request("office"))["outcome"], "done");
+        }
+    }
+}
+
+#[test]
+fn sec_5_4_case_5d_what_a_task_forgets_never_comes_back_and_its_keys_are_nowhere() {
+    let world = World::sealed();
+    let earlier = world.authority().expect("an authority").intermediate_key;
+    let earlier = earlier.text().lines().nth(1).expect("a line").to_owned();
+    let has_it = |world: &World| world.files().iter().any(|(_, text)| text.contains(&earlier));
+    world.ask(&json!({ "kind": "keep-authority" }));
+    let renewed = world.ask(&changes()[0][0]);
+    assert!(has_it(&world) && !renewed.to_string().contains(&earlier));
+    for _ in 0..2 {
+        assert_eq!(world.ask(&json!({ "kind": "forget-authority" }))["outcome"], "done");
+    }
+    assert!(!has_it(&world));
+    let now = world.files();
+    world.ask(&json!({ "kind": "undo-authority" }));
+    assert_eq!(world.files(), now);
+}
+
+#[test]
+fn sec_5_3_and_arc_4_4_a_cut_at_every_call_of_a_rotation_leaves_one_authority_that_can_be_undone() {
+    for operations in &changes() {
+        for call in 0.. {
+            assert!(call < 60, "it never ends");
+            let world = World::sealed();
+            let before = world.files();
+            let calls = world.disk.calls();
+            world.disk.fault_at(call, Fault::CutAfter(200));
+            let keep = json!({ "kind": "keep-authority" });
+            let asked = std::iter::once(&keep).chain(operations);
+            let done = asked
+                .map(|operation| world.ask(operation)["outcome"].clone())
+                .all(|outcome| outcome == "done");
+            let is_over = done && world.disk.calls() - calls <= call;
+            world.disk.start_again();
+            assert_eq!(world.helper().start(), Ok(()), "the call {call}");
+            assert_eq!(world.sign(&request("office"))["outcome"], "done", "the call {call}");
+            assert_eq!(world.ask(&json!({ "kind": "undo-authority" }))["outcome"], "done");
+            let is_unfinished = |file: &(String, String)| !file.0.ends_with(".new");
+            let now: Vec<_> = world.files().into_iter().filter(is_unfinished).collect();
+            assert_eq!(now, before, "the call {call}");
+            if is_over {
+                break;
+            }
+        }
+    }
+}

@@ -11,6 +11,8 @@ use std::fmt;
 pub enum Refusal {
     /// The message is none that the helper reads.
     Invalid,
+    /// It is not of the list of this caller.
+    WrongCaller,
     /// No row is installed, or what is known of it cannot be read.
     Row,
     /// The installed row has no such module, or it is not copied so.
@@ -19,7 +21,7 @@ pub enum Refusal {
     NoAddress,
     /// There is no recovery key, or no person confirmed it.
     NoRecoveryKey,
-    /// A person confirmed the recovery key: it is not replaced.
+    /// A person confirmed the recovery key, and nobody allows another one (BKP-2.11).
     Confirmed,
     /// This task checked no backup.
     NotChecked,
@@ -52,6 +54,7 @@ impl Refusal {
         const INCOMPLETE: Option<Code> = Some(Code::BackupIncomplete);
         match self {
             Self::Invalid => (Refused, "invalid", None),
+            Self::WrongCaller => (Refused, "wrong-caller", None),
             Self::Row => (Refused, "row", None),
             Self::Unknown => (Refused, "unknown", None),
             Self::NoAddress => (Refused, "no-address", None),

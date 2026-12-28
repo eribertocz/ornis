@@ -11,11 +11,12 @@ use crate::network::Change;
 use crate::network::address::Address;
 use crate::network::issuing_call::{self, Ask};
 use crate::office::Office;
+use crate::rotation::{ProviderKeys, client_places};
 use ornis_access::Clients;
 use ornis_authority::Certificate;
 use ornis_catalog::Catalog;
 use ornis_clock::{Clock, Monotonic, Zone};
-use ornis_compatibility::Table;
+use ornis_compatibility::{Row, Table};
 use ornis_configuration::{Configuration, Host, IdentityPath};
 use ornis_durable::{Disk, DocumentError, SystemDisk};
 use ornis_findings::Version;
@@ -204,14 +205,35 @@ impl Places {
         Ok(Some((shared, Arc::new(run), preparation)))
     }
 
-    /// The clients of the installed row.
-    fn clients(&self) -> Clients {
+    /// What `read` says of the installed row.
+    fn of_row<T>(&self, read: impl FnOnce(&Installation, Option<&Row>) -> T) -> T {
         let rows = DiskRows::new(self.office.layout().clone());
         let sheets = rows.current_sheets().unwrap_or_default();
         let table = rows.current_table().ok().and_then(|bytes| Table::read(&bytes).ok());
         let version = Version::parse(env!("CARGO_PKG_VERSION"));
         let row = version.and_then(|version| table.as_ref()?.row(&version));
-        clients_of(&Installation::new(self.office.layout().clone(), sheets, 1), row)
+        read(&Installation::new(self.office.layout().clone(), sheets, 1), row)
+    }
+
+    /// The clients of the installed row.
+    fn clients(&self) -> Clients {
+        self.of_row(clients_of)
+    }
+
+    /// The keys of the provider, for a rotation.
+    fn keys(&self, (shared, run, preparation): &Provided) -> ProviderKeys {
+        let updater = self.office.updater.clone();
+        let folder = self.office.layout().secrets(Owner::Ornis);
+        ProviderKeys {
+            run: run.clone(),
+            preparation: preparation.clone(),
+            provider: shared.provider.clone(),
+            secrets: Arc::new(OwnSecrets::new(&folder, updater.clone(), self.randomness.clone())),
+            updater,
+            randomness: self.randomness.clone(),
+            clients: self.of_row(client_places),
+            key: Mutex::default(),
+        }
     }
 
     /// The mails to `people`. Without a server nobody receives one, and the console shows the last entries (NTC-1.1).
@@ -259,6 +281,12 @@ impl Opened {
         };
         let shared = places.shared()?;
         Ok(Self(shared.map(|provided| (places, provided))))
+    }
+
+    /// The keys of the bundled provider, when this installation uses it.
+    pub fn provider_keys(&self) -> Option<Arc<ProviderKeys>> {
+        let (places, provided) = self.0.as_ref()?;
+        Some(Arc::new(places.keys(provided)))
     }
 
     /// The assistants of the people, which build again a task that a cut left.

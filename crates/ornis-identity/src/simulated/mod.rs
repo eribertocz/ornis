@@ -188,6 +188,11 @@ impl SimulatedProvider {
         self.state().groups.insert(group.name.clone(), group);
     }
 
+    /// The secrets that `client` has, from the earliest to the latest.
+    pub fn secrets(&self, client: &str) -> Vec<String> {
+        self.state().secrets.get(client).cloned().unwrap_or_default()
+    }
+
     /// What the last preparation wrote.
     pub fn plan(&self) -> Option<Plan> {
         self.state().plan.clone()

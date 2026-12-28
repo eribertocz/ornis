@@ -53,7 +53,9 @@
           "bytes",
           "sha256",
           "outcome",
-          "code"
+          "code",
+          "check_code",
+          "recovery"
         ],
         "properties": {
           "instant": {
@@ -83,6 +85,22 @@
               "string",
               "null"
             ]
+          },
+          "check_code": {
+            "description": "The check code of who signed it (BKP-2.6); null for one that left no file.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "recovery": {
+            "description": "The SHA-256 of the public half of the recovery key that it was made for (BKP-2.5); null for one that left no file.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
           }
         }
       }

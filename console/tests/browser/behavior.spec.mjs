@@ -158,7 +158,8 @@ test("exp_3_1 the console works under every header of its server", async ({ page
   const [response] = await Promise.all([page.waitForResponse(`${server.address}/`), open({ server, path: "/" })]);
   expect(response.headers()).toMatchObject({ "cross-origin-opener-policy": "same-origin", "x-content-type-options": "nosniff" });
   expect(response.headers()["content-security-policy"]).not.toMatch(/unsafe-|\*|https?:/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("home.works"));
+  // `open` waited for the page. A locator that waits may never end here: `arrive` of `support.mjs` says why.
+  expect(await page.getByRole("heading", { level: 1 }).allTextContents()).toEqual([say("home.works")]);
 });
 
 test("adm_2_7 a notice that was refused can be brought back", async ({ page, open }) => {

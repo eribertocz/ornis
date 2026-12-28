@@ -1,0 +1,4 @@
+[seals]
+outside_copy = "timestamp"
+timestamp_services = ["https://stamp.example.com", "http://stamp.example.org/tsa"]
+folder = "/media/copies"

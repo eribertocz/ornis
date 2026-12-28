@@ -1,15 +1,16 @@
-//! The helper as a service of Windows: its pipe, which only `ornis` opens, and its log.
+//! The helper as a service of Windows: its pipe, which only `ornis` opens, the one of an administrator, and its log.
 
 use crate::helper::Helper;
+use crate::serving::serve_calls;
 use ornis_durable::{KeptLogs, Log, LogLine, SystemDisk};
-use ornis_local_call::{CallError, PipeReceiver, Receiver};
+use ornis_local_call::{CallerKind, PipeReceiver};
 use ornis_module::{Layout, Owner};
 use ornis_windows::{Running, sid_of_account};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-/// How long it rests after a failure of the system, which would come again at once.
-const REST: Duration = Duration::from_secs(1);
+/// The account of the system: the elevated administrators open the same pipe.
+const SYSTEM: &str = "S-1-5-18";
 /// The time between two looks at what the manager asks.
 const LOOK: Duration = Duration::from_millis(200);
 /// The exit code of a service that could not begin.
@@ -45,19 +46,22 @@ pub fn serve_here(running: &Running, layout: &Layout, own: fn(&Layout, Arc<dyn L
     let ornis = sid_of_account(r"NT SERVICE\ornis").ok();
     let name = layout.backup_call().display().to_string();
     let receiver = ornis.and_then(|ornis| PipeReceiver::listen(&name, &ornis).ok());
-    let (Some(helper), Some(mut receiver)) = (own(layout, Arc::new(log)), receiver) else {
+    let name = layout.backup_administrator_call().display().to_string();
+    let administrators = PipeReceiver::listen_also_to_administrators(&name, SYSTEM);
+    let (Some(helper), Some(mut receiver), Ok(mut administrators)) =
+        (own(layout, Arc::new(log)), receiver, administrators)
+    else {
         return FAILED;
     };
     // The log says what could not be emptied, which is of its module alone.
     let _said = helper.start();
     // The process ends with this function: what it was doing is begun again, and its folders are emptied at the start.
-    let _serving = std::thread::spawn(move || {
-        loop {
-            let served = receiver.serve_next_with(&mut |_, message, stream| helper.answer(message, stream));
-            if let Err(CallError::Failed(_)) = served {
-                std::thread::sleep(REST);
-            }
-        }
+    let helper = Arc::new(helper);
+    let of_administrators = helper.clone();
+    let _serving = std::thread::spawn(move || serve_calls(&mut receiver, CallerKind::Account, &helper));
+    // A backup takes long, and an administrator does not wait for it.
+    let _allowing = std::thread::spawn(move || {
+        serve_calls(&mut administrators, CallerKind::Administrator, &of_administrators);
     });
     running.is_running();
     while !running.must_stop() {

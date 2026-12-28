@@ -4,6 +4,7 @@ use crate::leaf::LeafIssuer;
 use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, parse};
 use crate::network::NetworkDoors;
 use crate::refusal::Refusal;
+use crate::rotated::End;
 use ornis_catalog::{LogKey, log_message};
 use ornis_certificates::TrustedRoots;
 use ornis_clock::{Clock, instant};
@@ -109,6 +110,18 @@ impl Updater {
                 module,
                 secret: secret @ (Secret::Generated { .. } | Secret::Client { .. } | Secret::Given { .. }),
             } => self.write_secret(&installed, module, secret),
+            Operation::WriteSecret {
+                module,
+                secret: Secret::RotatedClient { issuer, value },
+            } => self.rotate_client(&installed, task, (module, issuer.as_deref()), value),
+            Operation::WriteSecret {
+                module,
+                secret: Secret::UndoRotated {},
+            } => self.end_rotation(&installed, task, module, End::Undo),
+            Operation::WriteSecret {
+                module,
+                secret: Secret::SettleRotated {},
+            } => self.end_rotation(&installed, task, module, End::Settle),
             Operation::WriteSecret { module, secret } => {
                 return self.write_certificate(&installed, task, module, secret);
             }

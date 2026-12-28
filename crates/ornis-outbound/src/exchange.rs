@@ -3,7 +3,7 @@
 
 use crate::door::{AddressCondition, Outbound, OutboundError};
 use crate::http::{self, exchange_at_most};
-use crate::list::{Endpoint, Request};
+use crate::list::{Destination, Endpoint, Request};
 use crate::network::Stream;
 use ornis_configuration::Host;
 use rustls::ClientConfig;
@@ -13,6 +13,10 @@ use std::io::ErrorKind;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_rustls::TlsConnector;
+
+/// The port of HTTPS, and that of HTTP.
+const HTTPS: u16 = 443;
+const HTTP: u16 = 80;
 
 /// What the other end may take and send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,17 +108,36 @@ impl Outbound {
                 None => self.open(asked.to).await?,
             };
             let stream = secure(stream, &server.host, asked.tls).await?;
-            Ok(exchange_at_most(stream, &host_header(server), sent, asked.limits.body).await?)
+            Ok(exchange_at_most(stream, &host_header(server, HTTPS), sent, asked.limits.body).await?)
         };
         let answered = tokio::time::timeout(asked.limits.time, exchanging).await;
         answered.unwrap_or(Err(ExchangeError::TimedOut))
     }
+
+    /// The same over HTTP, without TLS, only for the time stamps of row 6: what is sent is a digest and what comes back is
+    /// signed (BKP-4.7).
+    pub async fn exchange_signed(
+        &self,
+        to: &Request,
+        sent: &http::Request,
+        limits: Limits,
+    ) -> Result<http::Answer, ExchangeError> {
+        if to.destination != Destination::TimeStamps {
+            return Err(OutboundError::NotAllowed.into());
+        }
+        let exchanging = async {
+            let stream = self.open(to).await?;
+            Ok(exchange_at_most(stream, &host_header(&to.endpoint, HTTP), sent, limits.body).await?)
+        };
+        let answered = tokio::time::timeout(limits.time, exchanging).await;
+        answered.unwrap_or(Err(ExchangeError::TimedOut))
+    }
 }
 
-/// The `Host` header of a server: its port only when it is not that of HTTPS.
-fn host_header(endpoint: &Endpoint) -> String {
+/// The `Host` header of a server: its port only when it is not `usual`, that of its scheme.
+fn host_header(endpoint: &Endpoint, usual: u16) -> String {
     match endpoint.port {
-        443 => endpoint.host.to_string(),
+        port if port == usual => endpoint.host.to_string(),
         _ => endpoint.to_string(),
     }
 }

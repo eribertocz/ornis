@@ -6,11 +6,15 @@
     reason = "test support, not used whole by every test program; ENG-1.2 forbids `expect` outside tests"
 )]
 
+#[path = "keys.rs"]
+pub mod keys;
+
+use keys::Keys;
 use ornis::backup::{BackupDoors, Backups, BackupsFile, SimulatedVolumes};
 use ornis::office::Office;
 use ornis::service_watch::Services;
 use ornis_backup::{
-    About, BackupInstant, BackupWriter, InstallationKey, Kept, Method, Opener, RecoveryKey, SigningKey, read_backup,
+    About, BackupInstant, BackupWriter, Kept, Method, Opener, Recipient, RecoveryKey, Signer, read_backup,
 };
 use ornis_clock::{Clock, FixedClock, FixedZone, ManualClock, Zone};
 use ornis_durable::{Disk, FileName, MemoryLog, Room, SimulatedDisk, SimulatedRoom};
@@ -171,8 +175,8 @@ pub struct Helper {
     pub messages: Mutex<Vec<Value>>,
     clock: ManualClock,
     modules: Vec<(String, Method)>,
-    signing: SigningKey,
-    installation: InstallationKey,
+    pub keys: Mutex<Keys>,
+    /// The first recovery key.
     pub recovery: RecoveryKey,
 }
 
@@ -185,7 +189,10 @@ impl Helper {
             row: version(),
             platform: Platform::LinuxX64,
         };
-        let recipients = [&self.installation.recipient(), &self.recovery.recipient()];
+        let keys = locked(&self.keys);
+        let ((installation, signing), _) = keys.next();
+        let recovery = Recipient::parse(&keys.recipient).expect("a recipient");
+        let recipients = [&installation.recipient(), &recovery];
         let mut writer = BackupWriter::begin(Vec::new(), recipients, about).expect("begun");
         for part in ["ornis", "record", "authority", "secrets", "provider"] {
             writer.part(part, version(), Method::None).expect("a part");
@@ -198,7 +205,7 @@ impl Helper {
                     .expect("a file");
             }
         }
-        writer.finish(&self.signing).expect("finished").1
+        writer.finish(signing).expect("finished").1
     }
 
     /// The names of the modules of the backup that `pieces` gives.
@@ -214,24 +221,39 @@ impl Helper {
         let typed = recovery.as_str().map(RecoveryKey::parse).transpose();
         let wrong = || json!({ "outcome": "refused", "reason": "key", "code": "ORN_BKP_KEY_WRONG" });
         let typed = typed.map_err(|_| wrong())?;
-        let opener = typed
-            .as_ref()
-            .map_or(Opener::Installation(&self.installation), Opener::Recovery);
-        let checked = read_backup(&bytes[..], opener, &self.signing.signer()).map_err(|error| match error {
+        let mut keys = locked(&self.keys);
+        let (installations, signings) = keys.all();
+        let openers: Vec<Opener<'_>> = match &typed {
+            Some(typed) => vec![Opener::Recovery(typed)],
+            None => installations.into_iter().map(Opener::Installation).collect(),
+        };
+        let signers: Vec<Signer> = signings.iter().map(|key| key.signer()).collect();
+        let checked = read_backup(&bytes[..], &openers, &signers).map_err(|error| match error {
             ornis_backup::BackupError::Key => wrong(),
             _ => json!({ "outcome": "failed", "reason": "format", "code": "ORN_BKP_INCOMPLETE" }),
         })?;
+        let opened_by = typed.is_none().then_some(checked.opened_by());
+        keys.prove(
+            &checked.manifest().instant.written(),
+            [opened_by, Some(checked.signed_by())],
+        );
         let manifest = checked.manifest();
         let modules = manifest.parts.iter().filter(|part| part.method != Method::None);
         let modules: Vec<&str> = modules.map(|part| part.name.as_str()).collect();
         Ok(json!({ "bytes": manifest.bytes(), "instant": manifest.instant.written(), "modules": modules }))
     }
 
-    fn answer(&self, operation: &Value, pieces: &mut dyn Pieces) -> Result<Value, Value> {
+    fn answer(&self, task: &str, operation: &Value, pieces: &mut dyn Pieces) -> Result<Value, Value> {
+        if operation["kind"] == "describe" && locked(&self.shared.computer).is_unconfirmed {
+            return Ok(json!({ "is_confirmed": false, "fingerprint": "00" }));
+        }
+        let of_keys = locked(&self.keys).answer(task, operation);
+        if let Some(answer) = of_keys {
+            return answer;
+        }
         let module = || operation["module"].as_str().expect("a module").to_owned();
         let computer = || locked(&self.shared.computer);
         match operation["kind"].as_str().expect("a kind") {
-            "describe" => Ok(json!({ "is_confirmed": !computer().is_unconfirmed, "fingerprint": "00" })),
             "measure" => Ok(json!({ "bytes": computer().bytes })),
             "empty" => {
                 computer().exchange.remove(&module());
@@ -254,13 +276,23 @@ impl Helper {
                     return Err(json!({ "reason": "content", "code": "ORN_BKP_INCOMPLETE", "item": name }));
                 }
                 let bytes = self.backup(computer().bytes);
+                let (fingerprint, recipient) = {
+                    let keys = locked(&self.keys);
+                    let ((_, signing), _) = keys.next();
+                    (signing.signer().fingerprint().to_hex(), keys.recipient.clone())
+                };
                 let is_cut = computer().is_cut;
                 let given = if is_cut { bytes.len() / 2 } else { bytes.len() };
                 for piece in bytes[..given].chunks(1000).chain((!is_cut).then_some(&[][..])) {
                     pieces.take(piece).map_err(|_| json!({ "reason": "system" }))?;
                 }
                 let instant = BackupInstant::of(self.clock.now()).written();
-                Ok(json!({ "bytes": computer().bytes, "instant": instant }))
+                Ok(json!({
+                    "bytes": computer().bytes,
+                    "instant": instant,
+                    "fingerprint": fingerprint,
+                    "recipient": recipient,
+                }))
             }
             "check" => self.check(&operation["recovery"], pieces),
             "open" => {
@@ -296,7 +328,8 @@ impl Caller for Helper {
             }
             computer.refused.get(&kind).cloned()
         };
-        let told = refused.map_or_else(|| self.answer(operation, pieces), Err);
+        let task = message["task"].as_str().expect("a task");
+        let told = refused.map_or_else(|| self.answer(task, operation, pieces), Err);
         let (outcome, told) = told.map_or_else(|told| ("failed", told), |told| ("done", told));
         let mut answer = json!({ "version": 1, "outcome": outcome, "reason": null, "code": null, "item": null });
         for (key, value) in told.as_object().expect("an object") {
@@ -353,14 +386,14 @@ impl World {
             };
             (module.as_str().to_owned(), method)
         });
+        let recovery = RecoveryKey::generate();
         let helper = Arc::new(Helper {
             shared: shared.clone(),
             messages: Mutex::default(),
             clock: clock.clone(),
             modules: modules.collect(),
-            signing: SigningKey::parse(&"07".repeat(32)).expect("a key"),
-            installation: InstallationKey::generate(),
-            recovery: RecoveryKey::generate(),
+            keys: Mutex::new(Keys::new(&recovery)),
+            recovery,
         });
         let state = SimulatedDisk::new();
         let (record, _) = Record::open(Arc::new(state.clone())).expect("a record");

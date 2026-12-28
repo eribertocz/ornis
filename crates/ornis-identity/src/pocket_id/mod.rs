@@ -5,6 +5,7 @@
 mod answers;
 mod people;
 mod preparation;
+mod secrets;
 mod way;
 
 pub use people::{PocketId, SecretSource};

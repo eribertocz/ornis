@@ -48,6 +48,12 @@ pub struct KeptBackup {
     /// Why it failed.
     #[serde(deserialize_with = "Option::deserialize")]
     pub code: Option<String>,
+    /// The check code of who signed it, which its restore asks for (BKP-2.6); none for one that left no file.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub check_code: Option<String>,
+    /// The SHA-256 of the public half of the recovery key that it was made for (BKP-2.5); none for one that left no file.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub recovery: Option<String>,
 }
 
 impl KeptBackup {

@@ -28,26 +28,33 @@ const BUNDLES: [&str; 4] = [
     "/etc/ca-certificates/extracted/tls-ca-bundle.pem",
 ];
 
+/// The roots that are in the store of the system now, each in DER: what [`StoredRoots`] trusts, for a certificate that is not of a
+/// server. On macOS it is [`io::ErrorKind::Unsupported`].
 #[cfg(not(any(target_os = "macos", windows)))]
-impl TrustedRoots for StoredRoots {
-    fn path(
-        &self,
-        leaf: &CertificateDer<'_>,
-        others: &[CertificateDer<'_>],
-        now: SystemTime,
-    ) -> io::Result<Option<TrustedPath>> {
-        use rustls_pki_types::pem::PemObject;
-        let found = BUNDLES.iter().find_map(|bundle| match std::fs::read(bundle) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            read => Some(read),
-        });
-        let text = found.unwrap_or(Err(io::ErrorKind::NotFound.into()))?;
-        let roots = CertificateDer::pem_slice_iter(&text).filter_map(|root| Some(root.ok()?.to_vec()));
-        Ok(crate::KnownRoots::new(roots).way(leaf, others, now))
-    }
+pub fn stored_roots() -> io::Result<Vec<Vec<u8>>> {
+    use rustls_pki_types::pem::PemObject;
+    let found = BUNDLES.iter().find_map(|bundle| match std::fs::read(bundle) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        read => Some(read),
+    });
+    let text = found.unwrap_or(Err(io::ErrorKind::NotFound.into()))?;
+    let roots = CertificateDer::pem_slice_iter(&text).filter_map(|root| Some(root.ok()?.to_vec()));
+    Ok(roots.collect())
 }
 
+/// The roots that are in the store of the system now, each in DER: what [`StoredRoots`] trusts, for a certificate that is not of a
+/// server.
 #[cfg(windows)]
+pub fn stored_roots() -> io::Result<Vec<Vec<u8>>> {
+    ornis_windows::root_certificates()
+}
+
+/// The roots of the store of the system, which macOS gives only through its verifier: [`io::ErrorKind::Unsupported`].
+#[cfg(target_os = "macos")]
+pub fn stored_roots() -> io::Result<Vec<Vec<u8>>> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
 impl TrustedRoots for StoredRoots {
     fn path(
         &self,
@@ -55,20 +62,7 @@ impl TrustedRoots for StoredRoots {
         others: &[CertificateDer<'_>],
         now: SystemTime,
     ) -> io::Result<Option<TrustedPath>> {
-        let roots = crate::KnownRoots::new(ornis_windows::root_certificates()?);
-        Ok(roots.way(leaf, others, now))
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl TrustedRoots for StoredRoots {
-    fn path(
-        &self,
-        _leaf: &CertificateDer<'_>,
-        _others: &[CertificateDer<'_>],
-        _now: SystemTime,
-    ) -> io::Result<Option<TrustedPath>> {
-        Err(io::ErrorKind::Unsupported.into())
+        Ok(crate::KnownRoots::new(stored_roots()?).way(leaf, others, now))
     }
 }
 

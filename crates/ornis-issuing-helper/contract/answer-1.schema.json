@@ -99,6 +99,10 @@
     "is_there": {
       "description": "Whether the DNS server answers the value that was asked.",
       "type": "boolean"
+    },
+    "replaced_by": {
+      "description": "The task that replaced the authority that is kept, when it was asked and one did.",
+      "type": "string"
     }
   }
 }

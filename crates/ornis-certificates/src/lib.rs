@@ -18,4 +18,4 @@ pub use address::{Address, Challenge, NAMES};
 pub use check::{Accepted, Expected, Invalid, bring_root, check, fingerprint, installed};
 pub use place::{Files, InPlace, NotPlaced, Place, SecretFolder};
 pub use roots::{KnownRoots, TrustedPath, TrustedRoots};
-pub use system_roots::{StoredRoots, SystemRoots};
+pub use system_roots::{StoredRoots, SystemRoots, stored_roots};

@@ -63,6 +63,19 @@ fn host_and_port(text: &str, default: u16) -> Option<(Host, u16)> {
     (port > 0).then_some((Host::parse(&text[..at])?, port))
 }
 
+/// What follows the scheme of an address without user, password, query or fragment: its host, its port, `default` when it gives
+/// none, and its path, empty or from its first `/`.
+fn after_scheme(rest: &str, default: u16) -> Option<(Host, u16, &str)> {
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@%/".contains(&byte);
+    // `@` in the host part would be a user; `?` and `#` begin a query and a fragment.
+    if authority.contains('@') || !path.bytes().all(allowed) {
+        return None;
+    }
+    let (host, port) = host_and_port(authority, default)?;
+    Some((host, port, path))
+}
+
 /// An `https` address without user, password, query or fragment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpsAddress {
@@ -79,16 +92,8 @@ impl HttpsAddress {
     /// The address `text`.
     pub fn parse(text: &str) -> Option<Self> {
         let (scheme, rest) = text.split_once("://")?;
-        if !scheme.eq_ignore_ascii_case("https") {
-            return None;
-        }
-        let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-        let allowed = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@%/".contains(&byte);
-        // `@` in the host part would be a user; `?` and `#` begin a query and a fragment.
-        if authority.contains('@') || !path.bytes().all(allowed) {
-            return None;
-        }
-        let (host, port) = host_and_port(authority, 443)?;
+        let rest = scheme.eq_ignore_ascii_case("https").then_some(rest)?;
+        let (host, port, path) = after_scheme(rest, 443)?;
         Some(Self {
             host,
             port,
@@ -114,6 +119,44 @@ impl HttpsAddress {
             path: PATH.to_owned(),
             written: format!("https://{HOST}{PATH}"),
         }
+    }
+}
+
+/// The address of a time-stamping service, the only one that may be of `http`: what it answers is signed (BKP-4.7).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StampAddress {
+    /// Whether it is of `https`.
+    pub is_secure: bool,
+    /// The host.
+    pub host: Host,
+    /// The port, that of its scheme when the address gives none.
+    pub port: u16,
+    /// The path, empty or from its first `/`.
+    pub path: String,
+    written: String,
+}
+
+impl StampAddress {
+    /// The address `text`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (scheme, rest) = text.split_once("://")?;
+        let is_secure = scheme.eq_ignore_ascii_case("https");
+        if !is_secure && !scheme.eq_ignore_ascii_case("http") {
+            return None;
+        }
+        let (host, port, path) = after_scheme(rest, if is_secure { 443 } else { 80 })?;
+        Some(Self {
+            is_secure,
+            host,
+            port,
+            path: path.to_owned(),
+            written: text.to_owned(),
+        })
+    }
+
+    /// The address as the file writes it.
+    pub fn as_str(&self) -> &str {
+        &self.written
     }
 }
 

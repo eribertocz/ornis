@@ -12,9 +12,9 @@ mod ranges;
 mod schema;
 mod values;
 
-pub use address::{DnsName, DnsServer, Host, HttpsAddress, MailServer, SecretReference};
+pub use address::{DnsName, DnsServer, Host, HttpsAddress, MailServer, SecretReference, StampAddress};
 pub use problem::{ConfigurationError, Problem};
 pub use ranges::NetworkRange;
-pub use schema::{Address, Backup, Identity, Installation, Mail, Network, RoleGroups};
+pub use schema::{Address, Backup, Identity, Installation, Mail, Network, RoleGroups, Seals};
 pub use schema::{CONFIGURATION_FILE, Configuration, KEYS};
 pub use values::{AddressKind, Devices, DnsKeyAlgorithm, IdentityPath, InstallationName, MailSecurity, OutsideCopy};

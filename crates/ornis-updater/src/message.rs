@@ -153,6 +153,18 @@ pub enum Secret {
         /// The secret.
         value: SecretText,
     },
+    /// Another client secret, in a rotation (SEC-5.3): the one that is there is kept until the same task ends it.
+    RotatedClient {
+        /// The identifier of the issuer entry; none for the client of `ornis` itself in the bundled provider.
+        #[serde(deserialize_with = "Option::deserialize")]
+        issuer: Option<String>,
+        /// The secret.
+        value: SecretText,
+    },
+    /// Bring back the client secrets that this same task replaced.
+    UndoRotated {},
+    /// Forget them: the new ones work.
+    SettleRotated {},
     /// A leaf of the local authority, whose key the updater makes (NET-2.7). The module `ornis` is the
     /// console.
     Leaf {

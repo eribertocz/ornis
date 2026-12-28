@@ -85,7 +85,7 @@ fn serve() -> u8 {
         return WRONG;
     };
     // It only ends when it could not begin: the service manager tries again.
-    u8::from(!ornis_backup_helper::serve_here(&helper, layout.backup_call()))
+    u8::from(!ornis_backup_helper::serve_here(&helper, &layout))
 }
 
 #[cfg(windows)]

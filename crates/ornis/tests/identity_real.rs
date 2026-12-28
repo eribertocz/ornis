@@ -8,7 +8,9 @@ mod conformance;
 mod real_provider;
 
 use ornis_clock::{Clock, SystemClock};
-use ornis_identity::{IdentityProvider, NewAccount, Preparation, ProviderError, Secret, declared, undecided};
+use ornis_identity::{
+    IdentityProvider, NewAccount, Preparation, ProviderError, Secret, declared, digest_of_keys, undecided,
+};
 use ornis_random::SystemRandomness;
 use real_provider::{RealProvider, program};
 use serde_json::json;
@@ -28,6 +30,7 @@ fn arc_2_2_idp_4_4_the_real_provider_passes_the_suite_of_the_door() {
         "with nobody the first visitor would own it (IDP-4.10)"
     );
     conformance::a_preparation_can_run_again(&provider.preparation(), &plan);
+    conformance::a_client_has_two_secrets_until_one_of_them_goes(&provider.preparation(), &plan);
     provider.stop();
 
     provider.start(false);
@@ -58,6 +61,30 @@ fn arc_2_2_idp_4_4_the_real_provider_passes_the_suite_of_the_door() {
     assert!(matches!(stranger.accounts(), Err(ProviderError::Refused(401))));
     let log = provider.log();
     assert!(!log.is_empty() && !log.contains(secret.expose()) && !log.contains(provider.preparation_key.expose()));
+}
+
+/// The command that changes the signing key works only while the provider is stopped, and the keys that it publishes say
+/// whether it did.
+#[test]
+#[ignore = "downloads and starts the real provider: `just system` and the job identity run it"]
+fn sec_5_3_the_real_provider_publishes_another_key_after_its_command_and_only_then() {
+    let mut provider = RealProvider::new("identity-key");
+    let published = |provider: &RealProvider| {
+        let answer = provider.send("GET", "/.well-known/jwks.json", None);
+        digest_of_keys(&answer.body).expect("its keys")
+    };
+    let command = ["key-rotate", "--yes", "--discard-old-keys"];
+    provider.start(true);
+    let before = published(&provider);
+    assert!(!provider.run(&command).status.success(), "it runs");
+    provider.stop();
+    provider.start(true);
+    assert_eq!(published(&provider), before, "nothing changed");
+    provider.stop();
+    let changed = provider.run_stopped(&command);
+    assert!(changed.status.success(), "{changed:?}");
+    provider.start(true);
+    assert_ne!(published(&provider), before);
 }
 
 /// Case 5m: the client of `ornis` cannot write what the preparation wrote, nor raise anybody.

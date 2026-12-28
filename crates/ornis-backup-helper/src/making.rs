@@ -125,7 +125,10 @@ impl Helper {
             row: row.version.clone(),
             platform: self.parts.platform,
         };
-        let recipients = [&keys.installation.recipient(), &keys.recovery];
+        // The first of each is the one of the next backup.
+        let first = keys.installations.first().zip(keys.signings.first());
+        let (installation, signing) = first.ok_or(Refusal::NoRecoveryKey)?;
+        let recipients = [&installation.recipient(), &keys.recovery];
         let mut making = Making {
             writer: BackupWriter::begin(Sending::new(stream), recipients, about)?,
             places: self.parts.places.as_ref(),
@@ -134,11 +137,13 @@ impl Helper {
         making.of_ornis(authority)?;
         making.of_provider()?;
         making.of_modules()?;
-        let (manifest, sending) = making.writer.finish(&keys.signing)?;
+        let (manifest, sending) = making.writer.finish(signing)?;
         sending.end().map_err(BackupError::from)?;
         Ok(Told {
             bytes: Some(manifest.bytes()),
             instant: Some(manifest.instant.written()),
+            fingerprint: Some(signing.signer().fingerprint().to_hex()),
+            recipient: Some(keys.recovery.to_string()),
             ..Told::default()
         })
     }

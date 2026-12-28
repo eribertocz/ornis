@@ -3,7 +3,7 @@
 use super::answers::User;
 use super::way::{Caller, Way, every_page, read};
 use super::{GROUPS, USERS, of_user};
-use crate::door::{Answered, Preparation, ProviderError};
+use crate::door::{Answered, Preparation, ProviderError, WhichSecret};
 use crate::encoding::percent_encode;
 use crate::exchange::Answer;
 use crate::plan::{ADMINISTRATION_CLIENT, ADMINISTRATION_PERMISSIONS, Client, Plan, SETUP_PERSON, TOKEN_MINUTES};
@@ -12,7 +12,7 @@ use ornis_access::{Assignment, Clients, GROUPS_CLAIM, SCOPES_CLAIM, claim_for};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-const CLIENTS: &str = "/api/admin/clients";
+pub(super) const CLIENTS: &str = "/api/admin/clients";
 const INTERFACES: &str = "/api/admin/apis";
 const POLICIES: &str = "/api/admin/claim-mapping-policies";
 
@@ -38,12 +38,6 @@ struct Permission {
     key: String,
 }
 
-/// A secret of a client, without its value.
-#[derive(Deserialize)]
-struct KeptSecret {
-    id: String,
-}
-
 /// What a client may ask of one interface: the access of a person, or its own.
 struct Grant<'a> {
     client: &'a str,
@@ -53,7 +47,7 @@ struct Grant<'a> {
 
 /// Pocket ID while a preparation runs.
 pub struct PocketIdPreparation {
-    way: Way,
+    pub(super) way: Way,
     key: Secret,
 }
 
@@ -63,7 +57,7 @@ impl PocketIdPreparation {
         Self { way, key }
     }
 
-    fn call(&self, method: &str, target: &str, body: Option<&Value>) -> Answered<Answer> {
+    pub(super) fn call(&self, method: &str, target: &str, body: Option<&Value>) -> Answered<Answer> {
         self.way.call(Caller::Key(&self.key), method, target, body)
     }
 
@@ -189,22 +183,6 @@ impl PocketIdPreparation {
         self.call("POST", CLIENTS, Some(&made)).map(drop)
     }
 
-    /// Give the client `identifier` exactly the secret `secret`. The new one is there before the others go.
-    fn secret(&self, identifier: &str, secret: &Secret) -> Answered<()> {
-        let target = format!("{CLIENTS}/{}/secrets", percent_encode(identifier));
-        let before: Vec<KeptSecret> = read(&self.call("GET", &target, None)?)?;
-        // A client may have only a few: all but the last go first, and with them what cuts left.
-        let (last, others) = before
-            .split_last()
-            .map_or((None, &[][..]), |(last, others)| (Some(last), others));
-        let remove = |kept: &KeptSecret| self.call("DELETE", &format!("{target}/{}", percent_encode(&kept.id)), None);
-        for kept in others {
-            remove(kept)?;
-        }
-        self.call("POST", &target, Some(&json!({ "secret": secret.expose() })))?;
-        last.map_or(Ok(()), |kept| remove(kept).map(drop))
-    }
-
     /// Give a client exactly the permissions of `grant` on `interface`.
     fn grant(&self, interface: &Resource, grant: &Grant<'_>) -> Answered<()> {
         let chosen = interface.permissions.iter();
@@ -281,6 +259,18 @@ impl PocketIdPreparation {
 impl Preparation for PocketIdPreparation {
     fn close(&self) -> Answered<()> {
         self.have_setup_person()
+    }
+
+    fn add_secret(&self, client: &str, secret: &Secret) -> Answered<()> {
+        self.add_one(client, secret)
+    }
+
+    fn keep_secret(&self, client: &str, kept: WhichSecret) -> Answered<()> {
+        self.keep_one(client, kept)
+    }
+
+    fn takes_secret(&self, client: &str, secret: &Secret) -> Answered<bool> {
+        self.takes(client, secret)
     }
 
     fn prepare(&self, plan: &Plan) -> Answered<()> {

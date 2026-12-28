@@ -116,6 +116,12 @@ pub enum Cause {
     SecondAdministrator,
     /// The seals have no outside copy.
     OutsideCopy,
+    /// The outside copy does not work (BKP-4.7).
+    OutsideCopyStopped {
+        /// When it worked for the last time, or was turned on.
+        #[serde(with = "ornis_clock::instant")]
+        since: SystemTime,
+    },
     /// The backup folder has little room.
     BackupRoomLow,
     /// No other device arrived yet.
@@ -199,98 +205,13 @@ pub enum Cause {
     },
     /// A month passed since a person last proved that the recovery key opens the backups (BKP-3.2).
     RecoveryKeyTest,
+    /// The sheet of the new check code is not kept yet (BKP-2.6).
+    CheckCodeNotKept,
+    /// The recovery key was changed (BKP-2.11).
+    RecoveryKeyChanged,
 }
 
-/// The key of a cause, its severity and its place: one row of the table of NTC-2.3.
-type Row = (Key, Severity, &'static str);
-
 impl Cause {
-    const fn row(&self) -> Row {
-        use Severity::{Attention, Severe};
-        match self {
-            Self::BackupFailed
-            | Self::RestoreTestFailed
-            | Self::BackupRoomLow
-            | Self::BackupMissed { .. }
-            | Self::BackupFolderAbsent { .. }
-            | Self::BackupNoneInFolder { .. }
-            | Self::RecoveryKeyTest => self.row_of_backups(),
-            Self::RescueUsed => (Key::NOTICE_RESCUE_USED, Severe, "people"),
-            Self::NoAdministrator => (Key::NOTICE_NO_ADMINISTRATOR, Severe, "people"),
-            Self::Certificate { level, .. } => match level {
-                CertificateLevel::Ending => (Key::NOTICE_CERTIFICATE_ENDING, Severe, "address"),
-                CertificateLevel::LastThird => (Key::NOTICE_CERTIFICATE_LAST_THIRD, Attention, "address"),
-            },
-            Self::CompanyCertificate { level, .. } => match level {
-                CertificateLevel::Ending => (Key::NOTICE_CERTIFICATE_COMPANY_ENDING, Severe, "address"),
-                CertificateLevel::LastThird => (Key::NOTICE_CERTIFICATE_COMPANY, Attention, "address"),
-            },
-            Self::CertificateTerms => (Key::NOTICE_CERTIFICATE_TERMS, Attention, "address"),
-            Self::RowWithdrawn => (Key::NOTICE_ROW_WITHDRAWN, Severe, "versions"),
-            Self::NameTaken { address, .. } => Self::row_of_a_name(address.is_some()),
-            Self::PortTaken { program, .. } => Self::row_of_a_port(program.is_some()),
-            Self::NoAddress => (Key::NOTICE_NO_ADDRESS, Attention, "address"),
-            Self::NamesNotPublished => (Key::NOTICE_NAMES_NOT_PUBLISHED, Attention, "address"),
-            Self::PublicAddress { .. } => (Key::NOTICE_PUBLIC_ADDRESS, Attention, "address"),
-            Self::DiskRoom { level, .. } => match level {
-                DiskLevel::AlmostFull => (Key::NOTICE_DISK_ALMOST_FULL, Severe, "disk"),
-                DiskLevel::Low => (Key::NOTICE_DISK_LOW, Attention, "disk"),
-            },
-            Self::ClockMoved => (Key::NOTICE_CLOCK_MOVED, Severe, "clock"),
-            Self::SecondPasskey { .. } => (Key::NOTICE_SECOND_PASSKEY, Attention, "account"),
-            Self::SecondAdministrator => (Key::NOTICE_SECOND_ADMINISTRATOR, Attention, "people"),
-            Self::OutsideCopy => (Key::NOTICE_OUTSIDE_COPY, Attention, "seals"),
-            Self::NoDevice => (Key::NOTICE_NO_DEVICE, Attention, "devices"),
-            Self::NoVersionCheck => (Key::NOTICE_NO_VERSION_CHECK, Attention, "versions"),
-            Self::MemoryNearLimit { .. } => (Key::NOTICE_MEMORY_NEAR_LIMIT, Attention, "services"),
-            Self::UpgradeAvailable => (Key::NOTICE_UPGRADE_AVAILABLE, Attention, "versions"),
-            Self::ReviewAdministrators => (Key::NOTICE_REVIEW_ADMINISTRATORS, Attention, "people"),
-            Self::RecordAltered { .. } => (Key::NOTICE_RECORD_ALTERED, Severe, "record"),
-            Self::RolesDiffer { .. } => (Key::NOTICE_ROLES_DIFFER, Severe, "people"),
-            Self::PasskeyRemoved { .. } => (Key::NOTICE_PASSKEY_REMOVED, Severe, "people"),
-            Self::ManyAdministrators { .. } => (Key::NOTICE_MANY_ADMINISTRATORS, Attention, "people"),
-            Self::AdministratorAbsent { .. } => (Key::NOTICE_ADMINISTRATOR_ABSENT, Attention, "people"),
-            Self::AdministratorWaits { .. } => (Key::NOTICE_ADMINISTRATOR_WAITS, Severe, "people"),
-            Self::SensitiveChange { .. } => (Key::NOTICE_SENSITIVE_CHANGE, Attention, "record"),
-            Self::LocalCallTaken => (Key::NOTICE_LOCAL_CALL_TAKEN, Severe, "services"),
-        }
-    }
-
-    /// The row of a name that another device uses, whose address is known or not.
-    const fn row_of_a_name(is_known: bool) -> Row {
-        let key = if is_known {
-            Key::NOTICE_NAME_TAKEN_BY
-        } else {
-            Key::NOTICE_NAME_TAKEN
-        };
-        (key, Severity::Severe, "address")
-    }
-
-    /// The row of a port that another program uses, whose name is known or not.
-    const fn row_of_a_port(is_known: bool) -> Row {
-        let key = if is_known {
-            Key::NOTICE_PORT_TAKEN_BY
-        } else {
-            Key::NOTICE_PORT_TAKEN
-        };
-        (key, Severity::Severe, "address")
-    }
-
-    /// The row of a cause of the backups; the last one is that of any other, which never asks for it.
-    const fn row_of_backups(&self) -> Row {
-        use Severity::{Attention, Severe};
-        let (key, severity) = match self {
-            Self::BackupFailed => (Key::NOTICE_BACKUP_FAILED, Severe),
-            Self::RestoreTestFailed => (Key::NOTICE_RESTORE_TEST_FAILED, Severe),
-            Self::BackupFolderAbsent { .. } => (Key::NOTICE_BACKUP_FOLDER_ABSENT, Severe),
-            Self::BackupRoomLow => (Key::NOTICE_BACKUP_ROOM_LOW, Attention),
-            Self::BackupMissed { .. } => (Key::NOTICE_BACKUP_MISSED, Attention),
-            Self::BackupNoneInFolder { .. } => (Key::NOTICE_BACKUP_NONE_IN_FOLDER, Attention),
-            _ => (Key::NOTICE_RECOVERY_KEY_TEST, Attention),
-        };
-        (key, severity, "backups")
-    }
-
     /// The key of its text.
     pub const fn key(&self) -> Key {
         self.row().0
@@ -345,6 +266,7 @@ impl Cause {
             | (Self::CompanyCertificate { .. }, Self::CompanyCertificate { .. })
             | (Self::BackupMissed { .. }, Self::BackupMissed { .. })
             | (Self::PublicAddress { .. }, Self::PublicAddress { .. })
+            | (Self::OutsideCopyStopped { .. }, Self::OutsideCopyStopped { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
             _ => self == other,
         }
@@ -381,7 +303,9 @@ impl Cause {
             | Self::BackupNoneInFolder { folder } => message.with("folder", folder),
             Self::MemoryNearLimit { service } => message.with("service", service),
             Self::CompanyCertificate { end, .. } => message.with("date", zone.local(*end).0.to_string()),
-            Self::BackupMissed { next } => message.with("time", zone.written(*next)),
+            Self::BackupMissed { next: time } | Self::OutsideCopyStopped { since: time } => {
+                message.with("time", zone.written(*time))
+            }
             Self::RecordAltered { entry } => message.with("entry", entry.to_string()),
             _ => message,
         }

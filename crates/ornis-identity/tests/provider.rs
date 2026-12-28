@@ -15,6 +15,7 @@ fn arc_2_2_idp_4_4_the_provider_in_memory_passes_the_suite() {
     let provider = SimulatedProvider::new(Arc::new(clock.clone()));
     let plan = conformance::plan(Secret::new("an-invented-secret-of-ornis"));
     conformance::a_preparation_can_run_again(&provider, &plan);
+    conformance::a_client_has_two_secrets_until_one_of_them_goes(&provider, &plan);
     let enters = |code: &Secret| provider.use_code(code);
     let somebody = conformance::Person {
         enters: &enters,

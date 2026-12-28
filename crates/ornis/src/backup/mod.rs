@@ -17,8 +17,8 @@ mod told;
 mod volumes;
 mod worker;
 
-pub use call::{Answer, Ask, HelperError, NoPieces, Outcome, ask};
-pub use choosing::NotAllowed;
+pub use call::{AllowedBy, Answer, Ask, HelperError, NoPieces, Outcome, ask};
+pub use choosing::{NotAllowed, allow_folder};
 pub use doors::{AskInstallation, BackupDoors, FOLDER_FILE, folder_identifier};
 pub use installed::backups_of;
 pub use kept::{BACKUPS_FILE, Backups as KeptBackups, BackupsFile, Ended, KeptBackup, KeptFolder, Tested};

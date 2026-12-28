@@ -8,6 +8,7 @@ use crate::{ANSWER_TIME, MESSAGE_TIME};
 use ornis_windows::{Accepted, PipeCallers, PipeEnd, PipeInstance};
 use std::io::{ErrorKind, Read, Write};
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 /// A connection that ends with its deadline.
 struct Limited<End> {
@@ -131,16 +132,19 @@ impl PipeReceiver {
         let mut stream = Limited::new(self.pipe.accept()?, MESSAGE_TIME);
         // The system names the caller only after a read, so its message is read first; it is not
         // looked at before the account is known.
-        let message = read_message(&mut stream);
+        let message = read_message(&mut stream).map(Zeroizing::new);
         let caller = self.caller_of(&stream.end)?;
-        Ok((stream, caller, message?))
+        Ok((stream, caller, std::mem::take(&mut *message?)))
     }
 }
 
 impl Receiver for PipeReceiver {
     fn serve_next_caller(&mut self, serve: ServeCaller<'_>) -> Result<(), CallError> {
         let (mut stream, caller, message) = self.accept()?;
-        let answer = serve(caller, &message);
+        let message = Zeroizing::new(message);
+        // A recovery key may be in either.
+        let answer = Zeroizing::new(serve(caller, &message));
+        drop(message);
         stream.begin_again(MESSAGE_TIME);
         write_message(&mut stream, &answer)?;
         // Ending the connection drops what the caller has not read yet: wait until it closes.

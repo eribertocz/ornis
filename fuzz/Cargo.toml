@@ -40,6 +40,7 @@ ornis-random = { path = "../crates/ornis-random" }
 ornis-record = { path = "../crates/ornis-record" }
 ornis-release-files = { path = "../crates/ornis-release-files" }
 ornis-release-sheet = { path = "../crates/ornis-release-sheet" }
+ornis-seals = { path = "../crates/ornis-seals" }
 ornis-updater = { path = "../crates/ornis-updater" }
 serde_json = "1"
 tar = { version = "0.4", default-features = false }
@@ -319,6 +320,20 @@ bench = false
 [[bin]]
 name = "backup_known"
 path = "fuzz_targets/backup_known.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kept_stamps"
+path = "fuzz_targets/kept_stamps.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "time_stamp"
+path = "fuzz_targets/time_stamp.rs"
 test = false
 doc = false
 bench = false

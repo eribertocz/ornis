@@ -134,7 +134,7 @@ fn make_and_check(content: Content) -> (Value, Option<Value>, u64) {
     let helper = world.helper;
     std::thread::spawn(move || {
         while receiver
-            .serve_next_with(&mut |_, message, stream| helper.answer(message, stream))
+            .serve_next_with(&mut |caller, message, stream| helper.answer(caller, message, stream))
             .is_ok()
         {}
     });

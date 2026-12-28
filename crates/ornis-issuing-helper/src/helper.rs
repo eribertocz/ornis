@@ -4,6 +4,7 @@ use crate::dns::DnsError;
 use crate::domain::Domain;
 use crate::kept::{Kept, KeptAuthority};
 use crate::message::{Answer, Ask, Asker, Authority, Outcome, Request, parse};
+use crate::rotation::{bring_back, forget, keep, replaced_by};
 use ornis_authority::{
     AuthorityError, AuthorityLifetimes, Certificate, Intermediate, RecoveryKey, RecoveryRecipient, SealedKey,
     SecretKey, create_authority, renew_intermediate,
@@ -186,7 +187,7 @@ impl Helper {
         };
         let done = match self.of_domain(task, &operation) {
             Some(done) => done,
-            None => self.of_authority(&operation),
+            None => self.of_authority(task, &operation),
         };
         self.say(Some(task), operation.name(), done.as_ref().err().copied());
         let answer = done.unwrap_or_else(|refusal| {
@@ -231,13 +232,13 @@ impl Helper {
     }
 
     /// Do `operation`, one of the local authority.
-    fn of_authority(&self, operation: &Ask) -> Result<Answer, Refusal> {
+    fn of_authority(&self, task: TaskIdentifier, operation: &Ask) -> Result<Answer, Refusal> {
         let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         // What an earlier failure left goes first: while an open root key cannot be erased, nothing is answered but
         // that failure (NET-2.9). Only a new authority goes on, in the place of one that cannot be read.
         match Self::put_in_order(&kept) {
             Err(refusal) if !matches!(operation, Ask::CreateAgain { .. }) => Err(refusal),
-            _ => self.operate(&kept, operation),
+            _ => self.operate(&kept, task, operation),
         }
     }
 
@@ -254,7 +255,7 @@ impl Helper {
         });
     }
 
-    fn operate(&self, kept: &Kept, operation: &Ask) -> Result<Answer, Refusal> {
+    fn operate(&self, kept: &Kept, task: TaskIdentifier, operation: &Ask) -> Result<Answer, Refusal> {
         match operation {
             Ask::Sign { request } => return self.sign(kept, request),
             Ask::Create { installation } => self.create(kept, installation, false)?,
@@ -277,6 +278,18 @@ impl Helper {
                     intermediate_key: new.key().expose_pem().into(),
                     ..read.kept
                 })?;
+            }
+            Ask::KeepAuthority {} => keep(kept, task)?,
+            Ask::UndoAuthority {} => {
+                bring_back(kept, task)?;
+                // The open key of a root that was not sealed yet goes with it.
+                Self::put_in_order(kept)?;
+            }
+            Ask::ForgetAuthority {} => forget(kept, task)?,
+            Ask::DescribeChange {} => {
+                let mut answer = Answer::done(Some(read(kept)?.told()), None);
+                answer.replaced_by = replaced_by(kept)?;
+                return Ok(answer);
             }
             // To say which one there is; those of the domain have their own way.
             _ => {}
@@ -302,6 +315,7 @@ impl Helper {
             intermediate: new.intermediate.certificate().pem().to_owned(),
             intermediate_key: new.intermediate.key().expose_pem().into(),
             sealed_root_key: None,
+            before: kept.authority().ok().flatten().and_then(|authority| authority.before),
         })?;
         Ok(kept.erase_root_keys(Some(&new.root))?)
     }
