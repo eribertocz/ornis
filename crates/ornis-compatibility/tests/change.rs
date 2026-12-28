@@ -128,7 +128,11 @@ fn cmp_1_4_a_change_the_table_does_not_classify_gives_no_kind() {
         version_kind(&previous, &contract, OrnisChange::Invisible),
         Err(UnclassifiedChange::ContractMinor)
     );
-    let platforms = set(|row| row["platforms"] = json!(["linux-x86-64"]));
+    let platforms = set(|row| {
+        row["platforms"] = json!(["linux-x86-64"]);
+        let files = row["bundled_provider"]["files"].as_array_mut().expect("a list");
+        files.retain(|file| file["platform"] == "linux-x86-64");
+    });
     assert_eq!(
         version_kind(&previous, &platforms, OrnisChange::Invisible),
         Err(UnclassifiedChange::Platforms)
