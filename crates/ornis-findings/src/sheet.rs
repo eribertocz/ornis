@@ -112,25 +112,22 @@ fn is_identifier_text(text: &str) -> bool {
 /// A version of the delivery contract C6 that this check knows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum DeliveryContract {
-    /// C6 1.0.
-    V1_0,
     /// C6 1.1.
     V1_1,
 }
 
 impl DeliveryContract {
-    /// Every version this check knows, oldest first.
-    pub const ALL: [Self; 2] = [Self::V1_0, Self::V1_1];
+    /// Every version this check knows: before `ornis` 1.0.0, only the one in force (DLV-1.11).
+    pub const ALL: [Self; 1] = [Self::V1_1];
 
     /// The version of this text, or `None` when it is not one this check knows.
     pub fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|contract| contract.as_str() == text)
     }
 
-    /// The version as the release sheet writes it, for example `1.0`.
+    /// The version as the release sheet writes it, for example `1.1`.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::V1_0 => "1.0",
             Self::V1_1 => "1.1",
         }
     }

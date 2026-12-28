@@ -1,6 +1,6 @@
-//! A release of C6 1.0 gives byte for byte the output it gave before C6 1.1 was known (DLV-14.6):
-//! the lines, the exit code and the report of fixture releases made from every published example of
-//! 1.0, right and broken, against `golden/contract-1-0.txt`, recorded before 1.1 was added.
+//! A release of C6 1.1 gives byte for byte the output that was recorded (DLV-14.6): the lines, the exit
+//! code and the report of fixture releases made from the published examples, right and broken, against
+//! `golden/contract-1-1.txt`.
 #![allow(
     clippy::expect_used,
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
@@ -14,11 +14,11 @@ use serde_json::{Value, json};
 use std::path::Path;
 use support::{TestVerifier, accipiter_signer, written};
 
-const GOLDEN: &str = include_str!("golden/contract-1-0.txt");
+const GOLDEN: &str = include_str!("golden/contract-1-1.txt");
 const LINUX: Platform = Platform::LinuxX64;
 const LINUX_ARCHIVE: &str = "accipiter-0.9.0-linux-x86-64.tar.gz";
 
-/// A service release that meets C6 1.0.
+/// A service release that meets C6 1.1.
 fn service() -> Release {
     Release::service()
         .with_image(LINUX)
@@ -107,6 +107,7 @@ fn sheets() -> Vec<(&'static str, Release)> {
         ("backup-method", sheet("/backup/method", json!("other"))),
         ("two-directories", two_directories),
         ("unknown-contract", sheet("/delivery_contract", json!("9.0"))),
+        ("earlier-contract", sheet("/delivery_contract", json!("1.0"))),
         ("contract-not-a-version", sheet("/delivery_contract", json!("one"))),
         ("contract-absent", service().without_sheet_value("/delivery_contract")),
         ("not-json", service().with_sheet_bytes(b"{")),
@@ -115,7 +116,7 @@ fn sheets() -> Vec<(&'static str, Release)> {
 
 /// What the check gives for a release: its lines, its exit code and its report.
 fn output(name: &str, release: Release) -> String {
-    let (path, _) = written(&format!("contract-1-0-{name}"), release);
+    let (path, _) = written(&format!("contract-1-1-{name}"), release);
     let directory = ReleaseDirectory::open(&path).expect("the directory is listed");
     let trust: &Path = &path.join("trust");
     let report = check_directory(&directory, trust, &TestVerifier::default());
@@ -128,13 +129,13 @@ fn output(name: &str, release: Release) -> String {
 }
 
 #[test]
-fn dlv_14_6_a_release_of_c6_1_0_gives_the_same_bytes_as_before_1_1() {
+fn dlv_14_6_a_release_gives_the_bytes_that_were_recorded() {
     let actual: String = releases()
         .into_iter()
         .chain(sheets())
         .map(|(name, release)| output(name, release))
         .collect();
-    let recorded = Path::new(env!("CARGO_TARGET_TMPDIR")).join("contract-1-0.txt");
+    let recorded = Path::new(env!("CARGO_TARGET_TMPDIR")).join("contract-1-1.txt");
     std::fs::write(&recorded, &actual).expect("the output is written");
     for (actual, golden) in actual.split("== ").zip(GOLDEN.split("== ")) {
         assert_eq!(actual, golden);

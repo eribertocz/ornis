@@ -1,4 +1,4 @@
-//! The fixture releases of ENG-2.3: invented module releases under C6 1.0, built by the tests,
+//! The fixture releases of ENG-2.3: invented module releases under C6 1.1, built by the tests,
 //! byte-identical for the same builder, and one method per way to break a rule.
 #![allow(
     clippy::expect_used,

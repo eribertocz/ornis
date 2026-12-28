@@ -15,7 +15,6 @@ mod reader;
 mod rules;
 mod schema;
 mod text;
-mod versions;
 
 pub use configuration::{
     Bindings, Configuration, ConfigurationFormat, GeneratedSecret, IssuerKeys, Peer, PeerPlace, RoleMapping,

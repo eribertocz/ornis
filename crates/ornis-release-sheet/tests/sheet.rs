@@ -299,12 +299,31 @@ fn dlv_14_3_check_case_2_an_unknown_c6_version_is_the_only_finding() {
 }
 
 #[test]
-fn dlv_14_3_a_minor_version_this_check_does_not_know() {
-    let release = Release::tool().with_sheet_value("/delivery_contract", json!("1.2"));
-    assert_eq!(
-        findings(release),
-        [(Code::ContractUnknown, "DLV-14.3", "/delivery_contract".to_owned())]
-    );
+fn dlv_1_11_dlv_14_3_any_version_but_1_1_is_only_unknown() {
+    let unknown = [(Code::ContractUnknown, "DLV-14.3", "/delivery_contract".to_owned())];
+    for version in ["1.0", "1.2", "0.9", "2.0", "9.0"] {
+        let release = Release::tool().with_sheet_value("/delivery_contract", json!(version));
+        assert_eq!(findings(release), unknown, "{version}");
+        let more = Release::service()
+            .with_sheet_value("/delivery_contract", json!(version))
+            .with_sheet_value("/homepage", json!("https://example.com"));
+        assert_eq!(findings(more), unknown, "{version}: nothing else is said");
+    }
+}
+
+#[test]
+fn dlv_1_11_case_14c_a_sheet_of_1_0_with_peer_places_and_without() {
+    let places = json!([{"module": "mergus", "place": "published", "key": "mergus.catalog_url"}]);
+    let without = Release::service().with_sheet_value("/delivery_contract", json!("1.0"));
+    let with = without
+        .clone()
+        .with_sheet_value("/configuration/bindings/peer_places", places);
+    for release in [without, with] {
+        assert_eq!(
+            findings(release),
+            [(Code::ContractUnknown, "DLV-14.3", "/delivery_contract".to_owned())]
+        );
+    }
 }
 
 #[test]
@@ -318,7 +337,7 @@ fn dlv_14_3_a_delivery_contract_that_is_not_a_version_is_invalid() {
 #[test]
 fn dlv_5_1_the_typed_sheet() {
     let sheet = read(Release::service().with_image(FixturePlatform::LinuxX64)).expect("a valid sheet");
-    assert_eq!(sheet.delivery_contract(), DeliveryContract::V1_0);
+    assert_eq!(sheet.delivery_contract(), DeliveryContract::V1_1);
     assert_eq!(sheet.module(), Deliverer::Module(Module::Accipiter));
     assert_eq!(sheet.version().as_str(), "0.9.0");
     assert_eq!(sheet.kind(), DeliveryKind::Service);
