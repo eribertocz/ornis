@@ -31,7 +31,6 @@
     "delivery_contract": {
       "type": "string",
       "enum": [
-        "1.0",
         "1.1"
       ]
     },
@@ -1069,69 +1068,6 @@
     },
     {
       "if": {
-        "properties": {
-          "delivery_contract": {
-            "const": "1.0"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "configuration": {
-            "if": {
-              "type": "object"
-            },
-            "then": {
-              "properties": {
-                "bindings": {
-                  "not": {
-                    "anyOf": [
-                      {
-                        "required": [
-                          "peer_places"
-                        ]
-                      },
-                      {
-                        "required": [
-                          "loopback_http"
-                        ]
-                      }
-                    ]
-                  },
-                  "properties": {
-                    "issuer_keys": {
-                      "if": {
-                        "type": "object"
-                      },
-                      "then": {
-                        "not": {
-                          "anyOf": [
-                            {
-                              "required": [
-                                "scope_claim"
-                              ]
-                            }
-                          ]
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "backup": {
-            "not": {
-              "required": [
-                "while"
-              ]
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
         "anyOf": [
           {
             "required": [
@@ -1201,7 +1137,6 @@
         "properties": {
           "delivery_contract": {
             "enum": [
-              "1.0",
               "1.1"
             ]
           }

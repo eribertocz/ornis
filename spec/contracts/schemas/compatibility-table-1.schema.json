@@ -54,9 +54,11 @@
         "delivery_contract",
         "platforms",
         "modules",
+        "sheets",
         "not_included",
         "bundled_provider",
-        "tested_commit"
+        "tested_commit",
+        "clients"
       ],
       "properties": {
         "ornis": {
@@ -93,7 +95,7 @@
         },
         "sheets": {
           "type": "object",
-          "description": "The SHA-256 of the release sheet of each module (CMP-1.5); from 0.3.0",
+          "description": "The SHA-256 of the release sheet of each module (CMP-1.5)",
           "propertyNames": {
             "$ref": "#/$defs/module"
           },
@@ -132,7 +134,8 @@
               "required": [
                 "name",
                 "version",
-                "signer"
+                "signer",
+                "files"
               ],
               "properties": {
                 "name": {
@@ -267,7 +270,8 @@
               "redirect_paths",
               "sign_out_paths",
               "back_channel_logout_path",
-              "offline_access"
+              "offline_access",
+              "scopes"
             ],
             "properties": {
               "redirect_paths": {

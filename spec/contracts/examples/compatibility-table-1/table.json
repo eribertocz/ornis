@@ -4,7 +4,7 @@
     {
       "ornis": "0.4.0",
       "status": "current",
-      "delivery_contract": "1.0",
+      "delivery_contract": "1.2",
       "platforms": [
         "linux-x86-64",
         "macos-x86-64",
@@ -73,7 +73,7 @@
     {
       "ornis": "0.3.0",
       "status": "withdrawn",
-      "delivery_contract": "1.0",
+      "delivery_contract": "1.1",
       "platforms": [
         "linux-x86-64",
         "macos-x86-64",
