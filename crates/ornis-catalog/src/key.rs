@@ -134,8 +134,8 @@ keys! {
     /// The key of an error a person reads (EXP-4.1): the catalog holds what happened under
     /// `<key>.happened` and what to do next under `<key>.next`.
     ErrorKey
-    CONFIGURATION_UNKNOWN_KEY = "error.configuration.unknown-key";
-    CONFIGURATION_INVALID_VALUE = "error.configuration.invalid-value";
+    CONFIGURATION_KEY_UNKNOWN = "error.configuration.key-unknown";
+    CONFIGURATION_VALUE_INVALID = "error.configuration.value-invalid";
     CONFIGURATION_FORMAT = "error.configuration.format";
     CONFIGURATION_UNREADABLE = "error.configuration.unreadable";
     BUSY = "error.busy";

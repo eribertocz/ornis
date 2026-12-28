@@ -1,8 +1,8 @@
 # The texts a person reads, in English (ENG-1.9), as `spec/reference/texts.md` gives them.
-"error.configuration.unknown-key.happened" = "The file {file} has a key that does not exist: {key}."
-"error.configuration.unknown-key.next" = "Remove the key or correct its name, and start again."
-"error.configuration.invalid-value.happened" = "The key {key} of the file {file} has a value that is not valid."
-"error.configuration.invalid-value.next" = "Correct the value of the key, and start again."
+"error.configuration.key-unknown.happened" = "Line {line} of the file {file} has a key that does not exist: {key}."
+"error.configuration.key-unknown.next" = "Write one of these in its place, or remove it, and start again: {keys}"
+"error.configuration.value-invalid.happened" = "Line {line} of the file {file} has a value that is not valid for the key {key}."
+"error.configuration.value-invalid.next" = "Write it in this form, and start again: {forms}"
 "error.configuration.format.happened" = "The file {file} is not valid TOML at line {line}."
 "error.configuration.format.next" = "Correct that line, and start again."
 "error.configuration.unreadable.happened" = "The file {file} cannot be read."

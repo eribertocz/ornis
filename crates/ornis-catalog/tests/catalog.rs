@@ -113,17 +113,19 @@ fn exp_4_1_every_error_says_what_happened_and_what_to_do_beside_its_code() {
             assert!(!text.happened.contains("ORN_"));
         }
     }
-    let error = ErrorMessage::new(ErrorKey::CONFIGURATION_INVALID_VALUE, Some("ORN_CFG_INVALID"))
+    let error = ErrorMessage::new(ErrorKey::CONFIGURATION_VALUE_INVALID, Some("ORN_CFG_INVALID"))
+        .with("line", "7")
         .with("key", "schedule.quiet_hour")
-        .with("file", "ornis.toml");
+        .with("file", "ornis.toml")
+        .with("forms", "\"02:30\"");
     assert_eq!(
         catalogs
             .of(Language::ENGLISH)
             .expect("a catalog")
             .render_error(&error)
             .line(),
-        "The key schedule.quiet_hour of the file ornis.toml has a value that is not valid. \
-         Correct the value of the key, and start again. [ORN_CFG_INVALID]"
+        "Line 7 of the file ornis.toml has a value that is not valid for the key schedule.quiet_hour. \
+         Write it in this form, and start again: \"02:30\" [ORN_CFG_INVALID]"
     );
 }
 

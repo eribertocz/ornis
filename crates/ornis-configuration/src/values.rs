@@ -10,6 +10,9 @@ macro_rules! words {
         }
 
         impl $kind {
+            /// Every word, in the order of CFG-2.
+            pub(crate) const WORDS: &'static [&'static str] = &[$($word),*];
+
             /// The value of the word `text`.
             pub fn parse(text: &str) -> Option<Self> {
                 match text {

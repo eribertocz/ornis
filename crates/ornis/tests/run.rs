@@ -80,14 +80,16 @@ fn prc_7_5_and_cfg_1_1_an_invalid_configuration_is_told_and_exits_1() {
         let (code, shown) = program.run(&folders, "es", async {}).await;
         assert_eq!(code, FAILED);
         let file = folders.configuration.join("ornis.toml").display().to_string();
-        let error = |key, name: &str| {
+        let error = |key, name: &str, line: &str| {
             ErrorMessage::new(key, Some("ORN_CFG_INVALID"))
                 .with("file", file.clone())
                 .with("key", name)
+                .with("line", line)
         };
         let errors = [
-            error(ErrorKey::CONFIGURATION_UNKNOWN_KEY, "mail.port"),
-            error(ErrorKey::CONFIGURATION_INVALID_VALUE, "schedule.quiet_hour"),
+            error(ErrorKey::CONFIGURATION_KEY_UNKNOWN, "mail.port", "4")
+                .with("keys", "mail.security, mail.sender, mail.server, mail.user"),
+            error(ErrorKey::CONFIGURATION_VALUE_INVALID, "schedule.quiet_hour", "2").with("forms", "\"02:30\""),
         ];
         let catalogs = Catalogs::read().expect("the catalogs");
         let spanish = catalogs
@@ -102,7 +104,7 @@ fn prc_7_5_and_cfg_1_1_an_invalid_configuration_is_told_and_exits_1() {
                 .all(|line| line.level == Level::Error && line.task.is_none())
         );
         assert_eq!(lines.len(), 2);
-        assert!(lines[0].message.starts_with("The file ") && lines[0].message.ends_with("[ORN_CFG_INVALID]"));
+        assert!(lines[0].message.starts_with("Line 4 of the file ") && lines[0].message.ends_with("[ORN_CFG_INVALID]"));
         let written = std::fs::read_dir(&folders.state).expect("the state folder").count();
         assert_eq!(written, 0, "nothing is written before the configuration is valid");
     });

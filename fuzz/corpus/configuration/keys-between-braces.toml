@@ -1,0 +1,5 @@
+backup = {
+  daily_kept = 0,
+  hourly = 1,
+}
+zebra."a.b" = 1
