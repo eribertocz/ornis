@@ -8,7 +8,7 @@ use ornis_backup::{BackupError, SigningKey, read_opened};
 fuzz_target!(|data: &[u8]| {
     // The seed of the corpus is signed by this key.
     let signing = SigningKey::parse(&"07".repeat(32)).expect("a key");
-    match read_opened(data, &signing.signer()) {
+    match read_opened(data, &[signing.signer()]) {
         Ok(checked) => {
             let manifest = checked.manifest();
             assert_eq!(manifest.parts[0].name, "ornis");

@@ -110,7 +110,8 @@ fn check_log(output: &str) {
 fn prc_7_5_case_7e_exit_2_without_its_folders() {
     for arguments in [&[][..], &["run"], &["run", "--state", "x"], &["other"]] {
         let output = ornis().args(arguments).output().expect("it runs");
-        let usage = "ornis run --configuration <folder> --state <folder>\nornis --version\n";
+        let usage =
+            "ornis run --configuration <folder> --state <folder>\nornis --version\nornis allow-new-recovery-key\n";
         assert_eq!(texts(&output), (Some(2), String::new(), usage.to_owned()));
     }
     let output = ornis().arg("--version").output().expect("it runs");

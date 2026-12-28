@@ -5,10 +5,14 @@
     reason = "test support, not used whole by every test program"
 )]
 
+#[path = "faults.rs"]
+pub mod faults;
+
+use faults::Faults;
 use ornis::identity::{ProviderAddress, ProviderHost, ProviderPhase, ProviderRun};
 use ornis::office::OfficeError;
-use ornis_identity::Secret;
 use ornis_identity::exchange::{Answer, LocalProvider, NoAnswer, Request};
+use ornis_identity::{Answered, ProviderError, Secret};
 use ornis_module::Layout;
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_services::SystemError;
@@ -29,6 +33,12 @@ struct State {
     starts: VecDeque<ProviderPhase>,
     asked: Vec<String>,
     fails: Option<&'static str>,
+    signing_key: u32,
+    /// Whether the command that changes it changes it, although it fails.
+    command: Option<bool>,
+    /// Whether it does not start any more once that command ran.
+    is_dead: bool,
+    faults: Faults,
 }
 
 /// A service in memory. Its copies are the same.
@@ -69,11 +79,49 @@ impl SimulatedHost {
         self.state().key.clone()
     }
 
+    pub fn is_ready(&self) -> bool {
+        self.phase() == ProviderPhase::Ready
+    }
+
+    /// Every time from now on, the command of the key fails: `with` says whether it changes the key.
+    pub fn break_the_command(&self, with: Option<bool>) {
+        self.state().command = with;
+    }
+
+    /// From now on it does not start any more after that command, or it does again.
+    pub fn is_dead_after_the_command(&self, is_dead: bool) {
+        self.state().is_dead = is_dead;
+    }
+
+    /// How many keys signed its tokens before this one.
+    pub fn signing_key(&self) -> u32 {
+        self.state().signing_key
+    }
+
     pub fn setting(&self, name: &str) -> Option<String> {
         self.state().settings.as_ref()?.get(name).cloned()
     }
 
+    /// The same service, whose calls `faults` counts and breaks.
+    pub fn with(faults: Faults) -> Self {
+        let host = Self::default();
+        host.state().faults = faults;
+        host
+    }
+
+    /// One call to the provider itself, counted with those of its service.
+    pub fn counted<T>(&self, done: impl FnOnce() -> Answered<T>) -> Answered<T> {
+        let faults = self.state().faults.clone();
+        faults.call(|| Err(ProviderError::Unreachable), done)
+    }
+
     fn call(&self, name: &str, change: impl FnOnce(&mut State)) -> Result<(), OfficeError> {
+        let faults = self.state().faults.clone();
+        let broken = || Err(OfficeError::System(SystemError::Failed(ErrorKind::Other, None)));
+        faults.call(broken, || self.do_it(name, change))
+    }
+
+    fn do_it(&self, name: &str, change: impl FnOnce(&mut State)) -> Result<(), OfficeError> {
         let mut state = self.state();
         state.asked.push(name.to_owned());
         if state.fails == Some(name) {
@@ -113,12 +161,28 @@ impl ProviderHost for SimulatedHost {
 
     fn start(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
         self.call("start", |state| {
-            state.phase = Some(state.starts.pop_front().unwrap_or(ProviderPhase::Ready));
+            let is_dead = state.is_dead && state.signing_key > 0;
+            let usual = if is_dead {
+                ProviderPhase::Stopped
+            } else {
+                ProviderPhase::Ready
+            };
+            state.phase = Some(state.starts.pop_front().unwrap_or(usual));
         })
     }
 
     fn stop(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
         self.call("stop", |state| state.phase = Some(ProviderPhase::Stopped))
+    }
+
+    fn rotate_key(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
+        // The real one refuses while the provider runs.
+        let is_stopped = self.phase() == ProviderPhase::Stopped;
+        let broken = self.state().command;
+        let does = is_stopped && broken != Some(false);
+        self.call("rotate key", |state| state.signing_key += u32::from(does))?;
+        let fails = OfficeError::Running;
+        (is_stopped && broken.is_none()).then_some(()).ok_or(fails)
     }
 
     fn renew(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
@@ -139,12 +203,18 @@ impl ProviderHost for SimulatedHost {
 /// The way to it: it answers while it is ready.
 impl LocalProvider for SimulatedHost {
     fn exchange(&self, request: &Request) -> Result<Answer, NoAnswer> {
-        assert_eq!((request.method.as_str(), request.target.as_str()), ("GET", "/healthz"));
+        assert_eq!(request.method, "GET");
         let is_ready = self.phase() == ProviderPhase::Ready;
-        let answer = Answer {
+        let mut answer = Answer {
             status: 204,
             ..Answer::default()
         };
+        if request.target == "/.well-known/jwks.json" {
+            answer.body = format!(r#"{{"keys":[{{"kid":"{}"}}]}}"#, self.signing_key()).into_bytes();
+            answer.status = 200;
+        } else {
+            assert_eq!(request.target, "/healthz");
+        }
         is_ready.then_some(answer).ok_or(NoAnswer::Silent)
     }
 }

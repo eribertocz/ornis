@@ -37,7 +37,12 @@ fn arc_1_3_every_operation_of_the_schema_is_read_and_every_answer_is_of_its_sche
     let world = World::new();
     for request in examples {
         assert!(is_valid(&requests, request), "{request}");
-        let answer = world.ask(&request["operation"]);
+        let operation = &request["operation"];
+        let answer = if operation["kind"] == "allow-new-recovery-key" {
+            world.administrator(operation)
+        } else {
+            world.ask(operation)
+        };
         assert!(is_valid(&answers, &answer), "{answer}");
         assert_ne!(answer["reason"], "invalid", "{request}");
     }

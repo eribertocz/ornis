@@ -5,6 +5,7 @@ use crate::engine::Engine;
 use crate::failure::TaskError;
 use crate::hold::HOLD_FILE;
 use crate::journal::{Journal, Progress, Task};
+use crate::step::Step;
 use ornis_random::TaskIdentifier;
 use ornis_record::Outcome;
 
@@ -81,14 +82,32 @@ impl Engine {
         let Some((position, assistant)) = known else {
             return Err(task.unsettled());
         };
-        if forward && assistant.finishes(step) {
-            return match self.go_on(&assistant, task, position) {
-                Ok(()) => Ok(true),
-                Err(TaskError::Undone(_)) => Ok(false),
-                Err(error) => Err(error),
-            };
+        let did_nothing =
+            |step: &dyn Step| step.is_only_finished() && step.did_nothing(&self.context(task.journal.task));
+        let is_as_before = || {
+            assistant
+                .steps
+                .get(position)
+                .is_some_and(|step| did_nothing(step.as_ref()))
+        };
+        if forward && assistant.finishes(step) && !is_as_before() {
+            return self.finish_from(&assistant, task, position);
         }
         self.undo(&assistant, task, position + 1)?;
         Ok(false)
+    }
+
+    /// Go on with the task from the step at `position`; whether it is finished, and not undone.
+    pub(crate) fn finish_from(
+        &self,
+        assistant: &Assistant,
+        task: &mut Task,
+        position: usize,
+    ) -> Result<bool, TaskError> {
+        match self.go_on(assistant, task, position) {
+            Ok(()) => Ok(true),
+            Err(TaskError::Undone(_)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 }

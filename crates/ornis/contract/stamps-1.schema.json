@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of stamps.jsonl",
+  "description": "One stamp of the record by a time-stamping service, in the state folder of ornis (BKP-4.7). The file is only added to.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "entry",
+    "head",
+    "instant",
+    "service",
+    "token"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "entry": {
+      "description": "The number of the entry of the record whose digest was stamped.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "head": {
+      "description": "The SHA-256 of that entry, the head of record-head.json then.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "instant": {
+      "description": "The instant of the answer, by the clock of the service.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "service": {
+      "description": "The address of the service.",
+      "type": "string"
+    },
+    "token": {
+      "description": "The token of RFC 3161 in base64, with the certificates of who signed it.",
+      "type": "string"
+    }
+  }
+}

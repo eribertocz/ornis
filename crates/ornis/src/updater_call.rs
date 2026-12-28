@@ -104,6 +104,17 @@ pub enum Secret {
         /// The secret.
         value: String,
     },
+    /// Another client secret, in a rotation: the updater keeps the one that is there until the same task ends it.
+    RotatedClient {
+        /// The identifier of the issuer entry; none for the client of `ornis` itself in the bundled provider.
+        issuer: Option<String>,
+        /// The secret.
+        value: Zeroizing<String>,
+    },
+    /// Bring back the client secrets that this same task replaced.
+    UndoRotated {},
+    /// Forget them.
+    SettleRotated {},
     /// A leaf of the local authority, whose key the updater makes. The one that is there stays until two thirds
     /// of its life, unless `again`.
     Leaf {

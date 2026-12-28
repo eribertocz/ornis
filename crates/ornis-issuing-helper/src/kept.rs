@@ -60,6 +60,27 @@ pub struct KeptAuthority {
     pub intermediate_key: WipedText,
     /// The root key sealed to the recovery key, or `null` until it is.
     pub sealed_root_key: Option<String>,
+    /// The authority that a task may still bring back (SEC-5.3), or `null`.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub before: Option<EarlierAuthority>,
+}
+
+/// The authority as it was when a task began to change it, always with its root key sealed.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EarlierAuthority {
+    /// The task, which alone brings it back.
+    pub task: String,
+    /// The label of the installation.
+    pub installation: String,
+    /// The root, in PEM.
+    pub root: String,
+    /// The intermediate, in PEM.
+    pub intermediate: String,
+    /// The key of the intermediate, in PEM.
+    pub intermediate_key: WipedText,
+    /// The root key sealed to the recovery key.
+    pub sealed_root_key: String,
 }
 
 /// The folder of the helper.

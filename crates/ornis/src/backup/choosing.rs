@@ -6,8 +6,9 @@ use crate::updater_call::{Action, Operation, UpdaterError, Usage, ask_for};
 use ornis_catalog::{ErrorKey, ErrorMessage, Key};
 use ornis_durable::{DiskError, FileName};
 use ornis_findings::Code;
+use ornis_local_call::Caller;
 use ornis_module::{ServiceName, System};
-use ornis_random::TaskIdentifier;
+use ornis_random::{Randomness, TaskIdentifier};
 use ornis_schedule::ASK_AGAIN;
 use ornis_services::is_hidden_from_ornis;
 use ornis_task::LOCK_FILE;
@@ -71,26 +72,35 @@ fn next_step(reason: &str) -> Option<Key> {
     }
 }
 
-impl BackupDoors {
-    /// Let the updater make the folder of the backups in `chosen` (PRC-5.2, operation 8). What the person has to read before
-    /// it is used: `folder.no-owners`, for a disk that keeps no owner of its files. The folder in use does not change.
-    pub fn allow(&self, chosen: &Path) -> Result<Option<Key>, NotAllowed> {
-        let folder = chosen.display().to_string();
-        let task = TaskIdentifier::draw(self.randomness.as_ref());
-        let task = task.map_err(|_| NotAllowed::Updater(UpdaterError::Answer))?;
-        let operation = Operation::AllowFolder {
-            folder: folder.clone(),
-            usage: Usage::Backups,
-        };
-        match ask_for(self.office.updater.as_ref(), task, &operation) {
-            Ok(answer) => Ok((answer.keeps_owners == Some(false)).then_some(Key::FOLDER_NO_OWNERS)),
-            Err(UpdaterError::Refused(answer)) if answer.code.as_deref() == Some(Code::FolderRefused.as_str()) => {
-                let error = ErrorMessage::new(ErrorKey::FOLDER_REFUSED, Some(Code::FolderRefused.as_str()));
-                let next = answer.reason.as_deref().and_then(next_step);
-                Err(NotAllowed::Refused(error.with("folder", folder), next))
-            }
-            Err(error) => Err(NotAllowed::Updater(error)),
+/// Let the updater, at the other end of `updater`, make the folder of `usage` in `chosen` (PRC-5.2, operation 8). What the
+/// person has to read before it is used: `folder.no-owners`, for a disk that keeps no owner of its files.
+pub fn allow_folder(
+    updater: &dyn Caller,
+    randomness: &dyn Randomness,
+    (chosen, usage): (&Path, Usage),
+) -> Result<Option<Key>, NotAllowed> {
+    let folder = chosen.display().to_string();
+    let task = TaskIdentifier::draw(randomness).map_err(|_| NotAllowed::Updater(UpdaterError::Answer))?;
+    let operation = Operation::AllowFolder {
+        folder: folder.clone(),
+        usage,
+    };
+    match ask_for(updater, task, &operation) {
+        Ok(answer) => Ok((answer.keeps_owners == Some(false)).then_some(Key::FOLDER_NO_OWNERS)),
+        Err(UpdaterError::Refused(answer)) if answer.code.as_deref() == Some(Code::FolderRefused.as_str()) => {
+            let error = ErrorMessage::new(ErrorKey::FOLDER_REFUSED, Some(Code::FolderRefused.as_str()));
+            let next = answer.reason.as_deref().and_then(next_step);
+            Err(NotAllowed::Refused(error.with("folder", folder), next))
         }
+        Err(error) => Err(NotAllowed::Updater(error)),
+    }
+}
+
+impl BackupDoors {
+    /// Let the updater make the folder of the backups in `chosen`. The folder in use does not change.
+    pub fn allow(&self, chosen: &Path) -> Result<Option<Key>, NotAllowed> {
+        let asked = (chosen, Usage::Backups);
+        allow_folder(self.office.updater.as_ref(), self.randomness.as_ref(), asked)
     }
 
     /// Use the folder `chosen` of the configuration, when it is another than the one in use. The backups of that one stay

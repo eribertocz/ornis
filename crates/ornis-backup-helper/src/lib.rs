@@ -2,6 +2,8 @@
 //! `ornis` only inside a backup, encrypted to the two keys of BKP-2.2 and signed with a key that nobody else has, and
 //! it opens one again only for the weekly test.
 //!
+//! Its second call has one operation, and only for an administrator of the computer: to allow a new recovery key (BKP-2.11).
+//!
 //! It trusts neither who calls nor what it reads. `ornis` asks for an operation, and the helper sees by itself which row
 //! is installed, which places its sheets declare and which keys count. A module that was taken over writes in its places:
 //! everything there is opened from a folder held open, no link is followed, and what is not a plain file of an account of
@@ -16,7 +18,10 @@ mod making;
 mod message;
 mod places;
 mod refusal;
+mod rotation;
 mod row;
+#[cfg(any(target_os = "linux", windows))]
+mod serving;
 #[cfg(target_os = "linux")]
 mod serving_linux;
 #[cfg(windows)]
@@ -30,7 +35,7 @@ mod walk;
 
 pub use authority::Authority;
 pub use helper::{AskAuthority, Helper, Parts};
-pub use kept::{KEYS_FILE, Kept, Keys};
+pub use kept::{AllowedBy, KEYS_FILE, Kept, Keys};
 pub use message::{Answer, Ask, Outcome, Request, Told, Typed, parse};
 pub use places::{Filling, Found, LeftOut, Places, Visit};
 pub use refusal::Refusal;

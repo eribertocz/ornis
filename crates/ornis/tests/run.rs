@@ -50,6 +50,7 @@ fn prc_7_5_the_arguments_are_the_two_folders_or_the_version() {
     assert_eq!(read("run --configuration a --state b"), expected);
     assert_eq!(read("run --state b --configuration a"), expected);
     assert_eq!(read("--version"), Some(Command::Version));
+    assert_eq!(read("allow-new-recovery-key"), Some(Command::AllowNewRecoveryKey));
     for wrong in [
         "",
         "run",
@@ -60,6 +61,7 @@ fn prc_7_5_the_arguments_are_the_two_folders_or_the_version() {
         "run --configuration a --state b c",
         "run a b",
         "--version run",
+        "allow-new-recovery-key yes",
         "stop",
     ] {
         assert_eq!(read(wrong), None, "{wrong}");

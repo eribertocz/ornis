@@ -5,13 +5,16 @@ use std::path::PathBuf;
 
 /// What standard error shows for wrong arguments: the command lines, which are no sentence of a
 /// language.
-pub const USAGE: &str = "ornis run --configuration <folder> --state <folder>\nornis --version\n";
+pub const USAGE: &str =
+    "ornis run --configuration <folder> --state <folder>\nornis --version\nornis allow-new-recovery-key\n";
 
 /// What the arguments ask for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     /// `run`: start and go on until the stop signal.
     Run(Folders),
+    /// `allow-new-recovery-key`: an administrator of the computer allows one new recovery key (BKP-2.11).
+    AllowNewRecoveryKey,
     /// `--version`.
     Version,
 }
@@ -32,6 +35,9 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Option<Command> {
     let first = arguments.next()?;
     if first == "--version" {
         return arguments.next().is_none().then_some(Command::Version);
+    }
+    if first == "allow-new-recovery-key" {
+        return arguments.next().is_none().then_some(Command::AllowNewRecoveryKey);
     }
     if first != "run" {
         return None;

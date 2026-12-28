@@ -65,6 +65,14 @@ pub enum Ask {
         /// The recovery key.
         recovery: Typed,
     },
+    /// Of `ornis`: keep the authority as it is now, so that this task may bring it back (SEC-5.3).
+    KeepAuthority {},
+    /// Of `ornis`: bring back the authority that this same task kept.
+    UndoAuthority {},
+    /// Of `ornis`: forget the authority that this same task kept: the new one works.
+    ForgetAuthority {},
+    /// Of `ornis`: say which task replaced the authority that is kept, once its root key is sealed.
+    DescribeChange {},
     /// Of `ornis`: say which permission of the domain there is, without its key.
     DescribePermission {},
     /// Of `ornis`: take this permission of the domain, once the server accepted it (NET-3.8).
@@ -112,6 +120,10 @@ impl Ask {
             Self::Seal { .. } => "seal",
             Self::SealAgain { .. } => "seal-again",
             Self::RenewIntermediate { .. } => "renew-intermediate",
+            Self::KeepAuthority {} => "keep-authority",
+            Self::UndoAuthority {} => "undo-authority",
+            Self::ForgetAuthority {} => "forget-authority",
+            Self::DescribeChange {} => "describe-change",
             Self::DescribePermission {} => "describe-permission",
             Self::Permit { .. } => "permit",
             Self::UndoPermit {} => "undo-permit",
@@ -240,6 +252,9 @@ pub struct Answer {
     /// Whether the server answers the value that was asked.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_there: Option<bool>,
+    /// The task that replaced the authority that is kept, when it was asked and one did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<String>,
 }
 
 impl Answer {
@@ -253,6 +268,7 @@ impl Answer {
             chain,
             permission: None,
             is_there: None,
+            replaced_by: None,
         }
     }
 
@@ -266,6 +282,7 @@ impl Answer {
             chain: None,
             permission: None,
             is_there: None,
+            replaced_by: None,
         }
     }
 

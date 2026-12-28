@@ -110,6 +110,9 @@ pub enum Action {
     /// A key was replaced.
     #[serde(rename = "key.rotated")]
     KeyRotated,
+    /// An administrator reviewed the change of the recovery key (BKP-2.11).
+    #[serde(rename = "key.reviewed")]
+    KeyReviewed,
     /// Something offered was marked "Not wanted".
     #[serde(rename = "choice.not_wanted")]
     ChoiceNotWanted,

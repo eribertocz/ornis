@@ -92,6 +92,12 @@ depends_on = [
 layer = "tasks"
 depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-random", "ornis-record"]
 
+# The doors of who holds each key of the installation, and the order in which a rotation changes them (SEC-5, BKP-2.11). The
+# program `ornis` makes of it the steps of the one engine.
+[crates.ornis-key-rotation]
+layer = "doors"
+depends_on = ["ornis-catalog", "ornis-random"]
+
 # The doors of TEC-3, each the only crate allowed `unsafe` for its system.
 [crates.ornis-windows]
 layer = "system"
@@ -198,6 +204,7 @@ depends_on = [
     "ornis-findings",
     "ornis-firewall",
     "ornis-identity",
+    "ornis-key-rotation",
     "ornis-local-call",
     "ornis-mail",
     "ornis-module",
@@ -211,10 +218,16 @@ depends_on = [
     "ornis-release-files",
     "ornis-release-sheet",
     "ornis-schedule",
+    "ornis-seals",
     "ornis-services",
     "ornis-task",
     "ornis-windows",
 ]
+
+# The outside proof of the record: the question to a time-stamping service and the check of its answer (BKP-4.7).
+[crates.ornis-seals]
+layer = "doors"
+depends_on = ["ornis-random"]
 
 # The program that runs one service and keeps its log (PRC-2.1, PRC-8.6).
 [crates.ornis-service-host]

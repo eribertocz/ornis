@@ -77,7 +77,7 @@ fn idp_4_3_case_5s_only_the_program_that_the_table_names_is_the_provider() {
     altered[3] ^= 1;
     for (test, program) in [
         ("byte", Some(&altered[..])),
-        ("version", Some(&b"3.2.0"[..])),
+        ("older-program", Some(&b"3.2.0"[..])),
         ("none", None),
     ] {
         is_unverified(&with_provider(test, row(digest.clone()), program), PROGRAM);

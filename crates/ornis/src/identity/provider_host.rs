@@ -5,7 +5,7 @@ use crate::office::{Office, OfficeError, replace_shared};
 use crate::updater_call::{Action, Operation, Secret as Given, ask};
 use ornis_durable::Version;
 use ornis_identity::Secret;
-use ornis_module::{Hosted, Owner, ProviderSettings, provider_secret};
+use ornis_module::{Hosted, Owner, ProviderSettings, ROTATE_KEY, provider_secret};
 use ornis_random::TaskIdentifier;
 use ornis_services::{Phase, SystemError};
 use std::collections::BTreeMap;
@@ -56,6 +56,10 @@ pub trait ProviderHost: Send + Sync {
 
     /// Stop it, and wait until it has ended.
     fn stop(&self, task: TaskIdentifier) -> Result<(), OfficeError>;
+
+    /// Make another key in the place of the one that signs its tokens, while it is stopped (SEC-5.1). When it fails, the key
+    /// is the one of before.
+    fn rotate_key(&self, task: TaskIdentifier) -> Result<(), OfficeError>;
 
     /// Give it a new folder and start it (PRC-5.2, operation 11).
     fn renew(&self, task: TaskIdentifier) -> Result<(), OfficeError>;
@@ -159,6 +163,10 @@ impl ProviderHost for OfficeProvider {
 
     fn stop(&self, task: TaskIdentifier) -> Result<(), OfficeError> {
         self.office.act(task, &Owner::Provider.service(), Action::Stop)
+    }
+
+    fn rotate_key(&self, task: TaskIdentifier) -> Result<(), OfficeError> {
+        self.office.run(task, &Owner::Provider.command(ROTATE_KEY))
     }
 
     fn renew(&self, task: TaskIdentifier) -> Result<(), OfficeError> {

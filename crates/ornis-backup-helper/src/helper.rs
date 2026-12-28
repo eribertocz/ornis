@@ -10,7 +10,7 @@ use ornis_backup::Checked;
 use ornis_catalog::{LogKey, log_message};
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
-use ornis_local_call::Stream;
+use ornis_local_call::{CallerKind, Stream};
 use ornis_module::{Folder, Layout};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_release_files::Platform;
@@ -124,13 +124,18 @@ impl Helper {
             .map(|(_, checked)| checked.clone())
     }
 
-    /// Answer one message, whose content comes and goes by `stream`. What is not exactly a request does nothing.
-    pub fn answer(&self, message: &[u8], stream: &mut dyn Stream) -> Vec<u8> {
+    /// Answer one message of `caller`, whose content comes and goes by `stream`. What is not exactly a request, or not one
+    /// for `caller`, does nothing.
+    pub fn answer(&self, caller: CallerKind, message: &[u8], stream: &mut dyn Stream) -> Vec<u8> {
         let Some(Request { task, operation, .. }) = parse(message) else {
             self.say(None, "none", Some(&Refusal::Invalid));
             return Refusal::Invalid.answer().written();
         };
-        let done = self.operate(task, &operation, stream);
+        let done = if operation.is_open_to(caller) {
+            self.operate(task, &operation, stream)
+        } else {
+            Err(Refusal::WrongCaller)
+        };
         self.say(Some(task), operation.name(), done.as_ref().err());
         let answer = done.map_or_else(
             |refusal| refusal.answer(),
@@ -146,20 +151,13 @@ impl Helper {
         let nothing = |()| Told::default();
         match operation {
             Ask::Describe {} => self.describe(),
-            Ask::MakeRecoveryKey {} => {
-                if self.parts.kept.keys()?.is_some_and(|keys| keys.is_confirmed) {
-                    return Err(Refusal::Confirmed);
-                }
-                let recovery = self.parts.kept.make(self.parts.randomness.as_ref())?;
-                Ok(Told {
-                    recovery_key: Some(recovery.expose()),
-                    ..self.describe()?
-                })
-            }
-            Ask::ConfirmRecoveryKey {} => {
-                let is_there = self.parts.kept.confirm()?;
-                is_there.then(Told::default).ok_or(Refusal::NoRecoveryKey)
-            }
+            Ask::MakeRecoveryKey { recovery } => self.make_recovery_key(recovery.as_ref()),
+            Ask::ConfirmRecoveryKey {} => self.confirm_recovery_key(),
+            Ask::ForgetRecoveryKey {} => self.forget_recovery_key().map(nothing),
+            Ask::AllowNewRecoveryKey {} => self.allow_new_recovery_key().map(nothing),
+            Ask::MakeComputerKeys {} => self.make_computer_keys(task),
+            Ask::KeepCheckCode { fingerprint } => self.keep_check_code(fingerprint).map(nothing),
+            Ask::SettleComputerKeys { backup } => self.settle_computer_keys(backup).map(nothing),
             Ask::Measure {} => self.measure(&self.row()?),
             Ask::Empty { module } => {
                 let row = self.row()?;
@@ -181,16 +179,6 @@ impl Helper {
         if let Err(refusal) = empty_all(self.parts.places.as_ref(), exchanges) {
             self.say(Some(task), "clean", Some(&refusal));
         }
-    }
-
-    /// Which keys there are, without any of them.
-    fn describe(&self) -> Result<Told, Refusal> {
-        let keys = self.parts.kept.keys()?;
-        Ok(Told {
-            is_confirmed: Some(keys.as_ref().is_some_and(|keys| keys.is_confirmed)),
-            fingerprint: keys.map(|keys| keys.signing.signer().fingerprint().to_hex()),
-            ..Told::default()
-        })
     }
 
     /// Write the line of a request: its name and how it ended, never what the message held.

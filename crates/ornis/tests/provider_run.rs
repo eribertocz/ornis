@@ -4,19 +4,20 @@
 
 #[path = "support/host.rs"]
 mod host;
+#[path = "support/prepared.rs"]
+mod prepared;
 
 use host::{SimulatedHost, address, run};
 use ornis::identity::{Preparing, ProviderPhase, ProviderRun, RunError, client_secret};
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::ManualClock;
 use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk};
-use ornis_identity::{
-    Answered, Plan, Preparation, ProviderError, ProviderFault, Secret, SimulatedProvider, console_client,
-};
+use ornis_identity::{Plan, ProviderError, ProviderFault, Secret, SimulatedProvider, console_client};
 use ornis_module::PROVIDER_SETTINGS;
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_record::{Action, Actor, ProgramActor, Record, Target};
 use ornis_task::{Assistant, Assistants, Engine, Parameters, TaskError, Waiting};
+use prepared::Prepared;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -165,39 +166,6 @@ fn idp_3_2_idp_4_2_it_follows_the_release_and_one_that_is_off_is_left_alone() {
     host.becomes(ProviderPhase::Starting);
     assert_eq!(same.look(task()), Ok(false));
     assert!(host.asked().is_empty(), "it only waits");
-}
-
-/// The provider in a preparation: its key is the one that its service has.
-struct Prepared {
-    host: SimulatedHost,
-    provider: SimulatedProvider,
-    key: Secret,
-}
-
-impl Preparation for Prepared {
-    fn close(&self) -> Answered<()> {
-        self.provider.close()
-    }
-
-    fn prepare(&self, plan: &Plan) -> Answered<()> {
-        let is_right = self.host.key().as_deref() == Some(self.key.expose());
-        let is_closed = self.host.setting("HOST").as_deref() == Some("127.0.0.1");
-        if is_right && is_closed && self.host.phase_is_ready() {
-            self.provider.prepare(plan)
-        } else {
-            Err(ProviderError::Refused(401))
-        }
-    }
-}
-
-trait IsReady {
-    fn phase_is_ready(&self) -> bool;
-}
-
-impl IsReady for SimulatedHost {
-    fn phase_is_ready(&self) -> bool {
-        ornis::identity::ProviderHost::phase(self) == ProviderPhase::Ready
-    }
 }
 
 struct World {

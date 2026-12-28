@@ -31,15 +31,23 @@ pub enum Ask {
     /// Seal it to a new recovery key, with the old one (BKP-2.5).
     SealAgain {
         /// The recovery key of before.
-        recovery: String,
+        recovery: Zeroizing<String>,
         /// The public half of the new one.
         recipient: String,
     },
     /// Make a new intermediate, with the recovery key (SEC-5.1).
     RenewIntermediate {
         /// The recovery key.
-        recovery: String,
+        recovery: Zeroizing<String>,
     },
+    /// Keep the authority as it is now, so that this task may bring it back (SEC-5.3).
+    KeepAuthority {},
+    /// Bring back the authority that this task kept.
+    UndoAuthority {},
+    /// Forget it: the new one works.
+    ForgetAuthority {},
+    /// Say which task replaced the authority that is kept, once its root key is sealed.
+    DescribeChange {},
     /// Say which permission of the domain there is, without its key (NET-3.8).
     DescribePermission {},
     /// Try this permission, and take it in the place of the one before.
@@ -114,16 +122,6 @@ pub struct ToldPermission {
     pub algorithm: String,
 }
 
-impl Drop for Ask {
-    fn drop(&mut self) {
-        if let Self::SealAgain { recovery, .. } | Self::RenewIntermediate { recovery } = self {
-            let mut bytes = std::mem::take(recovery).into_bytes();
-            bytes.fill(0);
-            std::hint::black_box(&bytes);
-        }
-    }
-}
-
 impl fmt::Debug for Ask {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         // A recovery key may be inside: nothing of it is shown (PRI-6).
@@ -162,6 +160,7 @@ struct Answer {
     _chain: Option<String>,
     permission: Option<ToldPermission>,
     is_there: Option<bool>,
+    replaced_by: Option<String>,
 }
 
 /// What the helper told when it did what was asked.
@@ -173,6 +172,8 @@ pub struct Told {
     pub permission: Option<ToldPermission>,
     /// Whether the DNS server answers the value that was asked.
     pub is_there: bool,
+    /// The task that replaced the authority that is kept, when it was asked and one did.
+    pub replaced_by: Option<String>,
 }
 
 /// Why the helper did not do it.
@@ -211,6 +212,7 @@ pub fn read(answer: &[u8]) -> Result<Told, IssuingError> {
             authority: answer.authority,
             permission: answer.permission,
             is_there: answer.is_there.unwrap_or_default(),
+            replaced_by: answer.replaced_by,
         }),
         ("refused" | "failed", Some(reason)) => Err(IssuingError::Refused(reason)),
         _ => Err(IssuingError::Answer),

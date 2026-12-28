@@ -82,8 +82,13 @@ fn is_of(kind: &Value, value: &Value) -> bool {
 
 /// The forms of pattern in use: an instant in seconds, the identifier of a task, a checksum, and the value of a challenge.
 fn matches_pattern(pattern: &str, text: &str) -> bool {
-    if pattern == "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" {
-        let form = "dddd-dd-ddTdd:dd:ddZ".bytes();
+    let form = match pattern {
+        "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" => Some("dddd-dd-ddTdd:dd:ddZ"),
+        "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" => Some("dddd-dd-ddTdd:dd:dd.dddZ"),
+        _ => None,
+    };
+    if let Some(form) = form {
+        let form = form.bytes();
         let is_it = |(form, byte): (u8, u8)| {
             if form == b'd' {
                 byte.is_ascii_digit()

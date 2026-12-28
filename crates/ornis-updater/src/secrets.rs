@@ -6,8 +6,8 @@ use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_findings::Module;
 use ornis_module::{
-    Folder, Installation, IssuerIdentifier, Owner, Purpose, SecretKind, SecretPlace, folders_of, issuer_secret,
-    own_secret, provider_secret, secret_places,
+    Folder, Installation, Owner, Purpose, SecretKind, SecretPlace, folders_of, own_secret, provider_secret,
+    secret_places,
 };
 use ornis_release_sheet::ReleaseSheet;
 use ornis_updater_files::Installed;
@@ -29,10 +29,10 @@ impl Updater {
         let module = module.ok_or(Refusal::Unknown)?;
         let sheet = installation.sheet(module).ok_or(Refusal::Unknown)?;
         let owner = Owner::Module(module);
-        let folder = folder_of(&installation, owner)?;
-        let places = secret_places(sheet, owner, &self.layout);
         match secret {
             Secret::Generated { key } => {
+                let folder = folder_of(&installation, owner)?;
+                let places = secret_places(sheet, owner, &self.layout);
                 let place = places.iter().find(|place| place.key == *key).ok_or(Refusal::Unknown)?;
                 match place.kind {
                     // A module may protect its data with it (PRC-5.7, 1).
@@ -42,11 +42,10 @@ impl Updater {
                 }
             }
             Secret::Client { issuer, value } => {
-                let issuer = IssuerIdentifier::new(issuer).ok_or(Refusal::Unknown)?;
-                let place = issuer_secret(sheet, owner, &self.layout, &issuer).ok_or(Refusal::Unknown)?;
+                let (folder, file) = self.client_place(&installation, name, Some(issuer))?;
                 Ok(self
                     .ground
-                    .write_secrets(&folder, &[(&place.key, value.text().as_bytes())])?)
+                    .write_secrets(&folder, &[(&file, value.text().as_bytes())])?)
             }
             // The certificates have their own ways, because they answer more than the others.
             _ => Err(Refusal::Unknown),

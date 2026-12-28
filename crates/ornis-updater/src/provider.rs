@@ -127,8 +127,8 @@ impl Updater {
     fn copy(&self, renewal: &mut Renewal, services: &[Service]) -> Result<(), Refusal> {
         self.kept.write_renewal(renewal)?;
         self.empty(&[self.exchange(), self.at(ProviderPlace::New)].concat())?;
-        for command in services.iter().filter(|service| service.role == Role::Command) {
-            self.manager.run(&command.name)?;
+        for command in ["export", "import"] {
+            self.manager.run(&Owner::Provider.command(command))?;
         }
         let path = |place| self.layout.provider_place(place);
         self.ground

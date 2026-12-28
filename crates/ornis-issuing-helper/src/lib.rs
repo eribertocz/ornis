@@ -14,6 +14,7 @@ mod helper;
 mod kept;
 mod message;
 mod permission;
+mod rotation;
 #[cfg(any(target_os = "linux", windows))]
 mod serving;
 mod simulated_dns;
@@ -22,7 +23,7 @@ pub use challenges::{CHALLENGES_FILE, Challenges};
 pub use dns::{DnsError, DnsServer, SignedDns, reads_an_answer};
 pub use domain::Domain;
 pub use helper::{Helper, Refusal};
-pub use kept::{AUTHORITY_FILE, Kept, KeptAuthority, ROOT_KEY_PREFIX};
+pub use kept::{AUTHORITY_FILE, EarlierAuthority, Kept, KeptAuthority, ROOT_KEY_PREFIX};
 pub use message::{Answer, Ask, Asker, Authority, Outcome, Request, Typed, parse};
 pub use permission::{Checked, KeptPermission, PERMISSION_FILE, Permission, ToldPermission};
 #[cfg(any(target_os = "linux", windows))]

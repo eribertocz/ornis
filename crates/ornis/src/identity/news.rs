@@ -9,6 +9,9 @@ use ornis_record::{Action, Actor, Entry, Outcome, Record, TargetMember};
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
+/// What the entries of the recovery key name.
+pub const RECOVERY_KEY: &str = "recovery-key";
+
 /// The text of `action` in the record (`spec/reference/texts.md`), when it has one of its own.
 pub const fn text_of(action: Action) -> Option<Key> {
     Some(match action {
@@ -33,6 +36,7 @@ pub const fn text_of(action: Action) -> Option<Key> {
         Action::Rescue => Key::RECORD_RESCUE,
         Action::ExposureChanged => Key::RECORD_EXPOSURE_CHANGED,
         Action::KeyRotated => Key::RECORD_KEY_ROTATED,
+        Action::KeyReviewed => Key::RECORD_KEY_REVIEWED,
         Action::ChoiceNotWanted => Key::RECORD_NOT_WANTED,
         Action::TaskSettled => Key::RECORD_TASK_SETTLED,
         Action::RecordReviewed => Key::RECORD_REVIEWED,
@@ -164,6 +168,20 @@ impl News {
     }
 }
 
+/// Change `board` when `entry` says that the recovery key changed, or that an administrator reviewed that (BKP-2.11).
+fn tell_of_recovery_key(entry: &Entry, board: &mut Board, now: SystemTime) {
+    let target = &entry.target.known;
+    let is_done = target.outcome() != Some(Outcome::Undone);
+    if target.get(TargetMember::Item) != Some(RECOVERY_KEY) || !is_done {
+        return;
+    }
+    match entry.action.known() {
+        Some(Action::KeyRotated) => board.happened(Cause::RecoveryKeyChanged, 1, now),
+        Some(Action::KeyReviewed) => board.solved(&Cause::RecoveryKeyChanged),
+        _ => {}
+    }
+}
+
 /// The name of `person`, who may have been removed.
 fn name_of(people: &People, person: &Person) -> String {
     let subject = Subject::try_from(person.subject.clone()).ok();
@@ -206,6 +224,7 @@ pub fn tell(board: &mut Board, record: &Mutex<Record>, people: &People, now: Sys
         return Vec::new();
     };
     drop(record);
+    entries.iter().for_each(|entry| tell_of_recovery_key(entry, board, now));
     let news: Vec<News> = entries.iter().filter_map(News::of).collect();
     news.iter().for_each(|one| one.apply(board, people, now));
     board.tell_up_to(last);

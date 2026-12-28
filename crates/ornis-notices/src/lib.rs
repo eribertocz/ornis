@@ -12,6 +12,7 @@ mod cause;
 mod disk;
 mod mail;
 mod person;
+mod rows;
 
 pub use board::{Board, CannotClose, NOTICES_FILE, Notice};
 pub use cause::{Cause, CertificateLevel, Place, Severity};

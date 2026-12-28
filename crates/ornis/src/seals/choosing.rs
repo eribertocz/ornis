@@ -1,0 +1,122 @@
+//! What a person chooses for the outside copy (BKP-4.2, BKP-4.4): it is tried before anything is turned on.
+
+use super::copying::{Copies, Kind, NotCopied, SealDoors};
+use crate::backup::{NotAllowed, allow_folder};
+use crate::identity::Authorized;
+use crate::updater_call::Usage;
+use ornis_access::ConfirmedAction;
+use ornis_catalog::{ErrorKey, ErrorMessage, Key};
+use ornis_clock::Clock;
+use ornis_durable::DiskError;
+use ornis_findings::Code;
+use ornis_random::TaskIdentifier;
+use ornis_record::{Action, Actor, NewEntry, Target, TargetMember};
+use std::path::Path;
+use std::sync::PoisonError;
+
+/// The key of the configuration, which the entries of the record name.
+pub const SEALS_SETTING: &str = "seals.outside_copy";
+
+/// What a person chose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Chosen {
+    /// An outside copy.
+    Copy(Kind),
+    /// None: "Not wanted".
+    NotWanted,
+}
+
+/// An outside copy that works.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TurnedOn {
+    /// The addresses of the services that gave no right answer, while the other one did.
+    pub silent: Vec<String>,
+    /// What the person has to read of the disk of the folder.
+    pub to_read: Option<Key>,
+    /// Whether `ornis` sees the folder, and makes the first copy, only once it starts again.
+    pub waits_for_a_start: bool,
+}
+
+/// Why nothing was turned on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotTurnedOn {
+    /// The action was not confirmed (ACS-3.5).
+    Unconfirmed,
+    /// No service gave a right answer (`ORN_BKP_SEALS_UNREACHABLE`): what a person reads.
+    Unreachable(ErrorMessage),
+    /// The folder cannot be used.
+    Folder(NotAllowed),
+    /// The disk did not take the copy, or the record its entry.
+    Disk(DiskError),
+}
+
+impl From<DiskError> for NotTurnedOn {
+    fn from(error: DiskError) -> Self {
+        Self::Disk(error)
+    }
+}
+
+impl From<NotCopied> for NotTurnedOn {
+    fn from(error: NotCopied) -> Self {
+        let code = Some(Code::BackupSealsUnreachable.as_str());
+        match error {
+            NotCopied::Unreachable => Self::Unreachable(ErrorMessage::new(ErrorKey::SEALS_UNREACHABLE, code)),
+            NotCopied::Disk(error) => Self::Disk(error),
+        }
+    }
+}
+
+impl SealDoors {
+    /// Do what a person `authorized` by a confirmation has `chosen`: a copy is made now, and only when it is right is the choice
+    /// recorded. Whoever asks writes the configuration then.
+    pub fn choose(&self, authorized: Authorized, chosen: Chosen, clock: &dyn Clock) -> Result<TurnedOn, NotTurnedOn> {
+        let actor = authorized.actor_of(ConfirmedAction::ChangeOutsideCopy);
+        let actor = actor.map_err(|_| NotTurnedOn::Unconfirmed)?;
+        let Chosen::Copy(kind) = chosen else {
+            self.record(actor, Action::ChoiceNotWanted, clock)?;
+            return Ok(TurnedOn::default());
+        };
+        let turned_on = self.try_copy(kind)?;
+        self.record(actor, Action::SettingChanged, clock)?;
+        Ok(turned_on)
+    }
+
+    fn try_copy(&self, kind: Kind) -> Result<TurnedOn, NotTurnedOn> {
+        let to_read = match &kind {
+            Kind::Stamps(_) => None,
+            Kind::Folder(folder) => self.allow(folder)?,
+        };
+        let is_folder = matches!(kind, Kind::Folder(_));
+        let copies = Copies {
+            doors: self.clone(),
+            kind,
+        };
+        let (silent, waits_for_a_start) = match copies.copy() {
+            // The updater made the folder, and the service of Linux sees it once it starts again.
+            Err(NotCopied::Disk(DiskError::Missing)) if is_folder => (Vec::new(), true),
+            copied => (copied?, false),
+        };
+        Ok(TurnedOn {
+            silent,
+            to_read,
+            waits_for_a_start,
+        })
+    }
+
+    fn allow(&self, folder: &Path) -> Result<Option<Key>, NotTurnedOn> {
+        let asked = (folder, Usage::Seals);
+        allow_folder(self.updater.as_ref(), self.randomness.as_ref(), asked).map_err(NotTurnedOn::Folder)
+    }
+
+    fn record(&self, actor: Actor, action: Action, clock: &dyn Clock) -> Result<(), NotTurnedOn> {
+        let task = TaskIdentifier::draw(self.randomness.as_ref()).map_err(|_| DiskError::Refused)?;
+        let entry = NewEntry {
+            actor,
+            action,
+            target: Target::new().with(TargetMember::Item, SEALS_SETTING),
+            task,
+        };
+        let mut record = self.record.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(record.append(clock, entry).map_err(|error| error.0)?)
+    }
+}

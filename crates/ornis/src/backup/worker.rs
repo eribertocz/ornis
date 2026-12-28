@@ -61,6 +61,7 @@ pub(super) struct Worker {
 impl Worker {
     /// Look at what is due whatever is asked, and do each of `ordered`, until nobody listens to the `changes`.
     pub fn go_on(mut self, ordered: &Receiver<Order>, changes: &Sender<Vec<Change>>) {
+        self.backups.end_the_last();
         while changes.send(self.look()).is_ok() {
             match ordered.recv_timeout(ASK_AGAIN) {
                 Ok(order) => {

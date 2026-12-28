@@ -145,13 +145,34 @@ impl Backups {
             })?;
             let last = self.doors.kept.now().last_good().cloned();
             let last = last.ok_or_else(|| absent(&folder.path))?;
-            delete_old(&self.doors, last.instant, self.keep);
+            self.leave_only_the_new(&last);
             Ok(last)
         });
         if let Err(NotMade::Failed(failure)) = &made {
             self.keep_failed(folder.path, failure);
         }
         made
+    }
+
+    /// What follows the good backup `last`, and no task undoes.
+    fn leave_only_the_new(&self, last: &KeptBackup) {
+        delete_old(&self.doors, last, self.keep);
+        self.settle_keys(last);
+    }
+
+    /// The same, when a cut came between a good backup and the end of it (BKP-2.5).
+    pub fn end_the_last(&self) {
+        let last = self.doors.kept.now().last_good().cloned();
+        last.iter().for_each(|last| self.leave_only_the_new(last));
+    }
+
+    /// Let the keys that a rotation made take their place, now that `last` is kept, when it is the backup that proved them
+    /// (BKP-2.6). Without an answer they wait for the next one.
+    fn settle_keys(&self, last: &KeptBackup) {
+        let backup = last.instant.written();
+        if let Ok(task) = TaskIdentifier::draw(self.doors.randomness.as_ref()) {
+            let _waits = self.doors.ask(task, &Ask::SettleComputerKeys { backup });
+        }
     }
 
     /// What the task that the last run left says in the notices, now that it is `settled` (PRC-7.2): a backup that a cut
@@ -187,6 +208,8 @@ impl Backups {
             sha256: nothing.unwrap_or_default(),
             outcome: Ended::Failed,
             code: Some(code_of(failure).to_owned()),
+            check_code: None,
+            recovery: None,
         };
         // On a full disk the notice says it.
         let _kept = self.doors.kept.change(|kept| kept.backups.push(failed));

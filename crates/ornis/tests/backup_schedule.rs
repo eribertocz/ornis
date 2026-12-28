@@ -127,6 +127,24 @@ fn bkp_1_2_back_up_now_makes_one_at_once_and_only_one_at_a_time() {
     });
 }
 
+/// Case 15f: a cut came between the good backup of a new recovery key and the deletion of the earlier ones.
+#[test]
+fn bkp_2_5_case_15f_the_backups_of_an_earlier_recovery_key_are_deleted_at_the_next_look() {
+    let world = pausing("earlier-key");
+    let backups = world.backups();
+    for _ in 0..2 {
+        backups.make(&world.engine(), Actor::ORNIS).expect("a backup");
+        world.clock.advance(DAY);
+    }
+    let of_another = |kept: &mut ornis::backup::KeptBackups| kept.backups[0].recovery = Some("e".repeat(64));
+    backups.doors.kept.change(of_another).expect("kept");
+    let last = backups.doors.kept.now().backups[1].instant;
+    let mut ornis = Running::start(world, CHOSEN);
+    ornis.until("the deletion", |ornis| ornis.count() == 1);
+    let left = ornis.backups.backups.doors.kept.now().backups;
+    assert_eq!(left[0].instant, last);
+}
+
 /// Asleep for three nights: a backup that pauses waits for the next quiet hour, and one notice counts them (PRC-4.2).
 #[test]
 fn prc_4_2_and_ntc_1_5_a_backup_that_pauses_and_was_missed_is_told_once_with_its_days() {

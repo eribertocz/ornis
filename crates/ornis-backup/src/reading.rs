@@ -35,22 +35,45 @@ pub trait Place {
     fn checked(&mut self) -> Result<(), BackupError>;
 }
 
+impl Opener<'_> {
+    fn inner(&self) -> &dyn age::Identity {
+        match self {
+            Self::Installation(key) => key.inner(),
+            Self::Recovery(key) => key.inner(),
+        }
+    }
+}
+
 /// A backup whose signature and whose every checksum are right.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Checked(Manifest);
+pub struct Checked {
+    manifest: Manifest,
+    opened_by: usize,
+    signed_by: usize,
+}
 
 impl Checked {
     /// What is in it.
     pub const fn manifest(&self) -> &Manifest {
-        &self.0
+        &self.manifest
+    }
+
+    /// Which of the keys that were tried opened it, by its place among them.
+    pub const fn opened_by(&self) -> usize {
+        self.opened_by
+    }
+
+    /// Which of the signers that were known signed it, by its place among them.
+    pub const fn signed_by(&self) -> usize {
+        self.signed_by
     }
 
     /// Read the same backup again from `input`, and give every file to `place`. It is checked again: what comes now may
     /// be another file. The manifest is the one that was checked, and the reading ends at the first difference.
-    pub fn put(&self, input: impl Read, opener: Opener<'_>, place: &mut dyn Place) -> Result<(), BackupError> {
-        let mut opened = open(input, opener)?;
-        let mut instant = Some(self.0.instant);
-        for part in &self.0.parts {
+    pub fn put(&self, input: impl Read, openers: &[Opener<'_>], place: &mut dyn Place) -> Result<(), BackupError> {
+        let (mut opened, _) = open(input, openers)?;
+        let mut instant = Some(self.manifest.instant);
+        for part in &self.manifest.parts {
             expect(&mut opened, &mut instant, &format!("{}/", part.name), 0)?;
             for file in &part.files {
                 expect(
@@ -90,18 +113,34 @@ fn expect(
         .ok_or_else(|| BackupError::Checksum(path.to_owned()))
 }
 
-/// What is inside of `input`, opened with `opener`.
-fn open<'input>(mut input: impl Read + 'input, opener: Opener<'_>) -> Result<impl Read + 'input, BackupError> {
+/// The bytes after a header that the library reads before it opens anything.
+const AFTER_HEADER: [u8; 16] = [0; 16];
+
+/// Which of `openers` opens the file that begins with `header`, by its place; the error is that of the last one.
+fn place_of(header: &[u8], openers: &[Opener<'_>]) -> Result<usize, BackupError> {
+    let mut refused = BackupError::Key;
+    for (place, opener) in openers.iter().enumerate() {
+        let decryptor = Decryptor::new_buffered(header.chain(&AFTER_HEADER[..])).map_err(|error| of_age(&error))?;
+        match decryptor.decrypt(std::iter::once(opener.inner())) {
+            Ok(_) => return Ok(place),
+            Err(error) => refused = of_age(&error),
+        }
+    }
+    Err(refused)
+}
+
+/// What is inside of `input`, opened with one of `openers`, and the place of that one.
+fn open<'input>(
+    mut input: impl Read + 'input,
+    openers: &[Opener<'_>],
+) -> Result<(impl Read + 'input, usize), BackupError> {
     let header = read_header(&mut input)?;
+    let place = place_of(&header, openers)?;
+    let opener = openers.get(place).ok_or(BackupError::Key)?;
     let whole = std::io::Cursor::new(header).chain(std::io::BufReader::new(input));
     let decryptor = Decryptor::new_buffered(whole).map_err(|error| of_age(&error))?;
-    let identity: &dyn age::Identity = match opener {
-        Opener::Installation(key) => key.inner(),
-        Opener::Recovery(key) => key.inner(),
-    };
-    decryptor
-        .decrypt(std::iter::once(identity))
-        .map_err(|error| of_age(&error))
+    let inside = decryptor.decrypt(std::iter::once(opener.inner()));
+    Ok((inside.map_err(|error| of_age(&error))?, place))
 }
 
 fn of_age(error: &DecryptError) -> BackupError {
@@ -243,14 +282,16 @@ impl Found {
     }
 }
 
-/// Read a whole backup from `input` with `opener`, and write nothing: its form, its signature by `signer` and every
-/// checksum are right when it returns. A wrong signature is told before a wrong checksum.
-pub fn read_backup(input: impl Read, opener: Opener<'_>, signer: &Signer) -> Result<Checked, BackupError> {
-    read_opened(open(input, opener)?, signer)
+/// Read a whole backup from `input` with one of `openers`, and write nothing: its form, its signature by one of `signers`
+/// and every checksum are right when it returns. A wrong signature is told before a wrong checksum.
+pub fn read_backup(input: impl Read, openers: &[Opener<'_>], signers: &[Signer]) -> Result<Checked, BackupError> {
+    let (opened, opened_by) = open(input, openers)?;
+    let checked = read_opened(opened, signers)?;
+    Ok(Checked { opened_by, ..checked })
 }
 
 /// The same of the archive inside of a backup, once it is opened.
-pub fn read_opened(mut opened: impl Read, signer: &Signer) -> Result<Checked, BackupError> {
+pub fn read_opened(mut opened: impl Read, signers: &[Signer]) -> Result<Checked, BackupError> {
     let (mut instant, mut found) = (None, Found::default());
     let manifest_bytes = loop {
         let entry = next_entry(&mut opened, &mut instant)?.ok_or(BackupError::Format)?;
@@ -274,16 +315,21 @@ pub fn read_opened(mut opened: impl Read, signer: &Signer) -> Result<Checked, Ba
     if !is_end {
         return Err(BackupError::Format);
     }
-    if !signer.has_signed(&manifest, &signature) {
-        return Err(BackupError::Signature);
-    }
+    let signed_by = signers
+        .iter()
+        .position(|signer| signer.has_signed(&manifest, &signature));
+    let signed_by = signed_by.ok_or(BackupError::Signature)?;
     let manifest = Manifest::read(&manifest).ok_or(BackupError::Format)?;
     if instant != Some(manifest.instant) {
         return Err(BackupError::Format);
     }
     match found.differs_from(&manifest) {
         Some(error) => Err(error),
-        None => Ok(Checked(manifest)),
+        None => Ok(Checked {
+            manifest,
+            opened_by: 0,
+            signed_by,
+        }),
     }
 }
 
@@ -329,7 +375,7 @@ mod tests {
             given: 0,
             now: std::io::Cursor::default(),
         };
-        let refused = read_opened(&mut endless, &signer);
+        let refused = read_opened(&mut endless, &[signer]);
         assert_eq!(refused, Err(BackupError::Files("ceyx".into())));
         assert!(endless.given * endless.long.len() as u64 <= MANIFEST_LIMIT);
     }

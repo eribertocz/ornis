@@ -102,6 +102,7 @@ fn bkp_1_4_and_prc_7_8_cases_1_and_1c_the_pause_stops_in_order_and_starts_one_th
         "backup",
         "check",
         "clear",
+        "settle-computer-keys",
     ];
     assert_eq!(world.done(), expected);
     assert_eq!(world.stopped(), Vec::<String>::new());

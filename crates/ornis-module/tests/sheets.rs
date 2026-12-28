@@ -466,7 +466,12 @@ fn idp_4_2_idp_4_3_case_5_nothing_of_the_provider_exists_until_it_is_on() {
     let names: Vec<&str> = of_it.iter().map(|service| service.name.as_str()).collect();
     assert_eq!(
         names,
-        ["ornis-provider", "ornis-provider-export", "ornis-provider-import"]
+        [
+            "ornis-provider",
+            "ornis-provider-export",
+            "ornis-provider-import",
+            "ornis-provider-rotate-key"
+        ]
     );
     // It starts before the modules (PRC-2.4), and only `ornis` and it may read what one writes for the other.
     let first = services

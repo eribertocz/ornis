@@ -21,6 +21,7 @@ mod own;
 mod own_none;
 mod provider;
 mod refusal;
+mod rotated;
 mod secrets;
 #[cfg(target_os = "linux")]
 mod service_linux;

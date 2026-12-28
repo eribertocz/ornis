@@ -1,0 +1,23 @@
+[package]
+name = "ornis-seals"
+description = "The outside proof of the record: the question to a time-stamping service of RFC 3161 and the check of its answer (BKP-4.2, BKP-4.7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+cms.workspace = true
+ornis-random = { path = "../ornis-random" }
+rustls-pki-types.workspace = true
+rustls-webpki.workspace = true
+x509-cert.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+
+[lints]
+workspace = true

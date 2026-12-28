@@ -83,6 +83,54 @@
     "task": "000102030405060708090a0b0c0d0e0f",
     "operation": {
       "kind": "write-secret",
+      "module": "accipiter",
+      "secret": {
+        "kind": "rotated-client",
+        "issuer": "bundled",
+        "value": "an example, not a secret"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
+      "module": "ornis",
+      "secret": {
+        "kind": "rotated-client",
+        "issuer": null,
+        "value": "an example, not a secret"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
+      "module": "accipiter",
+      "secret": {
+        "kind": "undo-rotated"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
+      "module": "accipiter",
+      "secret": {
+        "kind": "settle-rotated"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "write-secret",
       "module": "ornis",
       "secret": {
         "kind": "certificate",

@@ -157,11 +157,30 @@ pub trait IdentityProvider: Send + Sync {
     fn events(&self, kind: EventKind, since: SystemTime) -> Answered<Vec<Event>>;
 }
 
+/// Which secret of a client stays, of those that a rotation left it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhichSecret {
+    /// The one that it has had for longest.
+    Earliest,
+    /// The one that it received last.
+    Latest,
+}
+
 /// The bundled provider in a preparation (IDP-4.4): it answers only this computer, and its administration
 /// key lives as long as the preparation.
 pub trait Preparation: Send + Sync {
     /// Close the page of the first administrator alone, with the person that does it (IDP-4.10).
     fn close(&self) -> Answered<()>;
+
+    /// Give the client `client` the secret `secret` beside the one that it has: both work (SEC-5.3). It is asked for each client
+    /// once in a rotation, and [`Preparation::keep_secret`] ends it either way.
+    fn add_secret(&self, client: &str, secret: &Secret) -> Answered<()>;
+
+    /// Take every secret of `client` away but one. The same again changes nothing.
+    fn keep_secret(&self, client: &str, kept: WhichSecret) -> Answered<()>;
+
+    /// Whether the provider takes `secret` as that of `client`. It gives no token.
+    fn takes_secret(&self, client: &str, secret: &Secret) -> Answered<bool>;
 
     /// Close the page of the first administrator, and then write the groups, the interfaces and the clients
     /// of `plan`. It may be run again, also after a cut: it finds what is there and brings the same end.

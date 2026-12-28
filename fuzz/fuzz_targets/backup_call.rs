@@ -8,7 +8,10 @@ use ornis_backup_helper::{Ask, Authority, parse};
 fuzz_target!(|data: &[u8]| {
     let _none_or_read = Authority::read(data);
     let Some(request) = parse(data) else { return };
-    if let Ask::Check { recovery: Some(typed) } | Ask::Open { recovery: Some(typed) } = &request.operation {
+    if let Ask::Check { recovery: Some(typed) }
+    | Ask::Open { recovery: Some(typed) }
+    | Ask::MakeRecoveryKey { recovery: Some(typed) } = &request.operation
+    {
         assert!(!typed.text().contains(' '));
         assert!(format!("{request:?}").contains("Typed"));
     }
