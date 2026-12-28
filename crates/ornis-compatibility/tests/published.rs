@@ -45,9 +45,9 @@ fn findings(named: &Sheets, published: &Sheets, change: impl FnOnce(&mut Value))
     let absent = Module::ALL.map(Module::as_str);
     let absent: Vec<_> = absent.iter().filter(|module| !named.contains_key(**module)).collect();
     let mut row = json!({
-        "ornis": "0.3.0", "status": "current", "delivery_contract": "1.0", "platforms": ["linux-x86-64"],
+        "ornis": "0.3.0", "status": "current", "delivery_contract": "1.1", "platforms": ["linux-x86-64"],
         "modules": versions, "sheets": digests, "not_included": absent, "bundled_provider": null,
-        "tested_commit": "0123456789abcdef0123456789abcdef01234567",
+        "tested_commit": "0123456789abcdef0123456789abcdef01234567", "clients": {},
     });
     change(&mut row);
     let table = Table::read(json!({ "table": 1, "rows": [row] }).to_string().as_bytes()).expect("a table");
@@ -111,13 +111,8 @@ fn cmp_1_5_cmp_2_5_a_module_that_published_another_sheet_or_none_is_found() {
 }
 
 #[test]
-fn cmp_2_5_a_row_without_its_sheets_is_found_and_a_withdrawn_one_is_not_checked() {
+fn cmp_2_5_a_withdrawn_row_is_not_checked() {
     let named = sheets();
-    let without = |row: &mut Value| drop(row.as_object_mut().expect("a row").remove("sheets"));
-    assert_eq!(
-        findings(&named, &named, without),
-        ["the row does not name the sheet of each of its modules"]
-    );
     let withdrawn = |row: &mut Value| {
         row["status"] = json!("withdrawn");
         row["withdrawn_for"] = json!(["GHSA-xxxx-xxxx-xxxx"]);

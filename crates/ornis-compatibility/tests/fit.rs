@@ -174,7 +174,6 @@ fn cmp_2_3_test_case_2_an_accepted_contract_not_provided_is_absent() {
 /// The sheet of 1.1 of Accipiter, which reads this place of Mergus.
 fn reading(place: &str) -> ReleaseSheet {
     let mut sheet: Value = serde_json::from_str(SERVICE).expect("the example is JSON");
-    sheet["delivery_contract"] = json!("1.1");
     sheet["accepts"] = json!([]);
     sheet["configuration"]["bindings"]["peer_places"] =
         json!([{"module": "mergus", "place": place, "key": "mergus.catalog_url"}]);

@@ -92,8 +92,8 @@ impl<E> FilesOfRow<'_, E> {
         if !self.may_be_installed(row) {
             return Err(NotVerified::Row);
         }
-        // Nothing of its modules is read when it lacks one that every row has, or does not say which files are its own.
-        if !row.names_its_sheets() || !row_findings(&row.set).is_empty() {
+        // Nothing of its modules is read when it lacks one that every row has.
+        if !row_findings(&row.set).is_empty() {
             return Err(NotVerified::Row);
         }
         let mut parts = vec![self.part((Deliverer::Ornis, self.version), None)?];
@@ -152,7 +152,7 @@ impl<E> FilesOfRow<'_, E> {
     }
 
     /// The program of the bundled provider for this computer, which the signed table names by its SHA-256: that one
-    /// and no other (IDP-4.3). A provider whose program the table does not name is not installed.
+    /// and no other (IDP-4.3).
     fn provider(&self, provider: &BundledProvider) -> Result<PathBuf, NotVerified<E>> {
         let named = provider.file(self.platform).ok_or(NotVerified::Row)?;
         let copy = (self.copy)(PROVIDER_FOLDER, &named.name)?;

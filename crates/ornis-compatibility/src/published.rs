@@ -12,8 +12,6 @@ use std::fmt;
 /// Why a row may not be published.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PublishedFinding {
-    /// It does not name the release sheet of each module that it includes, and of no other (CMP-1.5).
-    SheetsNotStated,
     /// The module published no sheet for the version of the row, or one that is not valid or of another release.
     Unreadable(ModuleName),
     /// The sheet that the module published is not the one of the row (CMP-1.5).
@@ -27,7 +25,6 @@ pub enum PublishedFinding {
 impl fmt::Display for PublishedFinding {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SheetsNotStated => formatter.write_str("the row does not name the sheet of each of its modules"),
             Self::Unreadable(ModuleName(module)) => {
                 write!(formatter, "{}: no valid sheet of that release", module.as_str())
             }
@@ -63,17 +60,11 @@ pub fn published_findings(row: &Row, published: &dyn Fn(Module, &Version) -> Opt
         return Vec::new();
     }
     let mut findings = Vec::new();
-    if !row.names_its_sheets() {
-        findings.push(PublishedFinding::SheetsNotStated);
-    }
     let mut sheets = Vec::new();
     for (module, version) in &row.set.modules {
         let bytes = published(*module, version);
-        let named = row.sheet(*module);
-        if bytes
-            .as_ref()
-            .is_some_and(|bytes| named.is_some_and(|named| Sha256::of(bytes) != named))
-        {
+        let is_other = |bytes: &Vec<u8>| Some(Sha256::of(bytes)) != row.sheet(*module);
+        if bytes.as_ref().is_some_and(is_other) {
             findings.push(PublishedFinding::OtherSheet(ModuleName(*module)));
             continue;
         }

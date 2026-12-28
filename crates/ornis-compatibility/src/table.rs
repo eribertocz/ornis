@@ -18,19 +18,9 @@ pub struct SourceTable(Table);
 
 impl SourceTable {
     /// The table of these bytes, read as [`Table::read`] does, except that a field this program
-    /// does not know is refused: publishing the table would lose it (CMP-7.4). So is a row that does not say which files
-    /// are its own (CMP-1.5), and a client that does not say what it asks for (ACS-1.11).
+    /// does not know is refused: publishing the table would lose it (CMP-7.4).
     pub fn read(bytes: &[u8]) -> Result<Self, TableError> {
-        let table = reader::read(bytes, UnknownFields::Refused)?;
-        for (index, row) in table.rows().iter().enumerate() {
-            if !row.names_its_sheets() && (row.sheets.is_some() || row.has_to_name_its_sheets()) {
-                return Err(TableError::SheetsNotStated { row: index });
-            }
-            if row.clients.iter().any(|(_, client)| client.scopes.is_empty()) {
-                return Err(TableError::ScopesNotStated { row: index });
-            }
-        }
-        Ok(Self(table))
+        reader::read(bytes, UnknownFields::Refused).map(Self)
     }
 
     /// The table.
@@ -45,7 +35,8 @@ impl Table {
     }
 
     /// The table of these bytes, of the form of `compatibility-table-1.schema.json`: every row once
-    /// (CMP-1.2), newest first (CMP-7.2), each stating the modules it does not include (CMP-1.3).
+    /// (CMP-1.2), newest first (CMP-7.2), each stating the modules it does not include (CMP-1.3) and the sheet
+    /// of each one that it does (CMP-1.5).
     /// A field that this program does not know is ignored, so that it reads a later table
     /// (CMP-7.4).
     pub fn read(bytes: &[u8]) -> Result<Self, TableError> {

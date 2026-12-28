@@ -82,11 +82,6 @@ fn idp_4_3_case_5s_only_the_program_that_the_table_names_is_the_provider() {
     ] {
         is_unverified(&with_provider(test, row(digest.clone()), program), PROGRAM);
     }
-    // A row that does not say which program is right is not installed.
-    let mut without = row(digest);
-    without.as_object_mut().expect("an object").remove("files");
-    let staged = with_provider("without", without, Some(&good));
-    assert_eq!(verified(&staged).err(), Some(NotVerified::Row));
 }
 
 /// The row with the release of `module` changed.
@@ -211,12 +206,12 @@ fn cmp_1_5_case_14_a_release_signed_by_the_right_workflow_whose_sheet_is_not_the
     is_unverified(&moved, SHEET);
 }
 
-/// Case 15, the part of the updater.
+/// Case 15, the part of the updater: a table with such a row is not one that it reads, whoever signed it.
 #[test]
-fn cmp_1_5_case_15_a_row_that_does_not_name_the_sheet_of_each_of_its_modules_is_refused() {
+fn cmp_1_5_idp_4_3_acs_1_11_case_15_a_row_without_its_sheets_its_files_or_its_scopes_is_refused() {
     let files = files();
     type Change<'change> = (&'change str, &'change dyn Fn(&mut Value));
-    let changes: [Change<'_>; 3] = [
+    let changes: [Change<'_>; 5] = [
         ("no-sheets", &|row| {
             drop(row.as_object_mut().expect("a row").remove("sheets"))
         }),
@@ -224,10 +219,17 @@ fn cmp_1_5_case_15_a_row_that_does_not_name_the_sheet_of_each_of_its_modules_is_
             drop(row["sheets"].as_object_mut().expect("the sheets").remove("ceyx"));
         }),
         ("one-more", &|row| row["sheets"]["nucifraga"] = json!("0b".repeat(32))),
+        ("no-files", &|row| {
+            row["bundled_provider"] = json!({ "name": "pocket-id", "version": "3.3.0", "signer": "its workflow" });
+        }),
+        ("no-scopes", &|row| {
+            row["clients"]["ceyx"] = json!({ "redirect_paths": ["/back"], "sign_out_paths": [],
+                "back_channel_logout_path": null, "offline_access": false });
+        }),
     ];
     for (test, change) in changes {
         let staged = Staged::new(test, &files, &table(&files, |table| change(&mut table["rows"][0])));
-        assert_eq!(verified(&staged).err(), Some(NotVerified::Row), "{test}");
+        assert_eq!(verified(&staged).err(), Some(NotVerified::File(TABLE.into())), "{test}");
     }
 }
 

@@ -47,8 +47,8 @@ struct RawRow {
     platforms: Vec<String>,
     #[serde(deserialize_with = "members")]
     modules: Vec<(String, String)>,
-    #[serde(default, deserialize_with = "present_members")]
-    sheets: Option<Vec<(String, String)>>,
+    #[serde(deserialize_with = "members")]
+    sheets: Vec<(String, String)>,
     not_included: Vec<String>,
     #[serde(default, deserialize_with = "present")]
     bundled_provider: Option<Option<RawProvider>>,
@@ -56,7 +56,7 @@ struct RawRow {
     withdrawn_for: Option<Vec<String>>,
     #[serde(default, deserialize_with = "present")]
     move_to: Option<Option<String>>,
-    #[serde(default, deserialize_with = "members")]
+    #[serde(deserialize_with = "members")]
     clients: Vec<(String, RawClient)>,
     #[serde(flatten)]
     unknown: Unknown,
@@ -67,7 +67,7 @@ struct RawProvider {
     name: String,
     version: String,
     signer: String,
-    files: Option<Vec<RawFile>>,
+    files: Vec<RawFile>,
     #[serde(flatten)]
     unknown: Unknown,
 }
@@ -88,7 +88,7 @@ struct RawClient {
     #[serde(default, deserialize_with = "present")]
     back_channel_logout_path: Option<Option<String>>,
     offline_access: bool,
-    scopes: Option<Vec<String>>,
+    scopes: Vec<String>,
     #[serde(flatten)]
     unknown: Unknown,
 }
@@ -122,13 +122,6 @@ fn members<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer.deserialize_map(Members(PhantomData))
 }
 
-/// The [`members`] of an object that may be absent, and is never `null`.
-fn present_members<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
-    deserializer: D,
-) -> Result<Option<Vec<(String, T)>>, D::Error> {
-    members(deserializer).map(Some)
-}
-
 fn module_of(text: &str) -> Option<Module> {
     Module::ALL.into_iter().find(|module| module.as_str() == text)
 }
@@ -136,10 +129,7 @@ fn module_of(text: &str) -> Option<Module> {
 impl RawRow {
     fn has_unknown_field(&self) -> bool {
         let provider = self.bundled_provider.as_ref().and_then(Option::as_ref);
-        let has_file = |provider: &RawProvider| {
-            let mut files = provider.files.iter().flatten();
-            files.any(|file| !file.unknown.is_empty())
-        };
+        let has_file = |provider: &RawProvider| provider.files.iter().any(|file| !file.unknown.is_empty());
         !self.unknown.is_empty()
             || provider.is_some_and(|provider| !provider.unknown.is_empty() || has_file(provider))
             || self.clients.iter().any(|(_, client)| !client.unknown.is_empty())
@@ -178,7 +168,7 @@ pub(crate) fn read(bytes: &[u8], unknown_fields: UnknownFields) -> Result<Table,
 }
 
 /// Every row once, newest first (CMP-1.2, CMP-7.2), each stating every module it does not
-/// include (CMP-1.3).
+/// include (CMP-1.3), and the sheet of every one that it does (CMP-1.5).
 fn check_rows(rows: &[Row]) -> Result<(), TableError> {
     for (index, pair) in rows.windows(2).enumerate() {
         if let [newer, older] = pair {
@@ -196,6 +186,10 @@ fn check_rows(rows: &[Row]) -> Result<(), TableError> {
         });
         if !stated {
             return Err(TableError::ModulesNotStated { row: index });
+        }
+        let included = row.set.modules.iter().map(|(module, _)| module);
+        if !included.eq(row.sheets.iter().map(|(module, _)| module)) {
+            return Err(TableError::SheetsNotStated { row: index });
         }
     }
     Ok(())
@@ -218,10 +212,7 @@ fn convert(raw: RawRow) -> Option<Row> {
         ornis: Version::parse(&raw.ornis)?,
         status,
         set,
-        sheets: match raw.sheets {
-            Some(raw) => Some(of_modules(raw, |text| Sha256::from_lower_hex(&text))?),
-            None => None,
-        },
+        sheets: of_modules(raw.sheets, |text| Sha256::from_lower_hex(&text))?,
         not_included: not_included(&raw.not_included)?,
         tested_commit: CommitId::parse(&raw.tested_commit)?,
         clients: of_modules(raw.clients, client)?,
@@ -310,7 +301,7 @@ fn paths(texts: &[String]) -> Option<Vec<ClientPath>> {
     unique.then_some(paths)
 }
 
-/// The scopes of `texts`, none of them twice. A list that is there is never empty.
+/// The scopes of `texts`, at least one, and none of them twice.
 fn scopes(texts: &[String]) -> Option<Vec<ClientScope>> {
     let mut scopes = Vec::new();
     for text in texts {
@@ -329,7 +320,7 @@ fn client(raw: RawClient) -> Option<ClientAddresses> {
             None => None,
         },
         offline_access: raw.offline_access,
-        scopes: raw.scopes.map_or(Some(Vec::new()), |texts| scopes(&texts))?,
+        scopes: scopes(&raw.scopes)?,
     })
 }
 
@@ -338,9 +329,6 @@ fn provider(raw: RawProvider, platforms: &[Platform]) -> Option<BundledProvider>
         name: Text::new(raw.name)?,
         version: Text::new(raw.version)?,
         signer: Text::new(raw.signer)?,
-        files: match raw.files {
-            Some(raw) => files(raw, platforms)?,
-            None => Vec::new(),
-        },
+        files: files(raw.files, platforms)?,
     })
 }

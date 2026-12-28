@@ -73,9 +73,11 @@ fn asking(clients: &[(&str, &[&str])]) -> Table {
         .iter()
         .map(|(module, scopes)| ((*module).to_owned(), client(scopes)))
         .collect();
+    let sheet = "0a".repeat(32);
     let table = json!({ "table": 1, "rows": [{
-        "ornis": "0.3.0", "status": "current", "delivery_contract": "1.0", "platforms": ["linux-x86-64"],
-        "modules": { "accipiter": "0.9.0", "ceyx": "0.9.0" }, "not_included": ["menura", "mergus", "nucifraga"],
+        "ornis": "0.3.0", "status": "current", "delivery_contract": "1.1", "platforms": ["linux-x86-64"],
+        "modules": { "accipiter": "0.9.0", "ceyx": "0.9.0" }, "sheets": { "accipiter": sheet, "ceyx": sheet },
+        "not_included": ["menura", "mergus", "nucifraga"],
         "bundled_provider": null, "tested_commit": "0123456789abcdef0123456789abcdef01234567", "clients": clients,
     }]});
     Table::read(table.to_string().as_bytes()).expect("a table")

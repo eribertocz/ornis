@@ -4,7 +4,7 @@
   {
    "ornis": "0.4.0",
    "status": "current",
-   "delivery_contract": "1.0",
+   "delivery_contract": "1.1",
    "platforms": [
     "linux-x86-64",
     "macos-x86-64",
@@ -29,29 +29,7 @@
    "bundled_provider": {
     "name": "pocket-id",
     "version": "1.0.0",
-    "signer": "https://github.com/example/pocket-id/.github/workflows/release.yml@refs/tags/v1.0.0",
-    "files": [
-     {
-      "platform": "linux-x86-64",
-      "name": "pocket-id",
-      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
-     },
-     {
-      "platform": "macos-x86-64",
-      "name": "pocket-id",
-      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
-     },
-     {
-      "platform": "macos-arm64",
-      "name": "pocket-id",
-      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
-     },
-     {
-      "platform": "windows-x86-64",
-      "name": "pocket-id",
-      "sha256": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
-     }
-    ]
+    "signer": "https://github.com/example/pocket-id/.github/workflows/release.yml@refs/tags/v1.0.0"
    },
    "tested_commit": "0123456789abcdef0123456789abcdef01234567",
    "clients": {
@@ -74,7 +52,7 @@
   {
    "ornis": "0.3.0",
    "status": "withdrawn",
-   "delivery_contract": "1.0",
+   "delivery_contract": "1.1",
    "platforms": [
     "linux-x86-64",
     "macos-x86-64",
@@ -101,7 +79,8 @@
    "withdrawn_for": [
     "GHSA-xxxx-xxxx-xxxx"
    ],
-   "move_to": "0.4.0"
+   "move_to": "0.4.0",
+   "clients": {}
   }
  ]
 }
