@@ -396,6 +396,36 @@ fn adm_6_8_case_7h_a_name_that_is_no_key_is_an_alteration() {
     }
 }
 
+/// The instant that a restore goes back to is one more member, in its place of the canonical form.
+#[test]
+fn adm_6_1_and_bkp_5_2_the_entries_of_a_restore_say_the_instant_that_it_goes_back_to() {
+    let disk = SimulatedDisk::new();
+    let (mut record, _) = Record::open(Arc::new(disk.clone())).expect("opened");
+    let since = "2026-12-21T02:30:00Z";
+    let target = Target::new()
+        .with(TargetMember::Subject, "ana")
+        .with(TargetMember::Since, since)
+        .with(TargetMember::Row, "0.3.0");
+    let entry = NewEntry {
+        action: Action::Restore,
+        target,
+        ..backup("copy-1")
+    };
+    record.append(&clock(), entry).expect("written");
+    let written = &lines(&disk)[0];
+    assert!(
+        written.contains(&format!(
+            r#""target":{{"row":"0.3.0","since":"{since}","subject":"ana"}}"#
+        )),
+        "{written}"
+    );
+    let (record, examination) = Record::open(Arc::new(disk)).expect("opened");
+    assert_eq!(examination.altered, None);
+    let read = record.read(1, 1).expect("read");
+    assert_eq!(read[0].target.known.get(TargetMember::Since), Some(since));
+    assert!(read[0].target.later.is_empty());
+}
+
 #[test]
 fn adm_6_1_an_outcome_is_one_of_the_three() {
     for (outcome, altered) in [("done", None), ("finished", None), ("undone", None), ("other", Some(1))] {
