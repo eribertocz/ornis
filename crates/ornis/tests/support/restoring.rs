@@ -63,6 +63,7 @@ struct Restore {
     key: FileKey,
     manifest: Sha256,
     before: Option<Before>,
+    from_backup: Option<Vec<String>>,
     modules_aside: BTreeMap<String, String>,
     provider_aside: Option<ProviderFolder>,
 }
@@ -96,6 +97,8 @@ pub struct Folders {
     pub settings: PathBuf,
     /// Whether an installation is complete, whose evidence and keys stay.
     pub is_over: Arc<Mutex<bool>>,
+    /// What the helper finds that cannot be read of its own keys and of the authority.
+    pub unreadable: Arc<Mutex<Vec<String>>>,
 }
 
 fn files_of(disk: &SimulatedDisk) -> Files {
@@ -334,6 +337,13 @@ impl Folders {
                 json!({ "outcome": "refused", "reason": "other-row", "code": "ORN_BKP_ROW_UNKNOWN", "item": row }),
             );
         }
+        let modules = helper.modules.iter().map(|(module, _)| module.as_str());
+        if modules
+            .chain(["authority", "provider"])
+            .any(|part| found.part(part).is_none())
+        {
+            return Err(refusal(&BackupError::Format));
+        }
         things.checked = Some((task.to_owned(), Arc::new(checked)));
         Ok(json!({
             "bytes": found.bytes(),
@@ -400,7 +410,10 @@ impl Folders {
         if let Some(number) = files.of("provider", "").get("export") {
             things.exchange.insert("provider".into(), text(number));
         }
-        let from_backup: Vec<&String> = lost.iter().filter(|name| state.contains_key(*name)).collect();
+        let from_backup = lost.into_iter().filter(|name| state.contains_key(name));
+        let from_backup = from_backup.chain(locked(&self.unreadable).clone()).collect();
+        let restore = things.restore.as_mut().expect("just seen");
+        let from_backup = restore.from_backup.get_or_insert(from_backup);
         Ok(if is_over {
             json!({ "from_backup": from_backup })
         } else {
@@ -541,6 +554,7 @@ impl Folders {
                     key: FileKey::parse(&key).expect("a key"),
                     manifest: Sha256::of(&checked.signed().manifest),
                     before: None,
+                    from_backup: None,
                     modules_aside: BTreeMap::new(),
                     provider_aside: None,
                 });

@@ -13,7 +13,7 @@ use crate::state::{RUN_LOCK_FILE, StateError};
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Lock, Log, SystemDisk, read_document};
 use ornis_record::Record;
 use ornis_schedule::ASK_AGAIN;
-use ornis_task::{Engine, JOURNAL_FILE, TaskError, Waiting};
+use ornis_task::{Engine, JOURNAL_FILE, Parameters, TaskError, Waiting};
 use serde::Deserialize;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
@@ -22,17 +22,19 @@ use std::time::{Duration, Instant};
 /// How often the thread looks whether a person answered.
 const LOOK: Duration = Duration::from_millis(500);
 
-/// The name of a task that a journal has.
+/// The task that a journal has.
 #[derive(Deserialize)]
-struct Left {
-    assistant: String,
+pub(super) struct Left {
+    pub assistant: String,
+    pub parameters: Parameters,
 }
 
-/// Whether the last run left a restore in the state folder `disk`. What cannot be read is said by the start.
-fn is_left(disk: &dyn Disk) -> bool {
-    let journal = FileName::new(JOURNAL_FILE);
-    let left = journal.and_then(|journal| read_document::<Left>(disk, &journal).ok()?);
-    left.is_some_and(|left| left.assistant == RESTORE_TASK)
+impl Left {
+    /// The restore that the last run left in the state folder `disk`. What cannot be read is said by the start.
+    pub fn of(disk: &dyn Disk) -> Option<Self> {
+        let left: Option<Self> = read_document(disk, &FileName::new(JOURNAL_FILE)?).ok()?;
+        left.filter(|left| left.assistant == RESTORE_TASK)
+    }
 }
 
 /// The restores of this computer, over the doors of `parts`, whose tasks `engine` runs; `None` without the office door.
@@ -108,7 +110,7 @@ pub async fn drive(
     order: Option<Order>,
     mut stop: Pin<&mut impl Future<Output = ()>>,
 ) -> Result<Driven, StateError> {
-    if order.is_none() && !is_left(parts.state.as_ref()) {
+    if order.is_none() && Left::of(parts.state.as_ref()).is_none() {
         return Ok(Driven::Ended);
     }
     let restores = alone(folders, parts, log).map_err(|_| StateError::Unusable)?;

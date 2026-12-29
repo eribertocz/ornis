@@ -8,9 +8,10 @@
 mod support;
 
 use ornis::backup::Kind;
-use ornis::restore::{Allowed, Found, NotRestored};
+use ornis::restore::{Allowed, Found, NotRestored, Source};
 use ornis_access::ConfirmedAction;
 use ornis_catalog::ErrorKey;
+use ornis_durable::FileName;
 use ornis_task::{Failure, TaskError};
 use support::rotating::backups::DAY;
 use support::{Running, World, next_day, restored, rotations};
@@ -120,4 +121,26 @@ fn bkp_5_13_the_archive_names_the_module_whose_state_is_damaged() {
         assert_eq!(named(running.restore_found(&found, Some(world.sheet()))), part);
         computer.computer().failing.clear();
     }
+}
+
+#[test]
+fn bkp_5_13_case_36_a_partial_archive_is_never_the_file_of_a_restore() {
+    let (world, running, found) = damaged("partial-chosen");
+    assert_eq!(named(running.restore_found(&found, Some(world.sheet()))), "provider");
+    let ended = running.restore_without(confirmed(), (&found, Some(world.sheet())), &["provider"]);
+    let file = ended.expect("restored").partial_archive.expect("an archive");
+    let source = Source {
+        file: FileName::new(&file).expect("a name"),
+        kind: Kind::Partial,
+        ..found.source
+    };
+    let files = world.rotating.computer.files();
+    let refused = running.restores.look(&source, None).expect_err("refused");
+    assert_eq!(
+        refused.message().expect("a text").code(),
+        Some("ORN_BKP_INCOMPLETE"),
+        "{refused:?}"
+    );
+    assert_eq!(world.rotating.computer.files(), files);
+    running.is_open(&world, "refused");
 }

@@ -9,7 +9,7 @@ mod support;
 
 use ornis::backup::Kind;
 use ornis::restore::{NotRestored, WaitsFor};
-use ornis_access::Assignment;
+use ornis_access::{Assignment, Taken};
 use ornis_record::{Action, Outcome};
 use support::restoring::locked;
 use support::rotating::backups::{DAY, put, read};
@@ -61,6 +61,10 @@ fn bkp_5_4_and_bkp_5_7_case_9_case_12_case_20_and_case_32_a_new_computer_opens_n
     running.is_open(&world, "confirmed");
     // The same audit chain, with every service and passkey of the backup, and its one authority (case 9).
     let now = running.entries();
+    assert!(
+        entries.len() > 1,
+        "the backup of Tuesday has the one of Monday in its record"
+    );
     assert_eq!(now[..entries.len() - 1], entries[..entries.len() - 1]);
     let last = now.last().expect("an entry");
     assert_eq!(last.action.known(), Some(Action::Restore));
@@ -155,4 +159,35 @@ fn bkp_5_12_a_backup_with_an_empty_record_asks_for_the_list_too() {
     world.rotating.computer.clock.advance(DAY);
     let waits = running.restore(&monday, world.sheet());
     assert!(matches!(waits, Err(NotRestored::Waits(_))), "{waits:?}");
+}
+
+/// The administrator that the session created is in the record of the backup then: that is no knowledge of what came after it.
+#[test]
+fn bkp_5_12_case_36_after_a_cut_the_list_is_asked_again_also_when_an_administrator_was_created() {
+    let world = World::new("created-and-cut");
+    world.add("leo", Assignment::Author);
+    let running = world.start();
+    let taken = [(subject("eva"), Taken::Entry)];
+    let people = running.people();
+    let changed = people.shared().file.change(|people| people.take_again(&taken));
+    changed.expect("written");
+    let monday = running.back_up();
+    let sheet = world.sheet();
+    empty(&world);
+    let running = world.start();
+    let waits = |ended: Result<_, NotRestored>| match ended {
+        Err(NotRestored::Waits(waits)) => *waits,
+        other => unreachable!("{other:?}\n{}", world.story()),
+    };
+    assert!(matches!(waits(running.restore(&monday, sheet)), WaitsFor::People(_)));
+    let asked = waits(running.confirm_people().expect("asked"));
+    assert!(matches!(asked, WaitsFor::Administrator(_)), "{asked:?}");
+    let created = running.restores.create_administrator("Noa").expect("asked");
+    created.expect("a page");
+    drop(running);
+    world.start_again(true);
+    let running = world.start();
+    let asked = waits(running.restores.settle());
+    assert!(matches!(asked, WaitsFor::People(_)), "{asked:?}");
+    assert!(!world.rotating.computer.stopped().is_empty() && world.state("hold.json").is_some());
 }

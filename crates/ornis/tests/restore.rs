@@ -19,6 +19,7 @@ use ornis_identity::IdentityProvider;
 use ornis_one_time_link::{Links, Purpose};
 use ornis_random::SystemRandomness;
 use ornis_record::{Action, Actor, Outcome, TargetMember};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use support::rotating::backups::{DAY, read};
@@ -248,16 +249,20 @@ fn bkp_5_12_case_31_what_holds_at_the_end_counts_whatever_the_clock_says() {
         ("leo", Assignment::Reader),
         ("ada", Assignment::Author),
         ("max", Assignment::Administrator),
+        ("kim", Assignment::Reader),
     ] {
         world.add(name, role);
     }
     let running = world.start();
+    let eva = || Asker::SignedIn(subject("eva"));
+    let deactivated = running.people().deactivate(&eva(), &subject("kim"));
+    deactivated.expect("deactivated");
     let monday = running.back_up();
     // The clock goes back a day after the backup.
     let now = world.rotating.computer.clock.now();
     world.rotating.computer.clock.move_system_clock(now - DAY);
     let people = running.people();
-    let eva = || Asker::SignedIn(subject("eva"));
+    people.activate(&eva(), &subject("kim")).expect("activated");
     people.remove(&eva(), &subject("leo")).expect("removed");
     people.deactivate(&eva(), &subject("ada")).expect("deactivated");
     people.activate(&eva(), &subject("ada")).expect("activated");
@@ -279,7 +284,11 @@ fn bkp_5_12_case_31_what_holds_at_the_end_counts_whatever_the_clock_says() {
     assert!(person("leo").is_removed);
     assert_eq!(person("ada").group(), Some(Assignment::Author));
     assert_eq!(person("max").group(), Some(Assignment::Author));
-    assert_eq!((people.person(&zoe), ended.not_given), (None, vec![zoe.clone()]));
+    assert_eq!(people.person(&zoe), None);
+    // Its activation came after the backup too.
+    assert!(person("kim").is_deactivated);
+    let not_given: BTreeSet<_> = ended.not_given.into_iter().collect();
+    assert_eq!(not_given, BTreeSet::from([subject("kim"), zoe]));
 }
 
 #[test]

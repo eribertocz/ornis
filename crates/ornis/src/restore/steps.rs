@@ -8,7 +8,7 @@ use crate::updater_call::{Operation, ask_with};
 use ornis_local_call::{MESSAGE_LIMIT, Pieces};
 use ornis_random::TaskIdentifier;
 use ornis_record::{Action, NewEntry};
-use ornis_task::{Context, Failure, ServiceName, Step};
+use ornis_task::{Context, Failure, Parameters, ServiceName, Step};
 use std::io::ErrorKind;
 use std::sync::{Arc, PoisonError};
 
@@ -25,6 +25,7 @@ pub(super) struct Named {
     pub check: fn(&Restoring, TaskIdentifier) -> Vec<Failure>,
     pub apply: Act,
     pub undo: Act,
+    pub learned: fn(&Restoring) -> Parameters,
 }
 
 impl Step for Named {
@@ -67,6 +68,10 @@ impl Step for Named {
     /// Each part proves by itself what it did before it says that it is done.
     fn verify(&self, _: &Context<'_>) -> Result<(), Failure> {
         Ok(())
+    }
+
+    fn learned(&self) -> Parameters {
+        (self.learned)(&self.restoring)
     }
 
     fn undo(&self, context: &Context<'_>) -> Result<(), Failure> {
@@ -189,6 +194,7 @@ pub(super) fn steps(restoring: &Arc<Restoring>) -> Vec<Box<dyn Step>> {
         check: nothing_to_check,
         apply,
         undo,
+        learned: |_| Parameters::new(),
     };
     let steps = [
         Named {
@@ -200,7 +206,10 @@ pub(super) fn steps(restoring: &Arc<Restoring>) -> Vec<Box<dyn Step>> {
         step("archive", Restoring::archive, Restoring::forget_archive),
         step("state", Restoring::put, Restoring::bring_back),
         step("address", Restoring::prepare_address, nothing_to_undo),
-        step("access", Restoring::take_access, nothing_to_undo),
+        Named {
+            learned: Restoring::learned,
+            ..step("access", Restoring::take_access, nothing_to_undo)
+        },
         step("try", try_services, stop_trying),
         Named {
             holds: false,

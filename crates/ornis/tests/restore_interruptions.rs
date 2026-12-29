@@ -210,3 +210,56 @@ fn arc_4_4_bkp_5_7_a_full_disk_of_the_configuration_does_the_same() {
     let (whole, undone) = on_a_full_disk("full-configuration", |world| &world.configuration);
     assert!(whole > 0 && undone > 0, "{whole} and {undone}");
 }
+
+/// A restore over an installation whose authority cannot be read, and in which a person was invited after the backup, cut before the
+/// call `call`: what its outcome names, when it ended restored, and whether the cut came before its end.
+fn names_after_a_cut(call: usize) -> (Option<(Vec<String>, usize)>, bool) {
+    let world = World::new(&format!("names-{}", call % PARTS));
+    let running = world.start();
+    let monday = running.back_up();
+    let eva = Asker::SignedIn(subject("eva"));
+    let invited = running.people().invite(&eva, "Zoe", None, Assignment::Reader);
+    invited.expect("invited");
+    *locked(&world.folders.unreadable) = vec!["issuing-helper".to_owned()];
+    world.rotating.computer.clock.advance(DAY);
+    let running = world.start();
+    world.rotating.faults.at(call, Broken::CutBefore);
+    let before = world.rotating.faults.calls();
+    let mut ended = running.restore(&monday, world.sheet());
+    let is_reached = world.rotating.faults.calls() - before > call;
+    if is_reached {
+        drop(running);
+        world.start_again(true);
+        let running = world.start();
+        ended = running.restores.settle();
+    }
+    let named = ended.ok().map(|ended| (ended.from_backup, ended.not_given.len()));
+    (named, is_reached)
+}
+
+/// The names are the same after a cut at any call; whoever was cut before the first step or after the end is told nothing.
+#[test]
+fn arc_2_3_bkp_5_7_case_33_after_a_cut_the_outcome_names_the_same() {
+    let whole = Some((vec!["issuing-helper".to_owned()], 1));
+    let of_part = |part: usize| {
+        let mut told = 0;
+        for call in (part..4000).step_by(PARTS) {
+            let (named, is_reached) = names_after_a_cut(call);
+            assert!(
+                named.is_none() || named == whole,
+                "cut before the call {call}: {named:?}"
+            );
+            told += usize::from(named.is_some());
+            if !is_reached {
+                assert_eq!(named, whole);
+                return told;
+            }
+        }
+        unreachable!("it never ends")
+    };
+    let told: usize = std::thread::scope(|scope| {
+        let parts: Vec<_> = (0..PARTS).map(|part| scope.spawn(move || of_part(part))).collect();
+        parts.into_iter().map(|part| part.join().expect("every call")).sum()
+    });
+    assert!(told > 50, "{told}");
+}

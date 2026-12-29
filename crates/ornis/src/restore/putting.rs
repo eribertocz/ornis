@@ -4,12 +4,12 @@ use super::after::After;
 use super::doors::{FAILED, Reopened, RestoreDoors, failed};
 use super::file::{Found, OF_ORNIS, Source, Typed};
 use super::waits::Waits;
-use crate::backup::{Ask, Kind, NoPieces, ask};
+use crate::backup::{Ask, KeptBackups, Kind, NoPieces, ask};
 use crate::updater_call::{Operation, ask as ask_updater};
 use ornis_access::Subject;
 use ornis_backup::BackupInstant;
 use ornis_configuration::{CONFIGURATION_FILE, restored};
-use ornis_durable::{DiskError, FileName, replace};
+use ornis_durable::{DiskError, DocumentError, FileName, replace};
 use ornis_module::Owner;
 use ornis_one_time_link::Kept;
 use ornis_random::TaskIdentifier;
@@ -48,6 +48,8 @@ pub(super) struct Known {
     pub after: Option<After>,
     /// The part of now that the archive could not have (BKP-5.13).
     pub unreadable: Option<String>,
+    /// The list of the backups before the file changed it: the one that counts when that of the disk cannot be read.
+    pub list: Option<KeptBackups>,
     /// Who had something that was given after the backup, and has it no more (BKP-5.12).
     pub not_given: Vec<Subject>,
     /// What came from the file although an installation keeps it, because it could not be read (BKP-5.11).
@@ -136,8 +138,10 @@ impl Restoring {
         if found.has_provider && !self.has_provider_now() {
             self.turn_provider(task, true)?;
         }
+        let list = self.doors.backups.kept.now();
+        self.known().list.get_or_insert(list);
         let stays = self.put_files(task)?;
-        self.look_at_the_record()?;
+        self.look_at_the_record(task, stays)?;
         self.put_configuration(stays)?;
         if !stays {
             self.put_record()?;
@@ -185,16 +189,17 @@ impl Restoring {
         Ok(lost)
     }
 
-    /// Read what was done after the backup, before its record may take the place of the one of now.
-    fn look_at_the_record(&self) -> Result<(), Failure> {
+    /// Read what was done after the backup. Where no installation `stays` nobody knows it, whatever the record says: after a cut
+    /// it is that of the backup, with what this restore added.
+    fn look_at_the_record(&self, task: TaskIdentifier, stays: bool) -> Result<(), Failure> {
+        if !stays {
+            self.known().after = Some(After::Unknown);
+            return Ok(());
+        }
         let record = self.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
-        let after = After::of(&record, self.doors.backups.own_exchange.as_ref())?;
+        let after = After::of(&record, self.doors.backups.own_exchange.as_ref(), task)?;
         drop(record);
-        self.known().after = Some(match after {
-            // The entry of this restore is one: without any, an earlier try already took the record of the file.
-            After::Known(entries) if entries.is_empty() => After::Unknown,
-            after => after,
-        });
+        self.known().after = Some(after);
         Ok(())
     }
 
@@ -238,7 +243,11 @@ impl Restoring {
     /// The list of the backups is the one that the disk has; what ran before starts again at the end.
     pub fn read_backups_again(&self) -> Result<(), Failure> {
         let kept = &self.doors.backups.kept;
-        kept.read_again().map_err(failed)?;
+        match (kept.read_again(), self.known().list.clone()) {
+            // One that could not be read is back as it was.
+            (Err(DocumentError::Format), Some(list)) => kept.remember(list),
+            (read, _) => read.map_err(failed)?,
+        }
         Ok(kept.change(|kept| kept.paused.clone_from(&self.before.ran))?)
     }
 

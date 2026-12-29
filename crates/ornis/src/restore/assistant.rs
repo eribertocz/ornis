@@ -2,16 +2,17 @@
 
 use super::doors::RestoreDoors;
 use super::file::Source;
-use super::putting::{Before, Restoring};
+use super::putting::{Before, Known, Restoring};
 use super::steps::steps;
 use super::waits::Waits;
 use crate::backup::Kind;
+use ornis_access::Subject;
 use ornis_backup::BackupInstant;
 use ornis_durable::FileName;
 use ornis_record::Action;
 use ornis_task::{Assistant, Engine, Parameters, RoomNeeded};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// The identifier of the task.
@@ -31,6 +32,9 @@ const ACTOR: &str = "actor";
 const WITHOUT: &str = "without";
 const ARCHIVE: &str = "archive";
 const BACKUP: &str = "backup";
+/// What the outcome names, once it is known (BKP-5.11, BKP-5.12): the identifiers of the persons, and nothing else of them.
+const FROM_BACKUP: &str = "from-backup";
+const NOT_GIVEN: &str = "not-given";
 
 impl Restoring {
     fn parameters(&self) -> Option<Parameters> {
@@ -51,6 +55,37 @@ impl Restoring {
             (ACTOR, serde_json::to_string(&self.actor).ok()?),
         ];
         Some(parameters.map(|(name, value)| (name.to_owned(), value)).into())
+    }
+
+    /// What the outcome names, for the journal: a cut after this forgets none of it.
+    pub fn learned(&self) -> Parameters {
+        let known = self.known();
+        let of = |name: &str, names: Vec<&str>| (name.to_owned(), serde_json::json!(names).to_string());
+        let from_backup = known.from_backup.iter().map(String::as_str).collect();
+        let not_given = known.not_given.iter().map(Subject::as_str).collect();
+        [of(FROM_BACKUP, from_backup), of(NOT_GIVEN, not_given)].into()
+    }
+
+    /// Whether `parameters`, those of a journal, are of this restore, whatever it learned since it began.
+    pub fn is_of(&self, parameters: &Parameters) -> bool {
+        let mut begun = parameters.clone();
+        begun.retain(|name, _| ![FROM_BACKUP, NOT_GIVEN].contains(&name.as_str()));
+        self.parameters().is_some_and(|own| own == begun)
+    }
+
+    /// What a journal says that the outcome names; nothing before it is known.
+    fn known_of(parameters: &Parameters) -> Option<Known> {
+        let names = |name: &str| -> Option<Vec<String>> {
+            parameters
+                .get(name)
+                .map_or(Some(Vec::new()), |names| serde_json::from_str(names).ok())
+        };
+        let not_given = names(NOT_GIVEN)?.into_iter().map(Subject::try_from);
+        Some(Known {
+            from_backup: names(FROM_BACKUP)?,
+            not_given: not_given.collect::<Result<_, _>>().ok()?,
+            ..Known::default()
+        })
     }
 
     /// The restore of a journal, which was cut: nobody knows any more what a person typed, nor its link.
@@ -84,7 +119,7 @@ impl Restoring {
             actor: serde_json::from_str(text(ACTOR)?).ok()?,
             link: None,
             waits: waits.clone(),
-            known: std::sync::Mutex::default(),
+            known: Mutex::new(Self::known_of(parameters)?),
         })
     }
 

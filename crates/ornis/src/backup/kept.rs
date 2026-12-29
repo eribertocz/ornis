@@ -197,6 +197,11 @@ impl BackupsFile {
         Ok(())
     }
 
+    /// Go on with `list`: that of the disk cannot be read. The next change writes it.
+    pub(crate) fn remember(&self, list: Backups) {
+        *self.lock() = list;
+    }
+
     /// Whether a task holds services now (PRC-7.3). What cannot be known counts as held.
     pub(super) fn is_held(&self) -> bool {
         let hold = FileName::new(HOLD_FILE).ok_or(DiskError::Refused);

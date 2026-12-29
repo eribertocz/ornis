@@ -107,6 +107,7 @@ impl World {
             host: rotating.host.clone(),
             settings,
             is_over: Arc::new(Mutex::new(true)),
+            unreadable: Arc::default(),
         };
         let world = Self {
             rotating,

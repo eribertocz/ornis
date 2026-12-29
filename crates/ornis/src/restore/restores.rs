@@ -3,6 +3,7 @@
 use super::assistant::RESTORE_TASK;
 use super::desk::Order;
 use super::doors::RestoreDoors;
+use super::driving::Left;
 use super::file::{Found, NotRead, Source, Typed};
 use super::putting::{Before, Known, Restoring};
 use super::waits::{Waits, WaitsFor};
@@ -283,7 +284,11 @@ impl Restores {
     }
 
     /// Go on with the restore that the last run left, from the step that was cut (BKP-5.7).
-    pub(crate) fn settle(&self) -> Result<Restored, NotRestored> {
+    pub fn settle(&self) -> Result<Restored, NotRestored> {
+        // One that only has to be recorded is not built again, and its outcome says the same.
+        if let Some(left) = Left::of(self.engine.disk.as_ref()) {
+            let _known = self.build(&left.assistant, &left.parameters);
+        }
         let settled = self.engine.recover(self);
         self.end(settled.and_then(|settled| match settled {
             Some(Settled { finished: false, .. }) => Err(TaskError::Undone(super::doors::FAILED)),
@@ -339,13 +344,8 @@ impl Assistants for Restores {
     fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
         (identifier == RESTORE_TASK).then_some(())?;
         let mut current = self.current();
-        let known = current.as_ref().map(|current| current.assistant(Vec::new()));
-        if let Some(Some(assistant)) = known.filter(|known| {
-            known
-                .as_ref()
-                .is_some_and(|assistant| assistant.parameters == *parameters)
-        }) {
-            return Some(assistant);
+        if let Some(known) = current.as_ref().filter(|known| known.is_of(parameters)) {
+            return known.assistant(Vec::new());
         }
         let restoring = Arc::new(Restoring::read((&self.doors, &self.waits, &self.engine), parameters)?);
         let assistant = restoring.assistant(Vec::new());

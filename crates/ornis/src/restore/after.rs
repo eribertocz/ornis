@@ -2,6 +2,7 @@
 
 use ornis_access::{Assignment, People, Subject, Taken};
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, read_document};
+use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Entry, EntryDigest, HEAD_FILE, Outcome, Record, TargetMember};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -26,9 +27,10 @@ struct Head {
 }
 
 impl After {
-    /// Those of `record` after the record whose head is in the folder `restored`. One without entries has no last one that
+    /// Those of `record` after the record whose head is in the folder `restored`, before those of the restore `task`: what
+    /// is done during it is no part of what it goes back over. One without entries has no last one that
     /// another record could go on from: that of every new computer would.
-    pub(super) fn of(record: &Record, restored: &dyn Disk) -> Result<Self, DiskError> {
+    pub(super) fn of(record: &Record, restored: &dyn Disk, task: TaskIdentifier) -> Result<Self, DiskError> {
         let name = FileName::new(HEAD_FILE).ok_or(DiskError::Refused)?;
         let head: Option<Head> = read_document(restored, &name).map_err(|error| match error {
             DocumentError::Disk(error) => error,
@@ -39,11 +41,13 @@ impl After {
         };
         let (last, digest) = record.head();
         let later = record.read(head.entries.saturating_add(1), usize::MAX);
-        let later = later.map_err(|error| error.0)?;
+        let mut later = later.map_err(|error| error.0)?;
         let goes_on = match later.first() {
             Some(first) => first.previous == head.head && first.entry == head.entries + 1,
             None => last == head.entries && digest == head.head,
         };
+        let own = later.iter().position(|entry| entry.task == task);
+        later.truncate(own.unwrap_or(later.len()));
         Ok(if goes_on { Self::Known(later) } else { Self::Unknown })
     }
 
@@ -74,6 +78,8 @@ struct AtTheEnd {
     passkeys: Vec<String>,
     /// Whether something was given to it, which a restore may take back.
     was_given: bool,
+    /// Whether it was activated, and not deactivated again.
+    is_active_again: bool,
 }
 
 impl AtTheEnd {
@@ -82,8 +88,8 @@ impl AtTheEnd {
         match entry.action.known() {
             // An invitation that was cancelled removes who it was for.
             Some(Action::PersonRemoved | Action::LinkCancelled) => self.is_removed = true,
-            Some(Action::PersonDeactivated) => self.is_deactivated = true,
-            Some(Action::PersonActivated) => self.is_deactivated = false,
+            Some(Action::PersonDeactivated) => (self.is_deactivated, self.is_active_again) = (true, false),
+            Some(Action::PersonActivated) => (self.is_deactivated, self.is_active_again) = (false, true),
             Some(Action::PersonInvited | Action::PersonJoined) => self.was_given = true,
             Some(Action::RoleChanged) => {
                 let role = target
@@ -133,12 +139,15 @@ impl OfPeople {
         taken.collect()
     }
 
-    /// Who had something that the `restored` people do not give it: it came after the backup, or its role did.
+    /// Who had something that the `restored` people do not give it: it came after the backup, or its role
+    /// or its activation did.
     pub fn not_given(&self, restored: &People) -> Vec<Subject> {
         let is_less = |(subject, end): &(&Subject, &AtTheEnd)| {
             let person = restored.person(subject).filter(|person| !person.is_removed);
             let has_role = |role: Assignment| person.is_some_and(|person| role.only_adds(person.role));
-            end.was_given && !end.is_removed && (person.is_none() || end.role.is_some_and(|role| !has_role(role)))
+            let has_less = end.was_given && (person.is_none() || end.role.is_some_and(|role| !has_role(role)));
+            let is_shut = end.is_active_again && person.is_some_and(|person| person.is_deactivated);
+            !end.is_removed && (has_less || is_shut)
         };
         let people = self.0.iter().filter(is_less);
         people.map(|(subject, _)| subject.clone()).collect()
