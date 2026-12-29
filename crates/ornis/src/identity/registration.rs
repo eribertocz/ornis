@@ -3,7 +3,7 @@
 use crate::identity::codes::CODE_LENGTH;
 use crate::identity::confirming::Confirmed;
 use crate::identity::service::{PeopleError, PeopleService};
-use ornis_access::{ConfirmedAction, People, Seen, Standing, Subject};
+use ornis_access::{Assignment, ConfirmedAction, People, Seen, Standing, Subject};
 use ornis_identity::ProviderError;
 use ornis_one_time_link::{Cookie, Kept, LinkError, Phase};
 use ornis_record::{Action, Actor, Target, TargetMember};
@@ -210,6 +210,35 @@ impl PeopleService {
             }
         }
         Ok(())
+    }
+
+    /// Create the administrator `name`, whom `actor` names while a restore waits for one (BKP-5.6): who it is, and the page of
+    /// the provider where it makes its passkey.
+    pub(crate) fn create_administrator(
+        &self,
+        actor: Actor,
+        name: &str,
+    ) -> Result<(Subject, ProviderPage), PeopleError> {
+        let _turn = self.turn();
+        let invited = self.new_person(name, None, Assignment::Administrator)?;
+        let subject = invited.subject.clone();
+        let target = self
+            .target(&subject)
+            .with(TargetMember::Role, Assignment::Administrator.key());
+        self.record(actor, Action::PersonInvited, target)?;
+        let now = self.shared.clock.now();
+        self.shared
+            .file
+            .change(|people| people.add_administrator(invited, now))??;
+        self.shared.tell(&subject).map_err(told_error)?;
+        let page = self.open_registration(&subject)?;
+        Ok((subject, page))
+    }
+
+    /// Look whether `subject`, whose page is open, has its passkey.
+    pub(crate) fn admit(&self, subject: &Subject) -> Result<(), PeopleError> {
+        let _turn = self.turn();
+        self.look_at(subject).map(drop)
     }
 
     /// Finish the link with which `subject` registered. A cut between its passkey and this leaves it alive, for somebody who

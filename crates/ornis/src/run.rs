@@ -9,6 +9,7 @@ use crate::network::{NetworkDoors, RunningNetwork};
 use crate::office::{Office, is_unsettled};
 use crate::output::Output;
 use crate::own_assistants::OwnAssistants;
+use crate::restore::{Desk, Driven, Order, drive, restores_of};
 use crate::seals::{RunningSeals, seals_of};
 use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
@@ -24,7 +25,9 @@ use ornis_notices::Board;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Engine, TaskError, Waiting};
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::{Duration, SystemTime};
 
 /// The program stopped cleanly.
@@ -54,6 +57,8 @@ pub struct Parts {
     pub network: Option<NetworkDoors>,
     /// The way to the backup helper.
     pub backup_helper: Option<Arc<dyn Caller>>,
+    /// Where a person asks for a restore.
+    pub restores: Desk,
 }
 
 /// How far behind a clock is wrong (PRC-4.4).
@@ -67,8 +72,73 @@ const fn told(error: IdentityError) -> StateError {
     }
 }
 
-/// Start, go on until `stop` ends, and give the exit code.
+/// Start, go on until `stop` ends, and give the exit code. A restore comes between two starts: nothing of before stays in the
+/// memory (BKP-5.7).
 pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop: impl Future<Output = ()>) -> u8 {
+    let mut stop = std::pin::pin!(stop);
+    let mut order = None;
+    loop {
+        match drive((folders, parts, output.log.clone()), order.take(), stop.as_mut()).await {
+            Ok(Driven::Ended) => {}
+            Ok(Driven::Stopped) => return STOPPED,
+            Err(error) => {
+                output.error(&error.message(&folders.state));
+                return FAILED;
+            }
+        }
+        match run_once(folders, parts, output, stop.as_mut()).await {
+            Ended::Restores(asked) => order = Some(*asked),
+            Ended::With(code) => return code,
+        }
+    }
+}
+
+/// How one run of the program ended.
+enum Ended {
+    /// With this exit code.
+    With(u8),
+    /// A restore was asked for, and nothing follows the installation any more.
+    Restores(Box<Order>),
+}
+
+/// What one run of the program has, once it started.
+type Started = (State, Engine, People);
+
+/// Read everything that `folders` have, settle what the last run left, and follow the installation from now on.
+fn begin(
+    (folders, configuration): (&Folders, &Configuration),
+    parts: &Parts,
+    output: &mut Output<'_>,
+) -> Result<Started, ErrorMessage> {
+    let state = State::open(parts.state.clone(), parts.clock.as_ref());
+    let mut state = state.map_err(|error| error.message(&folders.state))?;
+    let engine = engine(&state, parts, output);
+    let unknown = |error| told(error).message(&folders.state);
+    let people = Opened::open(places(configuration, parts, &state)).map_err(unknown)?;
+    let assistants = OwnAssistants::of(configuration, parts, &state, &people);
+    let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
+    settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
+    assistants.look_at_keys(&engine, &mut state.board, parts.clock.now());
+    let following = people.start(&engine).map_err(unknown)?;
+    let of_company = company(configuration, &state).map_err(unknown)?;
+    let backups = follow_backups(&assistants, configuration, parts, (&engine, &mut state));
+    let people = People {
+        assistants,
+        following,
+        of_company,
+        backups,
+        seals: seals_of(configuration, parts, &state),
+    };
+    Ok((state, engine, people))
+}
+
+/// Start, and go on until `stop` ends or a restore is asked for.
+async fn run_once(
+    folders: &Folders,
+    parts: &Parts,
+    output: &mut Output<'_>,
+    stop: Pin<&mut impl Future<Output = ()>>,
+) -> Ended {
     let configuration = match Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration)) {
         Ok(configuration) => configuration,
         Err(error) => {
@@ -76,45 +146,30 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
             for message in error.messages(&file.display().to_string()) {
                 output.error(&message);
             }
-            return FAILED;
+            return Ended::With(FAILED);
         }
     };
     output.language = configuration.language.unwrap_or_else(language::of_system);
-    let state = State::open(parts.state.clone(), parts.clock.as_ref());
-    let state = state.map_err(|error| error.message(&folders.state));
-    let started = state.and_then(|mut state| {
-        let engine = engine(&state, parts, output);
-        let unknown = |error| told(error).message(&folders.state);
-        let people = Opened::open(places(&configuration, parts, &state)).map_err(unknown)?;
-        let assistants = OwnAssistants::of(&configuration, parts, &state, &people);
-        let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
-        settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
-        assistants.look_at_keys(&engine, &mut state.board, parts.clock.now());
-        let following = people.start(&engine).map_err(unknown)?;
-        let of_company = company(&configuration, &state).map_err(unknown)?;
-        let backups = follow_backups(&assistants, &configuration, parts, (&engine, &mut state));
-        let people = People {
-            assistants,
-            following,
-            of_company,
-            backups,
-            seals: seals_of(&configuration, parts, &state),
-        };
-        Ok((state, engine, people))
-    });
-    let (mut state, engine, mut people) = match started {
+    let (mut state, engine, mut people) = match begin((folders, &configuration), parts, output) {
         Ok(started) => started,
         Err(message) => {
             output.error(&message);
-            return FAILED;
+            return Ended::With(FAILED);
         }
     };
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
     let network = RunningNetwork::start(&configuration, parts, people.assistants.domain.as_ref());
-    go_on(&mut state, &engine, parts, (network, &mut people), output, stop).await;
+    parts.restores.put(restores_of(folders, parts, &engine).ok().flatten());
+    let running = (network.as_ref(), &mut people);
+    go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
-    STOPPED
+    let Some(order) = parts.restores.take_order() else {
+        return Ended::With(STOPPED);
+    };
+    people.end();
+    network.into_iter().for_each(RunningNetwork::end);
+    Ended::Restores(Box::new(order))
 }
 
 /// The people while the program runs.
@@ -129,6 +184,12 @@ struct People {
 }
 
 impl People {
+    /// End everything that follows the installation, and wait for it: what it has in its memory is of before the restore.
+    fn end(self) {
+        self.following.into_iter().for_each(Following::end);
+        self.backups.into_iter().for_each(RunningBackups::end);
+    }
+
     /// Follow the outside copy, and look whether an administrator of the company still signs in (ACS-5.3).
     fn look_beside(&mut self, state: &mut State, now: SystemTime, zone: &Zone) {
         if let Some(seals) = &mut self.seals {
@@ -241,25 +302,36 @@ fn tell_unsettled(parts: &Parts, output: &mut Output<'_>) {
     }
 }
 
+/// The result of `other`, or `None` when `stop` ends before it.
+async fn until<T>(mut stop: Pin<&mut impl Future<Output = ()>>, other: impl Future<Output = T>) -> Option<T> {
+    let mut other = std::pin::pin!(other);
+    std::future::poll_fn(|context| {
+        if stop.as_mut().poll(context).is_ready() {
+            return Poll::Ready(None);
+        }
+        other.as_mut().poll(context).map(Some)
+    })
+    .await
+}
+
 /// Look every minute until `stop` ends, and go on with the task that waits (PRC-8.5).
 async fn go_on(
     state: &mut State,
     engine: &Engine,
     parts: &Parts,
-    (network, people): (Option<RunningNetwork>, &mut People),
+    (network, people): (Option<&RunningNetwork>, &mut People),
     output: &mut Output<'_>,
-    stop: impl Future<Output = ()>,
+    mut stop: Pin<&mut impl Future<Output = ()>>,
 ) {
     let mut watch = Watch::new(parts.watched.clone(), state);
     let (mut services, mut memory) = (ServiceWatch::default(), MemoryWatch::default());
-    let mut stop = std::pin::pin!(stop);
     loop {
         if let Some(office) = &parts.office {
             // Before the watch of the disks, which keeps the notices when they changed.
             let (clock, monotonic) = (parts.clock.as_ref(), parts.monotonic.as_ref());
             memory.look(&office.services, &mut state.board, clock, monotonic);
         }
-        if let Some(network) = &network {
+        if let Some(network) = network {
             network.follow(state, parts.clock.now(), &parts.zone.zone());
         }
         if let Some(following) = &people.following {
@@ -285,7 +357,9 @@ async fn go_on(
             }
         }
         people.assistants.go_on(engine, &mut state.board, parts.clock.now());
-        if tokio::time::timeout(ASK_AGAIN, stop.as_mut()).await.is_ok() {
+        // Until the next look, a stop or a restore: whichever comes first.
+        let asked = tokio::time::timeout(ASK_AGAIN, parts.restores.is_asked());
+        if until(stop.as_mut(), asked).await.is_none_or(|asked| asked.is_ok()) {
             return;
         }
     }

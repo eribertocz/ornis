@@ -17,6 +17,7 @@ pub mod new_recovery_key;
 pub mod office;
 pub mod output;
 mod own_assistants;
+pub mod restore;
 pub mod rotation;
 pub mod run;
 pub mod seals;

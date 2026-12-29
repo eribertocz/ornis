@@ -98,6 +98,11 @@ impl SimulatedHost {
         self.state().signing_key
     }
 
+    /// Its folder is another one, with the key that signed after so many others.
+    pub fn set_signing_key(&self, signing_key: u32) {
+        self.state().signing_key = signing_key;
+    }
+
     pub fn setting(&self, name: &str) -> Option<String> {
         self.state().settings.as_ref()?.get(name).cloned()
     }

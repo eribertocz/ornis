@@ -10,6 +10,7 @@ use crate::mail_way::{MailWay, mail_of};
 use crate::network::Change;
 use crate::network::address::Address;
 use crate::office::Office;
+use crate::restore::Reopened;
 use crate::rotation::{ProviderKeys, client_places};
 use ornis_access::Clients;
 use ornis_catalog::Catalog;
@@ -35,6 +36,7 @@ use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
 /// How often the instant at which the provider answered is written (IDP-4.7).
@@ -257,6 +259,16 @@ impl Opened {
         Some(PeopleAssistants(shared.clone()))
     }
 
+    /// The people and the keys of their provider, for a restore whose tasks `engine` runs: nobody follows them.
+    pub fn for_a_restore(self, engine: &Engine) -> Result<Option<Reopened>, IdentityError> {
+        let Some((places, provided)) = self.0 else {
+            return Ok(None);
+        };
+        let keys = Arc::new(places.keys(&provided));
+        let people = places.service(engine.clone(), provided.0)?;
+        Ok(Some(Reopened { people, keys }))
+    }
+
     /// Follow the people and their provider from now on, with the tasks that `engine` runs. Without a thread
     /// nobody follows them, and the services go on.
     pub fn start(self, engine: &Engine) -> Result<Option<Following>, IdentityError> {
@@ -323,12 +335,13 @@ impl Installed {
                 }
             }
         };
-        std::thread::Builder::new().name("people".to_owned()).spawn(go_on)?;
+        let thread = std::thread::Builder::new().name("people".to_owned()).spawn(go_on)?;
         Ok(Following {
             people,
             mails,
             changes: received,
-            _alive: alive,
+            alive,
+            thread,
         })
     }
 }
@@ -339,10 +352,17 @@ pub struct Following {
     pub people: Arc<PeopleService>,
     mails: Mails,
     changes: Receiver<Vec<Change>>,
-    _alive: Sender<()>,
+    alive: Sender<()>,
+    thread: JoinHandle<()>,
 }
 
 impl Following {
+    /// End it, and wait until it has nothing of the people in its memory any more.
+    pub fn end(self) {
+        drop((self.alive, self.changes));
+        let _ended = self.thread.join();
+    }
+
     /// Tell what `record` has since the last time: in `board`, and by mail with the words of `catalog`
     /// (ACS-3.7, IDP-4.11).
     pub fn tell(&self, board: &mut Board, record: &Mutex<Record>, now: SystemTime, (catalog, zone): (&Catalog, &Zone)) {

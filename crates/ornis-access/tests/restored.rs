@@ -68,7 +68,9 @@ fn bkp_5_12_case_31_a_role_is_what_the_backup_and_the_last_change_have_in_common
         (AuthorAuditor, Auditor, Auditor),
         (Author, AuthorAuditor, Author),
     ] {
-        let people = installation(&["ana"], &[("leo", then)]);
+        let mut people = installation(&["ana"], &[("leo", Author)]);
+        people.change_role(&subject("leo"), then).expect("changed");
+        support::settle(&mut people);
         let taken = after(&people, &[("leo", Taken::Role(now))]);
         assert_eq!(person(&taken, "leo").group(), Some(left), "{then} and {now}");
     }

@@ -8,6 +8,7 @@ use ornis_notices::{Board, Cause};
 use ornis_random::TaskIdentifier;
 use ornis_schedule::ASK_AGAIN;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
 /// A notice that changes.
@@ -82,10 +83,11 @@ pub fn start(mut watch: impl Look) -> std::io::Result<Background> {
             }
         }
     };
-    std::thread::Builder::new().name("network".to_owned()).spawn(go_on)?;
+    let thread = std::thread::Builder::new().name("network".to_owned()).spawn(go_on)?;
     Ok(Background {
         changes: received,
         asks,
+        thread,
     })
 }
 
@@ -116,9 +118,16 @@ impl Waker {
 pub struct Background {
     changes: Receiver<Vec<Change>>,
     asks: Sender<Ask>,
+    thread: JoinHandle<()>,
 }
 
 impl Background {
+    /// End the watch, and wait until it does nothing more.
+    pub fn end(self) {
+        drop((self.asks, self.changes));
+        let _ended = self.thread.join();
+    }
+
     /// What asks the watch to look now.
     pub fn waker(&self) -> Waker {
         Waker(self.asks.clone())
