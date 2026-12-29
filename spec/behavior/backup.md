@@ -246,6 +246,8 @@ Standard: the age file format (age-encryption.org/v1).
   The other keys of SEC-5.1 (the client secrets, the signing key of the provider and the credential on it) come back with the state, so those that the record says were
   rotated after X are rotated again (BKP-5.6), without the sheet. On a computer without an installation nothing of now exists, and everything comes from the file. What of now
   cannot be read, as after a damaged disk, comes from the file too, and the outcome names it.
+  Two damages stop a restore over an installation before it changes anything: without the keys of the backup helper there is no archive (BKP-5.2), and without `backups.json` that can be read
+  `ornis` does not start (`ORN_PRC_STATE_UNKNOWN`). The way out is a restore on a computer without an installation.
 
 ## Fields and codes
 
