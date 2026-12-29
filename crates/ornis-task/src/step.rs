@@ -67,6 +67,12 @@ pub trait Step: Send + Sync {
         false
     }
 
+    /// Whether the step failed only because a person has not answered yet (BKP-5.7): that is no failure. The task waits with
+    /// its services held, is undone by nobody, and goes on from the step when it is asked again.
+    fn waits_for_a_person(&self, _context: &Context<'_>) -> bool {
+        false
+    }
+
     /// The preconditions of the step that are not met, each with the step that fixes it
     /// (EXP-1.3). It changes nothing.
     fn check(&self, context: &Context<'_>) -> Vec<Failure>;

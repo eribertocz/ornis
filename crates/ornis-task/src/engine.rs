@@ -141,7 +141,10 @@ impl Engine {
             let to_undo = position + usize::from(held.is_ok() || began);
             let done = held.map_err(Failure::from);
             if let Err(failure) = done.and_then(|()| self.do_step(task, step.as_ref())) {
-                if step.is_only_finished() && !step.did_nothing(&self.context(task.journal.task)) {
+                let context = self.context(task.journal.task);
+                // A person is only waited for once the journal says that the task is at this step.
+                let is_waiting = task.journal.progress.is_of(step.identifier()) && step.waits_for_a_person(&context);
+                if is_waiting || (step.is_only_finished() && !step.did_nothing(&context)) {
                     return Err(self.wait(task));
                 }
                 self.undo(assistant, task, to_undo)?;
@@ -230,7 +233,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Leave a task that can only be finished to be gone on with from where it is.
+    /// Leave a task that can only be finished, or that waits for a person, to be gone on with from where it is.
     fn wait(&self, task: &Task) -> TaskError {
         self.waiting.put(task);
         TaskError::Unfinished {
