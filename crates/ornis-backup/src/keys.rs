@@ -1,6 +1,7 @@
 //! The keys of the backups (BKP-2.2, BKP-2.3): the two recipients, both post-quantum, and the one that signs.
 
 use crate::BackupError;
+use crate::digits;
 use age::pq;
 use age::secrecy::ExposeSecret;
 use aws_lc_rs::signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey};
@@ -108,25 +109,15 @@ impl SigningKey {
 
     /// The key whose [`Self::expose`] is `text`.
     pub fn parse(text: &str) -> Result<Self, BackupError> {
-        let digits = text.as_bytes();
-        let is_one = digits.len() == 64 && digits.iter().all(u8::is_ascii_hexdigit);
+        let bytes = digits::read(text).filter(|bytes| bytes.len() == 32);
         let mut seed = Zeroizing::new([0; 32]);
-        for (byte, pair) in seed.iter_mut().zip(digits.as_chunks::<2>().0) {
-            let pair = std::str::from_utf8(pair).map_err(|_| BackupError::Key)?;
-            *byte = u8::from_str_radix(pair, 16).map_err(|_| BackupError::Key)?;
-        }
-        Self::of_seed(seed).filter(|_| is_one).ok_or(BackupError::Key)
+        seed.copy_from_slice(&bytes.ok_or(BackupError::Key)?);
+        Self::of_seed(seed).ok_or(BackupError::Key)
     }
 
     /// Its text, only for the place that keeps it: 64 hexadecimal digits.
     pub fn expose(&self) -> Zeroizing<String> {
-        let mut text = Zeroizing::new(String::with_capacity(64));
-        for byte in self.seed.iter() {
-            for half in [byte >> 4, byte & 15] {
-                text.push(char::from_digit(half.into(), 16).unwrap_or('0'));
-            }
-        }
-        text
+        digits::written(self.seed.as_ref())
     }
 
     /// Who signs with it.
@@ -158,12 +149,10 @@ impl Signer {
     /// The signer whose [`Self::written`] is `text`.
     pub fn parse(text: &str) -> Result<Self, BackupError> {
         // The 32 bytes have the form of the 32 of a checksum.
-        let bytes = Sha256::from_lower_hex(text).ok_or(BackupError::Signature)?;
+        let is_one = Sha256::from_lower_hex(text).is_some();
+        let bytes = digits::read(text).filter(|_| is_one).ok_or(BackupError::Signature)?;
         let mut public = [0; 32];
-        for (byte, pair) in public.iter_mut().zip(bytes.to_hex().as_bytes().as_chunks::<2>().0) {
-            let pair = std::str::from_utf8(pair).map_err(|_| BackupError::Signature)?;
-            *byte = u8::from_str_radix(pair, 16).map_err(|_| BackupError::Signature)?;
-        }
+        public.copy_from_slice(&bytes);
         Ok(Self(public))
     }
 

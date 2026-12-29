@@ -5,7 +5,7 @@
 use crate::kept::Kept;
 use crate::places::SmallFiles;
 use crate::refusal::Refusal;
-use ornis_backup::{BackupError, FileKey};
+use ornis_backup::{BackupError, FileKey, digits};
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, SystemDisk, Version, read_document, replace_document};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Serialize};
@@ -50,25 +50,6 @@ struct KeptBefore {
 
 /// The files of each folder of before.
 pub(crate) type Before = BTreeMap<String, SmallFiles>;
-
-fn written(content: &[u8]) -> Zeroizing<String> {
-    // It never grows: a text that did would leave a part of a secret where it was before.
-    let mut text = Zeroizing::new(String::with_capacity(2 * content.len()));
-    for half in content.iter().flat_map(|byte| [byte >> 4, byte & 15]) {
-        text.push(char::from_digit(half.into(), 16).unwrap_or('0'));
-    }
-    text
-}
-
-fn read(text: &str) -> Option<Zeroizing<Vec<u8>>> {
-    let (pairs, rest) = text.as_bytes().as_chunks::<2>();
-    let digit = |byte: u8| char::from(byte).to_digit(16).and_then(|digit| u8::try_from(digit).ok());
-    let mut content = Zeroizing::new(Vec::with_capacity(pairs.len()));
-    for [high, low] in pairs {
-        content.push(digit(*high)? << 4 | digit(*low)?);
-    }
-    rest.is_empty().then_some(content)
-}
 
 fn before_file() -> Result<FileName, DocumentError> {
     FileName::new(BEFORE_FILE).ok_or(DocumentError::Format)
@@ -151,7 +132,7 @@ impl Kept {
         };
         let of_folder = |files: BTreeMap<String, Zeroizing<String>>| -> Option<SmallFiles> {
             let files = files.into_iter();
-            files.map(|(name, text)| Some((name, read(&text)?))).collect()
+            files.map(|(name, text)| Some((name, digits::read(&text)?))).collect()
         };
         let folders = kept.folders.into_iter();
         let folders: Option<Before> = folders
@@ -163,7 +144,9 @@ impl Kept {
     pub(crate) fn write_before(&self, task: TaskIdentifier, before: &Before) -> Result<(), Refusal> {
         let of_folder = |files: &SmallFiles| {
             let files = files.iter();
-            files.map(|(name, content)| (name.clone(), written(content))).collect()
+            files
+                .map(|(name, content)| (name.clone(), digits::written(content)))
+                .collect()
         };
         let folders = before.iter();
         let kept = KeptBefore {
@@ -184,8 +167,9 @@ impl Kept {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, reason = "a test: a failed expectation is a failed test")]
 mod tests {
+    #![allow(clippy::expect_used, reason = "a test: a failed expectation is a failed test")]
+
     use super::*;
 
     #[test]

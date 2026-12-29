@@ -3,7 +3,7 @@
 
 use crate::refusal::Refusal;
 use crate::updater::Updater;
-use ornis_backup::{MANIFEST_LIMIT, Manifest, Signer};
+use ornis_backup::{MANIFEST_LIMIT, Manifest, Signer, digits};
 use ornis_local_call::{CallerKind, Stream};
 use ornis_updater_files::Installed;
 use serde::Deserialize;
@@ -35,13 +35,6 @@ fn received(stream: &mut dyn Stream) -> Result<Vec<u8>, Refusal> {
     }
 }
 
-/// The bytes that the hexadecimal digits `text` say.
-fn bytes(text: &str) -> Option<Vec<u8>> {
-    let (pairs, rest) = text.as_bytes().as_chunks::<2>();
-    let byte = |pair: &[u8; 2]| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok();
-    rest.is_empty().then(|| pairs.iter().map(byte).collect())?
-}
-
 impl Updater {
     /// Let the backup whose manifest `stream` gives be restored over the row `installed`, which has to be the one that made it.
     pub(crate) fn restore_row(
@@ -55,7 +48,7 @@ impl Updater {
         // Once an installation is complete, what `ornis` says that a person typed counts for nothing (PRC-5.2, 3).
         let is_typed = !installed.complete || caller == CallerKind::Administrator;
         let is_accepted = is_typed && signer.fingerprint().to_hex() == signed.fingerprint;
-        let signature = bytes(&signed.signature).unwrap_or_default();
+        let signature = digits::read(&signed.signature).unwrap_or_default();
         if !is_accepted || !signer.has_signed(&manifest, &signature) {
             return Err(Refusal::Signature);
         }

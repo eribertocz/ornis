@@ -17,7 +17,7 @@ use crate::row::Row;
 use crate::streams::{Receiving, Sending};
 use ornis_backup::{
     AUTHORITY, BackupError, Checked, MANIFEST_LIMIT, ORNIS, Opener, Place, RECORD, RecoveryKey, SECRETS, Signer,
-    Signers, copy_wiped, read_backup,
+    Signers, copy_wiped, digits, read_backup,
 };
 use ornis_durable::DocumentError;
 use ornis_findings::Module;
@@ -202,7 +202,7 @@ impl Helper {
             instant: Some(manifest.instant.written()),
             fingerprint: Some(signed.signer.fingerprint().to_hex()),
             signer: Some(signed.signer.written()),
-            signature: Some(signed.signature.iter().map(|byte| format!("{byte:02x}")).collect()),
+            signature: Some(digits::written(&signed.signature).to_string()),
             modules: Some(modules),
             has_provider: Some(has_provider),
             is_over: Some(self.is_over()?),

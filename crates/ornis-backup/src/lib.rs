@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod archive;
+pub mod digits;
 mod error;
 mod file_key;
 mod header;
