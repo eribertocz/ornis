@@ -32,8 +32,8 @@ pub(crate) struct KeptRestore {
     pub key: Zeroizing<String>,
     /// The SHA-256 of its manifest: no other file is read in its place.
     pub manifest: String,
-    /// Whether there is an installation, whose keys, record and list of backups stay (BKP-5.11).
-    pub is_over: bool,
+    /// The instant of that file.
+    pub instant: String,
 }
 
 /// The files of each folder of before, by the name of the folder; the content of each in hexadecimal.
@@ -94,13 +94,13 @@ impl BeforeFolder {
 }
 
 impl KeptRestore {
-    pub fn new(task: TaskIdentifier, key: &FileKey, manifest: String, is_over: bool) -> Self {
+    pub fn new(task: TaskIdentifier, key: &FileKey, manifest: String, instant: String) -> Self {
         Self {
             version: Version,
             task: task.to_string(),
             key: key.expose(),
             manifest,
-            is_over,
+            instant,
         }
     }
 

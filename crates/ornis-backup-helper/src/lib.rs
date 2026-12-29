@@ -17,6 +17,7 @@ mod kept;
 mod making;
 mod message;
 mod places;
+mod placing;
 mod refusal;
 mod restore_ended;
 mod restore_kept;

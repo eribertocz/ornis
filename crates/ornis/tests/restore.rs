@@ -7,9 +7,9 @@
 #[path = "support/restores.rs"]
 mod support;
 
-use ornis::backup::{KeptBackup, Kind};
+use ornis::backup::Kind;
 use ornis::identity::Asker;
-use ornis::restore::{Allowed, NotRestored, Restored, Typed, WaitsFor};
+use ornis::restore::{Allowed, NotRestored, Typed, WaitsFor};
 use ornis::rotation::Order;
 use ornis_access::{Assignment, ConfirmedAction, Standing};
 use ornis_backup::RecoveryKey;
@@ -22,19 +22,7 @@ use ornis_record::{Action, Actor, Outcome, TargetMember};
 use std::sync::Arc;
 use std::time::Duration;
 use support::rotating::backups::{DAY, read};
-use support::{Running, World, rotations, subject};
-
-/// Go on to the next day, on which the modules have another state.
-fn next_day(world: &World, state: &str) {
-    world.write(state);
-    world.rotating.computer.clock.advance(DAY);
-}
-
-fn restored(world: &World, running: &Running, backup: &KeptBackup, typed: Typed) -> Restored {
-    let restored = running.restore(backup, typed);
-    assert!(restored.is_ok(), "{restored:?}\n{}", world.story());
-    restored.expect("restored")
-}
+use support::{Running, World, next_day, restored, rotations, subject};
 
 /// The members of the entries `restore`: `since`, `item` and `outcome`.
 fn said(running: &Running) -> Vec<(String, String, Option<Outcome>)> {

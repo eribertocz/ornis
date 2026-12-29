@@ -10,8 +10,12 @@ mod support;
 
 use ornis::backup::KeptBackup;
 use ornis::identity::Asker;
+use ornis::restore::{NotRestored, Source};
 use ornis_access::Assignment;
+use ornis_durable::{Disk, SimulatedDisk};
 use ornis_record::Action;
+use ornis_task::TaskError;
+use support::restoring::locked;
 use support::rotating::backups::DAY;
 use support::rotating::host::faults::Broken;
 use support::{Running, World, subject};
@@ -115,6 +119,32 @@ fn in_parts(fault: Broken) -> (usize, usize) {
         let ended = parts.into_iter().map(|part| part.join().expect("every call"));
         ended.fold((0, 0), |sum, part| (sum.0 + part.0, sum.1 + part.1))
     })
+}
+
+/// Case 33: when the disk of the backup is taken out while it is restored, everything is as before.
+#[test]
+fn bkp_5_7_case_33_a_file_that_is_no_longer_there_brings_back_what_was_before() {
+    let (world, monday) = on_the_second_day("taken-out");
+    let (volumes, disk) = (&world.rotating.computer.volumes, SimulatedDisk::new());
+    let file = Running::source(&monday).file;
+    let content = world.rotating.computer.disk.read(&file).expect("read").expect("a file");
+    disk.write(&file, &content).expect("written");
+    volumes.connect("/mnt/stick", disk, world.rotating.computer.room.clone());
+    let running = world.start();
+    let source = Source {
+        folder: "/mnt/stick".into(),
+        ..Running::source(&monday)
+    };
+    let found = running.restores.look(&source, Some(&world.sheet())).expect("found");
+    let of_happens = volumes.clone();
+    let out = move || of_happens.take_out(std::path::Path::new("/mnt/stick"));
+    *locked(&world.happens) = Some(("backup", Box::new(out)));
+    let ended = running.restore_found(&found, Some(world.sheet()));
+    assert!(
+        matches!(ended, Err(NotRestored::Task(TaskError::Undone(_)))),
+        "{ended:?}"
+    );
+    assert!(!is_restored(&world, &running, "taken out"));
 }
 
 #[test]

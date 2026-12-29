@@ -29,6 +29,8 @@ pub enum Refusal {
     NotChecked,
     /// The issuing helper did not say which root there is.
     Authority,
+    /// It answered that its own files are damaged.
+    AuthorityLost,
     /// What the helper keeps could not be read or written.
     Kept(DocumentError),
     /// The backup could not be made, or is not right.
@@ -64,7 +66,7 @@ impl Refusal {
             Self::NoRecoveryKey => (Refused, "no-recovery-key", None),
             Self::Confirmed => (Refused, "confirmed", None),
             Self::NotChecked => (Refused, "not-checked", None),
-            Self::Authority => (Failed, "authority", INCOMPLETE),
+            Self::Authority | Self::AuthorityLost => (Failed, "authority", INCOMPLETE),
             Self::Kept(_) => (Failed, "kept", None),
             Self::Exchange(..) => (Failed, "system", INCOMPLETE),
             Self::Backup(error) => match error {

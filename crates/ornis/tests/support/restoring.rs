@@ -545,8 +545,12 @@ impl Folders {
     }
 }
 
+/// What happens in the world when the helper is asked for an operation of this name.
+pub type Happens = Option<(&'static str, Box<dyn FnOnce() + Send>)>;
+
 /// The way to the helper.
 pub struct Helping {
+    pub happens: Arc<Mutex<Happens>>,
     pub folders: Folders,
     pub helper: Arc<backups::Helper>,
     pub clock: ManualClock,
@@ -563,6 +567,10 @@ impl Caller for Helping {
     fn call_with(&self, message: &[u8], pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
         let message: Value = serde_json::from_slice(message).expect("JSON");
         locked(&self.asked).push(message.clone());
+        let kind = &message["operation"]["kind"];
+        if let Some((_, happens)) = locked(&self.happens).take_if(|(name, _)| *kind == *name) {
+            happens();
+        }
         let task = message["task"].as_str().expect("a task");
         let answer = || {
             let parts = (self.helper.as_ref(), &self.clock);

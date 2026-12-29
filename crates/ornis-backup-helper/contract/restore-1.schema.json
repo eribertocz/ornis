@@ -9,7 +9,7 @@
     "task",
     "key",
     "manifest",
-    "is_over"
+    "instant"
   ],
   "properties": {
     "version": {
@@ -29,9 +29,10 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
-    "is_over": {
-      "description": "Whether there is an installation, whose keys and evidence stay (BKP-5.11).",
-      "type": "boolean"
+    "instant": {
+      "description": "The instant of that file, to which the restore goes back.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     }
   }
 }

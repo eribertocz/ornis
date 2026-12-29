@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use simulated::{SimulatedPlaces, Thing};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::SystemTime;
 
 /// The task of the tests.
@@ -183,6 +183,8 @@ pub struct World {
     pub kept: SimulatedDisk,
     pub log: Arc<MemoryLog>,
     pub helper: Helper,
+    /// Whether the files of the issuing helper are damaged.
+    pub is_authority_lost: Arc<AtomicBool>,
     /// What another start of the helper is made of.
     start: (Vec<ReleaseSheet>, ornis_updater_files::Kept),
 }
@@ -219,13 +221,19 @@ impl World {
     ) -> Self {
         let layout = Layout::linux(Path::new("/"));
         let (clock, log) = (Arc::new(Moved::default()), Arc::new(MemoryLog::default()));
+        let is_authority_lost = Arc::new(AtomicBool::new(false));
+        let asked = is_authority_lost.clone();
         let helper = Helper::new(Parts {
             layout: layout.clone(),
             updater: updater.clone(),
             rows: Arc::new(rows(sheets.clone())),
             places: seen,
             kept: kept_on(&kept),
-            authority: Box::new(|| {
+            authority: Box::new(move || {
+                if asked.load(Ordering::SeqCst) {
+                    let damaged = r#"{"version":1,"outcome":"failed","reason":"kept","authority":null,"chain":null}"#;
+                    return Authority::read(damaged.as_bytes());
+                }
                 Ok(Some(Authority {
                     root: "THE ROOT".into(),
                     sealed: Some("THE SEALED KEY".into()),
@@ -243,6 +251,7 @@ impl World {
             kept,
             log,
             helper,
+            is_authority_lost,
             start: (sheets, updater),
         }
     }

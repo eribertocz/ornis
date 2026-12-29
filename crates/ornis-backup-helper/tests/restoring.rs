@@ -208,6 +208,32 @@ fn bkp_5_11_over_an_installation_the_state_goes_back_and_the_keys_and_the_eviden
     );
 }
 
+/// BKP-5.11: what of now cannot be read comes from the file, and is named.
+#[test]
+fn bkp_5_11_an_authority_that_cannot_be_read_comes_from_the_file_and_is_named() {
+    use std::sync::atomic::Ordering;
+    let own = Restored::new(true, 0);
+    let key = own.world.first_key();
+    let (file, _) = own.backup();
+    own.work();
+    let before = own.everything();
+    own.world.is_authority_lost.store(true, Ordering::SeqCst);
+    done(&own.check(&file, Some(&key.expose()), None));
+    let put = own.restore(&file).expect("restored");
+    assert_eq!(put["from_backup"], json!(["issuing-helper"]));
+    let of_authority = || own.text(own.world.layout.secrets(Owner::IssuingHelper), "authority.json");
+    assert_ne!(of_authority().as_deref(), Some("the authority of Tuesday"));
+    // It works again now, and what was done is what is undone.
+    own.world.is_authority_lost.store(false, Ordering::SeqCst);
+    done(&own.world.ask(&json!({ "kind": "undo-restore" })));
+    assert_eq!(own.everything(), before);
+    // One that does not answer is not one that is damaged: nothing is supposed of it.
+    done(&own.check(&file, Some(&key.expose()), None));
+    let put = own.restore(&file).expect("restored");
+    assert_eq!(put["from_backup"], json!([]));
+    assert_eq!(of_authority().as_deref(), Some("the authority of Tuesday"));
+}
+
 /// Case 20: where there is no installation everything comes from the file, its keys too.
 #[test]
 fn bkp_5_7_and_bkp_5_11_case_20_an_empty_computer_takes_the_keys_of_the_file() {

@@ -24,9 +24,9 @@ impl Helper {
 
     /// Bring back everything that the restore of `task` changed, however far it came. Without one, nothing.
     pub(crate) fn undo_restore(&self, row: &Row, task: TaskIdentifier) -> Result<(), Refusal> {
-        let Some(restore) = self.parts.kept.restore_of(task)? else {
+        if self.parts.kept.restore_of(task)?.is_none() {
             return Ok(());
-        };
+        }
         let places = self.parts.places.as_ref();
         for folder in Self::set_aside_by(row)? {
             places.bring_back(folder)?;
@@ -37,13 +37,14 @@ impl Helper {
         if let Some(before) = self.parts.kept.before(task)? {
             let files = |name: &str| before.get(name).cloned().unwrap_or_default();
             let [configuration, state] = row.of_ornis()?;
-            let secrets = Self::secrets_of(row, &restore).into_iter();
+            let secrets = self.secrets_of(row, Some(&before))?.into_iter();
             for (name, folder) in secrets.chain([(CONFIGURATION, configuration)]) {
                 places.replace(folder, &files(name), &|_| false)?;
             }
-            let left_out = |name: &str| stays(name, restore.is_over, &[]);
+            let is_over = self.is_over()?;
+            let left_out = |name: &str| stays(name, is_over, &[]);
             places.replace(state, &files(STATE), &left_out)?;
-            if !restore.is_over {
+            if !is_over {
                 // Over an installation they never changed, unless nobody could read them.
                 let keys: SmallFiles = files(Owner::BackupHelper.as_str());
                 self.parts.kept.put(keys.get(KEYS_FILE).map(|keys| keys.as_slice()))?;

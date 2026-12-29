@@ -30,7 +30,7 @@ use ornis_record::{Actor, Entry};
 use ornis_task::{Assistant, Assistants, Engine, Parameters};
 use restoring::{Folders, Helping, locked};
 use restoring_updater::Updating;
-use rotating::backups::{put, read};
+use rotating::backups::{DAY, put, read};
 use rotating::host::faults::CountedDisk;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -46,6 +46,8 @@ pub struct World {
     pub configuration: SimulatedDisk,
     /// How often the head of the record was copied outside.
     pub copied: Arc<Mutex<usize>>,
+    /// What happens at one of its operations.
+    pub happens: Arc<Mutex<restoring::Happens>>,
     /// What the helper was asked.
     pub asked: Arc<Mutex<Vec<serde_json::Value>>>,
 }
@@ -109,6 +111,7 @@ impl World {
             configuration,
             copied: Arc::default(),
             asked: Arc::default(),
+            happens: Arc::default(),
         };
         world.write("of the first day");
         world.add("eva", Assignment::Administrator);
@@ -164,6 +167,7 @@ impl World {
             clock: computer.clock.clone(),
             faults: faults.clone(),
             asked: self.asked.clone(),
+            happens: self.happens.clone(),
         });
         for doors in [&mut running.backups.doors, &mut running.rotations.backups] {
             doors.office.updater = updater.clone();
@@ -391,4 +395,16 @@ impl Running {
     pub fn entries(&self) -> Vec<Entry> {
         locked(&self.engine.record).read(1, usize::MAX).expect("read")
     }
+}
+
+/// Go on to the next day, on which the modules have another state.
+pub fn next_day(world: &World, state: &str) {
+    world.write(state);
+    world.rotating.computer.clock.advance(DAY);
+}
+
+pub fn restored(world: &World, running: &Running, backup: &KeptBackup, typed: Typed) -> Restored {
+    let restored = running.restore(backup, typed);
+    assert!(restored.is_ok(), "{restored:?}\n{}", world.story());
+    restored.expect("restored")
 }

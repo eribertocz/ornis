@@ -10,7 +10,7 @@ use crate::helper::Helper;
 use crate::kept::{KEYS_FILE, KeptKeys};
 use crate::making::{OF_THE_TASK, RECORD_FILES};
 use crate::message::{Told, Typed};
-use crate::places::{Found, small_files};
+use crate::places::small_files;
 use crate::refusal::Refusal;
 use crate::restore_kept::{Before, KeptRestore};
 use crate::row::Row;
@@ -20,12 +20,10 @@ use ornis_backup::{
     Signers, copy_wiped, digits, read_backup,
 };
 use ornis_durable::DocumentError;
-use ornis_findings::Module;
 use ornis_local_call::Stream;
 use ornis_module::{Folder, Owner, ProviderPlace};
 use ornis_random::TaskIdentifier;
 use ornis_release_files::Sha256;
-use ornis_release_sheet::{BackupMethod, ReleaseSheet};
 use std::collections::BTreeSet;
 use std::io::Read;
 use zeroize::Zeroizing;
@@ -131,7 +129,7 @@ impl Helper {
     }
 
     /// Whether there is an installation, whose first start ended, as the updater recorded it.
-    fn is_over(&self) -> Result<bool, Refusal> {
+    pub(crate) fn is_over(&self) -> Result<bool, Refusal> {
         let installed = self.parts.updater.installed()?;
         Ok(installed.is_some_and(|installed| installed.complete))
     }
@@ -225,44 +223,63 @@ impl Helper {
         let digest = Sha256::of(&checked.signed().manifest).to_hex();
         // What another restore left is of one that has ended.
         self.parts.kept.forget_restore()?;
-        let restore = KeptRestore::new(task, key, digest, self.is_over()?);
+        let restore = KeptRestore::new(task, key, digest, checked.manifest().instant.written());
         self.parts.kept.write_restore(&restore)
     }
 
     /// The restore of `task`, once it began.
-    fn restoring(&self, task: TaskIdentifier) -> Result<KeptRestore, Refusal> {
+    pub(crate) fn restoring(&self, task: TaskIdentifier) -> Result<KeptRestore, Refusal> {
         self.parts.kept.restore_of(task)?.ok_or(Refusal::NotChecked)
     }
 
-    /// The secret folders whose files the restore changes, with the name of each.
-    pub(crate) fn secrets_of<'row>(row: &'row Row, restore: &KeptRestore) -> Vec<(&'static str, &'row Folder)> {
-        let stay: &[Owner] = if restore.is_over { &HELPERS } else { &HELPERS[..1] };
-        let secrets = row.secrets().into_iter();
-        let secrets = secrets.filter(|folder| !stay.contains(&folder.owner));
-        secrets.map(|folder| (folder.owner.as_str(), folder)).collect()
+    /// Whether the authority of the file takes the place of the one of now (BKP-5.11): where there is no installation, or when
+    /// that one cannot be read any more. What was kept of before says it once the restore changed anything.
+    fn takes_authority(&self, before: Option<&Before>) -> Result<bool, Refusal> {
+        Ok(match before {
+            Some(before) => before.contains_key(Owner::IssuingHelper.as_str()),
+            None => !self.is_over()? || matches!((self.parts.authority)(), Err(Refusal::AuthorityLost)),
+        })
     }
 
-    /// Keep the small files as they are, once.
-    fn keep_before(&self, row: &Row, task: TaskIdentifier, restore: &KeptRestore) -> Result<(), Refusal> {
-        if self.parts.kept.before(task)?.is_some() {
-            return Ok(());
+    /// The secret folders whose files the restore changes, with the name of each.
+    pub(crate) fn secrets_of<'row>(
+        &self,
+        row: &'row Row,
+        before: Option<&Before>,
+    ) -> Result<Vec<(&'static str, &'row Folder)>, Refusal> {
+        let stay = if self.takes_authority(before)? {
+            &HELPERS[..1]
+        } else {
+            &HELPERS
+        };
+        let secrets = row.secrets().into_iter();
+        let secrets = secrets.filter(|folder| !stay.contains(&folder.owner));
+        Ok(secrets.map(|folder| (folder.owner.as_str(), folder)).collect())
+    }
+
+    /// Keep the small files as they are, once: what was before.
+    fn keep_before(&self, row: &Row, task: TaskIdentifier) -> Result<Before, Refusal> {
+        if let Some(before) = self.parts.kept.before(task)? {
+            return Ok(before);
         }
         let places = self.parts.places.as_ref();
         let [configuration, state] = row.of_ornis()?;
         let mut before = Before::new();
-        let secrets = Self::secrets_of(row, restore);
+        let secrets = self.secrets_of(row, None)?;
         for (name, folder) in secrets.into_iter().chain([(CONFIGURATION, configuration)]) {
             before.insert(
                 name.to_owned(),
                 small_files(places, folder, &|_| false, MANIFEST_LIMIT)?,
             );
         }
-        let left_out = |name: &str| stays(name, restore.is_over, &[]);
+        let is_over = self.is_over()?;
+        let left_out = |name: &str| stays(name, is_over, &[]);
         before.insert(STATE.to_owned(), small_files(places, state, &left_out, MANIFEST_LIMIT)?);
         let keys = self.parts.kept.bytes()?;
         let keys = keys.map(|keys| (KEYS_FILE.to_owned(), keys)).into_iter().collect();
         before.insert(Owner::BackupHelper.as_str().to_owned(), keys);
-        self.parts.kept.write_before(task, &before)
+        self.parts.kept.write_before(task, &before)?;
+        Ok(before)
     }
 
     /// Read the file that `task` checked once more: its small files take their places, and what is of each module, of the
@@ -276,31 +293,34 @@ impl Helper {
     ) -> Result<Told, Refusal> {
         let restore = self.restoring(task)?;
         let checked = self.checked_by(task).ok_or(Refusal::NotChecked)?;
-        self.keep_before(row, task, &restore)?;
+        let (is_over, before) = (self.is_over()?, self.keep_before(row, task)?);
         let small = self.read_restored(row, (task, &restore, &checked), stream)?;
         let places = self.parts.places.as_ref();
-        for (name, folder) in Self::secrets_of(row, &restore) {
+        for (name, folder) in self.secrets_of(row, Some(&before))? {
             let files = small.get(name).cloned().unwrap_or_default();
             places.replace(folder, &files, &|_| false)?;
         }
-        let left_out = |name: &str| stays(name, restore.is_over, lost);
+        let left_out = |name: &str| stays(name, is_over, lost);
         let mut state = small.get(STATE).cloned().unwrap_or_default();
         state.retain(|name, _| !left_out(name));
         places.replace(row.of_ornis()?[1], &state, &left_out)?;
         let mut from_backup: Vec<String> = lost.iter().filter(|name| state.contains_key(*name)).cloned().collect();
-        if self.put_keys(&restore, &small)? {
+        if self.put_keys(is_over, &small)? {
             from_backup.push(Owner::BackupHelper.as_str().to_owned());
         }
+        if self.takes_authority(Some(&before))? {
+            from_backup.push(Owner::IssuingHelper.as_str().to_owned());
+        }
         Ok(Told {
-            from_backup: restore.is_over.then_some(from_backup),
+            from_backup: is_over.then_some(from_backup),
             ..Told::default()
         })
     }
 
     /// Put the keys of the file in force where there are none, or where those of now cannot be read. Whether it did.
-    fn put_keys(&self, restore: &KeptRestore, small: &Before) -> Result<bool, Refusal> {
+    fn put_keys(&self, is_over: bool, small: &Before) -> Result<bool, Refusal> {
         let own = self.parts.kept.keys();
-        if restore.is_over && !matches!(own, Ok(None) | Err(DocumentError::Format)) {
+        if is_over && !matches!(own, Ok(None) | Err(DocumentError::Format)) {
             return Ok(false);
         }
         let keys = small
@@ -340,53 +360,5 @@ impl Helper {
         }
         given?;
         Ok(small)
-    }
-
-    /// Set the places of the stopped module `name` aside, and make them again: with its copy, when it is copied while it is
-    /// stopped, or empty for its own command. The bundled provider gets the folder that its command filled.
-    pub(crate) fn place_restored(&self, row: &Row, task: TaskIdentifier, name: &str) -> Result<(), Refusal> {
-        self.restoring(task)?;
-        let places = self.parts.places.as_ref();
-        if name == Owner::Provider.as_str() {
-            let (current, new) = (
-                row.provider_place(ProviderPlace::Current)?,
-                row.provider_place(ProviderPlace::New)?,
-            );
-            if places.bytes(new)? == 0 {
-                return Err(BackupError::Content(name.to_owned()).into());
-            }
-            places.set_aside(current)?;
-            places.take_place(new, current)?;
-            return Ok(places.empty(new)?);
-        }
-        let (module, sheet) = row.module(name)?;
-        for folder in row.all_places(module, sheet) {
-            places.set_aside(folder)?;
-            places.empty(folder)?;
-        }
-        if sheet.backup() == BackupMethod::StoppedCopy {
-            self.fill_places(row, module, sheet)?;
-        }
-        Ok(())
-    }
-
-    /// Copy each folder of the exchange folder of `module` to its place (DLV-10.7).
-    fn fill_places(&self, row: &Row, module: Module, sheet: &ReleaseSheet) -> Result<(), Refusal> {
-        let places = self.parts.places.as_ref();
-        let exchange = row.exchange(Owner::Module(module))?;
-        for (name, folder) in row.places(module, sheet)? {
-            let copy = Folder {
-                path: exchange.path.join(name),
-                ..exchange.clone()
-            };
-            let mut filling = places.close(folder)?;
-            places.read(&copy, &|_| false, &mut |path, found| match found {
-                Found::EmptyFolder => filling.empty_folder(path),
-                Found::File { content, .. } => filling.file(path, content),
-            })?;
-            drop(filling);
-            places.give(folder)?;
-        }
-        Ok(())
     }
 }
