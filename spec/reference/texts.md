@@ -154,6 +154,12 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.backup-test.next` | | "Make a backup now. If it fails again, create the diagnostic report." | "Haga una copia ahora. Si vuelve a fallar, cree el informe de diagnóstico." |
 | `error.backup-row.happened` | `ORN_BKP_ROW_UNKNOWN` | "This backup was made with the version {row}, which this one cannot restore. Nothing changed." | "Esta copia de seguridad se hizo con la versión {row}, y esta no puede restaurarla. Nada cambió." |
 | `error.backup-row.next` | | "Install the version {row} on an empty computer and restore the backup there. Then update that installation." | "Instale la versión {row} en una computadora vacía y restaure allí la copia. Después actualice esa instalación." |
+| `error.restore-key.happened` | `ORN_BKP_KEY_WRONG` | "This key does not open this backup. Nothing changed." | "Esta clave no abre esta copia de seguridad. Nada cambió." |
+| `error.restore-key.next` | | "Scan or type the key of the sheet that was in use when this backup was made." | "Escanee o escriba la clave de la hoja que estaba en uso cuando se hizo esta copia." |
+| `error.restore-check-code.happened` | `ORN_BKP_SIGNATURE_INVALID` | "The check code is not that of this backup. Nothing changed." | "El código de comprobación no es el de esta copia de seguridad. Nada cambió." |
+| `error.restore-check-code.next` | | "Scan or type the check code of the sheet of that time. If it is the right one, do not use this backup: another person may have made it." | "Escanee o escriba el código de comprobación de la hoja de ese momento. Si es el correcto, no use esta copia: puede haberla hecho otra persona." |
+| `error.restore-damaged.happened` | `ORN_BKP_INCOMPLETE` | "This backup is damaged. Nothing changed." | "Esta copia de seguridad está dañada. Nada cambió." |
+| `error.restore-damaged.next` | | "Choose another backup." | "Elija otra copia de seguridad." |
 | `error.seals-unreachable.happened` | `ORN_BKP_SEALS_UNREACHABLE` | "No time-stamping service gave a right answer. Nothing was turned on." | "Ningún servicio de sellado de tiempo dio una respuesta correcta. No se activó nada." |
 | `error.seals-unreachable.next` | | "Check the connection to the internet and try again, or skip this step and turn it on later." | "Compruebe la conexión a internet e inténtelo de nuevo, u omita este paso y actívelo más tarde." |
 | `error.backup-address.happened` | `ORN_BKP_ADDRESS_UNSUPPORTED` | "This backup uses an address that works only inside an office, and a server needs an own domain. Nothing changed." | "Esta copia de seguridad usa una dirección que solo funciona dentro de una oficina, y un servidor necesita un dominio propio. Nada cambió." |
@@ -181,6 +187,8 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `upgrade.mail.body` | | "Save your work before {time}. Ornis will stop for about {minutes} minutes to update, and then you can go on." | "Guarde su trabajo antes de las {time}. Ornis se detendrá unos {minutes} minutos para actualizarse y después podrá continuar." |
 | `return.programs` | | "Nothing is lost: only the version changes, from {old} to {new}." | "No se pierde nada: solo cambia la versión, de {old} a {new}." |
 | `return.restore` | | "Everything done after {time} will be lost. Ornis goes back to that moment, with the version {new}." | "Se perderá todo lo hecho después de {time}. Ornis vuelve a ese momento, con la versión {new}." |
+| `restore.partial-question` | | "Ornis cannot read {item}, so it cannot keep it. Everything else is kept in a file. This restore cannot be undone." | "Ornis no puede leer {item}, así que no puede guardarlo. Todo lo demás se guarda en un archivo. Esta restauración no se puede deshacer." |
+| `restore.partial-kept` | | "What could be read was kept in {file}. This restore cannot be undone." | "Lo que se pudo leer se guardó en {file}. Esta restauración no se puede deshacer." |
 | `return.withdrawn` | | "The version {new} was withdrawn because of a security fault: {advisory}. Go back only if you cannot wait." | "La versión {new} se retiró por un fallo de seguridad: {advisory}. Vuelva a ella solo si no puede esperar." |
 
 ## Notices
