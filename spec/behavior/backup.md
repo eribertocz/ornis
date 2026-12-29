@@ -49,8 +49,8 @@ Standard: the age file format (age-encryption.org/v1).
 
 - **BKP-1.9.** **What `ornis` knows of its backups** is in `backups.json`, in the state folder (PRC-7.4): `{"version":1,"folder":{"path":"<path>","identifier":"<32 hexadecimal digits>"} or null,"backups":[{"instant":"<instant>",
   "folder":"<path>","bytes":<number>,"sha256":"<digest>","outcome":"good" or "failed","code":"<code>" or null,
-  "check_code":"<64 hexadecimal digits>" or null,"kind":"backup" or "archive","recovery":"<SHA-256 of the text of its recipient>" or null}],"tested":{"instant":"<instant>","backup":"<instant>","outcome":"good" or "failed"} or null,"offered":"<instant>" or null,"paused":["<service>"]}`.
-  `kind` tells a backup from an archive of BKP-5.2, and the name of the file follows from it and from the instant. `check_code` is the fingerprint of BKP-2.3 and `recovery` says for which recovery key it was made; the backup helper tells both, and they are `null` in one that failed. `offered` is the last notice of BKP-3.2, and `paused` what a pause has still to start again. `ornis` deletes only a file that this list names and whose content has that digest.
+  "check_code":"<64 hexadecimal digits>" or null,"kind":"backup", "archive" or "partial","recovery":"<SHA-256 of the text of its recipient>" or null}],"tested":{"instant":"<instant>","backup":"<instant>","outcome":"good" or "failed"} or null,"offered":"<instant>" or null,"paused":["<service>"]}`.
+  `kind` tells a backup from an archive of BKP-5.2, whole or partial (BKP-5.13), and the name of the file follows from it and from the instant. `check_code` is the fingerprint of BKP-2.3 and `recovery` says for which recovery key it was made; the backup helper tells both, and they are `null` in one that failed. `offered` is the last notice of BKP-3.2, and `paused` what a pause has still to start again. `ornis` deletes only a file that this list names and whose content has that digest.
 - **BKP-1.10.** **Which folder it is.** When a folder is chosen, `ornis` writes in it `ornis-folder.json`, `{"version":1,"identifier":"<32 hexadecimal digits>"}`, drawn at random, and keeps the same in `backups.json`. Before each use both are
   compared, and with another or none the folder is not there (BKP-1.7): another disk may hold an `ornis-backups` of its own. The file says nothing of the installation, and proves nothing against somebody who has the disk: that is
   the work of the signature.
@@ -218,6 +218,11 @@ Standard: the age file format (age-encryption.org/v1).
   higher number, whatever its instant says, because a clock can go back. When it does not, those entries are not available, and the list of BKP-5.6 is shown. For each person
   counts what holds at the end of them: a deactivation that was followed by an activation, or a lowering followed by a rise to the earlier role or more, is not applied again. What was
   given after X and is not in the backup is not given: the outcome names those persons.
+- **BKP-5.13.** **When something of now cannot be read**, the archive cannot be whole. The restore stops there with everything as before, and names the part (`error.backup-incomplete`).
+  Only then the page offers to go on without that part, never first and never by itself: it says which part is not kept, that everything else is, and that this restore cannot be undone
+  (`restore.partial-question`), and it is confirmed again in the same way. The archive then has every part that can be read, its manifest names only those, and its `kind` is `partial`: it
+  is for a person who needs something from it, it is deleted as any archive, and no undo is offered from it, nor from an older one. Everything else is the same: a step that fails before the services
+  open puts back what was there (BKP-5.7). The outcome names the file (`restore.partial-kept`).
 - **BKP-5.8.** **An internal address does not enter the server door.** A backup whose `address.kind` is `internal` is refused there with
   `ORN_BKP_ADDRESS_UNSUPPORTED` before any change (INS-4.5). The text says to give that office an own domain first, where it is (NET-1.4, from 0.5.0), and
   then to make a new backup.
@@ -342,3 +347,4 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 32 | A record that does not go on from that of the backup | The list of the people is shown, and no service opens before it is confirmed | BKP-5.12 |
 | 33 | The computer cut after each step of a restore, and the disk of the backup taken out during one; then every file of the helper and the next backup read | It goes on without a key; the state of before; no recovery key, and nothing of `restore.json` or `restore/` in the backup | BKP-5.7 |
 | 34 | A backup signed by an earlier key of this installation; one signed by a key that the updater did not record, with its fingerprint given; `ornis` asks to record a key | Restored; `ORN_BKP_SIGNATURE_INVALID`; refused | PRC-5.2, BKP-5.1 |
+| 35 | A restore over an installation whose provider has a damaged database, in the console and through the rescue: at the first request, after "go on", and with a later step that fails | Refused naming the provider, and nothing changed; restored, with every other part in a `partial` archive and no undo offered; the state of before | BKP-5.13, ADM-5.3 |
