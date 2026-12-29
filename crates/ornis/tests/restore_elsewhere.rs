@@ -31,7 +31,7 @@ fn empty(world: &World) {
 }
 
 #[test]
-fn bkp_5_7_case_20_and_case_12_and_case_32_on_a_new_computer_nothing_opens_before_the_list_is_confirmed() {
+fn bkp_5_4_and_bkp_5_7_case_9_case_12_case_20_and_case_32_a_new_computer_opens_nothing_before_the_list_is_confirmed() {
     let world = World::new("new-computer");
     world.add("leo", Assignment::Author);
     let running = world.start();
@@ -39,6 +39,7 @@ fn bkp_5_7_case_20_and_case_12_and_case_32_on_a_new_computer_nothing_opens_befor
     world.rotating.computer.clock.advance(DAY);
     let tuesday = running.back_up();
     let (entries, held) = (running.entries(), world.rotating.held());
+    let configuration = read(&world.configuration, "ornis.toml").expect("a configuration");
     world.rotating.computer.clock.advance(DAY);
     let sheet = world.sheet();
     empty(&world);
@@ -79,7 +80,8 @@ fn bkp_5_7_case_20_and_case_12_and_case_32_on_a_new_computer_nothing_opens_befor
         kept.backups.iter().all(|backup| backup.kind == Kind::Backup),
         "there was nothing to archive"
     );
-    assert!(read(&world.configuration, "ornis.toml").is_some());
+    // The address is the same one, without a question.
+    assert_eq!(read(&world.configuration, "ornis.toml"), Some(configuration));
 }
 
 #[test]
