@@ -19,13 +19,19 @@ use ornis_names::{
 };
 use ornis_trust::{Kept, Root, TrustStore};
 use pages::Pages;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 /// Any free port: that of a service may be of a program of the runner.
 const PORT: u16 = 47443;
-/// How long a browser may take to open the page, and how long one that refuses it is watched.
+/// After how long a browser that did not start is a computer that does not work: what its program takes to come from the
+/// disk is not measured.
+const STARTING: Duration = Duration::from_secs(300);
+/// How long a browser that started may take to open the page, and how long one that refuses it is watched.
 const LONGEST: Duration = Duration::from_secs(40);
 const REFUSING: Duration = Duration::from_secs(8);
 
@@ -116,6 +122,61 @@ fn command(program: &str, profile: &Path, address: &str) -> Command {
     command
 }
 
+/// The first page of a browser, without TLS: who asks for it has started, and is sent to the page that is tried. The first
+/// start of a program reads hundreds of megabytes from the disk, with an old profile as with a new one, and says nothing of
+/// what the browser trusts.
+struct Start {
+    port: u16,
+    asked: Receiver<Instant>,
+}
+
+impl Start {
+    /// Serve it, on the way to `address`.
+    fn towards(address: String) -> Self {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let port = listener.local_addr().expect("an address").port();
+        let (say, asked) = channel();
+        std::thread::spawn(move || {
+            for connection in listener.incoming().flatten() {
+                let (say, address) = (say.clone(), address.clone());
+                // A browser opens spare connections that say nothing: each has a thread of its own.
+                std::thread::spawn(move || {
+                    if send_to(connection, &address).is_ok() {
+                        let _heard = say.send(Instant::now());
+                    }
+                });
+            }
+        });
+        Self { port, asked }
+    }
+
+    fn address(&self) -> String {
+        format!("http://127.0.0.1:{}/start", self.port)
+    }
+
+    /// Wait until the browser asked for it: when it did.
+    fn wait(&self) -> Option<Instant> {
+        self.asked.recv_timeout(STARTING).ok()
+    }
+}
+
+/// Send who asks for the first page by `connection` to `address`.
+fn send_to(mut connection: TcpStream, address: &str) -> std::io::Result<()> {
+    let (mut request, mut piece) = (Vec::new(), [0; 4096]);
+    while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+        let read = connection.read(&mut piece)?;
+        if read == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        request.extend_from_slice(&piece[..read]);
+    }
+    if !request.starts_with(b"GET /start ") {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let answer = format!("HTTP/1.1 302 Found\r\nLocation: {address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    connection.write_all(answer.as_bytes())
+}
+
 /// Start it, without a word.
 fn open(program: &str, profile: &Path, address: &str) -> Running {
     let mut command = command(program, profile, address);
@@ -127,11 +188,14 @@ fn open(program: &str, profile: &Path, address: &str) -> Running {
 fn trusts(program: &str, (pages, folder): (&Pages, &Path), host: &str, number: usize) -> bool {
     let (page, profile) = (format!("page-{number}"), folder.join(format!("profile-{number}")));
     std::fs::create_dir_all(&profile).expect("a folder");
-    let _browser = open(program, &profile, &format!("https://{host}:{PORT}/{page}"));
-    let (started, longest) = (
-        Instant::now(),
-        if number.is_multiple_of(2) { REFUSING } else { LONGEST },
-    );
+    let start = Start::towards(format!("https://{host}:{PORT}/{page}"));
+    let opened = Instant::now();
+    let _browser = open(program, &profile, &start.address());
+    let started = start.wait();
+    assert!(started.is_some(), "{program} did not start in {STARTING:?}");
+    let started = started.expect("started");
+    pages.note(&format!("{program} started in {} ms", (started - opened).as_millis()));
+    let longest = if number.is_multiple_of(2) { REFUSING } else { LONGEST };
     while started.elapsed() < longest {
         if pages.was_asked_for(&page) {
             return true;
