@@ -57,7 +57,10 @@ fn values(key: &str) -> (Vec<String>, Vec<&'static str>) {
                 "'https://id example.com'",
             ],
         ),
-        "backup.daily_kept" => (&["1", "31"], &["0", "32", "-1", "1.0", "'7'", "99999999999"]),
+        "backup.daily_kept" => (
+            &["1", "31", "0x1_0"],
+            &["0", "32", "-1", "1.0", "'7'", "99999999999", "99999999999999999999"],
+        ),
         "backup.weekly_kept" => (&["0", "52"], &["-1", "53", "true"]),
         "schedule.quiet_hour" => (
             &["'00:00'", "'23:59'"],
@@ -149,12 +152,16 @@ fn parse(text: &str) -> Result<Configuration, ConfigurationError> {
     Configuration::parse(text.as_bytes())
 }
 
-fn invalid(key: &str) -> Problem {
-    Problem::InvalidValue(key.to_owned())
-}
-
-fn unknown(key: &str) -> Problem {
-    Problem::UnknownKey(key.to_owned())
+/// The wrong keys of an error, in its order: each with whether it exists.
+fn wrong_keys(error: &ConfigurationError) -> Vec<(&str, bool)> {
+    let ConfigurationError::Keys(problems) = error else {
+        return Vec::new();
+    };
+    let exists = |problem: &Problem| matches!(problem, Problem::ValueInvalid { .. });
+    problems
+        .iter()
+        .map(|problem| (problem.key(), exists(problem)))
+        .collect()
 }
 
 #[test]
@@ -167,7 +174,7 @@ fn cfg_1_1_and_cfg_1_3_each_key_takes_its_form_and_names_itself_otherwise() {
         }
         for value in wrong {
             let error = parse(&format!("{key} = {value}")).expect_err(value);
-            assert_eq!(error, ConfigurationError::Keys(vec![invalid(key)]), "{key} = {value}");
+            assert_eq!(wrong_keys(&error), [(key, true)], "{key} = {value}");
         }
     }
 }
@@ -291,18 +298,19 @@ fn cfg_1_1_the_values_of_a_whole_file_are_read() {
 fn cfg_1_1_every_wrong_key_is_named_in_byte_order() {
     let text = "zebra = 1\nbackup.folder.deep = 1\nseals = 3\n'backup.daily_kept' = 1\n\"line\\nend\" = 1\n\
                 [schedule]\nquiet_hour = 'x'\nQuiet_hour = 'x'\n[access]\ntoken_lifetime_seconds = 1\n[empty]\n";
-    let expected = vec![
-        unknown("\"backup.daily_kept\""),
-        unknown("\"line\\nend\""),
-        invalid("access.token_lifetime_seconds"),
-        unknown("backup.folder.deep"),
-        unknown("empty"),
-        unknown("schedule.Quiet_hour"),
-        invalid("schedule.quiet_hour"),
-        unknown("seals"),
-        unknown("zebra"),
+    let error = parse(text).expect_err("wrong");
+    let expected = [
+        ("\"backup.daily_kept\"", false),
+        ("\"line\\nend\"", false),
+        ("access.token_lifetime_seconds", true),
+        ("backup.folder.deep", false),
+        ("empty", false),
+        ("schedule.Quiet_hour", false),
+        ("schedule.quiet_hour", true),
+        ("seals", false),
+        ("zebra", false),
     ];
-    assert_eq!(parse(text), Err(ConfigurationError::Keys(expected)));
+    assert_eq!(wrong_keys(&error), expected);
 }
 
 #[test]

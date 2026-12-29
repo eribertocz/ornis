@@ -4,21 +4,48 @@ use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_findings::Code;
 use std::fmt;
 
-/// One key that stops the start. The value is never part of it.
+/// One key that stops the start: the line where it is, and what to write there (CFG-1.5). The value is never part of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Problem {
     /// The table of CFG-2 has no such key.
-    UnknownKey(String),
+    KeyUnknown {
+        /// The key.
+        key: String,
+        /// Its line, from 1.
+        line: usize,
+        /// The keys that may be there.
+        keys: String,
+    },
     /// The value of the key has not its form.
-    InvalidValue(String),
+    ValueInvalid {
+        /// The key.
+        key: &'static str,
+        /// Its line, from 1.
+        line: usize,
+        /// The forms that its value may have.
+        forms: String,
+    },
 }
 
 impl Problem {
     /// The key, such as `schedule.quiet_hour`.
     pub fn key(&self) -> &str {
         match self {
-            Self::UnknownKey(key) | Self::InvalidValue(key) => key,
+            Self::KeyUnknown { key, .. } => key,
+            Self::ValueInvalid { key, .. } => key,
         }
+    }
+
+    /// What a person reads of the problem, before the name of the file.
+    fn message(&self) -> ErrorMessage {
+        let (error, line, (name, written)) = match self {
+            Self::KeyUnknown { line, keys, .. } => (ErrorKey::CONFIGURATION_KEY_UNKNOWN, line, ("keys", keys)),
+            Self::ValueInvalid { line, forms, .. } => (ErrorKey::CONFIGURATION_VALUE_INVALID, line, ("forms", forms)),
+        };
+        ErrorMessage::new(error, Some(ConfigurationError::CODE.as_str()))
+            .with("line", line.to_string())
+            .with("key", self.key())
+            .with(name, written)
     }
 }
 
@@ -46,13 +73,10 @@ impl ConfigurationError {
         match self {
             Self::Unreadable => vec![error(ErrorKey::CONFIGURATION_UNREADABLE)],
             Self::Format { line } => vec![error(ErrorKey::CONFIGURATION_FORMAT).with("line", line.to_string())],
-            Self::Keys(problems) => problems
-                .iter()
-                .map(|problem| match problem {
-                    Problem::UnknownKey(key) => error(ErrorKey::CONFIGURATION_UNKNOWN_KEY).with("key", key),
-                    Problem::InvalidValue(key) => error(ErrorKey::CONFIGURATION_INVALID_VALUE).with("key", key),
-                })
-                .collect(),
+            Self::Keys(problems) => {
+                let messages = problems.iter().map(Problem::message);
+                messages.map(|message| message.with("file", file)).collect()
+            }
         }
     }
 }

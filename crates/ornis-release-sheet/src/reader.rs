@@ -3,7 +3,7 @@
 
 use crate::finding::{SheetFinding, SheetRule};
 use crate::model::{RawSheet, ReleaseSheet};
-use crate::{rules, schema, versions};
+use crate::{rules, schema};
 use jsonschema::Validator;
 use ornis_findings::{DeliveryContract, JsonPointer};
 use serde_json::Value;
@@ -33,7 +33,7 @@ impl std::error::Error for SchemaError {}
 /// The embedded schema of the release sheet of a C6 major version, as text.
 pub fn schema_for(contract: DeliveryContract) -> &'static str {
     match contract {
-        DeliveryContract::V1_0 | DeliveryContract::V1_1 => RELEASE_SHEET_1,
+        DeliveryContract::V1_1 => RELEASE_SHEET_1,
     }
 }
 
@@ -83,18 +83,13 @@ impl SheetReader {
             return Err(whole());
         }
         let text = std::str::from_utf8(bytes).map_err(|_| whole())?;
-        let mut sheet: Value = serde_json::from_str(text).map_err(|_| whole())?;
+        let sheet: Value = serde_json::from_str(text).map_err(|_| whole())?;
         let contract = match declared(&sheet) {
             Declared::Unknown => return Err(vec![SheetFinding::contract_unknown()]),
             Declared::Known(contract) => contract,
-            Declared::Absent => DeliveryContract::V1_0,
+            Declared::Absent => DeliveryContract::V1_1,
         };
-        let mut findings = if contract == DeliveryContract::V1_0 {
-            versions::take_fields_of_1_1(&mut sheet)
-        } else {
-            Vec::new()
-        };
-        findings.extend(schema::findings(&self.version_1, &sheet));
+        let mut findings = schema::findings(&self.version_1, &sheet);
         findings.extend(rules::findings(&sheet));
         findings.sort();
         findings.dedup();

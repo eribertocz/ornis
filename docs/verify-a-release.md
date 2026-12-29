@@ -49,7 +49,7 @@ reads nothing from the network.
    It prints one line per rule group, `ok` or `failed`, and writes the findings to
    `report.json`. The exit code is `0` when the release meets C6 and every signature verifies,
    `1` when there is at least one finding, and `2` when the check could not be completed.
-   It knows the versions `1.0` and `1.1` of C6; a release sheet that declares another version is
+   It knows the version `1.1` of C6 and no other; a release sheet that declares another version is
    the finding `ORN_DLV_CONTRACT_UNKNOWN`, and nothing else is checked.
 
 The check accepts an archive only in the form that the usual tools write and read alike, and reads

@@ -1,4 +1,4 @@
-//! A sheet of C6 1.1 (DLV-6.8, DLV-10.8), with the test cases 14b, 14d and the second half of 14e
+//! A sheet of C6 1.1 (DLV-6.8, DLV-10.8), with the test cases 14b, 14d and 14e
 //! of `spec/delivery/release-sheet.md`.
 #![allow(
     clippy::expect_used,
@@ -18,9 +18,9 @@ const EXAMPLE: &str = include_str!("../../../spec/contracts/examples/release-she
 const SCHEMA: &str = include_str!("../../../spec/contracts/schemas/release-sheet-1.schema.json");
 const PEER_PLACES: &str = "/configuration/bindings/peer_places";
 
-/// The service release with a sheet of C6 1.1 that has none of its optional fields.
+/// The service release, whose sheet has none of the optional fields of C6 1.1.
 fn service() -> Release {
-    Release::service().with_sheet_value("/delivery_contract", json!("1.1"))
+    Release::service()
 }
 
 fn place_of(module: &str) -> Value {
@@ -49,7 +49,11 @@ fn dlv_6_8_case_14b_a_sheet_of_1_1_without_the_optional_fields() {
     let bindings = &sheet.configuration().expect("a configuration").bindings;
     assert!(bindings.peer_places.is_empty());
     assert!(!bindings.loopback_http);
+    let issuer_keys = bindings.issuer_keys.as_ref().expect("issuer keys");
+    assert_eq!(issuer_keys.scope_claim, None);
     assert_eq!(sheet.backup_while(), Some(BackupWhile::Stopped));
+    let tool = read(Release::tool()).expect("a valid sheet");
+    assert_eq!(tool.backup_while(), None);
 }
 
 #[test]

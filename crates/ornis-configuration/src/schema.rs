@@ -11,7 +11,7 @@ use ornis_catalog::Language;
 use ornis_clock::HourOfDay;
 use ornis_durable::{Disk, FileName};
 use std::path::{Path, PathBuf};
-use toml::Value;
+use toml::de::DeValue;
 
 /// The file of the configuration folder.
 pub const CONFIGURATION_FILE: &str = "ornis.toml";
@@ -22,7 +22,13 @@ const QUIET_HOUR: HourOfDay = match HourOfDay::new(2, 30) {
     None => HourOfDay::MIDNIGHT,
 };
 
-/// Every key of CFG-2, in its order.
+/// What to write in a key of an `https` address, of a DNS name, of a folder, and of a name (CFG-1.5).
+const ADDRESS: &str = r#""https://name.company.example""#;
+const DOMAIN: &str = r#""company.example""#;
+const FOLDER: &str = r#""/srv/copies", 'D:\copies'"#;
+const NAME: &str = r#""name""#;
+
+/// Every key of CFG-2, in its order: no other list of them exists.
 pub const KEYS: [&str; 35] = [
     "language",
     "installation.name",
@@ -202,15 +208,19 @@ fn folder(text: &str) -> Option<PathBuf> {
     valid.then(|| text.into())
 }
 
-fn ranges(value: &Value) -> Option<Vec<NetworkRange>> {
+fn ranges(value: &DeValue<'_>) -> Option<Vec<NetworkRange>> {
     let ranges = value.as_array()?.iter();
-    ranges.map(|range| NetworkRange::parse(range.as_str()?)).collect()
+    ranges
+        .map(|range| NetworkRange::parse(range.get_ref().as_str()?))
+        .collect()
 }
 
 /// Two services on two hosts, so that one alone neither fails for both nor signs for both.
-fn timestamp_services(value: &Value) -> Option<[StampAddress; 2]> {
+fn timestamp_services(value: &DeValue<'_>) -> Option<[StampAddress; 2]> {
     let services = value.as_array()?.iter();
-    let services: Option<Vec<StampAddress>> = services.map(|one| StampAddress::parse(one.as_str()?)).collect();
+    let services: Option<Vec<StampAddress>> = services
+        .map(|one| StampAddress::parse(one.get_ref().as_str()?))
+        .collect();
     let services: [StampAddress; 2] = services?.try_into().ok()?;
     (services[0].host != services[1].host).then_some(services)
 }
@@ -226,31 +236,39 @@ impl Configuration {
     /// The configuration that `bytes` writes in TOML 1.1: the content of `ornis.toml` or of an
     /// answers file (INS-3.2).
     pub fn parse(bytes: &[u8]) -> Result<Self, ConfigurationError> {
-        let mut keys = Keys::read(bytes)?;
+        let mut keys = Keys::read(bytes, &KEYS)?;
         let configuration = Self {
-            language: keys.text("language", Language::of_code),
+            language: keys.word("language", &["es", "en"], Language::of_code),
             installation: installation(&mut keys),
             address: address(&mut keys),
             identity: identity(&mut keys),
             roles: RoleGroups {
-                reader: keys.text("roles.reader.group", group),
-                author: keys.text("roles.author.group", group),
-                administrator: keys.text("roles.administrator.group", group),
-                auditor: keys.text("roles.auditor.group", group),
+                reader: keys.text("roles.reader.group", NAME, group),
+                author: keys.text("roles.author.group", NAME, group),
+                administrator: keys.text("roles.administrator.group", NAME, group),
+                auditor: keys.text("roles.auditor.group", NAME, group),
             },
             backup: Backup {
-                folder: keys.text("backup.folder", folder),
-                daily_kept: keys.number("backup.daily_kept", 1, 31, 7),
-                weekly_kept: keys.number("backup.weekly_kept", 0, 52, 4),
+                folder: keys.text("backup.folder", FOLDER, folder),
+                daily_kept: keys.number("backup.daily_kept", "1, 2, 3 …", (1, 31)).unwrap_or(7),
+                weekly_kept: keys.number("backup.weekly_kept", "0, 1, 2 …", (0, 52)).unwrap_or(4),
             },
-            quiet_hour: keys.text("schedule.quiet_hour", HourOfDay::parse).unwrap_or(QUIET_HOUR),
+            quiet_hour: keys
+                .text("schedule.quiet_hour", r#""02:30""#, HourOfDay::parse)
+                .unwrap_or(QUIET_HOUR),
             seals: Seals {
-                outside_copy: keys.text("seals.outside_copy", OutsideCopy::parse),
-                folder: keys.text("seals.folder", folder),
-                timestamp_services: keys.take("seals.timestamp_services", timestamp_services),
+                outside_copy: keys.word("seals.outside_copy", OutsideCopy::WORDS, OutsideCopy::parse),
+                folder: keys.text("seals.folder", FOLDER, folder),
+                timestamp_services: keys.take(
+                    "seals.timestamp_services",
+                    r#"["http://one.example", "http://two.example"]"#,
+                    timestamp_services,
+                ),
             },
             security_at_night: keys.flag("upgrades.security_at_night", true),
-            token_lifetime_seconds: keys.number("access.token_lifetime_seconds", 60, 300, 300),
+            token_lifetime_seconds: keys
+                .number("access.token_lifetime_seconds", "60 … 300", (60, 300))
+                .unwrap_or(300),
             network: network(&mut keys),
             mail: mail(&mut keys),
         };
@@ -259,64 +277,76 @@ impl Configuration {
     }
 }
 
-fn installation(keys: &mut Keys) -> Installation {
+fn installation(keys: &mut Keys<'_>) -> Installation {
     Installation {
-        name: keys.text("installation.name", InstallationName::parse),
+        name: keys.text("installation.name", r#""ornis-company""#, InstallationName::parse),
         devices: keys
-            .text("installation.devices", Devices::parse)
+            .word("installation.devices", Devices::WORDS, Devices::parse)
             .unwrap_or(Devices::ThisComputer),
     }
 }
 
-fn address(keys: &mut Keys) -> Address {
+fn address(keys: &mut Keys<'_>) -> Address {
     let provider = |text: &str| is_identifier(text).then(|| text.to_owned());
     Address {
         kind: keys
-            .text("address.kind", AddressKind::parse)
+            .word("address.kind", AddressKind::WORDS, AddressKind::parse)
             .unwrap_or(AddressKind::Internal),
-        domain: keys.text("address.domain", Host::name),
-        dns_provider: keys.text("address.dns_provider", provider),
+        domain: keys.text("address.domain", DOMAIN, Host::name),
+        dns_provider: keys.text("address.dns_provider", r#""rfc2136""#, provider),
         acme_directory: keys
-            .text("address.acme_directory", HttpsAddress::parse)
+            .text("address.acme_directory", ADDRESS, HttpsAddress::parse)
             .unwrap_or_else(HttpsAddress::public_authority),
-        dns_server: keys.text("address.dns_server", DnsServer::parse),
-        dns_zone: keys.text("address.dns_zone", DnsName::parse),
-        dns_key_name: keys.text("address.dns_key_name", DnsName::parse),
+        dns_server: keys.text(
+            "address.dns_server",
+            r#""192.0.2.10", "192.0.2.10:53""#,
+            DnsServer::parse,
+        ),
+        dns_zone: keys.text("address.dns_zone", DOMAIN, DnsName::parse),
+        dns_key_name: keys.text("address.dns_key_name", r#""ornis-key.company.example""#, DnsName::parse),
         dns_key_algorithm: keys
-            .text("address.dns_key_algorithm", DnsKeyAlgorithm::parse)
+            .word(
+                "address.dns_key_algorithm",
+                DnsKeyAlgorithm::WORDS,
+                DnsKeyAlgorithm::parse,
+            )
             .unwrap_or(DnsKeyAlgorithm::HmacSha256),
     }
 }
 
-fn identity(keys: &mut Keys) -> Identity {
+fn identity(keys: &mut Keys<'_>) -> Identity {
     Identity {
         path: keys
-            .text("identity.path", IdentityPath::parse)
+            .word("identity.path", IdentityPath::WORDS, IdentityPath::parse)
             .unwrap_or(IdentityPath::Bundled),
-        issuer: keys.text("identity.issuer", HttpsAddress::parse),
-        console_client: keys.text("identity.console_client", group),
+        issuer: keys.text("identity.issuer", ADDRESS, HttpsAddress::parse),
+        console_client: keys.text("identity.console_client", NAME, group),
     }
 }
 
-fn network(keys: &mut Keys) -> Network {
+fn network(keys: &mut Keys<'_>) -> Network {
     Network {
         internet: keys.flag("exposure.internet", false),
         internal_ranges: keys
-            .take("network.internal_ranges", ranges)
+            .take("network.internal_ranges", r#"["10.0.0.0/8", "fd00::/8"]"#, ranges)
             .unwrap_or_else(|| NetworkRange::INTERNAL.to_vec()),
-        proxy: keys.text("network.proxy", HttpsAddress::parse),
+        proxy: keys.text("network.proxy", ADDRESS, HttpsAddress::parse),
         version_check: keys.flag("connections.version_check", true),
     }
 }
 
-fn mail(keys: &mut Keys) -> Mail {
+fn mail(keys: &mut Keys<'_>) -> Mail {
     Mail {
-        server: keys.text("mail.server", MailServer::parse),
+        server: keys.text(
+            "mail.server",
+            r#""mail.company.example", "mail.company.example:465""#,
+            MailServer::parse,
+        ),
         security: keys
-            .text("mail.security", MailSecurity::parse)
+            .word("mail.security", MailSecurity::WORDS, MailSecurity::parse)
             .unwrap_or(MailSecurity::Tls),
-        sender: keys.text("mail.sender", mail_address),
-        user: keys.text("mail.user", group),
+        sender: keys.text("mail.sender", r#""ornis@company.example""#, mail_address),
+        user: keys.text("mail.user", NAME, group),
     }
 }
 

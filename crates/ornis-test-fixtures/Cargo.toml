@@ -1,6 +1,6 @@
 [package]
 name = "ornis-test-fixtures"
-description = "Invented module releases under C6 1.0 for the tests of the delivery check (ENG-2.3). A dev-dependency only."
+description = "Invented module releases under C6 1.1 for the tests of the delivery check (ENG-2.3). A dev-dependency only."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

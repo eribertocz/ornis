@@ -58,7 +58,7 @@ pub(crate) enum ChecksumsChange {
     Listed(String),
 }
 
-/// The builder of an invented module release, or of a release of `ornis`, that meets C6 1.0, and of every way to break it.
+/// The builder of an invented module release, or of a release of `ornis`, that meets C6 1.1, and of every way to break it.
 /// [`Release::build`] writes its files in memory.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Release {
@@ -103,13 +103,13 @@ impl Release {
     }
 
     /// A `tool` release, from the published example `tool.json`: Menura 1.7.0, with the
-    /// archives of the four platforms C6 1.0 requires.
+    /// archives of the four platforms C6 1.1 requires.
     pub fn tool() -> Self {
         Self::of(Example::Tool)
     }
 
     /// A `service` release, from the published example `service.json`: Accipiter 0.9.0, with
-    /// the archives of the four platforms C6 1.0 requires and no image.
+    /// the archives of the four platforms C6 1.1 requires and no image.
     pub fn service() -> Self {
         Self::of(Example::Service)
     }

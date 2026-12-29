@@ -28,7 +28,7 @@ fn version(text: &str) -> Version {
 fn cmp_1_1_a_row_is_one_platform_set() {
     let table = read(&example()).expect("the example is a valid table");
     let row = &table.rows()[0];
-    assert_eq!(row.set.delivery_contract.text(), "1.0");
+    assert_eq!(row.set.delivery_contract.text(), "1.1");
     assert_eq!(row.set.release(Module::Accipiter), Some(&version("0.6.0")));
     assert_eq!(row.set.release(Module::Nucifraga), None);
     assert_eq!(row.set.modules.len(), 4);
@@ -96,24 +96,38 @@ fn cmp_1_3_a_row_with_the_four_modules_is_complete() {
     assert!(row_findings(&table.rows()[0].set).is_empty());
 }
 
-/// Case 15: the writer refuses the three rows, and whoever reads them knows it.
+/// What a table gives to the reader and to the writer, which refuse the same rows.
+fn refused(table: &Value) -> TableError {
+    let error = read(table).expect_err("refused by the reader");
+    let written = SourceTable::read(table.to_string().as_bytes());
+    assert_eq!(written, Err(error), "the writer");
+    error
+}
+
+/// The object at `place` of the row `row` of the example without its member `member`.
+fn without_member(row: usize, place: &str, member: &str) -> Value {
+    let mut table = example();
+    let object = table["rows"][row].pointer_mut(place).and_then(Value::as_object_mut);
+    object.expect("an object").remove(member).expect("a member");
+    table
+}
+
+/// Case 15. The version of `ornis` of the row changes nothing: no reader knows an earlier form (PRI-13).
 #[test]
 fn cmp_1_5_case_15_a_row_names_the_sheet_of_each_of_its_modules_and_of_no_other() {
-    let changes: [&dyn Fn(&mut Value); 3] = [
-        &|row| drop(row.as_object_mut().expect("a row").remove("sheets")),
-        &|row| drop(row["sheets"].as_object_mut().expect("the sheets").remove("ceyx")),
-        &|row| row["sheets"]["nucifraga"] = json!("0b".repeat(32)),
-    ];
-    for (number, change) in changes.into_iter().enumerate() {
-        for ornis in ["0.3.0", "0.3.0-rc.1"] {
-            let mut table = example();
+    for ornis in ["0.3.0", "0.3.0-rc.1", "0.2.9"] {
+        let of_version = |mut table: Value| {
             table["rows"][1]["ornis"] = json!(ornis);
-            change(&mut table["rows"][1]);
-            let written = SourceTable::read(table.to_string().as_bytes());
-            assert_eq!(written, Err(TableError::SheetsNotStated { row: 1 }), "{number}");
-            let read = read(&table).expect("it is read");
-            assert!(read.rows()[0].names_its_sheets() && !read.rows()[1].names_its_sheets());
-        }
+            table
+        };
+        assert!(read(&of_version(example())).is_ok());
+        let without = of_version(without_member(1, "", "sheets"));
+        assert_eq!(refused(&without), TableError::Invalid { row: None });
+        let one_missing = of_version(without_member(1, "/sheets", "ceyx"));
+        assert_eq!(refused(&one_missing), TableError::SheetsNotStated { row: 1 });
+        let mut one_more = of_version(example());
+        one_more["rows"][1]["sheets"]["nucifraga"] = json!("0b".repeat(32));
+        assert_eq!(refused(&one_more), TableError::SheetsNotStated { row: 1 });
     }
     let table = read(&example()).expect("a valid table");
     let sheet = table.rows()[0].sheet(Module::Ceyx).expect("a sheet");
@@ -121,15 +135,29 @@ fn cmp_1_5_case_15_a_row_names_the_sheet_of_each_of_its_modules_and_of_no_other(
     assert_eq!(table.rows()[0].sheet(Module::Nucifraga), None);
 }
 
+/// Case 15.
 #[test]
-fn cmp_1_5_a_row_from_before_the_sheets_is_read_and_published() {
-    let mut table = example();
-    table["rows"][1]["ornis"] = json!("0.2.9");
-    table["rows"][1].as_object_mut().expect("a row").remove("sheets");
-    let source = SourceTable::read(table.to_string().as_bytes()).expect("written");
-    assert_eq!(source.table().rows()[1].sheets, None);
-    let published = ornis_compatibility::table_json(source.table()).expect("JSON");
-    assert_eq!(Table::read(published.as_bytes()).as_ref(), Ok(source.table()));
+fn idp_4_3_case_15_a_provider_without_its_files_is_refused() {
+    let without = without_member(0, "/bundled_provider", "files");
+    assert_eq!(refused(&without), TableError::Invalid { row: None });
+}
+
+/// Case 15.
+#[test]
+fn acs_1_11_case_15_a_client_without_scopes_is_refused() {
+    let without = without_member(0, "/clients/ceyx", "scopes");
+    assert_eq!(refused(&without), TableError::Invalid { row: None });
+}
+
+/// Every row has the field, also when no module of it signs persons in.
+#[test]
+fn idp_7_10_a_row_without_its_clients_is_refused() {
+    let without = without_member(1, "", "clients");
+    assert_eq!(refused(&without), TableError::Invalid { row: None });
+    let mut none = example();
+    none["rows"][1]["clients"] = json!({});
+    let none = read(&none).expect("a valid table");
+    assert_eq!(none.rows()[1].client(Module::Ceyx), None);
 }
 
 #[test]
@@ -151,7 +179,6 @@ fn cmp_1_5_a_sheet_that_is_no_digest_or_of_no_module_is_refused() {
     assert_eq!(Table::read(text.as_bytes()), Err(TableError::Invalid { row: Some(0) }));
 }
 
-/// The scopes of a client (ACS-1.11): the writer refuses a client without them, and a reader gives it none.
 #[test]
 fn acs_1_11_a_client_states_the_scopes_that_it_asks_for() {
     let table = with_clients();
@@ -164,12 +191,6 @@ fn acs_1_11_a_client_states_the_scopes_that_it_asks_for() {
         scopes(written.table(), Module::Ceyx),
         ["accipiter:discover", "accipiter:query"]
     );
-    let mut without = with_clients();
-    let client = without["rows"][0]["clients"]["ceyx"].as_object_mut();
-    client.expect("a client").remove("scopes");
-    let written = SourceTable::read(without.to_string().as_bytes());
-    assert_eq!(written, Err(TableError::ScopesNotStated { row: 0 }));
-    assert_eq!(scopes(&read(&without).expect("read"), Module::Ceyx), Vec::<&str>::new());
     for wrong in [
         json!([]),
         json!(["accipiter:everything"]),
@@ -230,13 +251,10 @@ fn cmp_7_2_withdrawn_members_only_on_a_withdrawn_row() {
     assert_eq!(read(&withdrawn), Err(TableError::Invalid { row: Some(1) }));
 }
 
-/// The example, whose first row has the program of its provider and the client of two modules.
+/// The example, whose first row has the client of two modules.
 fn with_clients() -> Value {
     let mut table = example();
     let row = &mut table["rows"][0];
-    let platforms = row["platforms"].as_array().expect("a list").clone();
-    let file = |platform: &Value| json!({ "platform": platform, "name": "pocket-id", "sha256": "0a".repeat(32) });
-    row["bundled_provider"]["files"] = platforms.iter().map(file).collect();
     row["clients"] = json!({
         "nucifraga": { "redirect_paths": ["/back"], "sign_out_paths": [], "back_channel_logout_path": null,
             "offline_access": false, "scopes": ["accipiter:audit"] },
@@ -260,7 +278,6 @@ fn idp_4_3_idp_7_10_the_program_of_the_provider_and_the_clients_are_read_and_pub
     assert_eq!(row.client(Module::Accipiter), None, "a module without an entry");
     let published = ornis_compatibility::table_json(&table).expect("JSON");
     assert_eq!(Table::read(published.as_bytes()).as_ref(), Ok(&table));
-    assert!(example()["rows"][0].get("clients").is_none() && read(&example()).is_ok());
 }
 
 /// Case 5t.

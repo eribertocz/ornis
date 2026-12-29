@@ -34,7 +34,6 @@ struct ProviderText<'a> {
     name: &'a str,
     version: &'a str,
     signer: &'a str,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     files: Vec<FileText<'a>>,
 }
 
@@ -51,7 +50,6 @@ struct ClientText<'a> {
     sign_out_paths: Vec<&'a str>,
     back_channel_logout_path: Option<&'a str>,
     offline_access: bool,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     scopes: Vec<&'a str>,
 }
 
@@ -62,8 +60,7 @@ struct RowText<'a> {
     delivery_contract: String,
     platforms: Vec<&'a str>,
     modules: BTreeMap<&'a str, &'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    sheets: Option<BTreeMap<&'a str, String>>,
+    sheets: BTreeMap<&'a str, String>,
     not_included: Vec<&'a str>,
     bundled_provider: Option<ProviderText<'a>>,
     tested_commit: &'a str,
@@ -71,7 +68,6 @@ struct RowText<'a> {
     withdrawn_for: Option<Vec<&'a str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     move_to: Option<Option<&'a str>>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     clients: BTreeMap<&'a str, ClientText<'a>>,
 }
 
@@ -124,12 +120,11 @@ fn row_text(row: &Row) -> RowText<'_> {
             .iter()
             .map(|(module, version)| (module.as_str(), version.as_str()))
             .collect(),
-        sheets: row.sheets.as_ref().map(|sheets| {
-            let sheets = sheets.iter();
-            sheets
-                .map(|(module, sheet)| (module.as_str(), sheet.to_hex()))
-                .collect()
-        }),
+        sheets: row
+            .sheets
+            .iter()
+            .map(|(module, sheet)| (module.as_str(), sheet.to_hex()))
+            .collect(),
         not_included: row.not_included.iter().map(|module| module.as_str()).collect(),
         bundled_provider: row.set.bundled_provider.as_ref().map(provider_text),
         tested_commit: row.tested_commit.as_str(),
@@ -192,7 +187,7 @@ fn row_cells(row: &RowText<'_>) -> [String; 11] {
         .iter()
         .map(|(module, version)| format!("{module} {version}"))
         .collect();
-    let sheets = row.sheets.iter().flatten();
+    let sheets = row.sheets.iter();
     let sheets: Vec<String> = sheets.map(|(module, sheet)| format!("{module} {sheet}")).collect();
     let provider = row
         .bundled_provider
