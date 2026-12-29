@@ -167,6 +167,10 @@ impl Caller for Updater {
         }
         Ok(answer.to_string().into_bytes())
     }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
+    }
 }
 
 /// The backup helper of the tests: what it gives is a real backup.

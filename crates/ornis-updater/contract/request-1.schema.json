@@ -50,11 +50,26 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "kind"
+            "kind",
+            "signer",
+            "signature",
+            "fingerprint"
           ],
           "properties": {
             "kind": {
               "const": "restore-row"
+            },
+            "signer": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "signature": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{128}$"
+            },
+            "fingerprint": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
             }
           }
         },

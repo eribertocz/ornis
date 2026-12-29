@@ -16,7 +16,7 @@ use ornis::updater_call::{Action, Operation, Outcome, Secret, UpdaterError, Usag
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedClock, ManualClock, Zone};
 use ornis_findings::Module;
-use ornis_local_call::{CallError, Caller, Receiver, simulated_line};
+use ornis_local_call::{CallError, Caller, Pieces, Receiver, simulated_line};
 use ornis_module::{BindingError, Installation, Layout, NotMerged, Owner, ServiceName, Values, folders_of};
 use ornis_notices::{Board, Cause, Severity};
 use ornis_random::TaskIdentifier;
@@ -62,6 +62,10 @@ impl Caller for Heard {
         self.messages.lock().expect("no panic").push(message);
         self.answer.clone()
     }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
+    }
 }
 
 const DONE: &str = r#"{"version":1,"outcome":"done","reason":null,"code":null,"address":null,"certificate":null,"refused_by_others":null}"#;
@@ -80,6 +84,11 @@ fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
         action,
     };
     for operation in [
+        Operation::RestoreRow {
+            signer: "0".repeat(64),
+            signature: "0".repeat(128),
+            fingerprint: "0".repeat(64),
+        },
         Operation::Uninstall {},
         service(Action::Start),
         service(Action::Stop),

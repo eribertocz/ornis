@@ -37,8 +37,8 @@ pub enum Operation {
     },
     /// 2: return to the previous row.
     ReturnRow {},
-    /// 3: install the row of a backup.
-    RestoreRow {},
+    /// 3: install the row of a backup, whose manifest comes as a stream.
+    RestoreRow(SignedBy),
     /// 4: prepare the address.
     PrepareAddress(Address),
     /// 5: uninstall.
@@ -76,6 +76,18 @@ pub enum Operation {
     },
     /// 11: renew the folder of the bundled provider.
     RenewProvider {},
+}
+
+/// Who signed the manifest of a backup (operation 3): the updater verifies each part by itself.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignedBy {
+    /// The public key, as hexadecimal digits.
+    pub signer: String,
+    /// The signature of exactly the bytes of the manifest, in the same way.
+    pub signature: String,
+    /// The check code of the sheet, which a person typed (BKP-5.1).
+    pub fingerprint: String,
 }
 
 /// What operation 4 needs: the updater checks each part by itself.
@@ -259,7 +271,7 @@ impl Operation {
             // Whoever controls `ornis` would delete the installation and its evidence with one message.
             Self::Uninstall {} => matches!(caller, CallerKind::Administrator),
             // `ornis` restores, and an administrator rescues.
-            Self::RestoreRow {} => true,
+            Self::RestoreRow(_) => true,
             Self::ApplyRow { .. }
             | Self::ReturnRow {}
             | Self::PrepareAddress(_)
@@ -277,7 +289,7 @@ impl Operation {
         match self {
             Self::ApplyRow { .. } => "apply-row",
             Self::ReturnRow {} => "return-row",
-            Self::RestoreRow {} => "restore-row",
+            Self::RestoreRow(_) => "restore-row",
             Self::PrepareAddress(_) => "prepare-address",
             Self::Uninstall {} => "uninstall",
             Self::Service { .. } => "service",

@@ -10,7 +10,7 @@ use ornis_certificates::TrustedRoots;
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
 use ornis_findings::Version;
-use ornis_local_call::CallerKind;
+use ornis_local_call::{CallerKind, Stream};
 use ornis_module::{Installation, Layout, Service, System};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_services::{Computer, Ground, Rows, ServiceManager};
@@ -49,18 +49,19 @@ pub struct Updater {
 
 impl Updater {
     /// Answer one message of `caller`. What is not exactly a request of the list, or not one for `caller`, does nothing.
-    pub fn answer(&self, caller: CallerKind, message: &[u8]) -> Vec<u8> {
-        self.answered(caller, message).0
+    /// `stream` is the large content beside it, which only operation 3 has.
+    pub fn answer(&self, caller: CallerKind, message: &[u8], stream: &mut dyn Stream) -> Vec<u8> {
+        self.answered(caller, message, stream).0
     }
 
     /// The same, and whether the operation was done.
-    pub(crate) fn answered(&self, caller: CallerKind, message: &[u8]) -> (Vec<u8>, bool) {
+    pub(crate) fn answered(&self, caller: CallerKind, message: &[u8], stream: &mut dyn Stream) -> (Vec<u8>, bool) {
         let Some(Request { task, operation, .. }) = parse(message) else {
             self.say(None, "none", &Err(Refusal::Invalid));
             return (Refusal::Invalid.answer().written(), false);
         };
         let done = if operation.is_open_to(caller) {
-            self.operate(task, &operation)
+            self.operate((task, caller), &operation, stream)
         } else {
             Err(Refusal::WrongCaller)
         };
@@ -87,16 +88,20 @@ impl Updater {
         });
     }
 
-    fn operate(&self, task: TaskIdentifier, operation: &Operation) -> Result<Told, Refusal> {
+    fn operate(
+        &self,
+        (task, caller): (TaskIdentifier, CallerKind),
+        operation: &Operation,
+        stream: &mut dyn Stream,
+    ) -> Result<Told, Refusal> {
         // Until its own operation is settled, the programs may be half replaced (PRC-5.5).
         if self.kept.journal()?.is_some() || self.kept.renewal()?.is_some() {
             return Err(Refusal::Unsettled);
         }
         let installed = self.kept.installed()?.ok_or(Refusal::NotInstalled)?;
         let done = match operation {
-            Operation::ApplyRow { .. } | Operation::ReturnRow {} | Operation::RestoreRow {} => {
-                Err(Refusal::NotInThisVersion)
-            }
+            Operation::ApplyRow { .. } | Operation::ReturnRow {} => Err(Refusal::NotInThisVersion),
+            Operation::RestoreRow(signed) => self.restore_row((&installed, caller), signed, stream),
             Operation::PrepareAddress(address) => {
                 self.prepare(task, address)?;
                 return Ok(Told {

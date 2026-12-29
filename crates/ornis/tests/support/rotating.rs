@@ -240,6 +240,10 @@ impl Caller for Updating {
             .faults
             .call(|| Err(CallError::Closed), || self.answer(message, &read))
     }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
+    }
 }
 
 impl Updating {

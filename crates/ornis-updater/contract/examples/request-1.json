@@ -18,7 +18,10 @@
     "version": 1,
     "task": "000102030405060708090a0b0c0d0e0f",
     "operation": {
-      "kind": "restore-row"
+      "kind": "restore-row",
+      "signer": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "signature": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }
   },
   {

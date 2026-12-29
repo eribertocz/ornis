@@ -21,6 +21,7 @@ mod own;
 mod own_none;
 mod provider;
 mod refusal;
+mod restored;
 mod rotated;
 mod secrets;
 #[cfg(target_os = "linux")]
@@ -36,7 +37,7 @@ pub use computer::{platform_here, verifier_here};
 pub use installing::COPIES;
 pub use leaf::{HelperAnswer, HelperIssuer, LeafIssuer};
 pub use message::{
-    Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Told, Usage, parse,
+    Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, SignedBy, Told, Usage, parse,
 };
 pub use network::NetworkDoors;
 pub use ornis_services::{

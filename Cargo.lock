@@ -2711,7 +2711,9 @@ dependencies = [
 name = "ornis-updater"
 version = "0.2.3"
 dependencies = [
+ "aws-lc-rs",
  "ornis-authority",
+ "ornis-backup",
  "ornis-catalog",
  "ornis-certificates",
  "ornis-clock",

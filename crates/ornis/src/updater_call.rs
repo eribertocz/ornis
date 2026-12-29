@@ -1,8 +1,9 @@
 //! The calls of `ornis` to the updater (ARC-1.3, PRC-5.2). Both sides are checked against the schemas
 //! beside the code of the updater.
 
+use crate::backup::NoPieces;
 use ornis_authority::Validity;
-use ornis_local_call::{CallError, Caller};
+use ornis_local_call::{CallError, Caller, Pieces};
 use ornis_notices::{Board, Cause};
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,15 @@ use zeroize::{Zeroize, Zeroizing};
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Operation {
+    /// Operation 3: let the backup be restored whose manifest goes as a stream.
+    RestoreRow {
+        /// The public key of who signed it, as hexadecimal digits.
+        signer: String,
+        /// The signature, in the same way.
+        signature: String,
+        /// The check code that a person typed, or the one of this computer.
+        fingerprint: String,
+    },
     /// Operation 4: prepare the address of this computer; without a root nor ports, undo it.
     PrepareAddress {
         /// The label of the installation.
@@ -282,13 +292,23 @@ pub fn ask(caller: &dyn Caller, task: TaskIdentifier, operation: &Operation) -> 
 
 /// The same, with what the updater answers.
 pub fn ask_for(caller: &dyn Caller, task: TaskIdentifier, operation: &Operation) -> Result<Answer, UpdaterError> {
+    ask_with(caller, task, operation, &mut NoPieces)
+}
+
+/// The same, for an operation with a large content, which goes through `pieces`.
+pub fn ask_with(
+    caller: &dyn Caller,
+    task: TaskIdentifier,
+    operation: &Operation,
+    pieces: &mut dyn Pieces,
+) -> Result<Answer, UpdaterError> {
     let request = Request {
         version: 1,
         task: task.to_string(),
         operation,
     };
     let message = Zeroizing::new(serde_json::to_vec(&request).map_err(|_| UpdaterError::Answer)?);
-    let answer = caller.call(&message)?;
+    let answer = caller.call_with(&message, pieces)?;
     let answer: Answer = serde_json::from_slice(&answer).map_err(|_| UpdaterError::Answer)?;
     match answer.outcome {
         Outcome::Done => Ok(answer),

@@ -7,7 +7,7 @@
 
 mod support;
 
-use ornis_local_call::{Caller, CallerKind, MESSAGE_LIMIT, Receiver, SimulatedCaller, simulated_line};
+use ornis_local_call::{Caller, CallerKind, MESSAGE_LIMIT, Pieces, Receiver, SimulatedCaller, simulated_line};
 use ornis_module::Hold;
 use ornis_updater::{
     ADDRESS_FILE, AddressRecord, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, RENEWAL_FILE,
@@ -132,7 +132,7 @@ fn arc_1_3_case_1_and_case_2_a_stranger_does_not_reach_it_and_no_message_of_2_mi
     let calls = world.power.calls();
     let (stranger, mut receiver) = simulated_line(("another", "root"), ("root", "ornis"));
     std::thread::scope(|scope| {
-        let asked = scope.spawn(|| stranger.call(message.as_bytes()));
+        let asked = scope.spawn(|| stranger.call_with(message.as_bytes(), &mut Nothing));
         assert!(receiver_answers_none(&mut receiver, &settling));
         drop(receiver);
         assert!(asked.join().expect("ended").is_err());
@@ -140,13 +140,14 @@ fn arc_1_3_case_1_and_case_2_a_stranger_does_not_reach_it_and_no_message_of_2_mi
     assert_eq!(world.power.calls(), calls);
     // `ornis` reaches it, and may not remove the installation; an administrator may (case 9b of the console).
     let asked = |caller: &SimulatedCaller| -> Value {
-        assert!(caller.call(&vec![b' '; 2 * MESSAGE_LIMIT]).is_err());
-        serde_json::from_slice(&caller.call(message.as_bytes()).expect("answered")).expect("JSON")
+        assert!(caller.call_with(&vec![b' '; 2 * MESSAGE_LIMIT], &mut Nothing).is_err());
+        serde_json::from_slice(&caller.call_with(message.as_bytes(), &mut Nothing).expect("answered")).expect("JSON")
     };
     let (ornis, receiver) = simulated_line(("ornis", "root"), ("root", "ornis"));
     let mut receiver = receiver.and_administrator("administrator");
     std::thread::scope(|scope| {
-        let answered = scope.spawn(|| receiver.serve_next_caller(&mut |caller, bytes| settling.answer(caller, bytes)));
+        let answered = scope
+            .spawn(|| receiver.serve_next_with(&mut |caller, bytes, stream| settling.answer(caller, bytes, stream)));
         assert_eq!(asked(&ornis)["reason"], "wrong-caller");
         assert_eq!(answered.join().expect("ended"), Ok(()));
     });
@@ -160,6 +161,19 @@ fn arc_1_3_case_1_and_case_2_a_stranger_does_not_reach_it_and_no_message_of_2_mi
         serving.join().expect("ended");
     });
     assert!(world.is_bare());
+}
+
+/// No large content beside a call.
+struct Nothing;
+
+impl Pieces for Nothing {
+    fn take(&mut self, _: &[u8]) -> std::io::Result<()> {
+        unreachable!("the updater gives none")
+    }
+
+    fn give(&mut self) -> std::io::Result<Vec<u8>> {
+        unreachable!("the updater asks for none")
+    }
 }
 
 /// Whether the next connection of `receiver` ends without an answer.
