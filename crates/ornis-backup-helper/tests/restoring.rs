@@ -488,13 +488,15 @@ fn bkp_5_13_what_cannot_be_read_is_named_and_left_out_when_it_is_asked() {
             "what its command wrote",
         )
     };
-    (copy("ceyx"), left());
+    copy("ceyx");
+    left();
     let refused = own.world.ask(&json!({ "kind": "backup" }));
     assert_eq!(
         (&refused["outcome"], &refused["item"]),
         (&json!("failed"), &json!("authority"))
     );
-    (copy("ceyx"), left());
+    copy("ceyx");
+    left();
     let asked = json!({ "kind": "backup", "without": ["authority", "accipiter"] });
     let (made, file) = own.send(TASK, asked, &[]);
     done(&made);

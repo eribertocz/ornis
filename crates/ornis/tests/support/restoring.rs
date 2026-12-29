@@ -7,7 +7,7 @@
 )]
 
 use super::rotating::backups::{self, keys::Keys, read};
-use super::rotating::{Held, Programs, host::SimulatedHost, host::faults::Faults};
+use super::rotating::{Held, Programs, host::SimulatedHost};
 use ornis_backup::{
     About, BackupError, BackupInstant, BackupWriter, FileKey, Method, Opener, Place, Recipient, RecoveryKey, Signer,
     Signers, read_backup,
@@ -16,7 +16,7 @@ use ornis_clock::{Clock, ManualClock};
 use ornis_durable::{Disk, FileName, SimulatedDisk};
 use ornis_findings::Version;
 use ornis_identity::{ProviderCopy, SimulatedProvider};
-use ornis_local_call::{CallError, Caller, Pieces};
+use ornis_local_call::Pieces;
 use ornis_release_files::{Platform, Sha256};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -462,7 +462,7 @@ impl Folders {
         Ok(json!({}))
     }
 
-    fn answer(
+    pub fn answer(
         &self,
         (helper, clock): (&backups::Helper, &ManualClock),
         (task, operation): (&str, &Value),
@@ -558,49 +558,5 @@ impl Folders {
             }
             other => unreachable!("{other}"),
         }
-    }
-}
-
-/// What happens in the world when the helper is asked for an operation of this name.
-pub type Happens = Option<(&'static str, Box<dyn FnOnce() + Send>)>;
-
-/// The way to the helper.
-pub struct Helping {
-    pub happens: Arc<Mutex<Happens>>,
-    pub folders: Folders,
-    pub helper: Arc<backups::Helper>,
-    pub clock: ManualClock,
-    pub faults: Faults,
-    /// What it was asked.
-    pub asked: Arc<Mutex<Vec<Value>>>,
-}
-
-impl Caller for Helping {
-    fn call(&self, _: &[u8]) -> Result<Vec<u8>, CallError> {
-        unreachable!("the helper serves with a stream")
-    }
-
-    fn call_with(&self, message: &[u8], pieces: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
-        let message: Value = serde_json::from_slice(message).expect("JSON");
-        locked(&self.asked).push(message.clone());
-        let kind = &message["operation"]["kind"];
-        if let Some((_, happens)) = locked(&self.happens).take_if(|(name, _)| *kind == *name) {
-            happens();
-        }
-        let task = message["task"].as_str().expect("a task");
-        let answer = || {
-            let parts = (self.helper.as_ref(), &self.clock);
-            let told = self.folders.answer(parts, (task, &message["operation"]), pieces);
-            let (outcome, told) = told.map_or_else(|told| ("failed", told), |told| ("done", told));
-            let mut answer = json!({ "version": 1, "outcome": outcome, "reason": null, "code": null, "item": null });
-            for (key, value) in told.as_object().expect("an object") {
-                answer[key] = value.clone();
-            }
-            if answer["outcome"] != "done" {
-                locked(&self.asked).push(json!({ "operation": { "kind": answer.clone() } }));
-            }
-            Ok(answer.to_string().into_bytes())
-        };
-        self.faults.call(|| Err(CallError::Closed), answer)
     }
 }

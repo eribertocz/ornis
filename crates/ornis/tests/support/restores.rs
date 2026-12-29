@@ -7,6 +7,8 @@
 
 #[path = "restoring.rs"]
 pub mod restoring;
+#[path = "restoring_helper.rs"]
+pub mod restoring_helper;
 #[path = "restoring_updater.rs"]
 pub mod restoring_updater;
 #[path = "rotations.rs"]
@@ -28,7 +30,8 @@ use ornis_one_time_link::Links;
 use ornis_random::SystemRandomness;
 use ornis_record::{Actor, Entry};
 use ornis_task::{Assistant, Assistants, Engine, Parameters};
-use restoring::{Folders, Helping, locked};
+use restoring::{Folders, locked};
+use restoring_helper::{Happens, Helping};
 use restoring_updater::Updating;
 use rotating::backups::{DAY, put, read};
 use rotating::host::faults::CountedDisk;
@@ -47,7 +50,7 @@ pub struct World {
     /// How often the head of the record was copied outside.
     pub copied: Arc<Mutex<usize>>,
     /// What happens at one of its operations.
-    pub happens: Arc<Mutex<restoring::Happens>>,
+    pub happens: Arc<Mutex<Happens>>,
     /// What the helper was asked.
     pub asked: Arc<Mutex<Vec<serde_json::Value>>>,
 }
