@@ -1,0 +1,12 @@
+installation.name = "tejidos"
+schedule.quiet_hour = "02:00"
+
+[backup]
+folder = "/mnt/disk"
+
+%%
+installation.name = "tejidos"
+
+[backup]
+folder = "/mnt/another"
+daily_kept = 3

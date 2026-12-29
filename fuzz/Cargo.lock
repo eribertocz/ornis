@@ -2693,6 +2693,7 @@ name = "ornis-updater"
 version = "0.2.3"
 dependencies = [
  "ornis-authority",
+ "ornis-backup",
  "ornis-catalog",
  "ornis-certificates",
  "ornis-clock",
