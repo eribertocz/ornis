@@ -6,14 +6,14 @@
     reason = "test support, not used whole by every test program; ENG-1.2 forbids `expect` outside tests"
 )]
 
-use super::rotating::backups::{self, keys::Keys, put, read};
+use super::rotating::backups::{self, keys::Keys, read};
 use super::rotating::{Held, Programs, host::SimulatedHost, host::faults::Faults};
 use ornis_backup::{
     About, BackupError, BackupInstant, BackupWriter, FileKey, Method, Opener, Place, Recipient, RecoveryKey, Signer,
     Signers, read_backup,
 };
 use ornis_clock::{Clock, ManualClock};
-use ornis_durable::{Disk, SimulatedDisk};
+use ornis_durable::{Disk, FileName, SimulatedDisk};
 use ornis_findings::Version;
 use ornis_identity::{ProviderCopy, SimulatedProvider};
 use ornis_local_call::{CallError, Caller, Pieces};
@@ -105,21 +105,24 @@ fn files_of(disk: &SimulatedDisk) -> Files {
         .collect()
 }
 
-/// Leave exactly `files` in `disk`, and those that `stay`.
-fn replace_files(disk: &SimulatedDisk, files: &Files, stay: &dyn Fn(&str) -> bool) {
+/// Leave exactly `files` in `disk`, and those that `stay`; an error, as the helper answers it, when the disk refuses.
+fn replace_files(disk: &SimulatedDisk, files: &Files, stay: &dyn Fn(&str) -> bool) -> Result<(), Value> {
+    let refused = |_| json!({ "outcome": "failed", "reason": "system" });
     for (name, _) in disk.files().expect("read") {
         if !stay(name.as_str()) && !files.contains_key(name.as_str()) {
-            disk.remove(&name).expect("removed");
+            disk.remove(&name).map_err(refused)?;
         }
     }
     for (name, bytes) in files.iter().filter(|(name, _)| !stay(name)) {
-        put(disk, name, bytes);
+        let name = FileName::new(name).expect("a name");
+        disk.write(&name, bytes).map_err(refused)?;
     }
+    Ok(())
 }
 
 /// Delete every file of `disk`.
 pub fn empty_disk(disk: &SimulatedDisk) {
-    replace_files(disk, &Files::new(), &|_| false);
+    replace_files(disk, &Files::new(), &|_| false).expect("empty");
 }
 
 pub fn all(pieces: &mut dyn Pieces) -> Result<Vec<u8>, Value> {
@@ -230,7 +233,7 @@ impl Folders {
         let mut things = self.things();
         things.checked = None;
         things.exchange.clear();
-        replace_files(&self.own_exchange, &Files::new(), &|_| false);
+        replace_files(&self.own_exchange, &Files::new(), &|_| false).expect("empty");
     }
 
     /// Whether nothing of a restore is left.
@@ -373,7 +376,7 @@ impl Folders {
             });
         }
         let own = files.of("secrets", "ornis/");
-        replace_files(&self.programs.own_secrets, &own, &|_| false);
+        replace_files(&self.programs.own_secrets, &own, &|_| false)?;
         let text = |bytes: &Vec<u8>| String::from_utf8(bytes.clone()).expect("a text");
         {
             let mut held = locked(&self.programs.held);
@@ -384,11 +387,11 @@ impl Folders {
             held.secrets.insert("nucifraga".into(), client);
         }
         let state = files.of("ornis", "state/");
-        replace_files(&self.state, &state, &stays);
-        replace_files(&self.own_exchange, &files.of("ornis", "configuration/"), &|_| false);
+        replace_files(&self.state, &state, &stays)?;
+        replace_files(&self.own_exchange, &files.of("ornis", "configuration/"), &|_| false)?;
         replace_files(&self.own_exchange, &files.of("record", ""), &|name| {
             name == "ornis.toml"
-        });
+        })?;
         things.exchange.clear();
         for (module, _) in &helper.modules {
             let state = text(&files.of(module, "")["state"]);
@@ -434,25 +437,29 @@ impl Folders {
         json!({})
     }
 
-    fn undo(&self, task: &str) -> Value {
+    /// The files first: when one of them fails, what is kept stays, for the same request again.
+    fn undo(&self, task: &str) -> Result<Value, Value> {
         let mut things = self.things();
+        let of_the_task = things.restore.as_ref().filter(|restore| restore.task == task);
+        if let Some(before) = of_the_task.and_then(|restore| restore.before.as_ref()) {
+            replace_files(&self.state, &before.state, &|name| APART.contains(&name))?;
+            replace_files(&self.configuration, &before.configuration, &|_| false)?;
+            replace_files(&self.programs.own_secrets, &before.own_secrets, &|_| false)?;
+        }
         let Some(restore) = things.restore.take_if(|restore| restore.task == task) else {
-            return json!({});
+            return Ok(json!({}));
         };
         things.modules.extend(restore.modules_aside);
         if let Some(folder) = &restore.provider_aside {
             self.put_provider(folder);
         }
         if let Some(before) = restore.before {
-            replace_files(&self.state, &before.state, &|name| APART.contains(&name));
-            replace_files(&self.configuration, &before.configuration, &|_| false);
-            replace_files(&self.programs.own_secrets, &before.own_secrets, &|_| false);
             let mut held = locked(&self.programs.held);
             held.forget_earlier();
             held.secrets = before.held.secrets;
         }
         things.checked = None;
-        json!({})
+        Ok(json!({}))
     }
 
     fn answer(
@@ -481,7 +488,7 @@ impl Folders {
                 let mut things = self.things();
                 things.exchange.clear();
                 things.checked = None;
-                replace_files(&self.own_exchange, &Files::new(), &|_| false);
+                replace_files(&self.own_exchange, &Files::new(), &|_| false)?;
                 Ok(json!({}))
             }
             "backup" => {
@@ -544,7 +551,7 @@ impl Folders {
                 self.put(helper, (task, &operation["lost"]), &bytes)
             }
             "place-restored" => Ok(self.place(helper, &module())),
-            "undo-restore" => Ok(self.undo(task)),
+            "undo-restore" => self.undo(task),
             "settle-restore" => {
                 self.things().restore.take_if(|restore| restore.task == task);
                 Ok(json!({}))

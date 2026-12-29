@@ -12,7 +12,7 @@ use ornis::backup::KeptBackup;
 use ornis::identity::Asker;
 use ornis::restore::{NotRestored, Source};
 use ornis_access::Assignment;
-use ornis_durable::{Disk, SimulatedDisk};
+use ornis_durable::{Disk, Fault, SimulatedDisk};
 use ornis_record::Action;
 use ornis_task::TaskError;
 use support::restoring::locked;
@@ -169,4 +169,44 @@ fn arc_2_3_bkp_5_7_case_33_a_cut_before_every_call_goes_on_without_a_key() {
 fn arc_2_3_bkp_5_7_case_33_a_cut_after_every_call_goes_on_without_a_key() {
     let (whole, undone) = in_parts(Broken::CutAfter);
     assert!(whole > 20 && undone > 0, "{whole} and {undone}");
+}
+
+/// The restore while the disk that `of` names is full from one of its calls on, until there is room: how many ended restored,
+/// and how many as before.
+fn on_a_full_disk(test: &str, of: fn(&World) -> &SimulatedDisk) -> (usize, usize) {
+    let (mut whole, mut undone) = (0, 0);
+    for call in 0..4000 {
+        let (world, monday) = on_the_second_day(test);
+        let running = world.start();
+        let disk = of(&world);
+        disk.fault_at(call, Fault::FillAfter(0));
+        let before = disk.calls();
+        let ended = running.restore(&monday, world.sheet());
+        let is_reached = disk.calls() - before > call;
+        disk.make_room();
+        let context = format!("{test} at the call {call}: {ended:?}");
+        let running = settle(&world, running, false, &context);
+        if is_restored(&world, &running, &context) {
+            whole += 1;
+        } else {
+            undone += 1;
+        }
+        if !is_reached {
+            assert!(ended.is_ok(), "{context}");
+            return (whole, undone);
+        }
+    }
+    unreachable!("it never ends")
+}
+
+#[test]
+fn arc_4_4_bkp_5_7_a_full_disk_of_the_state_leaves_the_restored_installation_or_the_one_of_before() {
+    let (whole, undone) = on_a_full_disk("full-state", |world| &world.rotating.computer.state);
+    assert!(whole > 1 && undone > 10, "{whole} and {undone}");
+}
+
+#[test]
+fn arc_4_4_bkp_5_7_a_full_disk_of_the_configuration_does_the_same() {
+    let (whole, undone) = on_a_full_disk("full-configuration", |world| &world.configuration);
+    assert!(whole > 0 && undone > 0, "{whole} and {undone}");
 }
