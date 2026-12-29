@@ -72,42 +72,42 @@
         },
         {
           "version": "0.10.0",
-          "date": "2027-01-03",
+          "date": "2027-01-11",
           "theme": "The base: one store of the company"
         },
         {
           "version": "0.11.0",
-          "date": "2027-01-08",
+          "date": "2027-01-16",
           "theme": "The UI: see and load"
         },
         {
           "version": "0.12.0",
-          "date": "2027-01-13",
+          "date": "2027-01-21",
           "theme": "The UI: change with confidence"
         },
         {
           "version": "0.13.0",
-          "date": "2027-01-18",
+          "date": "2027-01-26",
           "theme": "Harden"
         },
         {
           "version": "0.14.0",
-          "date": "2027-01-23",
+          "date": "2027-01-31",
           "theme": "Connect and work as a team"
         },
         {
           "version": "0.15.0",
-          "date": "2027-01-28",
+          "date": "2027-02-05",
           "theme": "Solid base"
         },
         {
           "version": "0.16.0",
-          "date": "2027-02-02",
+          "date": "2027-02-10",
           "theme": "Premium"
         },
         {
           "version": "1.0.0",
-          "date": "2027-02-07",
+          "date": "2027-02-15",
           "theme": "First stable version"
         },
         {
@@ -590,10 +590,10 @@
       "needed_by": null,
       "promised": {
         "version": "0.10.0",
-        "date": "2027-01-03",
+        "date": "2027-01-11",
         "released": false
       },
-      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-8136291524"
+      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-8171247073"
     },
     {
       "id": "DEP-7",
