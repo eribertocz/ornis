@@ -9,12 +9,14 @@ mod address;
 mod keys;
 mod problem;
 mod ranges;
+mod restored;
 mod schema;
 mod values;
 
 pub use address::{DnsName, DnsServer, Host, HttpsAddress, MailServer, SecretReference, StampAddress};
 pub use problem::{ConfigurationError, Problem};
 pub use ranges::NetworkRange;
+pub use restored::{OF_THIS_COMPUTER, restored};
 pub use schema::{Address, Backup, Identity, Installation, Mail, Network, RoleGroups, Seals};
 pub use schema::{CONFIGURATION_FILE, Configuration, KEYS};
 pub use values::{AddressKind, Devices, DnsKeyAlgorithm, IdentityPath, InstallationName, MailSecurity, OutsideCopy};

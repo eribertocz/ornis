@@ -50,7 +50,11 @@ fn bkp_5_7_a_task_waits_for_a_person_with_its_services_held_also_after_a_start()
     assert_eq!(second.engine.recover(&second), Err(unfinished()));
     assert!(second.exists(HOLD_FILE) && second.exists("one"));
     answered.store(true, Ordering::SeqCst);
-    let settled = second.engine.go_on_waiting(&second).expect("it works").expect("it ended");
+    let settled = second
+        .engine
+        .go_on_waiting(&second)
+        .expect("it works")
+        .expect("it ended");
     assert!(settled.finished && second.is_done());
     assert!(!second.exists(HOLD_FILE) && !second.exists(JOURNAL_FILE));
 }

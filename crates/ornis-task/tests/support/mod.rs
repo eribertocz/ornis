@@ -178,7 +178,11 @@ impl World {
                 gives_back: self.gives_back == Some(name),
                 is_only_finished: STEPS.iter().skip(self.only_finished_from).any(|step| *step == name),
                 did_nothing: self.did_nothing,
-                waits: if self.waits.0 == name { self.waits.1.clone() } else { Arc::default() },
+                waits: if self.waits.0 == name {
+                    self.waits.1.clone()
+                } else {
+                    Arc::default()
+                },
                 disk: self.work.clone(),
                 extra: self.extra.clone(),
             }) as Box<dyn Step>
