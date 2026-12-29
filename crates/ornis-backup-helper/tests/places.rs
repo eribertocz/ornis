@@ -11,7 +11,7 @@ mod folders;
 
 use folders::{folder, read};
 use ornis_backup::BackupError;
-use ornis_backup_helper::{Places, SimulatedPlaces, Thing};
+use ornis_backup_helper::{Places, SimulatedPlaces, SmallFiles, Thing, aside, small_files};
 use ornis_module::{Folder, Purpose};
 use std::path::Path;
 
@@ -61,6 +61,89 @@ fn conforms(places: &dyn Places, put: &dyn Fn(&str, Thing), place: &Folder, exch
     assert_eq!(read(places, exchange), Ok(vec![]));
     places.empty(exchange).expect("emptied");
     assert_eq!(read(places, exchange), Ok(vec![]));
+    let expected = |content: &[(&str, Option<Vec<u8>>)]| {
+        let content = content
+            .iter()
+            .map(|(path, content)| ((*path).to_owned(), content.clone()));
+        Ok(content.collect::<Vec<_>>())
+    };
+    returns(places, place, exchange, &expected);
+}
+
+type Expected<'content> = &'content dyn Fn(&[(&str, Option<Vec<u8>>)]) -> Result<Vec<folders::Entry>, BackupError>;
+
+/// What a restore does with a folder, and undoes (BKP-5.7).
+fn returns(places: &dyn Places, place: &Folder, exchange: &Folder, expected: Expected<'_>) {
+    let before = read(places, place);
+    let one = |text: &str| expected(&[("new/file", Some(text.as_bytes().to_vec()))]);
+    let fill = |folder: &Folder, text: &str| {
+        let mut filling = places.close(folder).expect("closed");
+        filling.file("new/file", &mut text.as_bytes()).expect("written");
+        drop(filling);
+        places.give(folder).expect("given");
+    };
+    // Nothing aside yet: nothing comes back.
+    places.bring_back(place).expect("nothing to do");
+    assert_eq!(read(places, place), before);
+    for text in ["first", "again"] {
+        places.set_aside(place).expect("aside");
+        fill(place, text);
+        assert_eq!(read(places, place), one(text));
+        assert_eq!(
+            read(places, &aside(place)),
+            before,
+            "what is aside is always that of before"
+        );
+    }
+    for _ in 0..2 {
+        places.bring_back(place).expect("back");
+        assert_eq!(read(places, place), before);
+    }
+    places.set_aside(place).expect("aside");
+    fill(exchange, "from another folder");
+    places.take_place(exchange, place).expect("exchanged");
+    assert_eq!(read(places, place), one("from another folder"));
+    places.empty(exchange).expect("made again");
+    for _ in 0..2 {
+        places.forget_aside(place).expect("forgotten");
+    }
+    places.bring_back(place).expect("nothing to do");
+    assert_eq!(read(places, place), one("from another folder"));
+    small(places, exchange, expected);
+}
+
+/// A folder whose files are replaced one by one, because somebody holds it.
+fn small(places: &dyn Places, folder: &Folder, expected: Expected<'_>) {
+    let files = |files: &[(&str, &str)]| -> SmallFiles {
+        let files = files.iter();
+        files
+            .map(|(name, text)| ((*name).to_owned(), text.as_bytes().to_vec().into()))
+            .collect()
+    };
+    let left_out = |name: &str| name == "stays";
+    let nothing = |_: &str| false;
+    let first = files(&[("a", "one"), ("b", "two"), ("stays", "of now")]);
+    places.replace(folder, &first, &nothing).expect("written");
+    assert_eq!(small_files(places, folder, &nothing, 12), Ok(first));
+    assert_eq!(
+        small_files(places, folder, &nothing, 11),
+        Err(BackupError::Files("ceyx".into())),
+        "never more than the limit in memory"
+    );
+    let second = files(&[("b", "three"), ("c", "")]);
+    for _ in 0..2 {
+        places.replace(folder, &second, &left_out).expect("written");
+        let content = |text: &str| Some(text.as_bytes().to_vec());
+        let whole = [
+            ("b", content("three")),
+            ("c", content("")),
+            ("stays", content("of now")),
+        ];
+        assert_eq!(read(places, folder), expected(&whole));
+        assert_eq!(small_files(places, folder, &left_out, 5), Ok(second.clone()));
+    }
+    places.replace(folder, &SmallFiles::new(), &nothing).expect("emptied");
+    assert_eq!(read(places, folder), Ok(vec![]));
 }
 
 #[test]
@@ -135,7 +218,14 @@ mod linux {
             LinuxGround.remove_secret(folder, name)
         }
         fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), ornis_services::SystemError> {
-            LinuxGround.write_secrets(folder, files)
+            // Whole beside its place and then in it, for the account that the computer does not know.
+            for (name, bytes) in files {
+                let (new, place) = (folder.path.join(".new"), folder.path.join(name));
+                std::fs::write(&new, bytes)?;
+                chown(&new, Some(MODULE), Some(MODULE))?;
+                std::fs::rename(new, place)?;
+            }
+            Ok(())
         }
         fn has_secret(&self, path: &Path) -> Result<bool, ornis_services::SystemError> {
             LinuxGround.has_secret(path)
@@ -232,6 +322,19 @@ mod linux {
         world.places.give(&exchange).expect("given");
         assert_eq!((owner("").0, owner("a").0, owner("a/b").0), (MODULE, MODULE, MODULE));
         assert_eq!(owner("").1, 0o700);
+        // A place that another module reads goes to the group of its readers (DLV-6.8).
+        let read = folder(world.root.join("read"), Purpose::Place(Some("daemon".into())));
+        let mut filling = world.places.close(&read).expect("closed");
+        filling.file("a/b", &mut &b"x"[..]).expect("written");
+        drop(filling);
+        world.places.give(&read).expect("given");
+        let rights = |path: &str| {
+            let found = std::fs::symlink_metadata(read.path.join(path)).expect("there");
+            (found.uid(), found.gid(), found.mode() & 0o7777)
+        };
+        let daemon = ornis_services::group("daemon").expect("a group of every system");
+        assert_eq!(rights("a"), (MODULE, daemon, 0o2750));
+        assert_eq!(rights("a/b"), (MODULE, daemon, 0o640));
     }
 
     /// Case 15 of `processes.md`: nothing of these is ever opened, and nobody waits for the other end of a pipe.

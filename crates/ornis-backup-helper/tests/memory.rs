@@ -10,7 +10,7 @@
 mod support;
 
 use ornis_backup::BackupError;
-use ornis_backup_helper::{Filling, Found, LeftOut, Places, SimulatedPlaces, Visit};
+use ornis_backup_helper::{Filling, Found, LeftOut, Places, SimulatedPlaces, SmallFiles, Visit};
 use ornis_local_call::{Caller, MESSAGE_LIMIT, Pieces, Receiver, SocketCaller, SocketReceiver};
 use ornis_module::Folder;
 use serde_json::{Value, json};
@@ -71,6 +71,26 @@ impl Places for WithContent {
 
     fn is_there(&self, folder: &Folder) -> Result<bool, BackupError> {
         self.places.is_there(folder)
+    }
+
+    fn set_aside(&self, folder: &Folder) -> Result<(), BackupError> {
+        self.places.set_aside(folder)
+    }
+
+    fn bring_back(&self, folder: &Folder) -> Result<(), BackupError> {
+        self.places.bring_back(folder)
+    }
+
+    fn forget_aside(&self, folder: &Folder) -> Result<(), BackupError> {
+        self.places.forget_aside(folder)
+    }
+
+    fn take_place(&self, from: &Folder, to: &Folder) -> Result<(), BackupError> {
+        self.places.take_place(from, to)
+    }
+
+    fn replace(&self, folder: &Folder, files: &SmallFiles, left_out: LeftOut<'_>) -> Result<(), BackupError> {
+        self.places.replace(folder, files, left_out)
     }
 
     fn empty(&self, exchange: &Folder) -> Result<(), BackupError> {

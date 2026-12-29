@@ -37,7 +37,7 @@ pub use authority::Authority;
 pub use helper::{AskAuthority, Helper, Parts};
 pub use kept::{AllowedBy, KEYS_FILE, Kept, Keys};
 pub use message::{Answer, Ask, Outcome, Request, Told, Typed, parse};
-pub use places::{Filling, Found, LeftOut, Places, Visit};
+pub use places::{Filling, Found, LeftOut, Places, SmallFiles, Visit, aside, small_files};
 pub use refusal::Refusal;
 #[cfg(target_os = "linux")]
 pub use serving_linux::serve_here;

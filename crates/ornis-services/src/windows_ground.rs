@@ -113,7 +113,7 @@ fn make(folder: &Folder) -> Result<(), SystemError> {
     set(path, &allowed(folder))
 }
 
-/// Write the new secret file `new` in `folder`, for its accounts to read.
+/// Write the new file `new` in `folder`: a secret for its accounts to read, and any other with the entries of its folder.
 fn write_secret(folder: &Folder, new: &Path, bytes: &[u8]) -> Result<(), SystemError> {
     match std::fs::remove_file(new) {
         Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
@@ -124,6 +124,9 @@ fn write_secret(folder: &Folder, new: &Path, bytes: &[u8]) -> Result<(), SystemE
     file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
+    if folder.purpose != Purpose::Secrets {
+        return Ok(());
+    }
     let readers = folder.accounts.iter().map(|service| (account(service), Allowed::Read));
     set(new, &readers.collect::<Vec<_>>())
 }

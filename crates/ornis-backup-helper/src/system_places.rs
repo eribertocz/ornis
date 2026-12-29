@@ -1,10 +1,12 @@
 //! The folders of this computer.
 
-use crate::places::{Filling, LeftOut, Places, Visit};
+use crate::places::{Filling, Found, LeftOut, Places, SmallFiles, Visit, aside};
 use crate::walk::Walk;
 use ornis_backup::{BackupError, ManifestRoom, Names, copy_wiped};
 use ornis_durable::{RoomSource, SystemRoom};
 use ornis_module::{Folder, Purpose};
+#[cfg(target_os = "linux")]
+use ornis_services::Given;
 use ornis_services::{Ground, OpenFolder, SystemError};
 use std::fs::File;
 use std::io::{ErrorKind, Read};
@@ -14,6 +16,9 @@ use std::sync::Arc;
 /// The identifiers of the user and the group of an account of a service, by its name.
 #[cfg(target_os = "linux")]
 pub type Accounts = fn(&str) -> Option<(u32, u32)>;
+
+/// What is told of a door that failed: its own log says which one.
+const FAILED: BackupError = BackupError::System(ErrorKind::Other);
 
 /// The folders of this computer, through the door that makes them.
 pub struct SystemPlaces {
@@ -82,7 +87,30 @@ impl SystemPlaces {
         };
         let made = self.ground.remove(std::slice::from_ref(exchange));
         let made = made.and_then(|()| self.ground.make(&[new]));
-        made.map_err(|_| BackupError::System(ErrorKind::Other))
+        made.map_err(|_| FAILED)
+    }
+
+    fn remove(&self, folder: &Folder) -> Result<(), BackupError> {
+        let removed = self.ground.remove(std::slice::from_ref(folder));
+        removed.map_err(|_| FAILED)
+    }
+
+    fn rename(&self, from: &Folder, to: &Folder) -> Result<(), BackupError> {
+        self.ground.rename(&from.path, &to.path).map_err(|_| FAILED)
+    }
+
+    /// To whom what is in `folder` is given.
+    #[cfg(target_os = "linux")]
+    fn given(&self, folder: &Folder) -> Result<Given, BackupError> {
+        const MISSING: BackupError = BackupError::System(ErrorKind::NotFound);
+        let (user, own) = (self.accounts)(folder.owner.service().as_str()).ok_or(MISSING)?;
+        let (group, is_read) = match &folder.purpose {
+            Purpose::Place(Some(readers)) => (ornis_services::group(readers).map_err(|_| MISSING)?, true),
+            // `ornis` reads what a module writes beside its configuration.
+            Purpose::Configuration => (own, true),
+            _ => (own, false),
+        };
+        Ok(Given { user, group, is_read })
     }
 }
 
@@ -109,13 +137,60 @@ impl Places for SystemPlaces {
 
     fn room(&self, folder: &Folder) -> Result<u64, BackupError> {
         let room = SystemRoom::new(&folder.path).room();
-        room.map(|room| room.free)
-            .map_err(|_| BackupError::System(ErrorKind::Other))
+        room.map(|room| room.free).map_err(|_| FAILED)
     }
 
     fn is_there(&self, folder: &Folder) -> Result<bool, BackupError> {
         let is_there = self.ground.has_folder(&folder.path);
-        is_there.map_err(|_| BackupError::System(ErrorKind::Other))
+        is_there.map_err(|_| FAILED)
+    }
+
+    fn set_aside(&self, folder: &Folder) -> Result<(), BackupError> {
+        let before = aside(folder);
+        if self.is_there(&before)? || !self.is_there(folder)? {
+            return Ok(());
+        }
+        self.rename(folder, &before)
+    }
+
+    fn bring_back(&self, folder: &Folder) -> Result<(), BackupError> {
+        let before = aside(folder);
+        if self.is_there(&before)? {
+            self.remove(folder)?;
+            self.rename(&before, folder)?;
+        }
+        Ok(())
+    }
+
+    fn forget_aside(&self, folder: &Folder) -> Result<(), BackupError> {
+        self.remove(&aside(folder))
+    }
+
+    fn take_place(&self, from: &Folder, to: &Folder) -> Result<(), BackupError> {
+        self.remove(to)?;
+        self.rename(from, to)
+    }
+
+    fn replace(&self, folder: &Folder, files: &SmallFiles, left_out: LeftOut<'_>) -> Result<(), BackupError> {
+        let mut others = Vec::new();
+        self.read(folder, left_out, &mut |path, found| {
+            others.extend((!files.contains_key(path)).then(|| path.to_owned()));
+            // A file that a visit does not read whole is taken for one that changed.
+            match found {
+                Found::File { content, .. } => Ok(copy_wiped(content, &mut std::io::sink())?),
+                Found::EmptyFolder => Ok(()),
+            }
+        })?;
+        let new: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(name, content)| (name.as_str(), content.as_slice()))
+            .collect();
+        let written = self.ground.write_secrets(folder, &new);
+        let written = written.and_then(|()| {
+            let mut others = others.iter();
+            others.try_for_each(|name| self.ground.remove_secret(folder, name))
+        });
+        written.map_err(|_| FAILED)
     }
 
     fn empty(&self, exchange: &Folder) -> Result<(), BackupError> {
@@ -131,13 +206,10 @@ impl Places for SystemPlaces {
         #[cfg(target_os = "linux")]
         {
             // The files first, and then the folder.
-            let account = (self.accounts)(exchange.owner.service().as_str());
-            let (user, group) = account.ok_or(BackupError::System(ErrorKind::NotFound))?;
-            ornis_services::give_folder(&exchange.path, user, group).map_err(|error| of_disk(&error))?;
+            ornis_services::give_folder(&exchange.path, self.given(exchange)?).map_err(|error| of_disk(&error))?;
         }
         // On Windows what is inside takes the entries of the folder.
-        let made = self.ground.make(std::slice::from_ref(exchange));
-        made.map_err(|_| BackupError::System(ErrorKind::Other))
+        self.ground.make(std::slice::from_ref(exchange)).map_err(|_| FAILED)
     }
 }
 

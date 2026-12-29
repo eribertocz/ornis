@@ -3,7 +3,7 @@
 
 use crate::linux_ground::SYSTEM;
 use crate::open_folder::{NameKind, Named, OpenFile};
-use rustix::fs::{AtFlags, Dir, FileType, Gid, Mode, OFlags, Uid, fchown, openat, statat};
+use rustix::fs::{AtFlags, Dir, FileType, Gid, Mode, OFlags, Uid, fchmod, fchown, openat, statat};
 use rustix::io::Errno;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -98,22 +98,22 @@ impl OpenFolder {
         }
     }
 
-    /// Give it to `user` and `group`.
-    fn give(&self, (user, group): (u32, u32)) -> std::io::Result<()> {
-        Ok(fchown(
-            &self.folder,
-            Some(Uid::from_raw(user)),
-            Some(Gid::from_raw(group)),
-        )?)
+    /// Give it to the account of `given`.
+    fn give(&self, given: Given) -> std::io::Result<()> {
+        let (user, group) = (Uid::from_raw(given.user), Gid::from_raw(given.group));
+        fchown(&self.folder, Some(user), Some(group))?;
+        Ok(fchmod(&self.folder, Mode::from_raw_mode(given.modes().0))?)
     }
 
-    /// Give the file `name` of it, which has to be one that a reading takes, to `user` and `group`.
-    fn give_file(&self, name: &OsStr, (user, group): (u32, u32)) -> std::io::Result<()> {
-        std::os::unix::fs::fchown(self.file(name)?.as_file(), Some(user), Some(group))
+    /// Give the file `name` of it, which has to be one that a reading takes, to the account of `given`.
+    fn give_file(&self, name: &OsStr, given: Given) -> std::io::Result<()> {
+        let file = self.file(name)?;
+        std::os::unix::fs::fchown(file.as_file(), Some(given.user), Some(given.group))?;
+        Ok(fchmod(file.as_file(), Mode::from_raw_mode(given.modes().1))?)
     }
 
-    /// The names of its folders, once its files are given to `account`. What is neither is refused.
-    fn give_files(&self, account: (u32, u32)) -> std::io::Result<Vec<OsString>> {
+    /// The names of its folders, once its files are given as `given` says. What is neither is refused.
+    fn give_files(&self, account: Given) -> std::io::Result<Vec<OsString>> {
         let mut names = Vec::new();
         self.each(&mut |named| {
             names.push(named);
@@ -131,11 +131,28 @@ impl OpenFolder {
     }
 }
 
-/// Give everything in the folder `path`, which the system made and closed, to `user` and `group`: what is inside first, so
+/// To whom what is in a folder is given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Given {
+    /// The account that owns it.
+    pub user: u32,
+    /// The group.
+    pub group: u32,
+    /// Whether the group reads it, as in a place that another module reads (DLV-6.8).
+    pub is_read: bool,
+}
+
+impl Given {
+    /// The mode of a folder, and that of a file. What is made in a folder that a group reads is of that group too.
+    const fn modes(self) -> (u32, u32) {
+        if self.is_read { (0o2750, 0o640) } else { (0o700, 0o600) }
+    }
+}
+
+/// Give everything in the folder `path`, which the system made and closed, as `account` says: what is inside first, so
 /// that the account never opens a folder in which there is still something to give. What a reading refuses is refused: a
 /// link, a second name, or a file of another account than the system.
-pub fn give_folder(path: &Path, user: u32, group: u32) -> std::io::Result<()> {
-    let account = (user, group);
+pub fn give_folder(path: &Path, account: Given) -> std::io::Result<()> {
     let top = OpenFolder::open(path, Arc::from([SYSTEM]))?;
     let inside = top.give_files(account)?;
     let mut levels = vec![(top, inside)];

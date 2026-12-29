@@ -1,6 +1,6 @@
 //! The folders of an installation in memory, for tests, with whatever a hostile module puts in them.
 
-use crate::places::{Filling, Found, LeftOut, Places, Visit};
+use crate::places::{Filling, Found, LeftOut, Places, SmallFiles, Visit, aside};
 use ornis_backup::{BackupError, Names};
 use ornis_module::Folder;
 use std::collections::BTreeMap;
@@ -36,6 +36,14 @@ struct State {
 }
 
 impl State {
+    fn take_room(&mut self, bytes: usize) -> Result<(), BackupError> {
+        if let Some(room) = self.room.as_mut() {
+            let left = room.checked_sub(bytes);
+            *room = left.ok_or(BackupError::System(ErrorKind::StorageFull))?;
+        }
+        Ok(())
+    }
+
     /// Empty the folder `exchange`.
     fn renew(&mut self, exchange: &Folder) -> Result<(), BackupError> {
         if self.held.contains(&exchange.path) {
@@ -74,6 +82,11 @@ impl SimulatedPlaces {
     /// Whether the folder `folder` is closed to its module.
     pub fn is_closed(&self, folder: &Path) -> bool {
         self.state().closed.iter().any(|closed| closed == folder)
+    }
+
+    /// Everything that every folder holds.
+    pub fn all(&self) -> BTreeMap<PathBuf, BTreeMap<String, Thing>> {
+        self.state().folders.clone()
     }
 
     /// Let nobody empty the folder `folder`.
@@ -161,6 +174,49 @@ impl Places for SimulatedPlaces {
         Ok(self.works()?.folders.contains_key(&folder.path))
     }
 
+    fn set_aside(&self, folder: &Folder) -> Result<(), BackupError> {
+        let (mut state, before) = (self.works()?, aside(folder).path);
+        if !state.folders.contains_key(&before) {
+            let held = state.folders.remove(&folder.path).unwrap_or_default();
+            state.folders.insert(before, held);
+        }
+        Ok(())
+    }
+
+    fn bring_back(&self, folder: &Folder) -> Result<(), BackupError> {
+        let mut state = self.works()?;
+        if let Some(held) = state.folders.remove(&aside(folder).path) {
+            state.folders.insert(folder.path.clone(), held);
+        }
+        Ok(())
+    }
+
+    fn forget_aside(&self, folder: &Folder) -> Result<(), BackupError> {
+        self.works()?.folders.remove(&aside(folder).path);
+        Ok(())
+    }
+
+    fn take_place(&self, from: &Folder, to: &Folder) -> Result<(), BackupError> {
+        let mut state = self.works()?;
+        let held = state.folders.remove(&from.path).unwrap_or_default();
+        state.folders.insert(to.path.clone(), held);
+        Ok(())
+    }
+
+    fn replace(&self, folder: &Folder, files: &SmallFiles, left_out: LeftOut<'_>) -> Result<(), BackupError> {
+        // One call for each file: a cut or a full disk comes between any two of them.
+        for (name, content) in files {
+            let mut state = self.works()?;
+            state.take_room(content.len())?;
+            let held = state.folders.entry(folder.path.clone()).or_default();
+            held.insert(name.clone(), Thing::File(content.to_vec()));
+        }
+        let mut state = self.works()?;
+        let held = state.folders.entry(folder.path.clone()).or_default();
+        held.retain(|name, _| files.contains_key(name) || left_out(name));
+        Ok(())
+    }
+
     fn empty(&self, exchange: &Folder) -> Result<(), BackupError> {
         let mut state = self.works()?;
         state.renew(exchange)?;
@@ -188,9 +244,8 @@ impl Closed {
     fn add(&self, path: &str, thing: Thing) -> Result<(), BackupError> {
         Names::default().add(path)?;
         let mut state = self.0.works()?;
-        if let (Some(room), Thing::File(content)) = (state.room.as_mut(), &thing) {
-            let left = room.checked_sub(content.len());
-            *room = left.ok_or(BackupError::System(ErrorKind::StorageFull))?;
+        if let Thing::File(content) = &thing {
+            state.take_room(content.len())?;
         }
         let folder = state.folders.entry(self.1.clone()).or_default();
         // A folder with something in it is not an empty one.
