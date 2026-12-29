@@ -60,7 +60,7 @@ impl Pieces for Writing {
 }
 
 /// What is read of a file goes to the helper.
-pub(super) struct Reading(Box<dyn Read + Send>);
+pub(crate) struct Reading(Box<dyn Read + Send>);
 
 impl Reading {
     pub fn new(file: Box<dyn Read + Send>) -> Self {

@@ -13,6 +13,7 @@
       "outcome": "good",
       "code": null,
       "check_code": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+      "kind": "backup",
       "recovery": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
     },
     {
@@ -23,6 +24,7 @@
       "outcome": "failed",
       "code": "ORN_BKP_INCOMPLETE",
       "check_code": null,
+      "kind": "archive",
       "recovery": null
     }
   ],

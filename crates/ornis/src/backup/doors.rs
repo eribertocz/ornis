@@ -85,7 +85,7 @@ pub(super) fn absent(folder: &Path) -> Failure {
 }
 
 /// What is to blame when nothing of a module is.
-pub(super) const OWN_PART: &str = "ornis";
+pub(crate) const OWN_PART: &str = "ornis";
 
 /// The failure of something that a person cannot correct.
 pub(super) const FAILED: Failure = Failure::Disk(DiskError::Refused);
@@ -118,7 +118,7 @@ fn identifier_of(disk: &dyn Disk) -> Option<String> {
 
 impl BackupDoors {
     /// The folder in use, when it is there and is the one that was chosen: another disk may have its place (BKP-1.10).
-    pub(super) fn folder(&self) -> Result<(KeptFolder, Arc<dyn Disk>), Failure> {
+    pub(crate) fn folder(&self) -> Result<(KeptFolder, Arc<dyn Disk>), Failure> {
         let folder = self.kept.now().folder.ok_or(FAILED)?;
         let disk = self.volumes.folder(&folder.path).map_err(|_| absent(&folder.path))?;
         let is_it = identifier_of(disk.as_ref()).is_some_and(|found| found == folder.identifier);
@@ -173,12 +173,12 @@ impl BackupDoors {
     }
 
     /// Run the command `service` to its end. It has no limit of time but its own.
-    pub(super) fn run(&self, task: TaskIdentifier, service: &ServiceName) -> Result<(), Failure> {
+    pub(crate) fn run(&self, task: TaskIdentifier, service: &ServiceName) -> Result<(), Failure> {
         self.office.run(task, service).map_err(|_| incomplete(service.as_str()))
     }
 
     /// Start the held service `hosted` of `module` for `ornis` only (PRC-7.8), and wait until it is ready.
-    pub(super) fn open(&self, task: TaskIdentifier, module: &str, hosted: &Hosted) -> Result<(), Failure> {
+    pub(crate) fn open(&self, task: TaskIdentifier, module: &str, hosted: &Hosted) -> Result<(), Failure> {
         let failed = || incomplete(module);
         self.permit(task, vec![module.to_owned()]).map_err(|_| failed())?;
         self.act(task, &hosted.service, Action::Start).map_err(|_| failed())?;
@@ -193,7 +193,7 @@ impl BackupDoors {
     }
 
     /// Let `services`, and no other that is held, start.
-    pub(super) fn permit(&self, task: TaskIdentifier, services: Vec<String>) -> Result<(), OfficeError> {
+    pub(crate) fn permit(&self, task: TaskIdentifier, services: Vec<String>) -> Result<(), OfficeError> {
         let operation = Operation::OpenForOrnis { services };
         crate::updater_call::ask(self.office.updater.as_ref(), task, &operation).map_err(OfficeError::Updater)
     }
@@ -278,7 +278,7 @@ impl BackupDoors {
     }
 
     /// Empty every exchange folder. What stays is only a copy: it stops nothing, and is tried again.
-    pub(super) fn clear_copies(&self, task: TaskIdentifier) {
+    pub(crate) fn clear_copies(&self, task: TaskIdentifier) {
         let is_clear = self.ask(task, &Ask::Clear {}).is_ok();
         self.has_copies.store(!is_clear, Ordering::SeqCst);
     }
@@ -295,7 +295,7 @@ impl BackupDoors {
 }
 
 /// What `error` is for a person, because of `item` when the helper names nothing.
-pub(super) fn failure_of(error: HelperError, item: &str) -> Failure {
+pub(crate) fn failure_of(error: HelperError, item: &str) -> Failure {
     match error {
         HelperError::Refused(answer) => incomplete(answer.item.as_deref().unwrap_or(item)),
         HelperError::Call(_) | HelperError::Answer => incomplete(item),

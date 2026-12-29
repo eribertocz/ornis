@@ -161,6 +161,9 @@ keys! {
     BACKUP_FOLDER_ABSENT = "error.backup-folder-absent";
     BACKUP_TEST = "error.backup-test";
     BACKUP_ROW = "error.backup-row";
+    RESTORE_KEY = "error.restore-key";
+    RESTORE_CHECK_CODE = "error.restore-check-code";
+    RESTORE_DAMAGED = "error.restore-damaged";
     LAST_ADMINISTRATOR = "error.last-administrator";
     CONFIRMATION_REQUIRED = "error.confirmation-required";
     ROLE_UNKNOWN = "error.role-unknown";

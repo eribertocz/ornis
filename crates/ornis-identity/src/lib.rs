@@ -33,4 +33,4 @@ pub use pocket_id::{PocketId, PocketIdPreparation, SecretSource, Way};
 pub use secret::Secret;
 pub use settings::{RELEASE, Settings, declared, undecided};
 pub use sign_in::{Attempt, RelyingParty, Send, SignInError};
-pub use simulated::{ProviderFault, SimulatedProvider};
+pub use simulated::{ProviderCopy, ProviderFault, SimulatedProvider};

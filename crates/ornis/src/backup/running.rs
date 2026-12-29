@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::SystemTime;
 
 /// The restore test, every week.
@@ -42,6 +43,7 @@ pub struct RunningBackups {
     changes: Receiver<Vec<Change>>,
     is_busy: Arc<AtomicBool>,
     waits_for_a_start: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl RunningBackups {
@@ -57,7 +59,7 @@ impl RunningBackups {
         let (is_busy, waits_for_a_start) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let ((orders, ordered), (changes, changed)) = (channel(), channel());
         let mut chosen = chosen.map(Chosen::new);
-        let running = Self {
+        let mut running = Self {
             pauses: backups.doors.plan().is_some_and(|plan| plan.pauses()),
             chosen: chosen.as_ref().map(|chosen| chosen.folder.display().to_string()),
             backups: backups.clone(),
@@ -66,6 +68,7 @@ impl RunningBackups {
             changes: changed,
             is_busy: is_busy.clone(),
             waits_for_a_start: waits_for_a_start.clone(),
+            thread: None,
         };
         let now = running.backups.doors.clock.now();
         let followed = chosen.as_mut().map(|chosen| backups.doors.follow_configuration(chosen));
@@ -81,7 +84,7 @@ impl RunningBackups {
             waits_for_a_start,
         };
         let go_on = move || worker.go_on(&ordered, &changes);
-        std::thread::Builder::new().name("backups".to_owned()).spawn(go_on)?;
+        running.thread = Some(std::thread::Builder::new().name("backups".to_owned()).spawn(go_on)?);
         Ok(running)
     }
 
@@ -112,6 +115,12 @@ impl RunningBackups {
     /// Make a backup now (BKP-1.2), for `actor`. Whether it begins: not while another one, or a test, goes on.
     pub fn make_now(&self, actor: Actor) -> bool {
         self.order(Order::Backup(actor, None))
+    }
+
+    /// End its thread, and wait for the backup or the test that goes on.
+    pub fn end(self) {
+        drop((self.orders, self.changes));
+        let _ended = self.thread.map(JoinHandle::join);
     }
 
     fn order(&self, order: Order) -> bool {

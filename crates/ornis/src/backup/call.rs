@@ -164,6 +164,8 @@ pub struct Answer {
     pub modules: Option<Vec<String>>,
     /// Whether a backup to restore has the state of the bundled provider.
     pub has_provider: Option<bool>,
+    /// Whether there is an installation here, over which it would be restored.
+    pub is_over: Option<bool>,
     /// The public key of who signed it, as hexadecimal digits.
     pub signer: Option<String>,
     /// The signature of its manifest, in the same way.

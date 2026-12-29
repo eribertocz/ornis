@@ -55,6 +55,7 @@
           "outcome",
           "code",
           "check_code",
+          "kind",
           "recovery"
         ],
         "properties": {
@@ -93,6 +94,13 @@
               "null"
             ],
             "pattern": "^[0-9a-f]{64}$"
+          },
+          "kind": {
+            "description": "What it is: a backup, or what was before a restore (BKP-5.2). The name of its file follows from it.",
+            "enum": [
+              "backup",
+              "archive"
+            ]
           },
           "recovery": {
             "description": "The SHA-256 of the public half of the recovery key that it was made for (BKP-2.5); null for one that left no file.",

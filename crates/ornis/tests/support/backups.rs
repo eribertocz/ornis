@@ -175,10 +175,10 @@ impl Caller for Updater {
 
 /// The backup helper of the tests: what it gives is a real backup.
 pub struct Helper {
-    shared: Shared,
+    pub shared: Shared,
     pub messages: Mutex<Vec<Value>>,
     clock: ManualClock,
-    modules: Vec<(String, Method)>,
+    pub modules: Vec<(String, Method)>,
     pub keys: Mutex<Keys>,
     /// The first recovery key.
     pub recovery: RecoveryKey,
