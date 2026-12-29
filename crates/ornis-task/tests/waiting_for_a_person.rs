@@ -6,9 +6,9 @@
 
 mod support;
 
-use ornis_durable::SimulatedDisk;
+use ornis_durable::{Disk, SimulatedDisk};
 use ornis_record::Actor;
-use ornis_task::{HOLD_FILE, JOURNAL_FILE, TaskError};
+use ornis_task::{HOLD_FILE, JOURNAL_FILE, Parameters, TaskError};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use support::{World, error};
@@ -69,4 +69,42 @@ fn bkp_5_7_a_step_that_fails_after_the_person_answered_is_undone_with_all_the_ot
     let settled = world.engine.go_on_waiting(&world).expect("it works").expect("it ended");
     assert!(!settled.finished && !world.is_done());
     assert!(!world.exists(HOLD_FILE) && !world.exists(JOURNAL_FILE));
+}
+
+#[test]
+fn bkp_5_7_what_a_step_learned_is_in_the_journal_from_the_next_step_on() {
+    let (disk, answered) = (SimulatedDisk::new(), Arc::new(AtomicBool::new(false)));
+    let mut world = world(&disk, &answered, false);
+    let learned = |disk: &SimulatedDisk| {
+        let journal = disk
+            .read(&support::file(JOURNAL_FILE))
+            .expect("read")
+            .expect("a journal");
+        let journal: serde_json::Value = serde_json::from_slice(&journal).expect("JSON");
+        journal["parameters"]["names"].as_str().map(str::to_owned)
+    };
+    let (seen, of_step) = (Arc::new(std::sync::Mutex::new(Vec::new())), disk.clone());
+    let (noted, extra) = (seen.clone(), world.extra.clone());
+    world.extra = Arc::new(move |step, phase, context| {
+        if phase == "apply" {
+            noted
+                .lock()
+                .expect("no panic")
+                .push((step.to_owned(), learned(&of_step)));
+        }
+        extra(step, phase, context)
+    });
+    world.learned = Parameters::from([("names".to_owned(), "[]".to_owned())]);
+    let ran = world.engine.run(&world, &world.assistant(), Actor::ORNIS);
+    assert_eq!(ran, Err(unfinished()));
+    let known = Some("[]".to_owned());
+    let expected = [("one".to_owned(), None), ("two".to_owned(), known.clone())];
+    assert_eq!(*seen.lock().expect("no panic"), expected);
+    // The assistant is built with it after a cut.
+    answered.store(true, Ordering::SeqCst);
+    world.engine.waiting = ornis_task::Waiting::default();
+    let settled = world.engine.recover(&world).expect("it works").expect("it ended");
+    assert!(settled.finished && world.is_done());
+    let last = seen.lock().expect("no panic").last().cloned();
+    assert_eq!(last, Some(("three".to_owned(), known)));
 }

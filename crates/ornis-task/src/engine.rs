@@ -189,7 +189,9 @@ impl Engine {
         applied?;
         let verified = step.verify(&context);
         context.log_step(level_of(&verified), step.identifier(), "verify");
-        verified
+        verified?;
+        task.journal.parameters.extend(step.learned());
+        Ok(())
     }
 
     /// Undo the first `count` steps, the last of them first, then settle the task.

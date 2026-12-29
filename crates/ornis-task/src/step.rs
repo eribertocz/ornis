@@ -2,6 +2,7 @@
 
 use crate::failure::Failure;
 use crate::hold::ServiceName;
+use crate::journal::Parameters;
 use ornis_catalog::{LogKey, log_message};
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
@@ -82,6 +83,12 @@ pub trait Step: Send + Sync {
 
     /// Prove that the step did what it says (EXP-3.4).
     fn verify(&self, context: &Context<'_>) -> Result<(), Failure>;
+
+    /// What the steps after it, and the outcome, have to know of this step once it is done, also after a cut: the journal keeps it
+    /// with the parameters of the assistant, from the write that says that the step is done. Never a secret.
+    fn learned(&self) -> Parameters {
+        Parameters::new()
+    }
 
     /// Bring back what was before the step, whether it ran whole, in part or not at all.
     fn undo(&self, context: &Context<'_>) -> Result<(), Failure>;

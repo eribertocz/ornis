@@ -45,6 +45,8 @@ struct CreateFile {
     did_nothing: bool,
     /// Whether it says that a person has not answered yet.
     waits: Arc<AtomicBool>,
+    /// What it leaves in the journal once it is done.
+    learned: Parameters,
     extra: Extra,
 }
 
@@ -92,6 +94,10 @@ impl Step for CreateFile {
         whole.then_some(()).ok_or_else(error)
     }
 
+    fn learned(&self) -> Parameters {
+        self.learned.clone()
+    }
+
     fn undo(&self, context: &Context<'_>) -> Result<(), Failure> {
         (self.extra)(self.name, "undo", context)?;
         Ok(self.disk.remove(&file(self.name))?)
@@ -116,6 +122,8 @@ pub struct World {
     pub did_nothing: bool,
     /// The step that waits while a person has not answered, and whether that is so.
     pub waits: (&'static str, Arc<AtomicBool>),
+    /// What the first step leaves in the journal once it is done.
+    pub learned: Parameters,
     pub extra: Extra,
 }
 
@@ -144,6 +152,7 @@ impl World {
             only_finished_from: STEPS.len(),
             did_nothing: false,
             waits: ("two", Arc::default()),
+            learned: Parameters::new(),
             extra: Arc::new(|_, _, _| Ok(())),
         }
     }
@@ -182,6 +191,11 @@ impl World {
                     self.waits.1.clone()
                 } else {
                     Arc::default()
+                },
+                learned: if name == "one" {
+                    self.learned.clone()
+                } else {
+                    Parameters::new()
                 },
                 disk: self.work.clone(),
                 extra: self.extra.clone(),
@@ -232,7 +246,9 @@ impl World {
 impl Assistants for World {
     fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
         let assistant = self.assistant();
-        (identifier == "invented" && *parameters == assistant.parameters).then_some(assistant)
+        let mut known = assistant.parameters.clone();
+        known.extend(self.learned.clone());
+        (identifier == "invented" && [&assistant.parameters, &known].contains(&parameters)).then_some(assistant)
     }
 }
 
