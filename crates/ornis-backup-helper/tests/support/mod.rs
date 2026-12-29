@@ -9,7 +9,7 @@
 pub mod simulated;
 
 use ornis_backup::{Checked, Manifest, Opener, RecoveryKey, Signer, read_backup};
-use ornis_backup_helper::{Authority, Helper, Kept, Parts, Places};
+use ornis_backup_helper::{Authority, BeforeFolder, Helper, Kept, Parts, Places};
 use ornis_clock::{Clock, FixedClock};
 use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk, Version as DocumentVersion};
 use ornis_findings::{Module, Version};
@@ -224,7 +224,7 @@ impl World {
             updater: updater.clone(),
             rows: Arc::new(rows(sheets.clone())),
             places: seen,
-            kept: Kept::new(Arc::new(kept.clone())),
+            kept: kept_on(&kept),
             authority: Box::new(|| {
                 Ok(Some(Authority {
                     root: "THE ROOT".into(),
@@ -364,10 +364,7 @@ impl World {
 
     /// Who signs for this helper.
     pub fn signer(&self) -> Signer {
-        let keys = Kept::new(Arc::new(self.kept.clone()))
-            .keys()
-            .expect("read")
-            .expect("keys");
+        let keys = kept_on(&self.kept).keys().expect("read").expect("keys");
         keys.signings[0].signer()
     }
 
@@ -387,6 +384,11 @@ impl World {
         let name = FileName::new("keys.json").expect("a name");
         String::from_utf8(self.kept.read(&name).expect("read").unwrap_or_default()).expect("text")
     }
+}
+
+/// What the helper keeps on `disk`, with what a restore sets aside on it too.
+pub fn kept_on(disk: &SimulatedDisk) -> Kept {
+    Kept::new(Arc::new(disk.clone()), BeforeFolder::Memory(Arc::new(disk.clone())))
 }
 
 pub const ACCIPITER: Owner = Owner::Module(Module::Accipiter);

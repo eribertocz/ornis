@@ -7,10 +7,8 @@
 mod support;
 
 use ornis_backup::{BackupError, Opener, RecoveryKey, Signer, read_backup};
-use ornis_backup_helper::Kept;
 use ornis_durable::Fault;
 use serde_json::{Value, json};
-use std::sync::Arc;
 use support::{OTHER_TASK, Pipe, TASK, World};
 
 const MINUTE: i64 = 60;
@@ -41,10 +39,7 @@ fn key_of(answer: &Value) -> RecoveryKey {
 
 /// The check code of who signs now, which is that of the next backup first.
 fn signers(world: &World) -> Vec<Signer> {
-    let keys = Kept::new(Arc::new(world.kept.clone()))
-        .keys()
-        .expect("read")
-        .expect("keys");
+    let keys = support::kept_on(&world.kept).keys().expect("read").expect("keys");
     keys.signings.iter().map(|key| key.signer()).collect()
 }
 

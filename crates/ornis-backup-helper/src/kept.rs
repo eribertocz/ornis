@@ -1,6 +1,7 @@
 //! The keys of the backups, in the folder that only the system opens: `keys.json`, a contract (ARC-2.5) with its schema
 //! and an example in `contract/`. The recovery key is never in it, only its public half (BKP-2.2).
 
+use crate::restore_kept::BeforeFolder;
 use ornis_backup::{BackupError, InstallationKey, Recipient, Signer, SigningKey};
 use ornis_durable::{Disk, DocumentError, FileName, Version, read_document, replace, replace_document};
 use serde::de::DeserializeOwned;
@@ -112,6 +113,7 @@ pub struct Keys {
 #[derive(Clone)]
 pub struct Kept {
     disk: Arc<dyn Disk>,
+    pub(crate) before: BeforeFolder,
     /// Two calls may change the keys, `ornis` and an administrator: one after the other.
     turn: Arc<Mutex<()>>,
 }
@@ -134,10 +136,11 @@ fn in_order<Key>(
 }
 
 impl Kept {
-    /// The folder `disk`.
-    pub fn new(disk: Arc<dyn Disk>) -> Self {
+    /// The folder `disk`, with `before` in it while a restore goes on.
+    pub fn new(disk: Arc<dyn Disk>, before: BeforeFolder) -> Self {
         Self {
             disk,
+            before,
             turn: Arc::default(),
         }
     }

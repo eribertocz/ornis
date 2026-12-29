@@ -5,7 +5,7 @@ use crate::helper::Helper;
 use crate::message::Told;
 use crate::places::{Found, Places};
 use crate::refusal::Refusal;
-use crate::restore_kept::{BEFORE_FILE, RESTORE_FILE};
+use crate::restore_kept::{BEFORE_FOLDER, RESTORE_FILE};
 use crate::row::{Place, Row};
 use crate::streams::Sending;
 use ornis_backup::{
@@ -29,7 +29,7 @@ fn is_unfinished(name: &str) -> bool {
 
 /// Whether the secret file `name` is of no backup: an unfinished one, or what the helper keeps while a restore goes on.
 fn is_no_secret_of_a_backup(name: &str) -> bool {
-    is_unfinished(name) || [RESTORE_FILE, BEFORE_FILE].contains(&name)
+    is_unfinished(name) || [RESTORE_FILE, BEFORE_FOLDER].contains(&name)
 }
 
 /// The backup that is being written.

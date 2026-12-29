@@ -41,7 +41,7 @@ pub use kept::{AllowedBy, KEYS_FILE, Kept, Keys};
 pub use message::{Answer, Ask, Outcome, Request, Told, Typed, parse};
 pub use places::{Filling, Found, LeftOut, Places, SmallFiles, Visit, aside, small_files};
 pub use refusal::Refusal;
-pub use restore_kept::{BEFORE_FILE, RESTORE_FILE};
+pub use restore_kept::{BEFORE_FILE, BEFORE_FOLDER, BeforeFolder, RESTORE_FILE};
 #[cfg(target_os = "linux")]
 pub use serving_linux::serve_here;
 #[cfg(windows)]

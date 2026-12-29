@@ -117,6 +117,10 @@
       "description": "Whether the backup to restore has the state of the bundled provider.",
       "type": "boolean"
     },
+    "is_over": {
+      "description": "Whether there is an installation in this computer, over which it would be restored (BKP-5.11).",
+      "type": "boolean"
+    },
     "signer": {
       "description": "The public key of who signed the backup to restore.",
       "type": "string",

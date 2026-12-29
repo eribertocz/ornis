@@ -132,7 +132,9 @@ impl Restored {
     fn has_begun(&self) -> bool {
         use ornis_durable::Disk;
         let files = self.world.kept.files().expect("read");
-        files.iter().any(|(name, _)| name.as_str().starts_with("restore"))
+        files
+            .iter()
+            .any(|(name, _)| ["restore.json", "before.json"].contains(&name.as_str()))
     }
 }
 
@@ -350,7 +352,7 @@ fn bkp_5_7_an_undo_that_fails_at_any_call_ends_when_it_is_asked_again() {
 fn bkp_5_3_and_bkp_5_7_a_backup_of_another_row_is_refused_and_names_it() {
     let own = Restored::new(true, 0);
     let key = own.world.first_key();
-    let keys = ornis_backup_helper::Kept::new(std::sync::Arc::new(own.world.kept.clone()));
+    let keys = support::kept_on(&own.world.kept);
     let keys = keys.keys().expect("read").expect("keys");
     let at = ornis_clock::FixedClock::at_unix_seconds(NOW);
     let about = ornis_backup::About {

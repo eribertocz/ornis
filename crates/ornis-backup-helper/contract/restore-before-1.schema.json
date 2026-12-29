@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "restore-before.json",
-  "description": "The small files as they were before a restore, in the folder of the backup helper (BKP-5.7). It is in no backup.",
+  "title": "restore/before.json",
+  "description": "The small files as they were before a restore, in a folder of its own beside the keys of the backup helper (BKP-5.7). It is in no backup.",
   "type": "object",
   "additionalProperties": false,
   "required": [

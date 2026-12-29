@@ -205,6 +205,7 @@ impl Helper {
             signature: Some(signed.signature.iter().map(|byte| format!("{byte:02x}")).collect()),
             modules: Some(modules),
             has_provider: Some(has_provider),
+            is_over: Some(self.is_over()?),
             ..Told::default()
         };
         let mut sending = Sending::new(stream);

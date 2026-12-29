@@ -8,7 +8,7 @@ const WRONG: u8 = 2;
 
 #[cfg(any(target_os = "linux", windows))]
 mod here {
-    use ornis_backup_helper::{Authority, Helper, Kept, Parts, Refusal, SystemPlaces};
+    use ornis_backup_helper::{Authority, BEFORE_FOLDER, BeforeFolder, Helper, Kept, Parts, Refusal, SystemPlaces};
     use ornis_clock::SystemClock;
     use ornis_durable::{Log, SystemDisk};
     use ornis_local_call::{CallError, Caller};
@@ -59,12 +59,15 @@ mod here {
         });
         #[cfg(windows)]
         let places = SystemPlaces::new(Arc::new(ornis_services::WindowsGround));
-        let of_authority = layout.clone();
+        let (of_authority, own) = (layout.clone(), layout.secrets(Owner::BackupHelper));
         Some(Helper::new(Parts {
             updater: ornis_updater_files::Kept::new(Arc::new(SystemDisk::new(layout.updater()))),
             rows: Arc::new(DiskRows::new(layout.clone())),
             places: Arc::new(places),
-            kept: Kept::new(Arc::new(SystemDisk::new(layout.secrets(Owner::BackupHelper)))),
+            kept: Kept::new(
+                Arc::new(SystemDisk::new(&own)),
+                BeforeFolder::System(own.join(BEFORE_FOLDER)),
+            ),
             authority: Box::new(move || authority(&of_authority)),
             platform: platform()?,
             clock: Arc::new(SystemClock),

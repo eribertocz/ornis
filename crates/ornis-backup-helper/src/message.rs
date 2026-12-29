@@ -241,6 +241,9 @@ pub struct Told {
     /// Whether that backup has the state of the bundled provider.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_provider: Option<bool>,
+    /// Whether there is an installation in this computer, over which it would be restored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_over: Option<bool>,
     /// The public key of who signed the backup to restore, and the signature of its manifest, both in hexadecimal.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signer: Option<String>,

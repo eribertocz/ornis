@@ -116,10 +116,10 @@ fn arc_2_5_and_bkp_5_7_the_files_of_a_restore_have_the_form_of_their_schemas() {
         assert_eq!(answer["outcome"], "done", "{answer}");
         assert!(is_valid(&contract("answer-1.schema.json"), &answer), "{answer}");
     }
-    for name in ["restore", "restore-before"] {
+    for (name, file) in [("restore", "restore.json"), ("restore-before", "before.json")] {
         let schema = contract(&format!("{name}-1.schema.json"));
         assert!(is_valid(&schema, &contract(&format!("examples/{name}-1.json"))));
-        let kept = world.kept_document(&format!("{name}.json"));
+        let kept = world.kept_document(file);
         assert!(is_valid(&schema, &kept), "{name}");
     }
 }
