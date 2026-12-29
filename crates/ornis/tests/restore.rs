@@ -490,8 +490,7 @@ fn bkp_5_11_case_28_the_folder_the_list_and_the_record_of_now_stay() {
     let tuesday = running.back_up();
     let stamps = "{\"an invented\":\"stamp\"}\n";
     support::rotating::backups::put(&world.rotating.computer.state, "stamps.jsonl", stamps.as_bytes());
-    let now =
-        "installation.name = \"tejidos\"\nschedule.quiet_hour = \"04:00\"\n\n[backup]\nfolder = \"/mnt/another\"\n";
+    let now = support::configuration("04:00", "/mnt/another");
     support::rotating::backups::put(&world.configuration, "ornis.toml", now.as_bytes());
     let running = world.start();
     restored(&world, &running, &monday, world.sheet());

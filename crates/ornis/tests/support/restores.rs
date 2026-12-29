@@ -39,8 +39,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const ISSUER: &str = "https://office-id.local:8443";
-const CONFIGURATION: &str =
-    "installation.name = \"tejidos\"\nschedule.quiet_hour = \"02:00\"\n\n[backup]\nfolder = \"/mnt/disk\"\n";
+/// The beginning of a folder of this system: elsewhere a configuration with it has a problem.
+const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
+
+/// The configuration with this quiet hour, whose backups go to `folder`.
+pub fn configuration(quiet_hour: &str, folder: &str) -> String {
+    format!(
+        "installation.name = \"tejidos\"\nschedule.quiet_hour = \"{quiet_hour}\"\n\n[backup]\nfolder = \"{ROOT}{folder}\"\n"
+    )
+}
 
 /// The installation.
 pub struct World {
@@ -93,7 +100,11 @@ impl World {
         let rotating = rotating::World::new(&format!("restore-{test}"));
         let computer = &rotating.computer;
         let configuration = SimulatedDisk::new();
-        put(&configuration, "ornis.toml", CONFIGURATION.as_bytes());
+        put(
+            &configuration,
+            "ornis.toml",
+            self::configuration("02:00", "/mnt/disk").as_bytes(),
+        );
         let settings = computer.installation.layout().provider_settings();
         std::fs::create_dir_all(settings.parent().expect("a folder")).expect("made");
         std::fs::write(&settings, "{}").expect("written");
