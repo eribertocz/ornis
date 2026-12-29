@@ -171,6 +171,9 @@ DLV-8).
      folder beside the old one, both closed to every other account, and then exchanges the two by name. It deletes the export and the old folder when the provider has answered its
      probe from the new one; if it does not answer, or a step fails, the old folder goes back. Its journal finishes or undoes this after a cut (PRC-5.5), so there is always one
      whole folder in use. Without room for the copy it changes nothing and says so.
+  12. **Record a signing key** of the backups: one fingerprint, only on a connection whose caller the system reports as root or as the system itself, so never from `ornis`.
+     The backup helper asks for it each time that it makes a signing key, and at its next start when it had no answer; before the answer that key signs nothing. On a computer
+     without an installation, the keys that a restored file brings are recorded when they take their place.
 
 
   A row also brings the updater and the helpers: the updater installs their new version beside the
@@ -235,6 +238,8 @@ DLV-8).
      nothing that it does not know, and only what it names is ever removed. The form of `rules` and of `trust` is a schema beside the code. What it
      records as trusted is so in the store that programs read, and not only in the files that this store is made from. What it added is removed also from a file that somebody changed since; when it cannot tell its own part, it stays
      recorded and the operation says that it failed.
+
+  5. `signing-keys.json`: `{"version":1,"fingerprints":["<sha256>"]}`, the signing keys of the backups (operation 12), only added to.
 
   The commit of UPG-1.11 is the replacement of `journal.json` by one with `committed` `true`. `installed.json` is written after it and from
   it, also at boot when a power cut came between both. `trust/` is written before its versions. An updater reads what every earlier
