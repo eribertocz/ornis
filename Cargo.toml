@@ -90,6 +90,7 @@ serde_json = { opt-level = 3 }
 
 [workspace.dependencies]
 age = { version = "0.13", default-features = false }
+age-core = { version = "0.13", default-features = false }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 bytes = { version = "1", default-features = false, features = ["std"] }
 cms = { version = "=0.3.0-rc.2", default-features = false, features = ["std"] }

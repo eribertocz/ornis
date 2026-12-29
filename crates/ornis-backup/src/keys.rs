@@ -155,13 +155,30 @@ impl fmt::Debug for SigningKey {
 pub struct Signer([u8; 32]);
 
 impl Signer {
+    /// The signer whose [`Self::written`] is `text`.
+    pub fn parse(text: &str) -> Result<Self, BackupError> {
+        // The 32 bytes have the form of the 32 of a checksum.
+        let bytes = Sha256::from_lower_hex(text).ok_or(BackupError::Signature)?;
+        let mut public = [0; 32];
+        for (byte, pair) in public.iter_mut().zip(bytes.to_hex().as_bytes().as_chunks::<2>().0) {
+            let pair = std::str::from_utf8(pair).map_err(|_| BackupError::Signature)?;
+            *byte = u8::from_str_radix(pair, 16).map_err(|_| BackupError::Signature)?;
+        }
+        Ok(Self(public))
+    }
+
+    /// Its public key: 64 lower-case hexadecimal digits.
+    pub fn written(&self) -> String {
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
     /// The SHA-256 of the 32 bytes of the public key: the check code of the sheet (BKP-2.3).
     pub fn fingerprint(&self) -> Sha256 {
         Sha256::of(&self.0)
     }
 
     /// Whether `signature` is the one of exactly `bytes`.
-    pub(crate) fn has_signed(&self, bytes: &[u8], signature: &[u8]) -> bool {
+    pub fn has_signed(&self, bytes: &[u8], signature: &[u8]) -> bool {
         UnparsedPublicKey::new(&ED25519, self.0)
             .verify(bytes, signature)
             .is_ok()

@@ -3,25 +3,17 @@
 
 use crate::archive::{Entry, next_entry, padding};
 use crate::error::BackupError;
+use crate::file_key::{FileKey, Noting};
 use crate::header::read_header;
-use crate::keys::{InstallationKey, RecoveryKey, Signer};
 use crate::limit::{MANIFEST_LIMIT, ManifestRoom};
 use crate::manifest::{FileEntry, MANIFEST_FILE, Manifest, SIGNATURE_FILE};
+use crate::openers::{Opener, Signed, Signers};
 use age::{DecryptError, Decryptor};
 use ornis_release_files::Sha256;
 use std::io::Read;
 
 /// The bytes of the signature.
 const SIGNATURE_BYTES: u64 = 64;
-
-/// A key that opens a backup.
-#[derive(Clone, Copy, Debug)]
-pub enum Opener<'key> {
-    /// That of the computer.
-    Installation(&'key InstallationKey),
-    /// The one that a person kept.
-    Recovery(&'key RecoveryKey),
-}
 
 /// Where the files of the second reading go. Any error of it ends the reading.
 pub trait Place {
@@ -35,19 +27,12 @@ pub trait Place {
     fn checked(&mut self) -> Result<(), BackupError>;
 }
 
-impl Opener<'_> {
-    fn inner(&self) -> &dyn age::Identity {
-        match self {
-            Self::Installation(key) => key.inner(),
-            Self::Recovery(key) => key.inner(),
-        }
-    }
-}
-
 /// A backup whose signature and whose every checksum are right.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Checked {
     manifest: Manifest,
+    signed: Signed,
+    file_key: Option<FileKey>,
     opened_by: usize,
     signed_by: usize,
 }
@@ -56,6 +41,16 @@ impl Checked {
     /// What is in it.
     pub const fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// The manifest as it was signed.
+    pub const fn signed(&self) -> &Signed {
+        &self.signed
+    }
+
+    /// The key of this file; none for an archive that was given open.
+    pub const fn file_key(&self) -> Option<&FileKey> {
+        self.file_key.as_ref()
     }
 
     /// Which of the keys that were tried opened it, by its place among them.
@@ -71,7 +66,7 @@ impl Checked {
     /// Read the same backup again from `input`, and give every file to `place`. It is checked again: what comes now may
     /// be another file. The manifest is the one that was checked, and the reading ends at the first difference.
     pub fn put(&self, input: impl Read, openers: &[Opener<'_>], place: &mut dyn Place) -> Result<(), BackupError> {
-        let (mut opened, _) = open(input, openers)?;
+        let (mut opened, ..) = open(input, openers)?;
         let mut instant = Some(self.manifest.instant);
         for part in &self.manifest.parts {
             expect(&mut opened, &mut instant, &format!("{}/", part.name), 0)?;
@@ -129,25 +124,29 @@ fn place_of(header: &[u8], openers: &[Opener<'_>]) -> Result<usize, BackupError>
     Err(refused)
 }
 
-/// What is inside of `input`, opened with one of `openers`, and the place of that one.
+/// What is inside of `input`, opened with one of `openers`, the place of that one, and the key of the file.
 fn open<'input>(
     mut input: impl Read + 'input,
     openers: &[Opener<'_>],
-) -> Result<(impl Read + 'input, usize), BackupError> {
+) -> Result<(impl Read + 'input, usize, FileKey), BackupError> {
     let header = read_header(&mut input)?;
     let place = place_of(&header, openers)?;
     let opener = openers.get(place).ok_or(BackupError::Key)?;
     let whole = std::io::Cursor::new(header).chain(std::io::BufReader::new(input));
     let decryptor = Decryptor::new_buffered(whole).map_err(|error| of_age(&error))?;
-    let inside = decryptor.decrypt(std::iter::once(opener.inner()));
-    Ok((inside.map_err(|error| of_age(&error))?, place))
+    let noting = Noting::new(opener.inner());
+    let inside = decryptor.decrypt(std::iter::once(&noting as &dyn age::Identity));
+    let inside = inside.map_err(|error| of_age(&error))?;
+    Ok((inside, place, noting.noted()?))
 }
 
 fn of_age(error: &DecryptError) -> BackupError {
     match error {
-        DecryptError::NoMatchingKeys | DecryptError::DecryptionFailed | DecryptError::KeyDecryptionFailed => {
-            BackupError::Key
-        }
+        // The code of the header is wrong with the key of another file, and with a header that somebody changed.
+        DecryptError::NoMatchingKeys
+        | DecryptError::DecryptionFailed
+        | DecryptError::KeyDecryptionFailed
+        | DecryptError::InvalidMac => BackupError::Key,
         DecryptError::Io(error) => error.kind().into_backup(),
         _ => BackupError::Format,
     }
@@ -284,15 +283,24 @@ impl Found {
 
 /// Read a whole backup from `input` with one of `openers`, and write nothing: its form, its signature by one of `signers`
 /// and every checksum are right when it returns. A wrong signature is told before a wrong checksum.
-pub fn read_backup(input: impl Read, openers: &[Opener<'_>], signers: &[Signer]) -> Result<Checked, BackupError> {
-    let (opened, opened_by) = open(input, openers)?;
+pub fn read_backup<'known>(
+    input: impl Read,
+    openers: &[Opener<'_>],
+    signers: impl Into<Signers<'known>>,
+) -> Result<Checked, BackupError> {
+    let (opened, opened_by, file_key) = open(input, openers)?;
     let checked = read_opened(opened, signers)?;
-    Ok(Checked { opened_by, ..checked })
+    Ok(Checked {
+        opened_by,
+        file_key: Some(file_key),
+        ..checked
+    })
 }
 
 /// The same of the archive inside of a backup, once it is opened.
-pub fn read_opened(mut opened: impl Read, signers: &[Signer]) -> Result<Checked, BackupError> {
-    let (mut instant, mut found) = (None, Found::default());
+pub fn read_opened<'known>(mut opened: impl Read, signers: impl Into<Signers<'known>>) -> Result<Checked, BackupError> {
+    let signers = signers.into();
+    let (mut instant, mut found, mut inside) = (None, Found::default(), Vec::new());
     let manifest_bytes = loop {
         let entry = next_entry(&mut opened, &mut instant)?.ok_or(BackupError::Format)?;
         if entry.path == MANIFEST_FILE {
@@ -300,6 +308,7 @@ pub fn read_opened(mut opened: impl Read, signers: &[Signer]) -> Result<Checked,
             break is_small.then_some(entry.bytes).ok_or(BackupError::Format)?;
         }
         let digest = content(&mut opened, entry.bytes, |content| {
+            inside.extend(signers.of_file(&entry, content)?);
             Ok(crate::writing::copy_wiped(content, &mut std::io::sink())?)
         })?;
         if entry.path.ends_with('/') && entry.bytes != 0 {
@@ -315,11 +324,8 @@ pub fn read_opened(mut opened: impl Read, signers: &[Signer]) -> Result<Checked,
     if !is_end {
         return Err(BackupError::Format);
     }
-    let signed_by = signers
-        .iter()
-        .position(|signer| signer.has_signed(&manifest, &signature));
-    let signed_by = signed_by.ok_or(BackupError::Signature)?;
-    let manifest = Manifest::read(&manifest).ok_or(BackupError::Format)?;
+    let (signed_by, signed) = Signed::by_one_of(signers.all(&inside), manifest, signature)?;
+    let manifest = Manifest::read(&signed.manifest).ok_or(BackupError::Format)?;
     if instant != Some(manifest.instant) {
         return Err(BackupError::Format);
     }
@@ -327,6 +333,8 @@ pub fn read_opened(mut opened: impl Read, signers: &[Signer]) -> Result<Checked,
         Some(error) => Err(error),
         None => Ok(Checked {
             manifest,
+            signed,
+            file_key: None,
             opened_by: 0,
             signed_by,
         }),

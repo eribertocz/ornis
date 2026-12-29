@@ -2216,6 +2216,7 @@ name = "ornis-backup"
 version = "0.2.3"
 dependencies = [
  "age",
+ "age-core",
  "aws-lc-rs",
  "ornis-clock",
  "ornis-findings",
