@@ -75,10 +75,11 @@ impl BeforeFolder {
     /// The folder, made as closed as the one that it is in: another account would not reach it there.
     fn make(&self) -> Result<Arc<dyn Disk>, DocumentError> {
         if let (Self::System(path), None) = (self, self.open()) {
-            let mut folder = std::fs::DirBuilder::new();
             #[cfg(unix)]
-            std::os::unix::fs::DirBuilderExt::mode(&mut folder, 0o700);
-            folder.create(path).map_err(DiskError::from)?;
+            let made = std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(path);
+            #[cfg(not(unix))]
+            let made = std::fs::create_dir(path);
+            made.map_err(DiskError::from)?;
         }
         Ok(self.open().ok_or(DiskError::Missing)?)
     }
