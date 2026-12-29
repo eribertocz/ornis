@@ -118,10 +118,8 @@ impl Helper {
     fn empty_every_one(&self) -> Result<(), Refusal> {
         let places = self.parts.places.as_ref();
         let folders = possible_exchanges(&self.parts.layout);
-        empty_all(
-            places,
-            folders.iter().filter(|folder| places.is_there(folder).unwrap_or(true)),
-        )
+        let there = folders.iter().filter(|folder| places.is_there(folder).unwrap_or(true));
+        empty_all(places, there)
     }
 
     fn last_checked(&self) -> MutexGuard<'_, Option<(TaskIdentifier, Arc<Checked>)>> {
@@ -139,10 +137,8 @@ impl Helper {
     /// The backup that `task` checked.
     pub(crate) fn checked_by(&self, task: TaskIdentifier) -> Option<Arc<Checked>> {
         let checked = self.last_checked();
-        checked
-            .as_ref()
-            .filter(|(known, _)| *known == task)
-            .map(|(_, checked)| checked.clone())
+        let own = checked.as_ref().filter(|(known, _)| *known == task);
+        own.map(|(_, checked)| checked.clone())
     }
 
     /// Answer one message of `caller`, whose content comes and goes by `stream`. What is not exactly a request, or not one
@@ -210,12 +206,7 @@ impl Helper {
                 self.forget_checked();
                 self.clear(&self.row()?).map(nothing)
             }
-            Ask::CheckRestore { .. }
-            | Ask::BeginRestore {}
-            | Ask::PutRestored { .. }
-            | Ask::PlaceRestored { .. }
-            | Ask::UndoRestore {}
-            | Ask::SettleRestore {} => self.restore(task, operation, stream),
+            _ => self.restore(task, operation, stream),
         }
     }
 

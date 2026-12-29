@@ -84,11 +84,8 @@ impl<W: Write> Making<'_, W> {
         }
         self.writer.part(SECRETS, self.row.version.clone(), Method::None)?;
         for folder in self.row.secrets() {
-            self.add(
-                folder,
-                &format!("{}/", folder.owner.as_str()),
-                &is_no_secret_of_a_backup,
-            )?;
+            let prefix = format!("{}/", folder.owner.as_str());
+            self.add(folder, &prefix, &is_no_secret_of_a_backup)?;
         }
         Ok(())
     }
