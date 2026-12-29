@@ -49,8 +49,8 @@ Standard: the age file format (age-encryption.org/v1).
 
 - **BKP-1.9.** **What `ornis` knows of its backups** is in `backups.json`, in the state folder (PRC-7.4): `{"version":1,"folder":{"path":"<path>","identifier":"<32 hexadecimal digits>"} or null,"backups":[{"instant":"<instant>",
   "folder":"<path>","bytes":<number>,"sha256":"<digest>","outcome":"good" or "failed","code":"<code>" or null,
-  "check_code":"<64 hexadecimal digits>" or null,"recovery":"<SHA-256 of the text of its recipient>" or null}],"tested":{"instant":"<instant>","backup":"<instant>","outcome":"good" or "failed"} or null,"offered":"<instant>" or null,"paused":["<service>"]}`.
-  `check_code` is the fingerprint of BKP-2.3 and `recovery` says for which recovery key it was made; the backup helper tells both, and they are `null` in one that failed. `offered` is the last notice of BKP-3.2, and `paused` what a pause has still to start again. `ornis` deletes only a file that this list names and whose content has that digest.
+  "check_code":"<64 hexadecimal digits>" or null,"kind":"backup", "archive" or "partial","recovery":"<SHA-256 of the text of its recipient>" or null}],"tested":{"instant":"<instant>","backup":"<instant>","outcome":"good" or "failed"} or null,"offered":"<instant>" or null,"paused":["<service>"]}`.
+  `kind` tells a backup from an archive of BKP-5.2, whole or partial (BKP-5.13), and the name of the file follows from it and from the instant. `check_code` is the fingerprint of BKP-2.3 and `recovery` says for which recovery key it was made; the backup helper tells both, and they are `null` in one that failed. `offered` is the last notice of BKP-3.2, and `paused` what a pause has still to start again. `ornis` deletes only a file that this list names and whose content has that digest.
 - **BKP-1.10.** **Which folder it is.** When a folder is chosen, `ornis` writes in it `ornis-folder.json`, `{"version":1,"identifier":"<32 hexadecimal digits>"}`, drawn at random, and keeps the same in `backups.json`. Before each use both are
   compared, and with another or none the folder is not there (BKP-1.7): another disk may hold an `ornis-backups` of its own. The file says nothing of the installation, and proves nothing against somebody who has the disk: that is
   the work of the signature.
@@ -177,9 +177,8 @@ Standard: the age file format (age-encryption.org/v1).
   the current state as an archive: a backup in the format of BKP-2, complete and verified before the
   first change, named `ornis-archive-<instant>.age`, in the backup folder. BKP-1.1 never counts nor
   deletes it; an administrator may
-  delete it, confirmed (ACS-3.5) and recorded. After it, the record of the
-  restored installation receives "restored to instant X", and the record entries made after X are
-  copied back from the archive. A gap between the outside seals and the restored audit is shown as
+  delete it, confirmed (ACS-3.5) and recorded. After it, the record receives "restored to instant X", after
+  every entry made after X, which it keeps (BKP-5.11). A gap between the outside seals and the restored audit is shown as
   a known restore, not as tampering, when it matches a recorded restore.
 - **BKP-5.3.** A backup is restored with the row that made it (DLV-10.5), even if withdrawn, with no
   service open to persons until the installation is upgraded to a row not withdrawn (UPG-1.8). A backup of a row before 0.4.0, which has no
@@ -187,7 +186,10 @@ Standard: the age file format (age-encryption.org/v1).
   upgrade it, to 0.4.0 with its installer (INS-3.9).
 - **BKP-5.4.** The assistant proposes the same address, so every passkey stays valid. A different
   address follows NET-1.4.
-- **BKP-5.5.** Restoring over a running installation can be undone from the archive of BKP-5.2.
+- **BKP-5.5.** Restoring over a running installation can be undone from the archive of BKP-5.2, for as long as that archive exists: the last one of the folder in use whose
+  file has the digest of the list (BKP-1.9). The undo is a restore of the
+  archive, in the order of BKP-5.7, with its own archive and with BKP-5.6, X being the instant of the archive. It asks for the confirmation of ACS-3.5 and for no key or fingerprint: the
+  backup helper opens the archive with the installation key and checks that it signed it. When that key was rotated since and its earlier one is gone (BKP-2.6), it asks for the key and the fingerprint as in BKP-5.1. Before it, the page says that what was done since the restore is lost (`return.restore`).
 
 - **BKP-5.6.** **A restore never returns access.** Before a service opens after a restore, `ornis`
   starts the bundled provider for itself only (PRC-7.8), ends every session in it, revokes every refresh
@@ -205,6 +207,24 @@ Standard: the age file format (age-encryption.org/v1).
   is created. The `ornis` that began the restore finishes it before the `ornis` of an older row
   starts, and leaves it the record of the outcome. That older `ornis` first offers the upgrade when
   BKP-5.3 asks for it.
+  *When it is cut or fails.* After a cut it goes on at the next start with the step that was interrupted. Before the services open, a step that fails puts the
+  state of before back, a file that could not be read as it was, without asking for any key, and the outcome says that nothing changed; where there was no state, what was written is deleted and the
+  restore can begin again. What was typed is only in memory, so once the backup helper has checked the whole file it keeps, in its own folder, `restore.json`: the task, the
+  instant, the digest of the manifest and the key of that one file, which `age` draws for each and which opens no other, never the recovery key. Each step reads its parts from the
+  file again. Beside it, `restore/` has what was there before. Both are deleted when the task ends, and neither is ever in a backup.
+  What the outcome names (BKP-5.11 to BKP-5.13) is the same after a cut. A file that is no longer there is a step that fails. Waiting for a person (BKP-5.6) is no failure: the services stay held, and a new link (ADM-5.3) goes on from there.
+  *Its entries.* "Restore requested" and "restored to instant X" are two entries `restore` (ADM-6.1) with `since`, the instant X, and `item`, `backup` or `archive`. The
+  first has no `outcome`; the second has it.
+- **BKP-5.12.** **What is after X.** When the record of now goes on from the last entry of the backup, with the same number and the same digest, "after X" is every entry with a
+  higher number, whatever its instant says, because a clock can go back. When it does not, those entries are not available, and the list of BKP-5.6 is shown. For each person
+  counts what holds at the end of them: a deactivation that was followed by an activation, or a lowering followed by a rise to the earlier role or more, is not applied again. What was
+  given after X and is not in the backup is not given: the outcome names those persons.
+- **BKP-5.13.** **When something of now cannot be read**, the archive cannot be whole. The restore stops there with everything as before, and names the part (`error.backup-incomplete`).
+  Only then the page offers to go on without that part, never first and never by itself: it says which part is not kept, that everything else is, and that this restore cannot be undone
+  (`restore.partial-question`), and it is confirmed again in the same way. The archive then has every part that can be read, its manifest names only those, and its `kind` is `partial`: it
+  is for a person who needs something from it, it is deleted as any archive, and no undo is offered from it, nor from an older one. A file without a part
+  of its row is never restored, whoever chooses it: `ORN_BKP_INCOMPLETE`, before anything changes. Everything else is the same: a step that fails before the services
+  open puts back what was there (BKP-5.7). The outcome names the file (`restore.partial-kept`).
 - **BKP-5.8.** **An internal address does not enter the server door.** A backup whose `address.kind` is `internal` is refused there with
   `ORN_BKP_ADDRESS_UNSUPPORTED` before any change (INS-4.5). The text says to give that office an own domain first, where it is (NET-1.4, from 0.5.0), and
   then to make a new backup.
@@ -215,6 +235,19 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-5.10.** **What an administrator must sign.** After a restore or an undo, for each module with `backup.signature_path` the console says that it only reads until an administrator
   signs there, with the link made by `ornis` from its address and that path. The notice comes from the release sheet and not from what the module says of itself, and
   an administrator closes it. The check of a restore compares what is read, never a change.
+- **BKP-5.11.** **What does not go back.** Over an installation that is there, a restore puts back the modules, the provider and the rest of the state of `ornis`, and these stay
+  as they are now:
+  1. the keys that the helpers hold: the recovery key, the installation key, the signing key, the authority with its root and its intermediate, and the DNS permission. A
+     key rotated because somebody may have it never comes into force again, no device has to trust anything again, and the sheet of now goes on being the right one. A file made for an
+     earlier recovery key is opened with that key, which is then forgotten;
+  2. the record, `stamps.jsonl` and `backups.json`, because they are the evidence and the list of what exists;
+  3. the parts `address`, `backup` and `seals` of the configuration, which say where this computer is and where its copies go.
+
+  The other keys of SEC-5.1 (the client secrets, the signing key of the provider and the credential on it) come back with the state, so those that the record says were
+  rotated after X are rotated again (BKP-5.6), without the sheet. On a computer without an installation nothing of now exists, and everything comes from the file. What of now
+  cannot be read, as after a damaged disk, comes from the file too, and the outcome names it.
+  Two damages stop a restore over an installation before it changes anything: without the keys of the backup helper there is no archive (BKP-5.2), and without `backups.json` that can be read
+  `ornis` does not start (`ORN_PRC_STATE_UNKNOWN`). The way out is a restore on a computer without an installation.
 
 ## Fields and codes
 
@@ -310,3 +343,13 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 24 | An undo with a link of the name of the note planted by the module; the folder without answer | The target untouched; written when it answers | BKP-4.6 |
 | 25 | A person with an open session removed after X, then a restore; the same with a module that fails `end_sessions` | Never enters again; that service held, the others open | BKP-5.9 |
 | 26 | A restored module that answers that it is ready and writable, with `signature_path` in its sheet | The notice is shown | BKP-5.10 |
+| 27 | A backup of Monday; on Tuesday the recovery key and every other key rotated; restore to Monday with the key of Monday, on the same computer | Restored; the recovery key, the sheet, the root and the check code of Tuesday stay in force; the next backup opens with the key of Tuesday and not with that of Monday; the client secrets and the signing key of the provider are neither those of Monday nor those of Tuesday | BKP-5.11, BKP-5.6 |
+| 28 | The folder of the backups changed and two backups made after X; restore to X | The folder of now, with both backups in the list; the record continues its chain and every stamp is still right | BKP-5.11 |
+| 29 | A restore undone; a person removed between the restore and the undo; the keys rotated and a good backup made in between; the archive deleted | The state of before; still removed; asks for the key and the fingerprint; the undo is not offered | BKP-5.5 |
+| 30 | A step of a restore that fails, in each step before the services open; the same where there was no state; the link expired while the list of people waits | The state of before, with its keys; an empty computer that can begin again; a new link goes on from the list | BKP-5.7 |
+| 31 | A person removed after the backup with the clock set back a day; one deactivated and activated again; one lowered to Reader and raised to Author, who was Administrator in the backup; one invited after it | Removed; active; Author; named in the outcome, and not there | BKP-5.12 |
+| 32 | A record that does not go on from that of the backup | The list of the people is shown, and no service opens before it is confirmed | BKP-5.12 |
+| 33 | The computer cut after each step of a restore, and the disk of the backup taken out during one; then every file of the helper and the next backup read | It goes on without a key; the state of before; no recovery key, and nothing of `restore.json` or `restore/` in the backup | BKP-5.7 |
+| 34 | A backup signed by an earlier key of this installation; one signed by a key that the updater did not record, with its fingerprint given; `ornis` asks to record a key | Restored; `ORN_BKP_SIGNATURE_INVALID`; refused | PRC-5.2, BKP-5.1 |
+| 35 | A restore over an installation whose provider has a damaged database, in the console and through the rescue: at the first request, after "go on", and with a later step that fails | Refused naming the provider, and nothing changed; restored, with every other part in a `partial` archive and no undo offered; the state of before | BKP-5.13, ADM-5.3 |
+| 36 | A `partial` archive chosen as the file of a restore; on an empty computer, an administrator created while the restore waits, and then a cut; a damaged `keys.json` or `backups.json`, and a step that fails after the state took its place | Refused, and nothing changed; the list of the people is shown again before any service opens; both files byte for byte as before | BKP-5.13, BKP-5.12, BKP-5.7 |

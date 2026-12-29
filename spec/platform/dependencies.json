@@ -72,37 +72,42 @@
         },
         {
           "version": "0.10.0",
-          "date": "2026-12-31",
-          "theme": "The UI: see and trust"
+          "date": "2027-01-11",
+          "theme": "The base: one store of the company"
         },
         {
           "version": "0.11.0",
-          "date": "2027-01-05",
-          "theme": "The UI: change with confidence"
+          "date": "2027-01-16",
+          "theme": "The UI: see and load"
         },
         {
           "version": "0.12.0",
-          "date": "2027-01-10",
-          "theme": "Harden"
+          "date": "2027-01-21",
+          "theme": "The UI: change with confidence"
         },
         {
           "version": "0.13.0",
-          "date": "2027-01-15",
-          "theme": "Reach"
+          "date": "2027-01-26",
+          "theme": "Harden"
         },
         {
           "version": "0.14.0",
-          "date": "2027-01-20",
-          "theme": "Solid base"
+          "date": "2027-01-31",
+          "theme": "Connect and work as a team"
         },
         {
           "version": "0.15.0",
-          "date": "2027-01-25",
+          "date": "2027-02-05",
+          "theme": "Solid base"
+        },
+        {
+          "version": "0.16.0",
+          "date": "2027-02-10",
           "theme": "Premium"
         },
         {
           "version": "1.0.0",
-          "date": "2027-01-30",
+          "date": "2027-02-15",
           "theme": "First stable version"
         },
         {
@@ -133,18 +138,18 @@
         },
         {
           "version": "1.8.0",
-          "date": "2027-03-31",
+          "date": "2026-12-26",
           "theme": "Layer 2 completion"
         },
         {
           "version": "1.9.0",
-          "date": "2027-04-30",
-          "theme": "Financial statements"
+          "date": "2026-12-31",
+          "theme": "Permissions apart from the model"
         },
         {
           "version": "1.10.0",
           "date": "2027-05-31",
-          "theme": "Integral review"
+          "theme": "Apache Ossie in full"
         },
         {
           "version": "1.11.0",
@@ -179,12 +184,12 @@
         },
         {
           "version": "0.8.0",
-          "date": "2027-01-05",
+          "date": "2026-12-25",
           "theme": "Cache"
         },
         {
           "version": "0.9.0",
-          "date": "2027-01-10",
+          "date": "2026-12-27",
           "theme": "Lanes and fairness"
         },
         {
@@ -250,7 +255,7 @@
         },
         {
           "version": "0.4.0",
-          "date": "2026-12-29",
+          "date": "2026-12-27",
           "theme": "Delivery"
         },
         {
@@ -579,16 +584,16 @@
       },
       "needs": {
         "module": "mergus",
-        "version": "0.9.1",
-        "what": "A release with its files; its sheet declares C6 1.1 in the row of 0.3.0"
+        "version": "0.10.0",
+        "what": "A release whose sheet declares C6 1.1"
       },
       "needed_by": null,
       "promised": {
-        "version": "0.9.1",
-        "date": "2026-12-25",
-        "released": true
+        "version": "0.10.0",
+        "date": "2027-01-11",
+        "released": false
       },
-      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-8074702730"
+      "source": "https://github.com/eribertocz/mergus/issues/783#issuecomment-8171247073"
     },
     {
       "id": "DEP-7",
@@ -604,8 +609,8 @@
       "needed_by": null,
       "promised": {
         "version": "0.9.0",
-        "date": "2027-01-10",
-        "released": false
+        "date": "2026-12-27",
+        "released": true
       },
       "source": "https://github.com/eribertocz/accipiter/issues/348"
     },
@@ -851,6 +856,25 @@
         "released": false
       },
       "source": "https://github.com/eribertocz/ornis/blob/main/spec/roadmap.md"
+    },
+    {
+      "id": "DEP-20",
+      "needer": {
+        "module": "ornis",
+        "version": "0.3.0"
+      },
+      "needs": {
+        "module": "menura",
+        "version": "1.9.0",
+        "what": "A release whose sheet declares C6 1.1"
+      },
+      "needed_by": null,
+      "promised": {
+        "version": "1.9.0",
+        "date": "2026-12-31",
+        "released": false
+      },
+      "source": "https://github.com/eribertocz/menura/issues/850#issuecomment-8136559592"
     }
   ]
 }
