@@ -8,7 +8,9 @@ const WRONG: u8 = 2;
 
 #[cfg(any(target_os = "linux", windows))]
 mod here {
-    use ornis_backup_helper::{Authority, BEFORE_FOLDER, BeforeFolder, Helper, Kept, Parts, Refusal, SystemPlaces};
+    use ornis_backup_helper::{
+        Authority, BEFORE_FOLDER, BeforeFolder, Helper, Kept, Parts, Refusal, SystemPlaces, record_key,
+    };
     use ornis_clock::SystemClock;
     use ornis_durable::{Log, SystemDisk};
     use ornis_local_call::{CallError, Caller};
@@ -44,6 +46,16 @@ mod here {
         }
     }
 
+    /// Ask the updater to record the signing key of `fingerprint`: it takes that from the system alone.
+    fn record(layout: &Layout, fingerprint: &str) -> bool {
+        #[cfg(target_os = "linux")]
+        let updater = ornis_local_call::SocketCaller::new(layout.call(), 0);
+        #[cfg(windows)]
+        let updater = ornis_local_call::PipeCaller::new(layout.call().display().to_string(), "S-1-5-18");
+        let task = TaskIdentifier::draw(&SystemRandomness);
+        task.is_ok_and(|task| record_key(&updater, task, fingerprint))
+    }
+
     /// The authority of this installation.
     fn authority(layout: &Layout) -> Result<Option<Authority>, Refusal> {
         let task = TaskIdentifier::draw(&SystemRandomness).map_err(|_| Refusal::Authority)?;
@@ -59,7 +71,7 @@ mod here {
         });
         #[cfg(windows)]
         let places = SystemPlaces::new(Arc::new(ornis_services::WindowsGround));
-        let (of_authority, own) = (layout.clone(), layout.secrets(Owner::BackupHelper));
+        let (of_authority, of_keys, own) = (layout.clone(), layout.clone(), layout.secrets(Owner::BackupHelper));
         Some(Helper::new(Parts {
             updater: ornis_updater_files::Kept::new(Arc::new(SystemDisk::new(layout.updater()))),
             rows: Arc::new(DiskRows::new(layout.clone())),
@@ -69,6 +81,7 @@ mod here {
                 BeforeFolder::System(own.join(BEFORE_FOLDER)),
             ),
             authority: Box::new(move || authority(&of_authority)),
+            record_key: Box::new(move |code| record(&of_keys, code)),
             platform: platform()?,
             clock: Arc::new(SystemClock),
             randomness: Arc::new(SystemRandomness),

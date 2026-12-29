@@ -77,6 +77,11 @@ pub enum Operation {
     },
     /// 11: renew the folder of the bundled provider.
     RenewProvider {},
+    /// 12: record a signing key of the backups.
+    RecordSigningKey {
+        /// Its check code.
+        fingerprint: String,
+    },
 }
 
 /// What operation 4 needs: the updater checks each part by itself.
@@ -259,6 +264,8 @@ impl Operation {
         match self {
             // Whoever controls `ornis` would delete the installation and its evidence with one message.
             Self::Uninstall {} => matches!(caller, CallerKind::Administrator),
+            // The backup helper makes the keys: `ornis` would let a backup of anybody in.
+            Self::RecordSigningKey { .. } => matches!(caller, CallerKind::Administrator),
             // `ornis` restores, and an administrator rescues.
             Self::RestoreRow(_) => true,
             Self::ApplyRow { .. }
@@ -287,6 +294,7 @@ impl Operation {
             Self::Provider { .. } => "provider",
             Self::OpenForOrnis { .. } => "open-for-ornis",
             Self::RenewProvider {} => "renew-provider",
+            Self::RecordSigningKey { .. } => "record-signing-key",
         }
     }
 }

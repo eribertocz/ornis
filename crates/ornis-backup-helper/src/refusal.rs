@@ -31,6 +31,8 @@ pub enum Refusal {
     Authority,
     /// It answered that its own files are damaged.
     AuthorityLost,
+    /// The updater did not record a signing key, which signs nothing until it does.
+    Unrecorded,
     /// What the helper keeps could not be read or written.
     Kept(DocumentError),
     /// The backup could not be made, or is not right.
@@ -67,6 +69,7 @@ impl Refusal {
             Self::Confirmed => (Refused, "confirmed", None),
             Self::NotChecked => (Refused, "not-checked", None),
             Self::Authority | Self::AuthorityLost => (Failed, "authority", INCOMPLETE),
+            Self::Unrecorded => (Failed, "unrecorded", INCOMPLETE),
             Self::Kept(_) => (Failed, "kept", None),
             Self::Exchange(..) => (Failed, "system", INCOMPLETE),
             Self::Backup(error) => match error {

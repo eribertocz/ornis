@@ -45,7 +45,7 @@ pub use ornis_services::{
 };
 pub use ornis_updater_files::{
     ADDRESS_FILE, AddressRecord, Asked, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE,
-    RENEWAL_FILE, Renewal, Rule, Step, TABLE_FILE, Task, Trust,
+    RENEWAL_FILE, Renewal, Rule, SIGNING_KEYS_FILE, SigningKeys, Step, TABLE_FILE, Task, Trust,
 };
 #[cfg(any(target_os = "linux", windows))]
 pub use own::updater_here;

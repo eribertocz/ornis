@@ -11,7 +11,7 @@ use ornis_local_call::{Caller, CallerKind, MESSAGE_LIMIT, Pieces, Receiver, Simu
 use ornis_module::Hold;
 use ornis_updater::{
     ADDRESS_FILE, AddressRecord, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, RENEWAL_FILE,
-    Renewal, Settling, parse, serve_calls,
+    Renewal, SIGNING_KEYS_FILE, Settling, SigningKeys, parse, serve_calls,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -196,6 +196,9 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
     assert_eq!(prepared["outcome"], "done");
     let opened = world.ask(&json!({ "kind": "open-for-ornis", "services": ["accipiter"] }));
     assert_eq!(opened["outcome"], "done");
+    let code = json!({ "kind": "record-signing-key", "fingerprint": "0f".repeat(32) });
+    let recorded = world.ask_with(CallerKind::Administrator, &code, support::Given::default());
+    assert_eq!(recorded["outcome"], "done");
     let renewed = World::new("renewal");
     renewed.rows.bring_the_provider();
     renewed
@@ -215,6 +218,7 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
         ("installed-1", world.kept(INSTALLED_FILE).expect("a file")),
         ("permission-1", world.kept(PERMISSION_FILE).expect("a file")),
         ("address-1", world.kept(ADDRESS_FILE).expect("a file")),
+        ("signing-keys-1", world.kept(SIGNING_KEYS_FILE).expect("a file")),
     ];
     for (name, written) in files {
         let schema = kept_contract(&format!("{name}.schema.json"));
@@ -226,6 +230,7 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
             "journal-1" => serde_json::from_str::<Journal>(&text).is_ok(),
             "installed-1" => serde_json::from_str::<Installed>(&text).is_ok(),
             "renewal-1" => serde_json::from_str::<Renewal>(&text).is_ok(),
+            "signing-keys-1" => serde_json::from_str::<SigningKeys>(&text).is_ok(),
             "address-1" => serde_json::from_str::<AddressRecord>(&text).is_ok(),
             _ => serde_json::from_str::<Hold>(&text).is_ok(),
         };

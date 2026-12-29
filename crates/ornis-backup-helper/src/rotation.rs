@@ -73,6 +73,8 @@ impl Helper {
             kept => self.first(kept, recipient)?,
         };
         self.parts.kept.write(&changed)?;
+        // Without an answer now, the next start or the next backup asks again.
+        let _asked_again = self.record_keys();
         Ok(Told {
             recovery_key: Some(recovery.expose()),
             ..self.told(Some(&changed))?
@@ -163,6 +165,7 @@ impl Helper {
             });
             Ok(true)
         })?;
+        let _asked_again = self.record_keys();
         self.describe()
     }
 

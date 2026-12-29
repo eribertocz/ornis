@@ -10,7 +10,7 @@ use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use ornis_backup::Signer;
 use ornis_durable::{Disk, FileName};
 use ornis_local_call::CallerKind;
-use ornis_updater::INSTALLED_FILE;
+use ornis_updater::{INSTALLED_FILE, SIGNING_KEYS_FILE};
 use serde_json::{Value, json};
 use support::{Given, ROW, World};
 
@@ -134,6 +134,43 @@ fn prc_5_2_operation_3_what_was_typed_counts_only_before_an_installation_is_comp
     assert_eq!(told(&world, CallerKind::Account, ROW, (&one, &one)), wrong);
     let nothing = (Value::Null, Value::Null);
     assert_eq!(told(&world, CallerKind::Administrator, ROW, (&one, &one)), nothing);
+}
+
+/// Case 34: once the installation is complete, only the keys that the updater recorded itself count, whatever is typed.
+#[test]
+fn prc_5_2_operation_12_and_bkp_5_1_case_34_only_a_recorded_key_counts_and_ornis_records_none() {
+    let world = World::installed("recorded");
+    let (earlier, now, other) = (key(7), key(8), key(9));
+    let record = |caller, key: &Key| {
+        let fingerprint = key.signer().fingerprint().to_hex();
+        let operation = json!({ "kind": "record-signing-key", "fingerprint": fingerprint });
+        world.ask_with(caller, &operation, Given::default())
+    };
+    for key in [&earlier, &now, &earlier] {
+        assert_eq!(record(CallerKind::Administrator, key)["outcome"], "done");
+    }
+    let kept = world.kept(SIGNING_KEYS_FILE).expect("a file");
+    let code = |key: &Key| key.signer().fingerprint().to_hex();
+    assert_eq!(kept["fingerprints"], json!([code(&earlier), code(&now)]), "each once");
+    assert_eq!(record(CallerKind::Account, &other)["reason"], "wrong-caller");
+    let wrong = json!({ "kind": "record-signing-key", "fingerprint": "00" });
+    assert_eq!(
+        world.ask_with(CallerKind::Administrator, &wrong, Given::default())["reason"],
+        "invalid"
+    );
+    assert_eq!(world.kept(SIGNING_KEYS_FILE), Some(kept));
+    complete(&world);
+    let nothing = (Value::Null, Value::Null);
+    for key in [&earlier, &now] {
+        assert_eq!(told(&world, CallerKind::Account, ROW, (key, key)), nothing);
+    }
+    let refused = refused("signature", "ORN_BKP_SIGNATURE_INVALID");
+    assert_eq!(told(&world, CallerKind::Account, ROW, (&other, &other)), refused);
+    assert_eq!(
+        told(&world, CallerKind::Account, ROW, (&now, &earlier)),
+        refused,
+        "the sheet of another time"
+    );
 }
 
 #[test]

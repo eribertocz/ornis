@@ -20,6 +20,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// Who says which authority there is; `None` where there is none.
 pub type AskAuthority = Box<dyn Fn() -> Result<Option<Authority>, Refusal> + Send + Sync>;
 
+/// Lets the updater record the signing key of a check code (PRC-5.2, operation 12): whether it did.
+pub type RecordKey = Box<dyn Fn(&str) -> bool + Send + Sync>;
+
 /// What the helper takes from the system.
 pub struct Parts {
     /// The folders of the installation.
@@ -34,6 +37,8 @@ pub struct Parts {
     pub kept: Kept,
     /// The way to the issuing helper.
     pub authority: AskAuthority,
+    /// The way to the updater, which records each signing key.
+    pub record_key: RecordKey,
     /// This computer.
     pub platform: Platform,
     /// The clock.
@@ -90,7 +95,23 @@ impl Helper {
             Err(refusal) => self.empty_every_one().and(Err(refusal)),
         };
         self.say(None, "start", done.as_ref().err());
+        // One that the updater did not record then is asked for again.
+        if let Err(refusal) = self.record_keys() {
+            self.say(None, "record-signing-key", Some(&refusal));
+        }
         done
+    }
+
+    /// Let the updater record every signing key that it does not know yet: before that a key signs nothing.
+    pub(crate) fn record_keys(&self) -> Result<(), Refusal> {
+        let Some(keys) = self.parts.kept.document()? else {
+            return Ok(());
+        };
+        let known = self.parts.updater.signing_keys()?;
+        let codes = keys.signers().into_iter().map(|signer| signer.fingerprint().to_hex());
+        let mut unknown = codes.filter(|code| !known.contains(code));
+        let is_recorded = unknown.all(|code| (self.parts.record_key)(&code));
+        is_recorded.then_some(()).ok_or(Refusal::Unrecorded)
     }
 
     /// Empty every exchange folder that exists, whatever is installed.

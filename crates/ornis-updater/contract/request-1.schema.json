@@ -491,6 +491,23 @@
               "const": "renew-provider"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "fingerprint"
+          ],
+          "properties": {
+            "kind": {
+              "const": "record-signing-key"
+            },
+            "fingerprint": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
         }
       ]
     }

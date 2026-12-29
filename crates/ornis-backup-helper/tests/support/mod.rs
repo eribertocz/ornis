@@ -185,6 +185,8 @@ pub struct World {
     pub helper: Helper,
     /// Whether the files of the issuing helper are damaged.
     pub is_authority_lost: Arc<AtomicBool>,
+    /// Whether the updater does not answer.
+    pub is_updater_silent: Arc<AtomicBool>,
     /// What another start of the helper is made of.
     start: (Vec<ReleaseSheet>, ornis_updater_files::Kept),
 }
@@ -222,6 +224,7 @@ impl World {
         let layout = Layout::linux(Path::new("/"));
         let (clock, log) = (Arc::new(Moved::default()), Arc::new(MemoryLog::default()));
         let is_authority_lost = Arc::new(AtomicBool::new(false));
+        let is_updater_silent = Arc::new(AtomicBool::new(false));
         let asked = is_authority_lost.clone();
         let helper = Helper::new(Parts {
             layout: layout.clone(),
@@ -239,6 +242,10 @@ impl World {
                     sealed: Some("THE SEALED KEY".into()),
                 }))
             }),
+            record_key: {
+                let (updater, is_silent) = (updater.clone(), is_updater_silent.clone());
+                Box::new(move |code| !is_silent.load(Ordering::SeqCst) && updater.record_signing_key(code).is_ok())
+            },
             platform: Platform::LinuxX64,
             clock: clock.clone(),
             randomness: Arc::new(CountingRandomness::starting_at(first)),
@@ -252,8 +259,14 @@ impl World {
             log,
             helper,
             is_authority_lost,
+            is_updater_silent,
             start: (sheets, updater),
         }
+    }
+
+    /// What the updater keeps.
+    pub fn updater(&self) -> &ornis_updater_files::Kept {
+        &self.start.1
     }
 
     /// The same computer after a cut: another run of the helper, which begins as a service does.

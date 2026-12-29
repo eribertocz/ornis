@@ -127,6 +127,7 @@ impl Helper {
         if row.name.is_empty() {
             return Err(Refusal::NoAddress);
         }
+        self.record_keys()?;
         let authority = (self.parts.authority)()?;
         let about = About {
             installation: row.name.clone(),

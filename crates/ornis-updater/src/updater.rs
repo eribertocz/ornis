@@ -133,6 +133,7 @@ impl Updater {
             Operation::AllowFolder { folder, usage } => return self.allow_folder(&installed, folder, *usage),
             Operation::Provider { on } => self.turn_provider(&installed, *on),
             Operation::RenewProvider {} => self.renew_provider(&installed, task),
+            Operation::RecordSigningKey { fingerprint } => self.record_signing_key(fingerprint),
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
         };
         done.map(|()| Told::default())

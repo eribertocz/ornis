@@ -113,18 +113,16 @@ impl Helper {
         })
     }
 
-    /// The check codes that count (PRC-5.6): the one that a person `typed` only while there is no installation.
+    /// The check codes that count (PRC-5.6): the one that a person `typed` while there is no installation, and then only those
+    /// that the updater recorded.
     fn accepted_check_codes(&self, typed: Option<&str>) -> Result<BTreeSet<String>, Refusal> {
         let typed = typed.map(str::to_owned);
         if !self.is_over()? {
             return Ok(typed.into_iter().collect());
         }
-        let own = self.parts.kept.keys()?.map(|keys| keys.signings).unwrap_or_default();
-        let own: BTreeSet<String> = own.iter().map(|key| key.signer().fingerprint().to_hex()).collect();
-        Ok(match typed {
-            Some(typed) => own.contains(&typed).then_some(typed).into_iter().collect(),
-            None => own,
-        })
+        let mut recorded = BTreeSet::from_iter(self.parts.updater.signing_keys()?);
+        recorded.retain(|code| typed.as_ref().is_none_or(|typed| typed == code));
+        Ok(recorded)
     }
 
     /// Whether there is an installation, whose first start ended, as the updater recorded it.
@@ -328,6 +326,7 @@ impl Helper {
         let keys = keys.ok_or_else(|| BackupError::Content(KEYS_FILE.to_owned()))?;
         serde_json::from_slice::<KeptKeys>(keys).map_err(|_| DocumentError::Format)?;
         self.parts.kept.put(Some(keys))?;
+        self.record_keys()?;
         Ok(true)
     }
 

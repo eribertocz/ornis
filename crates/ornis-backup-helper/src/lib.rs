@@ -18,6 +18,7 @@ mod making;
 mod message;
 mod places;
 mod placing;
+mod recording;
 mod refusal;
 mod restore_ended;
 mod restore_kept;
@@ -36,10 +37,11 @@ mod system_places;
 mod walk;
 
 pub use authority::Authority;
-pub use helper::{AskAuthority, Helper, Parts};
+pub use helper::{AskAuthority, Helper, Parts, RecordKey};
 pub use kept::{AllowedBy, KEYS_FILE, Kept, Keys};
 pub use message::{Answer, Ask, Outcome, Request, Told, Typed, parse};
 pub use places::{Filling, Found, LeftOut, Places, SmallFiles, Visit, aside, small_files};
+pub use recording::record_key;
 pub use refusal::Refusal;
 pub use restore_kept::{BEFORE_FILE, BEFORE_FOLDER, BeforeFolder, RESTORE_FILE};
 #[cfg(target_os = "linux")]
