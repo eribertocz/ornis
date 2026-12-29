@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "restore.json",
+  "description": "What the backup helper keeps while a restore goes on, in its own folder (BKP-5.7). It is in no backup.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task",
+    "key",
+    "manifest",
+    "is_over"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "key": {
+      "description": "The key of the one file that is restored, which age drew for it: it opens no other.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "manifest": {
+      "description": "The SHA-256 of its manifest.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "is_over": {
+      "description": "Whether there is an installation, whose keys and evidence stay (BKP-5.11).",
+      "type": "boolean"
+    }
+  }
+}

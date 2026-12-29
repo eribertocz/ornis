@@ -2220,6 +2220,7 @@ name = "ornis-backup"
 version = "0.2.3"
 dependencies = [
  "age",
+ "age-core",
  "aws-lc-rs",
  "ornis-clock",
  "ornis-findings",
@@ -2314,6 +2315,7 @@ dependencies = [
  "ornis-durable",
  "ornis-findings",
  "toml 0.9.12+spec-1.1.0",
+ "toml_edit",
 ]
 
 [[package]]

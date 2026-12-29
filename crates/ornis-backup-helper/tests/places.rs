@@ -8,11 +8,14 @@
 
 #[path = "support/folders.rs"]
 mod folders;
+#[path = "support/simulated.rs"]
+mod simulated;
 
-use folders::{folder, read};
+use folders::{folder, read, returns};
 use ornis_backup::BackupError;
-use ornis_backup_helper::{Places, SimulatedPlaces, SmallFiles, Thing, aside, small_files};
+use ornis_backup_helper::Places;
 use ornis_module::{Folder, Purpose};
+use simulated::{SimulatedPlaces, Thing};
 use std::path::Path;
 
 /// The suite, for a place that `put` fills and an exchange folder.
@@ -55,95 +58,18 @@ fn conforms(places: &dyn Places, put: &dyn Fn(&str, Thing), place: &Folder, exch
         Ok(vec![("one/two/three".into(), content("abc"))])
     );
     assert_eq!(places.is_there(exchange), Ok(true));
+    let inside = Folder {
+        path: exchange.path.join("one"),
+        ..exchange.clone()
+    };
+    assert_eq!(read(places, &inside), Ok(vec![("two/three".into(), content("abc"))]));
     // What an earlier use left goes first.
     drop(places.close(exchange).expect("closed"));
     places.give(exchange).expect("given");
     assert_eq!(read(places, exchange), Ok(vec![]));
     places.empty(exchange).expect("emptied");
     assert_eq!(read(places, exchange), Ok(vec![]));
-    let expected = |content: &[(&str, Option<Vec<u8>>)]| {
-        let content = content
-            .iter()
-            .map(|(path, content)| ((*path).to_owned(), content.clone()));
-        Ok(content.collect::<Vec<_>>())
-    };
-    returns(places, place, exchange, &expected);
-}
-
-type Expected<'content> = &'content dyn Fn(&[(&str, Option<Vec<u8>>)]) -> Result<Vec<folders::Entry>, BackupError>;
-
-/// What a restore does with a folder, and undoes (BKP-5.7).
-fn returns(places: &dyn Places, place: &Folder, exchange: &Folder, expected: Expected<'_>) {
-    let before = read(places, place);
-    let one = |text: &str| expected(&[("new/file", Some(text.as_bytes().to_vec()))]);
-    let fill = |folder: &Folder, text: &str| {
-        let mut filling = places.close(folder).expect("closed");
-        filling.file("new/file", &mut text.as_bytes()).expect("written");
-        drop(filling);
-        places.give(folder).expect("given");
-    };
-    // Nothing aside yet: nothing comes back.
-    places.bring_back(place).expect("nothing to do");
-    assert_eq!(read(places, place), before);
-    for text in ["first", "again"] {
-        places.set_aside(place).expect("aside");
-        fill(place, text);
-        assert_eq!(read(places, place), one(text));
-        assert_eq!(
-            read(places, &aside(place)),
-            before,
-            "what is aside is always that of before"
-        );
-    }
-    for _ in 0..2 {
-        places.bring_back(place).expect("back");
-        assert_eq!(read(places, place), before);
-    }
-    places.set_aside(place).expect("aside");
-    fill(exchange, "from another folder");
-    places.take_place(exchange, place).expect("exchanged");
-    assert_eq!(read(places, place), one("from another folder"));
-    places.empty(exchange).expect("made again");
-    for _ in 0..2 {
-        places.forget_aside(place).expect("forgotten");
-    }
-    places.bring_back(place).expect("nothing to do");
-    assert_eq!(read(places, place), one("from another folder"));
-    small(places, exchange, expected);
-}
-
-/// A folder whose files are replaced one by one, because somebody holds it.
-fn small(places: &dyn Places, folder: &Folder, expected: Expected<'_>) {
-    let files = |files: &[(&str, &str)]| -> SmallFiles {
-        let files = files.iter();
-        files
-            .map(|(name, text)| ((*name).to_owned(), text.as_bytes().to_vec().into()))
-            .collect()
-    };
-    let left_out = |name: &str| name == "stays";
-    let nothing = |_: &str| false;
-    let first = files(&[("a", "one"), ("b", "two"), ("stays", "of now")]);
-    places.replace(folder, &first, &nothing).expect("written");
-    assert_eq!(small_files(places, folder, &nothing, 12), Ok(first));
-    assert_eq!(
-        small_files(places, folder, &nothing, 11),
-        Err(BackupError::Files("ceyx".into())),
-        "never more than the limit in memory"
-    );
-    let second = files(&[("b", "three"), ("c", "")]);
-    for _ in 0..2 {
-        places.replace(folder, &second, &left_out).expect("written");
-        let content = |text: &str| Some(text.as_bytes().to_vec());
-        let whole = [
-            ("b", content("three")),
-            ("c", content("")),
-            ("stays", content("of now")),
-        ];
-        assert_eq!(read(places, folder), expected(&whole));
-        assert_eq!(small_files(places, folder, &left_out, 5), Ok(second.clone()));
-    }
-    places.replace(folder, &SmallFiles::new(), &nothing).expect("emptied");
-    assert_eq!(read(places, folder), Ok(vec![]));
+    returns(places, place, exchange);
 }
 
 #[test]

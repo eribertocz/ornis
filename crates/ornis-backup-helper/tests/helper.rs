@@ -7,10 +7,10 @@
 mod support;
 
 use ornis_backup::Method;
-use ornis_backup_helper::Thing;
 use ornis_module::Owner;
 use ornis_updater_files::AddressRecord;
 use serde_json::{Value, json};
+use support::simulated::Thing;
 use support::{ACCIPITER, CEYX, OTHER_TASK, Pipe, TASK, World, paths, updater_files};
 
 /// Whether `bytes` holds `text` anywhere.

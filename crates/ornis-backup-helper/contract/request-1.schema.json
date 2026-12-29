@@ -255,6 +255,116 @@
               "const": "clear"
             }
           }
+        },
+        {
+          "description": "Check the backup that comes as a stream, to restore it; its manifest, as it was signed, goes back as a stream (BKP-5.1).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "recovery",
+            "fingerprint"
+          ],
+          "properties": {
+            "kind": {
+              "const": "check-restore"
+            },
+            "recovery": {
+              "description": "The recovery key as a person typed it, or null for the key of the computer.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fingerprint": {
+              "description": "The check code of the sheet.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "description": "Keep what the restore needs to go on after a cut (BKP-5.7).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "begin-restore"
+            }
+          }
+        },
+        {
+          "description": "Put the same backup in its place, but what stays as it is now (BKP-5.11).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "lost"
+          ],
+          "properties": {
+            "kind": {
+              "const": "put-restored"
+            },
+            "lost": {
+              "description": "The files of the state of ornis that would stay and cannot be read.",
+              "type": "array",
+              "items": {
+                "enum": [
+                  "backups.json",
+                  "stamps.jsonl"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "description": "Make the places of a module again for what was restored of it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "module"
+          ],
+          "properties": {
+            "kind": {
+              "const": "place-restored"
+            },
+            "module": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "description": "Bring back everything that the restore of this task changed.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "undo-restore"
+            }
+          }
+        },
+        {
+          "description": "Forget what was before it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "settle-restore"
+            }
+          }
         }
       ]
     }

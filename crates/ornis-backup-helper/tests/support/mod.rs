@@ -6,8 +6,10 @@
     reason = "a test module: a failed expectation is a failed test, and each test file uses a part"
 )]
 
+pub mod simulated;
+
 use ornis_backup::{Checked, Manifest, Opener, RecoveryKey, Signer, read_backup};
-use ornis_backup_helper::{Authority, Helper, Kept, Parts, Places, SimulatedPlaces, Thing};
+use ornis_backup_helper::{Authority, Helper, Kept, Parts, Places};
 use ornis_clock::{Clock, FixedClock};
 use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk, Version as DocumentVersion};
 use ornis_findings::{Module, Version};
@@ -20,6 +22,7 @@ use ornis_services::{Part, Power, RowFiles, Rows, SimulatedRows};
 use ornis_test_fixtures::Release;
 use ornis_updater_files::{AddressRecord, Installed};
 use serde_json::{Value, json};
+use simulated::{SimulatedPlaces, Thing};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -180,6 +183,8 @@ pub struct World {
     pub kept: SimulatedDisk,
     pub log: Arc<MemoryLog>,
     pub helper: Helper,
+    /// What another start of the helper is made of.
+    start: (Vec<ReleaseSheet>, ornis_updater_files::Kept),
 }
 
 impl World {
@@ -199,18 +204,26 @@ impl World {
         first: u8,
         door: impl FnOnce(SimulatedPlaces) -> Arc<dyn Places>,
     ) -> Self {
+        let (places, kept) = (SimulatedPlaces::default(), SimulatedDisk::new());
+        let world = Self::on((places.clone(), door(places)), kept, (sheets, updater), first);
+        world.furnish();
+        world
+    }
+
+    /// The helper over what `places` and `kept` have already.
+    fn on(
+        (places, seen): (SimulatedPlaces, Arc<dyn Places>),
+        kept: SimulatedDisk,
+        (sheets, updater): (Vec<ReleaseSheet>, ornis_updater_files::Kept),
+        first: u8,
+    ) -> Self {
         let layout = Layout::linux(Path::new("/"));
-        let clock = Arc::new(Moved::default());
-        let (places, kept, log) = (
-            SimulatedPlaces::default(),
-            SimulatedDisk::new(),
-            Arc::new(MemoryLog::default()),
-        );
+        let (clock, log) = (Arc::new(Moved::default()), Arc::new(MemoryLog::default()));
         let helper = Helper::new(Parts {
             layout: layout.clone(),
-            updater,
-            rows: Arc::new(rows(sheets)),
-            places: door(places.clone()),
+            updater: updater.clone(),
+            rows: Arc::new(rows(sheets.clone())),
+            places: seen,
             kept: Kept::new(Arc::new(kept.clone())),
             authority: Box::new(|| {
                 Ok(Some(Authority {
@@ -223,16 +236,33 @@ impl World {
             randomness: Arc::new(CountingRandomness::starting_at(first)),
             log: log.clone(),
         });
-        let world = Self {
+        Self {
             clock,
             layout,
             places,
             kept,
             log,
             helper,
-        };
-        world.furnish();
+            start: (sheets, updater),
+        }
+    }
+
+    /// The same computer after a cut: another run of the helper, which begins as a service does.
+    pub fn start_again(&self) -> Self {
+        let places = self.places.clone();
+        let world = Self::on(
+            (places.clone(), Arc::new(places)),
+            self.kept.clone(),
+            self.start.clone(),
+            200,
+        );
+        world.helper.start().expect("started");
         world
+    }
+
+    /// A recovery key that nobody confirmed, which opens nothing.
+    pub fn first_key_again(&self) -> String {
+        RecoveryKey::generate().expose().to_string()
     }
 
     /// Put in every folder what a running installation has.
@@ -343,6 +373,13 @@ impl World {
 
     pub fn read(&self, bytes: &[u8], key: &RecoveryKey) -> Checked {
         read_backup(bytes, &[Opener::Recovery(key)], &[self.signer()]).expect("a right backup")
+    }
+
+    /// The file `name` of the helper.
+    pub fn kept_document(&self, name: &str) -> Value {
+        let name = FileName::new(name).expect("a name");
+        let bytes = self.kept.read(&name).expect("read").expect("there");
+        serde_json::from_slice(&bytes).expect("JSON")
     }
 
     /// Everything that the helper keeps, as text.

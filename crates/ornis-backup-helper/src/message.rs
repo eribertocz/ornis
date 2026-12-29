@@ -81,6 +81,30 @@ pub enum Ask {
     },
     /// Empty every exchange folder.
     Clear {},
+    /// Read the backup that comes as a stream, to restore it (BKP-5.1): its signature, every checksum and its row. Its manifest
+    /// goes back as a stream, for the updater.
+    CheckRestore {
+        /// The recovery key; without it, that of the computer, or that of the file once the restore of this task began.
+        recovery: Option<Typed>,
+        /// The check code of the sheet.
+        fingerprint: Option<String>,
+    },
+    /// Keep what the restore of this task needs to go on after a cut (BKP-5.7).
+    BeginRestore {},
+    /// Read the same backup again and put it in its place, but what stays as it is now (BKP-5.11).
+    PutRestored {
+        /// The files of the state of `ornis` that would stay and cannot be read.
+        lost: Vec<String>,
+    },
+    /// Make the places of a module again, for what was restored of it.
+    PlaceRestored {
+        /// Its name, or `provider` once its command filled its new folder.
+        module: String,
+    },
+    /// Bring back everything that the restore of this task changed.
+    UndoRestore {},
+    /// Forget what was before it: the services opened.
+    SettleRestore {},
 }
 
 impl Ask {
@@ -102,6 +126,12 @@ impl Ask {
             Self::Check { .. } => "check",
             Self::Open { .. } => "open",
             Self::Clear {} => "clear",
+            Self::CheckRestore { .. } => "check-restore",
+            Self::BeginRestore {} => "begin-restore",
+            Self::PutRestored { .. } => "put-restored",
+            Self::PlaceRestored { .. } => "place-restored",
+            Self::UndoRestore {} => "undo-restore",
+            Self::SettleRestore {} => "settle-restore",
         }
     }
 
@@ -208,6 +238,18 @@ pub struct Told {
     /// The modules of that backup whose part has something to verify.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modules: Option<Vec<String>>,
+    /// Whether that backup has the state of the bundled provider.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_provider: Option<bool>,
+    /// The public key of who signed the backup to restore, and the signature of its manifest, both in hexadecimal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signer: Option<String>,
+    /// That signature.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature: Option<String>,
+    /// What would have stayed as it is now and came from the backup, because it could not be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from_backup: Option<Vec<String>>,
 }
 
 /// The answer to every request.

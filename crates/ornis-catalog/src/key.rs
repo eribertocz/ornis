@@ -160,6 +160,7 @@ keys! {
     BACKUP_INCOMPLETE = "error.backup-incomplete";
     BACKUP_FOLDER_ABSENT = "error.backup-folder-absent";
     BACKUP_TEST = "error.backup-test";
+    BACKUP_ROW = "error.backup-row";
     LAST_ADMINISTRATOR = "error.last-administrator";
     CONFIRMATION_REQUIRED = "error.confirmation-required";
     ROLE_UNKNOWN = "error.role-unknown";

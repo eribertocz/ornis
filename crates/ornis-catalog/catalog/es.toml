@@ -168,6 +168,8 @@
 "error.backup-folder-absent.next" = "Conecte el disco o elija otra carpeta."
 "error.backup-test.happened" = "La prueba de restauración de la copia de seguridad falló."
 "error.backup-test.next" = "Haga una copia ahora. Si vuelve a fallar, cree el informe de diagnóstico."
+"error.backup-row.happened" = "Esta copia de seguridad se hizo con la versión {row}, y esta no puede restaurarla. Nada cambió."
+"error.backup-row.next" = "Instale la versión {row} en una computadora vacía y restaure allí la copia. Después actualice esa instalación."
 "notice.recovery-key-test" = "Compruebe que su clave de recuperación todavía abre las copias de seguridad. Tenga a mano la hoja de recuperación."
 "notice.backup-none-in-folder" = "La carpeta nueva {folder} todavía no tiene ninguna copia de seguridad. Haga una ahora."
 "error.recovery-key-other.happened" = "Esa no es la clave de recuperación en uso. Nada cambió."

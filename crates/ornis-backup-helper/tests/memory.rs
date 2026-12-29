@@ -10,7 +10,7 @@
 mod support;
 
 use ornis_backup::BackupError;
-use ornis_backup_helper::{Filling, Found, LeftOut, Places, SimulatedPlaces, SmallFiles, Visit};
+use ornis_backup_helper::{Filling, Found, LeftOut, Places, SmallFiles, Visit};
 use ornis_local_call::{Caller, MESSAGE_LIMIT, Pieces, Receiver, SocketCaller, SocketReceiver};
 use ornis_module::Folder;
 use serde_json::{Value, json};
@@ -19,6 +19,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 use std::sync::Arc;
+use support::simulated::SimulatedPlaces;
 use support::{ACCIPITER, TASK, World};
 
 /// The most memory of both ends, for a few files of any size.

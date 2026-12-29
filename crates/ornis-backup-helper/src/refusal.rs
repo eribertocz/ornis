@@ -15,6 +15,8 @@ pub enum Refusal {
     WrongCaller,
     /// No row is installed, or what is known of it cannot be read.
     Row,
+    /// The backup was made by this row, and another one is installed (BKP-5.3).
+    OtherRow(String),
     /// The installed row has no such module, or it is not copied so.
     Unknown,
     /// The installation has no name yet: its address was never prepared.
@@ -56,6 +58,7 @@ impl Refusal {
             Self::Invalid => (Refused, "invalid", None),
             Self::WrongCaller => (Refused, "wrong-caller", None),
             Self::Row => (Refused, "row", None),
+            Self::OtherRow(_) => (Refused, "other-row", Some(Code::BackupRowUnknown)),
             Self::Unknown => (Refused, "unknown", None),
             Self::NoAddress => (Refused, "no-address", None),
             Self::NoRecoveryKey => (Refused, "no-recovery-key", None),
@@ -82,6 +85,7 @@ impl Refusal {
         let (outcome, reason, code) = self.told();
         let item = match self {
             Self::Exchange(item, _)
+            | Self::OtherRow(item)
             | Self::Backup(
                 BackupError::Name(item)
                 | BackupError::Content(item)

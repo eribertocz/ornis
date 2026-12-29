@@ -147,6 +147,24 @@ impl Helper {
         answer.written()
     }
 
+    /// Do `operation`, one of a restore.
+    fn restore(&self, task: TaskIdentifier, operation: &Ask, stream: &mut dyn Stream) -> Result<Told, Refusal> {
+        let row = self.row()?;
+        let done = match operation {
+            Ask::CheckRestore { recovery, fingerprint } => {
+                let typed = (task, recovery.as_ref(), fingerprint.as_deref());
+                return self.check_restore(&row, typed, stream);
+            }
+            Ask::PutRestored { lost } => return self.put_restored(&row, (task, lost), stream),
+            Ask::BeginRestore {} => self.begin_restore(task),
+            Ask::PlaceRestored { module } => self.place_restored(&row, task, module),
+            Ask::UndoRestore {} => self.undo_restore(&row, task),
+            Ask::SettleRestore {} => self.settle_restore(&row, task),
+            _ => Err(Refusal::Unknown),
+        };
+        done.map(|()| Told::default())
+    }
+
     fn operate(&self, task: TaskIdentifier, operation: &Ask, stream: &mut dyn Stream) -> Result<Told, Refusal> {
         let nothing = |()| Told::default();
         match operation {
@@ -171,6 +189,12 @@ impl Helper {
                 self.forget_checked();
                 self.clear(&self.row()?).map(nothing)
             }
+            Ask::CheckRestore { .. }
+            | Ask::BeginRestore {}
+            | Ask::PutRestored { .. }
+            | Ask::PlaceRestored { .. }
+            | Ask::UndoRestore {}
+            | Ask::SettleRestore {} => self.restore(task, operation, stream),
         }
     }
 

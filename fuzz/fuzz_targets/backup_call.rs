@@ -10,6 +10,9 @@ fuzz_target!(|data: &[u8]| {
     let Some(request) = parse(data) else { return };
     if let Ask::Check { recovery: Some(typed) }
     | Ask::Open { recovery: Some(typed) }
+    | Ask::CheckRestore {
+        recovery: Some(typed), ..
+    }
     | Ask::MakeRecoveryKey { recovery: Some(typed) } = &request.operation
     {
         assert!(!typed.text().contains(' '));

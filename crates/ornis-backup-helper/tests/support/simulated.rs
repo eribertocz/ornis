@@ -1,7 +1,9 @@
-//! The folders of an installation in memory, for tests, with whatever a hostile module puts in them.
+//! The folders of an installation in memory, the test implementation of their door (ARC-2.2), with whatever a hostile module puts
+//! in them.
+#![allow(dead_code, reason = "a test module, of which each test file uses a part")]
 
-use crate::places::{Filling, Found, LeftOut, Places, SmallFiles, Visit, aside};
 use ornis_backup::{BackupError, Names};
+use ornis_backup_helper::{Filling, Found, LeftOut, Places, SmallFiles, Visit, aside};
 use ornis_module::Folder;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read};
@@ -36,6 +38,24 @@ struct State {
 }
 
 impl State {
+    /// What the folder `path` holds: one of the installation, or one inside of it.
+    fn held_at(&self, path: &Path) -> BTreeMap<String, Thing> {
+        if let Some(held) = self.folders.get(path) {
+            return held.clone();
+        }
+        let above = path
+            .ancestors()
+            .find_map(|above| Some((above, self.folders.get(above)?)));
+        let Some((above, held)) = above else {
+            return BTreeMap::new();
+        };
+        let inside = path.strip_prefix(above).unwrap_or(path).to_string_lossy();
+        let inside = format!("{}/", inside.replace('\\', "/"));
+        let held = held.iter();
+        held.filter_map(|(path, thing)| Some((path.strip_prefix(&inside)?.to_owned(), thing.clone())))
+            .collect()
+    }
+
     fn take_room(&mut self, bytes: usize) -> Result<(), BackupError> {
         if let Some(room) = self.room.as_mut() {
             let left = room.checked_sub(bytes);
@@ -133,7 +153,7 @@ fn whole(path: &str, thing: &Thing) -> String {
 
 impl Places for SimulatedPlaces {
     fn read(&self, folder: &Folder, left_out: LeftOut<'_>, visit: Visit<'_>) -> Result<(), BackupError> {
-        let held = self.works()?.folders.get(&folder.path).cloned().unwrap_or_default();
+        let held = self.works()?.held_at(&folder.path);
         let mut held: Vec<(String, Thing)> = held.into_iter().collect();
         held.sort_by_key(|(path, thing)| whole(path, thing));
         let mut names = Names::default();

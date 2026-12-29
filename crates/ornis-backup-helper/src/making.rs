@@ -5,6 +5,7 @@ use crate::helper::Helper;
 use crate::message::Told;
 use crate::places::{Found, Places};
 use crate::refusal::Refusal;
+use crate::restore_kept::{BEFORE_FILE, RESTORE_FILE};
 use crate::row::{Place, Row};
 use crate::streams::Sending;
 use ornis_backup::{
@@ -17,13 +18,18 @@ use ornis_release_sheet::BackupMethod;
 use std::io::{ErrorKind, Write};
 
 /// The files of the state of `ornis` that are its record (ADM-6.4).
-const RECORD_FILES: [&str; 2] = ["record-head.json", "record.jsonl"];
+pub(crate) const RECORD_FILES: [&str; 2] = ["record-head.json", "record.jsonl"];
 /// Those that are of the task that runs: restored, they would be a task that never ends.
-const OF_THE_TASK: [&str; 5] = ["hold.json", "lock", "reserve", "run.lock", "task.json"];
+pub(crate) const OF_THE_TASK: [&str; 5] = ["hold.json", "lock", "reserve", "run.lock", "task.json"];
 
 /// Whether `name` is an unfinished copy of a file that a service is replacing now.
 fn is_unfinished(name: &str) -> bool {
     name.starts_with(".new-") || name.ends_with(".new")
+}
+
+/// Whether the secret file `name` is of no backup: an unfinished one, or what the helper keeps while a restore goes on.
+fn is_no_secret_of_a_backup(name: &str) -> bool {
+    is_unfinished(name) || [RESTORE_FILE, BEFORE_FILE].contains(&name)
 }
 
 /// The backup that is being written.
@@ -71,7 +77,11 @@ impl<W: Write> Making<'_, W> {
         }
         self.writer.part(SECRETS, self.row.version.clone(), Method::None)?;
         for folder in self.row.secrets() {
-            self.add(folder, &format!("{}/", folder.owner.as_str()), &is_unfinished)?;
+            self.add(
+                folder,
+                &format!("{}/", folder.owner.as_str()),
+                &is_no_secret_of_a_backup,
+            )?;
         }
         Ok(())
     }
