@@ -513,3 +513,64 @@ fn bkp_5_13_what_cannot_be_read_is_named_and_left_out_when_it_is_asked() {
         "{parts:?}"
     );
 }
+
+/// Case 36: over an installation, what could not be read is as it was after an undo, and is named again after a cut.
+#[test]
+fn bkp_5_7_case_36_what_could_not_be_read_comes_back_byte_for_byte() {
+    use ornis_durable::Disk;
+    let own = Restored::new(true, 0);
+    let key = own.world.first_key();
+    let state = own.world.layout.state(Owner::Ornis);
+    own.put(state.clone(), "backups.json", "the list of Monday");
+    own.put(state.clone(), "stamps.jsonl", "the stamps of Monday");
+    let (file, _) = own.backup();
+    own.work();
+    let keys = ornis_durable::FileName::new("keys.json").expect("a name");
+    own.world.kept.write(&keys, b"{ damaged keys").expect("written");
+    let before = own.everything();
+    done(&own.check(&file, Some(&key.expose()), None));
+    done(&own.world.ask(&json!({ "kind": "begin-restore" })));
+    let put = |lost: Value| {
+        let operation = json!({ "kind": "put-restored", "lost": lost });
+        let (put, _) = own.send(TASK, operation, &file);
+        done(&put);
+        put["from_backup"].clone()
+    };
+    let named = json!(["backups.json", "backup-helper"]);
+    assert_eq!(put(json!(["backups.json"])), named);
+    // After a cut it can be read again: it is that of the backup.
+    assert_eq!(put(json!([])), named);
+    let now = |name: &str| own.text(state.clone(), name);
+    assert_eq!(now("backups.json").as_deref(), Some("the list of Monday"));
+    assert_eq!(now("stamps.jsonl").as_deref(), Some("the stamps of Tuesday"));
+    assert_ne!(own.world.kept_text(), before.1);
+    done(&own.world.ask(&json!({ "kind": "undo-restore" })));
+    assert_eq!(own.everything(), before);
+}
+
+/// Case 36: a file without a part of its row is refused before anything changes, whoever chooses it.
+#[test]
+fn bkp_5_13_case_36_a_partial_archive_is_never_restored() {
+    let own = Restored::new(true, 0);
+    let _key = own.world.first_key();
+    let _whole = own.backup();
+    for part in ["authority", "provider", "accipiter"] {
+        done(&own.world.ask(&json!({ "kind": "copy", "module": "ceyx" })));
+        own.put(
+            own.world.layout.exchange(ACCIPITER),
+            "audit.db",
+            "what its command wrote",
+        );
+        let (made, file) = own.send(TASK, json!({ "kind": "backup", "without": [part] }), &[]);
+        done(&made);
+        let before = own.everything();
+        let answer = own.check(&file, None, None);
+        assert_eq!(
+            (&answer["outcome"], &answer["code"], &answer["item"]),
+            (&json!("failed"), &json!("ORN_BKP_INCOMPLETE"), &json!(part))
+        );
+        let begun = own.world.ask(&json!({ "kind": "begin-restore" }));
+        assert_eq!(begun["reason"], "not-checked");
+        assert_eq!(own.everything(), before);
+    }
+}

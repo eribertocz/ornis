@@ -34,6 +34,9 @@ pub(crate) struct KeptRestore {
     pub manifest: String,
     /// The instant of that file.
     pub instant: String,
+    /// What came from the file although an installation keeps it, because it could not be read; `None` before anything changed.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub from_backup: Option<Vec<String>>,
 }
 
 /// The files of each folder of before, by the name of the folder; the content of each in hexadecimal.
@@ -102,6 +105,7 @@ impl KeptRestore {
             key: key.expose(),
             manifest,
             instant,
+            from_backup: None,
         }
     }
 

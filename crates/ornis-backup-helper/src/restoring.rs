@@ -15,8 +15,8 @@ use crate::refusal::Refusal;
 use crate::restore_kept::{Before, KeptRestore};
 use crate::row::Row;
 use ornis_backup::{
-    AUTHORITY, BackupError, Checked, MANIFEST_LIMIT, ORNIS, Opener, Place, RECORD, Receiving, RecoveryKey, SECRETS,
-    Sending, Signer, Signers, copy_wiped, digits, read_backup,
+    AUTHORITY, BackupError, Checked, MANIFEST_LIMIT, ORNIS, Opener, PROVIDER, Place, RECORD, Receiving, RecoveryKey,
+    SECRETS, Sending, Signer, Signers, copy_wiped, digits, read_backup,
 };
 use ornis_durable::DocumentError;
 use ornis_local_call::{MESSAGE_LIMIT, Stream};
@@ -187,10 +187,14 @@ impl Helper {
         if manifest.row != row.version {
             return Err(Refusal::OtherRow(manifest.row.as_str().to_owned()));
         }
+        // A partial archive is never restored, whoever chooses it (BKP-5.13).
+        let modules = row.modules().iter().map(|(module, _)| module.as_str());
+        let mut parts = modules.chain([AUTHORITY, PROVIDER]);
+        if let Some(missing) = parts.find(|part| manifest.part(part).is_none()) {
+            return Err(BackupError::Name(missing.to_owned()).into());
+        }
         let modules = to_verify(row, &checked)?.into_iter().map(str::to_owned).collect();
-        let has_provider = manifest
-            .part(ornis_backup::PROVIDER)
-            .is_some_and(|part| !part.files.is_empty());
+        let has_provider = manifest.part(PROVIDER).is_some_and(|part| !part.files.is_empty());
         let signed = checked.signed();
         let told = Told {
             bytes: Some(manifest.bytes()),
@@ -254,8 +258,8 @@ impl Helper {
         Ok(secrets.map(|folder| (folder.owner.as_str(), folder)).collect())
     }
 
-    /// Keep the small files as they are, once: what was before.
-    fn keep_before(&self, row: &Row, task: TaskIdentifier) -> Result<Before, Refusal> {
+    /// Keep the small files as they are, once: what was before, and of the evidence what is `lost`.
+    fn keep_before(&self, row: &Row, task: TaskIdentifier, lost: &[String]) -> Result<Before, Refusal> {
         if let Some(before) = self.parts.kept.before(task)? {
             return Ok(before);
         }
@@ -270,7 +274,7 @@ impl Helper {
             );
         }
         let is_over = self.is_over()?;
-        let left_out = |name: &str| stays(name, is_over, &[]);
+        let left_out = |name: &str| stays(name, is_over, lost);
         before.insert(STATE.to_owned(), small_files(places, state, &left_out, MANIFEST_LIMIT)?);
         let keys = self.parts.kept.bytes()?;
         let keys = keys.map(|keys| (KEYS_FILE.to_owned(), keys)).into_iter().collect();
@@ -288,25 +292,28 @@ impl Helper {
         (task, lost): (TaskIdentifier, &[String]),
         stream: &mut dyn Stream,
     ) -> Result<Told, Refusal> {
-        let restore = self.restoring(task)?;
+        let mut restore = self.restoring(task)?;
         let checked = self.checked_by(task).ok_or(Refusal::NotChecked)?;
-        let (is_over, before) = (self.is_over()?, self.keep_before(row, task)?);
+        let (is_over, before) = (self.is_over()?, self.keep_before(row, task, lost)?);
         let small = self.read_restored(row, (task, &restore, &checked), stream)?;
+        if restore.from_backup.is_none() {
+            // Kept before anything changes: after a cut nobody could tell it any more.
+            restore.from_backup = Some(self.unreadable(lost, (&before, &small))?);
+            self.parts.kept.write_restore(&restore)?;
+        }
+        let from_backup = restore.from_backup.unwrap_or_default();
         let places = self.parts.places.as_ref();
         for (name, folder) in self.secrets_of(row, Some(&before))? {
             let files = small.get(name).cloned().unwrap_or_default();
             places.replace(folder, &files, &|_| false)?;
         }
-        let left_out = |name: &str| stays(name, is_over, lost);
+        let lost = [lost, &from_backup].concat();
+        let left_out = |name: &str| stays(name, is_over, &lost);
         let mut state = small.get(STATE).cloned().unwrap_or_default();
         state.retain(|name, _| !left_out(name));
         places.replace(row.of_ornis()?[1], &state, &left_out)?;
-        let mut from_backup: Vec<String> = lost.iter().filter(|name| state.contains_key(*name)).cloned().collect();
-        if self.put_keys(is_over, &small)? {
-            from_backup.push(Owner::BackupHelper.as_str().to_owned());
-        }
-        if self.takes_authority(Some(&before))? {
-            from_backup.push(Owner::IssuingHelper.as_str().to_owned());
+        if !is_over || from_backup.iter().any(|name| name == Owner::BackupHelper.as_str()) {
+            self.put_keys(&small)?;
         }
         Ok(Told {
             from_backup: is_over.then_some(from_backup),
@@ -314,20 +321,31 @@ impl Helper {
         })
     }
 
-    /// Put the keys of the file in force where there are none, or where those of now cannot be read. Whether it did.
-    fn put_keys(&self, is_over: bool, small: &Before) -> Result<bool, Refusal> {
-        let own = self.parts.kept.keys();
-        if is_over && !matches!(own, Ok(None) | Err(DocumentError::Format)) {
-            return Ok(false);
+    /// What an installation keeps as it is now and comes from the `small` files, because it cannot be read (BKP-5.11).
+    fn unreadable(&self, lost: &[String], (before, small): (&Before, &Before)) -> Result<Vec<String>, Refusal> {
+        if !self.is_over()? {
+            return Ok(Vec::new());
         }
+        let has = |name: &&String| small.get(STATE).is_some_and(|state| state.contains_key(*name));
+        let mut names: Vec<String> = lost.iter().filter(has).cloned().collect();
+        if matches!(self.parts.kept.keys(), Ok(None) | Err(DocumentError::Format)) {
+            names.push(Owner::BackupHelper.as_str().to_owned());
+        }
+        if self.takes_authority(Some(before))? {
+            names.push(Owner::IssuingHelper.as_str().to_owned());
+        }
+        Ok(names)
+    }
+
+    /// Put the keys of the file in force.
+    fn put_keys(&self, small: &Before) -> Result<(), Refusal> {
         let keys = small
             .get(Owner::BackupHelper.as_str())
             .and_then(|files| files.get(KEYS_FILE));
         let keys = keys.ok_or_else(|| BackupError::Content(KEYS_FILE.to_owned()))?;
         serde_json::from_slice::<KeptKeys>(keys).map_err(|_| DocumentError::Format)?;
         self.parts.kept.put(Some(keys))?;
-        self.record_keys()?;
-        Ok(true)
+        self.record_keys()
     }
 
     /// Give what `stream` brings again to the exchange folders, and the small files to who asks.

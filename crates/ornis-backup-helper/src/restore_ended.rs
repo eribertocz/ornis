@@ -41,12 +41,12 @@ impl Helper {
             for (name, folder) in secrets.chain([(CONFIGURATION, configuration)]) {
                 places.replace(folder, &files(name), &|_| false)?;
             }
-            let is_over = self.is_over()?;
-            let left_out = |name: &str| stays(name, is_over, &[]);
-            places.replace(state, &files(STATE), &left_out)?;
-            if !is_over {
-                // Over an installation they never changed, unless nobody could read them.
-                let keys: SmallFiles = files(Owner::BackupHelper.as_str());
+            let (is_over, of_state) = (self.is_over()?, files(STATE));
+            // Of what an installation keeps, only what could not be read was replaced: it is there as it was.
+            let left_out = |name: &str| stays(name, is_over, &[]) && !of_state.contains_key(name);
+            places.replace(state, &of_state, &left_out)?;
+            let keys: SmallFiles = files(Owner::BackupHelper.as_str());
+            if self.parts.kept.bytes()?.as_ref() != keys.get(KEYS_FILE) {
                 self.parts.kept.put(keys.get(KEYS_FILE).map(|keys| keys.as_slice()))?;
             }
         }
