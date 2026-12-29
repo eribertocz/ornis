@@ -172,6 +172,34 @@ impl Person {
         self.passkeys.iter().any(|passkey| passkey.identifier == identifier)
     }
 
+    /// It is deactivated from now on.
+    pub(crate) fn is_deactivated_now(&mut self) {
+        self.is_deactivated = true;
+        self.admission = None;
+        self.owes().closes = true;
+        // Its registration ended with it: with another passkey it is as it was before.
+        if self.standing == Standing::Registering && !self.passkeys.is_empty() {
+            self.standing = Standing::Active;
+        }
+    }
+
+    /// It is removed from now on. Its name stays for the record (ACS-6.3).
+    pub(crate) fn is_removed_now(&mut self) {
+        self.is_removed = true;
+        self.mail = None;
+        self.admission = None;
+        self.passkeys.clear();
+        self.owes().closes = true;
+    }
+
+    /// Its passkey `identifier` is removed, and what was open with it ends.
+    pub(crate) fn loses_passkey(&mut self, identifier: &str) {
+        self.passkeys.retain(|passkey| passkey.identifier != identifier);
+        let owed = self.owes();
+        owed.passkeys.push(identifier.to_owned());
+        owed.renews = true;
+    }
+
     /// What the provider has to be told, to be added to.
     pub(crate) fn owes(&mut self) -> &mut Pending {
         self.pending.get_or_insert_default()

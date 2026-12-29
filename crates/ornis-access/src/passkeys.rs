@@ -145,10 +145,7 @@ impl People {
             if !person.knows(identifier) {
                 return Err(Refused::Person);
             }
-            person.passkeys.retain(|passkey| passkey.identifier != identifier);
-            let owed = person.owes();
-            owed.passkeys.push(identifier.to_owned());
-            owed.renews = true;
+            person.loses_passkey(identifier);
             Ok(())
         })
     }

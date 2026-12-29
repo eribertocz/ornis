@@ -245,15 +245,10 @@ impl People {
     pub fn deactivate(&mut self, subject: &Subject) -> Result<(), Refused> {
         self.keep_one(|people| {
             let person = people.person_mut(subject)?;
-            if std::mem::replace(&mut person.is_deactivated, true) {
+            if person.is_deactivated {
                 return Err(Refused::Person);
             }
-            person.admission = None;
-            person.owes().closes = true;
-            // Its registration ended with it: with another passkey it is as it was before.
-            if person.standing == Standing::Registering && !person.passkeys.is_empty() {
-                person.standing = Standing::Active;
-            }
+            person.is_deactivated_now();
             Ok(())
         })
     }
@@ -272,11 +267,7 @@ impl People {
     pub fn remove(&mut self, subject: &Subject) -> Result<(), Refused> {
         self.keep_one(|people| {
             let person = people.person_mut(subject)?;
-            person.is_removed = true;
-            person.mail = None;
-            person.admission = None;
-            person.passkeys.clear();
-            person.owes().closes = true;
+            person.is_removed_now();
             Ok(())
         })
     }
