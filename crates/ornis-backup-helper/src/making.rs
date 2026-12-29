@@ -7,11 +7,10 @@ use crate::places::{Found, Places};
 use crate::refusal::Refusal;
 use crate::restore_kept::{BEFORE_FOLDER, RESTORE_FILE};
 use crate::row::{Place, Row};
-use crate::streams::Sending;
 use ornis_backup::{
-    AUTHORITY, About, BackupError, BackupInstant, BackupWriter, Method, ORNIS, PROVIDER, RECORD, SECRETS,
+    AUTHORITY, About, BackupError, BackupInstant, BackupWriter, Method, ORNIS, PROVIDER, RECORD, SECRETS, Sending,
 };
-use ornis_local_call::Stream;
+use ornis_local_call::{MESSAGE_LIMIT, Stream};
 use ornis_module::{Folder, Owner};
 use ornis_random::TaskIdentifier;
 use ornis_release_sheet::BackupMethod;
@@ -140,7 +139,11 @@ impl Helper {
         let (installation, signing) = first.ok_or(Refusal::NoRecoveryKey)?;
         let recipients = [&installation.recipient(), &keys.recovery];
         let mut making = Making {
-            writer: BackupWriter::begin(Sending::new(stream), recipients, about)?,
+            writer: BackupWriter::begin(
+                Sending::new(MESSAGE_LIMIT, |piece: &[u8]| stream.send(piece)),
+                recipients,
+                about,
+            )?,
             places: self.parts.places.as_ref(),
             row,
         };

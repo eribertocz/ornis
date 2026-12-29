@@ -3,10 +3,11 @@
 
 use crate::refusal::Refusal;
 use crate::updater::Updater;
-use ornis_backup::{MANIFEST_LIMIT, Manifest, Signer, digits};
+use ornis_backup::{MANIFEST_LIMIT, Manifest, Receiving, Signer, digits};
 use ornis_local_call::{CallerKind, Stream};
 use ornis_updater_files::Installed;
 use serde::Deserialize;
+use std::io::Read;
 
 /// Who signed the manifest of a backup (operation 3): the updater verifies each part by itself.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -20,21 +21,6 @@ pub struct SignedBy {
     pub fingerprint: String,
 }
 
-/// Everything that `stream` gives, up to the empty piece that says that nothing was cut (ARC-1.3).
-fn received(stream: &mut dyn Stream) -> Result<Vec<u8>, Refusal> {
-    let mut manifest = Vec::new();
-    loop {
-        let piece = stream.receive()?;
-        if piece.is_empty() {
-            return Ok(manifest);
-        }
-        if manifest.len() as u64 + piece.len() as u64 > MANIFEST_LIMIT {
-            return Err(Refusal::Invalid);
-        }
-        manifest.extend(piece);
-    }
-}
-
 impl Updater {
     /// Let the backup whose manifest `stream` gives be restored over the row `installed`, which has to be the one that made it.
     pub(crate) fn restore_row(
@@ -43,7 +29,10 @@ impl Updater {
         signed: &SignedBy,
         stream: &mut dyn Stream,
     ) -> Result<(), Refusal> {
-        let manifest = received(stream)?;
+        let mut receiving = Receiving::new(|| stream.receive());
+        let mut manifest = Vec::new();
+        (&mut receiving).take(MANIFEST_LIMIT).read_to_end(&mut manifest)?;
+        receiving.end().map_err(|_| Refusal::Invalid)?;
         let signer = Signer::parse(&signed.signer).map_err(|_| Refusal::Signature)?;
         // Once an installation is complete, what `ornis` says that a person typed counts for nothing (PRC-5.2, 3).
         let is_typed = !installed.complete || caller == CallerKind::Administrator;

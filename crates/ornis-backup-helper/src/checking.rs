@@ -7,10 +7,9 @@ use crate::message::{Told, Typed};
 use crate::places::{Filling, Places};
 use crate::refusal::Refusal;
 use crate::row::Row;
-use crate::streams::Receiving;
 use ornis_backup::{
-    BackupError, Checked, InstallationKey, Method, Opener, Place, RecoveryKey, Signer, SigningKey, copy_wiped,
-    read_backup,
+    BackupError, Checked, InstallationKey, Method, Opener, Place, Receiving, RecoveryKey, Signer, SigningKey,
+    copy_wiped, read_backup,
 };
 use ornis_local_call::Stream;
 use ornis_module::Folder;
@@ -132,7 +131,7 @@ impl Helper {
         self.forget_checked();
         let keys = self.parts.kept.keys()?.ok_or(Refusal::NoRecoveryKey)?;
         let key = Chosen::of(&keys, typed)?;
-        let mut receiving = Receiving::new(stream);
+        let mut receiving = Receiving::new(|| stream.receive());
         let signers: Vec<Signer> = keys.signings.iter().map(SigningKey::signer).collect();
         let checked = read_backup(&mut receiving, &key.openers(), &signers)?;
         receiving.end()?;
@@ -164,7 +163,7 @@ impl Helper {
         let folders = modules.iter().map(|name| row.exchange_of(name));
         let folders: Vec<&Folder> = folders.collect::<Result<_, Refusal>>()?;
         let mut exchanges = Exchanges::new(self.parts.places.as_ref(), folders);
-        let mut receiving = Receiving::new(stream);
+        let mut receiving = Receiving::new(|| stream.receive());
         let put = checked.put(&mut receiving, &key.openers(), &mut exchanges);
         // Without its end it was cut, also after the last file of a module.
         let put = put.and_then(|()| receiving.end());

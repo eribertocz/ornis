@@ -14,13 +14,12 @@ use crate::places::small_files;
 use crate::refusal::Refusal;
 use crate::restore_kept::{Before, KeptRestore};
 use crate::row::Row;
-use crate::streams::{Receiving, Sending};
 use ornis_backup::{
-    AUTHORITY, BackupError, Checked, MANIFEST_LIMIT, ORNIS, Opener, Place, RECORD, RecoveryKey, SECRETS, Signer,
-    Signers, copy_wiped, digits, read_backup,
+    AUTHORITY, BackupError, Checked, MANIFEST_LIMIT, ORNIS, Opener, Place, RECORD, Receiving, RecoveryKey, SECRETS,
+    Sending, Signer, Signers, copy_wiped, digits, read_backup,
 };
 use ornis_durable::DocumentError;
-use ornis_local_call::Stream;
+use ornis_local_call::{MESSAGE_LIMIT, Stream};
 use ornis_module::{Folder, Owner, ProviderPlace};
 use ornis_random::TaskIdentifier;
 use ornis_release_files::Sha256;
@@ -169,7 +168,7 @@ impl Helper {
         };
         let signers: &dyn Fn(&[u8]) -> Vec<Signer> = if begun.is_some() { &any } else { &accepted };
         let inside = format!("{SECRETS}/{}/{KEYS_FILE}", Owner::BackupHelper.as_str());
-        let mut receiving = Receiving::new(stream);
+        let mut receiving = Receiving::new(|| stream.receive());
         let checked = read_backup(&mut receiving, &openers, Signers::Inside(&inside, signers))?;
         receiving.end()?;
         let digest = Sha256::of(&checked.signed().manifest).to_hex();
@@ -206,7 +205,7 @@ impl Helper {
             is_over: Some(self.is_over()?),
             ..Told::default()
         };
-        let mut sending = Sending::new(stream);
+        let mut sending = Sending::new(MESSAGE_LIMIT, |piece: &[u8]| stream.send(piece));
         std::io::Write::write_all(&mut sending, &signed.manifest).map_err(BackupError::from)?;
         sending.end().map_err(BackupError::from)?;
         self.remember_checked(task, checked);
@@ -349,7 +348,7 @@ impl Helper {
             small: Before::new(),
             left: MANIFEST_LIMIT,
         };
-        let mut receiving = Receiving::new(stream);
+        let mut receiving = Receiving::new(|| stream.receive());
         let key = restore.file_key()?;
         let put = checked.put(&mut receiving, &[Opener::File(&key)], &mut restoring);
         let put = put.and_then(|()| receiving.end());

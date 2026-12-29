@@ -30,7 +30,6 @@ mod serving;
 mod serving_linux;
 #[cfg(windows)]
 mod serving_windows;
-mod streams;
 #[cfg(any(target_os = "linux", windows))]
 mod system_places;
 #[cfg(any(target_os = "linux", windows))]
