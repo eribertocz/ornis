@@ -245,7 +245,8 @@ impl Installation {
         }
     }
 
-    /// The backup helper (PRC-5.6): it writes its own folder and those where the copies are, and reads the rest.
+    /// The backup helper (PRC-5.6): a restore writes the places, the secrets and the configurations, and it reads the rest. Each
+    /// is the folder that holds them, because a unit that names one of them would pin it, and a restore gives it another name.
     fn backup_helper(&self) -> Service {
         let owner = Owner::BackupHelper;
         let program = self.layout.program(Owner::Ornis, "ornis-backup-helper");
@@ -254,7 +255,12 @@ impl Installation {
             name: hosted.service.clone(),
             role: Role::BackupHelper,
             owner,
-            writes: vec![self.layout.secrets(owner), self.layout.exchanges()],
+            writes: vec![
+                self.layout.all_secrets(),
+                self.layout.states(),
+                self.layout.configurations().to_owned(),
+                self.layout.exchanges(),
+            ],
             hosted,
             groups: Vec::new(),
             is_read: false,

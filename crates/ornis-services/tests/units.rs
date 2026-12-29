@@ -169,7 +169,7 @@ fn prc_5_3_and_arc_1_2_case_11_the_issuing_helper_accepts_no_connection_and_its_
 }
 
 #[test]
-fn prc_5_6_and_arc_1_2_case_11_the_backup_helper_has_no_network_and_writes_only_where_the_copies_are() {
+fn prc_5_6_and_arc_1_2_case_11_the_backup_helper_has_no_network_and_writes_only_the_declared_places() {
     let unit = unit_of("ornis-backup-helper");
     for (key, value) in [
         (
@@ -192,7 +192,13 @@ fn prc_5_6_and_arc_1_2_case_11_the_backup_helper_has_no_network_and_writes_only_
     ] {
         assert_eq!(values(&unit, key), [value], "{key}");
     }
-    let writes = ["-/var/lib/ornis/secrets/backup-helper", "-/var/lib/ornis/exchange"];
+    // The declared places, and neither the programs, the staging folder nor what the updater keeps.
+    let writes = [
+        "-/var/lib/ornis/secrets",
+        "-/var/lib/ornis/state",
+        "-/etc/ornis",
+        "-/var/lib/ornis/exchange",
+    ];
     assert_eq!(values(&unit, "ReadWritePaths"), writes);
     assert_eq!(values(&unit, "User"), Vec::<&str>::new(), "it is of the system");
 }
