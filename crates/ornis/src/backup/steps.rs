@@ -29,6 +29,8 @@ pub(crate) struct Making {
     pub plan: Plan,
     /// What is made.
     pub kind: Kind,
+    /// The parts that a person said that are left out, because nobody can read them (BKP-5.13).
+    pub without: Vec<String>,
     /// The backup that was written and checked, until `keep` keeps it.
     pub made: Mutex<Option<KeptBackup>>,
 }
@@ -127,7 +129,8 @@ pub(crate) fn copy(making: &Making, task: TaskIdentifier) -> Result<(), Failure>
         let module = name.to_owned();
         doors.ask_for(task, &Ask::Empty { module }, name).map(drop)
     };
-    if doors.office.layout().provider_settings().exists() {
+    let has_provider = doors.office.layout().provider_settings().exists();
+    if has_provider && !making.without.iter().any(|without| without == PROVIDER) {
         empty(PROVIDER)?;
         doors.run(task, &Owner::Provider.command("export"))?;
     }
@@ -210,7 +213,8 @@ pub(crate) fn write(making: &Making, task: TaskIdentifier) -> Result<(), Failure
     let failed = |error| failure_of(error, OWN_PART);
     doors.copy_record()?;
     let mut writing = Writing::new(doors.volumes.create(&folder.path, &unfinished()?)?);
-    let answer = ask(doors.helper.as_ref(), task, &Ask::Backup {}, &mut writing);
+    let without = making.without.clone();
+    let answer = ask(doors.helper.as_ref(), task, &Ask::Backup { without }, &mut writing);
     let (bytes, sha256) = match (answer.as_ref(), writing.end()) {
         // What the disk says comes before what the helper says of a caller that left.
         (_, Err(Some(error))) => return Err(error.into()),

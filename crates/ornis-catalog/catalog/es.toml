@@ -176,6 +176,8 @@
 "error.restore-check-code.next" = "Escanee o escriba el código de comprobación de la hoja de ese momento. Si es el correcto, no use esta copia: puede haberla hecho otra persona."
 "error.restore-damaged.happened" = "Esta copia de seguridad está dañada. Nada cambió."
 "error.restore-damaged.next" = "Elija otra copia de seguridad."
+"restore.partial-question" = "Ornis no puede leer {item}, así que no puede guardarlo. Todo lo demás se guarda en un archivo. Esta restauración no se puede deshacer."
+"restore.partial-kept" = "Lo que se pudo leer se guardó en {file}. Esta restauración no se puede deshacer."
 "notice.recovery-key-test" = "Compruebe que su clave de recuperación todavía abre las copias de seguridad. Tenga a mano la hoja de recuperación."
 "notice.backup-none-in-folder" = "La carpeta nueva {folder} todavía no tiene ninguna copia de seguridad. Haga una ahora."
 "error.recovery-key-other.happened" = "Esa no es la clave de recuperación en uso. Nada cambió."

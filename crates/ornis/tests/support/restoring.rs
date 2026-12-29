@@ -246,7 +246,12 @@ impl Folders {
             .map(|restore| restore.key.expose().to_string())
     }
 
-    fn backup(&self, helper: &backups::Helper, clock: &ManualClock) -> Vec<u8> {
+    fn backup(&self, (helper, clock): (&backups::Helper, &ManualClock), without: &Value) -> Vec<u8> {
+        let has = |part: &str| {
+            without
+                .as_array()
+                .is_none_or(|parts| !parts.iter().any(|known| *known == *part))
+        };
         let version = || Version::parse("0.3.0").expect("a version");
         let about = About {
             installation: "tejidos".into(),
@@ -262,6 +267,9 @@ impl Folders {
         things.signers.push(signing.signer());
         let mut writer = BackupWriter::begin(Vec::new(), recipients, about).expect("begun");
         let mut part = |name: &str, method, files: Files| {
+            if !has(name) {
+                return;
+            }
             writer.part(name, version(), method).expect("a part");
             for (path, bytes) in files {
                 writer.file(&path, bytes.len() as u64, &mut &bytes[..]).expect("a file");
@@ -286,7 +294,8 @@ impl Folders {
         let exported = exported.map(|number| ("export".to_owned(), number.into_bytes()));
         part("provider", Method::Commands, exported.into_iter().collect());
         for (module, method) in &helper.modules {
-            let state = things.exchange.get(module).expect("a copy").clone();
+            let state = things.exchange.get(module).cloned().unwrap_or_default();
+            assert!(!state.is_empty() || !has(module), "a copy of {module}");
             part(module, *method, [("state".to_owned(), state.into_bytes())].into());
         }
         writer.finish(signing).expect("finished").1
@@ -476,7 +485,7 @@ impl Folders {
                 Ok(json!({}))
             }
             "backup" => {
-                let bytes = self.backup(helper, clock);
+                let bytes = self.backup((helper, clock), &operation["without"]);
                 for piece in bytes.chunks(100_000).chain([&[][..]]) {
                     pieces.take(piece).map_err(|_| json!({ "reason": "system" }))?;
                 }

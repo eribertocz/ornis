@@ -29,6 +29,8 @@ pub(super) struct Before {
     pub ran: Vec<String>,
     /// How many archives the list had.
     pub archives: usize,
+    /// The parts that nobody can read, and that a person said that the archive goes without (BKP-5.13).
+    pub without: Vec<String>,
 }
 
 /// What the memory has, and a cut forgets.
@@ -44,6 +46,8 @@ pub(super) struct Known {
     pub has_ended: bool,
     /// What was done after the backup, once the file is in its place.
     pub after: Option<After>,
+    /// The part of now that the archive could not have (BKP-5.13).
+    pub unreadable: Option<String>,
     /// Who had something that was given after the backup, and has it no more (BKP-5.12).
     pub not_given: Vec<Subject>,
     /// What came from the file although an installation keeps it, because it could not be read (BKP-5.11).
@@ -78,7 +82,7 @@ impl Restoring {
     pub fn target(&self) -> Target {
         let item = match self.source.kind {
             Kind::Backup => "backup",
-            Kind::Archive => "archive",
+            Kind::Archive | Kind::Partial => "archive",
         };
         let target = Target::new().with(TargetMember::Since, self.since.written());
         target.with(TargetMember::Item, item)

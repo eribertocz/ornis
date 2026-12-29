@@ -1,7 +1,7 @@
 //! Why the helper did not do what was asked.
 
 use crate::message::{Answer, Outcome};
-use ornis_backup::BackupError;
+use ornis_backup::{AUTHORITY, BackupError};
 use ornis_durable::DocumentError;
 use ornis_findings::Code;
 use std::fmt;
@@ -97,6 +97,7 @@ impl Refusal {
                 | BackupError::Files(item)
                 | BackupError::Checksum(item),
             ) => Some(item.clone()),
+            Self::AuthorityLost => Some(AUTHORITY.to_owned()),
             _ => None,
         };
         Answer {

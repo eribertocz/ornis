@@ -6,7 +6,7 @@
 
 mod support;
 
-use ornis_backup::{BackupError, FileKey, Opener, Place, Signer, Signers, read_backup};
+use ornis_backup::{BackupError, BackupWriter, FileKey, Manifest, Method, Opener, Place, Signer, Signers, read_backup};
 use support::{Keys, backup, files, try_backup};
 
 /// After a cut nobody has the key that a person typed: that of the file reads it again, and nothing else.
@@ -84,4 +84,46 @@ fn bkp_5_1_case_3_who_signed_a_backup_is_found_inside_and_accepted_by_its_finger
     let opener = Opener::Installation(&keys.installation);
     let read = read_backup(&foreign[..], &[opener], Signers::Inside("ornis/zz-keys", &signers));
     assert_eq!(read, Err(BackupError::Signature));
+}
+
+/// BKP-5.13: only the parts that nobody could read are not there, and never the state, the record nor the secrets.
+#[test]
+fn bkp_5_13_an_archive_may_be_without_the_authority_the_provider_or_a_module_and_nothing_else() {
+    let keys = Keys::new();
+    let made = |parts: &[&str]| -> Result<(Manifest, Vec<u8>), BackupError> {
+        let recipients = (keys.installation.recipient(), keys.recovery.recipient());
+        let mut writer = BackupWriter::begin(Vec::new(), [&recipients.0, &recipients.1], support::about())?;
+        for part in parts {
+            writer.part(part, support::version("0.3.0"), Method::None)?;
+        }
+        writer.finish(&keys.signing)
+    };
+    for parts in [
+        &["ornis", "record", "authority", "secrets", "provider", "ceyx"][..],
+        &["ornis", "record", "secrets", "provider"],
+        &["ornis", "record", "authority", "secrets", "ceyx"],
+        &["ornis", "record", "secrets"],
+    ] {
+        let (manifest, file) = made(parts).expect("made");
+        let names: Vec<&str> = manifest.parts.iter().map(|part| part.name.as_str()).collect();
+        assert_eq!(names, parts);
+        let read = read_backup(&file[..], &[Opener::Recovery(&keys.recovery)], &[keys.signing.signer()]);
+        assert_eq!(read.expect("read").manifest(), &manifest);
+    }
+    for (parts, error) in [
+        (&["record"][..], BackupError::Name("record".into())),
+        (&["ornis", "secrets"], BackupError::Name("secrets".into())),
+        (&["ornis", "record", "provider"], BackupError::Name("provider".into())),
+        (
+            &["ornis", "record", "secrets", "authority"],
+            BackupError::Name("authority".into()),
+        ),
+        (
+            &["ornis", "record", "secrets", "ceyx", "provider"],
+            BackupError::Name("provider".into()),
+        ),
+        (&["ornis", "record"], BackupError::Format),
+    ] {
+        assert_eq!(made(parts).err(), Some(error), "{parts:?}");
+    }
 }

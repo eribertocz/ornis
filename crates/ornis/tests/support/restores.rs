@@ -17,7 +17,7 @@ pub use rotations::rotating;
 use ornis::backup::{Backups, BackupsFile, KeptBackup, Kind};
 use ornis::identity::{Asker, Codes, PeopleFile, PeopleService, Shared};
 use ornis::network::address::Address;
-use ornis::restore::{Allowed, Found, NotRestored, Reopened, RestoreDoors, Restored, Restores, Source, Typed};
+use ornis::restore::{Allowed, Found, NotRestored, Order, Reopened, RestoreDoors, Restored, Restores, Source, Typed};
 use ornis::rotation::Rotations;
 use ornis_access::{Assignment, ConfirmedAction, FreshSignIn, Invited, People, Subject};
 use ornis_clock::Clock;
@@ -342,12 +342,28 @@ impl Running {
 
     pub fn restore_found(&self, found: &Found, typed: Option<Typed>) -> Result<Restored, NotRestored> {
         let allowed = Allowed::Confirmed(rotations::authorized(ConfirmedAction::Restore));
-        self.restores.restore(&Tasks(self), allowed, (found, typed))
+        self.restore_as(allowed, found, typed)
     }
 
     /// Restore with another permission.
     pub fn restore_as(&self, allowed: Allowed, found: &Found, typed: Option<Typed>) -> Result<Restored, NotRestored> {
-        self.restores.restore(&Tasks(self), allowed, (found, typed))
+        self.restore_without(allowed, (found, typed), &[])
+    }
+
+    /// Restore, whose archive goes without these parts.
+    pub fn restore_without(
+        &self,
+        allowed: Allowed,
+        (found, typed): (&Found, Option<Typed>),
+        without: &[&str],
+    ) -> Result<Restored, NotRestored> {
+        let order = Order {
+            allowed,
+            found: found.clone(),
+            typed,
+            without: without.iter().map(|part| (*part).to_owned()).collect(),
+        };
+        self.restores.restore(&Tasks(self), order)
     }
 
     pub fn go_on(&self) -> Option<Result<Restored, NotRestored>> {

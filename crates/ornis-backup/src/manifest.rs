@@ -25,6 +25,19 @@ pub const SECRETS: &str = "secrets";
 pub const PROVIDER: &str = "provider";
 /// The parts that are of no module, in the order of the tar. All are there, also an empty one.
 pub(crate) const OWN: [&str; 5] = [ORNIS, RECORD, AUTHORITY, SECRETS, PROVIDER];
+/// Those of them that a partial archive may not have (BKP-5.13).
+const LEFT_OUT: [&str; 2] = [AUTHORITY, PROVIDER];
+
+/// Whether the parts of `names` that are not of a module come first and in their order, each that has to be there among them;
+/// while the archive `is_open`, more may come.
+pub(crate) fn are_in_order(names: &[&str], is_open: bool) -> bool {
+    let mut left = names.iter().peekable();
+    let is_next = |own: &&str| {
+        let is_it = left.next_if_eq(&own).is_some();
+        is_it || LEFT_OUT.contains(own) || (is_open && left.peek().is_none())
+    };
+    OWN.iter().all(is_next) && left.all(|name| !OWN.contains(name))
+}
 
 /// How the state in a part was copied (DLV-10.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,7 +129,7 @@ impl Manifest {
         let names: Vec<&str> = self.parts.iter().map(|part| part.name.as_str()).collect();
         let is_once = |name: &&str| names.iter().filter(|known| known == &name).count() == 1;
         self.manifest == MANIFEST_VERSION
-            && names.get(..OWN.len()) == Some(&OWN)
+            && are_in_order(&names, false)
             && names.iter().all(is_once)
             && self.parts.iter().all(Part::is_right)
     }

@@ -1,7 +1,7 @@
 //! The last step of a backup: its name and its place in the list, and the deletion of the old ones (BKP-1.1, BKP-1.9).
 
 use super::doors::{BackupDoors, FAILED};
-use super::kept::{BackupsFile, Ended, KeptBackup, Kind};
+use super::kept::{BackupsFile, Ended, KeptBackup};
 use super::steps::{Making, unfinished};
 use ornis_backup::{FileDigest, Kept, to_delete};
 use ornis_durable::{Disk, DiskError};
@@ -106,7 +106,7 @@ pub(super) fn delete_old(doors: &BackupDoors, made: &KeptBackup, keep: Kept) {
     let is_of_another = |backup: &KeptBackup| backup.recovery.is_some() && backup.recovery != made.recovery;
     let is_old = |backup: &KeptBackup| old.contains(&backup.instant) || is_of_another(backup);
     let old = kept.here().filter(|backup| is_old(backup));
-    let old = old.chain(kept.here_of(Kind::Archive).filter(|archive| is_of_another(archive)));
+    let old = old.chain(kept.archives().filter(|archive| is_of_another(archive)));
     let gone: Vec<&KeptBackup> = old.filter(|backup| delete(disk.as_ref(), backup).is_ok()).collect();
     // On a full disk the list still names files that are gone, which is no failure at the next time.
     let _kept = doors.kept.change(|kept| {

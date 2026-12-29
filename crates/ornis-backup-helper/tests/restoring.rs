@@ -471,3 +471,43 @@ fn prc_5_6_and_pri_6_a_restore_tells_ornis_no_secret() {
         "the recovery key is kept nowhere"
     );
 }
+
+/// BKP-5.13: a damaged authority is named, and left out only when that is asked.
+#[test]
+fn bkp_5_13_what_cannot_be_read_is_named_and_left_out_when_it_is_asked() {
+    use std::sync::atomic::Ordering;
+    let own = Restored::new(true, 0);
+    let key = own.world.first_key();
+    let _whole = own.backup();
+    own.world.is_authority_lost.store(true, Ordering::SeqCst);
+    let copy = |module: &str| done(&own.world.ask(&json!({ "kind": "copy", "module": module })));
+    let left = || {
+        own.put(
+            own.world.layout.exchange(ACCIPITER),
+            "audit.db",
+            "what its command wrote",
+        )
+    };
+    (copy("ceyx"), left());
+    let refused = own.world.ask(&json!({ "kind": "backup" }));
+    assert_eq!(
+        (&refused["outcome"], &refused["item"]),
+        (&json!("failed"), &json!("authority"))
+    );
+    (copy("ceyx"), left());
+    let asked = json!({ "kind": "backup", "without": ["authority", "accipiter"] });
+    let (made, file) = own.send(TASK, asked, &[]);
+    done(&made);
+    let checked = own.world.read(&file, &key);
+    let parts: Vec<&str> = checked.manifest().parts.iter().map(|part| part.name.as_str()).collect();
+    assert!(
+        !parts.contains(&"authority") && !parts.contains(&"accipiter"),
+        "{parts:?}"
+    );
+    assert!(
+        ["ornis", "record", "secrets", "ceyx"]
+            .iter()
+            .all(|part| parts.contains(part)),
+        "{parts:?}"
+    );
+}

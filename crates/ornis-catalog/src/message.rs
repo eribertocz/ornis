@@ -70,6 +70,12 @@ impl ErrorMessage {
         self.key
     }
 
+    /// The value of the placeholder `{name}`, when it was given.
+    pub fn value(&self, name: &str) -> Option<&str> {
+        let known = self.values.iter().find(|(known, _)| *known == name);
+        known.map(|(_, value)| value.as_str())
+    }
+
     /// The code of the registry shown beside the text.
     pub const fn code(&self) -> Option<&'static str> {
         self.code

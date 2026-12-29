@@ -75,6 +75,7 @@ impl Backups {
             doors: self.doors.clone(),
             plan: self.doors.plan()?,
             kind: Kind::Backup,
+            without: Vec::new(),
             made: Mutex::default(),
         });
         let (steps, finish_from) = steps(&making);

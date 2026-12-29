@@ -28,13 +28,14 @@ const PROVIDER: &str = "provider";
 const RAN: &str = "ran";
 const ARCHIVES: &str = "archives";
 const ACTOR: &str = "actor";
+const WITHOUT: &str = "without";
 const ARCHIVE: &str = "archive";
 const BACKUP: &str = "backup";
 
 impl Restoring {
     fn parameters(&self) -> Option<Parameters> {
         let kind = match self.source.kind {
-            Kind::Archive => ARCHIVE,
+            Kind::Archive | Kind::Partial => ARCHIVE,
             Kind::Backup => BACKUP,
         };
         let parameters = [
@@ -46,6 +47,7 @@ impl Restoring {
             (PROVIDER, self.before.has_provider.to_string()),
             (RAN, self.before.ran.join(",")),
             (ARCHIVES, self.before.archives.to_string()),
+            (WITHOUT, self.before.without.join(",")),
             (ACTOR, serde_json::to_string(&self.actor).ok()?),
         ];
         Some(parameters.map(|(name, value)| (name.to_owned(), value)).into())
@@ -59,7 +61,10 @@ impl Restoring {
             BACKUP => Kind::Backup,
             _ => return None,
         };
-        let ran = text(RAN)?.split(',').filter(|name| !name.is_empty());
+        let names = |name| -> Option<Vec<String>> {
+            let names = text(name)?.split(',').filter(|name| !name.is_empty());
+            Some(names.map(str::to_owned).collect())
+        };
         Some(Self {
             doors: doors.clone(),
             engine: engine.clone(),
@@ -72,7 +77,8 @@ impl Restoring {
             before: Before {
                 is_over: text(IS_OVER)?.parse().ok()?,
                 has_provider: text(PROVIDER)?.parse().ok()?,
-                ran: ran.map(str::to_owned).collect(),
+                ran: names(RAN)?,
+                without: names(WITHOUT)?,
                 archives: text(ARCHIVES)?.parse().ok()?,
             },
             actor: serde_json::from_str(text(ACTOR)?).ok()?,

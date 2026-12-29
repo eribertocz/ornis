@@ -36,9 +36,15 @@ struct Making<'making, W: Write> {
     writer: BackupWriter<W>,
     places: &'making dyn Places,
     row: &'making Row,
+    /// The parts that are left out.
+    without: &'making [String],
 }
 
 impl<W: Write> Making<'_, W> {
+    fn has(&self, part: &str) -> bool {
+        !self.without.iter().any(|without| without == part)
+    }
+
     /// Add everything of `folder` but what is `left_out` to this part, below `prefix`. Whether there was anything.
     fn add(&mut self, folder: &Folder, prefix: &str, left_out: &dyn Fn(&str) -> bool) -> Result<bool, BackupError> {
         let mut is_any = false;
@@ -66,7 +72,9 @@ impl<W: Write> Making<'_, W> {
         // `ornis` copies it there while it writes no entry: the file of its state grows meanwhile.
         let exchange = self.row.exchange(Owner::Ornis)?;
         self.add(exchange, "", &|name| !RECORD_FILES.contains(&name))?;
-        self.writer.part(AUTHORITY, self.row.version.clone(), Method::None)?;
+        if self.has(AUTHORITY) {
+            self.writer.part(AUTHORITY, self.row.version.clone(), Method::None)?;
+        }
         if let Some(Authority { root, sealed }) = authority {
             for (path, text) in [("root-key.age", sealed), ("root.pem", Some(root))] {
                 if let Some(text) = text {
@@ -96,6 +104,9 @@ impl<W: Write> Making<'_, W> {
     }
 
     fn of_provider(&mut self) -> Result<(), Refusal> {
+        if !self.has(PROVIDER) {
+            return Ok(());
+        }
         let Some(version) = self.row.provider.clone() else {
             return Ok(self.writer.part(PROVIDER, self.row.version.clone(), Method::None)?);
         };
@@ -105,6 +116,9 @@ impl<W: Write> Making<'_, W> {
 
     fn of_modules(&mut self) -> Result<(), Refusal> {
         for (module, sheet) in self.row.modules() {
+            if !self.has(module.as_str()) {
+                continue;
+            }
             let method = match sheet.backup() {
                 BackupMethod::None => Method::None,
                 BackupMethod::Commands => Method::Commands,
@@ -120,15 +134,16 @@ impl<W: Write> Making<'_, W> {
 }
 
 impl Helper {
-    /// Make the backup of now, and give it to `stream` as it is made.
-    pub(crate) fn backup(&self, row: &Row, stream: &mut dyn Stream) -> Result<Told, Refusal> {
+    /// Make the backup of now but the parts `without`, and give it to `stream` as it is made.
+    pub(crate) fn backup(&self, row: &Row, without: &[String], stream: &mut dyn Stream) -> Result<Told, Refusal> {
         let keys = self.parts.kept.keys()?.filter(|keys| keys.is_confirmed);
         let keys = keys.ok_or(Refusal::NoRecoveryKey)?;
         if row.name.is_empty() {
             return Err(Refusal::NoAddress);
         }
         self.record_keys()?;
-        let authority = (self.parts.authority)()?;
+        let has_authority = !without.iter().any(|without| without == AUTHORITY);
+        let authority = if has_authority { (self.parts.authority)()? } else { None };
         let about = About {
             installation: row.name.clone(),
             instant: BackupInstant::of(self.parts.clock.now()),
@@ -147,6 +162,7 @@ impl Helper {
             )?,
             places: self.parts.places.as_ref(),
             row,
+            without,
         };
         making.of_ornis(authority)?;
         making.of_provider()?;

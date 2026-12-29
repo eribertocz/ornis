@@ -68,7 +68,11 @@ pub enum Ask {
         module: String,
     },
     /// Make the backup, of what the exchange folders hold and of everything of `ornis`, and give it as a stream.
-    Backup {},
+    Backup {
+        /// The parts that nobody can read, when a person said that the archive goes on without them (BKP-5.13).
+        #[serde(default)]
+        without: Vec<String>,
+    },
     /// Read the backup that comes as a stream, and check its signature and every checksum (BKP-3.1).
     Check {
         /// The recovery key, to prove that it still opens the backups (BKP-3.2); without it, that of the computer.
@@ -122,7 +126,7 @@ impl Ask {
             Self::Measure {} => "measure",
             Self::Empty { .. } => "empty",
             Self::Copy { .. } => "copy",
-            Self::Backup {} => "backup",
+            Self::Backup { .. } => "backup",
             Self::Check { .. } => "check",
             Self::Open { .. } => "open",
             Self::Clear {} => "clear",

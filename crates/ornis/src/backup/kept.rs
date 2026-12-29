@@ -39,6 +39,8 @@ pub enum Kind {
     Backup,
     /// What was before a restore (BKP-5.2): only a person deletes it, or another recovery key.
     Archive,
+    /// The same without a part that nobody could read (BKP-5.13): nothing is undone from it.
+    Partial,
 }
 
 /// One backup.
@@ -73,7 +75,7 @@ impl KeptBackup {
     pub fn file(&self) -> Result<FileName, DiskError> {
         let name = match self.kind {
             Kind::Backup => backup_name(self.instant),
-            Kind::Archive => archive_name(self.instant),
+            Kind::Archive | Kind::Partial => archive_name(self.instant),
         };
         FileName::new(&name).ok_or(DiskError::Refused)
     }
@@ -115,6 +117,13 @@ impl Backups {
     /// The backups of the folder in use; an archive never counts as one (BKP-1.1).
     pub fn here(&self) -> impl DoubleEndedIterator<Item = &KeptBackup> {
         self.here_of(Kind::Backup)
+    }
+
+    /// Every archive of the folder in use, the partial ones too.
+    pub fn archives(&self) -> impl DoubleEndedIterator<Item = &KeptBackup> {
+        let folder = self.folder.as_ref().map(|folder| &folder.path);
+        let is_one = move |backup: &&KeptBackup| Some(&backup.folder) == folder && backup.kind != Kind::Backup;
+        self.backups.iter().filter(is_one)
     }
 
     /// Those of the folder in use that are of `kind`.

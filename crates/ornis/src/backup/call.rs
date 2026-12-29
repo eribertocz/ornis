@@ -50,7 +50,11 @@ pub enum Ask {
         module: String,
     },
     /// Make the backup, which comes as a stream.
-    Backup {},
+    Backup {
+        /// The parts that nobody can read, which only an archive may leave out (BKP-5.13).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        without: Vec<String>,
+    },
     /// Check the backup that goes as a stream.
     Check {
         /// The recovery key that a person typed; without it, that of the computer.

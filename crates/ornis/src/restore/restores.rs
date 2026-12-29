@@ -1,12 +1,12 @@
 //! Restoring a backup, and undoing that (BKP-5.1, BKP-5.2, BKP-5.5): what each asks before it begins, and how it ended.
 
 use super::assistant::RESTORE_TASK;
+use super::desk::Order;
 use super::doors::RestoreDoors;
 use super::file::{Found, NotRead, Source, Typed};
 use super::putting::{Before, Known, Restoring};
 use super::waits::{Waits, WaitsFor};
-use crate::backup::keeping::{delete, forget_archives, is_whole};
-use crate::backup::{Backups, KeptBackup, Kind};
+use crate::backup::{Backups, Kind};
 use crate::identity::{Authorized, PeopleError, ProviderPage};
 use ornis_access::{ConfirmationRequired, ConfirmedAction, Subject};
 use ornis_backup::BackupInstant;
@@ -14,9 +14,10 @@ use ornis_backup::BackupInstant;
 use ornis_findings::Code;
 use ornis_one_time_link::{Kept, Purpose};
 use ornis_random::TaskIdentifier;
-use ornis_record::{Action, Actor, NewEntry, Target, TargetMember};
+use ornis_record::Actor;
 use ornis_services::Phase;
 use ornis_task::{Assistant, Assistants, Engine, Failure, Parameters, RoomNeeded, Settled, TaskError};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Who may restore (BKP-5.2).
@@ -37,6 +38,8 @@ pub struct Restored {
     pub from_backup: Vec<String>,
     /// Who had something that was given after that instant, and has it no more (BKP-5.12).
     pub not_given: Vec<Subject>,
+    /// The name of the file with what could be read of before, when a part could not: nothing is undone from it (BKP-5.13).
+    pub partial_archive: Option<String>,
 }
 
 /// Why nothing is restored, or not yet.
@@ -80,7 +83,16 @@ pub struct Restores {
     waits: Waits,
     /// The restore that this program began or goes on with: what it knows is lost with a cut alone.
     current: Arc<Mutex<Option<Arc<Restoring>>>>,
-    last: Arc<Mutex<Option<Result<Restored, NotRestored>>>>,
+    memory: Arc<Mutex<Memory>>,
+}
+
+/// What the program remembers of a restore after it ended.
+#[derive(Default)]
+struct Memory {
+    /// How the last one ended.
+    last: Option<Result<Restored, NotRestored>>,
+    /// The parts of now that stopped one because nobody could read them: only these may be left out (BKP-5.13).
+    unreadable: BTreeSet<String>,
 }
 
 impl Allowed {
@@ -106,7 +118,7 @@ impl Restores {
             engine,
             waits: Waits::default(),
             current: Arc::default(),
-            last: Arc::default(),
+            memory: Arc::default(),
         }
     }
 
@@ -114,7 +126,16 @@ impl Restores {
         self.current.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn draw(&self) -> Result<TaskIdentifier, NotRead> {
+    fn memory(&self) -> MutexGuard<'_, Memory> {
+        self.memory.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Remember what `earlier` does: the program made these again after a restore.
+    pub(crate) fn follow(&mut self, earlier: &Self) {
+        self.memory = earlier.memory.clone();
+    }
+
+    pub(super) fn draw(&self) -> Result<TaskIdentifier, NotRead> {
         TaskIdentifier::draw(self.doors.backups.randomness.as_ref()).map_err(|_| NotRead::Absent)
     }
 
@@ -124,29 +145,19 @@ impl Restores {
         self.doors.check(self.draw()?, source, typed)
     }
 
-    /// The archive that undoes the last restore: the last one of the folder in use whose file is there, as the list says it.
-    pub fn archive(&self) -> Option<Source> {
-        let (folder, disk) = self.doors.backups.folder().ok()?;
-        let kept = self.doors.backups.kept.now();
-        let is_there = |archive: &&KeptBackup| is_whole(disk.as_ref(), archive).unwrap_or(false);
-        let last = kept.here_of(Kind::Archive).rfind(is_there)?;
-        Some(Source {
-            folder: folder.path,
-            file: last.file().ok()?,
-            kind: Kind::Archive,
-        })
-    }
-
-    /// Restore the file that was `found`, for who is `allowed`. Nothing else of `ornis` may follow the installation meanwhile.
-    pub fn restore(
-        &self,
-        assistants: &dyn Assistants,
-        allowed: Allowed,
-        (found, typed): (&Found, Option<Typed>),
-    ) -> Result<Restored, NotRestored> {
-        let (actor, link) = allowed.actor(typed.as_ref()).map_err(NotRestored::Unconfirmed)?;
+    /// Do what `order` asks. Nothing else of `ornis` may follow the installation meanwhile.
+    pub fn restore(&self, assistants: &dyn Assistants, order: Order) -> Result<Restored, NotRestored> {
+        let (actor, link) = order
+            .allowed
+            .actor(order.typed.as_ref())
+            .map_err(NotRestored::Unconfirmed)?;
+        // A part is never left out before a restore stopped because of it, and somebody read that.
+        let is_known = order.without.iter().all(|part| self.memory().unreadable.contains(part));
+        is_known
+            .then_some(())
+            .ok_or(NotRestored::Unconfirmed(ConfirmationRequired))?;
         self.waits.clear();
-        let begun = self.begin(found, (actor.clone(), link), typed);
+        let begun = self.begin(&order.found, (actor.clone(), link), (order.typed, order.without));
         let (restoring, room) = begun.map_err(|failure| NotRestored::Refused(vec![failure]))?;
         let Some(assistant) = restoring.assistant(room) else {
             return Err(NotRestored::File(NotRead::Absent));
@@ -160,7 +171,7 @@ impl Restores {
         &self,
         found: &Found,
         (actor, link): (Actor, Option<Kept>),
-        typed: Option<Typed>,
+        (typed, without): (Option<Typed>, Vec<String>),
     ) -> Result<(Arc<Restoring>, Vec<RoomNeeded>), Failure> {
         let doors = &self.doors.backups;
         let manager = &doors.office.services.manager;
@@ -175,7 +186,8 @@ impl Restores {
             is_over: found.is_over,
             has_provider: doors.office.layout().provider_settings().exists(),
             ran: ran.map(|service| service.module).collect(),
-            archives: known.backups.iter().filter(|known| known.kind == Kind::Archive).count(),
+            archives: known.backups.iter().filter(|known| known.kind != Kind::Backup).count(),
+            without,
         };
         let restoring = Restoring {
             doors: self.doors.clone(),
@@ -230,6 +242,7 @@ impl Restores {
                     since: restoring.since,
                     from_backup: std::mem::take(&mut known.from_backup),
                     not_given: std::mem::take(&mut known.not_given),
+                    partial_archive: self.partial_archive(),
                 })
             }
             (Err(TaskError::Refused(failures)), _) => Err(NotRestored::Refused(failures)),
@@ -243,8 +256,13 @@ impl Restores {
             ))
         ) {
             self.waits.clear();
-            *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(ended.clone());
-            *self.current() = None;
+            let ended_one = self.current().take();
+            let mut memory = self.memory();
+            memory.last = Some(ended.clone());
+            match ended_one.and_then(|restoring| restoring.known().unreadable.take()) {
+                Some(part) => memory.unreadable.insert(part),
+                None => std::mem::take(&mut memory.unreadable).is_empty(),
+            };
         }
         ended
     }
@@ -256,7 +274,7 @@ impl Restores {
 
     /// How the last restore ended, since this program started.
     pub fn last(&self) -> Option<Result<Restored, NotRestored>> {
-        self.last.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.memory().last.clone()
     }
 
     /// Whether a restore goes on, or waits.
@@ -315,43 +333,6 @@ impl Restores {
             page
         }))
     }
-
-    /// Delete `archive`, for an administrator that confirmed it: the restore before it is not undone any more (BKP-5.2).
-    pub fn delete_archive(&self, authorized: Authorized, archive: &Source) -> Result<(), NotDeleted> {
-        let actor = authorized.actor_of(ConfirmedAction::DeleteArchive);
-        let actor = actor.map_err(NotDeleted::Unconfirmed)?;
-        let doors = &self.doors.backups;
-        let (_, disk) = doors.folder().map_err(NotDeleted::Failed)?;
-        let kept = doors.kept.now();
-        let is_it =
-            |known: &&KeptBackup| known.folder == archive.folder && known.file().is_ok_and(|file| file == archive.file);
-        let known = kept.here_of(Kind::Archive).find(is_it).ok_or(NotDeleted::Unknown)?;
-        // The entry comes first: nothing is deleted that the record does not say.
-        let entry = NewEntry {
-            actor,
-            action: Action::ArchiveRemoved,
-            target: Target::new().with(TargetMember::Item, known.instant.written()),
-            task: self.draw().map_err(|_| NotDeleted::Unknown)?,
-        };
-        let mut record = self.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
-        let written = record.append(self.engine.clock.as_ref(), entry);
-        written.map_err(|error| NotDeleted::Failed(error.0.into()))?;
-        drop(record);
-        delete(disk.as_ref(), known).map_err(NotDeleted::Failed)?;
-        let forgotten = forget_archives(&doors.kept, std::slice::from_ref(known));
-        forgotten.map_err(|error| NotDeleted::Failed(error.into()))
-    }
-}
-
-/// Why an archive was not deleted.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NotDeleted {
-    /// It was not confirmed.
-    Unconfirmed(ConfirmationRequired),
-    /// The list has no such archive in the folder in use.
-    Unknown,
-    /// The disk failed, or the folder is not there.
-    Failed(Failure),
 }
 
 impl Assistants for Restores {

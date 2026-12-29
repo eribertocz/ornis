@@ -96,10 +96,11 @@
             "pattern": "^[0-9a-f]{64}$"
           },
           "kind": {
-            "description": "What it is: a backup, or what was before a restore (BKP-5.2). The name of its file follows from it.",
+            "description": "What it is: a backup, or what was before a restore, whole or without a part that nobody could read (BKP-5.2, BKP-5.13). The name of its file follows from it.",
             "enum": [
               "backup",
-              "archive"
+              "archive",
+              "partial"
             ]
           },
           "recovery": {

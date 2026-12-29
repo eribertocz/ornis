@@ -203,7 +203,7 @@ impl Helper {
                 empty_all(self.parts.places.as_ref(), [row.exchange_of(module)?]).map(nothing)
             }
             Ask::Copy { module } => self.copy(&self.row()?, task, module).map(nothing),
-            Ask::Backup {} => self.backup(&self.row()?, stream),
+            Ask::Backup { without } => self.backup(&self.row()?, without, stream),
             Ask::Check { recovery } => self.check(&self.row()?, (task, recovery.as_ref()), stream),
             Ask::Open { recovery } => self.open(&self.row()?, (task, recovery.as_ref()), stream).map(nothing),
             Ask::Clear {} => {

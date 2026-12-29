@@ -17,6 +17,8 @@ pub struct Order {
     pub found: Found,
     /// What was typed of its sheet, which the restore reads once.
     pub typed: Option<Typed>,
+    /// The parts of now that the archive goes without, once a restore stopped because nobody can read them (BKP-5.13).
+    pub without: Vec<String>,
 }
 
 #[derive(Default)]
@@ -40,7 +42,12 @@ impl Desk {
     }
 
     pub(crate) fn put(&self, restores: Option<Restores>) {
-        self.on_desk().restores = restores;
+        let mut on_desk = self.on_desk();
+        let mut restores = restores;
+        if let (Some(restores), Some(earlier)) = (&mut restores, &on_desk.restores) {
+            restores.follow(earlier);
+        }
+        on_desk.restores = restores;
     }
 
     /// Ask for a restore: it begins once the program ended what it does.

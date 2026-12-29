@@ -73,7 +73,7 @@ pub struct BackupDoors {
 }
 
 /// The failure of a backup, for `item`: a file, a part or a module.
-pub(super) fn incomplete(item: impl Into<String>) -> Failure {
+pub(crate) fn incomplete(item: impl Into<String>) -> Failure {
     let error = ErrorMessage::new(ErrorKey::BACKUP_INCOMPLETE, Some(Code::BackupIncomplete.as_str()));
     Failure::Error(error.with("item", item))
 }

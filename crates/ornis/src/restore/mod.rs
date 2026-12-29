@@ -7,6 +7,7 @@
 mod access;
 mod after;
 mod archive;
+mod archives;
 mod assistant;
 mod desk;
 mod doors;
@@ -19,10 +20,11 @@ mod steps;
 mod waits;
 
 pub use after::{After, OfPeople};
+pub use archives::NotDeleted;
 pub use assistant::RESTORE_TASK;
 pub use desk::{Desk, Order};
 pub use doors::{CopyOutside, Reopen, Reopened, RestoreDoors};
 pub use driving::{Driven, drive, restores_of};
 pub use file::{Found, NotRead, Source, Typed};
-pub use restores::{Allowed, NotDeleted, NotRestored, Restored, Restores};
+pub use restores::{Allowed, NotRestored, Restored, Restores};
 pub use waits::{Waits, WaitsFor};

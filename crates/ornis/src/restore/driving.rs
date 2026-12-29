@@ -132,7 +132,7 @@ pub async fn drive(
 /// Do every step, and try again each minute what waits for a disk; the answers of a person go on with it at once.
 fn go_on(restores: &Restores, order: Option<Order>) {
     let first = match order {
-        Some(order) => restores.restore(restores, order.allowed, (&order.found, order.typed)),
+        Some(order) => restores.restore(restores, order),
         None => restores.settle(),
     };
     let mut is_unsettled = matches!(first, Err(NotRestored::Task(TaskError::Unsettled { .. })));

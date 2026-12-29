@@ -198,6 +198,13 @@
           "properties": {
             "kind": {
               "const": "backup"
+            },
+            "without": {
+              "description": "The parts that nobody can read, when a person said that the archive of a restore goes on without them (BKP-5.13).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },
