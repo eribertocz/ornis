@@ -1,6 +1,7 @@
 //! The local call that the updater answers (ARC-1.3): its closed list of operations (PRC-5.2). The
 //! schemas are in `contract/`. An unknown version, operation or field is refused.
 
+use crate::restored::SignedBy;
 use ornis_clock::instant;
 use ornis_durable::Version;
 use ornis_local_call::CallerKind;
@@ -76,18 +77,6 @@ pub enum Operation {
     },
     /// 11: renew the folder of the bundled provider.
     RenewProvider {},
-}
-
-/// Who signed the manifest of a backup (operation 3): the updater verifies each part by itself.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SignedBy {
-    /// The public key, as hexadecimal digits.
-    pub signer: String,
-    /// The signature of exactly the bytes of the manifest, in the same way.
-    pub signature: String,
-    /// The check code of the sheet, which a person typed (BKP-5.1).
-    pub fingerprint: String,
 }
 
 /// What operation 4 needs: the updater checks each part by itself.

@@ -1,12 +1,24 @@
 //! Operation 3 (PRC-5.2): the row of a backup. The updater reads the manifest itself and verifies who signed it: the word of
 //! `ornis` alone installs nothing.
 
-use crate::message::SignedBy;
 use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_backup::{MANIFEST_LIMIT, Manifest, Signer};
 use ornis_local_call::{CallerKind, Stream};
 use ornis_updater_files::Installed;
+use serde::Deserialize;
+
+/// Who signed the manifest of a backup (operation 3): the updater verifies each part by itself.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignedBy {
+    /// The public key, as hexadecimal digits.
+    pub signer: String,
+    /// The signature of exactly the bytes of the manifest, in the same way.
+    pub signature: String,
+    /// The check code of the sheet, which a person typed (BKP-5.1).
+    pub fingerprint: String,
+}
 
 /// Everything that `stream` gives, up to the empty piece that says that nothing was cut (ARC-1.3).
 fn received(stream: &mut dyn Stream) -> Result<Vec<u8>, Refusal> {
