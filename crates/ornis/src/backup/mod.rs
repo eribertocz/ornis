@@ -20,7 +20,7 @@ mod worker;
 pub use call::{AllowedBy, Answer, Ask, HelperError, NoPieces, Outcome, ask};
 pub use choosing::{NotAllowed, allow_folder};
 pub use doors::{AskInstallation, BackupDoors, FOLDER_FILE, folder_identifier};
-pub use installed::backups_of;
+pub use installed::{backups_of, doors_of};
 pub use kept::{BACKUPS_FILE, Backups as KeptBackups, BackupsFile, Ended, KeptBackup, KeptFolder, Tested};
 pub use making::{BACKUP_TASK, Backups, NotMade};
 pub use plan::{Copied, How, Paused, Plan};

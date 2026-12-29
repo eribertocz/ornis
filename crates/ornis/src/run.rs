@@ -1,17 +1,14 @@
 //! `ornis run` (PRC-7.5): from the configuration to the stop signal.
 
 use crate::arguments::Folders;
-use crate::backup::{BACKUPS_FILE, Backups, RunningBackups, backups_of};
-use crate::domain::OwnDomain;
-use crate::identity::{
-    CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, PeopleAssistants, Places,
-};
+use crate::backup::{BACKUPS_FILE, RunningBackups};
+use crate::identity::{CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, Places};
 use crate::language;
 use crate::memory_watch::MemoryWatch;
 use crate::network::{NetworkDoors, RunningNetwork};
 use crate::office::{Office, is_unsettled};
 use crate::output::Output;
-use crate::rotation::{Rotations, rotations_of};
+use crate::own_assistants::OwnAssistants;
 use crate::seals::{RunningSeals, seals_of};
 use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
@@ -26,7 +23,7 @@ use ornis_module::ServiceName;
 use ornis_notices::Board;
 use ornis_random::Randomness;
 use ornis_schedule::ASK_AGAIN;
-use ornis_task::{Assistant, Assistants, Engine, Parameters, Settled, TaskError, Waiting};
+use ornis_task::{Engine, TaskError, Waiting};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -57,67 +54,6 @@ pub struct Parts {
     pub network: Option<NetworkDoors>,
     /// The way to the backup helper.
     pub backup_helper: Option<Arc<dyn Caller>>,
-}
-
-/// The assistants of this version.
-struct OwnAssistants {
-    people: Option<PeopleAssistants>,
-    domain: Option<OwnDomain>,
-    backups: Option<Backups>,
-    rotations: Option<Rotations>,
-}
-
-impl Assistants for OwnAssistants {
-    fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
-        let of_domain = self
-            .domain
-            .as_ref()
-            .and_then(|domain| domain.again(identifier, parameters));
-        let of_backups = || self.backups.as_ref()?.build(identifier, parameters);
-        let of_rotations = || self.rotations.as_ref()?.build(identifier, parameters);
-        of_domain
-            .or_else(of_backups)
-            .or_else(of_rotations)
-            .or_else(|| self.people.as_ref()?.build(identifier, parameters))
-    }
-}
-
-impl OwnAssistants {
-    /// Those of `configuration`, with the people as the disk has them.
-    fn of(configuration: &Configuration, parts: &Parts, state: &State, people: &Opened) -> Result<Self, DocumentError> {
-        let domain = OwnDomain::new(configuration, parts, state);
-        let backups = backups_of(configuration, parts, state)?;
-        let doors = (backups.as_ref(), domain.as_ref());
-        Ok(Self {
-            rotations: rotations_of(configuration, parts, doors, people.provider_keys()),
-            people: people.assistants(),
-            domain,
-            backups,
-        })
-    }
-
-    /// Go on with the task that waits. One that still waits, or that another task delays, is tried again at the next look.
-    fn go_on(&self, engine: &Engine, board: &mut Board, now: SystemTime) {
-        if let (Ok(Some(_)), Some(rotations)) = (engine.go_on_waiting(self), &self.rotations) {
-            rotations.look().into_iter().for_each(|change| change.apply(board, now));
-        }
-    }
-
-    /// Forget a new recovery key that nobody has seen since this program started, unless a task still puts it in force, and
-    /// show whether the sheet of a new check code is missing.
-    fn look_at_keys(&self, engine: &Engine, board: &mut Board, now: SystemTime) {
-        let Some(rotations) = &self.rotations else { return };
-        if !engine.has_a_task() {
-            rotations.forget_new_recovery_key();
-        }
-        rotations.look().into_iter().for_each(|change| change.apply(board, now));
-    }
-
-    /// What the task `settled`, which the last run left, says in the notices.
-    fn tell_settled(&self, settled: &Settled, board: &mut Board, now: SystemTime) {
-        let of_backups = self.backups.iter().flat_map(|backups| backups.told_of_settled(settled));
-        of_backups.for_each(|change| change.apply(board, now));
-    }
 }
 
 /// How far behind a clock is wrong (PRC-4.4).
