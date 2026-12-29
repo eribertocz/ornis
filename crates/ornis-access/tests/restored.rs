@@ -56,6 +56,28 @@ fn bkp_5_6_nothing_that_the_backup_does_not_have_is_given() {
     assert_eq!(after(&monday, &taken), monday);
 }
 
+/// Case 31, the roles: what holds at the end counts, and no more than the backup has.
+#[test]
+fn bkp_5_12_case_31_a_role_is_what_the_backup_and_the_last_change_have_in_common() {
+    use Assignment::{Administrator, Auditor, Author, AuthorAuditor, Reader, ReaderAuditor};
+    for (then, now, left) in [
+        (Administrator, Author, Author),
+        (Author, Administrator, Author),
+        (AuthorAuditor, Reader, Reader),
+        (Author, ReaderAuditor, Reader),
+        (AuthorAuditor, Auditor, Auditor),
+        (Author, AuthorAuditor, Author),
+    ] {
+        let people = installation(&["ana"], &[("leo", then)]);
+        let taken = after(&people, &[("leo", Taken::Role(now))]);
+        assert_eq!(person(&taken, "leo").group(), Some(left), "{then} and {now}");
+    }
+    // With nothing in common the person has no right until somebody says which.
+    let people = installation(&["ana"], &[("leo", Author)]);
+    let taken = after(&people, &[("leo", Taken::Role(Auditor))]);
+    assert_eq!(person(&taken, "leo").group(), None);
+}
+
 /// Case 18: A, the only administrator of Monday, was removed on Tuesday by B, whom it had named.
 #[test]
 fn bkp_5_6_and_acs_3_1_case_18_without_an_administrator_another_one_is_named() {

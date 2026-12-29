@@ -218,6 +218,20 @@ impl Assignment {
         Scope::ALL.into_iter().filter(has).collect()
     }
 
+    /// What `self` and `other` give both; `None` when they have nothing in common.
+    pub fn in_common(self, other: Self) -> Option<Self> {
+        let audits = self.holds(ProductRole::Auditor) && other.holds(ProductRole::Auditor);
+        // Each of the first three has everything of the one before it (ACS-1.4).
+        let first = |assignment: Self| {
+            let roles = assignment.roles().iter();
+            roles.copied().find(|role| *role != ProductRole::Auditor)
+        };
+        match (first(self), first(other)) {
+            (Some(one), Some(another)) => Some(Self::new(one.min(another), audits)),
+            _ => audits.then_some(Self::Auditor),
+        }
+    }
+
     /// Whether the change to `new` only adds rights, so that no session has to end (ACS-1.9, ACS-4.3).
     pub fn only_adds(self, new: Self) -> bool {
         let new_scopes = new.scopes();

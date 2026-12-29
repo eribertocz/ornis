@@ -12,7 +12,7 @@ pub enum Taken {
     Person,
     /// It was deactivated.
     Entry,
-    /// It was left with this role.
+    /// It has this role now, after every change.
     Role(Assignment),
     /// This passkey of it was removed.
     Passkey(String),
@@ -25,9 +25,14 @@ impl Taken {
             Self::Entry => person.is_deactivated_now(),
             // One that already has no more than that keeps what it has.
             Self::Role(left) if !person.role.only_adds(*left) => {
-                person.role = *left;
+                let in_common = person.role.in_common(*left);
+                // What was given after the backup is not given (BKP-5.12): with nothing in common nobody enters.
+                person.role = in_common.unwrap_or(*left);
                 person.waits &= left.holds(ProductRole::Administrator);
                 person.owes().closes = true;
+                if in_common.is_none() {
+                    person.is_deactivated_now();
+                }
             }
             Self::Role(_) => {}
             Self::Passkey(passkey) => {
