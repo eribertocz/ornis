@@ -15,7 +15,7 @@ use serde_json::json;
 use std::path::Path;
 use support::{TestVerifier, accipiter_signer, directory, written};
 
-/// A service release that meets C6 1.0: Linux programs in ELF, an image, every file signed.
+/// A service release that meets C6 1.1: Linux programs in ELF, an image, every file signed.
 fn meeting() -> Release {
     Release::service()
         .with_image(Platform::LinuxX64)
@@ -92,19 +92,21 @@ fn dlv_14_16_a_release_of_ornis_signed_by_a_module_is_unexpected() {
 }
 
 #[test]
-fn dlv_14_3_case_2_an_unknown_contract_is_the_only_finding() {
-    let release = meeting().with_sheet_value("/delivery_contract", json!("9.0"));
-    let report = check("unknown-contract", release);
-    assert_eq!(
-        parts(&report),
-        [finding(
-            Code::ContractUnknown,
-            "DLV-14.3",
-            "accipiter-0.9.0-release.json"
-        )]
-    );
-    assert_eq!(Conclusion::of(&report).exit_code(), 1);
-    assert_eq!(report.delivery_contract(), None);
+fn dlv_1_11_dlv_14_3_case_2_another_contract_is_the_only_finding() {
+    for version in ["9.0", "1.0"] {
+        let release = meeting().with_sheet_value("/delivery_contract", json!(version));
+        let report = check(&format!("unknown-contract-{version}"), release);
+        assert_eq!(
+            parts(&report),
+            [finding(
+                Code::ContractUnknown,
+                "DLV-14.3",
+                "accipiter-0.9.0-release.json"
+            )]
+        );
+        assert_eq!(Conclusion::of(&report).exit_code(), 1);
+        assert_eq!(report.delivery_contract(), None);
+    }
 }
 
 #[test]
@@ -391,18 +393,15 @@ fn dlv_3_7_cases_7b_7c_and_7d_through_the_whole_check() {
 #[test]
 fn dlv_14_3_a_release_of_c6_1_1_is_checked_for_1_1() {
     let sheet = "accipiter-0.9.0-release.json";
-    let declared = || meeting().with_sheet_value("/delivery_contract", json!("1.1"));
     let place = |module: &str| json!([{"module": module, "place": "published", "key": "mergus.catalog_url"}]);
     let places = "/configuration/bindings/peer_places";
-    let report = check("contract-1-1", declared().with_sheet_value(places, place("mergus")));
+    let report = check("contract-1-1", meeting().with_sheet_value(places, place("mergus")));
     assert_eq!(parts(&report), []);
     assert_eq!(
         report.delivery_contract().map(|contract| contract.as_str()),
         Some("1.1")
     );
-    let report = check("own-place", declared().with_sheet_value(places, place("accipiter")));
+    let report = check("own-place", meeting().with_sheet_value(places, place("accipiter")));
     assert_eq!(parts(&report), [finding(Code::SheetInvalid, "DLV-6.8", sheet)]);
     assert_eq!(group_lines(report.findings())[3], "failed DLV-5");
-    let report = check("later-field", meeting().with_sheet_value(places, place("mergus")));
-    assert_eq!(parts(&report), [finding(Code::SheetInvalid, "DLV-5.2", sheet)]);
 }

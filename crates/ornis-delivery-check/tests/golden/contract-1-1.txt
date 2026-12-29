@@ -8,7 +8,7 @@ exit 0
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": []
 }
 == tool
@@ -21,7 +21,7 @@ exit 1
 {
   "module": "menura",
   "version": "1.7.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SIGNATURE_MISSING",
@@ -85,7 +85,7 @@ exit 0
 {
   "module": "ornis",
   "version": "0.1.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": []
 }
 == arm64
@@ -98,7 +98,7 @@ exit 0
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": []
 }
 == no-image
@@ -111,7 +111,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_MISSING_IMAGE",
@@ -130,7 +130,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_MISSING_PLATFORM",
@@ -149,7 +149,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_IMAGE_MISMATCH",
@@ -168,7 +168,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_IMAGE_MISMATCH",
@@ -187,7 +187,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_ARCHIVE_UNSAFE",
@@ -206,7 +206,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_ARCHIVE_UNSAFE",
@@ -225,7 +225,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_ARCHIVE_LAYOUT",
@@ -244,7 +244,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_PROGRAM_MISSING",
@@ -263,7 +263,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_CHECKSUM_MISMATCH",
@@ -282,7 +282,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_CHECKSUM_MISMATCH",
@@ -301,7 +301,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_FILE_UNLISTED",
@@ -320,7 +320,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_MISSING_PLATFORM",
@@ -349,7 +349,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SIGNATURE_MISSING",
@@ -368,7 +368,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_BOM_INVALID",
@@ -387,7 +387,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -407,7 +407,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -427,7 +427,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -447,7 +447,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -467,7 +467,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.8.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_MISSING_IMAGE",
@@ -492,7 +492,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -512,7 +512,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -532,7 +532,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -552,7 +552,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -572,7 +572,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -592,7 +592,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -612,7 +612,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -632,7 +632,7 @@ exit 1
 {
   "module": "accipiter",
   "version": "0.9.0",
-  "delivery_contract": "1.0",
+  "delivery_contract": "1.1",
   "findings": [
     {
       "code": "ORN_DLV_SHEET_INVALID",
@@ -649,6 +649,26 @@ exit 1
   ]
 }
 == unknown-contract
+ok DLV-2
+ok DLV-3
+ok DLV-4
+ok DLV-5
+failed DLV-14
+exit 1
+{
+  "module": "accipiter",
+  "version": "0.9.0",
+  "delivery_contract": null,
+  "findings": [
+    {
+      "code": "ORN_DLV_CONTRACT_UNKNOWN",
+      "rule": "DLV-14.3",
+      "file": "accipiter-0.9.0-release.json",
+      "location": "/delivery_contract"
+    }
+  ]
+}
+== earlier-contract
 ok DLV-2
 ok DLV-3
 ok DLV-4

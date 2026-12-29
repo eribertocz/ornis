@@ -60,6 +60,6 @@ pub struct ClientAddresses {
     pub back_channel_logout_path: Option<ClientPath>,
     /// Whether it renews its tokens (M10).
     pub offline_access: bool,
-    /// The scopes that it asks for (ACS-1.11), each once; empty in a row that does not state them.
+    /// The scopes that it asks for (ACS-1.11), each once; never empty.
     pub scopes: Vec<ClientScope>,
 }

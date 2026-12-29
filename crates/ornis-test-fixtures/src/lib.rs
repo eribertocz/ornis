@@ -1,6 +1,6 @@
-//! Invented module releases under C6 1.0, for the tests of the delivery check (ENG-2.3).
+//! Invented module releases under C6 1.1, for the tests of the delivery check (ENG-2.3).
 //!
-//! [`Release`] builds, in memory, every release file of an invented module that meets C6 1.0:
+//! [`Release`] builds, in memory, every release file of an invented module that meets C6 1.1:
 //! the archives of the four required platforms, a CycloneDX 1.5 bill of materials per archive,
 //! the release sheet made from a published example, the checksums file and, on request, the
 //! OCI image layout archive of a Linux platform, minimal ELF programs for Linux and a test

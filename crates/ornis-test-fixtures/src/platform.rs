@@ -17,7 +17,7 @@ pub enum Platform {
 }
 
 impl Platform {
-    /// The four platforms C6 1.0 requires.
+    /// The four platforms C6 1.1 requires.
     pub const REQUIRED: [Self; 4] = [Self::LinuxX64, Self::MacosX64, Self::MacosArm64, Self::WindowsX64];
 
     /// The identifier of DLV-2.2, for example `linux-x86-64`.

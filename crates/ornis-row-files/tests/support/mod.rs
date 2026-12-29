@@ -33,7 +33,7 @@ pub fn signer(project: Project) -> Signer {
 }
 
 /// The invented releases of the row: `ornis`, a service with a sheet of C6 1.1 and three tools with one of
-/// C6 1.0, each different from any published one. They fit (CMP-2).
+/// C6 1.1, each different from any published one. They fit (CMP-2).
 pub fn releases() -> [(Project, Release); 5] {
     let service: Value = serde_json::from_str(include_str!(
         "../../../../spec/contracts/examples/release-sheet-1/service-1-1.json"
@@ -48,7 +48,7 @@ pub fn releases() -> [(Project, Release); 5] {
             program("ornis-service-host", "helper")
         ]),
     );
-    let mut accipiter = Release::service().with_sheet_value("/delivery_contract", json!("1.1"));
+    let mut accipiter = Release::service();
     for (pointer, value) in [
         ("/configuration/bindings", service["configuration"]["bindings"].clone()),
         ("/commands/start", json!(["serve", "--odd", "{configuration}"])),
@@ -112,10 +112,10 @@ pub fn table(files: &[ReleaseFiles], change: impl FnOnce(&mut Value)) -> Vec<u8>
         })
         .collect();
     let mut table = json!({ "table": 1, "rows": [{
-        "ornis": ROW, "status": "current", "delivery_contract": "1.0",
+        "ornis": ROW, "status": "current", "delivery_contract": "1.1",
         "platforms": ["linux-x86-64", "windows-x86-64"], "modules": modules, "sheets": sheets,
         "not_included": ["nucifraga"], "bundled_provider": null,
-        "tested_commit": "0123456789abcdef0123456789abcdef01234567",
+        "tested_commit": "0123456789abcdef0123456789abcdef01234567", "clients": {},
     }]});
     change(&mut table);
     serde_json::to_vec(&table).expect("JSON")

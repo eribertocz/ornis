@@ -55,7 +55,7 @@ def file_entries(directory, version):
 def sheet(directory, version, commit):
     """The release sheet of `ornis` for the files in the directory, as a JSON-ready object."""
     return {
-        "delivery_contract": "1.0",
+        "delivery_contract": "1.1",
         "module": "ornis",
         "version": version,
         "kind": "tool",

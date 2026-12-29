@@ -140,7 +140,7 @@ fn cmp_1_5_cmp_2_5_cases_14_15_and_16_a_row_that_was_refused_leaves_nothing() {
         (
             "without-sheets",
             &|row| drop(row.as_object_mut().expect("a row").remove("sheets")),
-            Refusal::RowRefused,
+            Refusal::Unverified("ornis-0.3.0-compatibility.json".into()),
         ),
         (
             "without-ceyx",

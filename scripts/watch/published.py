@@ -31,14 +31,14 @@ def sheet_name(module, version):
 
 
 def releases_of(table):
-    """The `(module, version, digest of its sheet or None)` of every row that is not withdrawn, each once."""
+    """The `(module, version, digest of its sheet)` of every row that is not withdrawn, each once."""
     found = {}
     for row in table["rows"]:
         if row["status"] != WITHDRAWN:
             for module, version in sorted(row["modules"].items()):
                 if module not in MODULES or not VERSION.fullmatch(version):
                     raise Unexpected("a module or a version of the table")
-                found[(module, version, row.get("sheets", {}).get(module))] = None
+                found[(module, version, row["sheets"][module])] = None
     return list(found)
 
 
@@ -68,7 +68,7 @@ def bills(module, version, digest, get=download):
     """The bills of materials of a release (DLV-4.5): its sheet is the one of the row, and names the SHA-256 of each."""
     name = sheet_name(module, version)
     content = get(module, version, name)
-    if content is None or (digest is not None and not is_digest(content, digest)):
+    if content is None or not is_digest(content, digest):
         raise Unexpected(f"{name} is not the sheet of the row")
     found = []
     for file in json.loads(content)["files"]:

@@ -60,6 +60,7 @@ fn cmp_1_4_a_minor_release_a_module_added_or_a_feature_is_a_minor() {
     );
     let added = set(|row| {
         row["modules"]["nucifraga"] = json!("0.1.0");
+        row["sheets"]["nucifraga"] = json!("0b".repeat(32));
         row["not_included"] = json!([]);
     });
     assert_eq!(
@@ -108,8 +109,9 @@ fn cmp_1_4_the_largest_change_decides() {
 fn cmp_1_4_a_change_the_table_does_not_classify_gives_no_kind() {
     let previous = set(|_| {});
     let removed = set(|row| {
-        row["modules"]["mergus"] = json!(null);
-        row["modules"].as_object_mut().expect("modules").remove("mergus");
+        for field in ["modules", "sheets"] {
+            row[field].as_object_mut().expect("an object").remove("mergus");
+        }
         row["not_included"] = json!(["mergus", "nucifraga"]);
     });
     assert_eq!(
@@ -121,12 +123,16 @@ fn cmp_1_4_a_change_the_table_does_not_classify_gives_no_kind() {
         version_kind(&previous, &older, OrnisChange::Invisible),
         Err(UnclassifiedChange::ModuleNotNewer(Module::Ceyx))
     );
-    let contract = set(|row| row["delivery_contract"] = json!("1.1"));
+    let contract = set(|row| row["delivery_contract"] = json!("1.2"));
     assert_eq!(
         version_kind(&previous, &contract, OrnisChange::Invisible),
         Err(UnclassifiedChange::ContractMinor)
     );
-    let platforms = set(|row| row["platforms"] = json!(["linux-x86-64"]));
+    let platforms = set(|row| {
+        row["platforms"] = json!(["linux-x86-64"]);
+        let files = row["bundled_provider"]["files"].as_array_mut().expect("a list");
+        files.retain(|file| file["platform"] == "linux-x86-64");
+    });
     assert_eq!(
         version_kind(&previous, &platforms, OrnisChange::Invisible),
         Err(UnclassifiedChange::Platforms)

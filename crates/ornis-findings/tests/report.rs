@@ -22,7 +22,7 @@ fn example_report() -> Report {
     Report::new(
         Some(Deliverer::Module(Module::Menura)),
         Some(version("1.2.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![
             Finding::at(
                 Code::SheetInvalid,
@@ -85,7 +85,7 @@ fn dlv_14_5_an_absent_location_is_left_out() {
     let report = Report::new(
         Some(Deliverer::Module(Module::Ceyx)),
         Some(version("0.3.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![Finding::new(
             Code::FileMissing,
             Rule::DLV_5_4,
@@ -100,11 +100,11 @@ fn dlv_14_5_a_report_without_findings_has_an_empty_list() {
     let report = Report::new(
         Some(Deliverer::Module(Module::Mergus)),
         Some(version("2.0.0-rc.1")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         Vec::new(),
     );
     let expected = "{\n  \"module\": \"mergus\",\n  \"version\": \"2.0.0-rc.1\",\n  \
-                    \"delivery_contract\": \"1.0\",\n  \"findings\": []\n}\n";
+                    \"delivery_contract\": \"1.1\",\n  \"findings\": []\n}\n";
     assert_eq!(report.to_json(), expected);
 }
 
@@ -113,7 +113,7 @@ fn dlv_14_5_test_case_4_two_findings_in_two_files_are_sorted_by_file_then_rule()
     let report = Report::new(
         Some(Deliverer::Module(Module::Accipiter)),
         Some(version("1.0.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![
             Finding::new(Code::FileUnlisted, Rule::DLV_5_4, name("b-file.txt")),
             Finding::new(Code::FileName, Rule::DLV_3_2, name("a-file.txt")),
@@ -148,7 +148,7 @@ fn dlv_14_5_test_case_4c_rules_of_one_file_are_in_byte_order() {
     let report = Report::new(
         Some(Deliverer::Module(Module::Menura)),
         Some(version("1.2.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![
             Finding::new(Code::FileMissing, Rule::DLV_5_4, name("menura-1.2.0-release.json")),
             Finding::new(Code::ContractUnknown, Rule::DLV_14_3, name("menura-1.2.0-release.json")),
@@ -164,7 +164,7 @@ fn dlv_14_5_a_finding_without_location_comes_before_those_with_one() {
     let report = Report::new(
         Some(Deliverer::Module(Module::Menura)),
         Some(version("1.2.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![
             Finding::at(Code::SheetInvalid, rule, file.clone(), JsonPointer::from_tokens(&["b"])),
             Finding::at(Code::SheetInvalid, rule, file.clone(), JsonPointer::from_tokens(&["a"])),
@@ -184,7 +184,7 @@ fn dlv_14_5_sorting_compares_bytes_not_letters() {
     let report = Report::new(
         Some(Deliverer::Module(Module::Ceyx)),
         Some(version("1.0.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![
             Finding::new(Code::FileUnlisted, Rule::DLV_5_4, name("a.txt")),
             Finding::new(Code::FileUnlisted, Rule::DLV_5_4, name("B.txt")),
@@ -198,7 +198,7 @@ fn dlv_14_5_non_ascii_characters_are_not_escaped() {
     let report = Report::new(
         Some(Deliverer::Module(Module::Ceyx)),
         Some(version("1.0.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![Finding::new(Code::FileName, Rule::DLV_3_4, name("ñandú \"x\"\\.txt"))],
     );
     assert!(report.to_json().contains("\"ñandú \\\"x\\\"\\\\.txt\""));
@@ -209,7 +209,7 @@ fn dlv_14_5_the_text_is_the_standard_json_of_the_report_with_one_final_newline()
     let report = Report::new(
         Some(Deliverer::Module(Module::Nucifraga)),
         Some(version("0.1.0+build.7")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         vec![Finding::at(
             Code::SheetInvalid,
             Rule::DLV_5_2,
@@ -255,7 +255,7 @@ fn dlv_14_5_only_versions_of_the_contract_form_are_accepted() {
 fn dlv_14_5_module_names_are_the_names_of_the_contract() {
     let names: Vec<&str> = Module::ALL.iter().map(|module| module.as_str()).collect();
     assert_eq!(names, ["mergus", "menura", "accipiter", "ceyx", "nucifraga"]);
-    assert_eq!(DeliveryContract::V1_0.as_str(), "1.0");
+    assert_eq!(DeliveryContract::V1_1.as_str(), "1.1");
 }
 
 #[test]
@@ -268,11 +268,11 @@ fn dlv_14_16_ornis_delivers_its_own_release_under_its_own_name() {
     let report = Report::new(
         Some(Deliverer::Ornis),
         Version::parse("0.1.0"),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         Vec::new(),
     );
     let expected = "{\n  \"module\": \"ornis\",\n  \"version\": \"0.1.0\",\n  \
-                    \"delivery_contract\": \"1.0\",\n  \"findings\": []\n}\n";
+                    \"delivery_contract\": \"1.1\",\n  \"findings\": []\n}\n";
     assert_eq!(report.to_json(), expected);
 }
 
@@ -284,13 +284,13 @@ fn dlv_14_6_test_case_3_the_same_findings_give_the_same_bytes() {
     let second = Report::new(
         Some(Deliverer::Module(Module::Menura)),
         Some(version("1.2.0")),
-        Some(DeliveryContract::V1_0),
+        Some(DeliveryContract::V1_1),
         findings,
     )
     .to_json();
     assert_eq!(first.as_bytes(), second.as_bytes());
     let expected = "{\n  \"module\": \"menura\",\n  \"version\": \"1.2.0\",\n  \
-                    \"delivery_contract\": \"1.0\",\n  \"findings\": [\n    {\n      \
+                    \"delivery_contract\": \"1.1\",\n  \"findings\": [\n    {\n      \
                     \"code\": \"ORN_DLV_CHECKSUM_MISMATCH\",\n      \"rule\": \"DLV-4.1\",\n      \
                     \"file\": \"menura-1.2.0-linux-x86-64.tar.gz\"\n    },\n    {\n      \
                     \"code\": \"ORN_DLV_SHEET_INVALID\",\n      \"rule\": \"DLV-6.6\",\n      \

@@ -38,7 +38,7 @@ fn archives_of(platforms: &[Platform]) -> Vec<NamedFile> {
 
 #[test]
 fn dlv_2_2_the_platforms_of_c6_1_0_and_their_requirement() {
-    let required: Vec<&str> = Platform::required(DeliveryContract::V1_0)
+    let required: Vec<&str> = Platform::required(DeliveryContract::V1_1)
         .map(Platform::as_str)
         .collect();
     assert_eq!(
@@ -46,7 +46,7 @@ fn dlv_2_2_the_platforms_of_c6_1_0_and_their_requirement() {
         ["linux-x86-64", "macos-x86-64", "macos-arm64", "windows-x86-64"]
     );
     assert_eq!(
-        Platform::LinuxArm64.requirement(DeliveryContract::V1_0),
+        Platform::LinuxArm64.requirement(DeliveryContract::V1_1),
         Requirement::Recommended
     );
     for platform in Platform::ALL {
@@ -65,7 +65,7 @@ fn dlv_2_1_case_1_the_four_required_platforms_meet_dlv_2() {
     ]);
     assert_eq!(
         missing_platform_findings(
-            DeliveryContract::V1_0,
+            DeliveryContract::V1_1,
             Deliverer::Module(Module::Ceyx),
             &version("0.2.0"),
             &files
@@ -78,7 +78,7 @@ fn dlv_2_1_case_1_the_four_required_platforms_meet_dlv_2() {
 fn dlv_2_1_case_2_a_missing_windows_archive_names_the_platform() {
     let files = archives_of(&[Platform::LinuxX64, Platform::MacosX64, Platform::MacosArm64]);
     let findings = missing_platform_findings(
-        DeliveryContract::V1_0,
+        DeliveryContract::V1_1,
         Deliverer::Module(Module::Ceyx),
         &version("0.2.0"),
         &files,
@@ -94,7 +94,7 @@ fn dlv_2_1_case_3_an_extra_linux_arm64_archive_is_accepted() {
     let files = archives_of(&Platform::ALL);
     assert_eq!(
         missing_platform_findings(
-            DeliveryContract::V1_0,
+            DeliveryContract::V1_1,
             Deliverer::Module(Module::Ceyx),
             &version("0.2.0"),
             &files
@@ -112,7 +112,7 @@ fn dlv_2_1_a_bill_of_materials_is_not_an_archive() {
         FileKind::BillOfMaterials(Platform::WindowsX64),
     ));
     let findings = missing_platform_findings(
-        DeliveryContract::V1_0,
+        DeliveryContract::V1_1,
         Deliverer::Module(Module::Ceyx),
         &version("0.2.0"),
         &files,
