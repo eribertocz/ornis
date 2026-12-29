@@ -14,7 +14,7 @@ pub mod staging;
 use ornis_certificates::KnownRoots;
 use ornis_durable::{Disk, DiskError, FileName, Lock, MemoryLog, SimulatedDisk, Sync};
 use ornis_findings::Module;
-use ornis_local_call::{CallerKind, Stream};
+use ornis_local_call::{CallError, Caller, CallerKind, Pieces, Stream};
 use ornis_module::{Layout, Owner};
 use ornis_random::{CountingRandomness, TaskIdentifier};
 use ornis_release_sheet::SheetReader;
@@ -134,6 +134,28 @@ impl RowSource for FixedSource {
 pub struct Given {
     pub bytes: Vec<u8>,
     pub is_cut: bool,
+}
+
+/// A call without any large content.
+struct NoPieces;
+
+impl Pieces for NoPieces {
+    fn take(&mut self, _: &[u8]) -> std::io::Result<()> {
+        Err(ErrorKind::InvalidData.into())
+    }
+
+    fn give(&mut self) -> std::io::Result<Vec<u8>> {
+        Err(ErrorKind::InvalidData.into())
+    }
+}
+
+/// The answer to `message` at the other end of `caller`: the updater, which answers with a stream, or another program.
+pub fn ask(caller: &dyn Caller, is_updater: bool, message: &[u8]) -> Result<Vec<u8>, CallError> {
+    if is_updater {
+        caller.call_with(message, &mut NoPieces)
+    } else {
+        caller.call(message)
+    }
 }
 
 impl Stream for Given {

@@ -9,7 +9,7 @@
 mod support;
 
 use ornis_durable::MemoryLog;
-use ornis_local_call::{CallError, Caller, PipeCaller};
+use ornis_local_call::{CallError, PipeCaller};
 use ornis_module::Layout;
 use ornis_ports::SimulatedPorts;
 use ornis_updater::{COPIES, SimulatedComputer, StagedRow, layout_here, platform_here, updater_here};
@@ -22,7 +22,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use support::staging::Staged;
-use support::{ROW, TASK, TestVerifier, files, table, task, version};
+use support::{ROW, TASK, TestVerifier, ask, files, table, task, version};
 
 const PIPE: &str = r"\\.\pipe\ornis-updater";
 /// The call of `ornis` to the issuing helper, and the account that answers it.
@@ -71,7 +71,10 @@ fn call_as_this_account() {
         let stopped = stop_and_wait(service, Duration::from_secs(20));
         stopped.map_or_else(|error| format!("{:?}", error.kind()), |_| "stopped".to_owned())
     } else {
-        let answer = PipeCaller::new(call, receiver).call(message.as_bytes());
+        let answer = {
+            let is_updater = call == PIPE;
+            ask(&PipeCaller::new(call, receiver), is_updater, message.as_bytes())
+        };
         answer.map_or_else(
             |error| format!("{error:?}"),
             |answer| String::from_utf8(answer).expect("text"),
@@ -179,7 +182,7 @@ fn outcome(layout: &Layout, operation: &Value) -> Value {
 /// The answer of the updater to this process, which is an elevated administrator.
 fn told_here(operation: &Value) -> Value {
     let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
-    let answer = PipeCaller::new(PIPE, SYSTEM).call(request.as_bytes());
+    let answer = ask(&PipeCaller::new(PIPE, SYSTEM), true, request.as_bytes());
     serde_json::from_slice(&answer.expect("answered")).expect("JSON")
 }
 

@@ -10,7 +10,7 @@ mod support;
 
 use ornis_authority::Certificate;
 use ornis_durable::MemoryLog;
-use ornis_local_call::{Caller, SocketCaller};
+use ornis_local_call::SocketCaller;
 use ornis_module::{Layout, Owner};
 use ornis_names::{Interfaces, MulticastQuestion, NameQuestion, Proof, SystemInterfaces, own_address};
 use ornis_ports::SimulatedPorts;
@@ -24,7 +24,7 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use support::staging::Staged;
-use support::{ROW, TASK, TestVerifier, files, table, task, version};
+use support::{ROW, TASK, TestVerifier, ask, files, table, task, version};
 
 /// What the client program reads: the message that it sends.
 const MESSAGE: &str = "ORNIS_TEST_MESSAGE";
@@ -79,7 +79,8 @@ fn call_as_this_account() {
     };
     let socket = std::env::var(SOCKET).expect("a call");
     let receiver = std::env::var(RECEIVER).expect("an account").parse().expect("a number");
-    let answer = SocketCaller::new(socket, receiver).call(message.as_bytes());
+    let is_updater = socket == UPDATER;
+    let answer = ask(&SocketCaller::new(socket, receiver), is_updater, message.as_bytes());
     let answer = answer.map(|answer| String::from_utf8(answer).expect("text"));
     let mut output = std::io::stdout();
     output
