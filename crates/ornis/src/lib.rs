@@ -27,4 +27,5 @@ pub mod service_watch;
 pub mod state;
 pub mod stop;
 pub mod updater_call;
+mod waiting;
 pub mod watch;

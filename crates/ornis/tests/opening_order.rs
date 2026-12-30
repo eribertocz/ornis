@@ -64,3 +64,18 @@ fn net_1_6_a_running_program_ends_what_it_follows_tries_it_and_goes_on() {
     let started = started.iter().filter(|message| message.contains("started")).count();
     assert_eq!(started, 2);
 }
+
+#[test]
+fn net_1_6_a_stop_in_the_same_moment_wins_and_what_was_asked_is_not_begun() {
+    let program = Program::new();
+    let folders = folders("opening-stopped", Some("language = \"en\"\n"));
+    let desk = program.openings.clone();
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().build().expect("a runtime");
+    // It ends at once, and may not be asked again after that.
+    let stop = async { desk.order(authorized(ConfirmedAction::OpenToDevices)).expect("asked") };
+    let (code, _) = runtime.block_on(program.run(&folders, "en", stop));
+    assert_eq!((code, desk.last()), (STOPPED, None));
+    let started = program.messages();
+    assert_eq!(started.iter().filter(|message| message.contains("started")).count(), 1);
+}

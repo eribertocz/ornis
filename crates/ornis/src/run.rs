@@ -14,6 +14,7 @@ use crate::restore::{Desk, Driven, Order, drive, restores_of};
 use crate::seals::{RunningSeals, seals_of};
 use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
+use crate::waiting::{Next, next};
 use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
 use ornis_clock::{Clock, Monotonic, Zone, ZoneSource};
@@ -24,11 +25,9 @@ use ornis_local_call::Caller;
 use ornis_module::ServiceName;
 use ornis_notices::Board;
 use ornis_random::Randomness;
-use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Engine, TaskError, Waiting};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::Poll;
 use std::time::{Duration, SystemTime};
 
 /// The program stopped cleanly.
@@ -64,8 +63,6 @@ pub struct Parts {
     pub openings: opening::Desk,
 }
 
-/// How often the program looks whether something was asked.
-const LOOK: Duration = Duration::from_millis(500);
 /// How far behind a clock is wrong (PRC-4.4).
 const LATE: Duration = Duration::from_secs(300);
 
@@ -182,12 +179,12 @@ async fn run_once(
     let openings = opening::openings_of(folders, parts, &engine).ok().flatten();
     parts.openings.put(openings);
     let running = (network.as_ref(), &mut people);
-    go_on(&mut state, &engine, parts, running, output, stop).await;
+    let next = go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
-    let order = parts.restores.take_order();
-    if order.is_none() && !parts.openings.is_asked() {
+    if next == Next::Stop {
         return Ended::With(STOPPED);
     }
+    let order = parts.restores.take_order();
     people.end();
     network.into_iter().for_each(RunningNetwork::end);
     Ended::Asked(order.map(Box::new))
@@ -323,26 +320,7 @@ fn tell_unsettled(parts: &Parts, output: &mut Output<'_>) {
     }
 }
 
-/// The result of `other`, or `None` when `stop` ends before it.
-async fn until<T>(mut stop: Pin<&mut impl Future<Output = ()>>, other: impl Future<Output = T>) -> Option<T> {
-    let mut other = std::pin::pin!(other);
-    std::future::poll_fn(|context| {
-        if stop.as_mut().poll(context).is_ready() {
-            return Poll::Ready(None);
-        }
-        other.as_mut().poll(context).map(Some)
-    })
-    .await
-}
-
-/// Wait until a person asks for something that nothing may follow.
-async fn is_asked(parts: &Parts) {
-    while !parts.restores.is_asked() && !parts.openings.is_asked() {
-        tokio::time::sleep(LOOK).await;
-    }
-}
-
-/// Look every minute until `stop` ends, and go on with the task that waits (PRC-8.5).
+/// Look every minute until `stop` ends or something is asked for, and go on with the task that waits (PRC-8.5).
 async fn go_on(
     state: &mut State,
     engine: &Engine,
@@ -350,7 +328,7 @@ async fn go_on(
     (network, people): (Option<&RunningNetwork>, &mut People),
     output: &mut Output<'_>,
     mut stop: Pin<&mut impl Future<Output = ()>>,
-) {
+) -> Next {
     let mut watch = Watch::new(parts.watched.clone(), state);
     let (mut services, mut memory) = (ServiceWatch::default(), MemoryWatch::default());
     loop {
@@ -385,10 +363,8 @@ async fn go_on(
             }
         }
         people.assistants.go_on(engine, &mut state.board, parts.clock.now());
-        // Until the next look, a stop or what a person asks for: whichever comes first.
-        let asked = tokio::time::timeout(ASK_AGAIN, is_asked(parts));
-        if until(stop.as_mut(), asked).await.is_none_or(|asked| asked.is_ok()) {
-            return;
+        if let Some(next) = next(parts, stop.as_mut()).await {
+            return next;
         }
     }
 }
