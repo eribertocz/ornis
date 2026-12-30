@@ -1,6 +1,7 @@
 //! The local call that the updater answers (ARC-1.3): its closed list of operations (PRC-5.2). The
 //! schemas are in `contract/`. An unknown version, operation or field is refused.
 
+use crate::restored::SignedBy;
 use ornis_clock::instant;
 use ornis_durable::Version;
 use ornis_local_call::CallerKind;
@@ -37,8 +38,8 @@ pub enum Operation {
     },
     /// 2: return to the previous row.
     ReturnRow {},
-    /// 3: install the row of a backup.
-    RestoreRow {},
+    /// 3: install the row of a backup, whose manifest comes as a stream.
+    RestoreRow(SignedBy),
     /// 4: prepare the address.
     PrepareAddress(Address),
     /// 5: uninstall.
@@ -76,6 +77,11 @@ pub enum Operation {
     },
     /// 11: renew the folder of the bundled provider.
     RenewProvider {},
+    /// 12: record a signing key of the backups.
+    RecordSigningKey {
+        /// Its check code.
+        fingerprint: String,
+    },
 }
 
 /// What operation 4 needs: the updater checks each part by itself.
@@ -258,8 +264,10 @@ impl Operation {
         match self {
             // Whoever controls `ornis` would delete the installation and its evidence with one message.
             Self::Uninstall {} => matches!(caller, CallerKind::Administrator),
+            // The backup helper makes the keys: `ornis` would let a backup of anybody in.
+            Self::RecordSigningKey { .. } => matches!(caller, CallerKind::Administrator),
             // `ornis` restores, and an administrator rescues.
-            Self::RestoreRow {} => true,
+            Self::RestoreRow(_) => true,
             Self::ApplyRow { .. }
             | Self::ReturnRow {}
             | Self::PrepareAddress(_)
@@ -277,7 +285,7 @@ impl Operation {
         match self {
             Self::ApplyRow { .. } => "apply-row",
             Self::ReturnRow {} => "return-row",
-            Self::RestoreRow {} => "restore-row",
+            Self::RestoreRow(_) => "restore-row",
             Self::PrepareAddress(_) => "prepare-address",
             Self::Uninstall {} => "uninstall",
             Self::Service { .. } => "service",
@@ -286,6 +294,7 @@ impl Operation {
             Self::Provider { .. } => "provider",
             Self::OpenForOrnis { .. } => "open-for-ornis",
             Self::RenewProvider {} => "renew-provider",
+            Self::RecordSigningKey { .. } => "record-signing-key",
         }
     }
 }

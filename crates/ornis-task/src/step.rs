@@ -2,6 +2,7 @@
 
 use crate::failure::Failure;
 use crate::hold::ServiceName;
+use crate::journal::Parameters;
 use ornis_catalog::{LogKey, log_message};
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
@@ -67,6 +68,12 @@ pub trait Step: Send + Sync {
         false
     }
 
+    /// Whether the step failed only because a person has not answered yet (BKP-5.7): that is no failure. The task waits with
+    /// its services held, is undone by nobody, and goes on from the step when it is asked again.
+    fn waits_for_a_person(&self, _context: &Context<'_>) -> bool {
+        false
+    }
+
     /// The preconditions of the step that are not met, each with the step that fixes it
     /// (EXP-1.3). It changes nothing.
     fn check(&self, context: &Context<'_>) -> Vec<Failure>;
@@ -76,6 +83,12 @@ pub trait Step: Send + Sync {
 
     /// Prove that the step did what it says (EXP-3.4).
     fn verify(&self, context: &Context<'_>) -> Result<(), Failure>;
+
+    /// What the steps after it, and the outcome, have to know of this step once it is done, also after a cut: the journal keeps it
+    /// with the parameters of the assistant, from the write that says that the step is done. Never a secret.
+    fn learned(&self) -> Parameters {
+        Parameters::new()
+    }
 
     /// Bring back what was before the step, whether it ran whole, in part or not at all.
     fn undo(&self, context: &Context<'_>) -> Result<(), Failure>;

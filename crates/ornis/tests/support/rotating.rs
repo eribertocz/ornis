@@ -83,7 +83,7 @@ pub struct Programs {
     pub own_secrets: SimulatedDisk,
     /// What each was asked.
     pub asked: Arc<Mutex<Vec<(&'static str, Value)>>>,
-    services: Arc<backups::Updater>,
+    pub services: Arc<backups::Updater>,
 }
 
 type Told = Result<Value, &'static str>;
@@ -93,7 +93,7 @@ fn text(value: &Value) -> String {
 }
 
 impl Held {
-    fn issue(&mut self, task: &str, operation: &Value) -> Told {
+    pub fn issue(&mut self, task: &str, operation: &Value) -> Told {
         let recipient_of = |typed: &Value| RecoveryKey::parse(typed.as_str().expect("a text")).ok();
         let is_right = |held: &Self| {
             let opened = recipient_of(&operation["recovery"]).map(|key| key.recipient().to_string());
@@ -157,7 +157,7 @@ impl Held {
         Ok(json!({}))
     }
 
-    fn write(&mut self, task: &str, owner: &str, secret: &Value) -> Told {
+    pub fn write(&mut self, task: &str, owner: &str, secret: &Value) -> Told {
         match secret["kind"].as_str().expect("a kind") {
             "leaf" => {
                 let authority = &self.authority;
@@ -188,6 +188,11 @@ impl Held {
         Ok(json!({}))
     }
 
+    /// Its secret folders are others now: what was kept there is not there.
+    pub fn forget_earlier(&mut self) {
+        self.earlier_secrets.clear();
+    }
+
     /// Whether anything of before is kept beside what is in force.
     pub fn keeps_earlier(&self) -> bool {
         self.earlier.is_some() || !self.earlier_secrets.is_empty()
@@ -195,7 +200,7 @@ impl Held {
 }
 
 /// The way to the issuing helper.
-struct Issuing(Programs);
+pub struct Issuing(pub Programs);
 
 impl Caller for Issuing {
     fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
@@ -229,7 +234,7 @@ fn merge(answer: &mut Value, told: &Value) {
 }
 
 /// The way to the updater.
-struct Updating(Programs);
+pub struct Updating(pub Programs);
 
 impl Caller for Updating {
     fn call(&self, message: &[u8]) -> Result<Vec<u8>, CallError> {
@@ -240,6 +245,10 @@ impl Caller for Updating {
             .faults
             .call(|| Err(CallError::Closed), || self.answer(message, &read))
     }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
+    }
 }
 
 impl Updating {
@@ -247,6 +256,11 @@ impl Updating {
         let operation = &read["operation"];
         let mut held = locked(&self.0.held);
         let told = match operation["kind"].as_str().expect("a kind") {
+            // Undone: nothing of the address is left (INS-6.3).
+            "prepare-address" if operation["root"].is_null() => {
+                assert_eq!(operation["ports"], json!([]));
+                Ok(json!({}))
+            }
             "prepare-address" => {
                 // It asks the issuing helper which root there is.
                 assert_eq!(operation["root"], held.authority.root.to_string());
@@ -268,7 +282,7 @@ impl Updating {
     }
 }
 
-fn keep_own(folder: &SimulatedDisk, held: &Held) {
+pub fn keep_own(folder: &SimulatedDisk, held: &Held) {
     backups::put(folder, "provider-client-secret", held.secrets["ornis"].as_bytes());
 }
 
@@ -363,7 +377,7 @@ impl World {
     }
 
     /// The provider as a first start leaves it, with a person that is signed in.
-    fn prepare(&self) {
+    pub fn prepare(&self) {
         let plan = Plan {
             administration_secret: Secret::new(FIRST_SECRET),
             token_minutes: 5,
@@ -439,31 +453,8 @@ impl World {
     }
 
     /// What `ornis` has of the provider.
-    fn keys(&self, updater: Arc<dyn Caller>) -> ProviderKeys {
-        let (host, provider) = (self.host.clone(), self.provider.clone());
-        let preparation: MakePreparation = Arc::new(move |key| {
-            let (host, provider) = (host.clone(), provider.clone());
-            Box::new(Prepared { host, provider, key }) as Box<dyn Preparation>
-        });
-        let place = |client: &str, owner: &str, entry: Option<&str>| ClientPlace {
-            client: client.to_owned(),
-            owner: owner.to_owned(),
-            entry: entry.map(str::to_owned),
-        };
-        let run: ProviderRun = host::run(&self.host, host::address());
-        ProviderKeys {
-            run: Arc::new(run),
-            preparation,
-            provider: Arc::new(self.provider.clone()),
-            updater,
-            secrets: Arc::new(self.programs.own_secrets.clone()),
-            randomness: Arc::new(SystemRandomness),
-            clients: vec![
-                place("nucifraga", "nucifraga", Some(BUNDLED_ENTRY)),
-                place(ADMINISTRATION_CLIENT, "ornis", None),
-            ],
-            key: Mutex::default(),
-        }
+    pub fn keys(&self, updater: Arc<dyn Caller>) -> ProviderKeys {
+        keys_of((&self.host, &self.provider), &self.programs.own_secrets, updater)
     }
 
     pub fn held(&self) -> Held {
@@ -497,5 +488,37 @@ pub fn permission(key_name: &str) -> Permission {
         key_name: key_name.into(),
         algorithm: "hmac-sha256".into(),
         key: "aW52ZW50ZWQtaW52ZW50ZWQ=".to_owned().into(),
+    }
+}
+
+/// The same, of these.
+pub fn keys_of(
+    (own_host, own_provider): (&SimulatedHost, &SimulatedProvider),
+    own_secrets: &SimulatedDisk,
+    updater: Arc<dyn Caller>,
+) -> ProviderKeys {
+    let (host, provider) = (own_host.clone(), own_provider.clone());
+    let preparation: MakePreparation = Arc::new(move |key| {
+        let (host, provider) = (host.clone(), provider.clone());
+        Box::new(Prepared { host, provider, key }) as Box<dyn Preparation>
+    });
+    let place = |client: &str, owner: &str, entry: Option<&str>| ClientPlace {
+        client: client.to_owned(),
+        owner: owner.to_owned(),
+        entry: entry.map(str::to_owned),
+    };
+    let run: ProviderRun = host::run(own_host, host::address());
+    ProviderKeys {
+        run: Arc::new(run),
+        preparation,
+        provider: Arc::new(own_provider.clone()),
+        updater,
+        secrets: Arc::new(own_secrets.clone()),
+        randomness: Arc::new(SystemRandomness),
+        clients: vec![
+            place("nucifraga", "nucifraga", Some(BUNDLED_ENTRY)),
+            place(ADMINISTRATION_CLIENT, "ornis", None),
+        ],
+        key: Mutex::default(),
     }
 }

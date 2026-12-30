@@ -3,7 +3,7 @@
 use crate::refusal::Refusal;
 use ornis_compatibility::Table;
 use ornis_findings::{Module, Version};
-use ornis_module::{Folder, Installation, Layout, Owner, Purpose, folders_of};
+use ornis_module::{Folder, Installation, Layout, Owner, ProviderPlace, Purpose, folders_of};
 use ornis_release_sheet::{BackupMethod, ReleaseSheet, StateRole};
 use ornis_services::Rows;
 use ornis_updater_files::Kept;
@@ -130,6 +130,28 @@ impl Row {
         places.collect()
     }
 
+    /// Every place of `module`, also those that no backup has: what a cache holds is of the state that goes.
+    pub fn all_places(&self, module: Module, sheet: &ReleaseSheet) -> Vec<&Folder> {
+        let (layout, owner) = (self.installation.layout(), Owner::Module(module));
+        let is_beside = sheet.state().iter().any(|place| place.configuration_key.is_none());
+        let is_place = |folder: &&Folder| match folder.purpose {
+            Purpose::Place(_) => folder.owner == owner,
+            // One that names the folder of its configuration (DLV-9.6).
+            Purpose::Configuration => is_beside && folder.path == layout.configuration(owner),
+            _ => false,
+        };
+        self.folders.iter().filter(is_place).collect()
+    }
+
+    /// The folder `place` of the bundled provider, while it is on.
+    pub fn provider_place(&self, place: ProviderPlace) -> Result<&Folder, Refusal> {
+        let path = self.installation.layout().provider_place(place);
+        self.folders
+            .iter()
+            .find(|folder| folder.path == path)
+            .ok_or(Refusal::Unknown)
+    }
+
     /// The folders of the state that a backup would copy, to know how much there is.
     pub fn measured(&self) -> Result<Vec<&Folder>, Refusal> {
         let mut folders = self.of_ornis()?.to_vec();
@@ -140,11 +162,7 @@ impl Row {
             }
         }
         if self.provider.is_some() {
-            let current = self
-                .installation
-                .layout()
-                .provider_place(ornis_module::ProviderPlace::Current);
-            folders.extend(self.folders.iter().filter(|folder| folder.path == current));
+            folders.push(self.provider_place(ProviderPlace::Current)?);
         }
         Ok(folders)
     }

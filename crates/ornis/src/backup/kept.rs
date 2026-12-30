@@ -1,7 +1,7 @@
 //! What `ornis` knows of its backups (BKP-1.9): `backups.json`, a contract (ARC-2.5) with its schema and an example in
 //! `contract/`.
 
-use ornis_backup::{BackupInstant, Good, backup_name};
+use ornis_backup::{BackupInstant, Good, archive_name, backup_name};
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Version, read_document, replace_document};
 use ornis_task::HOLD_FILE;
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,18 @@ pub enum Ended {
     Failed,
 }
 
+/// What a file of the list is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// A backup, which counts and is deleted as BKP-1.1 says.
+    Backup,
+    /// What was before a restore (BKP-5.2): only a person deletes it, or another recovery key.
+    Archive,
+    /// The same without a part that nobody could read (BKP-5.13): nothing is undone from it.
+    Partial,
+}
+
 /// One backup.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,6 +63,8 @@ pub struct KeptBackup {
     /// The check code of who signed it, which its restore asks for (BKP-2.6); none for one that left no file.
     #[serde(deserialize_with = "Option::deserialize")]
     pub check_code: Option<String>,
+    /// What it is: the name of its file follows from it and from its instant.
+    pub kind: Kind,
     /// The SHA-256 of the public half of the recovery key that it was made for (BKP-2.5); none for one that left no file.
     #[serde(deserialize_with = "Option::deserialize")]
     pub recovery: Option<String>,
@@ -59,7 +73,11 @@ pub struct KeptBackup {
 impl KeptBackup {
     /// The name of its file.
     pub fn file(&self) -> Result<FileName, DiskError> {
-        FileName::new(&backup_name(self.instant)).ok_or(DiskError::Refused)
+        let name = match self.kind {
+            Kind::Backup => backup_name(self.instant),
+            Kind::Archive | Kind::Partial => archive_name(self.instant),
+        };
+        FileName::new(&name).ok_or(DiskError::Refused)
     }
 }
 
@@ -96,10 +114,23 @@ pub struct Backups {
 }
 
 impl Backups {
-    /// The backups of the folder in use.
+    /// The backups of the folder in use; an archive never counts as one (BKP-1.1).
     pub fn here(&self) -> impl DoubleEndedIterator<Item = &KeptBackup> {
+        self.here_of(Kind::Backup)
+    }
+
+    /// Every archive of the folder in use, the partial ones too.
+    pub fn archives(&self) -> impl DoubleEndedIterator<Item = &KeptBackup> {
         let folder = self.folder.as_ref().map(|folder| &folder.path);
-        self.backups.iter().filter(move |backup| Some(&backup.folder) == folder)
+        let is_one = move |backup: &&KeptBackup| Some(&backup.folder) == folder && backup.kind != Kind::Backup;
+        self.backups.iter().filter(is_one)
+    }
+
+    /// Those of the folder in use that are of `kind`.
+    pub fn here_of(&self, kind: Kind) -> impl DoubleEndedIterator<Item = &KeptBackup> {
+        let folder = self.folder.as_ref().map(|folder| &folder.path);
+        let is_it = move |backup: &&KeptBackup| Some(&backup.folder) == folder && backup.kind == kind;
+        self.backups.iter().filter(is_it)
     }
 
     /// The last good one of them.
@@ -157,6 +188,18 @@ impl BackupsFile {
     /// What it says now.
     pub fn now(&self) -> Backups {
         self.lock().clone()
+    }
+
+    /// Read it again: a restore put another one in its place.
+    pub(crate) fn read_again(&self) -> Result<(), DocumentError> {
+        let found = read_document(self.disk.as_ref(), &file()?)?;
+        *self.lock() = found.unwrap_or_default();
+        Ok(())
+    }
+
+    /// Go on with `list`: that of the disk cannot be read. The next change writes it.
+    pub(crate) fn remember(&self, list: Backups) {
+        *self.lock() = list;
     }
 
     /// Whether a task holds services now (PRC-7.3). What cannot be known counts as held.

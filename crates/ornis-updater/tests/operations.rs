@@ -108,7 +108,6 @@ fn prc_5_2_case_12_nothing_outside_the_list_nor_of_a_later_version() {
         json!({ "kind": "apply-row", "row": "0.4.0" }),
         json!({ "kind": "apply-row", "row": "0.1.0" }),
         json!({ "kind": "return-row" }),
-        json!({ "kind": "restore-row" }),
     ] {
         assert_eq!(told(&world, &operation), refused("not-in-this-version"), "{operation}");
     }
@@ -451,7 +450,7 @@ fn prc_5_2_and_adm_8_1_case_9b_each_operation_is_only_of_who_it_is_for() {
         let kind = request["operation"]["kind"].as_str().expect("a kind");
         asked.insert(kind);
         let (by_ornis, by_an_administrator) = match kind {
-            "uninstall" => (false, true),
+            "uninstall" | "record-signing-key" => (false, true),
             "restore-row" => (true, true),
             _ => (true, false),
         };
@@ -470,7 +469,7 @@ fn prc_5_2_and_adm_8_1_case_9b_each_operation_is_only_of_who_it_is_for() {
             }
         }
     }
-    assert_eq!(asked.len(), 11, "the operations of PRC-5.2: {asked:?}");
+    assert_eq!(asked.len(), 12, "the operations of PRC-5.2: {asked:?}");
 }
 
 #[test]

@@ -61,7 +61,7 @@ pub use linux_ground::LinuxGround;
 #[cfg(target_os = "linux")]
 pub use linux_mounts::{Mount, mount_of};
 #[cfg(target_os = "linux")]
-pub use linux_open_folder::{OpenFolder, give_folder};
+pub use linux_open_folder::{Given, OpenFolder, give_folder};
 pub use manager::{Phase, ServiceManager, Status};
 #[cfg(any(target_os = "linux", windows))]
 pub use open_folder::{NameKind, Named, OpenFile};
@@ -75,7 +75,7 @@ pub use simulated::{Power, SimulatedServices, SystemFault};
 pub use simulated_ground::SimulatedGround;
 pub use simulated_rows::SimulatedRows;
 #[cfg(target_os = "linux")]
-pub use systemd::{Systemd, account, updater_has_settled};
+pub use systemd::{Systemd, account, group, updater_has_settled};
 pub use unit::{HELPER_OPEN_FILES, unit};
 
 /// Whether the updater has settled since the computer started: this system has no office door, and so no

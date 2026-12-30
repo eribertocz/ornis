@@ -14,7 +14,7 @@ pub mod staging;
 use ornis_certificates::KnownRoots;
 use ornis_durable::{Disk, DiskError, FileName, Lock, MemoryLog, SimulatedDisk, Sync};
 use ornis_findings::Module;
-use ornis_local_call::CallerKind;
+use ornis_local_call::{CallError, Caller, CallerKind, Pieces, Stream};
 use ornis_module::{Layout, Owner};
 use ornis_random::{CountingRandomness, TaskIdentifier};
 use ornis_release_sheet::SheetReader;
@@ -129,6 +129,49 @@ impl RowSource for FixedSource {
     }
 }
 
+/// The stream of a call: what the caller gives, in pieces; one that is cut ends without its empty piece.
+#[derive(Default)]
+pub struct Given {
+    pub bytes: Vec<u8>,
+    pub is_cut: bool,
+}
+
+/// A call without any large content.
+struct NoPieces;
+
+impl Pieces for NoPieces {
+    fn take(&mut self, _: &[u8]) -> std::io::Result<()> {
+        Err(ErrorKind::InvalidData.into())
+    }
+
+    fn give(&mut self) -> std::io::Result<Vec<u8>> {
+        Err(ErrorKind::InvalidData.into())
+    }
+}
+
+/// The answer to `message` at the other end of `caller`: the updater, which answers with a stream, or another program.
+pub fn ask(caller: &dyn Caller, is_updater: bool, message: &[u8]) -> Result<Vec<u8>, CallError> {
+    if is_updater {
+        caller.call_with(message, &mut NoPieces)
+    } else {
+        caller.call(message)
+    }
+}
+
+impl Stream for Given {
+    fn send(&mut self, _: &[u8]) -> std::io::Result<()> {
+        unreachable!("the updater gives no large content")
+    }
+
+    fn receive(&mut self) -> std::io::Result<Vec<u8>> {
+        if self.bytes.is_empty() && self.is_cut {
+            return Err(ErrorKind::UnexpectedEof.into());
+        }
+        let rest = self.bytes.split_off(self.bytes.len().min(100));
+        Ok(std::mem::replace(&mut self.bytes, rest))
+    }
+}
+
 /// A computer in memory.
 pub struct World {
     pub power: Power,
@@ -215,7 +258,14 @@ impl World {
     }
 
     pub fn ask_raw_as(&self, caller: CallerKind, message: &[u8]) -> Value {
-        serde_json::from_slice(&self.updater().answer(caller, message)).expect("a JSON answer")
+        serde_json::from_slice(&self.updater().answer(caller, message, &mut Given::default())).expect("a JSON answer")
+    }
+
+    /// The answer to `operation` with `manifest` as its stream.
+    pub fn ask_with(&self, caller: CallerKind, operation: &Value, manifest: Given) -> Value {
+        let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
+        let mut manifest = manifest;
+        serde_json::from_slice(&self.updater().answer(caller, request.as_bytes(), &mut manifest)).expect("an answer")
     }
 
     /// The answer to the uninstallation that an administrator of the computer asks for.

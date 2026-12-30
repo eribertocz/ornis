@@ -50,7 +50,11 @@ pub enum Ask {
         module: String,
     },
     /// Make the backup, which comes as a stream.
-    Backup {},
+    Backup {
+        /// The parts that nobody can read, which only an archive may leave out (BKP-5.13).
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        without: Vec<String>,
+    },
     /// Check the backup that goes as a stream.
     Check {
         /// The recovery key that a person typed; without it, that of the computer.
@@ -63,6 +67,29 @@ pub enum Ask {
     },
     /// Empty every exchange folder.
     Clear {},
+    /// Check the backup that goes as a stream, to restore it (BKP-5.1). Its manifest comes back as one, for the updater.
+    CheckRestore {
+        /// The recovery key that a person typed; without it, that of the computer, or that of the file after a cut.
+        recovery: Option<Zeroizing<String>>,
+        /// The check code that a person typed.
+        fingerprint: Option<String>,
+    },
+    /// Keep what the restore needs to go on after a cut.
+    BeginRestore {},
+    /// Put the same backup in its place, but what stays as it is now (BKP-5.11).
+    PutRestored {
+        /// The files of the state that would stay and cannot be read.
+        lost: Vec<String>,
+    },
+    /// Make the places of a module again, for what was restored of it.
+    PlaceRestored {
+        /// Its name, or `provider`.
+        module: String,
+    },
+    /// Bring back everything that the restore changed.
+    UndoRestore {},
+    /// Forget what was before it.
+    SettleRestore {},
 }
 
 impl fmt::Debug for Ask {
@@ -139,6 +166,16 @@ pub struct Answer {
     pub instant: Option<String>,
     /// The modules of a backup that have something to verify.
     pub modules: Option<Vec<String>>,
+    /// Whether a backup to restore has the state of the bundled provider.
+    pub has_provider: Option<bool>,
+    /// Whether there is an installation here, over which it would be restored.
+    pub is_over: Option<bool>,
+    /// The public key of who signed it, as hexadecimal digits.
+    pub signer: Option<String>,
+    /// The signature of its manifest, in the same way.
+    pub signature: Option<String>,
+    /// What would have stayed as it is now and came from the backup, because it could not be read (BKP-5.11).
+    pub from_backup: Option<Vec<String>>,
 }
 
 impl fmt::Debug for Answer {

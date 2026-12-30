@@ -290,6 +290,7 @@ depends_on = [
 layer = "programs"
 depends_on = [
     "ornis-authority",
+    "ornis-backup",
     "ornis-catalog",
     "ornis-certificates",
     "ornis-clock",

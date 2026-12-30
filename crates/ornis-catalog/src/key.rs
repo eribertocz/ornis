@@ -125,6 +125,8 @@ keys! {
     RECORD_KEY_REVIEWED = "console.record.key-reviewed";
     NOTICE_OUTSIDE_COPY_STOPPED = "notice.outside-copy-stopped";
     FOLDER_NO_OWNERS = "folder.no-owners";
+    RESTORE_PARTIAL_QUESTION = "restore.partial-question";
+    RESTORE_PARTIAL_KEPT = "restore.partial-kept";
     FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
     FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
     FOLDER_REFUSED_NOT_MOUNTED = "error.folder-refused.next.not-mounted-at-start";
@@ -160,6 +162,10 @@ keys! {
     BACKUP_INCOMPLETE = "error.backup-incomplete";
     BACKUP_FOLDER_ABSENT = "error.backup-folder-absent";
     BACKUP_TEST = "error.backup-test";
+    BACKUP_ROW = "error.backup-row";
+    RESTORE_KEY = "error.restore-key";
+    RESTORE_CHECK_CODE = "error.restore-check-code";
+    RESTORE_DAMAGED = "error.restore-damaged";
     LAST_ADMINISTRATOR = "error.last-administrator";
     CONFIRMATION_REQUIRED = "error.confirmation-required";
     ROLE_UNKNOWN = "error.role-unknown";

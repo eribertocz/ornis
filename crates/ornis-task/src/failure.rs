@@ -72,8 +72,9 @@ pub enum TaskError {
         /// The identifier of the assistant of the task.
         assistant: String,
     },
-    /// A step failed that can only be finished ([`Step::is_only_finished`](crate::Step::is_only_finished)). Its journal and its
-    /// hold stay, and the engine goes on with it until it ends.
+    /// A step failed that can only be finished ([`Step::is_only_finished`](crate::Step::is_only_finished)), or that waits for a
+    /// person ([`Step::waits_for_a_person`](crate::Step::waits_for_a_person)). Its journal and its hold stay, and the engine
+    /// goes on with it until it ends.
     Unfinished {
         /// The identifier of the assistant of the task.
         assistant: String,

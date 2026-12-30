@@ -21,13 +21,14 @@ pub(super) struct Someone {
     pub refresh_tokens: usize,
 }
 
+#[derive(Clone)]
 pub(super) struct Code {
     pub text: String,
     pub subject: Subject,
     pub ends: SystemTime,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct State {
     pub people: BTreeMap<Subject, Someone>,
     pub groups: BTreeMap<String, ObservedGroup>,

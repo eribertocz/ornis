@@ -1,8 +1,10 @@
 //! The keys of the backups, in the folder that only the system opens: `keys.json`, a contract (ARC-2.5) with its schema
 //! and an example in `contract/`. The recovery key is never in it, only its public half (BKP-2.2).
 
-use ornis_backup::{BackupError, InstallationKey, Recipient, SigningKey};
-use ornis_durable::{Disk, DocumentError, FileName, Version, read_document, replace_document};
+use crate::restore_kept::BeforeFolder;
+use ornis_backup::{BackupError, InstallationKey, Recipient, Signer, SigningKey};
+use ornis_durable::{Disk, DocumentError, FileName, Version, read_document, replace, replace_document};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use zeroize::Zeroizing;
@@ -83,6 +85,18 @@ pub struct KeptKeys {
     pub(crate) allowed_until: Option<String>,
 }
 
+impl KeptKeys {
+    /// Who signs with any of them: the keys that a backup brings say who may have signed it.
+    pub(crate) fn signers(&self) -> Vec<Signer> {
+        let waiting = self.waiting.as_ref().and_then(|waiting| waiting.signing.as_ref());
+        let waiting = waiting.map(|waiting| &waiting.key);
+        let keys = waiting.into_iter().chain([&self.signing_key]);
+        keys.filter_map(|key| SigningKey::parse(key).ok())
+            .map(|key| key.signer())
+            .collect()
+    }
+}
+
 /// The keys, read.
 pub struct Keys {
     /// The ones that open the backups in this computer, that of the next backup first.
@@ -99,12 +113,13 @@ pub struct Keys {
 #[derive(Clone)]
 pub struct Kept {
     disk: Arc<dyn Disk>,
+    pub(crate) before: BeforeFolder,
     /// Two calls may change the keys, `ornis` and an administrator: one after the other.
     turn: Arc<Mutex<()>>,
 }
 
-fn file() -> Result<FileName, DocumentError> {
-    FileName::new(KEYS_FILE).ok_or(DocumentError::Format)
+fn named(name: &str) -> Result<FileName, DocumentError> {
+    FileName::new(name).ok_or(DocumentError::Format)
 }
 
 /// The key that waits, when the next backup is made with it, and then the one in use.
@@ -121,10 +136,11 @@ fn in_order<Key>(
 }
 
 impl Kept {
-    /// The folder `disk`.
-    pub fn new(disk: Arc<dyn Disk>) -> Self {
+    /// The folder `disk`, with `before` in it while a restore goes on.
+    pub fn new(disk: Arc<dyn Disk>, before: BeforeFolder) -> Self {
         Self {
             disk,
+            before,
             turn: Arc::default(),
         }
     }
@@ -137,7 +153,34 @@ impl Kept {
 
     /// The document as it is; `None` before the first keys are made.
     pub(crate) fn document(&self) -> Result<Option<KeptKeys>, DocumentError> {
-        read_document(self.disk.as_ref(), &file()?)
+        self.read_beside(KEYS_FILE)
+    }
+
+    /// The document `name` of the folder of the helper.
+    pub(crate) fn read_beside<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>, DocumentError> {
+        read_document(self.disk.as_ref(), &named(name)?)
+    }
+
+    pub(crate) fn write_beside<T: Serialize>(&self, name: &str, document: &T) -> Result<(), DocumentError> {
+        replace_document(self.disk.as_ref(), &named(name)?, document)
+    }
+
+    pub(crate) fn remove_beside(&self, name: &str) -> Result<(), DocumentError> {
+        Ok(self.disk.remove(&named(name)?)?)
+    }
+
+    /// The exact bytes of the keys, for a restore that may still be undone.
+    pub(crate) fn bytes(&self) -> Result<Option<Zeroizing<Vec<u8>>>, DocumentError> {
+        Ok(self.disk.read(&named(KEYS_FILE)?)?.map(Zeroizing::new))
+    }
+
+    /// Put `bytes`, which are the keys of a backup, in the place of those that are there; `None` deletes them.
+    pub(crate) fn put(&self, bytes: Option<&[u8]>) -> Result<(), DocumentError> {
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(bytes) = bytes else {
+            return self.remove_beside(KEYS_FILE);
+        };
+        Ok(replace(self.disk.as_ref(), &named(KEYS_FILE)?, bytes)?)
     }
 
     /// The keys; `None` before the first ones are made.
@@ -155,6 +198,6 @@ impl Kept {
     }
 
     pub(crate) fn write(&self, kept: &KeptKeys) -> Result<(), DocumentError> {
-        replace_document(self.disk.as_ref(), &file()?, kept)
+        self.write_beside(KEYS_FILE, kept)
     }
 }

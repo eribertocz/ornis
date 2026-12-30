@@ -10,6 +10,6 @@ mod kept;
 
 pub use address::{AddressRecord, Asked, Rule};
 pub use kept::{
-    ADDRESS_FILE, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE, RENEWAL_FILE, Renewal, Step,
-    TABLE_FILE, Task, Trust,
+    ADDRESS_FILE, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE, RENEWAL_FILE, Renewal,
+    SIGNING_KEYS_FILE, SigningKeys, Step, TABLE_FILE, Task, Trust,
 };

@@ -24,7 +24,7 @@ use ornis_catalog::ErrorKey;
 use ornis_clock::{Clock, HourOfDay, ManualClock, Zone};
 use ornis_configuration::{OutsideCopy, StampAddress};
 use ornis_durable::{Disk, DiskError, FileName, SimulatedDisk};
-use ornis_local_call::{CallError, Caller};
+use ornis_local_call::{CallError, Caller, Pieces};
 use ornis_notices::{Cause, Person, Role, Viewer};
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_record::{Action, Actor, HEAD_FILE, NewEntry, Outcome, RECORD_FILE, Target, TargetMember};
@@ -64,6 +64,10 @@ impl Caller for Updater {
         };
         let answer = json!({ "version": 1, "outcome": outcome, "reason": reason, "code": code, "address": null, "certificate": null, "refused_by_others": null });
         Ok(answer.to_string().into_bytes())
+    }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
     }
 }
 

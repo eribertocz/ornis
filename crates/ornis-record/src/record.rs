@@ -111,7 +111,7 @@ impl Record {
         if self.head_behind {
             self.replace_head()?;
         }
-        let last_task = (new.action, new.task);
+        let last_task = new.target.outcome().map(|_| (new.action, new.task));
         let before = (new.action == Action::RecordReviewed).then(|| self.bytes.now());
         let mut line = Entry {
             action: new.action.into(),
@@ -134,7 +134,7 @@ impl Record {
         self.head = digest;
         self.bytes.take(&line);
         self.length += line.len() as u64;
-        self.last_task = Some(last_task);
+        self.last_task = last_task;
         // The entry is written: a head that could not follow it is replaced before the next one,
         // and at the next start one entry more is no alteration (ADM-6.4).
         self.head_behind = true;
@@ -169,8 +169,8 @@ impl Record {
         Ok(first_unlike(reader, known).map_err(DiskError::from)?)
     }
 
-    /// Whether the last entry is `action` of the task `task`: a task that was interrupted just
-    /// after its entry does not write it twice.
+    /// Whether the last entry says how `action` of the task `task` ended: a task that was interrupted just
+    /// after its entry does not write it twice. The entry of what was only asked has no outcome (BKP-5.7).
     pub fn ends_with(&self, action: Action, task: TaskIdentifier) -> bool {
         self.last_task == Some((action, task))
     }

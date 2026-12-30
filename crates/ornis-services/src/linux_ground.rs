@@ -22,6 +22,8 @@ pub(crate) const GROUP_WRITES: u32 = 0o020;
 pub(crate) const EVERYBODY_WRITES: u32 = 0o002;
 /// Only its account reads a secret, and not even it writes one (SEC-2.1).
 const SECRET_MODE: u32 = 0o400;
+/// Only its account reads and writes what it keeps itself.
+const OWN_MODE: u32 = 0o600;
 
 /// The folders of this computer.
 #[derive(Clone, Copy, Debug, Default)]
@@ -144,8 +146,13 @@ impl Ground for LinuxGround {
     fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError> {
         let (user, group) = account(folder.owner.service().as_str())?;
         let place = |name: &str| folder.path.join(name);
+        let mode = if folder.purpose == Purpose::Secrets {
+            SECRET_MODE
+        } else {
+            OWN_MODE
+        };
         let written = files.iter().try_for_each(|(name, bytes)| {
-            write_beside(&place(name), bytes, SECRET_MODE, |file| {
+            write_beside(&place(name), bytes, mode, |file| {
                 give_file(file, Some(user), Some(group))
             })
         });

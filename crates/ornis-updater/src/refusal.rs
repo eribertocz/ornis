@@ -37,6 +37,10 @@ pub enum Refusal {
     SecretExists,
     /// This file is damaged, missing or not from who it should (INS-1.3).
     Unverified(String),
+    /// Nobody that is accepted signed this backup (BKP-5.1).
+    Signature,
+    /// Another row made this backup (BKP-5.3).
+    OtherRow,
     /// The row may not be installed: it was withdrawn, or it is not for this system.
     RowRefused,
     /// This folder was already there and is not of the system (PRC-5.9).
@@ -122,6 +126,8 @@ impl Refusal {
             Self::ProviderSilent => (Failed, "provider-silent"),
             Self::SecretExists => (Refused, "secret-exists"),
             Self::Unverified(_) => (Refused, "unverified"),
+            Self::Signature => (Refused, "signature"),
+            Self::OtherRow => (Refused, "other-row"),
             Self::RowRefused => (Refused, "row-refused"),
             Self::FolderTaken(_) => (Refused, "folder-taken"),
             Self::FolderRefused(None) => (Refused, "folder-refused"),
@@ -147,6 +153,8 @@ impl Refusal {
     pub const fn code(&self) -> Option<Code> {
         match self {
             Self::Unverified(_) => Some(Code::InstallUnverified),
+            Self::Signature => Some(Code::BackupSignatureInvalid),
+            Self::OtherRow => Some(Code::BackupRowUnknown),
             Self::FolderTaken(_) => Some(Code::InstallFolderTaken),
             Self::FolderRefused(_) => Some(Code::FolderRefused),
             Self::RangePublic(_) => Some(Code::RangePublic),

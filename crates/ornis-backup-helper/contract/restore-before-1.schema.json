@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "restore/before.json",
+  "description": "The small files as they were before a restore, in a folder of its own beside the keys of the backup helper (BKP-5.7). It is in no backup.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task",
+    "folders"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "folders": {
+      "description": "state, configuration, and one for each owner of secrets; the files of each, in hexadecimal.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

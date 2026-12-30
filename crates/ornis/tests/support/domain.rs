@@ -10,7 +10,7 @@ use ornis::office::Office;
 use ornis::service_watch::Services;
 use ornis_certificates::{Address, Expected, Files, KnownRoots, NotPlaced, Place, SecretFolder};
 use ornis_clock::{Clock, FixedClock, ManualClock, instant};
-use ornis_local_call::{CallError, Caller};
+use ornis_local_call::{CallError, Caller, Pieces};
 use ornis_module::{Installation, Layout, ServiceName, folders_of};
 use ornis_release_sheet::SheetReader;
 use ornis_services::{Phase, ServiceManager, SimulatedServices, Status};
@@ -171,6 +171,10 @@ impl Caller for Updater {
             return Err(CallError::Absent);
         }
         Ok(answer.to_string().into_bytes())
+    }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
     }
 }
 

@@ -14,7 +14,7 @@ use ornis_random::TaskIdentifier;
 use schema::is_valid;
 use serde_json::{Value, json};
 use std::path::Path;
-use support::{TASK, World};
+use support::{TASK, World, simulated};
 
 fn contract(name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("contract").join(name);
@@ -92,6 +92,36 @@ fn arc_2_5_the_file_of_the_keys_has_the_form_of_its_schema() {
     let kept_members: Vec<&String> = kept.as_object().expect("an object").keys().collect();
     let known: Vec<&String> = example.as_object().expect("an object").keys().collect();
     assert_eq!(kept_members, known);
+}
+
+/// What is kept while a restore goes on has the form of its schemas, before and after it is written.
+#[test]
+fn arc_2_5_and_bkp_5_7_the_files_of_a_restore_have_the_form_of_their_schemas() {
+    let world = World::new();
+    let key = world.first_key().expose().to_string();
+    let keys = simulated::Thing::File(world.kept_text().into_bytes());
+    let folder = world.layout.secrets(ornis_module::Owner::BackupHelper);
+    world.places.put(&folder, "keys.json", keys);
+    let (backup, made) = world.backup();
+    for operation in [
+        json!({ "kind": "check-restore", "recovery": key, "fingerprint": made["fingerprint"] }),
+        json!({ "kind": "begin-restore" }),
+        json!({ "kind": "put-restored", "lost": [] }),
+    ] {
+        let mut pipe = support::Pipe {
+            gives: backup.clone(),
+            ..support::Pipe::default()
+        };
+        let answer = world.ask_as(TASK, &operation, &mut pipe);
+        assert_eq!(answer["outcome"], "done", "{answer}");
+        assert!(is_valid(&contract("answer-1.schema.json"), &answer), "{answer}");
+    }
+    for (name, file) in [("restore", "restore.json"), ("restore-before", "before.json")] {
+        let schema = contract(&format!("{name}-1.schema.json"));
+        assert!(is_valid(&schema, &contract(&format!("examples/{name}-1.json"))));
+        let kept = world.kept_document(file);
+        assert!(is_valid(&schema, &kept), "{name}");
+    }
 }
 
 #[test]

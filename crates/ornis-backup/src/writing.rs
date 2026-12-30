@@ -6,7 +6,7 @@ use crate::instant::BackupInstant;
 use crate::keys::{Recipient, SigningKey};
 use crate::limit::ManifestRoom;
 use crate::manifest::{
-    FileEntry, MANIFEST_FILE, MANIFEST_VERSION, Manifest, Method, OWN, Part, SIGNATURE_FILE, is_a_part,
+    FileEntry, MANIFEST_FILE, MANIFEST_VERSION, Manifest, Method, Part, SIGNATURE_FILE, are_in_order, is_a_part,
 };
 use crate::names::Names;
 use age::stream::StreamWriter;
@@ -130,11 +130,16 @@ impl<W: Write> BackupWriter<W> {
         })
     }
 
-    /// Begin the part `name`, after the one before: first those of `ornis`, in their order, then those of the modules.
+    fn names_of_parts(&self) -> impl Iterator<Item = &str> {
+        self.manifest.parts.iter().map(|part| part.name.as_str())
+    }
+
+    /// Begin the part `name`, after the one before: first those of `ornis`, in their order, then those of the modules. The
+    /// authority or the provider may be left out, when nobody can read them (BKP-5.13).
     pub fn part(&mut self, name: &str, version: Version, method: Method) -> Result<(), BackupError> {
-        let known = self.manifest.parts.iter().map(|part| part.name.as_str());
-        let is_next = OWN.get(self.manifest.parts.len()).is_none_or(|next| *next == name);
-        if !is_a_part(name) || !is_next || known.into_iter().any(|known| known == name) {
+        let known: Vec<&str> = self.names_of_parts().collect();
+        let is_next = are_in_order(&[&known[..], &[name]].concat(), true);
+        if !is_a_part(name) || !is_next || known.contains(&name) {
             return Err(BackupError::Name(name.to_owned()));
         }
         self.names = Names::default();
@@ -219,7 +224,7 @@ impl<W: Write> BackupWriter<W> {
 
     /// Write the manifest and its signature with `key`, and end the backup.
     pub fn finish(mut self, key: &SigningKey) -> Result<(Manifest, W), BackupError> {
-        if self.manifest.parts.len() < OWN.len() {
+        if !are_in_order(&self.names_of_parts().collect::<Vec<_>>(), false) {
             return Err(BackupError::Format);
         }
         let manifest = serde_json::to_vec(&self.manifest).map_err(|_| BackupError::Format)?;

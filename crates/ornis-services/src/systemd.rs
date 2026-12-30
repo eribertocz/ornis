@@ -55,7 +55,7 @@ pub fn account(name: &str) -> Result<(u32, u32), SystemError> {
 }
 
 /// The identifier of the group `name`.
-pub(crate) fn group(name: &str) -> Result<u32, SystemError> {
+pub fn group(name: &str) -> Result<u32, SystemError> {
     let groups = std::fs::read_to_string("/etc/group")?;
     let found = groups.lines().find_map(|line| {
         let mut fields = line.split(':');

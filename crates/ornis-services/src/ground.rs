@@ -43,7 +43,7 @@ pub trait Ground: Send + Sync {
 
     /// Write secret files, each a name and its content, in the secret folder `folder`: all of them whole
     /// beside the old ones, with their owner and their permissions, and only then in their places
-    /// (PRC-5.7).
+    /// (PRC-5.7). In a folder that its owner writes too, the owner may write them.
     fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError>;
 
     /// Whether the secret file `path` exists.

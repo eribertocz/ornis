@@ -105,8 +105,13 @@ impl ProviderKeys {
         done
     }
 
+    /// Let the provider answer only this computer, with an administration key of its own.
+    pub(crate) fn prepare(&self, task: TaskIdentifier) -> Done {
+        self.prepared(task).map(drop)
+    }
+
     /// Let the provider answer everybody again, once its page of the first administrator is closed (IDP-4.10).
-    fn open(&self, task: TaskIdentifier) -> Done {
+    pub(crate) fn open(&self, task: TaskIdentifier) -> Done {
         self.leave();
         self.run.host().give_key(task, None).map_err(failed)?;
         self.run.restart(task, false).map_err(failed)
@@ -130,13 +135,19 @@ impl ProviderKeys {
             clients.try_for_each(|place| preparation.keep_secret(&place.client, kept).map_err(failed))?;
             let is_closed = self.provider.is_closed().map_err(failed)?;
             is_closed.then_some(()).ok_or(FAILED)
-        })?;
-        self.open(task)
+        })
     }
 }
 
 /// The secret of every client.
 pub struct ClientSecrets(pub Arc<ProviderKeys>);
+
+impl ClientSecrets {
+    /// Keep the new secrets alone, while the provider still answers only this computer.
+    pub(crate) fn keep(&self, task: TaskIdentifier) -> Done {
+        self.0.end(task, WhichSecret::Latest, &Given::SettleRotated {})
+    }
+}
 
 impl Changed for ClientSecrets {
     fn identifier(&self) -> &'static str {
@@ -180,11 +191,13 @@ impl Changed for ClientSecrets {
     }
 
     fn undo(&self, task: TaskIdentifier) -> Done {
-        self.0.end(task, WhichSecret::Earliest, &Given::UndoRotated {})
+        self.0.end(task, WhichSecret::Earliest, &Given::UndoRotated {})?;
+        self.0.open(task)
     }
 
     fn forget(&self, task: TaskIdentifier) -> Done {
-        self.0.end(task, WhichSecret::Latest, &Given::SettleRotated {})
+        self.keep(task)?;
+        self.0.open(task)
     }
 }
 

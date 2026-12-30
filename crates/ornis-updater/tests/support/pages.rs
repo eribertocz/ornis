@@ -75,6 +75,11 @@ impl Pages {
         }
     }
 
+    /// Say `line` between what the server says, with its time.
+    pub fn note(&self, line: &str) {
+        self.said.say(line);
+    }
+
     /// Everything that it said.
     pub fn said(&self) -> Vec<String> {
         self.said.lines.lock().unwrap_or_else(PoisonError::into_inner).clone()

@@ -4,6 +4,7 @@
 
 use libfuzzer_sys::fuzz_target;
 use ornis_authority::{RecoveryKey, RecoveryRecipient, SealedKey};
+use ornis_backup::{Signer, digits};
 
 fuzz_target!(|data: &[u8]| {
     let Ok(text) = std::str::from_utf8(data) else {
@@ -18,4 +19,11 @@ fuzz_target!(|data: &[u8]| {
         assert!(text.to_ascii_lowercase().starts_with("age1pq1"));
     }
     let _kept = SealedKey::from_text(text.to_owned());
+    // The digits of a key of a file, of a signer and of a signature.
+    if let Some(bytes) = digits::read(text) {
+        assert_eq!(digits::written(&bytes).as_str(), text.to_ascii_lowercase());
+    }
+    if let Ok(signer) = Signer::parse(text) {
+        assert_eq!(signer.written(), text);
+    }
 });

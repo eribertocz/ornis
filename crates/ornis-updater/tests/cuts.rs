@@ -12,7 +12,7 @@ use ornis_module::ServiceName;
 use ornis_services::{Phase, ServiceManager, SystemFault};
 use ornis_updater::{INSTALLED_FILE, JOURNAL_FILE, PERMISSION_FILE, Refusal, Settling};
 use serde_json::{Value, json};
-use support::{FixedSource, ROW, TASK, World, task, uninstallation};
+use support::{FixedSource, Given, ROW, TASK, World, task, uninstallation};
 
 const FAULTS: [SystemFault; 4] = [
     SystemFault::Fail,
@@ -90,9 +90,11 @@ fn install(world: &World) {
 }
 
 fn uninstall(world: &World) {
-    let _may_fail = world
-        .updater()
-        .answer(CallerKind::Administrator, uninstallation().as_bytes());
+    let _may_fail = world.updater().answer(
+        CallerKind::Administrator,
+        uninstallation().as_bytes(),
+        &mut Given::default(),
+    );
 }
 
 #[test]
@@ -250,7 +252,11 @@ fn prc_5_5_an_uninstallation_that_fails_while_it_serves_is_ended_by_the_tries_of
             assert!(settling.try_to_start(&FixedSource::new(), true));
             let before = world.power.calls();
             world.power.fault_at(call, fault);
-            let _may_fail = settling.answer(CallerKind::Administrator, uninstallation().as_bytes());
+            let _may_fail = settling.answer(
+                CallerKind::Administrator,
+                uninstallation().as_bytes(),
+                &mut Given::default(),
+            );
             let was_reached = world.power.calls() - before > call;
             let began = world.kept(INSTALLED_FILE).is_none() || world.kept(JOURNAL_FILE).is_some();
             assert!(settling.try_to_start(&FixedSource::new(), true), "{fault:?} {call}");

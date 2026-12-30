@@ -149,6 +149,8 @@ pub enum TargetMember {
     Role,
     /// A row of the compatibility table.
     Row,
+    /// The instant that a restore goes back to (BKP-5.2).
+    Since,
     /// The subject of a person.
     Subject,
 }
@@ -204,6 +206,8 @@ pub struct Target {
     #[serde(skip_serializing_if = "Option::is_none")]
     row: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    since: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     subject: Option<String>,
 }
 
@@ -223,6 +227,7 @@ impl Target {
             TargetMember::Old => &mut self.old,
             TargetMember::Role => &mut self.role,
             TargetMember::Row => &mut self.row,
+            TargetMember::Since => &mut self.since,
             TargetMember::Subject => &mut self.subject,
         };
         *place = Some(value.into());
@@ -251,6 +256,7 @@ impl Target {
             TargetMember::Old => &self.old,
             TargetMember::Role => &self.role,
             TargetMember::Row => &self.row,
+            TargetMember::Since => &self.since,
             TargetMember::Subject => &self.subject,
         };
         value.as_deref()
@@ -267,6 +273,7 @@ impl Target {
             ("outcome", self.outcome.map(|outcome| outcome.as_str().to_owned())),
             ("role", self.role.clone()),
             ("row", self.row.clone()),
+            ("since", self.since.clone()),
             ("subject", self.subject.clone()),
         ];
         let present = members.into_iter().filter_map(|(name, value)| Some((name, value?)));
@@ -291,6 +298,7 @@ impl Target {
             "old" => &mut self.old,
             "role" => &mut self.role,
             "row" => &mut self.row,
+            "since" => &mut self.since,
             "subject" => &mut self.subject,
             _ => return Ok(Some(value)),
         };

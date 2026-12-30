@@ -1,7 +1,7 @@
 //! The people and the bundled provider of an installation of the office door, joined while `ornis` runs.
 
 use crate::identity::connection::clients_of;
-use crate::identity::provider_way::ProviderOfThisComputer;
+use crate::identity::provider_way::Reached;
 use crate::identity::{
     Codes, MakePreparation, OfficeProvider, Outbox, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService,
     PeopleWatch, ProviderAddress, ProviderRun, Shared, client_secret, letters, tell,
@@ -9,18 +9,17 @@ use crate::identity::{
 use crate::mail_way::{MailWay, mail_of};
 use crate::network::Change;
 use crate::network::address::Address;
-use crate::network::issuing_call::{self, Ask};
 use crate::office::Office;
+use crate::restore::Reopened;
 use crate::rotation::{ProviderKeys, client_places};
 use ornis_access::Clients;
-use ornis_authority::Certificate;
 use ornis_catalog::Catalog;
 use ornis_clock::{Clock, Monotonic, Zone};
 use ornis_compatibility::{Row, Table};
 use ornis_configuration::{Configuration, Host, IdentityPath};
 use ornis_durable::{Disk, DocumentError, SystemDisk};
 use ornis_findings::Version;
-use ornis_identity::exchange::{Answer, LocalProvider, NoAnswer, Request};
+use ornis_identity::exchange::LocalProvider;
 use ornis_identity::{PocketId, PocketIdPreparation, Preparation, Way};
 use ornis_local_call::Caller;
 use ornis_mail::Addresses;
@@ -28,7 +27,7 @@ use ornis_module::{Installation, Owner};
 use ornis_names::{Service, ServiceName};
 use ornis_notices::{Board, Letter, Person};
 use ornis_one_time_link::Links;
-use ornis_outbound::{Endpoint, List, OtherHosts, Outbound, system_tls, tls_of_roots};
+use ornis_outbound::{Endpoint, List, OtherHosts, Outbound, system_tls};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::Record;
 use ornis_services::DiskRows;
@@ -36,7 +35,8 @@ use ornis_task::Engine;
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
 /// How often the instant at which the provider answered is written (IDP-4.7).
@@ -90,47 +90,6 @@ pub struct Installed {
     randomness: Arc<dyn Randomness + Send + Sync>,
 }
 
-/// The bundled provider, whose authority may not be made yet when `ornis` starts, and may be made again.
-struct Reached {
-    outbound: Arc<Outbound>,
-    server: Endpoint,
-    issuing: Arc<dyn Caller>,
-    randomness: Arc<dyn Randomness + Send + Sync>,
-    known: Mutex<Option<Arc<ProviderOfThisComputer>>>,
-}
-
-impl Reached {
-    /// The provider, that proves itself with the root of the installation.
-    fn provider(&self) -> Option<Arc<ProviderOfThisComputer>> {
-        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        if known.is_none() {
-            let task = TaskIdentifier::draw(self.randomness.as_ref()).ok()?;
-            let authority = issuing_call::ask(self.issuing.as_ref(), task, &Ask::Describe {}).ok()??;
-            let root = Certificate::from_pem(&authority.root).ok()?;
-            let tls = tls_of_roots(&[root.der().to_vec()]).ok()?;
-            let at = Endpoint {
-                host: Host::Address(IpAddr::V4(Ipv4Addr::LOCALHOST)),
-                port: self.server.port,
-            };
-            let provider = ProviderOfThisComputer::new(self.outbound.clone(), at, self.server.clone(), tls);
-            *known = Some(Arc::new(provider.ok()?));
-        }
-        known.clone()
-    }
-}
-
-impl LocalProvider for Reached {
-    fn exchange(&self, request: &Request) -> Result<Answer, NoAnswer> {
-        let provider = self.provider().ok_or(NoAnswer::Silent)?;
-        let answered = provider.exchange(request);
-        if answered.is_err() {
-            // The authority may be another one by now: it is asked again.
-            *self.known.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        }
-        answered
-    }
-}
-
 /// The door of the outbound connections of `configuration`, which also reaches the provider of this computer at `port`.
 fn outbound(configuration: &Configuration, port: Option<u16>) -> Option<Arc<Outbound>> {
     let own = port.map(|port| Endpoint {
@@ -165,13 +124,12 @@ impl Places {
         let (Some(host), Some(outbound)) = (Host::parse(&name), outbound(&self.configuration, Some(port))) else {
             return Ok(None);
         };
-        let way: Arc<dyn LocalProvider> = Arc::new(Reached {
+        let way: Arc<dyn LocalProvider> = Arc::new(Reached::new(
             outbound,
-            server: Endpoint { host, port },
-            issuing: self.issuing.clone(),
-            randomness: self.randomness.clone(),
-            known: Mutex::default(),
-        });
+            Endpoint { host, port },
+            self.issuing.clone(),
+            self.randomness.clone(),
+        ));
         let layout = self.office.layout();
         let updater = self.office.updater.clone();
         let secrets = OwnSecrets::new(&layout.secrets(Owner::Ornis), updater, self.randomness.clone());
@@ -248,13 +206,19 @@ impl Places {
         Outbox::new(Box::new(mail)).start().ok()
     }
 
+    /// The people of `shared`, whose tasks `engine` runs.
+    fn service(&self, engine: Engine, shared: Shared) -> Result<Arc<PeopleService>, IdentityError> {
+        let (clock, monotonic, randomness) = (self.clock.clone(), self.monotonic.clone(), self.randomness.clone());
+        let links = Links::open(self.state.clone(), clock, monotonic, randomness.clone());
+        let links = links.map_err(of_document(ornis_one_time_link::LINKS_FILE))?;
+        Ok(Arc::new(PeopleService::new(shared, links, engine, randomness)))
+    }
+
     /// The same, whose tasks `engine` runs.
     fn installed(&self, engine: Engine, (shared, run, preparation): Provided) -> Result<Installed, IdentityError> {
-        let (clock, monotonic, randomness) = (self.clock.clone(), self.monotonic.clone(), self.randomness.clone());
-        let links = Links::open(self.state.clone(), clock, monotonic.clone(), randomness.clone());
-        let links = links.map_err(of_document(ornis_one_time_link::LINKS_FILE))?;
-        let people = Arc::new(PeopleService::new(shared, links, engine, randomness.clone()));
-        let watch = PeopleWatch::new(people.clone(), monotonic);
+        let randomness = self.randomness.clone();
+        let people = self.service(engine, shared)?;
+        let watch = PeopleWatch::new(people.clone(), self.monotonic.clone());
         let mails = self.mails(&people);
         Ok(Installed {
             people,
@@ -293,6 +257,16 @@ impl Opened {
     pub fn assistants(&self) -> Option<PeopleAssistants> {
         let (_, (shared, ..)) = self.0.as_ref()?;
         Some(PeopleAssistants(shared.clone()))
+    }
+
+    /// The people and the keys of their provider, for a restore whose tasks `engine` runs: nobody follows them.
+    pub fn for_a_restore(self, engine: &Engine) -> Result<Option<Reopened>, IdentityError> {
+        let Some((places, provided)) = self.0 else {
+            return Ok(None);
+        };
+        let keys = Arc::new(places.keys(&provided));
+        let people = places.service(engine.clone(), provided.0)?;
+        Ok(Some(Reopened { people, keys }))
     }
 
     /// Follow the people and their provider from now on, with the tasks that `engine` runs. Without a thread
@@ -361,12 +335,13 @@ impl Installed {
                 }
             }
         };
-        std::thread::Builder::new().name("people".to_owned()).spawn(go_on)?;
+        let thread = std::thread::Builder::new().name("people".to_owned()).spawn(go_on)?;
         Ok(Following {
             people,
             mails,
             changes: received,
-            _alive: alive,
+            alive,
+            thread,
         })
     }
 }
@@ -377,10 +352,17 @@ pub struct Following {
     pub people: Arc<PeopleService>,
     mails: Mails,
     changes: Receiver<Vec<Change>>,
-    _alive: Sender<()>,
+    alive: Sender<()>,
+    thread: JoinHandle<()>,
 }
 
 impl Following {
+    /// End it, and wait until it has nothing of the people in its memory any more.
+    pub fn end(self) {
+        drop((self.alive, self.changes));
+        let _ended = self.thread.join();
+    }
+
     /// Tell what `record` has since the last time: in `board`, and by mail with the words of `catalog`
     /// (ACS-3.7, IDP-4.11).
     pub fn tell(&self, board: &mut Board, record: &Mutex<Record>, now: SystemTime, (catalog, zone): (&Catalog, &Zone)) {

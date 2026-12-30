@@ -9,7 +9,7 @@ use ornis::network::address::Address;
 use ornis_authority::{AuthorityLifetimes, Certificate, create_authority};
 use ornis_clock::{Clock, FixedClock, ManualClock, instant};
 use ornis_configuration::Configuration;
-use ornis_local_call::{CallError, Caller};
+use ornis_local_call::{CallError, Caller, Pieces};
 use ornis_names::InstallationName;
 use ornis_random::TaskIdentifier;
 use serde_json::{Value, json};
@@ -71,6 +71,10 @@ impl Caller for Heard {
         let message: Value = serde_json::from_slice(message).expect("JSON");
         self.messages.lock().expect("no panic").push(message.clone());
         (self.answers)(&message["operation"]).map(|answer| answer.to_string().into_bytes())
+    }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
     }
 }
 

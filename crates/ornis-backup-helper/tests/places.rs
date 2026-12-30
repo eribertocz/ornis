@@ -8,11 +8,14 @@
 
 #[path = "support/folders.rs"]
 mod folders;
+#[path = "support/simulated.rs"]
+mod simulated;
 
-use folders::{folder, read};
+use folders::{folder, read, returns};
 use ornis_backup::BackupError;
-use ornis_backup_helper::{Places, SimulatedPlaces, Thing};
+use ornis_backup_helper::Places;
 use ornis_module::{Folder, Purpose};
+use simulated::{SimulatedPlaces, Thing};
 use std::path::Path;
 
 /// The suite, for a place that `put` fills and an exchange folder.
@@ -55,12 +58,18 @@ fn conforms(places: &dyn Places, put: &dyn Fn(&str, Thing), place: &Folder, exch
         Ok(vec![("one/two/three".into(), content("abc"))])
     );
     assert_eq!(places.is_there(exchange), Ok(true));
+    let inside = Folder {
+        path: exchange.path.join("one"),
+        ..exchange.clone()
+    };
+    assert_eq!(read(places, &inside), Ok(vec![("two/three".into(), content("abc"))]));
     // What an earlier use left goes first.
     drop(places.close(exchange).expect("closed"));
     places.give(exchange).expect("given");
     assert_eq!(read(places, exchange), Ok(vec![]));
     places.empty(exchange).expect("emptied");
     assert_eq!(read(places, exchange), Ok(vec![]));
+    returns(places, place, exchange);
 }
 
 #[test]
@@ -135,7 +144,14 @@ mod linux {
             LinuxGround.remove_secret(folder, name)
         }
         fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), ornis_services::SystemError> {
-            LinuxGround.write_secrets(folder, files)
+            // Whole beside its place and then in it, for the account that the computer does not know.
+            for (name, bytes) in files {
+                let (new, place) = (folder.path.join(".new"), folder.path.join(name));
+                std::fs::write(&new, bytes)?;
+                chown(&new, Some(MODULE), Some(MODULE))?;
+                std::fs::rename(new, place)?;
+            }
+            Ok(())
         }
         fn has_secret(&self, path: &Path) -> Result<bool, ornis_services::SystemError> {
             LinuxGround.has_secret(path)
@@ -232,6 +248,19 @@ mod linux {
         world.places.give(&exchange).expect("given");
         assert_eq!((owner("").0, owner("a").0, owner("a/b").0), (MODULE, MODULE, MODULE));
         assert_eq!(owner("").1, 0o700);
+        // A place that another module reads goes to the group of its readers (DLV-6.8).
+        let read = folder(world.root.join("read"), Purpose::Place(Some("daemon".into())));
+        let mut filling = world.places.close(&read).expect("closed");
+        filling.file("a/b", &mut &b"x"[..]).expect("written");
+        drop(filling);
+        world.places.give(&read).expect("given");
+        let rights = |path: &str| {
+            let found = std::fs::symlink_metadata(read.path.join(path)).expect("there");
+            (found.uid(), found.gid(), found.mode() & 0o7777)
+        };
+        let daemon = ornis_services::group("daemon").expect("a group of every system");
+        assert_eq!(rights("a"), (MODULE, daemon, 0o2750));
+        assert_eq!(rights("a/b"), (MODULE, daemon, 0o640));
     }
 
     /// Case 15 of `processes.md`: nothing of these is ever opened, and nobody waits for the other end of a pipe.

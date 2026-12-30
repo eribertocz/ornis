@@ -7,10 +7,8 @@
 mod support;
 
 use ornis_backup::{BackupError, Opener, RecoveryKey, Signer, read_backup};
-use ornis_backup_helper::Kept;
 use ornis_durable::Fault;
 use serde_json::{Value, json};
-use std::sync::Arc;
 use support::{OTHER_TASK, Pipe, TASK, World};
 
 const MINUTE: i64 = 60;
@@ -39,12 +37,38 @@ fn key_of(answer: &Value) -> RecoveryKey {
     RecoveryKey::parse(answer["recovery_key"].as_str().expect("a key")).expect("a key")
 }
 
+/// A key signs nothing before the updater recorded it (PRC-5.2, operation 12).
+#[test]
+fn prc_5_2_operation_12_a_signing_key_signs_nothing_before_the_updater_recorded_it() {
+    use std::sync::atomic::Ordering;
+    let world = World::new();
+    let recorded = || world.updater().signing_keys().expect("read");
+    world.is_updater_silent.store(true, Ordering::SeqCst);
+    let _key = world.first_key();
+    assert_eq!(recorded(), Vec::<String>::new());
+    let refused = world.ask(&json!({ "kind": "backup" }));
+    assert_eq!(
+        (&refused["outcome"], &refused["reason"]),
+        (&json!("failed"), &json!("unrecorded"))
+    );
+    // The next start asks again.
+    let world = world.start_again();
+    let first = signers(&world)[0].fingerprint().to_hex();
+    assert_eq!(
+        world.updater().signing_keys().expect("read"),
+        std::slice::from_ref(&first)
+    );
+    let refused = world.ask(&json!({ "kind": "backup" }));
+    assert_ne!(refused["reason"], json!("unrecorded"), "it signs now: {refused}");
+    // One of a rotation is recorded when it is made, before its sheet is kept.
+    let made = world.ask(&json!({ "kind": "make-computer-keys" }));
+    let waiting = made["waiting_fingerprint"].as_str().expect("a check code").to_owned();
+    assert_eq!(world.updater().signing_keys().expect("read"), [first, waiting]);
+}
+
 /// The check code of who signs now, which is that of the next backup first.
 fn signers(world: &World) -> Vec<Signer> {
-    let keys = Kept::new(Arc::new(world.kept.clone()))
-        .keys()
-        .expect("read")
-        .expect("keys");
+    let keys = support::kept_on(&world.kept).keys().expect("read").expect("keys");
     keys.signings.iter().map(|key| key.signer()).collect()
 }
 

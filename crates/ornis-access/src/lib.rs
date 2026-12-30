@@ -12,6 +12,7 @@ mod difference;
 mod passkeys;
 mod people;
 mod person;
+mod restored;
 mod review;
 mod role;
 mod user_name;
@@ -25,6 +26,7 @@ pub use difference::{
 pub use passkeys::{ObservedPasskey, Seen};
 pub use people::{Invited, PEOPLE_FILE, People, Refused};
 pub use person::{Admission, KnownPasskey, LONGEST_NAME, NotASubject, Pending, Person, Standing, Subject};
+pub use restored::Taken;
 pub use review::{ABSENT_AFTER, Asked, MANY, REVIEW_EVERY};
 pub use role::{
     Assignment, GROUPS_CLAIM, ProductRole, SCOPES_CLAIM, Scope, UnknownRole, company_ceiling, role_mapping,

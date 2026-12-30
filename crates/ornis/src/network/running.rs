@@ -28,6 +28,11 @@ impl RunningNetwork {
         })
     }
 
+    /// End its watch, and wait for it.
+    pub fn end(self) {
+        self.watch.end();
+    }
+
     /// Change the notices of `state` with what was found, and let each service take its new certificate.
     pub fn follow(&self, state: &mut State, now: SystemTime, zone: &Zone) {
         let quiet = QuietTime { hour: self.hour, zone };

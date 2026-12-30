@@ -20,6 +20,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// Who says which authority there is; `None` where there is none.
 pub type AskAuthority = Box<dyn Fn() -> Result<Option<Authority>, Refusal> + Send + Sync>;
 
+/// Lets the updater record the signing key of a check code (PRC-5.2, operation 12): whether it did.
+pub type RecordKey = Box<dyn Fn(&str) -> bool + Send + Sync>;
+
 /// What the helper takes from the system.
 pub struct Parts {
     /// The folders of the installation.
@@ -34,6 +37,8 @@ pub struct Parts {
     pub kept: Kept,
     /// The way to the issuing helper.
     pub authority: AskAuthority,
+    /// The way to the updater, which records each signing key.
+    pub record_key: RecordKey,
     /// This computer.
     pub platform: Platform,
     /// The clock.
@@ -90,17 +95,31 @@ impl Helper {
             Err(refusal) => self.empty_every_one().and(Err(refusal)),
         };
         self.say(None, "start", done.as_ref().err());
+        // One that the updater did not record then is asked for again.
+        if let Err(refusal) = self.record_keys() {
+            self.say(None, "record-signing-key", Some(&refusal));
+        }
         done
+    }
+
+    /// Let the updater record every signing key that it does not know yet: before that a key signs nothing.
+    pub(crate) fn record_keys(&self) -> Result<(), Refusal> {
+        let Some(keys) = self.parts.kept.document()? else {
+            return Ok(());
+        };
+        let known = self.parts.updater.signing_keys()?;
+        let codes = keys.signers().into_iter().map(|signer| signer.fingerprint().to_hex());
+        let mut unknown = codes.filter(|code| !known.contains(code));
+        let is_recorded = unknown.all(|code| (self.parts.record_key)(&code));
+        is_recorded.then_some(()).ok_or(Refusal::Unrecorded)
     }
 
     /// Empty every exchange folder that exists, whatever is installed.
     fn empty_every_one(&self) -> Result<(), Refusal> {
         let places = self.parts.places.as_ref();
         let folders = possible_exchanges(&self.parts.layout);
-        empty_all(
-            places,
-            folders.iter().filter(|folder| places.is_there(folder).unwrap_or(true)),
-        )
+        let there = folders.iter().filter(|folder| places.is_there(folder).unwrap_or(true));
+        empty_all(places, there)
     }
 
     fn last_checked(&self) -> MutexGuard<'_, Option<(TaskIdentifier, Arc<Checked>)>> {
@@ -118,10 +137,8 @@ impl Helper {
     /// The backup that `task` checked.
     pub(crate) fn checked_by(&self, task: TaskIdentifier) -> Option<Arc<Checked>> {
         let checked = self.last_checked();
-        checked
-            .as_ref()
-            .filter(|(known, _)| *known == task)
-            .map(|(_, checked)| checked.clone())
+        let own = checked.as_ref().filter(|(known, _)| *known == task);
+        own.map(|(_, checked)| checked.clone())
     }
 
     /// Answer one message of `caller`, whose content comes and goes by `stream`. What is not exactly a request, or not one
@@ -147,6 +164,24 @@ impl Helper {
         answer.written()
     }
 
+    /// Do `operation`, one of a restore.
+    fn restore(&self, task: TaskIdentifier, operation: &Ask, stream: &mut dyn Stream) -> Result<Told, Refusal> {
+        let row = self.row()?;
+        let done = match operation {
+            Ask::CheckRestore { recovery, fingerprint } => {
+                let typed = (task, recovery.as_ref(), fingerprint.as_deref());
+                return self.check_restore(&row, typed, stream);
+            }
+            Ask::PutRestored { lost } => return self.put_restored(&row, (task, lost), stream),
+            Ask::BeginRestore {} => self.begin_restore(task),
+            Ask::PlaceRestored { module } => self.place_restored(&row, task, module),
+            Ask::UndoRestore {} => self.undo_restore(&row, task),
+            Ask::SettleRestore {} => self.settle_restore(&row, task),
+            _ => Err(Refusal::Unknown),
+        };
+        done.map(|()| Told::default())
+    }
+
     fn operate(&self, task: TaskIdentifier, operation: &Ask, stream: &mut dyn Stream) -> Result<Told, Refusal> {
         let nothing = |()| Told::default();
         match operation {
@@ -164,13 +199,14 @@ impl Helper {
                 empty_all(self.parts.places.as_ref(), [row.exchange_of(module)?]).map(nothing)
             }
             Ask::Copy { module } => self.copy(&self.row()?, task, module).map(nothing),
-            Ask::Backup {} => self.backup(&self.row()?, stream),
+            Ask::Backup { without } => self.backup(&self.row()?, without, stream),
             Ask::Check { recovery } => self.check(&self.row()?, (task, recovery.as_ref()), stream),
             Ask::Open { recovery } => self.open(&self.row()?, (task, recovery.as_ref()), stream).map(nothing),
             Ask::Clear {} => {
                 self.forget_checked();
                 self.clear(&self.row()?).map(nothing)
             }
+            _ => self.restore(task, operation, stream),
         }
     }
 

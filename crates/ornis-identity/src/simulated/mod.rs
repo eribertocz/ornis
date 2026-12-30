@@ -31,6 +31,10 @@ pub struct SimulatedProvider {
     clock: Arc<dyn Clock + Send + Sync>,
 }
 
+/// The state of a simulated provider at one moment.
+#[derive(Clone)]
+pub struct ProviderCopy(State);
+
 impl SimulatedProvider {
     /// A provider with nobody, whose time is that of `clock`.
     pub fn new(clock: Arc<dyn Clock + Send + Sync>) -> Self {
@@ -42,6 +46,19 @@ impl SimulatedProvider {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Everything that its folder has now, as its export writes it.
+    pub fn exported(&self) -> ProviderCopy {
+        ProviderCopy(self.state().clone())
+    }
+
+    /// Have what `copy` has, as after its import. What it was asked and which call fails are not of its folder.
+    pub fn import(&self, copy: &ProviderCopy) {
+        let mut state = self.state();
+        let (calls, fault, made) = (state.calls, state.fault, state.made);
+        *state = copy.0.clone();
+        (state.calls, state.fault, state.made) = (calls, fault, made);
     }
 
     /// Meet `fault` at the call number `call` from now, the first being 1.

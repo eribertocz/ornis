@@ -3,7 +3,7 @@
 use super::call::{Ask, HelperError};
 use super::doors::{BackupDoors, OWN_PART, absent, failure_of, incomplete};
 use super::keeping::delete_old;
-use super::kept::{Ended, KeptBackup};
+use super::kept::{Ended, KeptBackup, Kind};
 use super::steps::{Making, steps, unfinished};
 use super::told::told_of;
 use crate::network::Change;
@@ -74,6 +74,8 @@ impl Backups {
         let making = Arc::new(Making {
             doors: self.doors.clone(),
             plan: self.doors.plan()?,
+            kind: Kind::Backup,
+            without: Vec::new(),
             made: Mutex::default(),
         });
         let (steps, finish_from) = steps(&making);
@@ -90,16 +92,16 @@ impl Backups {
     }
 
     /// The room for `bytes` in the folder, and for the copies beside the state. On one disk, that of both.
-    fn room(&self, folder: PathBuf, bytes: u64) -> Vec<RoomNeeded> {
-        let room = FolderRoom(self.doors.clone(), folder);
-        let is_one = matches!((room.room(), self.doors.exchange.room()), (Ok(one), Ok(other)) if one == other);
+    pub(crate) fn room(doors: &BackupDoors, folder: PathBuf, bytes: u64) -> Vec<RoomNeeded> {
+        let room = FolderRoom(doors.clone(), folder);
+        let is_one = matches!((room.room(), doors.exchange.room()), (Ok(one), Ok(other)) if one == other);
         let needed = |disk, bytes| RoomNeeded {
             disk,
             bytes,
             code: Some(Code::BackupSpace.as_str()),
         };
         let both = if is_one { bytes.saturating_mul(2) } else { bytes };
-        vec![needed(Arc::new(room), both), needed(self.doors.exchange.clone(), bytes)]
+        vec![needed(Arc::new(room), both), needed(doors.exchange.clone(), bytes)]
     }
 
     /// Whether everything is there for a backup; how many bytes it would have.
@@ -118,6 +120,13 @@ impl Backups {
         }
     }
 
+    /// How many bytes everything has now, for the archive of a restore.
+    pub(crate) fn measure(doors: &BackupDoors) -> Result<u64, Failure> {
+        let task = TaskIdentifier::draw(doors.randomness.as_ref()).map_err(|_| incomplete(OWN_PART))?;
+        let measured = doors.ask_for(task, &Ask::Measure {}, OWN_PART)?;
+        Ok(measured.bytes.unwrap_or_default())
+    }
+
     /// Make a backup for `actor`, with the tasks that `engine` runs. The services that it stopped run again when it
     /// returns, or are started as soon as nothing holds them.
     pub fn make(&self, engine: &Engine, actor: Actor) -> Result<KeptBackup, NotMade> {
@@ -130,7 +139,7 @@ impl Backups {
             unfinished.map_err(|error| NotMade::Failed(error.into()))?;
             let task = TaskIdentifier::draw(self.doors.randomness.as_ref());
             let bytes = self.measured(task.map_err(|_| incomplete(OWN_PART))?)?;
-            let room = self.room(folder.path.clone(), bytes);
+            let room = Self::room(&self.doors, folder.path.clone(), bytes);
             let assistant = self.assistant(room).ok_or_else(|| incomplete(OWN_PART))?;
             let ended = engine.run(self, &assistant, actor);
             self.doors.start_paused();
@@ -209,6 +218,7 @@ impl Backups {
             outcome: Ended::Failed,
             code: Some(code_of(failure).to_owned()),
             check_code: None,
+            kind: Kind::Backup,
             recovery: None,
         };
         // On a full disk the notice says it.

@@ -3,7 +3,10 @@
 
 use ornis_backup::BackupError;
 use ornis_module::Folder;
+use std::collections::BTreeMap;
 use std::io::Read;
+use std::path::PathBuf;
+use zeroize::Zeroizing;
 
 /// What is found in a folder, with its path in it.
 pub enum Found<'found> {
@@ -34,6 +37,16 @@ pub trait Filling {
 /// Which names of the first level of a folder are left out.
 pub type LeftOut<'names> = &'names dyn Fn(&str) -> bool;
 
+/// The files of a folder without folders inside, by their names: secrets, or the state of `ornis`.
+pub type SmallFiles = BTreeMap<String, Zeroizing<Vec<u8>>>;
+
+/// The folder where `folder` is kept while a restore may still be undone: beside it, with a name that no place has.
+pub fn aside(folder: &Folder) -> Folder {
+    let name = folder.path.file_name().unwrap_or_default().to_string_lossy();
+    let path: PathBuf = folder.path.with_file_name(format!(".before-{name}"));
+    Folder { path, ..folder.clone() }
+}
+
 /// The folders of the installation.
 pub trait Places: Send + Sync {
     /// Give `visit` every file and every empty folder of `folder`, by its path in byte order, but those of its first
@@ -52,6 +65,23 @@ pub trait Places: Send + Sync {
     /// Whether `folder` exists.
     fn is_there(&self, folder: &Folder) -> Result<bool, BackupError>;
 
+    /// Give everything of `folder` another place beside it, [`aside`], when nothing is there yet: what is there is of before,
+    /// also when this is done again. Then `folder` is not there, or has what an earlier try left.
+    fn set_aside(&self, folder: &Folder) -> Result<(), BackupError>;
+
+    /// Bring back what was set aside, in the place of whatever `folder` has now. With nothing aside, nothing changes.
+    fn bring_back(&self, folder: &Folder) -> Result<(), BackupError>;
+
+    /// Delete what was set aside.
+    fn forget_aside(&self, folder: &Folder) -> Result<(), BackupError>;
+
+    /// Give the folder `from`, whole, the place of `to`, whatever `to` has.
+    fn take_place(&self, from: &Folder, to: &Folder) -> Result<(), BackupError>;
+
+    /// Leave exactly `files` in `folder`, each whole and with the rights of that folder, and nothing else but those that are
+    /// `left_out`. A cut leaves some of them new; the same again ends it.
+    fn replace(&self, folder: &Folder, files: &SmallFiles, left_out: LeftOut<'_>) -> Result<(), BackupError>;
+
     /// Empty the folder `exchange`, whatever a module left in it, and give it to its module.
     fn empty(&self, exchange: &Folder) -> Result<(), BackupError>;
 
@@ -60,4 +90,26 @@ pub trait Places: Send + Sync {
 
     /// Give the folder `exchange`, closed and filled, to its module.
     fn give(&self, exchange: &Folder) -> Result<(), BackupError>;
+}
+
+/// The files of `folder`, which has only files, but those `left_out`: at most `most` bytes in all, because they are in memory.
+pub fn small_files(
+    places: &dyn Places,
+    folder: &Folder,
+    left_out: LeftOut<'_>,
+    most: u64,
+) -> Result<SmallFiles, BackupError> {
+    let (mut files, mut left) = (SmallFiles::new(), most);
+    places.read(folder, left_out, &mut |path, found| {
+        if let Found::File { bytes, content } = found {
+            left = left
+                .checked_sub(bytes)
+                .ok_or_else(|| BackupError::Files(folder.owner.as_str().to_owned()))?;
+            let mut whole = Zeroizing::new(Vec::with_capacity(usize::try_from(bytes).unwrap_or_default()));
+            content.read_to_end(&mut whole)?;
+            files.insert(path.to_owned(), whole);
+        }
+        Ok(())
+    })?;
+    Ok(files)
 }

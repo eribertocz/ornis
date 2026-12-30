@@ -11,6 +11,7 @@ use ornis_durable::{Disk, FileName, MemoryLog, Sync};
 use ornis_random::SystemRandomness;
 use ornis_record::{Action, Entry, Outcome, Record, Target, TargetMember};
 use ornis_task::{Assistant, Assistants, Context, Engine, Failure, Parameters, ServiceName, Step, Waiting};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -42,6 +43,10 @@ struct CreateFile {
     /// Whether the task is not undone any more once it began.
     is_only_finished: bool,
     did_nothing: bool,
+    /// Whether it says that a person has not answered yet.
+    waits: Arc<AtomicBool>,
+    /// What it leaves in the journal once it is done.
+    learned: Parameters,
     extra: Extra,
 }
 
@@ -69,6 +74,10 @@ impl Step for CreateFile {
         self.did_nothing
     }
 
+    fn waits_for_a_person(&self, _: &Context<'_>) -> bool {
+        self.waits.load(Ordering::SeqCst)
+    }
+
     fn check(&self, context: &Context<'_>) -> Vec<Failure> {
         (self.extra)(self.name, "check", context).err().into_iter().collect()
     }
@@ -83,6 +92,10 @@ impl Step for CreateFile {
         (self.extra)(self.name, "verify", context)?;
         let whole = self.disk.read(&file(self.name))? == Some(b"whole".to_vec());
         whole.then_some(()).ok_or_else(error)
+    }
+
+    fn learned(&self) -> Parameters {
+        self.learned.clone()
     }
 
     fn undo(&self, context: &Context<'_>) -> Result<(), Failure> {
@@ -107,6 +120,10 @@ pub struct World {
     pub only_finished_from: usize,
     /// Whether such a step says that it did nothing.
     pub did_nothing: bool,
+    /// The step that waits while a person has not answered, and whether that is so.
+    pub waits: (&'static str, Arc<AtomicBool>),
+    /// What the first step leaves in the journal once it is done.
+    pub learned: Parameters,
     pub extra: Extra,
 }
 
@@ -134,6 +151,8 @@ impl World {
             gives_back: None,
             only_finished_from: STEPS.len(),
             did_nothing: false,
+            waits: ("two", Arc::default()),
+            learned: Parameters::new(),
             extra: Arc::new(|_, _, _| Ok(())),
         }
     }
@@ -168,6 +187,16 @@ impl World {
                 gives_back: self.gives_back == Some(name),
                 is_only_finished: STEPS.iter().skip(self.only_finished_from).any(|step| *step == name),
                 did_nothing: self.did_nothing,
+                waits: if self.waits.0 == name {
+                    self.waits.1.clone()
+                } else {
+                    Arc::default()
+                },
+                learned: if name == "one" {
+                    self.learned.clone()
+                } else {
+                    Parameters::new()
+                },
                 disk: self.work.clone(),
                 extra: self.extra.clone(),
             }) as Box<dyn Step>
@@ -217,7 +246,9 @@ impl World {
 impl Assistants for World {
     fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
         let assistant = self.assistant();
-        (identifier == "invented" && *parameters == assistant.parameters).then_some(assistant)
+        let mut known = assistant.parameters.clone();
+        known.extend(self.learned.clone());
+        (identifier == "invented" && [&assistant.parameters, &known].contains(&parameters)).then_some(assistant)
     }
 }
 

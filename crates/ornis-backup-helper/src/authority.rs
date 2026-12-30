@@ -49,6 +49,8 @@ impl Authority {
         match (answer.outcome.as_str(), answer.reason.as_deref(), answer.authority) {
             ("done", _, Some(Told { root, sealed, .. })) => Ok(Some(Self { root, sealed })),
             ("refused", Some("absent"), _) => Ok(None),
+            // Its files are there, and nobody can read them.
+            ("failed", Some("kept"), _) => Err(Refusal::AuthorityLost),
             _ => Err(Refusal::Authority),
         }
     }

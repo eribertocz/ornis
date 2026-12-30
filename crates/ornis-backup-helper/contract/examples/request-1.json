@@ -126,5 +126,62 @@
     "operation": {
       "kind": "clear"
     }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "check-restore",
+      "recovery": "AGE-SECRET-KEY-PQ-1 AAAA",
+      "fingerprint": "0000000000000000000000000000000000000000000000000000000000000001"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "check-restore",
+      "recovery": null,
+      "fingerprint": null
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "begin-restore"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "put-restored",
+      "lost": [
+        "stamps.jsonl"
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "place-restored",
+      "module": "ceyx"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "undo-restore"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "settle-restore"
+    }
   }
 ]

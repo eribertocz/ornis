@@ -7,11 +7,11 @@
 
 mod support;
 
-use ornis_local_call::{Caller, CallerKind, MESSAGE_LIMIT, Receiver, SimulatedCaller, simulated_line};
+use ornis_local_call::{Caller, CallerKind, MESSAGE_LIMIT, Pieces, Receiver, SimulatedCaller, simulated_line};
 use ornis_module::Hold;
 use ornis_updater::{
     ADDRESS_FILE, AddressRecord, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, PERMISSION_FILE, RENEWAL_FILE,
-    Renewal, Settling, parse, serve_calls,
+    Renewal, SIGNING_KEYS_FILE, Settling, SigningKeys, parse, serve_calls,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -132,7 +132,7 @@ fn arc_1_3_case_1_and_case_2_a_stranger_does_not_reach_it_and_no_message_of_2_mi
     let calls = world.power.calls();
     let (stranger, mut receiver) = simulated_line(("another", "root"), ("root", "ornis"));
     std::thread::scope(|scope| {
-        let asked = scope.spawn(|| stranger.call(message.as_bytes()));
+        let asked = scope.spawn(|| stranger.call_with(message.as_bytes(), &mut Nothing));
         assert!(receiver_answers_none(&mut receiver, &settling));
         drop(receiver);
         assert!(asked.join().expect("ended").is_err());
@@ -140,13 +140,14 @@ fn arc_1_3_case_1_and_case_2_a_stranger_does_not_reach_it_and_no_message_of_2_mi
     assert_eq!(world.power.calls(), calls);
     // `ornis` reaches it, and may not remove the installation; an administrator may (case 9b of the console).
     let asked = |caller: &SimulatedCaller| -> Value {
-        assert!(caller.call(&vec![b' '; 2 * MESSAGE_LIMIT]).is_err());
-        serde_json::from_slice(&caller.call(message.as_bytes()).expect("answered")).expect("JSON")
+        assert!(caller.call_with(&vec![b' '; 2 * MESSAGE_LIMIT], &mut Nothing).is_err());
+        serde_json::from_slice(&caller.call_with(message.as_bytes(), &mut Nothing).expect("answered")).expect("JSON")
     };
     let (ornis, receiver) = simulated_line(("ornis", "root"), ("root", "ornis"));
     let mut receiver = receiver.and_administrator("administrator");
     std::thread::scope(|scope| {
-        let answered = scope.spawn(|| receiver.serve_next_caller(&mut |caller, bytes| settling.answer(caller, bytes)));
+        let answered = scope
+            .spawn(|| receiver.serve_next_with(&mut |caller, bytes, stream| settling.answer(caller, bytes, stream)));
         assert_eq!(asked(&ornis)["reason"], "wrong-caller");
         assert_eq!(answered.join().expect("ended"), Ok(()));
     });
@@ -160,6 +161,19 @@ fn arc_1_3_case_1_and_case_2_a_stranger_does_not_reach_it_and_no_message_of_2_mi
         serving.join().expect("ended");
     });
     assert!(world.is_bare());
+}
+
+/// No large content beside a call.
+struct Nothing;
+
+impl Pieces for Nothing {
+    fn take(&mut self, _: &[u8]) -> std::io::Result<()> {
+        unreachable!("the updater gives none")
+    }
+
+    fn give(&mut self) -> std::io::Result<Vec<u8>> {
+        unreachable!("the updater asks for none")
+    }
 }
 
 /// Whether the next connection of `receiver` ends without an answer.
@@ -182,6 +196,9 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
     assert_eq!(prepared["outcome"], "done");
     let opened = world.ask(&json!({ "kind": "open-for-ornis", "services": ["accipiter"] }));
     assert_eq!(opened["outcome"], "done");
+    let code = json!({ "kind": "record-signing-key", "fingerprint": "0f".repeat(32) });
+    let recorded = world.ask_with(CallerKind::Administrator, &code, support::Given::default());
+    assert_eq!(recorded["outcome"], "done");
     let renewed = World::new("renewal");
     renewed.rows.bring_the_provider();
     renewed
@@ -201,6 +218,7 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
         ("installed-1", world.kept(INSTALLED_FILE).expect("a file")),
         ("permission-1", world.kept(PERMISSION_FILE).expect("a file")),
         ("address-1", world.kept(ADDRESS_FILE).expect("a file")),
+        ("signing-keys-1", world.kept(SIGNING_KEYS_FILE).expect("a file")),
     ];
     for (name, written) in files {
         let schema = kept_contract(&format!("{name}.schema.json"));
@@ -212,6 +230,7 @@ fn prc_5_8_the_files_of_the_updater_have_the_form_of_their_schemas() {
             "journal-1" => serde_json::from_str::<Journal>(&text).is_ok(),
             "installed-1" => serde_json::from_str::<Installed>(&text).is_ok(),
             "renewal-1" => serde_json::from_str::<Renewal>(&text).is_ok(),
+            "signing-keys-1" => serde_json::from_str::<SigningKeys>(&text).is_ok(),
             "address-1" => serde_json::from_str::<AddressRecord>(&text).is_ok(),
             _ => serde_json::from_str::<Hold>(&text).is_ok(),
         };

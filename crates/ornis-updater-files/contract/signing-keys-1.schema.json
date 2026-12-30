@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "signing-keys.json, version 1 (PRC-5.2, operation 12; PRC-5.8)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "fingerprints"],
+  "properties": {
+    "version": { "const": 1 },
+    "fingerprints": {
+      "description": "The SHA-256 of each public key that signs backups, in the order in which they were recorded. It is only added to.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    }
+  }
+}

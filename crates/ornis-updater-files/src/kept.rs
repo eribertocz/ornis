@@ -22,6 +22,20 @@ pub const TABLE_FILE: &str = "compatibility.json";
 /// What was done to the network (PRC-5.8, 4).
 pub const ADDRESS_FILE: &str = "address.json";
 
+/// The signing keys of the backups (PRC-5.8, 5).
+pub const SIGNING_KEYS_FILE: &str = "signing-keys.json";
+
+/// The document of `signing-keys.json`: the check code of every key that the backup helper made or restored. It is only added
+/// to, so that a backup of any time says by itself whether this installation signed it (PRC-5.2, operation 3).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SigningKeys {
+    /// The version of the document.
+    pub version: Version<1>,
+    /// The SHA-256 of each public key, in the order in which they were recorded.
+    pub fingerprints: Vec<String>,
+}
+
 /// The versions of the trust material that it used last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -192,6 +206,22 @@ impl Kept {
     /// End that.
     pub fn remove_permission(&self) -> Result<(), DocumentError> {
         self.remove(PERMISSION_FILE)
+    }
+
+    /// The signing keys that were recorded; none before the first one.
+    pub fn signing_keys(&self) -> Result<Vec<String>, DocumentError> {
+        let keys: Option<SigningKeys> = self.read(SIGNING_KEYS_FILE)?;
+        Ok(keys.unwrap_or_default().fingerprints)
+    }
+
+    /// Record the signing key of this `fingerprint`. Again, it changes nothing.
+    pub fn record_signing_key(&self, fingerprint: &str) -> Result<(), DocumentError> {
+        let mut keys: SigningKeys = self.read(SIGNING_KEYS_FILE)?.unwrap_or_default();
+        if keys.fingerprints.iter().any(|known| known == fingerprint) {
+            return Ok(());
+        }
+        keys.fingerprints.push(fingerprint.to_owned());
+        self.write(SIGNING_KEYS_FILE, &keys)
     }
 
     /// What was done to the network.

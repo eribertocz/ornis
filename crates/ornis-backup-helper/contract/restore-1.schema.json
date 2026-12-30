@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "restore.json",
+  "description": "What the backup helper keeps while a restore goes on, in its own folder (BKP-5.7). It is in no backup.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "task",
+    "key",
+    "manifest",
+    "instant",
+    "from_backup"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "key": {
+      "description": "The key of the one file that is restored, which age drew for it: it opens no other.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "manifest": {
+      "description": "The SHA-256 of its manifest.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "instant": {
+      "description": "The instant of that file, to which the restore goes back.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "from_backup": {
+      "description": "What came from the file although an installation keeps it as it is, because it could not be read (BKP-5.11); null before anything changed.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

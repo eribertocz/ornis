@@ -21,6 +21,7 @@ mod own;
 mod own_none;
 mod provider;
 mod refusal;
+mod restored;
 mod rotated;
 mod secrets;
 #[cfg(target_os = "linux")]
@@ -44,13 +45,14 @@ pub use ornis_services::{
 };
 pub use ornis_updater_files::{
     ADDRESS_FILE, AddressRecord, Asked, INSTALLED_FILE, Installed, JOURNAL_FILE, Journal, Kept, PERMISSION_FILE,
-    RENEWAL_FILE, Renewal, Rule, Step, TABLE_FILE, Task, Trust,
+    RENEWAL_FILE, Renewal, Rule, SIGNING_KEYS_FILE, SigningKeys, Step, TABLE_FILE, Task, Trust,
 };
 #[cfg(any(target_os = "linux", windows))]
 pub use own::updater_here;
 #[cfg(not(any(target_os = "linux", windows)))]
 pub use own_none::updater_here;
 pub use refusal::Refusal;
+pub use restored::SignedBy;
 #[cfg(target_os = "linux")]
 pub use service_linux::serve_here;
 #[cfg(windows)]

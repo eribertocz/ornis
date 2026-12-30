@@ -8,7 +8,7 @@
 mod support;
 
 use ornis_backup::BackupError;
-use ornis_backup_helper::{Refusal, Thing};
+use ornis_backup_helper::Refusal;
 use ornis_durable::{FileName, SimulatedDisk, replace};
 use ornis_findings::Module;
 use ornis_module::Owner;
@@ -16,6 +16,7 @@ use ornis_updater_files::Kept;
 use serde_json::json;
 use std::io::ErrorKind;
 use std::sync::Arc;
+use support::simulated::Thing;
 use support::{ACCIPITER, CEYX, Pipe, TASK, World, sheets, updater_files};
 
 const MENURA: Owner = Owner::Module(Module::Menura);

@@ -1,7 +1,7 @@
 //! Why the helper did not do what was asked.
 
 use crate::message::{Answer, Outcome};
-use ornis_backup::BackupError;
+use ornis_backup::{AUTHORITY, BackupError};
 use ornis_durable::DocumentError;
 use ornis_findings::Code;
 use std::fmt;
@@ -15,6 +15,8 @@ pub enum Refusal {
     WrongCaller,
     /// No row is installed, or what is known of it cannot be read.
     Row,
+    /// The backup was made by this row, and another one is installed (BKP-5.3).
+    OtherRow(String),
     /// The installed row has no such module, or it is not copied so.
     Unknown,
     /// The installation has no name yet: its address was never prepared.
@@ -27,6 +29,10 @@ pub enum Refusal {
     NotChecked,
     /// The issuing helper did not say which root there is.
     Authority,
+    /// It answered that its own files are damaged.
+    AuthorityLost,
+    /// The updater did not record a signing key, which signs nothing until it does.
+    Unrecorded,
     /// What the helper keeps could not be read or written.
     Kept(DocumentError),
     /// The backup could not be made, or is not right.
@@ -56,12 +62,14 @@ impl Refusal {
             Self::Invalid => (Refused, "invalid", None),
             Self::WrongCaller => (Refused, "wrong-caller", None),
             Self::Row => (Refused, "row", None),
+            Self::OtherRow(_) => (Refused, "other-row", Some(Code::BackupRowUnknown)),
             Self::Unknown => (Refused, "unknown", None),
             Self::NoAddress => (Refused, "no-address", None),
             Self::NoRecoveryKey => (Refused, "no-recovery-key", None),
             Self::Confirmed => (Refused, "confirmed", None),
             Self::NotChecked => (Refused, "not-checked", None),
-            Self::Authority => (Failed, "authority", INCOMPLETE),
+            Self::Authority | Self::AuthorityLost => (Failed, "authority", INCOMPLETE),
+            Self::Unrecorded => (Failed, "unrecorded", INCOMPLETE),
             Self::Kept(_) => (Failed, "kept", None),
             Self::Exchange(..) => (Failed, "system", INCOMPLETE),
             Self::Backup(error) => match error {
@@ -82,12 +90,14 @@ impl Refusal {
         let (outcome, reason, code) = self.told();
         let item = match self {
             Self::Exchange(item, _)
+            | Self::OtherRow(item)
             | Self::Backup(
                 BackupError::Name(item)
                 | BackupError::Content(item)
                 | BackupError::Files(item)
                 | BackupError::Checksum(item),
             ) => Some(item.clone()),
+            Self::AuthorityLost => Some(AUTHORITY.to_owned()),
             _ => None,
         };
         Answer {

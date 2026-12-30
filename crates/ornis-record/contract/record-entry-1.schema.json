@@ -42,6 +42,7 @@
         "outcome": { "enum": ["done", "finished", "undone"] },
         "role": { "type": "string" },
         "row": { "type": "string" },
+        "since": { "type": "string" },
         "subject": { "type": "string" }
       }
     },

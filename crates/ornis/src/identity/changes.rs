@@ -76,6 +76,29 @@ impl PeopleService {
         Ok(())
     }
 
+    /// A person of this name whom nobody knows yet: the provider answers before anything changes, and nobody else has its
+    /// user name.
+    pub(super) fn new_person(
+        &self,
+        name: &str,
+        mail: Option<String>,
+        role: Assignment,
+    ) -> Result<Invited, PeopleError> {
+        let accounts = self.shared.provider.accounts()?;
+        let (used, subject) = (self.people(), draw_subject(self.randomness.as_ref())?);
+        let is_used = |candidate: &str| {
+            accounts.iter().any(|account| account.user_name == candidate)
+                || used.present().any(|person| person.user_name == candidate)
+        };
+        Ok(Invited {
+            subject,
+            name: name.to_owned(),
+            user_name: user_name(name, is_used),
+            mail,
+            role,
+        })
+    }
+
     /// Invite a person (ACS-6.2, ACS-6.6): its name and its role are all that is asked.
     pub fn invite(
         &self,
@@ -86,20 +109,8 @@ impl PeopleService {
     ) -> Result<Invitation, PeopleError> {
         let _turn = self.turn();
         self.require_administrator(asker.subject())?;
-        // The provider answers before anything changes, and nobody else has the user name.
-        let accounts = self.shared.provider.accounts()?;
-        let (used, subject) = (self.people(), draw_subject(self.randomness.as_ref())?);
-        let is_used = |candidate: &str| {
-            accounts.iter().any(|account| account.user_name == candidate)
-                || used.present().any(|person| person.user_name == candidate)
-        };
-        let invited = Invited {
-            subject: subject.clone(),
-            name: name.to_owned(),
-            user_name: user_name(name, is_used),
-            mail,
-            role,
-        };
+        let invited = self.new_person(name, mail, role)?;
+        let subject = invited.subject.clone();
         let target = self.target(&subject).with(TargetMember::Role, role.key());
         let now = self.shared.clock.now();
         let change = |people: &mut People| people.invite(invited, now);

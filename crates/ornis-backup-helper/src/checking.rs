@@ -1,5 +1,5 @@
 //! Opening a backup for the restore test (BKP-3.1): the first reading checks it, and the second puts the part of each
-//! module where only that module and the system see it. The restore puts the other parts too, by the same two readings.
+//! module where only that module and the system see it. A restore puts the other parts too, by the same two readings.
 
 use crate::helper::{Helper, empty_all};
 use crate::kept::Keys;
@@ -7,10 +7,9 @@ use crate::message::{Told, Typed};
 use crate::places::{Filling, Places};
 use crate::refusal::Refusal;
 use crate::row::Row;
-use crate::streams::Receiving;
 use ornis_backup::{
-    BackupError, Checked, InstallationKey, Method, Opener, Place, RecoveryKey, Signer, SigningKey, copy_wiped,
-    read_backup,
+    BackupError, Checked, InstallationKey, Method, Opener, Place, Receiving, RecoveryKey, Signer, SigningKey,
+    copy_wiped, read_backup,
 };
 use ornis_local_call::Stream;
 use ornis_module::Folder;
@@ -46,14 +45,30 @@ impl<'keys> Chosen<'keys> {
 }
 
 /// The exchange folders that are being filled, each closed to its module.
-struct Exchanges<'exchange> {
+pub(crate) struct Exchanges<'exchange> {
     places: &'exchange dyn Places,
     folders: BTreeMap<&'exchange str, &'exchange Folder>,
     /// The part that comes now, and its folder; `None` for a part that no module verifies.
     filling: Option<(String, Option<Box<dyn Filling>>)>,
 }
 
-impl Exchanges<'_> {
+impl<'exchange> Exchanges<'exchange> {
+    /// The `folders`, each for the part of its owner.
+    pub fn new(places: &'exchange dyn Places, folders: impl IntoIterator<Item = &'exchange Folder>) -> Self {
+        let folders = folders.into_iter().map(|folder| (folder.owner.as_str(), folder));
+        Self {
+            places,
+            folders: folders.collect(),
+            filling: None,
+        }
+    }
+
+    /// Give every folder, filled, to its module.
+    pub fn give(self) -> Result<(), BackupError> {
+        drop(self.filling);
+        self.folders.values().try_for_each(|folder| self.places.give(folder))
+    }
+
     /// The folder of `part`, closed when its first file comes.
     fn of(&mut self, part: &str) -> Result<Option<&mut Box<dyn Filling>>, BackupError> {
         if self.filling.as_ref().is_none_or(|(known, _)| known != part) {
@@ -85,7 +100,7 @@ impl Place for Exchanges<'_> {
 }
 
 /// The modules whose part of `checked` has something to verify, with the version that is installed.
-fn to_verify<'checked>(row: &Row, checked: &'checked Checked) -> Result<Vec<&'checked str>, Refusal> {
+pub(crate) fn to_verify<'checked>(row: &Row, checked: &'checked Checked) -> Result<Vec<&'checked str>, Refusal> {
     let parts = checked
         .manifest()
         .parts
@@ -116,7 +131,7 @@ impl Helper {
         self.forget_checked();
         let keys = self.parts.kept.keys()?.ok_or(Refusal::NoRecoveryKey)?;
         let key = Chosen::of(&keys, typed)?;
-        let mut receiving = Receiving::new(stream);
+        let mut receiving = Receiving::new(|| stream.receive());
         let signers: Vec<Signer> = keys.signings.iter().map(SigningKey::signer).collect();
         let checked = read_backup(&mut receiving, &key.openers(), &signers)?;
         receiving.end()?;
@@ -145,18 +160,14 @@ impl Helper {
         let keys = self.parts.kept.keys()?.ok_or(Refusal::NoRecoveryKey)?;
         let key = Chosen::of(&keys, typed)?;
         let modules = to_verify(row, &checked)?;
-        let folders = modules.iter().map(|name| Ok((*name, row.exchange_of(name)?)));
-        let mut exchanges = Exchanges {
-            places: self.parts.places.as_ref(),
-            folders: folders.collect::<Result<_, Refusal>>()?,
-            filling: None,
-        };
-        let mut receiving = Receiving::new(stream);
+        let folders = modules.iter().map(|name| row.exchange_of(name));
+        let folders: Vec<&Folder> = folders.collect::<Result<_, Refusal>>()?;
+        let mut exchanges = Exchanges::new(self.parts.places.as_ref(), folders);
+        let mut receiving = Receiving::new(|| stream.receive());
         let put = checked.put(&mut receiving, &key.openers(), &mut exchanges);
         // Without its end it was cut, also after the last file of a module.
         let put = put.and_then(|()| receiving.end());
-        let Exchanges { places, folders, .. } = exchanges;
-        let given = put.and_then(|()| folders.values().try_for_each(|folder| places.give(folder)));
+        let given = put.and_then(|()| exchanges.give());
         if given.is_err() {
             self.clean(task, row.exchanges());
         }

@@ -27,6 +27,7 @@
         "invalid",
         "wrong-caller",
         "row",
+        "other-row",
         "unknown",
         "no-address",
         "no-recovery-key",
@@ -49,11 +50,12 @@
         null,
         "ORN_BKP_INCOMPLETE",
         "ORN_BKP_KEY_WRONG",
+        "ORN_BKP_ROW_UNKNOWN",
         "ORN_BKP_SIGNATURE_INVALID"
       ]
     },
     "item": {
-      "description": "The file, the part or the module that is to blame.",
+      "description": "The file, the part, the module or the row that is to blame.",
       "type": [
         "string",
         "null"
@@ -106,6 +108,31 @@
     },
     "modules": {
       "description": "Those whose part has something to verify.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "has_provider": {
+      "description": "Whether the backup to restore has the state of the bundled provider.",
+      "type": "boolean"
+    },
+    "is_over": {
+      "description": "Whether there is an installation in this computer, over which it would be restored (BKP-5.11).",
+      "type": "boolean"
+    },
+    "signer": {
+      "description": "The public key of who signed the backup to restore.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "signature": {
+      "description": "The signature of its manifest.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "from_backup": {
+      "description": "What would have stayed as it is now and came from the backup, because it could not be read (BKP-5.11).",
       "type": "array",
       "items": {
         "type": "string"

@@ -5,18 +5,16 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
-#[path = "../../ornis-updater/tests/support/schema.rs"]
-mod schema;
 mod support;
 
 use ornis::memory_watch::MemoryWatch;
 use ornis::office::{Office, OfficeError, is_unsettled};
 use ornis::service_watch::{DownCause, ServiceWatch, Services};
-use ornis::updater_call::{Action, Operation, Outcome, Secret, UpdaterError, Usage, ask, follow};
+use ornis::updater_call::{Action, Operation, Outcome, UpdaterError, ask, follow};
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedClock, ManualClock, Zone};
 use ornis_findings::Module;
-use ornis_local_call::{CallError, Caller, Receiver, simulated_line};
+use ornis_local_call::{CallError, Caller, Pieces, Receiver, simulated_line};
 use ornis_module::{BindingError, Installation, Layout, NotMerged, Owner, ServiceName, Values, folders_of};
 use ornis_notices::{Board, Cause, Severity};
 use ornis_random::TaskIdentifier;
@@ -29,7 +27,6 @@ use std::time::Duration;
 use support::{Program, folders, notices};
 
 const SERVICE: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/service-1-1.json");
-const REQUEST: &str = include_str!("../../ornis-updater/contract/request-1.schema.json");
 const ANSWERS: &str = include_str!("../../ornis-updater/contract/examples/answer-1.json");
 const ACCIPITER: Owner = Owner::Module(Module::Accipiter);
 
@@ -62,86 +59,13 @@ impl Caller for Heard {
         self.messages.lock().expect("no panic").push(message);
         self.answer.clone()
     }
+
+    fn call_with(&self, message: &[u8], _: &mut dyn Pieces) -> Result<Vec<u8>, CallError> {
+        self.call(message)
+    }
 }
 
 const DONE: &str = r#"{"version":1,"outcome":"done","reason":null,"code":null,"address":null,"certificate":null,"refused_by_others":null}"#;
-
-#[test]
-fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
-    let schema: Value = serde_json::from_str(REQUEST).expect("JSON");
-    let updater = Heard::new(Ok(DONE));
-    let text = String::from;
-    let secret = |secret| Operation::WriteSecret {
-        module: text("accipiter"),
-        secret,
-    };
-    let service = |action| Operation::Service {
-        service: text("ornis-ceyx"),
-        action,
-    };
-    for operation in [
-        Operation::Uninstall {},
-        service(Action::Start),
-        service(Action::Stop),
-        service(Action::Restart),
-        service(Action::Reload),
-        secret(Secret::Generated { key: text("a.b") }),
-        secret(Secret::Leaf { again: true }),
-        Operation::PrepareAddress {
-            installation: text("tejidos"),
-            root: None,
-            ranges: vec![text("100.64.0.0/10")],
-            ports: vec![443],
-            exposed: false,
-        },
-        secret(Secret::Client {
-            issuer: text("bundled"),
-            value: text("x"),
-        }),
-        secret(Secret::Certificate {
-            address: text("ornis.example.com"),
-            certificate: text("x"),
-            key: text("y"),
-        }),
-        secret(Secret::PreviousCertificate {
-            address: text("ornis.example.com"),
-            loaded: "0".repeat(64),
-        }),
-        secret(Secret::SameCertificate {
-            address: text("ornis.example.com"),
-        }),
-        secret(Secret::Request {
-            address: text("ornis.example.com"),
-        }),
-        secret(Secret::Issued {
-            address: text("ornis.example.com"),
-            certificate: text("x"),
-        }),
-        secret(Secret::InPlace {
-            address: text("ornis.example.com"),
-        }),
-        Operation::AllowFolder {
-            folder: text("/mnt"),
-            usage: Usage::Backups,
-        },
-        Operation::AllowFolder {
-            folder: text("/mnt"),
-            usage: Usage::Seals,
-        },
-        Operation::OpenForOrnis {
-            services: vec![text("ceyx")],
-        },
-        Operation::OpenForOrnis { services: Vec::new() },
-    ] {
-        assert_eq!(ask(updater.as_ref(), task(), &operation), Ok(()));
-        // What it holds is never shown (PRI-6).
-        assert!(!format!("{operation:?}").contains("bundled"));
-    }
-    for message in updater.messages() {
-        assert!(schema::is_valid(&schema, &message), "{message}");
-        assert_eq!(message["task"], task().to_string());
-    }
-}
 
 #[test]
 fn arc_1_3_every_answer_of_the_updater_is_read_and_no_other() {

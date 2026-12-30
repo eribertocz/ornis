@@ -3,7 +3,7 @@
 use super::call::{Ask, ask};
 use super::doors::{BackupDoors, FAILED, OWN_PART, failure_of, incomplete};
 use super::keeping::{forget, keep};
-use super::kept::{Ended, KeptBackup};
+use super::kept::{Ended, KeptBackup, Kind};
 use super::plan::{How, Plan};
 use super::stream::{Reading, Writing};
 use crate::updater_call::Action;
@@ -24,9 +24,13 @@ pub(super) fn unfinished() -> Result<FileName, DiskError> {
 }
 
 /// What the steps of one backup share.
-pub(super) struct Making {
+pub(crate) struct Making {
     pub doors: BackupDoors,
     pub plan: Plan,
+    /// What is made.
+    pub kind: Kind,
+    /// The parts that a person said that are left out, because nobody can read them (BKP-5.13).
+    pub without: Vec<String>,
     /// The backup that was written and checked, until `keep` keeps it.
     pub made: Mutex<Option<KeptBackup>>,
 }
@@ -45,7 +49,7 @@ impl Making {
             .collect()
     }
 
-    fn forget_unfinished(&self) -> Result<(), Failure> {
+    pub(crate) fn forget_unfinished(&self) -> Result<(), Failure> {
         // A disk that is no longer there keeps what it has until the next backup.
         let Ok((_, disk)) = self.doors.folder() else {
             return Ok(());
@@ -114,18 +118,19 @@ fn check_folder(making: &Making) -> Vec<Failure> {
     making.doors.folder().err().into_iter().collect()
 }
 
-fn pause(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
+pub(crate) fn pause(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
     making.doors.pause(task, &making.plan.services)
 }
 
 /// Let each module, and the provider while it is on, put its state in its exchange folder.
-fn copy(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
+pub(crate) fn copy(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
     let doors = &making.doors;
     let empty = |name: &str| {
         let module = name.to_owned();
         doors.ask_for(task, &Ask::Empty { module }, name).map(drop)
     };
-    if doors.office.layout().provider_settings().exists() {
+    let has_provider = doors.office.layout().provider_settings().exists();
+    if has_provider && !making.without.iter().any(|without| without == PROVIDER) {
         empty(PROVIDER)?;
         doors.run(task, &Owner::Provider.command("export"))?;
     }
@@ -158,7 +163,7 @@ fn copy(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
 }
 
 /// Let each module verify what it left (BKP-1.6), while the services run again.
-fn verify(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
+pub(crate) fn verify(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
     let mut modules = making.plan.modules.iter();
     modules.try_for_each(|module| making.doors.run(task, &module.owner.command("verify_backup")))
 }
@@ -174,7 +179,7 @@ fn close(making: &Making, task: TaskIdentifier, service: &super::plan::Paused) -
 }
 
 /// Stop what a failure or a cut left running, and empty the exchange folders. What the pause gave back already goes on.
-fn forget_copies(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
+pub(crate) fn forget_copies(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
     let doors = &making.doors;
     let manager = &doors.office.services.manager;
     let provider = [Owner::Provider.command("export")];
@@ -202,13 +207,14 @@ fn resume(making: &Making, _: TaskIdentifier) -> Result<(), Failure> {
 }
 
 /// Write what the helper gives, and let it read it again and check every checksum (BKP-1.6).
-fn write(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
+pub(crate) fn write(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
     let doors = &making.doors;
     let (folder, disk) = doors.folder()?;
     let failed = |error| failure_of(error, OWN_PART);
     doors.copy_record()?;
     let mut writing = Writing::new(doors.volumes.create(&folder.path, &unfinished()?)?);
-    let answer = ask(doors.helper.as_ref(), task, &Ask::Backup {}, &mut writing);
+    let without = making.without.clone();
+    let answer = ask(doors.helper.as_ref(), task, &Ask::Backup { without }, &mut writing);
     let (bytes, sha256) = match (answer.as_ref(), writing.end()) {
         // What the disk says comes before what the helper says of a caller that left.
         (_, Err(Some(error))) => return Err(error.into()),
@@ -237,6 +243,7 @@ fn write(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
         outcome: Ended::Good,
         code: None,
         check_code: answer.fingerprint,
+        kind: making.kind,
         recovery: answer
             .recipient
             .map(|recipient| Sha256::of(recipient.as_bytes()).to_hex()),

@@ -77,7 +77,11 @@ impl Walk {
         self.head = EntryDigest::of(line);
         self.bytes.take(line);
         self.bytes.take(b"\n");
-        self.last_task = entry.and_then(|entry| Some((entry.action.known()?, entry.task)));
+        // Without an outcome it says only what was asked.
+        self.last_task = entry.and_then(|entry| {
+            entry.target.known.outcome()?;
+            Some((entry.action.known()?, entry.task))
+        });
         let stored = self.stored.filter(|stored| stored.entries == self.entries);
         if stored.is_some_and(|stored| stored.head != self.head) {
             self.fail(self.entries);

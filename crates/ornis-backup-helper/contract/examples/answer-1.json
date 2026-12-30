@@ -56,5 +56,39 @@
     "reason": "key",
     "code": "ORN_BKP_KEY_WRONG",
     "item": null
+  },
+  {
+    "version": 1,
+    "outcome": "refused",
+    "reason": "other-row",
+    "code": "ORN_BKP_ROW_UNKNOWN",
+    "item": "0.2.0"
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "item": null,
+    "fingerprint": "0000000000000000000000000000000000000000000000000000000000000001",
+    "bytes": 5000,
+    "instant": "2026-12-26T07:30:00Z",
+    "modules": [
+      "accipiter"
+    ],
+    "has_provider": true,
+    "is_over": true,
+    "signer": "0000000000000000000000000000000000000000000000000000000000000002",
+    "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003"
+  },
+  {
+    "version": 1,
+    "outcome": "done",
+    "reason": null,
+    "code": null,
+    "item": null,
+    "from_backup": [
+      "backup-helper"
+    ]
   }
 ]
