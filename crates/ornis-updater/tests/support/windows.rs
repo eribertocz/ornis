@@ -3,7 +3,7 @@
 #![cfg(windows)]
 
 use super::staging::Staged;
-use super::{ROW, TASK, TestVerifier, ask, table, task, version};
+use super::{ROW, TASK, TestVerifier, ask, table, task, uninstallation, version};
 use ornis_durable::MemoryLog;
 use ornis_local_call::PipeCaller;
 use ornis_module::Layout;
@@ -87,9 +87,31 @@ pub fn call_as_this_account() {
     std::fs::rename(new, file).expect("renamed");
 }
 
+/// An installation of a test, which goes from this computer when it drops, also when the test failed: the next one needs a
+/// computer without it.
+#[must_use]
+pub struct Installed(Layout);
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        let is_there = || {
+            let has_updater = view_service("ornis-updater").is_ok_and(|view| view.is_some());
+            has_updater || self.0.programs_parent().exists()
+        };
+        let began = Instant::now();
+        while is_there() && began.elapsed() < Duration::from_secs(60) {
+            // Whatever fails here says nothing: the failure of the test does.
+            let _started = start_service("ornis-updater", &[]);
+            let _asked = ask(&PipeCaller::new(PIPE, SYSTEM), true, uninstallation().as_bytes());
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+}
+
 /// Install the invented row of `files` in this computer with the real updater, with the real `programs` of `ornis` in the place of
 /// the invented ones.
-pub fn install_row(layout: &Layout, files: &[ReleaseFiles], programs: &[&str]) {
+pub fn install_row(layout: &Layout, files: &[ReleaseFiles], programs: &[&str]) -> Installed {
+    let installed = Installed(layout.clone());
     let staged = Staged::new("system", files, &table(files, |_| {}));
     let mut updater = updater_here(layout.clone(), Arc::new(MemoryLog::default())).expect("an office door");
     // What the runner has, its free space and its programs on the ports, is not what is tried here.
@@ -109,6 +131,7 @@ pub fn install_row(layout: &Layout, files: &[ReleaseFiles], programs: &[&str]) {
         let to = layout.current().join("ornis").join(name);
         std::fs::copy(find_program(own, name), to).expect("copied");
     }
+    installed
 }
 
 /// Another program of `ornis`, which cargo built with the tests of its own crate: the newest one below the folder

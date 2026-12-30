@@ -60,6 +60,15 @@ fn net_4_7_the_row_that_the_tests_with_real_services_install_has_the_page() {
     let page = ServiceName::pause_page();
     let services = world.manager.installed();
     assert!(services.iter().any(|service| service.name == page));
+    // What those tests ask for next, here with its whole answer.
+    assert_eq!(world.ask(&prepare())["outcome"], "done");
+    let leaf = json!({ "kind": "leaf", "again": false });
+    let generated = json!({ "kind": "generated", "key": "keys.sessions" });
+    // The installation made the generated one already, and a module may protect its data with it.
+    for (secret, outcome) in [(&leaf, "done"), (&generated, "refused")] {
+        let answer = world.ask(&json!({ "kind": "write-secret", "module": "ceyx", "secret": secret }));
+        assert_eq!(answer["outcome"], outcome, "{answer}");
+    }
 }
 
 #[test]

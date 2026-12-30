@@ -18,7 +18,7 @@ use std::process::Command;
 use std::time::Duration;
 use support::ceyx::files_with_ceyx;
 use support::windows::{
-    self, HELPER, HELPER_ACCOUNT, call, for_everybody, install_row, outcome, read_as, runs, told_here, until, write_as,
+    self, HELPER, HELPER_ACCOUNT, call, call_as, for_everybody, install_row, read_as, runs, told_here, until, write_as,
 };
 
 const PAGE: &str = "ornis-ceyx-pause-page";
@@ -42,13 +42,10 @@ fn prepare(layout: &Layout) {
     assert_eq!(made["outcome"], "done", "{made}");
     let prepare = json!({ "kind": "prepare-address", "installation": "office", "root": made["authority"]["root"],
                           "ranges": [], "ports": [], "exposed": false, "address": null });
-    assert_eq!(outcome(layout, &prepare), "done");
-    for secret in [
-        json!({ "kind": "generated", "key": "keys.sessions" }),
-        json!({ "kind": "leaf", "again": false }),
-    ] {
-        let write = json!({ "kind": "write-secret", "module": "ceyx", "secret": secret });
-        assert_eq!(outcome(layout, &write), "done");
+    let leaf = json!({ "kind": "write-secret", "module": "ceyx", "secret": { "kind": "leaf", "again": false } });
+    for operation in [prepare, leaf] {
+        let answer = call_as(layout, "ornis", &operation);
+        assert!(answer.contains("\"outcome\":\"done\""), "{operation}: {answer}");
     }
     let settings = json!({ "version": 1, "settings": {
         "ORNIS_PAUSE_CONSOLE": "office-admin.local",
@@ -115,7 +112,7 @@ fn net_4_7_the_real_page_has_its_own_account_and_leaves_its_port_free() {
         "ornis-issuing-helper.exe",
         "ornis-pause-page.exe",
     ];
-    install_row(&layout, &files_with_ceyx(), &programs);
+    let _installed = install_row(&layout, &files_with_ceyx(), &programs);
     start_service("ornis-updater", &[]).expect("started");
     until("the updater runs", || runs("ornis-updater"));
     prepare(&layout);

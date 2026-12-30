@@ -19,8 +19,8 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 use support::linux::{
-    self, CLIENT, HELPER, as_account, call, call_as, can_read, has_nothing_of_ornis, install_row, outcome, process,
-    run, systemctl, until,
+    self, CLIENT, HELPER, Installed, as_account, call, call_as, can_read, has_nothing_of_ornis, install_row, outcome,
+    process, run, systemctl, until,
 };
 use support::{ROW, TASK, files};
 
@@ -48,8 +48,8 @@ fn call_as_this_account() {
     linux::call_as_this_account();
 }
 
-fn install(layout: &Layout) {
-    install_row(
+fn install(layout: &Layout) -> Installed {
+    let installed = install_row(
         layout,
         &files(),
         &["ornis-updater", "ornis-service-host", "ornis-issuing-helper", "ornis"],
@@ -58,6 +58,7 @@ fn install(layout: &Layout) {
     for script in ["accipiter/accipiter", "menura/menura"] {
         std::fs::write(layout.current().join(script), SERVICE).expect("written");
     }
+    installed
 }
 
 /// Case 1 of PRC-1.3: the real `ornis` starts in its unit, and when it dies the services go on and the
@@ -253,7 +254,7 @@ fn ornis_serves_its_address(layout: &Layout, root: &Certificate) {
 fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the_updater() {
     let layout = layout_here().expect("folders");
     assert!(has_nothing_of_ornis(), "a computer without ornis");
-    install(&layout);
+    let _installed = install(&layout);
     assert!(systemctl(&["start", "ornis-updater"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
     // Until then it refuses every operation (PRC-5.5).
@@ -338,7 +339,7 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     assert_eq!(network(), [false; 3], "as before");
 
     // Installed again, and removed by its operation 5.
-    install(&layout);
+    let _again = install(&layout);
     assert!(systemctl(&["start", "ornis-updater", "ornis-accipiter"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
     until("settled", || Path::new("/run/ornis-updater/settled").exists());

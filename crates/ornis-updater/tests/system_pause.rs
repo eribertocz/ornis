@@ -17,8 +17,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use support::ceyx::files_with_ceyx;
 use support::linux::{
-    self, CLIENT, HELPER, as_account, call, call_as, can_read, has_nothing_of_ornis, install_row, outcome, process,
-    run, systemctl, until,
+    self, CLIENT, HELPER, as_account, call, call_as, can_read, has_nothing_of_ornis, install_row, process, run,
+    systemctl, until,
 };
 
 const PAGE: &str = "ornis-ceyx-pause-page";
@@ -55,13 +55,10 @@ fn prepare() {
     std::fs::write(ROOT, root.as_str().expect("a root")).expect("written");
     let prepare = json!({ "kind": "prepare-address", "installation": "office", "root": root, "ranges": [],
                           "ports": [], "exposed": false, "address": null });
-    assert_eq!(outcome(&prepare), "done");
-    for secret in [
-        json!({ "kind": "leaf", "again": false }),
-        json!({ "kind": "generated", "key": "keys.sessions" }),
-    ] {
-        let write = json!({ "kind": "write-secret", "module": "ceyx", "secret": secret });
-        assert_eq!(outcome(&write), "done");
+    let leaf = json!({ "kind": "write-secret", "module": "ceyx", "secret": { "kind": "leaf", "again": false } });
+    for operation in [prepare, leaf] {
+        let answer = call_as("ornis", &operation).expect("answered");
+        assert_eq!(answer["outcome"], "done", "{operation}: {answer}");
     }
     std::fs::write("/etc/ornis/ornis/ornis.toml", "installation.name = \"office\"\n").expect("written");
 }
@@ -180,7 +177,7 @@ fn net_4_7_and_prc_3_2_the_real_page_has_the_account_of_ceyx_and_leaves_its_port
         "ornis",
         "ornis-pause-page",
     ];
-    install_row(&layout, &files_with_ceyx(), &programs);
+    let _installed = install_row(&layout, &files_with_ceyx(), &programs);
     let service = layout.current().join("ceyx/ceyx");
     std::fs::write(&service, SERVICE).expect("written");
     std::fs::set_permissions(service, PermissionsExt::from_mode(0o755)).expect("a mode");

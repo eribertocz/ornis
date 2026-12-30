@@ -2,7 +2,7 @@
 #![cfg(target_os = "linux")]
 
 use super::staging::Staged;
-use super::{ROW, TASK, TestVerifier, ask, table, task, version};
+use super::{ROW, TASK, TestVerifier, ask, table, task, uninstallation, version};
 use ornis_durable::MemoryLog;
 use ornis_local_call::SocketCaller;
 use ornis_module::Layout;
@@ -152,9 +152,31 @@ pub fn process(name: &str) -> String {
     String::from_utf8(shown.stdout).expect("text").trim().to_owned()
 }
 
+/// An installation of a test, which goes from this computer when it drops, also when the test failed: the next one needs a
+/// computer without it.
+#[must_use]
+pub struct Installed(Layout);
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        let is_there = || self.0.programs_parent().exists();
+        if !is_there() {
+            return;
+        }
+        // Whatever fails here says nothing: the failure of the test does.
+        let _started = Command::new("systemctl").args(["start", "ornis-updater"]).status();
+        let began = Instant::now();
+        while is_there() && began.elapsed() < Duration::from_secs(60) {
+            let _asked = ask(&SocketCaller::new(UPDATER, 0), true, uninstallation().as_bytes());
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+}
+
 /// Install the invented row of `files` in this computer with the real updater, the real `programs` of `ornis` in the place of the
 /// invented ones, and the client that every account can run.
-pub fn install_row(layout: &Layout, files: &[ReleaseFiles], programs: &[&str]) {
+pub fn install_row(layout: &Layout, files: &[ReleaseFiles], programs: &[&str]) -> Installed {
+    let installed = Installed(layout.clone());
     let staged = Staged::new("system", files, &table(files, |_| {}));
     let mut updater = updater_here(layout.clone(), Arc::new(MemoryLog::default())).expect("an office door");
     // What the runner has, its free space and its programs on the ports, is not what is tried here.
@@ -184,4 +206,5 @@ pub fn install_row(layout: &Layout, files: &[ReleaseFiles], programs: &[&str]) {
     std::fs::set_permissions("/etc/ornis/ornis/ornis.toml", PermissionsExt::from_mode(0o644)).expect("a mode");
     std::fs::copy(std::env::current_exe().expect("a program"), CLIENT).expect("copied");
     std::fs::set_permissions(CLIENT, PermissionsExt::from_mode(0o755)).expect("a mode");
+    installed
 }

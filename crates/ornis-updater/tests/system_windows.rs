@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 use std::process::Command;
 use std::time::Duration;
 use support::windows::{
-    self, HELPER, HELPER_ACCOUNT, PIPE, STOP, SYSTEM, call, call_as, install_row, outcome, runs, said, told_here, until,
+    self, HELPER, HELPER_ACCOUNT, Installed, PIPE, STOP, SYSTEM, call, call_as, install_row, outcome, runs, said,
+    told_here, until,
 };
 use support::{ROW, TASK, files};
 
@@ -27,13 +28,13 @@ fn call_as_this_account() {
     windows::call_as_this_account();
 }
 
-fn install(layout: &Layout) {
+fn install(layout: &Layout) -> Installed {
     let programs = [
         "ornis-updater.exe",
         "ornis-service-host.exe",
         "ornis-issuing-helper.exe",
     ];
-    install_row(layout, &files(), &programs);
+    install_row(layout, &files(), &programs)
 }
 
 /// Case 9b of the console: `ornis` does not remove the installation, and an administrator of the computer does.
@@ -118,7 +119,7 @@ fn the_issuing_helper_is_not_of_ornis(layout: &Layout) {
 #[ignore = "it installs services in this computer: `just system` runs it"]
 fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_updater() {
     let layout = layout_here().expect("folders");
-    install(&layout);
+    let _installed = install(&layout);
     start_service("ornis-updater", &[]).expect("started");
     until("the updater runs", || runs("ornis-updater"));
 
@@ -178,7 +179,7 @@ fn prc_5_2_arc_1_3_and_arc_1_4_the_account_of_ornis_and_no_other_uses_the_update
     assert!(!pending.contains(r"\Ornis\"), "{pending}");
 
     // Installed again, and removed by its operation 5.
-    install(&layout);
+    let _again = install(&layout);
     start_service("ornis-updater", &[]).expect("started");
     until("the updater runs", || runs("ornis-updater"));
     only_an_administrator_uninstalls(&layout);
