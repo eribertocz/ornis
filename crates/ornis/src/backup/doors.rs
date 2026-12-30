@@ -220,18 +220,24 @@ impl BackupDoors {
         running.map(|service| service.module.clone()).collect()
     }
 
+    /// Write that the services of the modules `ran` have to start again. A task does it before it holds any: a cut that starts the
+    /// computer again keeps a held service from starting, and then nobody could say any more that it ran.
+    pub(crate) fn remember(&self, ran: &[String]) -> Result<(), DiskError> {
+        if ran.is_empty() {
+            return Ok(());
+        }
+        self.kept.change(|kept| {
+            // Those of a pause that a cut left still wait.
+            let left = ran.iter().filter(|module| !kept.paused.contains(module));
+            let left: Vec<String> = left.cloned().collect();
+            kept.paused.extend(left);
+        })
+    }
+
     /// Stop `services`, the last that starts first, once it is written which ones have to start again.
     pub fn pause(&self, task: TaskIdentifier, services: &[Paused]) -> Result<(), Failure> {
         let manager = &self.office.services.manager;
-        let running = self.running(services);
-        if !running.is_empty() {
-            self.kept.change(|kept| {
-                // Those of a pause that a cut left still wait.
-                let left = running.into_iter().filter(|module| !kept.paused.contains(module));
-                let left: Vec<String> = left.collect();
-                kept.paused.extend(left);
-            })?;
-        }
+        self.remember(&self.running(services))?;
         for service in services.iter().rev() {
             let name = &service.hosted.service;
             let stopped = self.act(task, name, Action::Stop);

@@ -13,9 +13,8 @@ mod support;
 use ornis::pause::{NotShown, PAUSE_FILE, Pauses, Shown, paused};
 use ornis::service_watch::ServiceWatch;
 use ornis_durable::{DocumentError, Fault};
-use ornis_module::{Hold, Pause, Role, may_start};
 use ornis_record::Actor;
-use ornis_services::{Phase, ServiceManager, Status, SystemFault};
+use ornis_services::{ServiceManager, SystemFault};
 use ornis_task::{Assistant, Assistants, Engine, Parameters};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -71,32 +70,6 @@ fn stopped(world: &World) -> Vec<String> {
 
 const MODULES: [&str; 3] = ["ornis-accipiter", "ornis-ceyx", "ornis-nucifraga"];
 
-/// Start the computer again: each service that starts with it looks at the hold and at the pause, as the service host does.
-fn restart_the_computer(world: &World) {
-    world.manager.start_again();
-    let document = |name| read(&world.state, name);
-    let hold =
-        document("hold.json").map(|bytes| serde_json::from_slice::<Hold>(&bytes).map_err(|_| DocumentError::Format));
-    let pause =
-        document(PAUSE_FILE).map(|bytes| serde_json::from_slice::<Pause>(&bytes).map_err(|_| DocumentError::Format));
-    let (hold, pause) = (hold.transpose(), pause.transpose());
-    for service in world
-        .manager
-        .installed()
-        .iter()
-        .filter(|service| service.role == Role::Module)
-    {
-        let name = service.hosted.held_as.as_deref().unwrap_or_default();
-        if !may_start(name, &hold, &Ok(None), &pause) {
-            let status = Status {
-                phase: Phase::Stopped,
-                exit: None,
-            };
-            world.manager.becomes(&service.name, status);
-        }
-    }
-}
-
 /// The actions of the record, each with how it ended.
 fn recorded(world: &World) -> Vec<(String, String)> {
     let record = read(&world.state, "record.jsonl").unwrap_or_default();
@@ -146,7 +119,7 @@ fn prc_3_2_case_22_1_a_restart_and_the_backup_of_the_night_leave_the_pause_as_it
     assert!(Running::start(&world).pause());
     world.page.history();
     for _ in 0..2 {
-        restart_the_computer(&world);
+        world.restart_the_computer();
         let running = Running::start(&world);
         assert_eq!(running.engine.recover(&running), Ok(None));
         running.backups.doors.start_paused();
@@ -212,7 +185,7 @@ fn is_paused(world: &World, context: &str) -> bool {
     world.power.start_again();
     world.state.start_again();
     world.state.make_room();
-    restart_the_computer(world);
+    world.restart_the_computer();
     let running = Running::start(world);
     running.engine.recover(&running).expect("recovered");
     running.backups.doors.start_paused();

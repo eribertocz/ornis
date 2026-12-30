@@ -100,6 +100,10 @@ fn check_everything(restoring: &Restoring, task: TaskIdentifier) -> Vec<Failure>
 /// Let the helper go on alone after a cut, and say in the record and outside of the computer what was asked (BKP-5.2).
 fn request(restoring: &Restoring, task: TaskIdentifier) -> Result<(), Failure> {
     let doors = &restoring.doors;
+    if restoring.before.is_over {
+        // The next step holds them.
+        doors.backups.remember(&restoring.before.ran)?;
+    }
     doors.ask(task, &Ask::BeginRestore {})?;
     let mut record = restoring.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
     let last = record.read(record.head().0, 1).map_err(|error| error.0)?;

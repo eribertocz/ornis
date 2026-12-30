@@ -121,23 +121,28 @@ fn in_parts(fault: Broken) -> (usize, usize) {
     })
 }
 
+/// The backup `monday` on a stick, and what takes that out.
+fn on_a_stick(world: &World, monday: &KeptBackup) -> (Source, impl FnOnce() + Send + 'static) {
+    let (volumes, disk) = (&world.rotating.computer.volumes, SimulatedDisk::new());
+    let file = Running::source(monday).file;
+    let content = world.rotating.computer.disk.read(&file).expect("read").expect("a file");
+    disk.write(&file, &content).expect("written");
+    volumes.connect("/mnt/stick", disk, world.rotating.computer.room.clone());
+    let source = Source {
+        folder: "/mnt/stick".into(),
+        ..Running::source(monday)
+    };
+    let volumes = volumes.clone();
+    (source, move || volumes.take_out(std::path::Path::new("/mnt/stick")))
+}
+
 /// Case 33: when the disk of the backup is taken out while it is restored, everything is as before.
 #[test]
 fn bkp_5_7_case_33_a_file_that_is_no_longer_there_brings_back_what_was_before() {
     let (world, monday) = on_the_second_day("taken-out");
-    let (volumes, disk) = (&world.rotating.computer.volumes, SimulatedDisk::new());
-    let file = Running::source(&monday).file;
-    let content = world.rotating.computer.disk.read(&file).expect("read").expect("a file");
-    disk.write(&file, &content).expect("written");
-    volumes.connect("/mnt/stick", disk, world.rotating.computer.room.clone());
+    let (source, out) = on_a_stick(&world, &monday);
     let running = world.start();
-    let source = Source {
-        folder: "/mnt/stick".into(),
-        ..Running::source(&monday)
-    };
     let found = running.restores.look(&source, Some(&world.sheet())).expect("found");
-    let of_happens = volumes.clone();
-    let out = move || of_happens.take_out(std::path::Path::new("/mnt/stick"));
     *locked(&world.happens) = Some(("backup", Box::new(out)));
     let ended = running.restore_found(&found, Some(world.sheet()));
     assert!(
@@ -145,6 +150,40 @@ fn bkp_5_7_case_33_a_file_that_is_no_longer_there_brings_back_what_was_before() 
         "{ended:?}"
     );
     assert!(!is_restored(&world, &running, "taken out"));
+}
+
+/// Whether the cut before the call `call` came before the end of a restore whose file is gone when the computer starts again.
+fn goes_on_without_its_file(call: usize) -> bool {
+    let (world, monday) = on_the_second_day(&format!("gone-{}", call % PARTS));
+    let (source, out) = on_a_stick(&world, &monday);
+    let running = world.start();
+    let found = running.restores.look(&source, Some(&world.sheet())).expect("found");
+    world.rotating.faults.at(call, Broken::CutBefore);
+    let before = world.rotating.faults.calls();
+    let _cut = running.restore_found(&found, Some(world.sheet()));
+    let is_reached = world.rotating.faults.calls() - before > call;
+    drop(running);
+    out();
+    world.start_again(true);
+    let running = world.start();
+    let _ended = running.restores.settle();
+    // One that needs nothing more of its file waits for what it needs, and holds the services.
+    if !running.engine.has_a_task() {
+        is_restored(&world, &running, &format!("gone at the call {call}"));
+    }
+    is_reached
+}
+
+#[test]
+fn arc_2_3_bkp_5_7_case_33_after_a_cut_and_without_its_file_every_module_runs_again() {
+    std::thread::scope(|scope| {
+        for part in 0..PARTS {
+            scope.spawn(move || {
+                let mut calls = (part..4000).step_by(PARTS);
+                assert!(calls.any(|call| !goes_on_without_its_file(call)), "it never ends");
+            });
+        }
+    });
 }
 
 #[test]

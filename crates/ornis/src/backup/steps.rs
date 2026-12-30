@@ -118,6 +118,12 @@ fn check_folder(making: &Making) -> Vec<Failure> {
     making.doors.folder().err().into_iter().collect()
 }
 
+/// Before the first step that holds a service.
+fn remember(making: &Making, _: TaskIdentifier) -> Result<(), Failure> {
+    let ran = making.doors.running(&making.plan.services);
+    Ok(making.doors.remember(&ran)?)
+}
+
 pub(crate) fn pause(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
     making.doors.pause(task, &making.plan.services)
 }
@@ -274,8 +280,11 @@ pub(super) fn steps(making: &Arc<Making>) -> (Vec<Box<dyn Step>>, usize) {
     };
     let steps = [
         Named {
-            is_pausing: true,
             check: check_folder,
+            ..step("remember", remember, nothing_to_undo)
+        },
+        Named {
+            is_pausing: true,
             ..step("pause", pause, nothing_to_undo)
         },
         Named {

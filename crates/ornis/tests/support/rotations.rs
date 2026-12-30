@@ -85,6 +85,9 @@ pub fn settle(world: &World, running: Running, is_cut: bool, context: &str) -> R
     // What only a start settles.
     drop(running);
     world.computer.state.start_again();
+    if is_cut {
+        world.computer.restart_the_computer();
+    }
     let running = world.start();
     let settled = running.engine.recover(&running.rotations);
     assert!(settled.is_ok(), "{context}: {settled:?}");

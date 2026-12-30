@@ -320,6 +320,7 @@ impl World {
         if is_cut {
             self.rotating.computer.state.start_again();
             self.folders.start_again();
+            self.rotating.computer.restart_the_computer();
         }
     }
 }

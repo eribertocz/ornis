@@ -1,8 +1,40 @@
 //! The parts of a rotation as steps of the engine.
 
+use super::pause::ModulesPause;
 use ornis_durable::DiskError;
 use ornis_key_rotation::{Done, KeyError, Part};
 use ornis_task::{Context, Failure, ServiceName, Step};
+
+/// The step before the pause, which holds nothing yet: it writes which modules run.
+pub(super) struct Remember(pub ModulesPause);
+
+impl Step for Remember {
+    fn identifier(&self) -> &'static str {
+        "remember"
+    }
+
+    fn services(&self) -> Vec<ServiceName> {
+        Vec::new()
+    }
+
+    fn check(&self, _: &Context<'_>) -> Vec<Failure> {
+        Vec::new()
+    }
+
+    fn apply(&self, _: &Context<'_>) -> Result<(), Failure> {
+        let ModulesPause { doors, services, .. } = &self.0;
+        Ok(doors.remember(&doors.running(services))?)
+    }
+
+    fn verify(&self, _: &Context<'_>) -> Result<(), Failure> {
+        Ok(())
+    }
+
+    /// Who runs is asked to start again, which changes nothing.
+    fn undo(&self, _: &Context<'_>) -> Result<(), Failure> {
+        Ok(())
+    }
+}
 
 /// One part, as a step.
 pub(super) struct PartStep(pub Part);

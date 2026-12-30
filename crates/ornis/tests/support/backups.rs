@@ -18,10 +18,10 @@ use ornis_backup::{
     About, BackupInstant, BackupWriter, Kept, Method, Opener, Recipient, RecoveryKey, Signer, read_backup,
 };
 use ornis_clock::{Clock, FixedClock, FixedZone, ManualClock, Zone};
-use ornis_durable::{Disk, FileName, MemoryLog, Room, SimulatedDisk, SimulatedRoom};
+use ornis_durable::{Disk, DocumentError, FileName, MemoryLog, Room, SimulatedDisk, SimulatedRoom};
 use ornis_findings::Version;
 use ornis_local_call::{CallError, Caller, Pieces};
-use ornis_module::{Installation, Layout, Role, ServiceName};
+use ornis_module::{Hold, Installation, Layout, Pause, Role, ServiceName, may_start};
 use ornis_random::CountingRandomness;
 use ornis_record::Record;
 use ornis_release_files::Platform;
@@ -531,6 +531,32 @@ impl World {
             .map(|(name, _)| name.as_str().to_owned())
             .filter(|name| name != "ornis-folder.json")
             .collect()
+    }
+
+    /// Start the computer again: each service that starts with it looks at the hold and at the pause, as the service host does.
+    pub fn restart_the_computer(&self) {
+        self.manager.start_again();
+        let document = |name| read(&self.state, name);
+        let hold = document("hold.json")
+            .map(|bytes| serde_json::from_slice::<Hold>(&bytes).map_err(|_| DocumentError::Format));
+        let pause = document(ornis::pause::PAUSE_FILE)
+            .map(|bytes| serde_json::from_slice::<Pause>(&bytes).map_err(|_| DocumentError::Format));
+        let (hold, pause) = (hold.transpose(), pause.transpose());
+        for service in self
+            .manager
+            .installed()
+            .iter()
+            .filter(|service| service.role == Role::Module)
+        {
+            let name = service.hosted.held_as.as_deref().unwrap_or_default();
+            if !may_start(name, &hold, &Ok(None), &pause) {
+                let status = Status {
+                    phase: Phase::Stopped,
+                    exit: None,
+                };
+                self.manager.becomes(&service.name, status);
+            }
+        }
     }
 
     /// The services that do not run, of those that start with the computer.
