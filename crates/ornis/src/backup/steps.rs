@@ -14,6 +14,7 @@ use ornis_random::TaskIdentifier;
 use ornis_release_files::Sha256;
 use ornis_release_sheet::BackupWhile;
 use ornis_task::{Context, Failure, ServiceName, Step};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The name of a backup until it is good: it is of nobody else, because the folder is the one that was chosen.
@@ -31,6 +32,8 @@ pub(crate) struct Making {
     pub kind: Kind,
     /// The parts that a person said that are left out, because nobody can read them (BKP-5.13).
     pub without: Vec<String>,
+    /// Whether an undo found the services running again: it holds them, and stops none.
+    pub gave_back: AtomicBool,
     /// The backup that was written and checked, until `keep` keeps it.
     pub made: Mutex<Option<KeptBackup>>,
 }
@@ -190,7 +193,8 @@ pub(crate) fn forget_copies(making: &Making, task: TaskIdentifier) -> Result<(),
     let manager = &doors.office.services.manager;
     let provider = [Owner::Provider.command("export")];
     let paused = doors.kept.now().paused;
-    let still_paused = making.plan.services.iter().rev();
+    let gave_back = making.gave_back.load(Ordering::SeqCst);
+    let still_paused = making.plan.services.iter().rev().filter(|_| !gave_back);
     let still_paused = still_paused.filter(|service| paused.contains(&service.module));
     let services = still_paused.map(|service| service.hosted.service.clone());
     for service in making.plan.commands().into_iter().chain(provider).chain(services) {
@@ -210,6 +214,13 @@ pub(crate) fn forget_copies(making: &Making, task: TaskIdentifier) -> Result<(),
 fn resume(making: &Making, _: TaskIdentifier) -> Result<(), Failure> {
     making.doors.start_paused();
     Ok(())
+}
+
+/// The services run by now, and the undo of the step before holds them again: a cut that starts the computer again would leave
+/// them stopped.
+fn remember_again(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
+    making.gave_back.store(true, Ordering::SeqCst);
+    remember(making, task)
 }
 
 /// Write what the helper gives, and let it read it again and check every checksum (BKP-1.6).
@@ -293,7 +304,7 @@ pub(super) fn steps(making: &Arc<Making>) -> (Vec<Box<dyn Step>>, usize) {
         },
         Named {
             is_the_end_of_the_pause: true,
-            ..step("resume", resume, nothing_to_undo)
+            ..step("resume", resume, remember_again)
         },
         // What it leaves running at a cut, the undo of `copy` stops.
         step("verify", verify, nothing_to_undo),
