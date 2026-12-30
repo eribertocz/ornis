@@ -6,11 +6,20 @@
 
 mod support;
 
+use ornis_catalog::{Catalogs, Key, Language, Message};
 use ornis_pause_page::{EACH, LIMIT, LONGEST_HEAD, PLACES};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 use support::{HOST, Served, maintenance, paused};
+
+/// The text of `key` in the language `code`, for a task that goes on until 03:10 in La Paz.
+fn text(code: &str, key: Key) -> String {
+    let language = Language::of_code(code).expect("a language");
+    let catalogs = Catalogs::read().expect("catalogs");
+    let message = Message::new(key).with("time", "03:10").with("zone", "America/La_Paz");
+    catalogs.of(language).expect("a catalog").render(&message)
+}
 
 /// The value of the header `name` of `answer`.
 fn header<'answer>(answer: &'answer str, name: &str) -> Option<&'answer str> {
@@ -24,7 +33,9 @@ fn net_4_7_case_14c_every_path_and_method_has_the_page_with_a_valid_certificate_
     let served = Served::start(&paused());
     let first = served.ask("GET / HTTP/1.1\r\nHost: tejidos.local\r\n\r\n");
     assert!(first.starts_with("HTTP/1.1 503 Service Unavailable\r\n"), "{first}");
-    assert!(first.contains("Los tableros están en pausa") && first.contains("The dashboards are paused"));
+    for code in ["es", "en"] {
+        assert!(first.contains(&text(code, Key::PAGE_PAUSED_TITLE)), "{code}");
+    }
     let length = first.split_once("\r\n\r\n").expect("a head").1.len();
     assert_eq!(header(&first, "content-length"), Some(length.to_string().as_str()));
     for request in [
@@ -75,13 +86,10 @@ fn net_4_4_case_7_the_page_has_no_script_no_cookie_and_nothing_of_another_addres
 fn adm_3_1_during_a_task_the_page_says_until_when_with_the_zone() {
     let served = Served::start(&maintenance("03:10", "America/La_Paz"));
     let answer = served.ask("GET / HTTP/1.1\r\n\r\n");
-    for text in [
-        "<h1>En mantenimiento hasta las 03:10</h1>",
-        "Hora de America/La_Paz",
-        "<h2>Under maintenance until 03:10</h2>",
-        "Time of America/La_Paz",
-    ] {
-        assert!(answer.contains(text), "{text}");
+    for (code, level) in [("es", 1), ("en", 2)] {
+        let title = text(code, Key::PAGE_MAINTENANCE_TITLE);
+        assert!(title.contains("03:10") && answer.contains(&format!("<h{level}>{title}</h{level}>")));
+        assert!(answer.contains(&text(code, Key::PAGE_MAINTENANCE_ZONE)), "{code}");
     }
 }
 

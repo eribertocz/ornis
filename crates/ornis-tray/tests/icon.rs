@@ -38,10 +38,9 @@ fn shown(desktop: &SimulatedDesktop) -> Vec<(String, Vec<String>)> {
 fn prc_3_1_the_icon_says_the_state_and_offers_to_pause_or_to_resume() {
     let states = [None, Some(State::NotPaused), Some(State::Paused), Some(State::Paused)];
     let row = |title: &str, open: &[&str]| (title.to_owned(), open.iter().map(|label| (*label).to_owned()).collect());
-    for (code, paused, pause, resume) in [
-        ("en", "Ornis is paused", "Pause Ornis", "Resume"),
-        ("es", "Ornis está en pausa", "Pausar Ornis", "Reanudar"),
-    ] {
+    for code in ["en", "es"] {
+        let text = |key| catalog(code).render(&Message::new(key));
+        let [paused, pause, resume] = [Key::HOME_PAUSED, Key::ICON_PAUSE, Key::ICON_RESUME].map(text);
         let mut desktop = SimulatedDesktop::new([Event::Nothing; 4]);
         assert_eq!(
             follow(&mut desktop, &computer(&states), &catalog(code)),
@@ -49,9 +48,9 @@ fn prc_3_1_the_icon_says_the_state_and_offers_to_pause_or_to_resume() {
         );
         // Nobody knows the state: the console does. It is shown again only when it changes.
         let expected = [
-            row("Ornis", &[pause, resume]),
-            row("Ornis", &[pause]),
-            row(paused, &[resume]),
+            row("Ornis", &[&pause, &resume]),
+            row("Ornis", &[&pause]),
+            row(&paused, &[&resume]),
         ];
         assert_eq!(shown(&desktop), expected);
     }
