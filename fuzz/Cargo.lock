@@ -2495,6 +2495,7 @@ dependencies = [
 name = "ornis-module"
 version = "0.2.3"
 dependencies = [
+ "ornis-clock",
  "ornis-durable",
  "ornis-findings",
  "ornis-release-sheet",
