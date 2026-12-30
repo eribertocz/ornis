@@ -207,3 +207,7 @@
 "page.maintenance.zone" = "Time of {zone}"
 "page.maintenance.next" = "The dashboards come back by themselves when it ends. Open this page again after that time."
 "page.maintenance.console" = "See the progress in the console"
+"console.home.paused" = "Ornis is paused"
+"icon.pause" = "Pause Ornis"
+"icon.resume" = "Resume"
+"icon.launcher" = "Pause or resume Ornis"

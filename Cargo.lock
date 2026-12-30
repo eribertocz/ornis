@@ -2713,6 +2713,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-tray"
+version = "0.2.3"
+dependencies = [
+ "ornis-catalog",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "ornis-trust"
 version = "0.2.3"
 dependencies = [

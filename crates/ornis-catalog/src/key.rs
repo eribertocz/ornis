@@ -138,6 +138,10 @@ keys! {
     PAGE_MAINTENANCE_ZONE = "page.maintenance.zone";
     PAGE_MAINTENANCE_NEXT = "page.maintenance.next";
     PAGE_MAINTENANCE_CONSOLE = "page.maintenance.console";
+    HOME_PAUSED = "console.home.paused";
+    ICON_PAUSE = "icon.pause";
+    ICON_RESUME = "icon.resume";
+    ICON_LAUNCHER = "icon.launcher";
 }
 
 keys! {

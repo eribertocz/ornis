@@ -1,0 +1,22 @@
+[package]
+name = "ornis-tray"
+description = "The icon beside the clock that says whether Ornis is paused and opens the page of the pause in the console (PRC-3.1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+ornis-catalog = { path = "../ornis-catalog" }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+zbus = { workspace = true, features = ["service"] }
+
+[lints]
+workspace = true

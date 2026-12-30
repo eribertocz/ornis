@@ -208,3 +208,7 @@
 "page.maintenance.zone" = "Hora de {zone}"
 "page.maintenance.next" = "Los tableros vuelven solos cuando termine. Abra esta página de nuevo después de esa hora."
 "page.maintenance.console" = "Ver el avance en la consola"
+"console.home.paused" = "Ornis está en pausa"
+"icon.pause" = "Pausar Ornis"
+"icon.resume" = "Reanudar"
+"icon.launcher" = "Pausar o reanudar Ornis"
