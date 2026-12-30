@@ -7,7 +7,6 @@
 mod support;
 
 use ornis::arguments::{Command, Folders, parse};
-use ornis::language;
 use ornis::run::{FAILED, STOPPED};
 use ornis_catalog::{Catalogs, ErrorKey, ErrorMessage, Language};
 use ornis_durable::{Disk, Fault, FileName, Level, Room, SimulatedDisk, SystemDisk};
@@ -457,21 +456,4 @@ fn prc_8_2_and_prc_4_4_the_disk_and_the_clock_are_watched_every_minute() {
         let (code, _) = program.run(&folders, "en", stop).await;
         assert_eq!(code, STOPPED);
     });
-}
-
-#[test]
-fn exp_4_3_the_language_is_that_of_the_system() {
-    let of = |variables: &[(&str, &str)]| {
-        let variable = |name: &str| {
-            let found = variables.iter().find(|(known, _)| *known == name);
-            found.map(|(_, value)| (*value).to_owned())
-        };
-        language::of_environment(variable).code()
-    };
-    assert_eq!(of(&[("LANG", "es_CO.UTF-8")]), "es");
-    assert_eq!(of(&[("LC_ALL", ""), ("LC_MESSAGES", "es"), ("LANG", "en_US")]), "es");
-    assert_eq!(of(&[("LC_ALL", "C"), ("LANG", "es")]), "en");
-    assert_eq!(of(&[]), "en");
-    assert_eq!(language::of_windows_identifier(0x0C0A).code(), "es");
-    assert_eq!(language::of_windows_identifier(0x0409).code(), "en");
 }

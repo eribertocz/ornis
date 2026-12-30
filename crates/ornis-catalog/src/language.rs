@@ -5,6 +5,9 @@ use std::fmt;
 /// The files of the catalog, one per language, in byte order of their codes.
 pub(crate) const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/languages.rs"));
 
+/// The variables of the locale, in the order the first set one decides.
+const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
+
 /// A language of the catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Language(&'static str);
@@ -28,6 +31,20 @@ impl Language {
     pub fn of_locale(locale: &str) -> Self {
         let code = locale.split(['_', '.', '@', '-']).next().unwrap_or_default();
         Self::of_code(&code.to_ascii_lowercase()).unwrap_or(Self::ENGLISH)
+    }
+
+    /// The language given by the first set, non-empty variable of the locale, read through
+    /// `variable`; English when none is set.
+    pub fn of_environment(variable: impl Fn(&str) -> Option<String>) -> Self {
+        LOCALE_VARIABLES
+            .iter()
+            .find_map(|name| variable(name).filter(|value| !value.is_empty()))
+            .map_or(Self::ENGLISH, |locale| Self::of_locale(&locale))
+    }
+
+    /// The language of a Windows language identifier, by its primary language: `0x0A` is Spanish.
+    pub fn of_windows_identifier(identifier: u16) -> Self {
+        Self::of_locale(if identifier & 0x03FF == 0x000A { "es" } else { "en" })
     }
 
     /// The code, two letters.

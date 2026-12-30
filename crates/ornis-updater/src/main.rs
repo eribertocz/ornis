@@ -65,14 +65,9 @@ fn install(given: PathBuf) -> u8 {
 /// The language of the person who installs.
 fn language() -> Language {
     #[cfg(windows)]
-    let is_spanish = ornis_windows::user_interface_language() & 0x03FF == 0x000A;
-    #[cfg(windows)]
-    let locale = Some(if is_spanish { "es" } else { "en" }.to_owned());
-    #[cfg(unix)]
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .into_iter()
-        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()));
-    locale.map_or(Language::ENGLISH, |locale| Language::of_locale(&locale))
+    return Language::of_windows_identifier(ornis_windows::user_interface_language());
+    #[cfg(not(windows))]
+    Language::of_environment(|name| std::env::var(name).ok())
 }
 
 /// `bytes` as a person reads them, rounded down.
