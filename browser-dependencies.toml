@@ -16,7 +16,7 @@ lock = "tests/identity/package-lock.json"
 
 # The console in the browser, `console/`: every package of `console/package-lock.json`, by its place
 # in the lock, below the package of TEC-1 that brings it. What reaches the browser of a person is
-# only Svelte, the icons of Lucide and the typeface Inter; the rest builds and tests. The check
+# only Svelte, the icons of Lucide, the typeface Inter and the reader of the recovery sheet; the rest builds and tests. The check
 # `packages` of the console compares this list with the lock.
 
 # The screens: svelte.
@@ -101,6 +101,13 @@ licence = "MIT"
 [console."lucide"]
 version = "1.88.0"
 licence = "ISC"
+
+
+# The code of the recovery sheet, drawn and read in the browser: qr. The version is the one that
+# `spec/decisions/0006-recovery-sheet-code.md` compared.
+[console."qr"]
+version = "0.7.2"
+licence = "(MIT OR Apache-2.0)"
 
 
 # The typeface: @fontsource/inter.
