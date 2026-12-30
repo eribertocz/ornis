@@ -46,7 +46,12 @@
         <div class="remedy">
           {#each view.head.why as sentence, index (index)}<p>{sentence}</p>{/each}
           {#if view.head.step !== ""}<p><Runs runs={$texts.runs("app.what-to-do-inline", { step: view.head.step })} /></p>{/if}
-          {#if view.head.action}<div class="buttons"><ActionButton action={view.head.action} /></div>{/if}
+          {#if view.head.action || view.head.close}
+            <div class="buttons">
+              {#if view.head.action}<ActionButton action={view.head.action} />{/if}
+              {#if view.head.close}<ActionButton action={view.head.close} />{/if}
+            </div>
+          {/if}
         </div>
       {:else if view.pause}
         <div class="remedy">

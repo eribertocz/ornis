@@ -218,20 +218,26 @@
   inline-size: fit-content;
   max-inline-size: 100%;
 }
+/* What is inside is not drawn, so no theme shows a word: only its place is. */
 .waiting :is(h1, h2, p, dt, dd, .title-2, .small, .strong, .button, .tile, .seal, .symbol) {
-  border-color: transparent;
+  position: relative;
+  visibility: hidden;
+}
+.waiting :is(h1, h2, p, dt, dd, .title-2, .small, .strong, .button, .tile, .seal, .symbol)::after {
+  content: "";
+  position: absolute;
+  inset: var(--space-2) 0;
   border-radius: var(--radius-mark);
   background-color: var(--color-skeleton);
-  color: transparent;
+  visibility: visible;
 }
-.waiting :is(h1, h2, p, dt, dd, .title-2, .small, .strong) {
-  clip-path: inset(var(--space-2) 0 round var(--radius-mark));
+.waiting :is(.button, .tile)::after {
+  inset: 0;
+  border-radius: var(--radius-control);
 }
-.waiting .seal {
+.waiting .seal::after {
+  inset: 0;
   border-radius: var(--radius-full);
-}
-.waiting .icon {
-  opacity: 0;
 }
 .waiting .block {
   min-block-size: calc(var(--space-48) * 2);

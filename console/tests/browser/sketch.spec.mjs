@@ -3,10 +3,13 @@
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { REPOSITORY } from "../../scripts/files.mjs";
+import { SHEET } from "../server/story-tasks.mjs";
 import { finishedBackup, finishedDevices, LIVE_STORIES, STORIES, TASK, taskAt } from "../server/story.mjs";
 import { expect, InventedServer, say, test } from "./support.mjs";
 
 const SKETCH = pathToFileURL(join(REPOSITORY, "spec/behavior/sketches/catalog/0.3.0.html")).href;
+
+const HEX = /^([0-9A-F]{2}:){3}[0-9A-F]{2}:?$/;
 
 /** What the console says in another way than the sketch, each with its reason. */
 const DIFFERENT = {
@@ -21,6 +24,24 @@ const DIFFERENT = {
   task: [/^(Paso|Step) \d (de|of) \d$/, / (Listo|En curso|Pendiente|Done|Running|Pending)$/, /^La empezó usted /],
   // The hour stands alone after a colon, as in the other languages of `texts.md`.
   "task-connection-lost": [/^(Lo último que supimos|The last we knew), /],
+  // The errors with a text of `texts.md`, which wins.
+  "restore-1-failure": null,
+  "seals-failure": null,
+  "backup-settings-failure": null,
+  "last-administrator": null,
+  // The code, the key and the link of the sketch are of its own invention, and so is the group that it asks.
+  "check-code-sheet": [HEX],
+  "rotate-recovery-confirm": [/(?:grupo|group) 7/i],
+  "invitation-away": [/\/link#/],
+  // The key starts covered (BKP-2.2), so its groups and "I have kept it" come with a press; and the rule
+  // asks to say that it may be kept in a password manager.
+  "rotate-recovery-key": [/^[A-Z0-9-]{2,4}$/, /^(Ya la guardé|I have kept it)$/, /^(Lo más seguro|Printing it)/],
+  // The room is that of the last good backup, and not a rounded one.
+  "backup-settings": [/^(Ocuparán unos|They will take about) /],
+  // The name of a file is that of BKP-2.1.
+  "restore-1": [/^ornis-backup-/],
+  // Both roles are joined as in "People and roles".
+  "restore-3": [/, Auditor$/],
 };
 
 /** The lines that a person reads in the page, without the viewer of the sketches. */
@@ -28,7 +49,7 @@ const linesOf = (page) =>
   page.evaluate(() => {
     const main = document.querySelector("main:not(.ghost)");
     for (const extra of main.querySelectorAll(".sketchline, .face.busy, .face.done, .hidden, .sr")) extra.remove();
-    const words = main.innerText.replaceAll(/[\u200b\u00ad]/g, "").split("\n").map((line) => line.replaceAll(/\s+/g, " ").trim());
+    const words = main.innerText.replaceAll(/[\u200b\u00ad\u2060]/g, "").split("\n").map((line) => line.replaceAll(/\s+/g, " ").trim());
     return [...new Set(words.filter((line) => /\p{L}/u.test(line)))];
   });
 
@@ -55,6 +76,13 @@ const WALKS = {
   "save the diagnostic report": { from: "other-tasks", press: ["other.report", "report.save"], ends: "report.saved" },
   "ask to uninstall": { from: "other-tasks", press: ["other.uninstall"], ends: "uninstall.effect" },
   "refuse a notice": { from: "console-attention", press: ["notices.not-wanted-passkey"], ends: "notices.not-wanted-done" },
+  "pause Ornis": { from: "pause", press: ["pause.go"], ends: "console.home.paused", then: (server) => server.answer("pauseOrnis", () => STORIES.paused[1](server) && undefined) },
+  "invite a person": { from: "invite", fill: { "field.name": "Elena Paz" }, press: ["invite.go"], ends: "invitation.compare" },
+  "cancel an invitation": { from: "pending", press: ["pending.cancel"], ends: "pending.cancelled" },
+  "keep the sheet of the new code": { from: "rotate-keys-done", press: ["keys.kept"], ends: "other.pause" },
+  "take the passkey of a lost device": { from: "change-role", press: ["people.lost", "people.lost-go"], ends: "people.devices" },
+  "remove a person": { from: "change-role", press: ["people.remove", "people.remove"], ends: "people.roles" },
+  "restore a backup": { from: "restore-1", fill: { "restore.key": SHEET.key, "restore.code": SHEET.code }, sketch: ["restore.scan", "app.next"], press: ["app.next"], ends: "restore.after", then: (server) => server.answer("checkBackupFile", () => void STORIES["restore-2"][1](server)) },
   "copy the address": { from: "address", press: ["address.copy"], ends: "address.copied" },
 };
 
@@ -63,27 +91,32 @@ async function walk(page, keys) {
   for (const key of keys) {
     const within = (await page.locator("dialog[open]").count()) > 0 ? page.locator("dialog[open]") : page.locator("main:not(.ghost)");
     await within.locator("a, button").filter({ hasText: say(key) }).filter({ visible: true }).first().click();
+    // The camera of the sketch takes a moment, as a real one does.
+    if (key === "restore.scan") await page.getByText(say("restore.scanned")).filter({ visible: true }).first().waitFor();
   }
   return page.evaluate(() => document.querySelectorAll("main:not(.ghost) :is(input, textarea, select), dialog[open] :is(input, textarea, select)").length);
 }
 
-for (const [task, { from, press, ends, during = [] }] of Object.entries(WALKS)) {
+for (const [task, { from, press, sketch: pressed = press, ends, during = [], fill = {}, then = () => undefined }] of Object.entries(WALKS)) {
   test(`exp_7_5 to ${task} asks no more than the sketch`, async ({ page, open, context }) => {
     await context.grantPermissions(["clipboard-write"]);
     const sketch = await context.newPage();
     await sketch.goto(`${SKETCH}#${from}/es/light`);
-    const inSketch = await walk(sketch, press);
+    const inSketch = await walk(sketch, pressed);
     await expect(sketch.getByText(say(ends)).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
 
     const server = await new InventedServer().start();
     STORIES[from][1](server);
     if (during.length > 0) server.answer("getTask", during[0]);
     await open({ server, path: STORIES[from][0] });
+    then(server);
     await page.bringToFront();
+    for (const [label, value] of Object.entries(fill)) await page.getByLabel(say(label), { exact: true }).fill(value);
     const inConsole = await walk(page, press);
     if (during.length > 0) await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
     for (const state of during) server.tell(state);
     await expect(page.getByText(say(ends)).filter({ visible: true }).first()).toBeVisible();
     expect(inConsole).toBeLessThanOrEqual(inSketch);
+    expect(press.length).toBeLessThanOrEqual(pressed.length);
   });
 }

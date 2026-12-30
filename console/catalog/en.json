@@ -367,6 +367,7 @@
   "passkey.android": "What to choose on Android",
   "passkey.android-example": "Example of the list of Android",
   "passkey.android-1": "Password manager of the phone",
+  "passkey.pick": "Choose this",
   "passkey.android-2": "External security key",
   "passkey.android-why": "This way the passkey follows you if you change phones. The phone and the computer need Bluetooth and internet.",
   "passkey.register": "Register",

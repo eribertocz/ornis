@@ -60,7 +60,7 @@
 <Shell
   title={$texts.say(step === "check" ? "recovery-key.check" : "recovery-key.new")}
   lead={step === "check" ? $texts.say("recovery-key.check-lead", { number: made.asked }) : $texts.say("recovery-key.new-lead")}
-  back={{ title: $texts.say("other.keys"), to: PATHS.keys }}
+  back={{ title: $texts.say("keys.recovery"), to: PATHS.recoveryKey }}
 >
   {#if step === "print"}
     <Paper groups={made.groups} fingerprint={made.check_code.fingerprint} pairs={code.groups} {organization} day={code.day} onback={() => (step = "show")} />

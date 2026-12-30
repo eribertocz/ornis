@@ -25,7 +25,7 @@
     <section class="sheet" aria-labelledby="new-code">
       <header class="between">
         <div><p class="brand" translate="no">Ornis</p><h2 id="new-code">{$texts.say("keys.new-code")}</h2></div>
-        <p class="small muted">{organization} · {view.day}</p>
+        <p class="small muted dated"><span>{organization}</span> <span>{view.day}</span></p>
       </header>
       <Fingerprint groups={view.groups} />
       <footer class="small muted">{$texts.say("keys.new-code-for")}</footer>

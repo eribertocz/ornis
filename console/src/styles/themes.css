@@ -128,7 +128,7 @@
   .message {
     border: var(--stroke-1) solid CanvasText;
   }
-  .waiting :is(h1, h2, p, dt, dd, .button) {
+  .waiting :is(h1, h2, p, dt, dd, .button)::after {
     border: var(--stroke-1) solid GrayText;
   }
 }

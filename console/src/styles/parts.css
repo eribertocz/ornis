@@ -53,8 +53,16 @@
 .check.lined:not(:first-child) {
   border-block-start: var(--stroke-1) solid var(--color-border);
 }
+/* What does not fit beside a date goes below it: a date is never cut. */
+.check.lined {
+  flex-wrap: wrap;
+}
+.check.lined > .words-of {
+  flex: 1 1 calc(var(--space-48) * 3);
+}
 .check .end {
   flex: none;
+  margin-inline-start: auto;
   max-inline-size: 50%;
   padding-block-start: var(--space-4);
 }
@@ -177,7 +185,7 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-table-value-font-size);
 }
-.positive {
+.positive:not(.message) {
   color: var(--color-positive);
 }
 .warning:not(.message) {

@@ -24,11 +24,14 @@ const EMPTY: Installation = {
 /** The members that say how a part is drawn, and not a word that a person reads. */
 const DRAWING = new Set(["key", "to", "state", "tone", "weight", "do"]);
 
-/** The letters and marks that are about half as wide as a digit. */
-const NARROW = /[-ijlrtfI1.,:;()«»“”'/]/gu;
+/** A run of letters. The marks and the digits stay where they are, because a line may end beside them. */
+const LETTERS = /\p{L}+/gu;
 
-/** Spaces as wide as what a text says: its lines break in the same places, and nothing is said. */
-const covered = (text: string): string => text.replaceAll(NARROW, "\u00a0").replaceAll(/\S/gu, "\u2007");
+/**
+ * The letters of each word from the last to the first: it is as wide, so its lines end in the same places,
+ * and it says nothing. The stylesheet does not draw it either, in any theme.
+ */
+const covered = (text: string): string => text.replaceAll(LETTERS, (word) => [...word].reverse().join("")).replaceAll(/\d/g, "0");
 
 /** The same value without a word: in no theme does it say anything. */
 function blank<Value>(value: Value, member = ""): Value {

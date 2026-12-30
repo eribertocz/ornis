@@ -164,7 +164,8 @@ export class Console {
     this.trouble.set(null);
     this.question.set(null);
     const page = pageOf(path);
-    if (!KEEPS.includes(page.name)) this.handed.set(NOTHING);
+    // Its own link, pressed again, is the way back to its beginning.
+    if (!KEEPS.includes(page.name) || page.name === this.page.get().name) this.handed.set(NOTHING);
     this.registering.set(false);
     this.page.set(page);
     const entrance = this.entrance.get();

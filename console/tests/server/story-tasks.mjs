@@ -63,7 +63,9 @@ const asking = (about) => (server) =>
 /** Each state: its address and what the server answers. */
 export const TASK_STORIES = {
   "device-android": ["/address/guide", () => undefined],
-  "second-passkey": ["/account/passkey", () => undefined],
+  "second-passkey": ["/account/passkey", (server) => server.change("getInstallation", ({ notices }) => notices.push({
+    notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, reviewable: false,
+  }))],
   "rotate-keys": ["/keys", () => undefined],
   "rotate-keys-done": ["/keys", (server) => server.change("getKeys", (keys) => (keys.new_code = NEW_CODE))],
   "check-code-sheet": ["/backups/check-code", () => undefined],

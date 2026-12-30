@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { OTHER, type ChoiceView } from "../logic/backup-settings";
   import { around } from "../page/context";
   import Choice from "./Choice.svelte";
@@ -20,7 +21,10 @@
   let typed = $state("");
 
   $effect(() => {
-    if (other) onchoose(typed.trim());
+    const path = other ? typed.trim() : null;
+    untrack(() => {
+      if (path !== null) onchoose(path);
+    });
   });
 </script>
 

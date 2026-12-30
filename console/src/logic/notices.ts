@@ -1,6 +1,6 @@
 /** What a lasting notice says and where its button leads (NTC-1). */
 
-import type { BackupSummary, Notice } from "../../generated/interface";
+import type { BackupSummary, Installation, Notice } from "../../generated/interface";
 import { backUpNow, folderName } from "./backups";
 import { command, lead, type Action } from "./command";
 import { PATHS, pathOfPlace, type Pages } from "./pages";
@@ -105,4 +105,10 @@ export function noticeView(notice: Notice, summary: BackupSummary, pages: Pages,
     action: solve(notice, pages, texts),
     close: closing(notice, texts),
   };
+}
+
+/** The refusal of the second passkey, for its own page; null when nothing recommends it now. */
+export function refusePasskey({ notices }: Installation, texts: Texts): Action | null {
+  const notice = notices.find(({ text, refusable }) => text === SECOND_PASSKEY && refusable);
+  return notice === undefined ? null : closing(notice, texts);
 }

@@ -18,13 +18,19 @@
   let camera = $state.raw<SheetCamera | null>(null);
   let failure = $state<CameraFailure | null>(null);
   let has = $state<"nothing" | "code" | "all">("nothing");
+  let alone: string | null = null;
+  let hasKey = false;
   let video = $state<HTMLVideoElement>();
 
   function accept(text: string): boolean {
     const sheet = readSheet(text);
     if (sheet === null) return false;
-    onread(sheet.key === null ? null : keyGroups(sheet.key), codePairs(sheet.code));
-    has = sheet.key === null ? "code" : "all";
+    // The sheet of a new check code goes with the earlier one, that has the key: in whatever order they are
+    // read, the key is of this and the code of that (BKP-2.6).
+    if (sheet.key === null) alone = sheet.code;
+    else hasKey = true;
+    onread(sheet.key === null ? null : keyGroups(sheet.key), codePairs(alone ?? sheet.code));
+    has = hasKey ? "all" : "code";
     camera = null;
     return true;
   }

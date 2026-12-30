@@ -20,12 +20,16 @@
   const { texts } = around().console;
   const name = $props.id();
   const COVERED = "••••";
+  let slot = $state<HTMLInputElement>();
+
+  // The gap is the one thing to do on the page: who came to it types at once.
+  $effect(() => slot?.focus());
 </script>
 
 <section class="sheet" aria-labelledby="{name}-title">
   <header class="between">
     <div><p class="brand" translate="no">Ornis</p><h2 id="{name}-title">{$texts.say("sheet.key")}</h2></div>
-    <p class="small muted">{organization} · {day}</p>
+    <p class="small muted dated"><span>{organization}</span> <span>{day}</span></p>
   </header>
   <ol class="key" class:covered={!shown}>
     {#each groups as group, index (index)}
@@ -33,7 +37,7 @@
         <span class="label muted" aria-hidden={asked === index + 1}>{index + 1}</span>
         {#if asked === index + 1}
           <input
-            class="slot" type="text" maxlength="8" bind:value={typed} autocomplete="off" autocapitalize="characters" spellcheck="false"
+            bind:this={slot} class="slot" type="text" maxlength="8" bind:value={typed} autocomplete="off" autocapitalize="characters" spellcheck="false"
             aria-label={$texts.say("recovery-key.group", { number: asked })} aria-invalid={problem !== ""} aria-describedby="{name}-problem"
           />
         {:else}
