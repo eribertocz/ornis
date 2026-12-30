@@ -5,6 +5,7 @@ pub mod adapters;
 pub mod configured;
 pub mod console;
 pub mod descriptor;
+pub mod desktop;
 pub mod disk;
 pub mod elevation;
 pub mod every_file;

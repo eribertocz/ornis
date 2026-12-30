@@ -463,7 +463,7 @@ allow = [
     "rustix",
     "linux-raw-sys",
     "errno",
-    # zbus (TEC-1, Avahi over D-Bus), in `ornis-names` only, on Linux.
+    # zbus (TEC-1, Avahi and the icon of the desktop over D-Bus), in `ornis-names` and `ornis-tray` only, on Linux.
     "zbus",
     "zbus_macros",
     "zbus_utils",
@@ -482,6 +482,23 @@ allow = [
     "windows-targets",
     "windows_x86_64_gnu",
     "windows_x86_64_msvc",
+    # tray-icon (TEC-1, the icon beside the clock), in `ornis-tray` only, on Windows. The last ones are of macOS, for which
+    # nothing of `ornis` builds it yet.
+    "tray-icon",
+    "muda",
+    "crossbeam-channel",
+    "crossbeam-utils",
+    "dpi",
+    "keyboard-types",
+    "block2",
+    "fdeflate",
+    "objc2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+    "objc2-encode",
+    "objc2-foundation",
+    "png",
 ]
 
 [sources]

@@ -1,7 +1,7 @@
 //! The doors of Windows that have no safe wrapper (TEC-3), each behind a safe interface: the
 //! service host and the services of the Service Control Manager, job objects, explicit file
 //! permissions, the environment of a service in the registry, the elevation of the process,
-//! the user interface language (PRT-2.6 to PRT-2.9), the named pipe of a
+//! the user interface language (PRT-2.6 to PRT-2.9), what the icon of a person needs of its desktop (PRC-3.1), the named pipe of a
 //! local call and the account of each of its ends (ARC-1.3, ARC-1.4), the free room of a disk (PRC-8.2) and a rename that is on the disk when it
 //! returns (PRC-7.7). On other systems it is empty.
 #![deny(unsafe_code)]
@@ -23,6 +23,8 @@ pub use system::configured::{
 };
 #[cfg(windows)]
 pub use system::console::{SEPARATE_GROUP, have_console, send_break};
+#[cfg(windows)]
+pub use system::desktop::{OnlyOne, follow_messages, open_address};
 #[cfg(windows)]
 pub use system::disk::{HeldFile, delete_or_set_aside, disk_room, rename_durably};
 #[cfg(windows)]

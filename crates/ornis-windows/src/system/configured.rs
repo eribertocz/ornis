@@ -57,6 +57,8 @@ pub struct ServiceSetup {
     pub starts_with_the_computer: bool,
     /// Who may start and stop it.
     pub rights: Rights,
+    /// Whether whoever uses this computer may ask what it is doing, and nothing else (PRC-3.1).
+    pub is_seen_by_persons: bool,
     /// The only privileges of the system that its process keeps, by their names (PRC-5.4).
     pub privileges: Vec<&'static str>,
     /// How long the end of the computer waits for it to stop (PRC-2.1).
@@ -138,7 +140,7 @@ pub fn set_up_service(setup: &ServiceSetup) -> io::Result<()> {
     }
     keep_only(&service, &setup.privileges)?;
     service.set_preshutdown_timeout(setup.stop).map_err(failed)?;
-    let descriptor = Descriptor::parse(&list_of(&setup.rights)?)?;
+    let descriptor = Descriptor::parse(&list_of(&setup.rights, setup.is_seen_by_persons)?)?;
     let what = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
     // SAFETY: the service is open with every right, and the descriptor lives until the call returns.
     if unsafe { SetServiceObjectSecurity(service.raw_handle(), what, descriptor.get()) } == 0 {
@@ -194,10 +196,13 @@ fn start_again_after_a_failure(service: &Service) -> io::Result<()> {
 }
 
 /// The list of who may do what with a service: the system and the administrators everything, and
-/// every service (`S-1-5-80-0`) only ask what it is doing.
-fn list_of(rights: &Rights) -> io::Result<String> {
+/// every service (`S-1-5-80-0`) only ask what it is doing, as whoever is in a session of this computer when persons see it.
+fn list_of(rights: &Rights, is_seen_by_persons: bool) -> io::Result<String> {
     const EVERYTHING: &str = "CCDCLCSWRPWPDTLOCRSDRCWDWO";
     let mut list = format!("D:P(A;;{EVERYTHING};;;SY)(A;;{EVERYTHING};;;BA)(A;;LCLO;;;S-1-5-80-0)");
+    if is_seen_by_persons {
+        list += "(A;;LC;;;IU)";
+    }
     if let Rights::StartAndStop(account) = rights {
         // Ask for its settings and its state, start and stop: never change it nor its rights.
         list += &format!("(A;;CCLCLORPWP;;;{})", sid_of_account(account)?);
@@ -281,5 +286,19 @@ pub fn delete_service(name: &str) -> io::Result<()> {
     match open(name, ServiceAccess::DELETE) {
         Err(error) if is_absent(&error) => Ok(()),
         service => service?.delete().map_err(failed),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prc_3_1_the_persons_of_the_computer_only_ask_what_the_page_of_a_pause_is_doing() {
+        let hidden = list_of(&Rights::Query, false).expect("a list");
+        let seen = list_of(&Rights::Query, true).expect("a list");
+        // SERVICE_QUERY_STATUS alone, to whoever is in a session.
+        assert_eq!(seen, format!("{hidden}(A;;LC;;;IU)"));
+        assert!(Descriptor::parse(&seen).is_ok());
     }
 }

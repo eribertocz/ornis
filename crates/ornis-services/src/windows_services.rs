@@ -79,6 +79,7 @@ impl WindowsServices {
                 _ => SERVICE.to_vec(),
             },
             stop: Duration::from_secs(service.hosted.stop_seconds.into()) + STOP_MARGIN,
+            is_seen_by_persons: service.role == Role::PausePage,
             rights: if service.role.is_a_helper() {
                 Rights::Query
             } else {

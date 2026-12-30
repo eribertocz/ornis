@@ -11,6 +11,10 @@ mod linux_computer;
 #[cfg(target_os = "linux")]
 mod linux_desktop;
 mod simulated;
+#[cfg(windows)]
+mod windows_computer;
+#[cfg(windows)]
+mod windows_desktop;
 
 pub use address::console_in;
 pub use icon::{Computer, Desktop, Entry, IconError, LOOK, Shown, State, follow, is_console, open};
@@ -20,3 +24,7 @@ pub use linux_computer::LinuxComputer;
 #[cfg(target_os = "linux")]
 pub use linux_desktop::LinuxDesktop;
 pub use simulated::{Event, SimulatedComputer, SimulatedDesktop};
+#[cfg(windows)]
+pub use windows_computer::WindowsComputer;
+#[cfg(windows)]
+pub use windows_desktop::WindowsDesktop;
