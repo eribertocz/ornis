@@ -109,6 +109,28 @@ impl Configuration {
     }
 }
 
+/// The one key that says where the service of `module` listens, to change it alone: `None` for a module that does not have it.
+pub fn listening_of(
+    installation: &Installation,
+    module: Module,
+    listen_address: &str,
+) -> Result<Option<Configuration>, BindingError> {
+    let sheet = installation.sheet(module);
+    let configuration = sheet.and_then(|sheet| Some((sheet, sheet.configuration()?)));
+    let Some((sheet, configuration)) = configuration else {
+        return Ok(None);
+    };
+    let Some(key) = &configuration.bindings.listen_address else {
+        return Ok(None);
+    };
+    let mut keys = Keys::default();
+    set(&mut keys, key.as_str(), Value::String(listen_address.to_owned()))?;
+    Ok(Some(Configuration {
+        keys,
+        is_shared: is_shared(sheet),
+    }))
+}
+
 /// The configuration of `module`. A key that the module does not have is not written. `None` for a module without
 /// a configuration, or that the row does not include.
 pub fn configuration_of(
@@ -143,8 +165,13 @@ pub fn configuration_of(
     }
     Ok(Some(Configuration {
         keys: file,
-        is_shared: sheet.state().iter().any(|place| place.configuration_key.is_none()),
+        is_shared: is_shared(sheet),
     }))
+}
+
+/// Whether the folder of its configuration is one of the places of the module of `sheet`.
+fn is_shared(sheet: &ReleaseSheet) -> bool {
+    sheet.state().iter().any(|place| place.configuration_key.is_none())
 }
 
 /// Write `value` at the dotted `key`.

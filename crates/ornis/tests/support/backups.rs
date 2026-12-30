@@ -93,6 +93,10 @@ pub struct Computer {
     /// The helper ends in the middle of its stream.
     pub is_cut: bool,
     pub bytes: u64,
+    /// The ports that the firewall lets other devices reach.
+    pub ports: Vec<u64>,
+    /// Whether a rule that a person wrote refuses them.
+    pub refuses_devices: bool,
     /// How the updater answers a chosen folder.
     pub folder: Option<Value>,
 }
@@ -103,6 +107,7 @@ pub struct Shared {
     pub computer: Arc<Mutex<Computer>>,
     manager: SimulatedServices,
     page: SimulatedPage,
+    power: Power,
 }
 
 impl Shared {
@@ -154,6 +159,20 @@ impl Caller for Updater {
             "service" => {
                 let (name, action) = (operation["service"].as_str(), operation["action"].as_str());
                 let done = self.0.act(name.expect("a name"), action.expect("an action"));
+                if done.is_err() {
+                    answer["outcome"] = json!("failed");
+                }
+            }
+            "prepare-address" => {
+                let ports = operation["ports"].as_array().expect("a list").iter();
+                let ports: Vec<u64> = ports.map(|port| port.as_u64().expect("a port")).collect();
+                let done = self.0.power.change(|| {
+                    let mut computer = locked(&self.0.computer);
+                    answer["refused_by_others"] = json!(computer.refuses_devices && !ports.is_empty());
+                    computer.done.push(format!("open {} ports", ports.len()));
+                    computer.ports = ports;
+                    Ok(())
+                });
                 if done.is_err() {
                     answer["outcome"] = json!("failed");
                 }
@@ -386,6 +405,7 @@ impl World {
             })),
             manager: manager.clone(),
             page: SimulatedPage::default(),
+            power: power.clone(),
         };
         let modules = installation.modules().iter().map(|(module, sheet)| {
             use ornis_release_sheet::BackupMethod;

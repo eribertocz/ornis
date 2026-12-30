@@ -307,6 +307,7 @@ fn run_here(folders: &Folders) -> u8 {
         network: network_with(office.as_ref()),
         backup_helper: backup_helper_with(office.as_ref()),
         restores: ornis::restore::Desk::default(),
+        openings: ornis::opening::Desk::default(),
         office,
     };
     let mut errors = std::io::stderr();

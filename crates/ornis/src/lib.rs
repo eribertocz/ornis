@@ -15,6 +15,7 @@ pub mod memory_watch;
 pub mod network;
 pub mod new_recovery_key;
 pub mod office;
+pub mod opening;
 pub mod output;
 mod own_assistants;
 pub mod pause;

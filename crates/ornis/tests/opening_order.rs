@@ -1,0 +1,66 @@
+//! Asking a running `ornis` to open the installation to other devices (NET-1.6, ACS-3.5).
+#![allow(
+    clippy::expect_used,
+    reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
+)]
+
+#[path = "support/people.rs"]
+mod people;
+mod support;
+
+use ornis::identity::Authorized;
+use ornis::opening::NotOpened;
+use ornis::run::STOPPED;
+use ornis_access::{ConfirmedAction, FreshSignIn};
+use ornis_clock::Clock;
+use std::time::Duration;
+use support::{Program, folders};
+
+fn authorized(action: ConfirmedAction) -> Authorized {
+    let (world, running) = people::World::with(&["ana"], &[]);
+    let now = world.clock.now();
+    let sign_in = FreshSignIn {
+        issuer: people::ISSUER.to_owned(),
+        subject: "ana".to_owned(),
+        instant: Some(now),
+        methods: Some(vec!["phr".to_owned()]),
+    };
+    let confirmed = running
+        .people
+        .confirm((action, None), &people::subject("ana"), &sign_in, now);
+    let confirmed = confirmed.expect("confirmed");
+    running.people.authorize(&confirmed, action).expect("authorized")
+}
+
+#[test]
+fn net_1_6_and_acs_3_5_only_who_confirmed_this_very_action_opens_it() {
+    let desk = ornis::opening::Desk::default();
+    assert!(desk.order(authorized(ConfirmedAction::Restore)).is_err());
+    assert_eq!(desk.last(), None);
+    assert!(desk.order(authorized(ConfirmedAction::OpenToDevices)).is_ok());
+    assert!(desk.openings().is_none(), "no program runs");
+}
+
+#[test]
+fn net_1_6_a_running_program_ends_what_it_follows_tries_it_and_goes_on() {
+    let program = Program::new();
+    let folders = folders("opening-order", Some("language = \"en\"\n"));
+    let desk = program.openings.clone();
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().build().expect("a runtime");
+    let stop = async {
+        desk.order(authorized(ConfirmedAction::OpenToDevices)).expect("asked");
+        while desk.last().is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        // The next start follows the installation again.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    };
+    let (code, _) = runtime.block_on(program.run(&folders, "en", stop));
+    assert_eq!(code, STOPPED);
+    // This computer has no office door.
+    assert_eq!(desk.last(), Some(Err(NotOpened::Unreadable)));
+    let started = Program::messages(&program);
+    let started = started.iter().filter(|message| message.contains("started")).count();
+    assert_eq!(started, 2);
+}

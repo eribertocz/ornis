@@ -98,6 +98,8 @@ pub enum Code {
     NameUnresolved,
     /// The network of Windows is public (INS-5.2).
     NetworkPublic,
+    /// Another rule of the firewall of the computer refuses the other devices (INS-5.2, NET-1.6).
+    FirewallRefuses,
     /// Another device, or another line of the `hosts` file, has a name of the installation (NET-2.2).
     NameTaken,
     /// A certificate could not be renewed (NET-2.7).
@@ -138,7 +140,7 @@ pub enum Code {
 
 impl Code {
     /// Every code of the program `ornis` that is written so far.
-    pub const PLATFORM: [Self; 40] = [
+    pub const PLATFORM: [Self; 41] = [
         Self::ConfigurationInvalid,
         Self::TaskRunning,
         Self::StateUnusable,
@@ -161,6 +163,7 @@ impl Code {
         Self::SystemVersion,
         Self::NameUnresolved,
         Self::NetworkPublic,
+        Self::FirewallRefuses,
         Self::NameTaken,
         Self::RenewalFailed,
         Self::RangePublic,
@@ -241,13 +244,6 @@ impl Code {
             Self::AlreadyRunning => "ORN_PRC_ALREADY_RUNNING",
             Self::ServiceDown => "ORN_PRC_SERVICE_DOWN",
             Self::FolderRefused => "ORN_PRC_FOLDER_REFUSED",
-            Self::InstallUnverified => "ORN_INS_UNVERIFIED",
-            Self::InstallFolderTaken => "ORN_INS_FOLDER_TAKEN",
-            Self::PortInUse => "ORN_INS_PORT_IN_USE",
-            Self::InstallSpace => "ORN_INS_SPACE",
-            Self::SystemVersion => "ORN_INS_SYSTEM_VERSION",
-            Self::NameUnresolved => "ORN_INS_NAME_UNRESOLVED",
-            Self::NetworkPublic => "ORN_INS_NETWORK_PUBLIC",
             Self::NameTaken => "ORN_NET_NAME_TAKEN",
             Self::RenewalFailed => "ORN_NET_RENEWAL_FAILED",
             Self::RangePublic => "ORN_NET_RANGE_PUBLIC",
@@ -256,6 +252,21 @@ impl Code {
             Self::AcmeLimit => "ORN_NET_ACME_LIMIT",
             Self::DnsNotUpdated => "ORN_NET_DNS_NOT_UPDATED",
             Self::CertificateInvalid => "ORN_NET_CERTIFICATE_INVALID",
+            _ => self.of_installing(),
+        }
+    }
+
+    /// The text of a code of installing, and of its checks.
+    const fn of_installing(self) -> &'static str {
+        match self {
+            Self::InstallUnverified => "ORN_INS_UNVERIFIED",
+            Self::InstallFolderTaken => "ORN_INS_FOLDER_TAKEN",
+            Self::PortInUse => "ORN_INS_PORT_IN_USE",
+            Self::InstallSpace => "ORN_INS_SPACE",
+            Self::SystemVersion => "ORN_INS_SYSTEM_VERSION",
+            Self::NameUnresolved => "ORN_INS_NAME_UNRESOLVED",
+            Self::NetworkPublic => "ORN_INS_NETWORK_PUBLIC",
+            Self::FirewallRefuses => "ORN_INS_FIREWALL_REFUSES",
             _ => self.of_backups(),
         }
     }

@@ -416,6 +416,31 @@ fn dlv_6_11_case_15p_and_case_15s_only_the_keys_of_ornis_change_and_only_while_t
     assert_eq!(read(), text.replacen("8443", "9443", 1));
 }
 
+#[test]
+fn net_1_6_only_where_a_module_listens_changes_while_it_is_stopped() {
+    let world = World::new("listens");
+    let office = world.office(Heard::new(Ok(DONE)));
+    let (with_shared, shared) = shared(&world);
+    let whole = office.layout().configuration_file(ACCIPITER);
+    for (installation, module, file) in [
+        (&world.installation, Module::Accipiter, &whole),
+        (&with_shared, Module::Ceyx, &shared),
+    ] {
+        let listen = |address| office.listen(installation, module, address);
+        assert_eq!(listen("0.0.0.0"), Ok(()));
+        assert!(!file.exists(), "one without a configuration has nothing to change");
+        assert_eq!(office.configure(installation, module, &values()), Ok(()));
+        let before = std::fs::read_to_string(file).expect("readable");
+        for (address, expected) in [
+            ("0.0.0.0", before.replace("127.0.0.1", "0.0.0.0")),
+            ("127.0.0.1", before.clone()),
+        ] {
+            assert_eq!(listen(address), Ok(()));
+            assert_eq!(std::fs::read_to_string(file).expect("readable"), expected);
+        }
+    }
+}
+
 /// Case 15q.
 #[test]
 fn dlv_6_11_case_15q_no_link_is_followed_and_what_cannot_be_read_stays_as_it_is() {

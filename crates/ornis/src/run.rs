@@ -7,6 +7,7 @@ use crate::language;
 use crate::memory_watch::MemoryWatch;
 use crate::network::{NetworkDoors, RunningNetwork};
 use crate::office::{Office, is_unsettled};
+use crate::opening;
 use crate::output::Output;
 use crate::own_assistants::OwnAssistants;
 use crate::restore::{Desk, Driven, Order, drive, restores_of};
@@ -59,8 +60,12 @@ pub struct Parts {
     pub backup_helper: Option<Arc<dyn Caller>>,
     /// Where a person asks for a restore.
     pub restores: Desk,
+    /// Where a person asks to open the installation to other devices.
+    pub openings: opening::Desk,
 }
 
+/// How often the program looks whether something was asked.
+const LOOK: Duration = Duration::from_millis(500);
 /// How far behind a clock is wrong (PRC-4.4).
 const LATE: Duration = Duration::from_secs(300);
 
@@ -72,13 +77,26 @@ const fn told(error: IdentityError) -> StateError {
     }
 }
 
-/// Start, go on until `stop` ends, and give the exit code. A restore comes between two starts: nothing of before stays in the
-/// memory (BKP-5.7).
+/// Do what comes between two starts, while nothing of before stays in the memory: the restore that `order` asks for, or that a cut
+/// left (BKP-5.7), and then the opening to other devices (NET-1.6).
+async fn between_starts(
+    (folders, parts, output): (&Folders, &Parts, &Output<'_>),
+    order: Option<Order>,
+    mut stop: Pin<&mut impl Future<Output = ()>>,
+) -> Result<Driven, StateError> {
+    match drive((folders, parts, output.log.clone()), order, stop.as_mut()).await? {
+        Driven::Ended => opening::drive((folders, parts, output.log.clone()), stop).await,
+        Driven::Stopped => Ok(Driven::Stopped),
+    }
+}
+
+/// Start, go on until `stop` ends, and give the exit code. What a person asked for that nothing may follow comes between two
+/// starts.
 pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop: impl Future<Output = ()>) -> u8 {
     let mut stop = std::pin::pin!(stop);
     let mut order = None;
     loop {
-        match drive((folders, parts, output.log.clone()), order.take(), stop.as_mut()).await {
+        match between_starts((folders, parts, output), order.take(), stop.as_mut()).await {
             Ok(Driven::Ended) => {}
             Ok(Driven::Stopped) => return STOPPED,
             Err(error) => {
@@ -87,7 +105,7 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
             }
         }
         match run_once(folders, parts, output, stop.as_mut()).await {
-            Ended::Restores(asked) => order = Some(*asked),
+            Ended::Asked(asked) => order = asked.map(|asked| *asked),
             Ended::With(code) => return code,
         }
     }
@@ -97,8 +115,8 @@ pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop
 enum Ended {
     /// With this exit code.
     With(u8),
-    /// A restore was asked for, and nothing follows the installation any more.
-    Restores(Box<Order>),
+    /// A restore, or without one an opening, was asked for, and nothing follows the installation any more.
+    Asked(Option<Box<Order>>),
 }
 
 /// What one run of the program has, once it started.
@@ -132,7 +150,7 @@ fn begin(
     Ok((state, engine, people))
 }
 
-/// Start, and go on until `stop` ends or a restore is asked for.
+/// Start, and go on until `stop` ends or something is asked for that nothing may follow.
 async fn run_once(
     folders: &Folders,
     parts: &Parts,
@@ -161,15 +179,18 @@ async fn run_once(
     tell_unsettled(parts, output);
     let network = RunningNetwork::start(&configuration, parts, people.assistants.domain.as_ref());
     parts.restores.put(restores_of(folders, parts, &engine).ok().flatten());
+    let openings = opening::openings_of(folders, parts, &engine).ok().flatten();
+    parts.openings.put(openings);
     let running = (network.as_ref(), &mut people);
     go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
-    let Some(order) = parts.restores.take_order() else {
+    let order = parts.restores.take_order();
+    if order.is_none() && !parts.openings.is_asked() {
         return Ended::With(STOPPED);
-    };
+    }
     people.end();
     network.into_iter().for_each(RunningNetwork::end);
-    Ended::Restores(Box::new(order))
+    Ended::Asked(order.map(Box::new))
 }
 
 /// The people while the program runs.
@@ -314,6 +335,13 @@ async fn until<T>(mut stop: Pin<&mut impl Future<Output = ()>>, other: impl Futu
     .await
 }
 
+/// Wait until a person asks for something that nothing may follow.
+async fn is_asked(parts: &Parts) {
+    while !parts.restores.is_asked() && !parts.openings.is_asked() {
+        tokio::time::sleep(LOOK).await;
+    }
+}
+
 /// Look every minute until `stop` ends, and go on with the task that waits (PRC-8.5).
 async fn go_on(
     state: &mut State,
@@ -357,8 +385,8 @@ async fn go_on(
             }
         }
         people.assistants.go_on(engine, &mut state.board, parts.clock.now());
-        // Until the next look, a stop or a restore: whichever comes first.
-        let asked = tokio::time::timeout(ASK_AGAIN, parts.restores.is_asked());
+        // Until the next look, a stop or what a person asks for: whichever comes first.
+        let asked = tokio::time::timeout(ASK_AGAIN, is_asked(parts));
         if until(stop.as_mut(), asked).await.is_none_or(|asked| asked.is_ok()) {
             return;
         }

@@ -21,7 +21,7 @@ mod service;
 mod services;
 mod shared;
 
-pub use bindings::{BindingError, Configuration, Issuer, Values, configuration_of};
+pub use bindings::{BindingError, Configuration, Issuer, Values, configuration_of, listening_of};
 pub use folders::{Folder, Purpose, folders_of, provider_folders};
 pub use hold::{Hold, Pause, may_start};
 pub use layout::{Layout, System};

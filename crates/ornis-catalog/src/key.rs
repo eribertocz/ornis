@@ -175,6 +175,9 @@ keys! {
     BACKUP_FOLDER_ABSENT = "error.backup-folder-absent";
     BACKUP_TEST = "error.backup-test";
     BACKUP_ROW = "error.backup-row";
+    NETWORK_PUBLIC = "error.network-public";
+    NAME_UNRESOLVED = "error.name-unresolved";
+    DEVICES_REFUSED = "error.devices-refused";
     RESTORE_KEY = "error.restore-key";
     RESTORE_CHECK_CODE = "error.restore-check-code";
     RESTORE_DAMAGED = "error.restore-damaged";

@@ -7,6 +7,7 @@ use ornis_findings::Module;
 use ornis_local_call::Caller;
 use ornis_module::{
     BindingError, Configuration, Installation, Layout, NotMerged, Owner, ServiceName, System, Values, configuration_of,
+    listening_of,
 };
 use ornis_random::TaskIdentifier;
 use ornis_services::{FOREIGN_LIMIT, Phase, SharedFolder, SystemError};
@@ -115,6 +116,26 @@ impl Office {
                 merge(&file, &configuration)
             }
             Some(configuration) => Ok(replace_shared(&file, configuration.whole().as_bytes())?),
+            None => Ok(()),
+        }
+    }
+
+    /// Let the service of `module` listen on `address` from its next start: that key changes alone, while it is stopped. A module
+    /// that has no configuration yet, or no such key, has nothing to change.
+    pub fn listen(&self, installation: &Installation, module: Module, address: &str) -> Result<(), OfficeError> {
+        self.is_stopped(installation, Owner::Module(module))?;
+        let file = self.layout().configuration_file(Owner::Module(module));
+        let is_there = std::fs::symlink_metadata(&file).is_ok();
+        let configuration = listening_of(installation, module, address).map_err(OfficeError::Binding)?;
+        let Some(configuration) = configuration.filter(|_| is_there) else {
+            return Ok(());
+        };
+        if configuration.is_shared() {
+            return merge(&file, &configuration);
+        }
+        let text = std::fs::read_to_string(&file)?;
+        match configuration.merged_into(&text).map_err(OfficeError::Shared)? {
+            Some(changed) => Ok(replace_shared(&file, changed.as_bytes())?),
             None => Ok(()),
         }
     }

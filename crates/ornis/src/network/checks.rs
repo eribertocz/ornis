@@ -3,7 +3,7 @@
 
 use crate::network::address::Address;
 use ornis_firewall::{NetworkCategory, system_network_category};
-use ornis_names::{Interfaces, ServiceName, SystemInterfaces, own_address};
+use ornis_names::{Interfaces, Service, SystemInterfaces, own_address};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 pub trait Computer: Send + Sync {
     /// The address that this computer finds for `host`.
     fn resolved(&self, host: &str) -> Option<IpAddr>;
+
+    /// Whether `address` is of this computer.
+    fn is_here(&self, address: IpAddr) -> bool;
 
     /// The category of the network that reaches the other devices, on Windows.
     fn category(&self) -> Option<NetworkCategory>;
@@ -52,14 +55,14 @@ impl Found {
 /// Look at `computer`, whose address is `address` and whose disk of the system holds `system`;
 /// `is_refused` is what the updater said of its firewall when it prepared the address.
 pub fn look(computer: &dyn Computer, address: &Address, system: &Path, is_refused: Option<bool>) -> Found {
-    let is_here = |name: &ServiceName| computer.resolved(&name.host()) == Some(Ipv4Addr::LOCALHOST.into());
-    let names = ServiceName::all(&address.installation);
+    // The names of a domain lead to this computer from every device, and the others are in its own file (NET-2.10).
+    let is_right = |found: IpAddr| found == Ipv4Addr::LOCALHOST || (address.has_domain && computer.is_here(found));
+    let names = Service::ALL.map(|service| address.host_of(service));
     let others = address.is_for_others;
     Found {
         unresolved: names
-            .iter()
-            .filter(|name| !is_here(name))
-            .map(ServiceName::host)
+            .into_iter()
+            .filter(|name| !computer.resolved(name).is_some_and(is_right))
             .collect(),
         is_public: others && computer.category() == Some(NetworkCategory::Public),
         is_refused: is_refused.filter(|_| others),
@@ -75,6 +78,11 @@ pub struct ThisComputer;
 impl Computer for ThisComputer {
     fn resolved(&self, host: &str) -> Option<IpAddr> {
         ornis_names::resolved(host)
+    }
+
+    fn is_here(&self, address: IpAddr) -> bool {
+        let found = SystemInterfaces.list().unwrap_or_default();
+        found.iter().any(|interface| interface.addresses.contains(&address))
     }
 
     fn category(&self) -> Option<NetworkCategory> {
@@ -164,6 +172,8 @@ fn protection(written: &str) -> Option<bool> {
 pub struct Told {
     /// The address of every name.
     pub address: Option<IpAddr>,
+    /// Its own address in the network.
+    pub own: Option<IpAddr>,
     /// The category of its network.
     pub category: Option<NetworkCategory>,
     /// Whether every two folders are on different disks.
@@ -188,6 +198,10 @@ impl SimulatedComputer {
 impl Computer for SimulatedComputer {
     fn resolved(&self, _host: &str) -> Option<IpAddr> {
         self.told().address
+    }
+
+    fn is_here(&self, address: IpAddr) -> bool {
+        self.told().own == Some(address)
     }
 
     fn category(&self) -> Option<NetworkCategory> {
