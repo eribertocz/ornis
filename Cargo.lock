@@ -2474,6 +2474,7 @@ dependencies = [
 name = "ornis-module"
 version = "0.2.3"
 dependencies = [
+ "ornis-clock",
  "ornis-durable",
  "ornis-findings",
  "ornis-release-sheet",
@@ -2545,6 +2546,7 @@ dependencies = [
  "ornis-catalog",
  "ornis-clock",
  "ornis-durable",
+ "ornis-module",
  "rcgen",
  "rustls",
  "rustls-pki-types",
@@ -2658,6 +2660,7 @@ dependencies = [
  "ornis-services",
  "ornis-windows",
  "rustix",
+ "serde",
  "serde_json",
  "tokio",
 ]

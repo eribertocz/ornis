@@ -233,7 +233,7 @@ fn the_address_is_prepared(layout: &Layout) {
     assert_eq!(made["outcome"], "done", "{made}");
     let ports = json!([80, 443, 5353, 7443, 8443, 9443, 10443]);
     let prepare = json!({ "kind": "prepare-address", "installation": "office", "root": made["authority"]["root"],
-                          "ranges": ["10.0.0.0/8"], "ports": ports, "exposed": false });
+                          "ranges": ["10.0.0.0/8"], "ports": ports, "exposed": false, "address": null });
     for _ in 0..2 {
         let prepared = call_as(layout, "ornis", &prepare);
         assert!(prepared.contains("\"done\""), "{prepared}");

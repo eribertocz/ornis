@@ -5,13 +5,14 @@ use crate::message::{Action, Answer, Operation, Outcome, Request, Secret, Told, 
 use crate::network::NetworkDoors;
 use crate::refusal::Refusal;
 use crate::rotated::End;
+use crate::secrets::folder_of;
 use ornis_catalog::{LogKey, log_message};
 use ornis_certificates::TrustedRoots;
 use ornis_clock::{Clock, instant};
 use ornis_durable::{Level, Log, LogLine};
-use ornis_findings::Version;
+use ornis_findings::{Module, Version};
 use ornis_local_call::{CallerKind, Stream};
-use ornis_module::{Installation, Layout, Service, System};
+use ornis_module::{Installation, Layout, Owner, Service, ServiceName, System};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_services::{Computer, Ground, Rows, ServiceManager};
 use ornis_updater_files::{Installed, Kept};
@@ -128,7 +129,7 @@ impl Updater {
                 secret: Secret::SettleRotated {},
             } => self.end_rotation(&installed, task, module, End::Settle),
             Operation::WriteSecret { module, secret } => {
-                return self.write_certificate(&installed, task, module, secret);
+                return self.give_certificate(&installed, task, module, secret);
             }
             Operation::AllowFolder { folder, usage } => return self.allow_folder(&installed, folder, *usage),
             Operation::Provider { on } => self.turn_provider(&installed, *on),
@@ -137,6 +138,28 @@ impl Updater {
             Operation::OpenForOrnis { services } => self.open_for_ornis(&installed, task, services),
         };
         done.map(|()| Told::default())
+    }
+
+    /// Do what `secret` says with the certificate of `module`. When it is Ceyx, whose name the page of a pause answers, that page
+    /// reads it too, and nothing else of it (NET-4.7).
+    fn give_certificate(
+        &self,
+        installed: &Installed,
+        task: TaskIdentifier,
+        module: &str,
+        secret: &Secret,
+    ) -> Result<Told, Refusal> {
+        let told = self.write_certificate(installed, task, module, secret)?;
+        let owner = Owner::Module(Module::Ceyx);
+        if module == owner.as_str() {
+            let installation = self.installation(installed)?;
+            let folder = folder_of(&installation, owner)?;
+            for place in installation.pause_page_certificate() {
+                self.ground
+                    .open_secret(&folder, &place.key, &ServiceName::pause_page())?;
+            }
+        }
+        Ok(told)
     }
 
     /// The installation of the installed row, from the sheets that were verified with it.

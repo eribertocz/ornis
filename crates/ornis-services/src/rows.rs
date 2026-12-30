@@ -48,6 +48,10 @@ pub trait Rows: Send + Sync {
     /// Whether `row` brings the program of the bundled provider (IDP-4.2).
     fn has_provider(&self, row: &Version) -> bool;
 
+    /// Let everybody of this computer read the `host` of the console, for the icon (PRC-3.1), in a file beside the programs;
+    /// without one, delete it.
+    fn publish_console(&self, host: Option<&str>) -> Result<(), SystemError>;
+
     /// Delete the programs of every row and the stable path. A program that runs and that the system
     /// does not let go is deleted at the next start of the computer.
     fn remove_all(&self) -> Result<(), SystemError>;

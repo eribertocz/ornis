@@ -12,6 +12,7 @@ pub mod keys;
 use keys::Keys;
 use ornis::backup::{BackupDoors, Backups, BackupsFile, SimulatedVolumes};
 use ornis::office::Office;
+use ornis::pause::{Page, SimulatedPage};
 use ornis::service_watch::Services;
 use ornis_backup::{
     About, BackupInstant, BackupWriter, Kept, Method, Opener, Recipient, RecoveryKey, Signer, read_backup,
@@ -101,6 +102,7 @@ pub struct Computer {
 pub struct Shared {
     pub computer: Arc<Mutex<Computer>>,
     manager: SimulatedServices,
+    page: SimulatedPage,
 }
 
 impl Shared {
@@ -121,6 +123,8 @@ impl Shared {
             self.say(format!("stop {name}"));
             return Ok(());
         }
+        // Both have one port (NET-4.7).
+        assert!(name != "ornis-ceyx" || !self.page.is_shown(), "the page is still there");
         if role == Some(Role::Command) {
             let fails = locked(&self.computer).failing.contains(name);
             self.manager.fail(&service, fails);
@@ -360,6 +364,7 @@ pub struct World {
     /// The one that the last engine writes.
     pub record: Mutex<Arc<Mutex<Record>>>,
     pub own_exchange: SimulatedDisk,
+    pub page: SimulatedPage,
 }
 
 impl World {
@@ -380,6 +385,7 @@ impl World {
                 ..Computer::default()
             })),
             manager: manager.clone(),
+            page: SimulatedPage::default(),
         };
         let modules = installation.modules().iter().map(|(module, sheet)| {
             use ornis_release_sheet::BackupMethod;
@@ -404,6 +410,7 @@ impl World {
         let world = Self {
             record: Mutex::new(Arc::new(Mutex::new(record))),
             own_exchange: SimulatedDisk::new(),
+            page: shared.page.clone(),
             state,
             disk: SimulatedDisk::new(),
             volumes: SimulatedVolumes::default(),
@@ -457,6 +464,7 @@ impl World {
                     updater: Arc::new(Updater(self.shared.clone())),
                 },
                 helper: self.helper.clone(),
+                page: Arc::new(self.page.clone()),
                 volumes: Arc::new(self.volumes.clone()),
                 kept: BackupsFile::open(Arc::new(self.state.clone())).expect("read"),
                 installation: Arc::new(move || Some(installation.clone())),
@@ -508,7 +516,7 @@ impl World {
     /// The services that do not run, of those that start with the computer.
     pub fn stopped(&self) -> Vec<String> {
         let services = self.manager.installed().into_iter();
-        let services = services.filter(|service| service.role != Role::Command);
+        let services = services.filter(|service| !service.role.is_on_demand());
         let stopped = services.filter(|service| {
             !matches!(
                 self.manager.status(&service.name),

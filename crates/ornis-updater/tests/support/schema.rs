@@ -85,6 +85,10 @@ fn matches_pattern(pattern: &str, text: &str) -> bool {
     let form = match pattern {
         "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" => Some("dddd-dd-ddTdd:dd:ddZ"),
         "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$" => Some("dddd-dd-ddTdd:dd:dd.dddZ"),
+        "^[a-z][a-z0-9-]*$" => {
+            let is_name = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+            return text.starts_with(|first: char| first.is_ascii_lowercase()) && text.bytes().all(is_name);
+        }
         _ => None,
     };
     if let Some(form) = form {

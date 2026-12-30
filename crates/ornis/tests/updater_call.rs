@@ -48,6 +48,7 @@ fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
             ranges: vec![text("100.64.0.0/10")],
             ports: vec![443],
             exposed: false,
+            address: None,
         },
         secret(Secret::Client {
             issuer: text("bundled"),

@@ -382,7 +382,7 @@ fn net_5_9_case_8e_nothing_is_open_without_the_rules_of_the_firewall() {
     assert!(watch.look().is_empty(), "nothing opens it again");
     watch.undo(task()).expect("undone");
     let undone = json!({"kind": "prepare-address", "installation": "tejidos", "root": null,
-        "ranges": [], "ports": [], "exposed": false});
+        "ranges": [], "ports": [], "exposed": false, "address": null});
     assert_eq!(invented.updater.operations(), [undone.clone(), undone]);
     assert!(watch.root_at().is_none() && invented.heard().is_empty());
     assert_eq!(

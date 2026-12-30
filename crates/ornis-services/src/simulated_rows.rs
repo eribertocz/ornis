@@ -21,6 +21,7 @@ struct State {
     rows: BTreeMap<String, Row>,
     current: Option<String>,
     has_provider: bool,
+    console: Option<String>,
 }
 
 /// The programs in memory. Its copies are the same.
@@ -51,6 +52,11 @@ impl SimulatedRows {
     /// Let every row bring the program of the bundled provider.
     pub fn bring_the_provider(&self) {
         self.state().has_provider = true;
+    }
+
+    /// The host of the console that everybody reads.
+    pub fn console(&self) -> Option<String> {
+        self.state().console.clone()
     }
 
     /// The row to which the stable path leads.
@@ -108,6 +114,13 @@ impl Rows for SimulatedRows {
     fn has_provider(&self, row: &Version) -> bool {
         let state = self.state();
         state.rows.contains_key(row.as_str()) && state.has_provider
+    }
+
+    fn publish_console(&self, host: Option<&str>) -> Result<(), SystemError> {
+        self.power.change(|| {
+            self.state().console = host.map(str::to_owned);
+            Ok(())
+        })
     }
 
     fn remove_all(&self) -> Result<(), SystemError> {

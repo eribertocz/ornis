@@ -72,7 +72,7 @@ impl WindowsServices {
                 vec!["run".to_owned(), file]
             },
             is_of_the_system,
-            starts_with_the_computer: service.role != Role::Command,
+            starts_with_the_computer: !service.role.is_on_demand(),
             privileges: match service.role {
                 Role::Updater => UPDATER.to_vec(),
                 Role::BackupHelper => READER.to_vec(),

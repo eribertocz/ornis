@@ -39,7 +39,7 @@ impl World {
         let mut service: Value = serde_json::from_str(EXAMPLE).expect("JSON");
         service["program"] = json!("/bin/sh");
         service["arguments"] = json!(["-c", script]);
-        for name in ["hold", "permission", "unsettled", "logs"] {
+        for name in ["hold", "permission", "pause", "unsettled", "logs"] {
             service[name] = json!(self.path(name));
         }
         change(&mut service);
@@ -425,4 +425,26 @@ fn prc_8_1_case_19_the_oldest_lines_are_deleted_first() {
     assert!(log.len() <= 600_000 && log.len() > 300_000, "{}", log.len());
     assert!(log.ends_with("line 19999\n"));
     assert!(Path::new(HOST).exists());
+}
+
+#[test]
+fn prc_3_2_a_paused_service_does_not_start_and_a_file_that_cannot_be_read_is_a_pause() {
+    let world = World::new("paused");
+    let starts = || world.code("may-start") == Some(0);
+    assert!(starts());
+    let pause = |services: Value| json!({"version": 1, "since": "2026-12-30T10:00:00.000Z", "services": services});
+    world.write("pause", &pause(json!(["accipiter"])).to_string());
+    assert!(starts(), "it is not of this service");
+    world.write("pause", &pause(json!(["ceyx"])).to_string());
+    assert!(!starts());
+    for damaged in [
+        "",
+        "{\"version\":2,\"since\":\"2026-12-30T10:00:00.000Z\",\"services\":[]}",
+        "[]",
+    ] {
+        world.write("pause", damaged);
+        assert!(!starts(), "{damaged:?}");
+    }
+    std::fs::remove_file(world.path("pause")).expect("removed");
+    assert!(starts());
 }

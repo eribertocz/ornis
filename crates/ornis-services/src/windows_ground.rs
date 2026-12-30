@@ -195,6 +195,20 @@ impl Ground for WindowsGround {
         Ok(())
     }
 
+    fn open_secret(&self, folder: &Folder, name: &str, reader: &ServiceName) -> Result<(), SystemError> {
+        let file = folder.path.join(name);
+        if !self.has_secret(&file)? {
+            return Ok(());
+        }
+        let readers = folder.accounts.iter().chain([reader]);
+        set(
+            &file,
+            &readers
+                .map(|service| (account(service), Allowed::Read))
+                .collect::<Vec<_>>(),
+        )
+    }
+
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError> {
         match std::fs::symlink_metadata(path) {
             Ok(found) => Ok(found.is_file()),

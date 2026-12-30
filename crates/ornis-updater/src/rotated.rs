@@ -1,8 +1,8 @@
 //! The client secrets of a rotation (SEC-5.3, PRC-5.7): `ornis` keeps no copy of one, so the one that a new secret replaces
 //! stays here, beside it and as closed, until the task that replaced it brings it back or forgets it.
 
-use crate::message::SecretText;
 use crate::refusal::Refusal;
+use crate::secrets::SecretText;
 use crate::secrets::folder_of;
 use crate::updater::Updater;
 use ornis_durable::{Version, Wiped};

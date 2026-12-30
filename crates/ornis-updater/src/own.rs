@@ -7,6 +7,8 @@ use ornis_certificates::StoredRoots;
 use ornis_clock::SystemClock;
 use ornis_durable::{Log, SystemDisk};
 use ornis_module::Layout;
+#[cfg(target_os = "linux")]
+use ornis_module::ServiceName;
 use ornis_random::SystemRandomness;
 use ornis_services::{DiskRows, ThisComputer, memory_here};
 use ornis_updater_files::Kept;
@@ -20,11 +22,13 @@ fn network_here(_layout: &Layout) -> NetworkDoors {
         "ornis" => "ornis".to_owned(),
         owner => format!("ornis-{owner}"),
     });
+    // The page of a pause has the port of Ceyx (NET-4.7).
+    let own = own.into_iter().chain([ServiceName::pause_page().to_string()]);
     NetworkDoors {
         firewall: Arc::new(ornis_firewall::LinuxFirewall::default()),
         trust: Arc::new(ornis_trust::LinuxTrust),
         hosts: Arc::new(ornis_names::SystemHosts::new("/etc/hosts")),
-        ports: Arc::new(ornis_ports::LinuxPorts::new(own.to_vec())),
+        ports: Arc::new(ornis_ports::LinuxPorts::new(own.collect())),
     }
 }
 
@@ -79,8 +83,10 @@ pub fn updater_here(layout: Layout, log: Arc<dyn Log>) -> Option<Updater> {
         ornis_services::WindowsGround,
     );
     #[cfg(windows)]
-    let disk =
-        ornis_services::ReadableDisk::new(SystemDisk::new(layout.updater()), ornis_updater_files::PERMISSION_FILE);
+    let disk = ornis_services::ReadableDisk::new(
+        SystemDisk::new(layout.updater()),
+        &[ornis_updater_files::PERMISSION_FILE],
+    );
     #[cfg(target_os = "linux")]
     let disk = SystemDisk::new(layout.updater());
     Some(Updater {

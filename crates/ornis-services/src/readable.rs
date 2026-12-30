@@ -1,24 +1,27 @@
-//! A folder of Windows of which every service may read one file (PRC-5.9, 6): the hold of `ornis` or
+//! A folder of Windows of which every service may read some files (PRC-5.9, 6): the hold and the pause of `ornis`, or
 //! the permission of the updater. The rest of the folder stays closed.
 
 use ornis_durable::{Disk, DiskError, FileName, Lock, Sync, SystemDisk};
 use ornis_windows::let_services_read;
 use std::io::Read;
 
-/// The folder `disk`, whose file `file` every service of the computer may read.
+/// The folder `disk`, of which every service of the computer may read some files.
 #[derive(Clone, Debug)]
 pub struct ReadableDisk {
     disk: SystemDisk,
-    /// The name of the file, and that of the copy that takes its place when it is replaced.
-    names: [String; 2],
+    /// The name of each file, and that of the copy that takes its place when it is replaced.
+    names: Vec<String>,
 }
 
 impl ReadableDisk {
-    /// The folder `disk`, whose file `file` every service may read.
-    pub fn new(disk: SystemDisk, file: &str) -> Self {
+    /// The folder `disk`, whose `files` every service may read.
+    pub fn new(disk: SystemDisk, files: &[&str]) -> Self {
+        let names = files
+            .iter()
+            .flat_map(|file| [(*file).to_owned(), format!("{file}.new")]);
         Self {
             disk,
-            names: [file.to_owned(), format!("{file}.new")],
+            names: names.collect(),
         }
     }
 }

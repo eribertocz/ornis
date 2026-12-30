@@ -67,7 +67,7 @@ depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-findings"]
 # What an installation has of each module, from its release sheet alone (ARC-2.4, PRC-5.9).
 [crates.ornis-module]
 layer = "rules"
-depends_on = ["ornis-durable", "ornis-findings", "ornis-release-sheet"]
+depends_on = ["ornis-clock", "ornis-durable", "ornis-findings", "ornis-release-sheet"]
 
 # The one door of the outbound connections (CFG-3): no other crate opens one, resolves a name or
 # depends on a library of the network.
@@ -246,7 +246,7 @@ depends_on = [
 # The page of a pause, in the place of Ceyx and with its key: it knows nothing else of the installation (NET-4.7).
 [crates.ornis-pause-page]
 layer = "programs"
-depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable"]
+depends_on = ["ornis-catalog", "ornis-clock", "ornis-durable", "ornis-module"]
 
 # The icon beside the clock, with the account of a person (PRC-3.1).
 [crates.ornis-tray]

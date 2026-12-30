@@ -21,6 +21,8 @@ use ornis_durable::{Disk, StreamLog, SystemDisk, SystemRoom};
 #[cfg(any(target_os = "linux", windows))]
 use ornis_local_call::CallError;
 use ornis_local_call::Caller;
+#[cfg(target_os = "linux")]
+use ornis_module::ServiceName;
 #[cfg(any(target_os = "linux", windows))]
 use ornis_module::{Layout, Owner};
 #[cfg(target_os = "linux")]
@@ -48,12 +50,12 @@ fn watched(folders: &Folders) -> Vec<WatchedFolder> {
         .collect()
 }
 
-/// The state folder. On Windows the services may read the hold in it, which they check before they start
+/// The state folder. On Windows the services may read the hold and the pause in it, which they check before they start
 /// (PRC-5.9, 6).
 fn state_folder(folder: &Path) -> Arc<dyn Disk> {
     let disk = SystemDisk::new(folder);
     #[cfg(windows)]
-    let disk = ornis_services::ReadableDisk::new(disk, ornis_task::HOLD_FILE);
+    let disk = ornis_services::ReadableDisk::new(disk, &[ornis_task::HOLD_FILE, ornis::pause::PAUSE_FILE]);
     Arc::new(disk)
 }
 
@@ -70,12 +72,14 @@ fn network_here() -> NetworkDoors {
         "ornis" => "ornis".to_owned(),
         owner => format!("ornis-{owner}"),
     });
+    // The page of a pause has the port of Ceyx (NET-4.7).
+    let own = own.into_iter().chain([ServiceName::pause_page().to_string()]);
     NetworkDoors {
         issuing: Arc::new(IssuingHelper),
         interfaces: Arc::new(SystemInterfaces),
         publisher: Arc::new(publisher),
         has_own_responder: Arc::new(SystemResponders::needs_own),
-        ports: Arc::new(ornis_ports::LinuxPorts::new(own.to_vec())),
+        ports: Arc::new(ornis_ports::LinuxPorts::new(own.collect())),
         root: NetworkDoors::ROOT,
         trusted: Arc::new(SystemRoots),
     }

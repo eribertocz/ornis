@@ -2,17 +2,13 @@
 //! schemas are in `contract/`. An unknown version, operation or field is refused.
 
 use crate::restored::SignedBy;
+use crate::secrets::SecretText;
 use ornis_clock::instant;
 use ornis_durable::Version;
 use ornis_local_call::CallerKind;
 use ornis_random::TaskIdentifier;
 use serde::{Deserialize, Deserializer, Serialize, de};
-use std::fmt;
 use std::time::SystemTime;
-use zeroize::Zeroizing;
-
-/// The most bytes of a secret or of a certificate.
-const SECRET_LIMIT: usize = 64 * 1024;
 
 /// What `ornis` asks for.
 #[derive(Debug, Deserialize)]
@@ -99,6 +95,10 @@ pub struct Address {
     pub ports: Vec<u16>,
     /// Whether the installation is open to the internet (NET-5.2).
     pub exposed: bool,
+    /// The address under which an own domain or a company has the names, for that of the console; none with the local
+    /// authority, whose names the updater builds.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub address: Option<String>,
 }
 
 /// What operation 6 does.
@@ -225,37 +225,6 @@ pub enum Secret {
         /// The address of the installation.
         address: String,
     },
-}
-
-/// A text that is never shown (PRI-6), and is overwritten when it is dropped, also one that is refused.
-#[derive(Clone, Deserialize)]
-#[serde(try_from = "Zeroizing<String>")]
-pub struct SecretText(Zeroizing<String>);
-
-impl TryFrom<Zeroizing<String>> for SecretText {
-    type Error = &'static str;
-
-    fn try_from(text: Zeroizing<String>) -> Result<Self, Self::Error> {
-        if text.is_empty() || text.len() > SECRET_LIMIT || text.contains('\0') {
-            // The error does not say what the text was.
-            Err("not a secret")
-        } else {
-            Ok(Self(text))
-        }
-    }
-}
-
-impl SecretText {
-    /// The text, only to be written in its place or read as a certificate or a key.
-    pub fn text(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for SecretText {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("SecretText")
-    }
 }
 
 impl Operation {

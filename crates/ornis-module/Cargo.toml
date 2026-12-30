@@ -9,6 +9,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+ornis-clock = { path = "../ornis-clock" }
 ornis-durable = { path = "../ornis-durable" }
 ornis-findings = { path = "../ornis-findings" }
 ornis-release-sheet = { path = "../ornis-release-sheet" }

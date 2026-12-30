@@ -19,9 +19,17 @@ pub enum Role {
     Module,
     /// One command of a module, run on demand.
     Command,
+    /// The page of a pause, in the place of Ceyx: it runs on demand until it is stopped, and anybody of the network
+    /// reaches it (NET-4.7).
+    PausePage,
 }
 
 impl Role {
+    /// Whether nothing starts it but who needs it: not the start of the computer.
+    pub const fn is_on_demand(self) -> bool {
+        matches!(self, Self::Command | Self::PausePage)
+    }
+
     /// Whether it runs its own program with the account of the system, and not in the service host.
     pub const fn is_of_the_system(self) -> bool {
         matches!(self, Self::Updater | Self::BackupHelper)
@@ -55,6 +63,8 @@ pub struct Service {
     /// Whether it listens on a port that Linux keeps for the system, below 1024: Ceyx on 443 (NET-4.2), and
     /// `ornis` on 80 (NET-4.5).
     pub has_low_port: bool,
+    /// The only files of its owner that it may read, for a service that sees nothing else of it; none for any other.
+    pub only_reads: Vec<PathBuf>,
     /// How many seconds a command may take; `None` for one without a limit.
     pub longest_seconds: Option<u16>,
 }

@@ -3,6 +3,7 @@
 use crate::backup::BACKUPS_FILE;
 use crate::domain::{ORDERS_FILE, Orders};
 use crate::identity::LAST_ADMINISTRATOR_FILE;
+use crate::pause::{PAUSE_FILE, paused};
 use crate::seals::{STAMPS_FILE, altered_by_a_stamp};
 use ornis_access::PEOPLE_FILE;
 use ornis_catalog::{ErrorKey, ErrorMessage};
@@ -21,7 +22,7 @@ use std::sync::{Arc, Mutex};
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// Every file of the state folder (PRC-7.4).
-const FILES: [&str; 15] = [
+const FILES: [&str; 16] = [
     BACKUPS_FILE,
     HEAD_FILE,
     HOLD_FILE,
@@ -31,6 +32,7 @@ const FILES: [&str; 15] = [
     LOCK_FILE,
     NOTICES_FILE,
     ORDERS_FILE,
+    PAUSE_FILE,
     PEOPLE_FILE,
     RECORD_FILE,
     RESERVE_FILE,
@@ -113,6 +115,8 @@ impl State {
         disk.keep_private(&files).map_err(|_| StateError::Unusable)?;
         let mut board = Board::read(disk.as_ref()).map_err(of_document(NOTICES_FILE))?;
         let memory = Memory::read(disk.as_ref()).map_err(of_document(SCHEDULE_FILE))?;
+        // One that cannot be read holds every service: a person has to know it.
+        paused(disk.as_ref()).map_err(of_document(PAUSE_FILE))?;
         let orders = Orders::read(disk.as_ref()).map_err(of_document(ORDERS_FILE))?;
         let (record, examination) = Record::open(disk.clone()).map_err(|_| StateError::Unusable)?;
         // A record that was written again has a right chain: what was signed outside says it (BKP-4.7).

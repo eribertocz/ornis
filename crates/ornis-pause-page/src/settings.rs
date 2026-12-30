@@ -148,6 +148,14 @@ mod tests {
     }
 
     #[test]
+    fn net_4_7_the_names_are_those_that_the_service_host_lets_through() {
+        use ornis_module::page_setting as known;
+        let given = [name::CONSOLE, name::LANGUAGE, name::LISTEN, name::UNTIL, name::ZONE];
+        assert_eq!(given, known::GIVEN);
+        assert_eq!([name::CERTIFICATE, name::KEY], [known::CERTIFICATE, known::KEY]);
+    }
+
+    #[test]
     fn net_4_4_a_pause_of_a_person_has_no_hour_and_a_task_has_its_own() {
         let mut given = given();
         let shown = read(&given).expect("settings").shown;

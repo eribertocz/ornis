@@ -78,6 +78,11 @@ impl Layout {
         self.programs.parent().unwrap_or(&self.programs).to_owned()
     }
 
+    /// The file with the address of the console, which everybody reads: the icon opens it (PRC-3.1).
+    pub fn console(&self) -> PathBuf {
+        self.programs_parent().join("console.json")
+    }
+
     /// The folder of the programs of `row`.
     pub fn row(&self, row: &Version) -> PathBuf {
         self.programs.join(row.as_str())

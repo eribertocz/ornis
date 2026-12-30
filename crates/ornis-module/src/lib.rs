@@ -13,6 +13,7 @@ mod keys;
 mod layout;
 mod memory;
 mod name;
+mod pause_page;
 mod provider;
 mod role;
 mod secrets;
@@ -22,10 +23,11 @@ mod shared;
 
 pub use bindings::{BindingError, Configuration, Issuer, Values, configuration_of};
 pub use folders::{Folder, Purpose, folders_of, provider_folders};
-pub use hold::{Hold, may_start};
+pub use hold::{Hold, Pause, may_start};
 pub use layout::{Layout, System};
 pub use memory::memory_limits;
 pub use name::{NameError, Owner, ServiceName};
+pub use pause_page::page_setting;
 pub use provider::{
     PROVIDER_PROGRAM, PROVIDER_SETTINGS, ProviderPlace, ProviderSettings, ROTATE_KEY, own_secret, provider_program,
     provider_secret,

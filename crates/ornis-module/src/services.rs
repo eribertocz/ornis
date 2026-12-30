@@ -1,13 +1,13 @@
 //! Every service of an installation, from the sheets of its row (PRC-1.1, PRC-2.4).
 
-use crate::layout::{Layout, System};
+use crate::layout::Layout;
 use crate::memory::{memory_limits, most_processes};
 use crate::name::{Owner, ServiceName};
 use crate::role::{Role, Service};
 use crate::service::{Hosted, NewCertificate};
 use ornis_durable::{SERVICE_LOG_LIMIT, Version as DocumentVersion};
 use ornis_findings::{Deliverer, Module};
-use ornis_release_sheet::{Argument, Arguments, Placeholder, ReleaseSheet, TlsReload};
+use ornis_release_sheet::{Argument, Arguments, Placeholder, ReleaseSheet};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -16,15 +16,6 @@ use std::path::PathBuf;
 const COMMAND_LOG_BYTES: u64 = 5_000_000;
 /// The clean stop of what has no `stop_seconds`: a tool, and `ornis` itself.
 const STOP_SECONDS: u16 = 30;
-
-/// How the module of `sheet` takes a new certificate on `system`, which may have no signal for it (DLV-6.6).
-fn new_certificate(sheet: &ReleaseSheet, system: System) -> Option<NewCertificate> {
-    match sheet.configuration()?.bindings.tls_reload {
-        TlsReload::Signal if system == System::Linux => Some(NewCertificate::Signal),
-        TlsReload::Signal | TlsReload::Restart => Some(NewCertificate::Restart),
-        TlsReload::None => None,
-    }
-}
 
 /// The modules of one row in one computer.
 #[derive(Clone, Debug)]
@@ -91,7 +82,7 @@ impl Installation {
     }
 
     /// Every service: the updater, `ornis`, the issuing helper, the backup helper, the bundled provider, the modules in the order of PRC-2.4, the tools that
-    /// serve, and then the commands.
+    /// serve, and then the commands with the page of a pause.
     pub fn services(&self) -> Vec<Service> {
         let mut services = vec![
             self.updater(),
@@ -124,6 +115,9 @@ impl Installation {
         for (module, sheet) in &self.modules {
             for (command, arguments) in commands(sheet) {
                 services.push(self.command(*module, sheet, command, arguments));
+            }
+            if *module == Module::Ceyx {
+                services.extend(self.pause_page(sheet));
             }
         }
         services
@@ -165,6 +159,7 @@ impl Installation {
             most_processes: None,
             hold: self.layout.state(Owner::Ornis).join("hold.json"),
             permission: self.layout.updater().join("permission.json"),
+            pause: self.layout.state(Owner::Ornis).join("pause.json"),
             unsettled: self.layout.updater().join("journal.json"),
             logs: self.layout.logs(owner),
             log_bytes: SERVICE_LOG_LIMIT,
@@ -184,6 +179,7 @@ impl Installation {
             groups: Vec::new(),
             is_read: false,
             has_low_port: false,
+            only_reads: Vec::new(),
             longest_seconds: None,
         }
     }
@@ -223,6 +219,7 @@ impl Installation {
                 .collect(),
             is_read: false,
             has_low_port: true,
+            only_reads: Vec::new(),
             longest_seconds: None,
         }
     }
@@ -241,6 +238,7 @@ impl Installation {
             groups: Vec::new(),
             is_read: false,
             has_low_port: false,
+            only_reads: Vec::new(),
             longest_seconds: None,
         }
     }
@@ -265,6 +263,7 @@ impl Installation {
             groups: Vec::new(),
             is_read: false,
             has_low_port: false,
+            only_reads: Vec::new(),
             longest_seconds: None,
         }
     }
@@ -279,7 +278,7 @@ impl Installation {
         hosted.probe = sheet.commands().probe.as_ref().map(|probe| self.line(owner, probe));
         hosted.stop_seconds = sheet.stop_seconds().map_or(STOP_SECONDS, |seconds| seconds.get());
         hosted.memory_bytes = memory;
-        hosted.new_certificate = new_certificate(sheet, self.layout.system());
+        hosted.new_certificate = NewCertificate::of(sheet, self.layout.system());
         let commands = commands(sheet);
         hosted.log_bytes = SERVICE_LOG_LIMIT.saturating_sub(COMMAND_LOG_BYTES * commands.len() as u64);
         hosted.commands = commands
@@ -327,6 +326,7 @@ impl Installation {
                 place.configuration_key.is_none() || self.reader_group(module, place.name.as_str()).is_some()
             }),
             has_low_port: false,
+            only_reads: Vec::new(),
             longest_seconds: None,
         }
     }

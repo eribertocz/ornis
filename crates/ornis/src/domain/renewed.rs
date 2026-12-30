@@ -3,6 +3,7 @@
 
 use crate::network::Renewed;
 use crate::office::Office;
+use crate::pause::{CEYX, renew_page};
 use crate::state::State;
 use crate::updater_call::Action;
 use ornis_module::{Hold, Hosted, NewCertificate};
@@ -113,6 +114,11 @@ impl Restarts {
     pub fn follow(&self, renewed: &[Renewed], state: &mut State, now: SystemTime, quiet: QuietTime<'_>) {
         let before = state.memory.clone();
         for renewed in renewed {
+            if renewed.owner == CEYX
+                && let Ok(task) = TaskIdentifier::draw(self.randomness.as_ref())
+            {
+                renew_page(&self.office, task);
+            }
             self.remember(renewed, &mut state.memory, now, quiet);
         }
         for (name, restart) in &RESTARTS {

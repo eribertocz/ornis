@@ -5,6 +5,7 @@ use super::kept::{BackupsFile, KeptFolder};
 use super::plan::{Paused, Plan};
 use super::volumes::Volumes;
 use crate::office::{Office, OfficeError};
+use crate::pause::{CEYX, Page};
 use crate::updater_call::{Action, Operation};
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::{Clock, Monotonic, ZoneSource};
@@ -50,6 +51,8 @@ pub struct BackupDoors {
     pub helper: Arc<dyn Caller>,
     /// The folders of a person.
     pub volumes: Arc<dyn Volumes>,
+    /// The page in the name of Ceyx while it is stopped (NET-4.4).
+    pub page: Arc<dyn Page>,
     /// What is known of the backups.
     pub kept: BackupsFile,
     /// The installed row.
@@ -181,6 +184,9 @@ impl BackupDoors {
     pub(crate) fn open(&self, task: TaskIdentifier, module: &str, hosted: &Hosted) -> Result<(), Failure> {
         let failed = || incomplete(module);
         self.permit(task, vec![module.to_owned()]).map_err(|_| failed())?;
+        if module == CEYX {
+            self.hide_page(task);
+        }
         self.act(task, &hosted.service, Action::Start).map_err(|_| failed())?;
         let began = self.monotonic.elapsed();
         while !self.office.services.manager.is_ready(hosted) {
@@ -192,22 +198,32 @@ impl BackupDoors {
         Ok(())
     }
 
-    /// Let `services`, and no other that is held, start.
+    /// Let `services`, and no other that is held, start. With none, those that were opened are stopped by now, and the page has
+    /// the place of Ceyx again.
     pub(crate) fn permit(&self, task: TaskIdentifier, services: Vec<String>) -> Result<(), OfficeError> {
+        let is_the_end = services.is_empty();
         let operation = Operation::OpenForOrnis { services };
-        crate::updater_call::ask(self.office.updater.as_ref(), task, &operation).map_err(OfficeError::Updater)
+        crate::updater_call::ask(self.office.updater.as_ref(), task, &operation).map_err(OfficeError::Updater)?;
+        if is_the_end && self.kept.is_held() {
+            self.show_page(task);
+        }
+        Ok(())
+    }
+
+    /// The names of `services` that somebody started: one that somebody stopped stays so.
+    pub(crate) fn running(&self, services: &[Paused]) -> Vec<String> {
+        let runs = |service: &&Paused| {
+            let status = self.office.services.manager.status(&service.hosted.service);
+            !status.is_ok_and(|status| status.phase == Phase::Stopped)
+        };
+        let running = services.iter().filter(runs);
+        running.map(|service| service.module.clone()).collect()
     }
 
     /// Stop `services`, the last that starts first, once it is written which ones have to start again.
     pub fn pause(&self, task: TaskIdentifier, services: &[Paused]) -> Result<(), Failure> {
         let manager = &self.office.services.manager;
-        let runs = |service: &&Paused| {
-            let status = manager.status(&service.hosted.service);
-            // One that somebody stopped stays so.
-            !status.is_ok_and(|status| status.phase == Phase::Stopped)
-        };
-        let running = services.iter().filter(runs).map(|service| service.module.clone());
-        let running: Vec<String> = running.collect();
+        let running = self.running(services);
         if !running.is_empty() {
             self.kept.change(|kept| {
                 // Those of a pause that a cut left still wait.
@@ -222,20 +238,25 @@ impl BackupDoors {
             stopped.map_err(|_| incomplete(&service.module))?;
             let has_ended = manager.has_ended(name).unwrap_or(false);
             has_ended.then_some(()).ok_or_else(|| incomplete(&service.module))?;
+            if service.module == CEYX {
+                self.show_page(task);
+            }
         }
         Ok(())
     }
 
     /// Start again, in their order, the services that the pause of a backup stopped (BKP-1.4). While a task holds them
-    /// they stay. Each is asked for until it starts, and then never again: a person may stop it.
+    /// they stay. Each is asked for until it starts, and then never again: a person may stop it. The page of a pause goes before
+    /// Ceyx starts, and is there again when a pause goes on.
     pub fn start_paused(&self) {
         let paused = self.kept.now().paused;
         let Ok(task) = TaskIdentifier::draw(self.randomness.as_ref()) else {
             return;
         };
-        if paused.is_empty() || self.kept.is_held() {
+        if self.kept.is_held() {
             return;
         }
+        self.keep_page(task);
         for module in paused {
             let name = ServiceName::try_from(format!("ornis-{module}"));
             let is_done = name.is_ok_and(|service| match self.office.services.manager.status(&service) {

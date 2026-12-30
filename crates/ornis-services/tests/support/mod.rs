@@ -35,3 +35,8 @@ pub fn installation_in(layout: Layout) -> Installation {
     });
     Installation::new(layout, vec![accipiter, nucifraga], 8 << 30)
 }
+
+/// Ceyx alone, as an invented service, under `root`.
+pub fn ceyx_in(root: &Path) -> Installation {
+    Installation::new(Layout::linux(root), vec![sheet("ceyx", |_| {})], 8 << 30)
+}
