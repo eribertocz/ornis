@@ -298,6 +298,7 @@ impl World {
             "people.json",
             "task.json",
             "hold.json",
+            "pause.json",
             "lock",
             "run.lock",
             "reserve",
