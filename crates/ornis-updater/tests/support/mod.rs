@@ -5,6 +5,7 @@
     reason = "a test module: a failed expectation is a failed test, and each test file uses a part"
 )]
 
+pub mod linux;
 pub mod network;
 #[path = "../../../ornis-row-files/tests/support/mod.rs"]
 pub mod row;

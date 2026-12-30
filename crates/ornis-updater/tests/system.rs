@@ -10,7 +10,6 @@ mod support;
 
 use ornis_authority::Certificate;
 use ornis_durable::MemoryLog;
-use ornis_local_call::SocketCaller;
 use ornis_module::{Layout, Owner};
 use ornis_names::{Interfaces, MulticastQuestion, NameQuestion, Proof, SystemInterfaces, own_address};
 use ornis_ports::SimulatedPorts;
@@ -20,22 +19,15 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use support::linux::{
+    self, CLIENT, HELPER, as_account, call, call_as, can_read, find_program, has_nothing_of_ornis, outcome, process,
+    run, systemctl, until,
+};
 use support::staging::Staged;
-use support::{ROW, TASK, TestVerifier, ask, files, table, task, version};
+use support::{ROW, TASK, TestVerifier, files, table, task, version};
 
-/// What the client program reads: the message that it sends.
-const MESSAGE: &str = "ORNIS_TEST_MESSAGE";
-/// The variables with the call that it uses, and the account that receives it.
-const SOCKET: &str = "ORNIS_TEST_SOCKET";
-const RECEIVER: &str = "ORNIS_TEST_RECEIVER";
-/// The call of `ornis` to the updater, and to the issuing helper.
-const UPDATER: &str = "/run/ornis-updater/call";
-const HELPER: &str = "/run/ornis-issuing-helper/ornis";
-/// Where the test puts itself, so that every account can run it.
-const CLIENT: &str = "/srv/ornis-test-client";
 /// The invented service: it is ready at once, and stops when it is asked to. Before that it does what the file
 /// [`ASKED`] says: use all the memory that its sheet declares and both its places, or start processes without end.
 const SERVICE: &str = r#"#!/bin/sh
@@ -53,91 +45,11 @@ while :; do sleep 0.05; done
 "#;
 const ASKED: &str = "/etc/ornis/accipiter/asked";
 
-fn run(program: &str, arguments: &[&str]) -> Output {
-    Command::new(program).args(arguments).output().expect("ran")
-}
-
-fn systemctl(arguments: &[&str]) -> bool {
-    run("systemctl", arguments).status.success()
-}
-
-fn until(what: &str, done: impl Fn() -> bool) {
-    let started = Instant::now();
-    while !done() {
-        assert!(started.elapsed() < Duration::from_secs(30), "never: {what}");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-/// Call the updater as the account of this process, and write its answer: what [`call_as`] starts.
+/// The other half of every call, which [`call_as`] starts with another account.
 #[test]
 #[ignore = "the other half of a test that needs an administrator: `just system` runs both"]
 fn call_as_this_account() {
-    // Without the variable nobody started it: it is only the other half.
-    let Ok(message) = std::env::var(MESSAGE) else {
-        return;
-    };
-    let socket = std::env::var(SOCKET).expect("a call");
-    let receiver = std::env::var(RECEIVER).expect("an account").parse().expect("a number");
-    let is_updater = socket == UPDATER;
-    let answer = ask(&SocketCaller::new(socket, receiver), is_updater, message.as_bytes());
-    let answer = answer.map(|answer| String::from_utf8(answer).expect("text"));
-    let mut output = std::io::stdout();
-    output
-        .write_all(format!("\nANSWER {answer:?}\n").as_bytes())
-        .expect("written");
-}
-
-/// A command of the account `name`, with its own group only; that of `ornis`, also with the group that its unit
-/// gives it to reach the issuing helper.
-fn as_account(name: &str) -> Command {
-    let mut command = Command::new("setpriv");
-    let groups = if name == "ornis" {
-        "--groups=ornis-issuing-helper"
-    } else {
-        "--clear-groups"
-    };
-    command.args([format!("--reuid={name}"), format!("--regid={name}"), groups.into()]);
-    command.current_dir("/");
-    command
-}
-
-/// The answer of the updater to `operation` when the account `name` asks, or `None` when it is not even heard.
-fn call_as(name: &str, operation: &Value) -> Option<Value> {
-    call(name, UPDATER, 0, operation)
-}
-
-/// The answer to `operation` of what listens on `socket` as the account `receiver`.
-fn call(name: &str, socket: &str, receiver: u32, operation: &Value) -> Option<Value> {
-    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
-    let mut command = as_account(name);
-    command
-        .arg(CLIENT)
-        .args(["--ignored", "--exact", "--nocapture", "call_as_this_account"]);
-    command.env(SOCKET, socket).env(RECEIVER, receiver.to_string());
-    let output = command.env(MESSAGE, request).output().expect("ran");
-    let text = String::from_utf8(output.stdout).expect("text");
-    let answer = text
-        .lines()
-        .find_map(|line| line.strip_prefix("ANSWER "))
-        .expect("an answer");
-    let answer = answer.strip_prefix("Ok(")?.strip_suffix(')')?;
-    let answer: String = serde_json::from_str(answer).expect("a text");
-    Some(serde_json::from_str(&answer).expect("JSON"))
-}
-
-fn outcome(operation: &Value) -> Value {
-    call_as("ornis", operation).expect("answered")["outcome"].clone()
-}
-
-fn can_read(name: &str, path: &Path) -> bool {
-    as_account(name)
-        .arg("cat")
-        .arg(path)
-        .output()
-        .expect("ran")
-        .status
-        .success()
+    linux::call_as_this_account();
 }
 
 /// The updater of this computer and the staged files of the invented row.
@@ -181,46 +93,6 @@ fn install(layout: &Layout) {
     }
     std::fs::copy(std::env::current_exe().expect("a program"), CLIENT).expect("copied");
     std::fs::set_permissions(CLIENT, PermissionsExt::from_mode(0o755)).expect("a mode");
-}
-
-/// Another program of `ornis`, which cargo built with the tests of its own crate: the newest one, wherever
-/// this version puts it.
-fn find_program(own: &Path, name: &str) -> PathBuf {
-    let target = own
-        .ancestors()
-        .find(|folder| folder.join("debug").is_dir())
-        .expect("the folder of cargo");
-    let arguments = ["-name", name, "-type", "f", "-perm", "/111"];
-    let found = Command::new("find").arg(target).args(arguments).output().expect("ran");
-    let found = String::from_utf8(found.stdout).expect("text");
-    let made = |path: &PathBuf| path.metadata().and_then(|file| file.modified()).expect("readable");
-    found
-        .lines()
-        .map(PathBuf::from)
-        .max_by_key(made)
-        .expect("the program is built")
-}
-
-fn has_nothing_of_ornis() -> bool {
-    let folders = [
-        "/opt/ornis",
-        "/etc/ornis",
-        "/var/lib/ornis",
-        "/var/log/ornis",
-        "/etc/sysusers.d/ornis.conf",
-    ];
-    let names = |path: &str| std::fs::read_to_string(path).expect("readable").contains("ornis");
-    let units = std::fs::read_dir("/etc/systemd/system").expect("readable");
-    let units = units
-        .flatten()
-        .any(|unit| unit.file_name().to_string_lossy().starts_with("ornis"));
-    folders.iter().all(|path| !Path::new(path).exists()) && !names("/etc/passwd") && !names("/etc/group") && !units
-}
-
-/// The process of the service `name`.
-fn process(name: &str) -> String {
-    let shown = run("systemctl", &["show", "--property=MainPID", "--value", name]);
-    String::from_utf8(shown.stdout).expect("text").trim().to_owned()
 }
 
 /// Case 1 of PRC-1.3: the real `ornis` starts in its unit, and when it dies the services go on and the
