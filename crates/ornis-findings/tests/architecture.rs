@@ -417,7 +417,7 @@ const DOORS: [(&str, &[&str]); 8] = [
             "ornis-services",
         ],
     ),
-    ("zbus", &["ornis-names"]),
+    ("zbus", &["ornis-names", "ornis-tray"]),
 ];
 
 /// The libraries of [`DOORS`] that `package` depends on without being their door, whatever name it

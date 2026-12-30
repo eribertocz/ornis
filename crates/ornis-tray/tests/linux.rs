@@ -98,6 +98,12 @@ impl Asker {
         answer.body().deserialize().expect("a value")
     }
 
+    /// End, and wait until the bus knows it.
+    fn end(self) {
+        let released = self.connection.release_name("org.kde.StatusNotifierWatcher");
+        assert!(self.runtime.block_on(released).expect("an answer"));
+    }
+
     /// The label of each entry, and whether it can be chosen.
     fn entries(&self) -> Vec<(String, bool)> {
         let asked = (vec![1, 2], Vec::<String>::new());
@@ -180,7 +186,7 @@ fn prc_3_1_and_arc_2_2_the_icon_of_linux_with_its_menu_in_a_real_session() {
         ("Ornis is paused".to_owned(), true)
     );
     // The panel ends, and another one starts: it receives the icon again.
-    drop(panel);
+    panel.end();
     assert_eq!(desktop.chosen(Duration::ZERO), Err(IconError::NoIcons));
     let panel = Asker::panel(&address, &given);
     assert_eq!(desktop.show(&shown("Ornis is paused", true)), Ok(()));
