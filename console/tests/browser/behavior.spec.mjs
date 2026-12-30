@@ -454,52 +454,59 @@ for (const path of PRESSED) {
   });
 }
 
-test("exp_1_1 exp_1_2 every task of the section is at most 3 clicks from the first screen", async ({ page, open }) => {
-  const server = await start(open, "/", (one) => {
-    one.change("getAddress", (address) => (address.devices = "others")).change("getRecord", (record) => (record.altered = 57));
-    one.change("getInstallation", (home) => (home.services[0].state = "down"));
-    one.change("getServices", ({ services }) => Object.assign(services[0], { state: "down", since: "2026-12-23T10:12:00-04:00" }));
-  }, PRODUCT);
-  const main = page.getByRole("main");
-  // Each task: the clicks that reach it, by their text, and what shows that it is reached. The answer
-  // to a question is part of the task, and not of the way to it.
-  const tasks = {
-    "make a backup": [["backups.now"], () => expect(page).toHaveURL(/\/tasks\//)],
-    "see the backups": [["backups.title"], () => expect(main).toContainText(say("backups.kept"))],
-    "see the state of the services": [["services.title"], () => expect(main).toContainText(say("services.ceyx"))],
-    "start a service": [["services.title", "console.service.start-again"], () => expect(page).toHaveURL(/\/tasks\//)],
-    "copy the address": [["address.title", "address.copy"], () => expect(main.or(page.locator(".toast"))).toContainText([/./])],
-    "read the record": [["record.title"], () => expect(page.locator(".entries").first()).toBeVisible()],
-    "mark the record as reviewed": [["record.title", "console.record.review"], () => expect(page.getByRole("dialog")).toBeVisible()],
-    "see the versions": [["versions.title"], () => expect(main).toContainText(say("versions.how"))],
-    "save the diagnostic report": [["other.title", "other.report", "report.save"], () => expect(main).toContainText(say("report.saved"))],
-    "guide a device": [["address.title", "address.add"], () => expect(main).toContainText(say("guide.compare"))],
-    "change the folder or the number of backups": [["backups.title", "backups.folder"], () => expect(main).toContainText(say("keep.title"))],
-    "see the check code": [["backups.title", "backups.folder", "keep.code"], () => expect(page.locator(".paper")).toBeVisible()],
-    "change the outside copy of the seals": [["backups.title", "backups.seals"], () => expect(main).toContainText(say("seals.where"))],
-    "restore a backup": [["backups.title", "backups.restore"], () => expect(main).toContainText(say("restore.file"))],
-    "see the people": [["people.title"], () => expect(main).toContainText(say("people.roles"))],
-    "invite a person": [["home.invite"], () => expect(main).toContainText(say("invite.may"))],
-    "cancel or repeat an invitation": [["people.title", "Elena Paz"], () => expect(main).toContainText(say("pending.again"))],
-    "change a role, remove a passkey or a person": [["people.title", "Lucía Fernández"], () => expect(main).toContainText(say("people.lost"))],
-    "rotate the keys": [["other.title", "other.keys"], () => expect(main).toContainText(say("keys.go"))],
-    "rotate the recovery key": [["other.title", "other.keys", "keys.recovery"], () => expect(main).toContainText(say("recovery-key.in-use"))],
-    "pause Ornis": [["other.title", "other.pause", "pause.go"], () => expect(page).toHaveURL(/\/$/)],
-    uninstall: [["other.title", "other.uninstall"], () => expect(page.getByRole("dialog")).toBeVisible()],
-  };
-  for (const [task, [clicks, reached]] of Object.entries(tasks)) {
-    expect(clicks.length, task).toBeLessThanOrEqual(3);
-    await page.goto(server.address);
-    await ready(page);
+/** The section with everything that a task needs to be reached. */
+const everything = (one) => {
+  one.change("getAddress", (address) => (address.devices = "others")).change("getRecord", (record) => (record.altered = 57));
+  one.change("getInstallation", (home) => (home.services[0].state = "down"));
+  one.change("getServices", ({ services }) => Object.assign(services[0], { state: "down", since: "2026-12-23T10:12:00-04:00" }));
+};
+
+/**
+ * Each task: the clicks that reach it, by their text, and what shows that it is reached. The answer to a
+ * question is part of the task, and not of the way to it.
+ */
+const TASKS = {
+  "make a backup": [["backups.now"], ({ page, main }) => expect(page).toHaveURL(/\/tasks\//)],
+  "see the backups": [["backups.title"], ({ page, main }) => expect(main).toContainText(say("backups.kept"))],
+  "see the state of the services": [["services.title"], ({ page, main }) => expect(main).toContainText(say("services.ceyx"))],
+  "start a service": [["services.title", "console.service.start-again"], ({ page, main }) => expect(page).toHaveURL(/\/tasks\//)],
+  "copy the address": [["address.title", "address.copy"], ({ page, main }) => expect(main.or(page.locator(".toast"))).toContainText([/./])],
+  "read the record": [["record.title"], ({ page, main }) => expect(page.locator(".entries").first()).toBeVisible()],
+  "mark the record as reviewed": [["record.title", "console.record.review"], ({ page, main }) => expect(page.getByRole("dialog")).toBeVisible()],
+  "see the versions": [["versions.title"], ({ page, main }) => expect(main).toContainText(say("versions.how"))],
+  "save the diagnostic report": [["other.title", "other.report", "report.save"], ({ page, main }) => expect(main).toContainText(say("report.saved"))],
+  "guide a device": [["address.title", "address.add"], ({ page, main }) => expect(main).toContainText(say("guide.compare"))],
+  "change the folder or the number of backups": [["backups.title", "backups.folder"], ({ page, main }) => expect(main).toContainText(say("keep.title"))],
+  "see the check code": [["backups.title", "backups.folder", "keep.code"], ({ page, main }) => expect(page.locator(".paper")).toBeVisible()],
+  "change the outside copy of the seals": [["backups.title", "backups.seals"], ({ page, main }) => expect(main).toContainText(say("seals.where"))],
+  "restore a backup": [["backups.title", "backups.restore"], ({ page, main }) => expect(main).toContainText(say("restore.file"))],
+  "see the people": [["people.title"], ({ page, main }) => expect(main).toContainText(say("people.roles"))],
+  "invite a person": [["home.invite"], ({ page, main }) => expect(main).toContainText(say("invite.may"))],
+  "cancel or repeat an invitation": [["people.title", "Elena Paz"], ({ page, main }) => expect(main).toContainText(say("pending.again"))],
+  "change a role, remove a passkey or a person": [["people.title", "Lucía Fernández"], ({ page, main }) => expect(main).toContainText(say("people.lost"))],
+  "rotate the keys": [["other.title", "other.keys"], ({ page, main }) => expect(main).toContainText(say("keys.go"))],
+  "rotate the recovery key": [["other.title", "other.keys", "keys.recovery"], ({ page, main }) => expect(main).toContainText(say("recovery-key.in-use"))],
+  "pause Ornis": [["other.title", "other.pause", "pause.go"], ({ page, main }) => expect(page).toHaveURL(/\/$/)],
+  uninstall: [["other.title", "other.uninstall"], ({ page, main }) => expect(page.getByRole("dialog")).toBeVisible()],
+};
+
+for (const [task, [clicks, reached]] of Object.entries(TASKS)) {
+  test(`exp_1_1 exp_1_2 to ${task} is at most 3 clicks from the first screen`, async ({ page, open }) => {
+    expect(clicks.length).toBeLessThanOrEqual(3);
+    const server = await start(open, "/", everything, PRODUCT);
+    const main = page.getByRole("main");
     for (const name of clicks) await main.locator("a, button").filter({ hasText: say(name) ?? name }).last().click();
-    await reached();
-  }
-  for (const operation of ["startBackup", "startService"]) expect(server.requests(operation)).toHaveLength(1);
-  for (const wanted of [{ role: "radio", name: "English" }, { role: "button", name: say("console.account.sign-out") }, { role: "link", name: say("passkey.own") }]) {
-    await page.goto(server.address);
-    await ready(page);
-    await page.locator(".top .account").click();
-    await expect(page.getByRole(wanted.role, { name: wanted.name })).toBeVisible();
+    await reached({ page, main });
+    if (clicks[0] === "backups.now") expect(server.requests("startBackup")).toHaveLength(1);
+    if (clicks.includes("console.service.start-again")) expect(server.requests("startService")).toHaveLength(1);
+  });
+}
+
+test("exp_1_1 the language, signing out and the own passkeys are 2 clicks from the first screen", async ({ page, open }) => {
+  await start(open, "/", everything, PRODUCT);
+  await page.locator(".top .account").click();
+  for (const [role, name] of [["radio", "English"], ["button", say("console.account.sign-out")], ["link", say("passkey.own")]]) {
+    await expect(page.getByRole(role, { name })).toBeVisible();
   }
 });
 
