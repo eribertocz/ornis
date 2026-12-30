@@ -13,7 +13,7 @@ mod linux_desktop;
 mod simulated;
 
 pub use address::console_in;
-pub use icon::{Computer, Desktop, Entry, IconError, LOOK, Shown, State, follow, is_host, open};
+pub use icon::{Computer, Desktop, Entry, IconError, LOOK, Shown, State, follow, is_console, open};
 pub use image::{IMAGES, Image};
 #[cfg(target_os = "linux")]
 pub use linux_computer::LinuxComputer;

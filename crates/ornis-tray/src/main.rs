@@ -5,6 +5,7 @@
 use std::process::ExitCode;
 
 /// There is no console to open yet, or no desktop.
+#[cfg(target_os = "linux")]
 const FAILED: u8 = 1;
 /// The arguments are wrong, or this system has no icon (INS-1.7).
 const WRONG: u8 = 2;

@@ -112,19 +112,28 @@ pub trait Computer {
     fn open(&self, address: &str);
 }
 
-/// Whether `host` is a name of the DNS. The file that gives it is of the system; the browser of a person is given nothing
-/// else all the same.
-pub fn is_host(host: &str) -> bool {
-    let is_label = |label: &str| {
-        let is_known = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-';
-        (1..=63).contains(&label.len()) && !label.starts_with('-') && label.bytes().all(is_known)
+/// Whether `host` is that of a console (NET-4.1): `<installation>-admin.local`, or `admin.<address>` under an own address. The
+/// file that gives it is of the system; the browser of a person is given nothing else all the same.
+pub fn is_console(host: &str) -> bool {
+    let is_label = |label: &&str| {
+        let is_known = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.bytes().all(is_known)
     };
-    host.len() <= 253 && host.split('.').all(is_label)
+    let labels: Vec<&str> = host.split('.').collect();
+    let has_the_form = match labels[..] {
+        [name, "local"] => name.strip_suffix("-admin").is_some_and(|name| !name.is_empty()),
+        ["admin", _, _, ..] => true,
+        _ => false,
+    };
+    has_the_form && host.len() <= 253 && labels.iter().all(is_label)
 }
 
 /// Open the page of the pause; whether there is one.
 pub fn open(computer: &dyn Computer) -> bool {
-    let host = computer.console().filter(|host| is_host(host));
+    let host = computer.console().filter(|host| is_console(host));
     let Some(host) = host else { return false };
     computer.open(&format!("https://{host}:{CONSOLE_PORT}{PAUSE_PAGE}"));
     true

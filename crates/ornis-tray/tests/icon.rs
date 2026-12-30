@@ -5,7 +5,7 @@
 )]
 
 use ornis_catalog::{Catalog, Catalogs, Key, Language, Message};
-use ornis_tray::{Entry, Event, IconError, SimulatedComputer, SimulatedDesktop, State, follow, is_host, open};
+use ornis_tray::{Entry, Event, IconError, SimulatedComputer, SimulatedDesktop, State, follow, is_console, open};
 use std::cell::RefCell;
 
 fn catalog(code: &str) -> Catalog {
@@ -96,15 +96,23 @@ fn prc_3_1_the_browser_is_given_nothing_but_the_address_of_the_console() {
         "..",
         "file:///etc/passwd",
         "ñ.local",
+        "tejidos.local",
+        "-admin.local",
+        "TEJIDOS-admin.local",
+        "admin.local",
+        "admin.example",
+        "www.example.com",
+        "admin.example..com",
+        "admin.example-.com",
     ] {
-        assert!(!is_host(host), "{host}");
+        assert!(!is_console(host), "{host}");
         let computer = SimulatedComputer {
             console: Some(host.to_owned()),
             ..SimulatedComputer::default()
         };
         assert!(!open(&computer) && computer.opened.borrow().is_empty());
     }
-    assert!(is_host("admin.ornis.example.com") && !open(&SimulatedComputer::default()));
+    assert!(is_console("admin.ornis.example.com") && !open(&SimulatedComputer::default()));
 }
 
 #[test]
