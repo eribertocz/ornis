@@ -3,9 +3,9 @@
   import type { OwnPasskeys } from "../../generated/interface";
   import ActionButton from "../components/ActionButton.svelte";
   import Arrival from "../components/Arrival.svelte";
+  import BesideLink from "../components/BesideLink.svelte";
   import Icon from "../components/Icon.svelte";
   import Loaded from "../components/Loaded.svelte";
-  import PlainButton from "../components/PlainButton.svelte";
   import Shell from "../components/Shell.svelte";
   import Steps from "../components/Steps.svelte";
   import { lead, type Action } from "../logic/command";
@@ -20,11 +20,12 @@
    * beside this one, which sees through `ornis` that the passkey exists.
    */
   const { console } = around();
-  const { texts, sending, registering } = console;
+  const { texts } = console;
   const EVERY = 3000;
+  /** The address of `ornis` that leads to the page of the provider. */
+  const NEW_PASSKEY = "/account/passkey/new";
   let before = $state<number | null>(null);
   let added = $state(false);
-  const asking = $derived($sending !== null);
 
   /** "I do not want it", while the notice that recommends it is there (ADM-5.1). */
   let refusal = $state.raw<Action | null>(null);
@@ -36,16 +37,8 @@
   /** The first answer says how many there were; one more is the new one. */
   function look({ passkeys }: OwnPasskeys): void {
     const known = untrack(() => before);
-    if (known !== null && passkeys.length > known) {
-      added = true;
-      registering.set(false);
-    }
+    if (known !== null && passkeys.length > known) added = true;
     before = passkeys.length;
-  }
-
-  function register(): void {
-    added = false;
-    void console.run({ do: "give", order: "addPasskey" });
   }
 </script>
 
@@ -61,13 +54,15 @@
       <p class="small muted">{$texts.say("passkey.android-why")}</p>
     </section>
   </div>
-  {#if added}<div class="arrives"><Arrival here words={$texts.say("passkey.registered")} /></div>
-  {:else if $registering}<p class="arrives">{$texts.say("passkey.beside")}</p>{/if}
-  <div class="buttons">
-    <PlainButton label={$texts.say($registering ? "passkey.waiting" : "passkey.register")} weight="primary" busy={asking || $registering} done={added ? $texts.say("passkey.done") : ""} onpress={register} />
-    <ActionButton action={lead($texts.say(added ? "app.finished" : "passkey.not-now"), PATHS.home)} />
-    {#if refusal !== null && !added}<ActionButton action={refusal} />{/if}
-  </div>
+  {#if added}
+    <div class="half arrives"><Arrival here words={$texts.say("passkey.registered")} /></div>
+    <div class="buttons"><ActionButton action={lead($texts.say("app.finished"), PATHS.home, "primary")} /></div>
+  {:else}
+    <BesideLink label={$texts.say("passkey.register")} to={NEW_PASSKEY}>
+      <ActionButton action={lead($texts.say("passkey.not-now"), PATHS.home)} />
+      {#if refusal !== null}<ActionButton action={refusal} />{/if}
+    </BesideLink>
+  {/if}
   <section class="stack-16">
     <h2>{$texts.say("passkey.own")}</h2>
     <Loaded name="getOwnPasskeys" every={EVERY} ontold={look}>

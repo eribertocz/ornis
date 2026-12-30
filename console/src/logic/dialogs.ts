@@ -58,7 +58,7 @@ export function questionOf(asked: Command, texts: Texts): Question | null {
       const { network } = asked;
       const effect = network === null ? texts.say("console.devices.confirm-unnamed") : texts.say("devices.dialog", { network });
       const go = command(texts.say("devices.dialog-ok"), { do: "open-devices" }, "primary");
-      return { title: texts.say("devices.dialog-title"), effects: [effect], ...confirm, go, careful: false };
+      return { title: texts.say("devices.dialog-title"), effects: [effect, texts.say("address.open-stops")], ...confirm, go, careful: false };
     }
     case "ask-review":
       return {

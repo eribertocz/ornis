@@ -372,7 +372,6 @@
   "passkey.android-why": "This way the passkey follows you if you change phones. The phone and the computer need Bluetooth and internet.",
   "passkey.register": "Register",
   "passkey.waiting": "Waiting for the phone…",
-  "passkey.done": "Registered",
   "passkey.not-now": "Not now",
   "keys.lead": "Do it if you think that someone saw the present ones or got into this computer.",
   "keys.what": "What will happen",
@@ -681,9 +680,9 @@
   "people.confirm-title": "Confirm {name} as an administrator?",
   "people.confirm-effect": "{name} can manage Ornis again. Confirm it only after you speak in person or by phone.",
   "people.deactivate-title": "Deactivate {name}?",
-  "people.deactivate-effect": "This person cannot sign in until you activate it again, and the sessions end now.",
+  "people.deactivate-effect": "This person cannot sign in until you activate the account again. The open sessions end now.",
   "people.activate-title": "Activate {name} again?",
-  "people.activate-effect": "This person can sign in and manage Ornis again.",
+  "people.activate-effect": "This person can sign in again, with the role that the list shows.",
   "people.passkey": "Passkey",
   "people.passkey-unused": "Not used yet",
   "people.no-passkey": "This person has no passkey.",
@@ -725,7 +724,7 @@
   "recovery-key.lost.waiting": "Waiting for that step",
   "recovery-key.lost.allowed": "Allowed. Now you can create the new key.",
   "recovery-key.lost.devices": "Every device will have to install the new certificate.",
-  "recovery-key.gone": "This page no longer has the new key, and it was not in force. Create another one.",
+  "recovery-key.gone": "This page no longer has the new key, and that key was never in use. Create another one.",
   "recovery-key.earlier-folders": "The backups in {folders} are still there, and they open with the earlier key.",
   "state.paused": "Paused",
   "console.task.restore": "restore of a backup",
@@ -740,5 +739,7 @@
   "recovery-key.lost.linux": "On that computer, open a terminal and type: {command}",
   "recovery-key.lost.why": "It is done there so that nobody can change the key from another place. This page goes on by itself.",
   "console.home.paused": "Ornis is paused",
-  "return.restore": "Everything done after {time} will be lost. Ornis goes back to that moment, with the version {new}."
+  "return.restore": "Everything done after {time} will be lost. Ornis goes back to that moment, with the version {new}.",
+  "console.task.resume": "resuming Ornis",
+  "address.open-stops": "Ornis stops for about a minute."
 }

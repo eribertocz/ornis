@@ -53,6 +53,7 @@
                 <SheetReader onread={(read) => (typed = read ?? typed)} />
                 <p class="muted">{$texts.say("keys.sheet")}</p>
                 <Field label={$texts.say("sheet.key")} long bind:value={typed} problem={keyProblem(typed, $texts)} {tried} />
+                <p><a class="link" href={PATHS.recoveryKey}>{$texts.say("recovery-key.lost.link")}</a></p>
               </div>
             {/if}
             <div class="buttons"><PlainButton label={$texts.say("keys.go")} weight="primary" submits busy={$sending !== null} /></div>

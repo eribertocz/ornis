@@ -24,6 +24,7 @@
           <section class="stack-16">
             <h2>{$texts.say("devices.change")}</h2>
             <p>{view.hint}</p>
+            <p>{$texts.say("address.open-stops")}</p>
             <p class="small muted">{$texts.say("devices.confirm")}</p>
             <div class="buttons"><ActionButton action={view.action} /></div>
           </section>

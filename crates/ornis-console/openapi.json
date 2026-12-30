@@ -865,7 +865,7 @@
     "/api/1/address/devices": {
       "post": {
         "operationId": "openToDevices",
-        "summary": "Opens an installation of only this computer to the other devices of its network (NET-1.6).",
+        "summary": "Opens an installation of only this computer to the other devices of its network (NET-1.6). The services start again. When a check fails, everything stays as it was, and the task says why, with a code of INS-5.2.",
         "x-permission": {
           "roles": [
             "administrator"
@@ -1510,7 +1510,7 @@
     "/api/1/confirmed": {
       "post": {
         "operationId": "takeConfirmed",
-        "summary": "Takes the answer of the order that a fresh sign-in confirmed, when the session says that one waits (ADM-1.8). It is given once. An order that began a task has none: the return of the sign-in goes to its page.",
+        "summary": "Takes the answer of the order that a fresh sign-in confirmed, when the session says that one waits (ADM-1.8). It is kept in memory only, with that session alone, until it is taken or 5 minutes pass, and is given once; what ADM-1.7 keeps says that it was given, never what it held. An order that began a task has none: the return of the sign-in goes to its page.",
         "x-permission": {
           "roles": [
             "signed_in"
@@ -2644,41 +2644,6 @@
             "$ref": "#/components/responses/Failed"
           }
         }
-      },
-      "post": {
-        "operationId": "addPasskey",
-        "summary": "Opens the page of the provider where the person makes another passkey, after a confirmation of whatever role (IDP-4.11). The return of the sign-in goes to that page, not to the console, which sees through `getOwnPasskeys` when it exists.",
-        "x-permission": {
-          "roles": [
-            "signed_in"
-          ],
-          "confirmation": true
-        },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Session"
-          },
-          {
-            "$ref": "#/components/parameters/Order"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done."
-          },
-          "401": {
-            "$ref": "#/components/responses/SignInRequired"
-          },
-          "403": {
-            "$ref": "#/components/responses/ConfirmationRequired"
-          },
-          "409": {
-            "$ref": "#/components/responses/Busy"
-          },
-          "500": {
-            "$ref": "#/components/responses/Failed"
-          }
-        }
       }
     },
     "/api/1/backups/settings": {
@@ -3148,7 +3113,7 @@
     "/api/1/restore/files": {
       "get": {
         "operationId": "getRestoreFiles",
-        "summary": "The files of a folder of the computer of Ornis that may be restored; without `folder`, that of the backups.",
+        "summary": "The backups and the archives of a folder of the computer of Ornis that may be restored (BKP-5.1); without `folder`, that of the backups. The folder is allowed as that of the backups (PRC-5.2), and only the files of its `ornis-backups` with a name of BKP-2.1 are listed: no other name of a disk is ever in the answer. A folder that is not allowed is answered as one without files.",
         "x-permission": {
           "roles": [
             "administrator"
@@ -3480,7 +3445,7 @@
     "/api/1/restore/people": {
       "post": {
         "operationId": "confirmRestoredPeople",
-        "summary": "The people of the list go on signing in, but those taken off (BKP-5.6).",
+        "summary": "The people of the list go on signing in, but those taken off, who are deactivated before a service opens (BKP-5.6).",
         "x-permission": {
           "roles": [
             "administrator"
@@ -3503,7 +3468,7 @@
                 "$ref": "#/components/schemas/RestoredPeople"
               },
               "example": {
-                "removed": []
+                "deactivated": []
               }
             }
           }
@@ -3647,6 +3612,26 @@
         "responses": {
           "303": {
             "description": "To the identity provider (IDP-8.5)."
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/account/passkey/new": {
+      "get": {
+        "operationId": "openOwnPasskey",
+        "summary": "Opens the fresh sign-in (ACS-3.5) of the person, whatever its role, and after it the page of the provider where that person makes another passkey (IDP-4.11). That page does not come back: the console opens this address in another tab, by a link that the person presses, and sees through `getOwnPasskeys` when the passkey exists. By itself it changes nothing.",
+        "x-permission": {
+          "roles": [
+            "signed_in"
+          ],
+          "confirmation": false
+        },
+        "responses": {
+          "303": {
+            "description": "To the identity provider (IDP-7)."
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -5436,7 +5421,7 @@
       },
       "TaskKind": {
         "type": "string",
-        "description": "What the task does: `backup`, `devices` (NET-1.6), `service_start`, `uninstall`, `restore` (BKP-5.7), `restore_undo` (BKP-5.5), `keys` (SEC-5.4), `recovery_key` (BKP-2.11), `person`, `pause`, or a later one.",
+        "description": "What the task does: `backup`, `devices` (NET-1.6), `service_start`, `uninstall`, `restore` (BKP-5.7), `restore_undo` (BKP-5.5), `keys` (SEC-5.4), `recovery_key` (BKP-2.11), `person`, `pause`, `resume`, or a later one.",
         "pattern": "^[a-z_]{1,64}$"
       },
       "TaskStep": {
@@ -6601,7 +6586,7 @@
           },
           "files": {
             "type": "array",
-            "description": "The newest first.",
+            "description": "The newest first, the archives after the backups.",
             "items": {
               "$ref": "#/components/schemas/RestoreFile"
             }
@@ -7045,12 +7030,12 @@
         "description": "The answer to the list of the people.",
         "additionalProperties": false,
         "required": [
-          "removed"
+          "deactivated"
         ],
         "properties": {
-          "removed": {
+          "deactivated": {
             "type": "array",
-            "description": "Who does not sign in any more.",
+            "description": "Who was taken off the list: deactivated, not removed, so that an administrator can activate that person later.",
             "items": {
               "type": "string",
               "description": "An identifier.",

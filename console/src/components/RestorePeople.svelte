@@ -13,14 +13,14 @@
   const { question }: Props = $props();
   const { console } = around();
   const { texts, sending } = console;
-  let removed = $state<readonly string[]>([]);
+  let off = $state<readonly string[]>([]);
   const mark = (person: string, stays: boolean): void => {
-    removed = stays ? removed.filter((one) => one !== person) : [...removed, person];
+    off = stays ? off.filter((one) => one !== person) : [...off, person];
   };
 
   function confirm(event: SubmitEvent): void {
     event.preventDefault();
-    void console.run({ do: "give", order: "confirmRestoredPeople", body: { removed } });
+    void console.run({ do: "give", order: "confirmRestoredPeople", body: { deactivated: off } });
   }
 </script>
 
@@ -28,7 +28,7 @@
   <fieldset class="stack-12">
     <legend class="hidden">{$texts.say("restore.step.people")}</legend>
     {#each question.people as person (person.person)}
-      <Choice name="people" many title={shown(person.name)} hint={roleOf(person, $texts)} checked={!removed.includes(person.person)} onchoose={(stays) => mark(person.person, stays)} />
+      <Choice name="people" many title={shown(person.name)} hint={roleOf(person, $texts)} checked={!off.includes(person.person)} onchoose={(stays) => mark(person.person, stays)} />
     {/each}
   </fieldset>
   <p class="small muted">{$texts.say("restore.people.until")}</p>

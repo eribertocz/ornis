@@ -13,6 +13,7 @@ const NAMES = {
   recovery_key: "console.task.recovery-key",
   person: "console.task.person",
   pause: "console.task.pause",
+  resume: "console.task.resume",
 } as const;
 
 /** The name; a general one for a kind of a later version. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Address, Backups, Notice, RecordPage, Services, Task, Versions } from "../../generated/interface";
+import type { Address, Backups, Notice, RecordPage, RestoreFiles, Services, Task, Versions } from "../../generated/interface";
 import { whole } from "../../src/logic/shown";
 import { addressView, fingerprintGroups, firstDeviceView, NO_DEVICE_AFTER, openProblem, openView } from "../../src/logic/address";
 import { AVAILABLE } from "../../src/logic/available";
@@ -13,6 +13,7 @@ import { qrPath } from "../../src/logic/qr";
 import { waitingView } from "../../src/logic/placeholder";
 import { recordView } from "../../src/logic/record";
 import { RecordLog } from "../../src/logic/record-log";
+import { latest, offered } from "../../src/logic/restore";
 import { servicesView } from "../../src/logic/services";
 import { lostView, stepViews, taskView } from "../../src/logic/task";
 import { themeOf } from "../../src/logic/theme";
@@ -237,6 +238,27 @@ describe("the services", () => {
     expect(ceyx?.why).toBe("The other services work. It is running, but does not answer.");
     expect(labels(ceyx?.actions)).toEqual(["Start it again", "Restore a backup", "Create diagnostic report"]);
     expect(labels(accipiter?.actions)).toEqual(["Start it again", "Create diagnostic report"]);
+  });
+});
+
+describe("the file of a restore", () => {
+  test("bkp_5_1 the latest backup is already chosen, and what a restore kept goes apart, after them", () => {
+    const { files } = example<RestoreFiles>("getRestoreFiles");
+    const [newest] = files;
+    if (newest === undefined) throw new Error("the example has no file");
+    const archive = { ...newest, file: "ornis-archive-20261223T120000Z.age", kind: "archive" as const };
+    expect(offered([archive, ...files])).toEqual([files, [archive]]);
+    expect(latest([archive, ...files])).toBe(newest);
+    expect(latest([archive])).toBe(archive);
+    expect(latest([])).toBeNull();
+  });
+});
+
+describe("opening to other devices", () => {
+  test("net_1_6 exp_2_3 the question says that Ornis stops, and for how long", () => {
+    for (const network of ["Oficina", null]) {
+      expect(questionOf({ do: "ask-devices", network }, EN)?.effects).toContain("Ornis stops for about a minute.");
+    }
   });
 });
 

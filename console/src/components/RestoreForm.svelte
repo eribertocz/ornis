@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CheckedFile, RestoreFile, RestoreFiles } from "../../generated/interface";
-  import { checkCommand, refusal, sheetProblems } from "../logic/restore";
+  import { checkCommand, latest, refusal, sheetProblems } from "../logic/restore";
   import { around } from "../page/context";
   import Field from "./Field.svelte";
   import FileQuestion from "./FileQuestion.svelte";
@@ -23,7 +23,7 @@
   const { texts, sending } = console;
   let tried = $state(false);
   let form = $state<HTMLFormElement>();
-  const file = $derived(chosen === undefined ? (files.files[0] ?? null) : chosen);
+  const file = $derived(chosen === undefined ? latest(files.files) : chosen);
   const problems = $derived(sheetProblems(typed.key, typed.code, $texts));
   const refused = $derived(refusal(checked, $texts));
 

@@ -57,7 +57,7 @@ test("bkp_5_1 adm_1_8 prc_7_8 a restore: the file, its sheet, the reading, the e
   await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(5);
   await page.getByRole("checkbox", { name: /Joaquín Vega/ }).uncheck();
   await button(page, "restore.people.go").click();
-  await expect.poll(() => bodies(server, "confirmRestoredPeople")).toEqual([{ removed: [example("getPeople").people[4].person] }]);
+  await expect.poll(() => bodies(server, "confirmRestoredPeople")).toEqual([{ deactivated: [example("getPeople").people[4].person] }]);
   server.change("getRestore", (restore) => Object.assign(restore, { question: null, task: null, outcome: { ...OUTCOME, not_given: ["Elena Paz"], from_backup: ["authority", "ceyx"] } }));
   server.tell(finishedRestore());
   await expect(title(page)).toHaveText(say("restore.done"));
@@ -125,11 +125,12 @@ test("bkp_5_6 when nobody would manage Ornis, a person is named or an administra
   await button(page, "restore.administrator.name-it").click();
   await expect.poll(() => bodies(server, "nameRestoredAdministrator")).toEqual([{ person: LUCIA }]);
   await page.getByRole("radio", { name: say("restore.administrator.new") }).check();
-  await button(page, "restore.administrator.passkey").click();
+  await button(page, "app.next").click();
   await expect(page.getByText(say("field.name-empty"))).toBeVisible();
   await field(page, "restore.administrator.new-name").fill("Mariana Rojas (2)");
   server.answer("createRestoredAdministrator", () => void server.change("getRestore", (restore) => (restore.question.registering = true)));
-  const [beside] = await Promise.all([context.waitForEvent("page"), button(page, "restore.administrator.passkey").click()]);
+  await button(page, "app.next").click();
+  const [beside] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: say("restore.administrator.passkey") }).click()]);
   await expect(beside).toHaveURL(/\/restore\/administrator$/);
   expect(bodies(server, "createRestoredAdministrator")).toEqual([{ name: "Mariana Rojas (2)" }]);
   await expect(page.getByText(say("passkey.beside"))).toBeVisible();
@@ -164,6 +165,7 @@ test("sec_5_4 exp_2_3 the keys are rotated with the key in use, after the pause 
   await button(page, "keys.go").click();
   await expect(page.getByText(say("restore.key-wrong"))).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: say("recovery-key.lost.link") })).toHaveAttribute("href", "/keys/recovery");
   await field(page, "sheet.key").fill(SHEET.key);
   await button(page, "keys.go").click();
   await expect(page.getByRole("dialog")).toContainText(/3 minutos/);
@@ -347,11 +349,15 @@ test("exp_3_2 what takes the access of a person away is asked first, with its ef
 });
 
 test("idp_4_11 another own passkey is made beside the console, which sees that it exists", async ({ page, open, context }) => {
-  const server = await start(open, "/account/passkey", (one) => one.refuse("addPasskey", "ConfirmationRequired"));
-  const [beside] = await Promise.all([context.waitForEvent("page"), button(page, "passkey.register").click()]);
-  await expect(beside).toHaveURL(/\/confirmation$/);
+  const server = await start(open, "/account/passkey");
+  const register = page.getByRole("link", { name: say("passkey.register"), exact: true });
+  // A link that a person presses: a browser refuses the tab that a script opens.
+  await expect(register).toHaveAttribute("target", "_blank");
+  await expect(register).toHaveAttribute("rel", "noopener");
+  const [beside] = await Promise.all([context.waitForEvent("page"), register.click()]);
+  await expect(beside).toHaveURL(/\/account\/passkey\/new$/);
   await expect(page).toHaveURL(/\/account\/passkey$/);
-  await expect(button(page, "passkey.waiting")).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByText(say("passkey.waiting"))).toBeVisible();
   server.change("getOwnPasskeys", (own) => own.passkeys.push(example("getPeople").people[1].passkeys[1]));
   await expect(page.getByText(say("passkey.registered"))).toBeVisible({ timeout: 10_000 });
 });

@@ -372,7 +372,6 @@
   "passkey.android-why": "Así la llave le sigue si cambia de teléfono. El teléfono y la computadora necesitan Bluetooth e internet.",
   "passkey.register": "Registrar",
   "passkey.waiting": "Esperando al teléfono…",
-  "passkey.done": "Registrada",
   "passkey.not-now": "Ahora no",
   "keys.lead": "Hágalo si cree que alguien vio las actuales o entró en esta computadora.",
   "keys.what": "Qué va a pasar",
@@ -681,9 +680,9 @@
   "people.confirm-title": "¿Confirmar a {name} como administrador?",
   "people.confirm-effect": "{name} podrá administrar Ornis de nuevo. Confírmelo solo después de hablar en persona o por teléfono.",
   "people.deactivate-title": "¿Desactivar a {name}?",
-  "people.deactivate-effect": "No podrá entrar hasta que usted active de nuevo la cuenta, y sus sesiones se cierran ahora.",
+  "people.deactivate-effect": "No podrá entrar hasta que usted active de nuevo la cuenta. Sus sesiones abiertas se cierran ahora.",
   "people.activate-title": "¿Activar de nuevo a {name}?",
-  "people.activate-effect": "Podrá entrar y administrar Ornis de nuevo.",
+  "people.activate-effect": "Podrá entrar de nuevo, con el rol que muestra la lista.",
   "people.passkey": "Llave de acceso",
   "people.passkey-unused": "Todavía sin usar",
   "people.no-passkey": "Esta persona no tiene ninguna llave de acceso.",
@@ -725,7 +724,7 @@
   "recovery-key.lost.waiting": "Esperando ese paso",
   "recovery-key.lost.allowed": "Permitido. Ya puede crear la clave nueva.",
   "recovery-key.lost.devices": "Cada dispositivo tendrá que instalar el certificado nuevo.",
-  "recovery-key.gone": "Esta página ya no tiene la clave nueva, que no llegó a usarse. Cree otra.",
+  "recovery-key.gone": "Esta página ya no tiene la clave nueva, que nunca llegó a usarse. Cree otra.",
   "recovery-key.earlier-folders": "Las copias de {folders} siguen ahí y se abren con la clave anterior.",
   "state.paused": "En pausa",
   "console.task.restore": "restauración de una copia",
@@ -740,5 +739,7 @@
   "recovery-key.lost.linux": "En esa computadora, abra una terminal y escriba: {command}",
   "recovery-key.lost.why": "Se hace allí para que nadie pueda cambiar la clave desde otro lugar. Esta página sigue sola.",
   "console.home.paused": "Ornis está en pausa",
-  "return.restore": "Se perderá todo lo hecho después de {time}. Ornis vuelve a ese momento, con la versión {new}."
+  "return.restore": "Se perderá todo lo hecho después de {time}. Ornis vuelve a ese momento, con la versión {new}.",
+  "console.task.resume": "reanudación de Ornis",
+  "address.open-stops": "Ornis se detiene alrededor de un minuto."
 }

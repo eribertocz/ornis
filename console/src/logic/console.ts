@@ -53,8 +53,6 @@ export interface Place {
   readonly rename: (path: string) => void;
   /** Leaves the console for an address of `ornis` that is not one of its pages. */
   readonly leave: (path: string) => void;
-  /** Opens an address of `ornis` beside this page; false when the browser refuses. */
-  readonly beside: (path: string) => boolean;
 }
 
 /** The milliseconds that a word below the page stays when nothing can be undone. */
@@ -85,8 +83,6 @@ export class Console {
   readonly speaking = new Cell<"no" | "sent" | "lost">("no");
   /** What was given once, for the page that shows it. */
   readonly handed = new Cell<Handed>(NOTHING);
-  /** Whether the page of the provider for another passkey was opened beside this one (IDP-4.11). */
-  readonly registering = new Cell(false);
   /** Changes when an order may have changed what the page shows. */
   readonly changed = new Cell(0);
 
@@ -166,7 +162,6 @@ export class Console {
     const page = pageOf(path);
     // Its own link, pressed again, is the way back to its beginning.
     if (!KEEPS.includes(page.name) || page.name === this.page.get().name) this.handed.set(NOTHING);
-    this.registering.set(false);
     this.page.set(page);
     const entrance = this.entrance.get();
     if (entrance.status === "in" || entrance.status === "refused") this.admit(entrance.session);
@@ -217,11 +212,6 @@ export class Console {
   /** Gives an order whose outcome the page itself says. */
   carry(command: Give): Promise<OrderOutcome> {
     return this.give(command, () => undefined);
-  }
-
-  /** Opens an address of `ornis` beside this page, or in its place when the browser refuses. */
-  openBeside(path: string): void {
-    if (!this.place.beside(path)) this.place.leave(path);
   }
 
   /** Opens another page. */
@@ -318,10 +308,6 @@ export class Console {
   }
 
   private follow(command: Command, outcome: OrderOutcome): void {
-    if (outcome.kind === "confirm" && command.do === "give" && command.order === "addPasskey" && this.place.beside(CONFIRMATION)) {
-      this.registering.set(true);
-      return;
-    }
     if (outcome.kind === "confirm") {
       // The question stays, with its button waiting, until the browser leaves for the sign-in.
       this.sending.set({ command, lost: false });

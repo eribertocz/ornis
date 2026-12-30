@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RestoreFile, RestoreFiles } from "../../generated/interface";
   import { folderName } from "../logic/backups";
-  import { fileView } from "../logic/restore";
+  import { fileView, latest, offered } from "../logic/restore";
   import { around } from "../page/context";
   import Breakable from "./Breakable.svelte";
   import Choice from "./Choice.svelte";
@@ -38,7 +38,7 @@
     const answer = await console.readOnce("getRestoreFiles", { query: { folder: typed.trim() } });
     looking = false;
     other = answer ?? { ...files, path: typed.trim(), folder: { label: null, place: typed.trim() }, files: [] };
-    onchoose(other.files[0] ?? null);
+    onchoose(latest(other.files));
   }
 </script>
 
@@ -51,11 +51,15 @@
     </div>
     <div class="buttons"><PlainButton label={$texts.say("restore.file-other")} icon="folder-open" onpress={() => (open = true)} /></div>
   {:else}
-    <fieldset class="stack-12 arrives">
+    <fieldset class="stack-24 arrives">
       <legend class="hidden">{$texts.say("restore.file")}</legend>
-      {#each seen.files as file (`${file.folder}/${file.file}`)}
-        {@const view = fileView(file, zone, $texts)}
-        <Choice name="file" title={view.file} hint={view.detail} checked={chosen?.file === file.file && chosen.folder === file.folder} onchoose={() => onchoose(file)} />
+      {#each offered(seen.files) as group (group[0]?.kind)}
+        <div class="stack-12">
+          {#each group as file (`${file.folder}/${file.file}`)}
+            {@const view = fileView(file, zone, $texts)}
+            <Choice name="file" title={view.file} hint={view.detail} checked={chosen?.file === file.file && chosen.folder === file.folder} onchoose={() => onchoose(file)} />
+          {/each}
+        </div>
       {/each}
       {#if seen.files.length === 0}
         <p role="status">{other === null ? $texts.say("restore.none-kept") : $texts.say("restore.none-in-folder", { folder: folderName(seen.folder, $texts) })}</p>

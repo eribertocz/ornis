@@ -59,7 +59,6 @@ export function doneWord({ operation, parameters }: Pick<Confirmed, "operation" 
     case "giveRegistrationLink":
     case "inviteAgain":
     case "makeRecoveryKey":
-    case "addPasskey":
       return "";
     default:
       return texts.say("progress.done");

@@ -151,7 +151,7 @@ export const OTHER_TASKS = {
   "seals-dialog": { path: "/backups/seals", prepare: nothing, then: inOrder(press(".choice:nth-of-type(3) input", ".choice:nth-of-type(3) input:checked"), press("form .primary", "dialog[open]")) },
   "paused-severe": { path: "/", prepare: (server) => paused(server).change("getInstallation", ({ notices }) => notices.push({ notice: "1".repeat(32), text: "notice.recovery-key-changed", parameters: {}, severity: "severe", place: "backups", count: 1, refusable: false, reviewable: true })), then: async (page) => page.locator(".messages .message").first().waitFor() },
   "pause-already": { path: "/pause", prepare: paused, then: async (page) => page.locator(".panel").waitFor() },
-  "restore-files": { path: "/restore", prepare: nothing, then: press(".file + .buttons .button", ".choice") },
+  "restore-files": { path: "/restore", prepare: (server) => server.change("getRestoreFiles", ({ files }) => files.push({ ...FILE, file: "ornis-archive-20261223T144500Z.age", kind: "archive", at: at("23T10:45") })), then: press(".file + .buttons .button", ".choice") },
   "restore-none": { path: "/restore", prepare: (server) => server.change("getRestoreFiles", (files) => (files.files = [])), then: async (page) => page.locator("[role=status]").first().waitFor() },
   "restore-reading": { path: "/restore", prepare: (server) => server.change("getRestore", (restore) => (restore.checked = READING)), then: async (page) => page.getByRole("progressbar").waitFor() },
   "restore-undo": { path: "/restore", prepare: (server) => server.change("getRestore", (restore) => (restore.undo = { ...UNDO, needs_sheet: true })), then: async (page) => page.locator(".panel").waitFor() },

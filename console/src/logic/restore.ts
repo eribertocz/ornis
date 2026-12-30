@@ -44,6 +44,13 @@ export function fileView({ folder, file, kind, at, bytes }: RestoreFile, zone: s
   return { key: `${folder}/${file}`, file, detail: texts.say(kind === "archive" ? "restore.file-of-archive" : "restore.file-of", values) };
 }
 
+/** The backups, and apart what a restore kept before it began, each with the newest first as they came (BKP-5.1). */
+export const offered = (files: readonly RestoreFile[]): readonly (readonly RestoreFile[])[] =>
+  (["backup", "archive"] as const).map((kind) => files.filter((file) => file.kind === kind)).filter((group) => group.length > 0);
+
+/** The one that is already chosen: the latest backup, and without one the latest archive. */
+export const latest = (files: readonly RestoreFile[]): RestoreFile | null => offered(files)[0]?.[0] ?? null;
+
 /** What a person typed of the sheet, and what is wrong in it. */
 export const sheetProblems = (key: string, code: string, texts: Texts): { readonly key: string; readonly code: string } => ({
   key: isKey(key) ? "" : texts.say("restore.key-wrong"),

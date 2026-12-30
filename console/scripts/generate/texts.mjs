@@ -4,7 +4,7 @@
 
 /** The families of texts of the programs that the console may show. */
 const SHOWN = [
-  /^error\.(?:busy|service-down|last-administrator|confirmation-required|role-unknown|folder-refused|seals-unreachable)\./,
+  /^error\.(?:busy|service-down|last-administrator|confirmation-required|role-unknown|folder-refused|seals-unreachable|network-public|name-unresolved|devices-refused)\./,
   /^error\.(?:recovery-key|restore|backup)-/, /^notice\./, /^task\./, /^state\./, /^folder\./, /^restore\./, /^console\.record\./,
 ];
 
