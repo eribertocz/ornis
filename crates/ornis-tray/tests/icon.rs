@@ -57,7 +57,7 @@ fn prc_3_1_the_icon_says_the_state_and_offers_to_pause_or_to_resume() {
 }
 
 #[test]
-fn prc_3_1_case_5_without_a_sign_in_the_icon_only_opens_the_page_of_the_console() {
+fn prc_3_1_cases_5_and_22_3_without_a_sign_in_the_icon_only_opens_the_page_of_the_console() {
     for (state, entry) in [(State::NotPaused, Entry::Pause), (State::Paused, Entry::Resume)] {
         let computer = computer(&[Some(state)]);
         let mut desktop = SimulatedDesktop::new([Event::Chosen(entry), Event::Nothing]);
@@ -84,7 +84,7 @@ fn prc_3_1_where_the_desktop_shows_no_icon_the_launcher_does_the_same() {
 }
 
 #[test]
-fn prc_3_1_the_browser_is_given_nothing_but_the_address_of_the_console() {
+fn prc_3_1_case_22_3_the_browser_is_given_nothing_but_the_address_of_the_console() {
     for host in [
         "",
         "a b",

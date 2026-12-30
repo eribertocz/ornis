@@ -105,7 +105,7 @@ fn prc_3_2_the_page_of_a_pause_has_no_hour() {
 }
 
 #[test]
-fn net_4_7_who_says_nothing_or_too_much_is_let_go_in_its_time() {
+fn net_4_7_case_14d_who_says_nothing_or_too_much_is_let_go_in_its_time() {
     let served = Served::start(&paused());
     let began = Instant::now();
     // One that opens a connection and says nothing, and one whose head never ends.
@@ -123,7 +123,7 @@ fn net_4_7_who_says_nothing_or_too_much_is_let_go_in_its_time() {
 }
 
 #[test]
-fn net_4_7_no_more_connections_than_its_places_and_none_takes_those_of_the_others() {
+fn net_4_7_case_14d_no_more_connections_than_its_places_and_none_takes_those_of_the_others() {
     let served = Served::start(&paused());
     let is_closed = |connection: &mut TcpStream| {
         connection

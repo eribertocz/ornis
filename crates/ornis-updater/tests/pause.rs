@@ -9,11 +9,14 @@ mod support;
 
 use ornis_findings::Module;
 use ornis_module::{Owner, ServiceName};
+use ornis_release_files::Platform;
 use ornis_release_sheet::SheetReader;
 use ornis_services::SystemFault;
 use serde_json::{Value, json};
+use support::ceyx::files_with_ceyx;
 use support::network::{address, authority};
-use support::{FixedSource, World, task};
+use support::staging::{self, Staged};
+use support::{FixedSource, World, table, task};
 
 const ROOT_AND_PORTS: [u16; 3] = [80, 443, 7443];
 const CEYX: Owner = Owner::Module(Module::Ceyx);
@@ -46,6 +49,17 @@ fn prepare() -> Value {
 
 fn console(world: &World) -> Option<String> {
     world.rows.console()
+}
+
+#[test]
+fn net_4_7_the_row_that_the_tests_with_real_services_install_has_the_page() {
+    let (files, world) = (files_with_ceyx(), World::new("row-with-ceyx"));
+    let staged = Staged::new("row-with-ceyx", &files, &table(&files, |_| {}));
+    let source = staging::source(&staged, Platform::LinuxX64);
+    world.updater().install(task(), &source).expect("installed");
+    let page = ServiceName::pause_page();
+    let services = world.manager.installed();
+    assert!(services.iter().any(|service| service.name == page));
 }
 
 #[test]

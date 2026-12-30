@@ -9,24 +9,20 @@
 mod support;
 
 use ornis_authority::Certificate;
-use ornis_durable::MemoryLog;
 use ornis_module::{Layout, Owner};
 use ornis_names::{Interfaces, MulticastQuestion, NameQuestion, Proof, SystemInterfaces, own_address};
-use ornis_ports::SimulatedPorts;
-use ornis_updater::{COPIES, SimulatedComputer, StagedRow, Updater, layout_here, platform_here, updater_here};
+use ornis_updater::layout_here;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::time::{Duration, Instant};
 use support::linux::{
-    self, CLIENT, HELPER, as_account, call, call_as, can_read, find_program, has_nothing_of_ornis, outcome, process,
+    self, CLIENT, HELPER, as_account, call, call_as, can_read, has_nothing_of_ornis, install_row, outcome, process,
     run, systemctl, until,
 };
-use support::staging::Staged;
-use support::{ROW, TASK, TestVerifier, files, table, task, version};
+use support::{ROW, TASK, files};
 
 /// The invented service: it is ready at once, and stops when it is asked to. Before that it does what the file
 /// [`ASKED`] says: use all the memory that its sheet declares and both its places, or start processes without end.
@@ -52,47 +48,16 @@ fn call_as_this_account() {
     linux::call_as_this_account();
 }
 
-/// The updater of this computer and the staged files of the invented row.
-fn updater() -> (Updater, Staged) {
-    let files = files();
-    let staged = Staged::new("system", &files, &table(&files, |_| {}));
-    let layout = layout_here().expect("folders");
-    let mut updater = updater_here(layout, Arc::new(MemoryLog::default())).expect("an office door");
-    // What the runner has, its free space and its programs on the ports, is not what is tried here.
-    updater.computer = Arc::new(SimulatedComputer::default());
-    updater.network.ports = Arc::new(SimulatedPorts::default());
-    (updater, staged)
-}
-
 fn install(layout: &Layout) {
-    let (updater, staged) = updater();
-    let source = StagedRow {
-        given: staged.given(),
-        copies: layout.updater().join(COPIES),
-        version: version(ROW),
-        platform: platform_here().expect("a platform"),
-        verifier: &TestVerifier,
-        trust: PathBuf::new(),
-    };
-    updater.install(task(), &source).expect("installed");
-    // The programs of the fixtures are invented bytes: the real ones, and a script, take their place.
-    let current = layout.current();
-    let own = Path::new(env!("CARGO_BIN_EXE_ornis-updater"));
-    for name in ["ornis-updater", "ornis-service-host", "ornis-issuing-helper", "ornis"] {
-        let from = if name == "ornis-updater" {
-            own.to_owned()
-        } else {
-            find_program(own, name)
-        };
-        std::fs::copy(from, current.join("ornis").join(name)).expect("copied");
-    }
-    std::fs::write("/etc/ornis/ornis/ornis.toml", "").expect("written");
-    std::fs::set_permissions("/etc/ornis/ornis/ornis.toml", PermissionsExt::from_mode(0o644)).expect("a mode");
+    install_row(
+        layout,
+        &files(),
+        &["ornis-updater", "ornis-service-host", "ornis-issuing-helper", "ornis"],
+    );
+    // The programs of the fixtures are invented bytes: a script takes their place.
     for script in ["accipiter/accipiter", "menura/menura"] {
-        std::fs::write(current.join(script), SERVICE).expect("written");
+        std::fs::write(layout.current().join(script), SERVICE).expect("written");
     }
-    std::fs::copy(std::env::current_exe().expect("a program"), CLIENT).expect("copied");
-    std::fs::set_permissions(CLIENT, PermissionsExt::from_mode(0o755)).expect("a mode");
 }
 
 /// Case 1 of PRC-1.3: the real `ornis` starts in its unit, and when it dies the services go on and the

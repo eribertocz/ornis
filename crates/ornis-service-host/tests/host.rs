@@ -428,7 +428,7 @@ fn prc_8_1_case_19_the_oldest_lines_are_deleted_first() {
 }
 
 #[test]
-fn prc_3_2_a_paused_service_does_not_start_and_a_file_that_cannot_be_read_is_a_pause() {
+fn prc_3_2_and_prc_7_3_case_22_2_a_paused_service_does_not_start_and_a_file_that_cannot_be_read_is_a_pause() {
     let world = World::new("paused");
     let starts = || world.code("may-start") == Some(0);
     assert!(starts());

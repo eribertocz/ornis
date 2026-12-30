@@ -9,6 +9,7 @@ mod support;
 
 use ornis::backup::Kind;
 use ornis::identity::Asker;
+use ornis::pause::{PAUSE_FILE, Pauses};
 use ornis::restore::{Allowed, NotRestored, Typed, WaitsFor};
 use ornis::rotation::Order;
 use ornis_access::{Assignment, ConfirmedAction, Standing};
@@ -77,6 +78,33 @@ fn bkp_5_7_and_bkp_5_2_case_8_the_installation_answers_as_at_the_instant_of_the_
     let name = archives[0].file().expect("a name");
     assert!(name.as_str().starts_with("ornis-archive-"), "{name:?}");
     assert!(world.rotating.computer.files().contains(&name.as_str().to_owned()));
+}
+
+#[test]
+fn prc_3_2_case_22_2_a_restore_neither_ends_a_pause_nor_brings_one() {
+    let world = World::new("paused");
+    let running = world.start();
+    let monday = running.back_up();
+    let pauses = Pauses {
+        doors: running.backups.doors.clone(),
+    };
+    let state = &world.rotating.computer.state;
+    let pause = |file: Option<Vec<u8>>| file.map(|file| String::from_utf8(file).expect("text"));
+    assert!(pauses.pause(&running.engine, &pauses, Actor::ORNIS).expect("paused"));
+    let written = pause(read(state, PAUSE_FILE));
+    let stopped = world.rotating.computer.stopped();
+    assert!(written.is_some() && !stopped.is_empty());
+    // That of now goes on, over a backup of before it.
+    restored(&world, &running, &monday, world.sheet());
+    assert_eq!(pause(read(state, PAUSE_FILE)), written);
+    assert_eq!(world.rotating.computer.stopped(), stopped);
+    // One of the backup does not come back.
+    let paused = running.back_up();
+    assert!(pauses.resume(&running.engine, &pauses, Actor::ORNIS).expect("resumed"));
+    next_day(&world, "of the second day");
+    restored(&world, &running, &paused, world.sheet());
+    assert_eq!(pause(read(state, PAUSE_FILE)), None);
+    running.is_open(&world, "restored");
 }
 
 #[test]

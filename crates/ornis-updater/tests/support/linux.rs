@@ -1,12 +1,20 @@
 //! A real computer of Linux, with its accounts and its systemd, as the tests of `just system` use it.
 #![cfg(target_os = "linux")]
 
-use super::{TASK, ask};
+use super::staging::Staged;
+use super::{ROW, TASK, TestVerifier, ask, table, task, version};
+use ornis_durable::MemoryLog;
 use ornis_local_call::SocketCaller;
+use ornis_module::Layout;
+use ornis_ports::SimulatedPorts;
+use ornis_test_fixtures::ReleaseFiles;
+use ornis_updater::{COPIES, SimulatedComputer, StagedRow, platform_here, updater_here};
 use serde_json::{Value, json};
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// What the client program reads: the message that it sends.
@@ -142,4 +150,38 @@ pub fn has_nothing_of_ornis() -> bool {
 pub fn process(name: &str) -> String {
     let shown = run("systemctl", &["show", "--property=MainPID", "--value", name]);
     String::from_utf8(shown.stdout).expect("text").trim().to_owned()
+}
+
+/// Install the invented row of `files` in this computer with the real updater, the real `programs` of `ornis` in the place of the
+/// invented ones, and the client that every account can run.
+pub fn install_row(layout: &Layout, files: &[ReleaseFiles], programs: &[&str]) {
+    let staged = Staged::new("system", files, &table(files, |_| {}));
+    let mut updater = updater_here(layout.clone(), Arc::new(MemoryLog::default())).expect("an office door");
+    // What the runner has, its free space and its programs on the ports, is not what is tried here.
+    updater.computer = Arc::new(SimulatedComputer::default());
+    updater.network.ports = Arc::new(SimulatedPorts::default());
+    let source = StagedRow {
+        given: staged.given(),
+        copies: layout.updater().join(COPIES),
+        version: version(ROW),
+        platform: platform_here().expect("a platform"),
+        verifier: &TestVerifier,
+        trust: PathBuf::new(),
+    };
+    updater.install(task(), &source).expect("installed");
+    let own = Path::new(env!("CARGO_BIN_EXE_ornis-updater"));
+    for name in programs {
+        let from = if *name == "ornis-updater" {
+            own.to_owned()
+        } else {
+            find_program(own, name)
+        };
+        let to = layout.current().join("ornis").join(name);
+        std::fs::copy(from, &to).expect("copied");
+        std::fs::set_permissions(to, PermissionsExt::from_mode(0o755)).expect("a mode");
+    }
+    std::fs::write("/etc/ornis/ornis/ornis.toml", "").expect("written");
+    std::fs::set_permissions("/etc/ornis/ornis/ornis.toml", PermissionsExt::from_mode(0o644)).expect("a mode");
+    std::fs::copy(std::env::current_exe().expect("a program"), CLIENT).expect("copied");
+    std::fs::set_permissions(CLIENT, PermissionsExt::from_mode(0o755)).expect("a mode");
 }

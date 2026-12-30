@@ -24,6 +24,7 @@ serde_json.workspace = true
 [dev-dependencies]
 ornis-module = { path = "../ornis-module" }
 rcgen.workspace = true
+serde_json.workspace = true
 tokio = { workspace = true, features = ["net"] }
 
 [lints]

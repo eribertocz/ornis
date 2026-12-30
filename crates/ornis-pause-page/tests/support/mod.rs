@@ -68,7 +68,7 @@ pub struct Served {
     pub address: SocketAddr,
     program: Child,
     root: CertificateDer<'static>,
-    _folder: Folder,
+    folder: Folder,
 }
 
 /// An authority, and the PEM of a certificate that it gave to [`HOST`] with its key.
@@ -122,7 +122,7 @@ impl Served {
             address,
             program,
             root,
-            _folder: folder,
+            folder,
         }
     }
 
@@ -133,6 +133,13 @@ impl Served {
         let ended = command.output().expect("the program runs");
         assert_eq!(ended.status.code(), Some(1));
         String::from_utf8(ended.stdout).expect("text")
+    }
+
+    /// A file with the root of its certificate.
+    pub fn root_file(&self) -> PathBuf {
+        let file = self.folder.0.join("root.der");
+        std::fs::write(&file, &self.root).expect("written");
+        file
     }
 
     /// A connection that says nothing yet.

@@ -8,182 +8,32 @@
 
 mod support;
 
-use ornis_durable::MemoryLog;
-use ornis_local_call::{CallError, PipeCaller};
+use ornis_local_call::CallError;
 use ornis_module::Layout;
-use ornis_ports::SimulatedPorts;
-use ornis_updater::{COPIES, SimulatedComputer, StagedRow, layout_here, platform_here, updater_here};
-use ornis_windows::{
-    is_elevated_administrator, own_sid, set_service_environment, start_service, stop_and_wait, view_service,
-};
+use ornis_updater::layout_here;
+use ornis_windows::{is_elevated_administrator, own_sid, start_service, stop_and_wait, view_service};
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-use support::staging::Staged;
-use support::{ROW, TASK, TestVerifier, ask, files, table, task, version};
+use std::time::Duration;
+use support::windows::{
+    self, HELPER, HELPER_ACCOUNT, PIPE, STOP, SYSTEM, call, call_as, install_row, outcome, runs, said, told_here, until,
+};
+use support::{ROW, TASK, files};
 
-const PIPE: &str = r"\\.\pipe\ornis-updater";
-/// The call of `ornis` to the issuing helper, and the account that answers it.
-const HELPER: &str = r"\\.\pipe\ornis-issuing-helper-ornis";
-const HELPER_ACCOUNT: &str = r"NT SERVICE\ornis-issuing-helper";
-/// The account of the system.
-const SYSTEM: &str = "S-1-5-18";
-
-fn until(what: &str, done: impl Fn() -> bool) {
-    let started = Instant::now();
-    while !done() {
-        assert!(started.elapsed() < Duration::from_secs(60), "never: {what}");
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
-fn runs(service: &str) -> bool {
-    view_service(service)
-        .expect("asked")
-        .is_some_and(|view| view.is_running)
-}
-
-/// The variable with the file where the service of the client writes its answer.
-const ANSWER: &str = "ORNIS_TEST_ANSWER";
-/// The variable with the message that it sends.
-const MESSAGE: &str = "ORNIS_TEST_MESSAGE";
-/// The variables with the call that it uses, and the account that answers it.
-const CALL: &str = "ORNIS_TEST_CALL";
-const RECEIVER: &str = "ORNIS_TEST_RECEIVER";
-
-/// The beginning of a message that is for the service manager: stop this service.
-const STOP: &str = "stop ";
-
-/// Call the updater, or the service manager, as the account of this process, and write the answer: what the service of
-/// `ornis` runs in the place of its program.
+/// The other half of every call, which the services of the installation run in the place of their programs.
 #[test]
 #[ignore = "the other half of a test that needs an administrator: `just system` runs both"]
 fn call_as_this_account() {
-    // Without the variables nobody started it: it is only the other half.
-    let (Ok(file), Ok(message)) = (std::env::var(ANSWER), std::env::var(MESSAGE)) else {
-        return;
-    };
-    let call = std::env::var(CALL).expect("a call");
-    let receiver = std::env::var(RECEIVER).expect("an account");
-    let text = if let Some(service) = message.strip_prefix(STOP) {
-        let stopped = stop_and_wait(service, Duration::from_secs(20));
-        stopped.map_or_else(|error| format!("{:?}", error.kind()), |_| "stopped".to_owned())
-    } else {
-        let answer = {
-            let is_updater = call == PIPE;
-            ask(&PipeCaller::new(call, receiver), is_updater, message.as_bytes())
-        };
-        answer.map_or_else(
-            |error| format!("{error:?}"),
-            |answer| String::from_utf8(answer).expect("text"),
-        )
-    };
-    let new = format!("{file}.new");
-    std::fs::write(&new, text).expect("written");
-    std::fs::rename(new, file).expect("renamed");
+    windows::call_as_this_account();
 }
 
 fn install(layout: &Layout) {
-    let files = files();
-    let staged = Staged::new("system", &files, &table(&files, |_| {}));
-    let mut updater = updater_here(layout.clone(), Arc::new(MemoryLog::default())).expect("an office door");
-    // What the runner has, its free space and its programs on the ports, is not what is tried here.
-    updater.computer = Arc::new(SimulatedComputer::default());
-    updater.network.ports = Arc::new(SimulatedPorts::default());
-    let source = StagedRow {
-        given: staged.given(),
-        copies: layout.updater().join(COPIES),
-        version: version(ROW),
-        platform: platform_here().expect("a platform"),
-        verifier: &TestVerifier,
-        trust: PathBuf::new(),
-    };
-    updater.install(task(), &source).expect("installed");
-    // The programs of the fixtures are invented bytes: the real ones take their place.
-    let own = Path::new(env!("CARGO_BIN_EXE_ornis-updater"));
-    let programs = layout.current().join("ornis");
-    std::fs::copy(own, programs.join("ornis-updater.exe")).expect("copied");
-    for name in ["ornis-service-host.exe", "ornis-issuing-helper.exe"] {
-        std::fs::copy(find_program(own, name), programs.join(name)).expect("copied");
-    }
-}
-
-/// Another program of `ornis`, which cargo built with the tests of its own crate: the newest one below the folder
-/// of cargo.
-fn find_program(own: &Path, name: &str) -> PathBuf {
-    let is_target = |folder: &&Path| folder.join("debug").is_dir();
-    let mut folders = vec![own.ancestors().find(is_target).expect("the folder of cargo").to_owned()];
-    let mut found = Vec::new();
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-            let (path, kind) = (entry.path(), entry.file_type().expect("a kind"));
-            if kind.is_dir() {
-                folders.push(path);
-            } else if path.file_name().is_some_and(|file| file == name) {
-                found.push(path);
-            }
-        }
-    }
-    let made = |path: &PathBuf| path.metadata().and_then(|file| file.modified()).expect("readable");
-    found.into_iter().max_by_key(made).expect("the program is built")
-}
-
-/// The answer of the updater to `operation` when the service `name` asks, with its own account: the real one of
-/// `ornis`, or that of a module.
-fn call_as(layout: &Layout, name: &str, operation: &Value) -> String {
-    call(layout, name, [PIPE, SYSTEM], operation)
-}
-
-/// The answer to `operation` of the other end of a call, given with its account.
-fn call(layout: &Layout, name: &str, end: [&str; 2], operation: &Value) -> String {
-    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
-    said(layout, name, end, &request)
-}
-
-/// What comes of `message` when the account of the service `name` sends it.
-fn said(layout: &Layout, name: &str, [pipe, receiver]: [&str; 2], message: &str) -> String {
-    let folder = if name == "ornis" {
-        layout.data().join(r"state\ornis")
-    } else {
-        layout.data().join(r"logs\accipiter")
-    };
-    let answer = folder.join("answer");
-    let _earlier = std::fs::remove_file(&answer);
-    let variables = [
-        format!("{ANSWER}={}", answer.display()),
-        format!("{MESSAGE}={message}"),
-        format!("{CALL}={pipe}"),
-        format!("{RECEIVER}={receiver}"),
+    let programs = [
+        "ornis-updater.exe",
+        "ornis-service-host.exe",
+        "ornis-issuing-helper.exe",
     ];
-    set_service_environment(name, &variables).expect("the environment");
-    // The service manager gives up on a program that is no service: by then it has called.
-    let program = layout.current().join(r"ornis\client.exe");
-    std::fs::copy(std::env::current_exe().expect("a program"), &program).expect("copied");
-    let line = format!("\"{}\" --ignored --exact call_as_this_account", program.display());
-    let status = Command::new("sc.exe")
-        .args(["config", name, "binPath=", &line])
-        .status()
-        .expect("ran");
-    assert!(status.success());
-    let _it_is_no_service = start_service(name, &[]);
-    until("the answer", || answer.exists());
-    until("the client ends", || !runs(name));
-    std::fs::read_to_string(answer).expect("text")
-}
-
-fn outcome(layout: &Layout, operation: &Value) -> Value {
-    let answer = call_as(layout, "ornis", operation);
-    let answer: Value = serde_json::from_str(&answer).unwrap_or_else(|_| json!({ "outcome": answer }));
-    answer["outcome"].clone()
-}
-
-/// The answer of the updater to this process, which is an elevated administrator.
-fn told_here(operation: &Value) -> Value {
-    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
-    let answer = ask(&PipeCaller::new(PIPE, SYSTEM), true, request.as_bytes());
-    serde_json::from_slice(&answer.expect("answered")).expect("JSON")
+    install_row(layout, &files(), &programs);
 }
 
 /// Case 9b of the console: `ornis` does not remove the installation, and an administrator of the computer does.
