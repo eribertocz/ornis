@@ -927,7 +927,7 @@
                     }
                   ],
                   "seconds_left": 10,
-                  "pauses": false,
+                  "pauses": true,
                   "ended": null,
                   "backup": null,
                   "problem": null,

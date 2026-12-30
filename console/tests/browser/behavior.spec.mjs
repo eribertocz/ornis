@@ -134,6 +134,9 @@ test("adm_1_8 other devices: the effect, the fresh sign-in, the task and the fir
   server.answer("getTask", taskAt("devices", 1));
   await page.goto(`${server.address}/tasks/${TASK}`);
   await expect(page.getByText(say("step.devices.firewall"))).toBeVisible();
+  // The question said that Ornis stops, and its task does not say the opposite.
+  await expect(page.getByText(say("console.task.close-page"))).toBeVisible();
+  await expect(page.getByText(say("progress.dashboards-work"))).toHaveCount(0);
   server.change("getAddress", (address) => Object.assign(address, example("getAddress"), { arrived: false }));
   server.tell(finishedDevices());
   await expect(page.getByRole("img", { name: /QR/ })).toBeVisible();
