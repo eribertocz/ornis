@@ -15,9 +15,10 @@
   line-height: var(--font-size-panel-title-line-height);
   text-decoration: none;
 }
-a.brand {
-  display: grid;
+.top .brand {
+  display: flex;
   align-items: center;
+  gap: var(--space-8);
   min-block-size: var(--row-comfortable);
 }
 .organization {
@@ -89,6 +90,14 @@ a.brand {
   align-items: start;
   gap: var(--space-32);
 }
+/* What a person needs at hand, such as a code for the camera, goes before the steps on a phone. */
+.split.side-first > :last-child {
+  order: -1;
+}
+.half {
+  inline-size: 100%;
+  max-inline-size: var(--dialog-width);
+}
 .nothing {
   display: grid;
   justify-items: start;
@@ -136,6 +145,10 @@ a.brand {
   border-radius: var(--radius-full);
   background-color: var(--color-positive-surface);
   color: var(--color-positive);
+}
+.seal.rest {
+  background-color: var(--color-selection);
+  color: var(--color-action);
 }
 .seal.bad {
   background-color: var(--color-negative-surface);
@@ -270,6 +283,9 @@ a.brand {
   .split:has(> :nth-child(2)) {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     gap: var(--space-48);
+  }
+  .split.side-first > :last-child {
+    order: 0;
   }
   .band .wrap {
     gap: var(--space-32);

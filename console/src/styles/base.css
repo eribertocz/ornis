@@ -115,6 +115,7 @@ legend.small {
 }
 .stack-4,
 .stack-8,
+.stack-12,
 .stack-16,
 .stack-24 {
   display: grid;
@@ -128,8 +129,18 @@ legend.small {
 .stack-8 {
   gap: var(--space-8);
 }
+.stack-12 {
+  gap: var(--space-12);
+}
 .stack-24 {
   gap: var(--space-24);
+}
+.measure {
+  max-inline-size: var(--dialog-width);
+}
+.light {
+  color: var(--color-text-muted);
+  font-weight: var(--font-size-text-font-weight);
 }
 .between {
   display: flex;

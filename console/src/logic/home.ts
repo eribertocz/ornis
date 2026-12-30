@@ -5,12 +5,12 @@
 
 import type { Installation, ServiceState } from "../../generated/interface";
 import { backUpNow, folderName, lastBackup, nextBackup, type Figure } from "./backups";
-import { lead, type Action } from "./command";
+import { command, lead, type Action } from "./command";
 import { noticeView, type NoticeView } from "./notices";
 import { PATHS, taskPath, type Pages, type Path } from "./pages";
 import { progressOf, taskTitle, type Progress } from "./task";
 import type { Texts } from "./texts";
-import { age, ago, isTonight, type Present } from "./time";
+import { age, ago, fullMoment, isTonight, type Present } from "./time";
 
 /** An entry that leads to a page. */
 export interface Entry {
@@ -18,6 +18,14 @@ export interface Entry {
   readonly to: Path;
   readonly title: string;
   readonly hint: string;
+}
+
+/** The pause that a person began. */
+export interface PauseView {
+  readonly title: string;
+  readonly began: string;
+  readonly why: string;
+  readonly resume: Action;
 }
 
 /** The task that is running, seen from the first screen. */
@@ -29,11 +37,13 @@ export interface RunningView {
 
 /** The first screen. */
 export interface HomeView {
-  readonly state: "ok" | "attention" | "bad" | "unknown";
+  readonly state: "ok" | "attention" | "bad" | "unknown" | "rest";
   readonly title: string;
   readonly lead: string;
   /** The severe notice that takes the head of the page. */
   readonly head: NoticeView | null;
+  /** What a pause means and "Resume" (PRC-3.2): in the head, or after a severe notice. */
+  readonly pause: PauseView | null;
   /** The way to the services, when one of them is the news. */
   readonly solve: Action | null;
   readonly figures: readonly Figure[];
@@ -53,6 +63,23 @@ const count = (services: readonly ServiceState[], state: ServiceState["state"]):
 
 /** The seconds after which a check no longer says how things are (ADM-2.1). */
 const RECENT = 120;
+
+/** What is said of a pause, which is no fault: a person asked for it. */
+export function pauseView({ paused }: Installation, present: Present, texts: Texts): PauseView | null {
+  if (paused === null) return null;
+  const moment = fullMoment(paused.since, present.clock.zone, texts);
+  const { started_by: by } = paused;
+  const person = by === null ? moment : texts.say("console.task.started-by-person", { name: by.name, moment });
+  return {
+    title: texts.say("console.home.paused"),
+    began: by?.you === true ? texts.say("console.task.started-by-you", { moment }) : person,
+    why: texts.say("pause.safe"),
+    resume: {
+      ...command(texts.say("pause.resume"), { do: "give", order: "resumeOrnis", after: { say: texts.say("pause.resumed") } }, "primary"),
+      waiting: texts.say("pause.resuming"),
+    },
+  };
+}
 
 /** What the head of the page says. */
 type Headline = Pick<HomeView, "state" | "title" | "lead" | "solve">;
@@ -74,6 +101,8 @@ function headline(installation: Installation, head: NoticeView | null, present: 
     const calm = dashboards?.state === "works";
     return { state: "bad", title: head.title, lead: texts.say(calm ? "home.severe-dashboards-work" : "console.notice.severe"), solve: null };
   }
+  const pause = pauseView(installation, present, texts);
+  if (pause !== null) return { state: "rest", title: pause.title, lead: pause.began, solve: null };
   if (down > 0) {
     const title = down === 1 ? texts.say("console.services.one-down") : texts.say("console.services.some-down", { count: down });
     return { state: "bad", title, lead: checked, solve };
@@ -96,12 +125,14 @@ function unknown(installation: Installation, present: Present, texts: Texts): He
 function figures(installation: Installation, known: boolean, present: Present, texts: Texts): readonly Figure[] {
   const { services, backups, people } = installation;
   const works = count(services, "works");
+  const paused = count(services, "paused");
+  const detail = paused === 0 ? texts.say("home.services-work") : texts.say("pause.services", { count: paused });
   return [
     lastBackup(backups, present, texts, texts.say("home.last-backup")),
     nextBackup(backups, present, texts, texts.say("home.next-backup")),
     { name: texts.say("home.people"), value: String(people.active), detail: texts.say("home.administrators", { count: people.administrators }), tone: "plain" },
     known
-      ? { name: texts.say("home.services"), value: texts.say("home.services-count", { works, all: services.length }), detail: texts.say("home.services-work"), tone: "plain" }
+      ? { name: texts.say("home.services"), value: texts.say("home.services-count", { works, all: services.length }), detail, tone: "plain" }
       : { name: texts.say("home.services"), value: "—", detail: "", tone: "plain" },
   ];
 }
@@ -139,10 +170,12 @@ function otherHint(pages: Pages, texts: Texts): string {
 function entries(installation: Installation, known: boolean, pages: Pages, texts: Texts): readonly Entry[] {
   const { services, certificate, version } = installation;
   const works = count(services, "works");
+  const paused = count(services, "paused");
+  const state = paused === 0 ? texts.say("home.services-hint", { works, all: services.length }) : texts.say("pause.services-hint", { paused, works });
   const address = certificate === "current" ? texts.say("home.certificate-current") : texts.say("state.attention");
   return [
     { key: "address", to: PATHS.address, title: texts.say("address.title"), hint: address },
-    { key: "services", to: PATHS.services, title: texts.say("services.title"), hint: known ? texts.say("home.services-hint", { works, all: services.length }) : "" },
+    { key: "services", to: PATHS.services, title: texts.say("services.title"), hint: known ? state : "" },
     { key: "record", to: PATHS.record, title: texts.say("record.title"), hint: texts.say("home.record-hint") },
     { key: "versions", to: PATHS.versions, title: texts.say("versions.title"), hint: texts.say("home.versions-hint", { version }) },
     { key: "other", to: PATHS.other, title: texts.say("other.title"), hint: otherHint(pages, texts) },
@@ -158,6 +191,7 @@ export function homeView(installation: Installation, lost: boolean, present: Pre
   return {
     ...(known ? headline(installation, head, present, texts) : unknown(installation, present, texts)),
     head,
+    pause: known ? pauseView(installation, present, texts) : null,
     figures: figures(installation, known, present, texts),
     running: task === null ? null : { title: taskTitle(task, texts), progress: progressOf(task, texts), to: taskPath(task.task) },
     notices: notices.filter((notice) => notice !== head),

@@ -11,6 +11,19 @@ export type Page =
   | { readonly name: "versions" }
   | { readonly name: "other" }
   | { readonly name: "report" }
+  | { readonly name: "guide" }
+  | { readonly name: "backupSettings" }
+  | { readonly name: "checkCode" }
+  | { readonly name: "seals" }
+  | { readonly name: "restore" }
+  | { readonly name: "keys" }
+  | { readonly name: "recoveryKey" }
+  | { readonly name: "pause" }
+  | { readonly name: "people" }
+  | { readonly name: "invite" }
+  | { readonly name: "passkey" }
+  | { readonly name: "person"; readonly person: string }
+  | { readonly name: "invitation"; readonly person: string }
   | { readonly name: "task"; readonly task: string }
   | { readonly name: "absent" };
 
@@ -24,9 +37,9 @@ export const PATHS = {
   address: "/address",
   devices: "/address/devices",
   guide: "/address/guide",
-  assistant: "/address/assistant",
   backups: "/backups",
   backupSettings: "/backups/settings",
+  checkCode: "/backups/check-code",
   seals: "/backups/seals",
   restore: "/restore",
   record: "/record",
@@ -34,6 +47,7 @@ export const PATHS = {
   other: "/other-tasks",
   report: "/other-tasks/report",
   keys: "/keys",
+  recoveryKey: "/keys/recovery",
   pause: "/pause",
   people: "/people",
   invite: "/people/invite",
@@ -41,10 +55,15 @@ export const PATHS = {
 } as const;
 
 /** An address of the console. */
-export type Path = (typeof PATHS)[keyof typeof PATHS] | `/tasks/${string}`;
+export type Path = (typeof PATHS)[keyof typeof PATHS] | `/tasks/${string}` | `/people/${string}`;
 
-const DRAWN = ["home", "services", "address", "devices", "backups", "record", "versions", "other", "report"] as const;
+const DRAWN = [
+  "home", "services", "address", "devices", "guide", "backups", "backupSettings", "checkCode", "seals", "restore", "record",
+  "versions", "other", "report", "keys", "recoveryKey", "pause", "people", "invite", "passkey",
+] as const;
 const TASK = /^\/tasks\/([0-9a-f]{32})$/;
+/** The page of a person, and that of the link just made for it. An identifier is no secret; the link is in no address. */
+const PERSON = /^\/people\/([A-Za-z0-9-]{1,64})(\/invitation)?$/;
 
 /** Which pages exist in this version (ADM-2.5). */
 export class Pages {
@@ -52,12 +71,18 @@ export class Pages {
 
   /** Whether a button, a row or a link to this address may be shown. */
   has(path: Path): boolean {
-    return TASK.test(path) || this.available.includes(path);
+    return TASK.test(path) || this.available.includes(path) || (PERSON.test(path) && this.available.includes(PATHS.people));
   }
 }
 
 /** The address of a task. */
 export const taskPath = (task: string): Path => `/tasks/${task}`;
+
+/** The address of a person. */
+export const personPath = (person: string): Path => `/people/${person}`;
+
+/** The address of the page of the link just made for a person. */
+export const invitationPath = (person: string): Path => `/people/${person}/invitation`;
 
 /** The page of an address. An address that is not of the console is `absent`, never an error. */
 export function pageOf(path: string): Page {
@@ -65,7 +90,10 @@ export function pageOf(path: string): Page {
   const name = DRAWN.find((candidate) => PATHS[candidate] === plain);
   if (name !== undefined) return { name };
   const task = TASK.exec(plain)?.[1];
-  return task === undefined ? { name: "absent" } : { name: "task", task };
+  if (task !== undefined) return { name: "task", task };
+  const [, person, link] = PERSON.exec(plain) ?? [];
+  if (person === undefined) return { name: "absent" };
+  return { name: link === undefined ? "person" : "invitation", person };
 }
 
 /** The address of the page where a notice is solved (NTC-1.3), by its place of `texts.md`. */

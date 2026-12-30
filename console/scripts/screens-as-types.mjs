@@ -9,7 +9,7 @@ import { parse } from "svelte/compiler";
 import { CONSOLE, filesBelow, read } from "./files.mjs";
 
 /** The attributes whose type is a number, which the markup writes as text. */
-const NUMBERS = /^(?:tabindex|aria-value(?:min|max|now))$/;
+const NUMBERS = /^(?:tabindex|aria-value(?:min|max|now)|rows|maxlength)$/;
 
 const RUNES = new Set(["$state", "$derived", "$effect", "$props", "$bindable", "$inspect"]);
 
@@ -95,6 +95,13 @@ class Writer {
       if (attribute.type === "Attribute") members.push(this.member(attribute));
       else if (attribute.type === "SpreadAttribute") members.push(`...(${this.text(attribute.expression)})`);
       else if (attribute.type === "BindDirective" && attribute.name === "this") statements.push(`${this.text(attribute.expression)} = undefined;`);
+      else if (attribute.type === "BindDirective") {
+        // What is bound is given, and takes what comes back: its type is that of the attribute.
+        members.push(`${JSON.stringify(attribute.name)}: ${this.text(attribute.expression)}`);
+      } else if (attribute.type === "TransitionDirective") {
+        const given = attribute.expression ? `, ${this.text(attribute.expression)}` : "";
+        statements.push(`void ${attribute.name}(document.body${given});`);
+      } else if (attribute.type === "AnimateDirective") statements.push(`void ${attribute.name}(document.body, { from: new DOMRect(), to: new DOMRect() });`);
       else if (attribute.type === "StyleDirective") statements.push(`void (${this.value(attribute.value)});`);
       else if (attribute.type === "ClassDirective") statements.push(`void (${this.text(attribute.expression)});`);
       else throw new Error(`${attribute.type} is not for the console`);

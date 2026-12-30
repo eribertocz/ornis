@@ -34,6 +34,9 @@ export class Router implements Place {
     location.assign(path);
   };
 
+  // With `noopener` the browser would not say whether it opened: the page is of `ornis` until it goes to the provider.
+  readonly beside = (path: string): boolean => window.open(path, "_blank") !== null;
+
   /** Follows a link of the console; any other link, or a new tab, is left to the browser. */
   private follow(event: MouseEvent): void {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

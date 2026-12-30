@@ -1,11 +1,11 @@
 /** What an error says: what happened, what to do, and its code beside the text (EXP-4.1). */
 
-import type { Problem } from "../../generated/interface";
+import type { Note, Problem } from "../../generated/interface";
 import type { OrderOutcome } from "../client/client";
 import { command, lead, type Action, type Command } from "./command";
 import { PATHS, taskPath } from "./pages";
 import { taskName } from "./task-name";
-import { isTextKey, type Run, type Texts } from "./texts";
+import { isTextKey, type Run, type TextKey, type Texts } from "./texts";
 import { hourOf } from "./time";
 
 /** An error, ready to be drawn. */
@@ -48,6 +48,29 @@ function busyView(problem: Problem, repeat: Command | null, texts: Texts): Probl
   };
 }
 
+/** The errors whose step is done in the same page: the button that gave the order is there, under what was typed. */
+const IN_PLACE: readonly string[] = [
+  "ORN_BKP_SPACE", "ORN_BKP_KEY_WRONG", "ORN_BKP_SIGNATURE_INVALID", "ORN_BKP_SEALS_UNREACHABLE", "ORN_BKP_ROW_UNKNOWN",
+  "ORN_BKP_INCOMPLETE", "ORN_BKP_ADDRESS_UNSUPPORTED", "ORN_PRC_FOLDER_REFUSED",
+];
+
+function waysOut(problem: Problem | null, repeat: Command | null, texts: Texts): readonly Action[] {
+  const code = problem?.code ?? "";
+  if (code === "ORN_ACS_LAST_ADMINISTRATOR") return [lead(texts.say("people.choose-other"), PATHS.people, "primary")];
+  if (IN_PLACE.includes(code)) return [];
+  return [...again(repeat, texts), lead(texts.say("other.report"), PATHS.report)];
+}
+
+/** What `ornis` may say of something that was done: of the disk of a folder, and of a service without an answer. */
+const NOTES: readonly TextKey[] = ["folder.no-owners", "seals.one-silent"];
+
+/** What a person has to read of something that was done. */
+export function noteView({ text, parameters }: Note, texts: Texts): ProblemView | null {
+  if (!isTextKey(text) || !NOTES.includes(text)) return null;
+  const [happened = "", ...why] = texts.sentences(text, parameters);
+  return { tone: "warning", icon: "circle-alert", happened: asTitle(happened), why: why.join(" "), steps: [], actions: [], code: "", identifier: "" };
+}
+
 /** An error of the server. A key without a text here gives the general one, never an empty page. */
 export function problemView(problem: Problem | null, repeat: Command | null, texts: Texts): ProblemView {
   const busy = problem?.code === "ORN_ADM_BUSY" ? busyView(problem, repeat, texts) : null;
@@ -62,7 +85,7 @@ export function problemView(problem: Problem | null, repeat: Command | null, tex
     happened: asTitle(known ? texts.say(happened, values) : texts.say("console.error.unknown.happened")),
     why: "",
     steps: [known ? texts.runs(next, values) : plain(texts.say("console.error.unknown.next"))],
-    actions: [...again(repeat, texts), lead(texts.say("other.report"), PATHS.report)],
+    actions: waysOut(problem, repeat, texts),
     code: problem?.code ?? "",
     identifier: problem?.identifier ?? "",
   };

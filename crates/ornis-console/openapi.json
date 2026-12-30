@@ -1539,6 +1539,10 @@
                   "problem": null,
                   "link": null,
                   "recovery_key": null,
+                  "parameters": {
+                    "name": "Lucía Fernández",
+                    "role": "administrator"
+                  },
                   "notes": []
                 }
               }
@@ -2999,6 +3003,7 @@
                     "now": "2026-12-23T10:43:12-04:00",
                     "zone": "America/La_Paz"
                   },
+                  "task": null,
                   "checked": null,
                   "unreadable": null,
                   "undo": null,
@@ -5738,6 +5743,7 @@
           "problem",
           "link",
           "recovery_key",
+          "parameters",
           "notes"
         ],
         "properties": {
@@ -5786,6 +5792,14 @@
               }
             ],
             "description": "Only of `makeRecoveryKey`."
+          },
+          "parameters": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Parameters"
+              }
+            ],
+            "description": "The words that its text needs: `name` of the person, and with `changeRole` its `role`; `folder` with `changeBackupSettings`, only when it changed; `choice` with `chooseSeals`."
           },
           "notes": {
             "type": "array",
@@ -6904,6 +6918,7 @@
         "additionalProperties": false,
         "required": [
           "clock",
+          "task",
           "checked",
           "unreadable",
           "undo",
@@ -6913,6 +6928,17 @@
         "properties": {
           "clock": {
             "$ref": "#/components/schemas/Clock"
+          },
+          "task": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The restore or the undo that runs."
           },
           "checked": {
             "oneOf": [

@@ -7,12 +7,14 @@
   import NoticeMessage from "../components/NoticeMessage.svelte";
   import ProgressBar from "../components/ProgressBar.svelte";
   import Runs from "../components/Runs.svelte";
+  import Told from "../components/Told.svelte";
   import Tick from "../components/Tick.svelte";
   import Trouble from "../components/Trouble.svelte";
   import { lead } from "../logic/command";
   import type { HomeView } from "../logic/home";
   import { PATHS } from "../logic/pages";
   import { around } from "../page/context";
+  import { fades, settles } from "../page/motion";
 
   /** The first screen, drawn: the state leads, then what is done often, then the rest as a list. */
   interface Props {
@@ -24,7 +26,7 @@
   }
   const { view, lost = false, onretry, empty = false }: Props = $props();
   const { texts } = around().console;
-  const marks = { bad: "octagon-alert", attention: "triangle-alert", unknown: "clock" } as const;
+  const marks = { bad: "octagon-alert", attention: "triangle-alert", unknown: "clock", rest: "clock" } as const;
   const icons = { address: "globe", services: "activity", record: "scroll-text", versions: "package", other: "wrench" } as const;
 </script>
 
@@ -46,6 +48,11 @@
           {#if view.head.step !== ""}<p><Runs runs={$texts.runs("app.what-to-do-inline", { step: view.head.step })} /></p>{/if}
           {#if view.head.action}<div class="buttons"><ActionButton action={view.head.action} /></div>{/if}
         </div>
+      {:else if view.pause}
+        <div class="remedy">
+          <p>{view.pause.why}</p>
+          <div class="buttons"><ActionButton action={view.pause.resume} icon="play" /></div>
+        </div>
       {:else if view.solve}
         <div class="buttons"><ActionButton action={view.solve} /></div>
       {/if}
@@ -55,6 +62,12 @@
   <div class="wrap messages">
     {#if lost}<LostMessage {onretry} />{/if}
     {#if !empty}<Trouble />{/if}
+    {#if view.head && view.pause}
+      {@const { title, began, why, resume } = view.pause}
+      <Told tone="warning" {title} why="{began} {why}">
+        <div class="buttons"><ActionButton action={resume} icon="play" /></div>
+      </Told>
+    {/if}
     {#if view.running}
       <section class="panel stack-8" aria-label={view.running.title}>
         <p class="between"><span class="title-2">{view.running.title}</span><span class="muted">{view.running.progress.left}</span></p>
@@ -65,7 +78,9 @@
         </div>
       </section>
     {/if}
-    {#each view.notices as notice, index (index)}<NoticeMessage {notice} />{/each}
+    {#each view.notices as notice (notice.key)}
+      <div animate:settles out:fades><NoticeMessage {notice} /></div>
+    {/each}
   </div>
   <div class="wrap tasks">
     <section class="cards" aria-label={$texts.say("home.frequent")}>
@@ -82,9 +97,9 @@
       </div>
       {#if view.people}<div class="card">
         <a class="row" href={view.people.to}>
-          <span class="tile"><Icon name="users" size="large" /></span>
+          <span class="tile" data-share="people-icon"><Icon name="users" size="large" /></span>
           <span class="words-of">
-            <span class="title-2">{view.people.title}</span>
+            <span class="title-2"><span data-share="people-title">{view.people.title}</span></span>
             <span class="small muted">{view.people.hint}</span>
           </span>
           <span class="go"><Icon name="chevron-right" /></span>

@@ -1,6 +1,7 @@
 <script lang="ts" generics="Name extends PageRead">
   import { onDestroy, type Snippet } from "svelte";
-  import type { AnswerOf, PageRead } from "../client/client";
+  import type { AnswerOf, Details, PageRead } from "../client/client";
+  import type { Rhythm } from "../client/feed";
   import type { Present } from "../logic/time";
   import { around } from "../page/context";
   import LostMessage from "./LostMessage.svelte";
@@ -12,18 +13,20 @@
   /** What a page reads: while it loads, when it fails, and kept in sight when the connection is lost. */
   interface Props {
     name: Name;
-    /** The milliseconds between two reads; null reads once. */
-    every?: number | null;
+    /** What of it is read. */
+    details?: Details;
+    /** The milliseconds between two reads, or what decides them; null reads once. */
+    every?: Rhythm<AnswerOf<Name>>;
     /** Told each time that what the page knows changes, for words outside of it. */
     ontold?: (value: AnswerOf<Name>, present: Present) => void;
     children: Snippet<[AnswerOf<Name>, Present]>;
   }
-  const { name, every, ontold, children }: Props = $props();
+  const { name, details = {}, every, ontold, children }: Props = $props();
   const { console, now } = around();
   const { texts, changed } = console;
   // A page reads one thing while it is open.
   // svelte-ignore state_referenced_locally
-  const feed = console.feed(name, {}, every);
+  const feed = console.feed(name, details, every);
   const { known } = feed;
   onDestroy(() => feed.close());
 

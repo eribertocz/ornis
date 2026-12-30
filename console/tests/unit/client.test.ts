@@ -228,7 +228,7 @@ describe("the progress of a task", () => {
 describe("the console", () => {
   function consoleAt(fake: Fake, path = "/"): { console: Console; went: string[] } {
     const went: string[] = [];
-    const place = { go: (to: string) => went.push(`go ${to}`), rename: (to: string) => went.push(`rename ${to}`), leave: (to: string) => went.push(`leave ${to}`) };
+    const place = { go: (to: string) => went.push(`go ${to}`), rename: (to: string) => went.push(`rename ${to}`), leave: (to: string) => went.push(`leave ${to}`), beside: (to: string) => went.push(`beside ${to}`) > 0 };
     return { console: new Console(fake, place, path, ["en"], AVAILABLE), went };
   }
   const session = (over = {}): { body: unknown } => ({ body: { ...example<object>("getSession"), ...over } });

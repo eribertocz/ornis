@@ -18,6 +18,7 @@ const EMPTY: Installation = {
   version: "0.0.0",
   notices: [],
   task: null,
+  paused: null,
 };
 
 /** The members that say how a part is drawn, and not a word that a person reads. */

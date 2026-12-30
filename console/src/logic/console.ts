@@ -3,16 +3,17 @@
  * and knows no screen (ARC-3.1): the screens read its cells and hand it the commands of their buttons.
  */
 
-import type { Session } from "../../generated/interface";
+import type { Confirmed, Invitation, NewRecoveryKey, Session } from "../../generated/interface";
 import { Client, RETRY, type AnswerOf, type Details, type OrderOutcome, type ReadName } from "../client/client";
 import { Feed, REFRESH, type Ending, type Rhythm } from "../client/feed";
 import type { Surroundings } from "../client/surroundings";
 import { Watch } from "../client/watch";
 import { Cell } from "./cell";
-import type { Command } from "./command";
+import type { Command, Give } from "./command";
 import { questionOf, type Question } from "./dialogs";
-import { pageOf, Pages, PATHS, taskPath, type Page } from "./pages";
-import { orderProblem, recordChanged, type ProblemView } from "./problem";
+import { doneWord, orderOf } from "./orders";
+import { invitationPath, pageOf, Pages, PATHS, taskPath, type Page } from "./pages";
+import { noteView, orderProblem, problemView, recordChanged, type ProblemView } from "./problem";
 import { chooseLanguage, Texts } from "./texts";
 
 /** Who uses the console. */
@@ -35,6 +36,15 @@ export interface Toast {
   readonly undo: (() => void) | null;
 }
 
+/**
+ * What `ornis` gives once and keeps nowhere: a one-time link and a new recovery key. It is only here,
+ * in the memory of the page, and goes when another page opens (ACS-6.2, BKP-2.2).
+ */
+export interface Handed {
+  readonly link: Invitation | null;
+  readonly key: NewRecoveryKey | null;
+}
+
 /** What the console asks of the browser around it. */
 export interface Place {
   /** Shows another address of the console. */
@@ -43,6 +53,8 @@ export interface Place {
   readonly rename: (path: string) => void;
   /** Leaves the console for an address of `ornis` that is not one of its pages. */
   readonly leave: (path: string) => void;
+  /** Opens an address of `ornis` beside this page; false when the browser refuses. */
+  readonly beside: (path: string) => boolean;
 }
 
 /** The milliseconds that a word below the page stays when nothing can be undone. */
@@ -50,6 +62,11 @@ const TOAST = 6_000;
 const SIGN_IN = "/sign-in";
 const SIGN_OUT = "/sign-out";
 const CONFIRMATION = "/confirmation";
+const NOTHING: Handed = { link: null, key: null };
+/** The pages of what is handed. */
+const KEEPS: readonly Page["name"][] = ["invitation", "recoveryKey"];
+/** The orders that give a link. */
+const LINKS: readonly string[] = ["invitePerson", "inviteAgain", "giveRegistrationLink"];
 const ORDER_REFUSED = "ORN_ADM_ORDER_REFUSED";
 
 /** The state of the console. */
@@ -66,6 +83,10 @@ export class Console {
   readonly sending = new Cell<{ readonly command: Command; readonly lost: boolean } | null>(null);
   /** Whether the language chosen is on its way, and whether the connection was lost meanwhile. */
   readonly speaking = new Cell<"no" | "sent" | "lost">("no");
+  /** What was given once, for the page that shows it. */
+  readonly handed = new Cell<Handed>(NOTHING);
+  /** Whether the page of the provider for another passkey was opened beside this one (IDP-4.11). */
+  readonly registering = new Cell(false);
   /** Changes when an order may have changed what the page shows. */
   readonly changed = new Cell(0);
 
@@ -99,6 +120,8 @@ export class Console {
     const outcome = await this.client.read("getSession");
     if (outcome.kind === "answer") {
       this.texts.set(new Texts(outcome.value.language));
+      this.client.useToken(outcome.value.token);
+      if (outcome.value.confirmed) await this.takeConfirmed();
       this.admit(outcome.value);
     } else if (outcome.kind === "signed-out") {
       this.entrance.set({ status: "out", reason: outcome.reason });
@@ -108,6 +131,21 @@ export class Console {
         if (this.entrance.get().status === "failed") void this.identify();
       });
     }
+  }
+
+  /** The answer of the order that a fresh sign-in confirmed (ADM-1.8), before its page is drawn. */
+  private async takeConfirmed(): Promise<void> {
+    const outcome = await this.client.order("takeConfirmed");
+    if (outcome.kind !== "done" || outcome.given === undefined) return;
+    const confirmed: Confirmed = outcome.given;
+    const texts = this.texts.get();
+    this.handed.set({ link: confirmed.link, key: confirmed.recovery_key });
+    if (confirmed.problem !== null) this.trouble.set(problemView(confirmed.problem, null, texts));
+    if (confirmed.state === "refused") return;
+    const [note] = confirmed.notes;
+    if (note !== undefined) this.trouble.set(noteView(note, texts));
+    const word = doneWord(confirmed, texts);
+    if (word !== "") this.tell(word);
   }
 
   /** Lets a person in, to the whole section or only to the record; or says that neither is theirs (ADM-1.1). */
@@ -125,7 +163,10 @@ export class Console {
   open(path: string): void {
     this.trouble.set(null);
     this.question.set(null);
-    this.page.set(pageOf(path));
+    const page = pageOf(path);
+    if (!KEEPS.includes(page.name)) this.handed.set(NOTHING);
+    this.registering.set(false);
+    this.page.set(page);
     const entrance = this.entrance.get();
     if (entrance.status === "in" || entrance.status === "refused") this.admit(entrance.session);
   }
@@ -172,6 +213,21 @@ export class Console {
     this.follow(command, outcome);
   }
 
+  /** Gives an order whose outcome the page itself says. */
+  carry(command: Give): Promise<OrderOutcome> {
+    return this.give(command, () => undefined);
+  }
+
+  /** Opens an address of `ornis` beside this page, or in its place when the browser refuses. */
+  openBeside(path: string): void {
+    if (!this.place.beside(path)) this.place.leave(path);
+  }
+
+  /** Opens another page. */
+  show(path: string): void {
+    this.place.go(path);
+  }
+
   /** Closes the question without doing anything. */
   dismiss(): void {
     if (this.sending.get() === null) this.question.set(null);
@@ -198,6 +254,7 @@ export class Console {
    */
   async signOut(): Promise<void> {
     this.entrance.set({ status: "leaving" });
+    this.handed.set(NOTHING);
     for (;;) {
       const outcome = await this.client.order("signOut");
       if (outcome.kind === "done" || outcome.kind === "signed-out") break;
@@ -227,6 +284,7 @@ export class Console {
   }
 
   private end(failure: Ending): void {
+    if (failure.kind === "signed-out") this.handed.set(NOTHING);
     if (failure.kind === "signed-out") this.entrance.set({ status: "out", reason: failure.reason });
     else if (failure.kind === "absent") this.page.set({ name: "absent" });
     else void this.recheck();
@@ -253,28 +311,16 @@ export class Console {
   }
 
   private give(command: Command, lost: (isLost: boolean) => void): Promise<OrderOutcome> {
-    switch (command.do) {
-      case "back-up":
-        return this.client.order("startBackup", {}, lost);
-      case "start-service":
-        return this.client.order("startService", { path: { service: command.service } }, lost);
-      case "answer-notice":
-        return this.client.order("answerNotice", { path: { notice: command.notice }, body: { answer: command.answer } }, lost);
-      case "open-devices":
-        return this.client.order("openToDevices", {}, lost);
-      case "review-record":
-        return this.client.order("reviewRecord", { body: { head: command.head } }, lost);
-      case "uninstall":
-        return this.client.order("uninstall", {}, lost);
-      case "ask-back-up":
-      case "ask-devices":
-      case "ask-review":
-      case "ask-uninstall":
-        return Promise.resolve({ kind: "done" });
-    }
+    const order = orderOf(command);
+    if (order === null) return Promise.resolve({ kind: "done" });
+    return this.client.order(order.name, order.details, lost);
   }
 
   private follow(command: Command, outcome: OrderOutcome): void {
+    if (outcome.kind === "confirm" && command.do === "give" && command.order === "addPasskey" && this.place.beside(CONFIRMATION)) {
+      this.registering.set(true);
+      return;
+    }
     if (outcome.kind === "confirm") {
       // The question stays, with its button waiting, until the browser leaves for the sign-in.
       this.sending.set({ command, lost: false });
@@ -283,7 +329,7 @@ export class Console {
     }
     this.question.set(null);
     if (outcome.kind === "task") this.place.go(taskPath(outcome.task));
-    else if (outcome.kind === "done") this.finish(command);
+    else if (outcome.kind === "done") this.finish(command, outcome.given);
     else if (command.do === "review-record" && outcome.kind === "problem" && outcome.problem?.code === ORDER_REFUSED) {
       this.changed.set(this.changed.get() + 1);
       this.trouble.set(recordChanged(outcome.problem, this.texts.get()));
@@ -291,16 +337,49 @@ export class Console {
   }
 
   /** Says why an order did nothing, or ends the page when the session or the role is no more. */
-  private explain(outcome: OrderOutcome, repeat: Command | null): void {
+  explain(outcome: OrderOutcome, repeat: Command | null): void {
     if (outcome.kind === "signed-out" || outcome.kind === "not-allowed") this.end(outcome);
     else this.trouble.set(orderProblem(outcome, repeat, this.texts.get()));
   }
 
-  private finish(command: Command): void {
+  /** What follows an order that is done; `given`, what it answered once. */
+  private finish(command: Command, given: unknown): void {
     this.changed.set(this.changed.get() + 1);
+    if (command.do === "give") {
+      this.finishGiven(command, given);
+      return;
+    }
     if (command.do !== "answer-notice") return;
+    if (command.answer === "reviewed") {
+      this.tell(this.texts.get().say("progress.done"));
+      return;
+    }
     const key = command.answer === "not_wanted" ? "notices.not-wanted-done" : "progress.done";
     this.tell(this.texts.get().say(key), () => void this.reopen(command.notice));
+  }
+
+  private finishGiven({ order, after = {} }: Give, given: unknown): void {
+    const { to, say, undo } = after;
+    if (LINKS.includes(order)) {
+      const link = (given ?? null) as Invitation | null;
+      if (link === null) this.tell(this.texts.get().say("invitation.gone"));
+      this.place.go(link === null ? PATHS.people : invitationPath(link.person));
+      // After the page changed, which forgets what the one before had.
+      this.handed.set({ link, key: null });
+      return;
+    }
+    if (order === "makeRecoveryKey") {
+      this.handed.set({ link: null, key: (given ?? null) as NewRecoveryKey | null });
+      if (given === undefined) this.tell(this.texts.get().say("recovery-key.gone"));
+    }
+    if (to !== undefined) this.place.go(to);
+    if (say !== undefined) this.tell(say, undo === undefined ? null : () => void this.revert(undo));
+  }
+
+  /** Gives the order that undoes the last one. */
+  private async revert(undo: Give): Promise<void> {
+    this.hush();
+    await this.run(undo);
   }
 
   private async reopen(notice: string): Promise<void> {

@@ -8,6 +8,8 @@ import "../generated/tokens.css";
 import "./styles/base.css";
 import "./styles/controls.css";
 import "./styles/parts.css";
+import "./styles/forms.css";
+import "./styles/sheets.css";
 import "./styles/pages.css";
 import "./styles/themes.css";
 import { mount } from "svelte";

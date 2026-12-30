@@ -12,6 +12,7 @@ import { fullMoment, hourWithZone, type Present } from "./time";
 
 const MARKS = { waiting: "waiting", running: "running", done: "ok", attention: "attention", failed: "bad" } as const;
 const BACKUP_TITLES = ["progress.title.backup", "progress.title.backup.finished", "progress.title.backup.failed"] as const;
+const RESTORE_TITLES = ["restore.title.running", "restore.done", "restore.title.failed"] as const;
 const TITLES = ["console.task.title.running", "console.task.title.finished", "console.task.title.failed"] as const;
 const NEARLY = 20;
 const MINUTE = 60;
@@ -36,13 +37,17 @@ export interface Progress {
 
 /** The kinds with sentences of their own. */
 const isBackup = (task: Task): boolean => task.kind === "backup";
+export const isRestore = (task: Task): boolean => task.kind === "restore" || task.kind === "restore_undo";
+
+/** An undo is a restore of the archive, with its same steps (BKP-5.5). */
+const stepsOf = (kind: string): string => (kind === "restore_undo" ? "restore" : kind);
 
 /** The steps, with their names; none when this version does not know them all. */
 export function stepViews(kind: string, steps: readonly TaskStep[], texts: Texts): readonly StepView[] {
-  const known = steps.every(({ step }) => isTextKey(`step.${kind}.${step}`));
+  const known = steps.every(({ step }) => isTextKey(`step.${stepsOf(kind)}.${step}`));
   if (!known) return [];
   return steps.map(({ step, state, parameters }) => {
-    const name = `step.${kind}.${step}`;
+    const name = `step.${stepsOf(kind)}.${step}`;
     // Until it ends, a step says what it will do; what it did, only then.
     const words = `${name}.${state === "running" ? "waiting" : state}`;
     return {
@@ -79,10 +84,20 @@ export function progressOf(task: Task, texts: Texts): Progress {
   };
 }
 
-/** The title of the page: what is being done, or how it ended. */
+/** The title and the words of the page of a task that asks something, or that has a page of its own. */
+function ownHead(task: Task, texts: Texts): { readonly title: string; readonly lead: string } | null {
+  if (task.kind === "devices") return { title: texts.say("devices.title"), lead: texts.say("devices.lead") };
+  if (task.state === "running" && task.question !== null) {
+    return { title: texts.say(`restore.${task.question}.title`), lead: texts.say(`restore.${task.question}.lead`) };
+  }
+  if (task.kind === "keys" && task.state === "finished") return { title: texts.say("keys.done"), lead: texts.say("keys.done-lead") };
+  return null;
+}
+
+/** The title of a task: what is being done, or how it ended. */
 export function taskTitle(task: Task, texts: Texts): string {
   const values = { task: taskName(task.kind, texts) };
-  const [running, finished, failed] = isBackup(task) ? BACKUP_TITLES : TITLES;
+  const [running, finished, failed] = isBackup(task) ? BACKUP_TITLES : isRestore(task) ? RESTORE_TITLES : TITLES;
   if (task.state === "running") return texts.say(running, values);
   return texts.say(task.state === "finished" ? finished : failed, values);
 }
@@ -125,12 +140,16 @@ function promiseOf(task: Task, texts: Texts): string {
   if (task.state === "finished") return isBackup(task) ? texts.say("progress.backup-test") : "";
   if (task.state !== "running") return "";
   const close = texts.say(isBackup(task) ? "progress.close-backup" : "console.task.close-page");
+  // What a person does meanwhile on that computer is lost if the task is undone (PRC-7.8).
+  if (task.wait) return `${texts.say("task.wait")} ${close}`;
   return task.pauses ? close : `${close} ${texts.say("progress.dashboards-work")}`;
 }
 
 function interruption(task: Task, texts: Texts): string {
   const values = { task: taskName(task.kind, texts) };
   if (task.state === "undone") return texts.say("task.undone", values);
+  // Before the services open, a step that fails puts back what was there (BKP-5.7).
+  if (task.state === "failed" && isRestore(task)) return texts.say("restore.as-before");
   return task.state === "finished" && task.interrupted ? texts.say("task.finished", values) : "";
 }
 
@@ -138,6 +157,8 @@ function interruption(task: Task, texts: Texts): string {
 export function originOf(kind: string, texts: Texts): { readonly title: string; readonly to: Path } {
   if (kind === "backup") return { title: texts.say("backups.title"), to: PATHS.backups };
   if (kind === "devices") return { title: texts.say("address.title"), to: PATHS.address };
+  if (kind === "restore" || kind === "restore_undo") return { title: texts.say("restore.title"), to: PATHS.restore };
+  if (kind === "keys") return { title: texts.say("other.keys"), to: PATHS.keys };
   if (kind === "service_start") return { title: texts.say("services.title"), to: PATHS.services };
   return { title: texts.say("home.title"), to: PATHS.home };
 }
@@ -163,8 +184,7 @@ export function taskView(task: Task, present: Present, texts: Texts): TaskView {
   const origin = originOf(task.kind, texts);
   const good = task.state === "finished";
   return {
-    title: taskTitle(task, texts),
-    lead: leadOf(task, present, texts),
+    ...(ownHead(task, texts) ?? { title: taskTitle(task, texts), lead: leadOf(task, present, texts) }),
     ended: task.state !== "running",
     good,
     progress: progressOf(task, texts),

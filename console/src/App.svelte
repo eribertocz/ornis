@@ -8,6 +8,19 @@
   import Failed from "./screens/Failed.svelte";
   import SigningOut from "./screens/SigningOut.svelte";
   import { provide } from "./page/context";
+  import BackupSettings from "./screens/BackupSettings.svelte";
+  import CheckCode from "./screens/CheckCode.svelte";
+  import Guide from "./screens/Guide.svelte";
+  import InvitationPage from "./screens/InvitationPage.svelte";
+  import Invite from "./screens/Invite.svelte";
+  import Keys from "./screens/Keys.svelte";
+  import Passkey from "./screens/Passkey.svelte";
+  import Pause from "./screens/Pause.svelte";
+  import People from "./screens/People.svelte";
+  import Person from "./screens/Person.svelte";
+  import RecoveryKey from "./screens/RecoveryKey.svelte";
+  import Restore from "./screens/Restore.svelte";
+  import Seals from "./screens/Seals.svelte";
   import Absent from "./screens/Absent.svelte";
   import Address from "./screens/Address.svelte";
   import Backups from "./screens/Backups.svelte";
@@ -59,6 +72,32 @@
     <OtherTasks />
   {:else if page.name === "report"}
     <Report />
+  {:else if page.name === "guide"}
+    <Guide />
+  {:else if page.name === "backupSettings"}
+    <BackupSettings />
+  {:else if page.name === "checkCode"}
+    <CheckCode />
+  {:else if page.name === "seals"}
+    <Seals />
+  {:else if page.name === "restore"}
+    <Restore />
+  {:else if page.name === "keys"}
+    <Keys />
+  {:else if page.name === "recoveryKey"}
+    <RecoveryKey />
+  {:else if page.name === "pause"}
+    <Pause />
+  {:else if page.name === "people"}
+    <People />
+  {:else if page.name === "invite"}
+    <Invite />
+  {:else if page.name === "passkey"}
+    <Passkey />
+  {:else if page.name === "person"}
+    <Person person={page.person} />
+  {:else if page.name === "invitation"}
+    <InvitationPage person={page.person} />
   {:else if page.name === "task"}
     <TaskPage task={page.task} />
   {:else}

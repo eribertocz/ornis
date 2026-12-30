@@ -15,9 +15,11 @@
     section?: { icon: IconName; key: string };
     back?: { title: string; to: Path };
     narrow?: boolean;
+    /** What takes the place of the icon, such as the letters of a person. */
+    face?: Snippet;
     children: Snippet;
   }
-  const { title, lead = "", section, back, narrow = false, children }: Props = $props();
+  const { title, lead = "", section, back, narrow = false, face, children }: Props = $props();
   const { texts, entrance } = around().console;
   const way = $derived(back ?? { title: $texts.say("app.back-home"), to: "/" as const });
 </script>
@@ -30,6 +32,7 @@
   {/if}
   <div class="heading">
     {#if section}<span class="tile" data-share="{section.key}-icon"><Icon name={section.icon} size="large" /></span>{/if}
+    {@render face?.()}
     <div class="stack-4">
       <h1 tabindex="-1"><span data-share={section && `${section.key}-title`}>{title}</span></h1>
       {#if lead !== ""}<p class="muted">{lead}</p>{/if}

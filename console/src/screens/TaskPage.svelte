@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import DevicesTask from "../components/DevicesTask.svelte";
+  import Loaded from "../components/Loaded.svelte";
+  import NewCode from "../components/NewCode.svelte";
   import ProblemMessage from "../components/ProblemMessage.svelte";
   import PlainButton from "../components/PlainButton.svelte";
+  import RestoreTask from "../components/RestoreTask.svelte";
   import Shell from "../components/Shell.svelte";
   import TaskProgress from "../components/TaskProgress.svelte";
   import Waiting from "../components/Waiting.svelte";
-  import { taskView } from "../logic/task";
+  import { isRestore, taskView } from "../logic/task";
   import { unloadedView } from "../logic/unloaded";
   import { around } from "../page/context";
 
@@ -28,9 +31,17 @@
   {@const present = { clock: $watched.task.clock, elapsed: Math.max(0, $now - $watched.at) }}
   {@const view = taskView($watched.task, present, $texts)}
   {@const devices = $watched.task.kind === "devices"}
-  <Shell title={devices ? $texts.say("devices.title") : view.title} lead={devices ? $texts.say("devices.lead") : view.lead} back={view.origin} narrow={!devices}>
+  {@const restore = isRestore($watched.task)}
+  {@const rotated = $watched.task.kind === "keys" && view.good}
+  <Shell title={view.title} lead={view.lead} back={view.origin} narrow={!devices && !restore && !rotated}>
     {#if devices}
       <DevicesTask task={$watched.task} {view} lost={$watched.lost} onretry={() => void watch.start()} />
+    {:else if restore}
+      <RestoreTask task={$watched.task} {view} lost={$watched.lost} onretry={() => void watch.start()} />
+    {:else if rotated}
+      <Loaded name="getKeys">
+        {#snippet children(keys)}<NewCode {keys} />{/snippet}
+      </Loaded>
     {:else}
       <TaskProgress task={$watched.task} {view} lost={$watched.lost} onretry={() => void watch.start()} />
     {/if}

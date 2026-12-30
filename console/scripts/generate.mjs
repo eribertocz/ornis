@@ -1,10 +1,11 @@
-// Writes `generated/`: the tokens as CSS, the client of the interface, the texts and the icons.
+// Writes `generated/`: the tokens as CSS, the client of the interface, the texts, the icons and the ink of the logo.
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONSOLE, read, readFromRepository } from "./files.mjs";
 import * as icons from "./generate/icons.mjs";
 import * as client from "./generate/interface.mjs";
+import * as logo from "./generate/logo.mjs";
 import * as texts from "./generate/texts.mjs";
 import * as tokens from "./generate/tokens.mjs";
 
@@ -31,6 +32,7 @@ function main() {
     "interface.ts": client.moduleOf(JSON.parse(readFromRepository("crates/ornis-console/openapi.json"))),
     "texts.ts": texts.moduleOf(languages()),
     "icons.ts": icons.moduleOf(),
+    "logo.ts": logo.moduleOf(),
   };
   mkdirSync(join(CONSOLE, "generated"), { recursive: true });
   for (const [name, content] of Object.entries(files)) {

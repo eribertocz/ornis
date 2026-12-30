@@ -6,6 +6,9 @@ const PLACEHOLDER = /\{([a-z][a-z_]*)(?=[,}])/g;
 /** The familiar address, which the product never uses. The last ones are verbs of a button. */
 const FAMILIAR = /(?<!\p{L})(?:t[uú]s?|te|contigo|ti|vos|puedes|quieres|tienes|debes|haz|elige|pulsa|escribe|espera un|abre)(?!\p{L})/iu;
 
+/** Verbs of the list whose subject is a thing and not the person: approved sentences of the sketch, each whole. */
+const OF_A_THING = new Set(["Abre las copias de seguridad.", "Abre todas las copias de seguridad de esta instalación.", "Ornis solo se abre en esta computadora"]);
+
 const namesOf = (text) => [...new Set([...text.matchAll(PLACEHOLDER)].map((one) => one[1]))].sort().join(" ");
 
 function balanced(text) {
@@ -36,7 +39,7 @@ export function catalogProblems(languages) {
       else if (namesOf(one) !== namesOf(two)) found.push(`${key} has other placeholders in ${other}`);
     }
   }
-  for (const [key, text] of Object.entries(languages.es ?? {})) if (FAMILIAR.test(text)) found.push(`es: ${key} does not address the person as usted`);
+  for (const [key, text] of Object.entries(languages.es ?? {})) if (FAMILIAR.test(text) && !OF_A_THING.has(text)) found.push(`es: ${key} does not address the person as usted`);
   return found;
 }
 

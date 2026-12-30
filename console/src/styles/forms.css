@@ -1,0 +1,153 @@
+/* What a person chooses and types. */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  min-block-size: var(--row-comfortable);
+  padding: var(--space-16);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-touch) var(--easing-enter),
+    border-color var(--duration-touch) var(--easing-enter);
+}
+.choice:hover {
+  background-color: var(--color-surface-sunken);
+}
+.choice:has(input:checked) {
+  border-color: var(--color-action);
+  background-color: var(--color-selection);
+  box-shadow: inset 0 0 0 var(--stroke-1) var(--color-action);
+}
+.choice:has(input:checked) .muted {
+  color: var(--color-text);
+}
+.choice:has(input:focus-visible) {
+  outline: var(--stroke-focus) solid var(--color-focus);
+  outline-offset: var(--stroke-focus-offset);
+}
+.choice input {
+  flex: none;
+  inline-size: var(--icon-20);
+  block-size: var(--icon-20);
+  margin: var(--space-2) 0 0;
+  accent-color: var(--color-action);
+  cursor: pointer;
+}
+.choice input:focus-visible {
+  outline: none;
+}
+.badge {
+  justify-self: start;
+  margin-block-start: var(--space-4);
+  padding: var(--space-2) var(--space-8);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--font-size-label-font-size);
+  font-weight: var(--font-size-label-font-weight);
+  line-height: var(--font-size-label-line-height);
+}
+legend:not(.hidden) {
+  padding-block-end: var(--space-12);
+}
+.stack-8 > legend:not(.hidden) {
+  padding-block-end: var(--space-8);
+}
+.option .icon:not(.tick) {
+  color: var(--color-text-muted);
+}
+.option input:checked + span .icon {
+  color: var(--color-action);
+}
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.field-row > label {
+  font-weight: var(--font-size-panel-title-font-weight);
+}
+.control {
+  position: relative;
+  margin-block-start: var(--space-4);
+}
+.field {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--row-comfortable);
+  margin: 0;
+  padding: var(--space-8) var(--space-32) var(--space-8) var(--space-12);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  transition: border-color var(--duration-touch) var(--easing-enter);
+}
+textarea.field {
+  padding-block: var(--space-12);
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.field:hover {
+  border-color: var(--color-text-muted);
+}
+.field[aria-invalid="true"],
+.slot[aria-invalid="true"] {
+  border-color: var(--color-negative);
+  box-shadow: inset 0 0 0 var(--stroke-1) var(--color-negative);
+}
+.valid {
+  position: absolute;
+  inset-block-start: var(--space-12);
+  inset-inline-end: var(--space-8);
+  color: var(--color-positive);
+  pointer-events: none;
+}
+/* Its line is kept free, so that nothing moves when there is something to say. */
+.field-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-block-size: calc(var(--font-size-text-font-size) * var(--font-size-text-line-height));
+  color: var(--color-negative);
+}
+.field-problem > .icon {
+  margin-block-start: var(--space-4);
+}
+button.link {
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: start;
+}
+/* What arrives in a page that is already there. */
+.arrives {
+  animation: rise var(--duration-open) var(--easing-enter);
+}
+/* A check draws itself: one stroke and then the other. */
+@media (prefers-reduced-motion: no-preference) {
+  .valid .tick line,
+  .arrival.arrived .tick line {
+    transform-box: view-box;
+    animation: stroke var(--duration-touch) var(--easing-enter) backwards;
+  }
+  .valid .tick .first,
+  .arrival.arrived .tick .first {
+    transform-origin: 17% 50%;
+  }
+  .valid .tick .second,
+  .arrival.arrived .tick .second {
+    transform-origin: 38% 71%;
+    animation-delay: var(--duration-touch);
+  }
+}
+@keyframes stroke {
+  from {
+    transform: scale(0);
+  }
+}

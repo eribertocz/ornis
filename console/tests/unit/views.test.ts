@@ -22,7 +22,7 @@ const PRODUCT = new Pages(AVAILABLE);
 const words = (runs: readonly { readonly text: string }[]): string => runs.map((run) => run.text).join("");
 
 function notice(over: Partial<Notice>): Mutable<Notice> {
-  return { notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, ...over };
+  return { notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, reviewable: false, ...over };
 }
 
 describe("the first screen", () => {

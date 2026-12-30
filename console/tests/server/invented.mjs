@@ -10,7 +10,7 @@ import { problems } from "./schema.mjs";
 
 const DOCUMENT = JSON.parse(readFromRepository("crates/ornis-console/openapi.json"));
 const HEADERS = JSON.parse(read("security-headers.json"));
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml" };
 const PROBLEM = "application/problem+json";
 
 const routes = operationsOf(DOCUMENT).map(([name, method, path, operation]) => ({
@@ -250,7 +250,6 @@ export class InventedServer {
 
   /** The files of the build; any other address is a page of the console. */
   async file(pathname, response) {
-    if (pathname === "/favicon.ico") return void response.writeHead(204).end();
     const extension = extname(pathname);
     const known = pathname.startsWith("/assets/") && TYPES[extension];
     const path = known ? normalize(pathname) : "/index.html";

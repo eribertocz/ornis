@@ -13,7 +13,7 @@
 [data-theme="dark"] .card .row:hover {
   background-color: var(--color-surface);
 }
-[data-theme^="high-contrast"] :is(.mark, .message, .avatar, .tile, .seal, .arrival) {
+[data-theme^="high-contrast"] :is(.mark, .message, .avatar, .tile, .seal, .arrival, .sheet, .camera) {
   border: var(--stroke-1) solid currentColor;
 }
 [data-theme^="high-contrast"] .bar {
@@ -34,6 +34,12 @@
   }
   [data-share="backups-title"] {
     view-transition-name: backups-title;
+  }
+  [data-share="people-icon"] {
+    view-transition-name: people-icon;
+  }
+  [data-share="people-title"] {
+    view-transition-name: people-title;
   }
   [data-share="address-icon"] {
     view-transition-name: address-icon;
@@ -79,6 +85,7 @@
 @media (prefers-reduced-motion: reduce) {
   .spin,
   dialog,
+  .arrives,
   .waiting {
     animation: none;
   }
@@ -96,12 +103,14 @@
     border: var(--stroke-2) solid ButtonText;
   }
   /* A color of the system, and not an outline, which is how the focus is seen. */
-  .option input:checked + span {
+  .option input:checked + span,
+  .choice:has(input:checked) {
     background-color: SelectedItem;
     color: SelectedItemText;
     forced-color-adjust: none;
   }
-  .option input:checked + span .tick {
+  .option input:checked + span .tick,
+  .choice:has(input:checked) :is(.muted, .badge) {
     color: inherit;
   }
   .bar {
@@ -131,6 +140,14 @@
   .row .go {
     display: none;
   }
+  /* A sheet goes alone to the paper. */
+  body:has(.paper) :is(.top, .heading, .paper-bar, .rail, .toast, .trouble) {
+    display: none;
+  }
+  .paper {
+    padding: 0;
+    border: 0;
+  }
   .report {
     max-block-size: none;
     overflow: visible;
@@ -143,5 +160,27 @@
   body,
   html {
     background: none;
+  }
+}
+
+/* The logo on each ground (EXP-7.7): one of its three drawings. */
+.logo .on-dark,
+.logo .ink,
+[data-theme$="dark"] .logo .on-light,
+[data-theme^="high-contrast"] .logo .on-light,
+[data-theme^="high-contrast"] .logo .on-dark {
+  display: none;
+}
+[data-theme="dark"] .logo .on-dark,
+[data-theme^="high-contrast"] .logo .ink {
+  display: block;
+}
+@media (forced-colors: active), print {
+  .logo .on-light,
+  [data-theme] .logo .on-dark {
+    display: none;
+  }
+  .logo .ink {
+    display: block;
   }
 }

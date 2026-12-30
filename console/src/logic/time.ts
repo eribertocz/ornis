@@ -4,6 +4,7 @@
  */
 
 import type { Clock, Moment } from "../../generated/interface";
+import { whole } from "./shown";
 import type { Texts } from "./texts";
 
 const SECOND = 1000;
@@ -25,7 +26,7 @@ export function age(moment: Moment, present: Present): number {
 }
 
 /** `2026-12-23`. */
-export const dayOf = (moment: Moment): string => moment.slice(0, 10);
+export const dayOf = (moment: Moment): string => whole(moment.slice(0, 10));
 
 /** `02:30`. */
 export const hourOf = (moment: Moment): string => moment.slice(11, 16);
@@ -53,9 +54,9 @@ export function momentOf(present: Present): Moment {
 
 /** The local date some days after that of the present. */
 function dayAt(present: Present, days: number): string {
-  const date = new Date(`${dayOf(momentOf(present))}T00:00:00Z`);
+  const date = new Date(`${momentOf(present).slice(0, 10)}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+  return dayOf(date.toISOString());
 }
 
 /** An age inside a sentence, "12 seconds ago", for what is checked again and again. */

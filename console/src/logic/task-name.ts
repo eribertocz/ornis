@@ -7,6 +7,12 @@ const NAMES = {
   devices: "console.task.exposure",
   service_start: "console.task.restart",
   uninstall: "console.task.uninstall",
+  restore: "console.task.restore",
+  restore_undo: "console.task.restore",
+  keys: "console.task.keys",
+  recovery_key: "console.task.recovery-key",
+  person: "console.task.person",
+  pause: "console.task.pause",
 } as const;
 
 /** The name; a general one for a kind of a later version. */

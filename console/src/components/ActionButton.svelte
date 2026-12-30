@@ -26,7 +26,7 @@
   {:else if icon}
     <Icon name={icon} />
   {/if}
-  <span class="words">{action.label}</span>
+  <span class="words">{busy && action.waiting ? action.waiting : action.label}</span>
 {/snippet}
 
 {#if "to" in action.target}

@@ -19,7 +19,7 @@ export interface NoticeView {
   readonly step: string;
   /** Null while the page where it is solved does not exist (ADM-2.5). */
   readonly action: Action | null;
-  /** How it is closed; null for a severe one, which only its solution ends (NTC-1.4). */
+  /** How it is closed; null for a severe one, which only its solution ends (NTC-1.4), unless that is its review. */
   readonly close: Action | null;
 }
 
@@ -72,6 +72,8 @@ function solve(notice: Notice, pages: Pages, texts: Texts): Action | null {
 }
 
 function closing(notice: Notice, texts: Texts): Action | null {
+  // What only a person can settle, once it found out who did it (IDP-4.11, BKP-2.11).
+  if (notice.reviewable) return command(texts.say("console.record.review"), { do: "answer-notice", notice: notice.notice, answer: "reviewed" });
   if (notice.severity === "severe") return null;
   const answer = notice.refusable ? "not_wanted" : "closed";
   const refusal = notice.text === SECOND_PASSKEY ? "notices.not-wanted-passkey" : "console.notice.not-wanted";
