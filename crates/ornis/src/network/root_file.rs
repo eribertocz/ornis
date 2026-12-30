@@ -97,9 +97,9 @@ fn head(mut read: impl FnMut(&mut [u8]) -> io::Result<usize>) -> Option<Vec<u8>>
     None
 }
 
-/// The root certificate that is served, in DER.
+/// The root certificate that is served, in DER, and whether another device received it.
 #[derive(Clone, Debug, Default)]
-pub struct ServedRoot(Arc<Mutex<Vec<u8>>>);
+pub struct ServedRoot(Arc<Mutex<Vec<u8>>>, Arc<AtomicBool>);
 
 impl ServedRoot {
     /// Serve `der` from now on.
@@ -110,6 +110,17 @@ impl ServedRoot {
     fn get(&self) -> Vec<u8> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
+
+    /// Whether another device received it since the last question (INS-5.5).
+    pub fn has_arrived(&self) -> bool {
+        self.1.swap(false, Ordering::SeqCst)
+    }
+}
+
+/// Whether a connection from `device` to the address `own` of this computer comes from another one: a computer that asks
+/// for its own address does it from that same address.
+fn is_another(device: IpAddr, own: IpAddr) -> bool {
+    !device.is_loopback() && device != own
 }
 
 /// The devices that are answered now, each once for each connection.
@@ -188,8 +199,14 @@ impl RootServer {
                     });
                     if let Some(asked) = asked {
                         let _limited = connection.set_write_timeout(Some(LIMIT));
+                        let (reply, certificate) = (reply_to(&asked), root.get());
                         // A device that went away needs no answer.
-                        let _sent = connection.write_all(&written(reply_to(&asked), &root.get()));
+                        let is_sent = connection.write_all(&written(reply, &certificate)).is_ok();
+                        let own = connection.local_addr();
+                        let is_another = own.is_ok_and(|own| is_another(device.ip(), own.ip()));
+                        if is_sent && is_another && !certificate.is_empty() && matches!(reply, Reply::Root { .. }) {
+                            root.1.store(true, Ordering::SeqCst);
+                        }
                     }
                     drop(place);
                 });
@@ -232,6 +249,14 @@ mod tests {
         assert_eq!(held.len(), DEVICES);
         drop(held);
         assert!(devices.list().is_empty() && devices.place(at(1)).is_some());
+    }
+
+    #[test]
+    fn net_1_6_and_ins_5_5_only_a_request_from_another_address_is_a_device_that_arrived() {
+        let at = |address: [u8; 4]| IpAddr::from(address);
+        assert!(is_another(at([192, 168, 1, 7]), at([192, 168, 1, 2])));
+        assert!(!is_another(at([192, 168, 1, 2]), at([192, 168, 1, 2])));
+        assert!(!is_another(at([127, 0, 0, 1]), at([127, 0, 0, 1])));
     }
 
     #[test]

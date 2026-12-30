@@ -220,6 +220,8 @@ fn arrives_through(office: &SecondComputer, others: &dyn Fn()) {
     let connect = |_| std::net::TcpStream::connect((own, ROOT_PORT)).expect("connected");
     let held: Vec<_> = (0..40).map(connect).collect();
     std::thread::sleep(Duration::from_millis(500));
+    let arrived = |watch: &mut NetworkWatch| watch.look().contains(&Change::Solved(Cause::NoDevice));
+    assert!(!arrived(&mut watch), "only this computer asked until now");
     let received = office.received(OWN);
     drop(held);
     assert!(
@@ -227,6 +229,7 @@ fn arrives_through(office: &SecondComputer, others: &dyn Fn()) {
         "{}",
         String::from_utf8_lossy(&received)
     );
+    assert!(arrived(&mut watch) && !arrived(&mut watch), "told once (NET-1.6)");
     assert!(office.received(OWN_PUBLIC).is_empty(), "a public address is refused");
     assert_eq!(office.heard(OTHER_PUBLIC, &host), None);
     firewall.remove(&plan).expect("removed");
