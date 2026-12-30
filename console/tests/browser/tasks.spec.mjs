@@ -22,7 +22,7 @@ const typeSheet = async (page) => {
   await field(page, "restore.code").fill(SHEET.code.replaceAll(":", " ").toLowerCase());
 };
 
-test("bkp_5_1 adm_1_8 a restore: the file, its sheet, the reading, the effect, the fresh sign-in, the people and the outcome", async ({ page, open }) => {
+test("bkp_5_1 adm_1_8 prc_7_8 a restore: the file, its sheet, the reading, the effect, the fresh sign-in, the people and the outcome", async ({ page, open }) => {
   const server = await start(open, "/restore");
   // What the file is, before anything is asked.
   await expect(page.getByRole("main")).toContainText(FILE.file);

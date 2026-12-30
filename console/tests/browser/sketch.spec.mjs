@@ -94,16 +94,19 @@ async function walk(page, keys) {
     // The camera of the sketch takes a moment, as a real one does.
     if (key === "restore.scan") await page.getByText(say("restore.scanned")).filter({ visible: true }).first().waitFor();
   }
-  return page.evaluate(() => document.querySelectorAll("main:not(.ghost) :is(input, textarea, select), dialog[open] :is(input, textarea, select)").length);
 }
+
+/** The fields of the page where the task ends, once it is there and the page before it is gone. */
+const fields = (page) => page.locator("main:not(.ghost) :is(input, textarea, select), dialog[open] :is(input, textarea, select)");
 
 for (const [task, { from, press, sketch: pressed = press, ends, during = [], fill = {}, then = () => undefined }] of Object.entries(WALKS)) {
   test(`exp_7_5 to ${task} asks no more than the sketch`, async ({ page, open, context }) => {
     await context.grantPermissions(["clipboard-write"]);
     const sketch = await context.newPage();
     await sketch.goto(`${SKETCH}#${from}/es/light`);
-    const inSketch = await walk(sketch, pressed);
+    await walk(sketch, pressed);
     await expect(sketch.getByText(say(ends)).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
+    const inSketch = await fields(sketch).count();
 
     const server = await new InventedServer().start();
     STORIES[from][1](server);
@@ -112,11 +115,12 @@ for (const [task, { from, press, sketch: pressed = press, ends, during = [], fil
     then(server);
     await page.bringToFront();
     for (const [label, value] of Object.entries(fill)) await page.getByLabel(say(label), { exact: true }).fill(value);
-    const inConsole = await walk(page, press);
+    await walk(page, press);
     if (during.length > 0) await expect(page).toHaveURL(new RegExp(`/tasks/${TASK}$`));
     for (const state of during) server.tell(state);
     await expect(page.getByText(say(ends)).filter({ visible: true }).first()).toBeVisible();
-    expect(inConsole).toBeLessThanOrEqual(inSketch);
+    await page.waitForFunction(() => document.getAnimations().length === 0);
+    expect(await fields(page).count()).toBeLessThanOrEqual(inSketch);
     expect(press.length).toBeLessThanOrEqual(pressed.length);
   });
 }
