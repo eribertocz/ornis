@@ -130,6 +130,14 @@ keys! {
     FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
     FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
     FOLDER_REFUSED_NOT_MOUNTED = "error.folder-refused.next.not-mounted-at-start";
+    PAGE_PAUSED_TITLE = "page.paused.title";
+    PAGE_PAUSED_NEXT = "page.paused.next";
+    PAGE_PAUSED_MANAGE = "page.paused.manage";
+    PAGE_PAUSED_CONSOLE = "page.paused.console";
+    PAGE_MAINTENANCE_TITLE = "page.maintenance.title";
+    PAGE_MAINTENANCE_ZONE = "page.maintenance.zone";
+    PAGE_MAINTENANCE_NEXT = "page.maintenance.next";
+    PAGE_MAINTENANCE_CONSOLE = "page.maintenance.console";
 }
 
 keys! {

@@ -30,6 +30,7 @@ members = [
     "crates/ornis-notices",
     "crates/ornis-one-time-link",
     "crates/ornis-outbound",
+    "crates/ornis-pause-page",
     "crates/ornis-ports",
     "crates/ornis-program-inspection",
     "crates/ornis-random",

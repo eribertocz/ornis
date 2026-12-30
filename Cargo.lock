@@ -2538,6 +2538,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-pause-page"
+version = "0.2.3"
+dependencies = [
+ "aws-lc-rs",
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-durable",
+ "rcgen",
+ "rustls",
+ "rustls-pki-types",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "ornis-ports"
 version = "0.2.3"
 dependencies = [
