@@ -205,21 +205,6 @@ jobs:
           ORNIS_AGE="${RUNNER_TEMP}/age.exe" cargo test -p ornis-backup --test format --locked -- --ignored
         env:
           RUSTFLAGS: -D warnings
-      - name: Install the pinned driver and Chromium
-        if: runner.os == 'Windows' && !cancelled()
-        working-directory: tests/identity
-        run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
-      # The tests that need an administrator, which the account of this runner is: real services with
-      # their accounts (PRC-2.1, PRC-5.4, PRC-5.9). The command is that of the `system` recipe.
-      - name: Test with the rights of an administrator
-        if: runner.os == 'Windows' && !cancelled()
-        timeout-minutes: 25
-        run: cargo test -p ornis-backup-helper -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-pause-page -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
-          RUSTFLAGS: -D warnings
       # Case 3 of `spec/delivery/check.md`: the same fixture gives the report of Linux (DLV-14.6).
       - name: Compare the report of case 3 with Linux
         run: |
@@ -228,6 +213,35 @@ jobs:
         env:
           LINUX_DIGEST: ${{ needs.report.outputs.digest }}
           REPORT: ${{ runner.temp }}/case-3-report.json
+
+  # The tests of Windows that need an administrator, which the account of this runner is: real services with their accounts
+  # (PRC-2.1, PRC-5.4, PRC-5.9). They have a computer of their own beside `platforms`, whose time they would take. The command is
+  # that of the `system` recipe.
+  system-windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
+      RUSTFLAGS: -D warnings
+    steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
+      - name: Install the pinned driver and Chromium
+        working-directory: tests/identity
+        run: npm ci --ignore-scripts --no-audit --no-fund && npx playwright install chromium
+      - name: Test with the rights of an administrator
+        run: cargo test -p ornis-backup-helper -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-pause-page -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1
 
   # `reproducible` (CIN-1, CIN-2.3): the programs of a release, built twice from the same commit
   # in two directories, are byte-identical.
