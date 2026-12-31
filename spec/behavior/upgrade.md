@@ -19,7 +19,7 @@ and the commitment for security fixes.
 - **UPG-1.2.** The notice states in plain words what the row brings, whether there is a pause and
   how many minutes: for a path of several rows, the sum of their `pause_minutes`.
 - **UPG-1.3.** `ornis` downloads the files of the row into the staging folder, verifies each
-  (INS-1.3), and hands the row to the updater (PRC-5.2), which verifies again. If a file fails,
+  (INS-1.3), and hands the row to the updater (PRC-5.2), which verifies again, each part when UPG-1.24 says. If a file fails,
   nothing is applied and the console says why (`ORN_UPG_UNVERIFIED`). Before downloading it checks
   the free space (`ORN_UPG_SPACE`).
 - **UPG-1.4.** One button, a quiet hour, a warning before the pause. Until Ceyx shows notices (OPEN-4), persons are told by the page of
@@ -85,7 +85,7 @@ and the commitment for security fixes.
   verified files of the previous row are kept until the next upgrade.
 - **UPG-1.18.** BKP-5.6 does not apply to an undo before the commit: nobody could change an access since the pause,
   so the sessions stay valid.
-- **UPG-1.19.** **Several rows.** Steps 5 and 6 run for each row of the path, in order, and the services stop again between two rows. Step 4 runs once, with the
+- **UPG-1.19.** **Several rows of one version of C6** (UPG-1.24). Steps 5 and 6 run for each row of the path, in order, and the services stop again between two rows. Step 4 runs once, with the
   `ornis`, the updater and the helpers of the last row. Every other step runs once. A module reads no state but that of the rows of the path.
 - **UPG-1.20.** **Order and time of step 5.** First the tools, in byte order of their names; then the bundled provider, which migrates by itself when it
   starts; then Accipiter, Ceyx and Nucifraga. Each command and each start of steps 5 and 6 may last 60 minutes [Default], in place of the time of
@@ -96,6 +96,19 @@ and the commitment for security fixes.
 - **UPG-1.23.** **The files of `ornis`.** Its state is data: the new `ornis` takes it to its own form during step 4, and an undo returns it as it was
   (RDM-4.17). `ornis.toml` is not converted (RDM-4.14): step 1 reads it as the new version does and, when it is not valid there, stops before any
   change with the errors of CFG-1.5, so that the person corrects it by hand.
+- **UPG-1.24.** **Each row is read by its own `ornis`.** An `ornis` reads one version of C6 (DLV-1.11), so it never reads the sheets of another row:
+  1. **Before the pause.** The files of the `ornis` of the new row come first and are verified (CMP-6). `ornis` then runs that program from the staging folder, as `ornis row-plan --form 1`, with the folder of
+     the sheets, already compared with `rows[].sheets` (CMP-1.5), and a copy of `ornis.toml`. It opens no connection, writes nothing and reads nothing else of the installation. It has 60 seconds [Default] each time.
+  2. **Its answer** is one JSON object: `{"form":1,"files":[{"module","name","sha256","bytes"}],"problems":[{"code","es","en"}]}`. `files` are those of this platform that the sheets name, the ones to download and
+     compare; `problems` are what stops the upgrade, with their texts already in both languages, because the present one does not know them: a sheet that is not valid, or `ornis.toml` (UPG-1.23).
+     Every `ornis` answers the form of each row of its `upgrades_from`. Without an answer in that form, `ORN_UPG_ORNIS_FAILED`, and nothing changed.
+  3. **The updater.** The present one verifies and installs only the `ornis` of the row, its updater and its helpers (step 4 of UPG-1.10). The new one verifies again each file of the modules, with their sheets,
+     before it installs it in step 5.
+  4. **An undo reads no sheet.** Before step 4, the journal holds every place, program and service that the undo needs, and the previous `ornis` starts its own services. A return (UPG-1.9) and the restore of a
+     backup of another row (BKP-5.3) follow points 1 to 3 with the `ornis` of the row that they go to.
+  5. **A path with two versions of C6.** `rows[].delivery_contract` says it before anything is downloaded. The path is then done in parts, each of rows of one version and each a whole upgrade, with its backup and
+     its commit; the first row of another version begins the next part. The person presses one button, and the time stated is the sum. The services stay closed between two parts. When a part fails, the
+     installation stays in the last row committed, and opens it, withdrawn or not, as UPG-1.13 states.
 
 ## UPG-2 Finding a new row
 
@@ -152,7 +165,7 @@ and the commitment for security fixes.
 | `ORN_UPG_FAILED` | UPG-1.11 | A step failed; the upgrade was undone |
 | `ORN_UPG_NO_PATH` | UPG-1.16 | No tested path leads to the row |
 | `ORN_UPG_ROWS_MISSING` | UPG-1.16 | The path needs rows that are not loaded |
-| `ORN_UPG_ORNIS_FAILED` | UPG-1.7 | The new `ornis` did not answer; undone |
+| `ORN_UPG_ORNIS_FAILED` | UPG-1.7, UPG-1.24 | The new `ornis` did not answer; undone, or not begun |
 
 ## Test cases
 
@@ -186,3 +199,6 @@ and the commitment for security fixes.
 | 25 | A row whose upgrade has one more step, and one whose has one less; a power cut after each step | Before the commit, the previous row works; after it, the new one; no hold left | UPG-1.22 |
 | 24 | A power cut just after the commit, then a return | Restored from the backup of that upgrade, not of the one before | UPG-1.9 |
 | 26 | A row without a key that `ornis.toml` has; the same after the person corrects it; a state file of the row before | Nothing changed, with the file, the line and what to write; applied; the state in the new form with nothing lost, and as before after an undo | UPG-1.23 |
+| 27 | A row whose sheets are of a later version of C6; one of them not valid; an `ornis` of the row that does not answer, that answers another form, and that tries to write or to connect | Applied, and no sheet of it read by the present `ornis`; its problem shown in the language of the person; `ORN_UPG_ORNIS_FAILED` and nothing changed; the attempt fails and nothing changed | UPG-1.24 |
+| 28 | Three rows behind, the last two of another version of C6; the second part fails; a power cut between the parts | Two backups and two commits with one button, closed all the time; the row of the first part open, with nothing lost; the second part goes on or that row opens, never half of both | UPG-1.24 |
+| 29 | An undo after step 5, a return and a restore, each to a row of the version of C6 before | Each ends, and the later `ornis` never read those sheets | UPG-1.24 |
