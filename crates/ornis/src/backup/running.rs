@@ -2,18 +2,19 @@
 
 use super::choosing::{Chosen, Followed};
 use super::making::Backups;
-use super::worker::{Limit, Order, Worker};
+use super::worker::{Limit, Order, Tell, Worker};
 use crate::network::Change;
 use crate::state::State;
 use ornis_clock::{HourOfDay, Zone};
 use ornis_notices::Cause;
+use ornis_random::TaskIdentifier;
 use ornis_record::Actor;
 use ornis_schedule::{Decision, LATEST_START, Memory, QuietTime, Work, decide};
 use ornis_task::Engine;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
@@ -39,14 +40,41 @@ pub struct RunningBackups {
     pauses: bool,
     /// The folder of the configuration.
     chosen: Option<String>,
-    orders: Sender<Order>,
+    orders: Arc<Sender<Order>>,
     changes: Receiver<Vec<Change>>,
     is_busy: Arc<AtomicBool>,
     waits_for_a_start: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
+/// Makes a backup when the console asks. It keeps nothing alive: once the backups are followed no more, it makes none.
+#[derive(Clone)]
+pub struct Maker {
+    orders: Weak<Sender<Order>>,
+    is_busy: Arc<AtomicBool>,
+}
+
+impl Maker {
+    /// Make a backup now for `actor`, whose task has the identifier `task`, and `tell` its end. Whether it begins: not while
+    /// another one, or a test, goes on.
+    pub fn make(&self, actor: Actor, task: TaskIdentifier, tell: Tell) -> bool {
+        let Some(orders) = self.orders.upgrade() else {
+            return false;
+        };
+        let is_free = !self.is_busy.swap(true, Ordering::SeqCst);
+        is_free && orders.send(Order::Told(actor, task, tell)).is_ok()
+    }
+}
+
 impl RunningBackups {
+    /// What makes a backup for the console.
+    pub fn maker(&self) -> Maker {
+        Maker {
+            orders: Arc::downgrade(&self.orders),
+            is_busy: self.is_busy.clone(),
+        }
+    }
+
     /// Follow the backups at the quiet `hour`, with the tasks that `engine` runs, in the folder `chosen` of the
     /// configuration. Without a thread nobody makes them, and the services go on.
     pub fn start(
@@ -64,7 +92,7 @@ impl RunningBackups {
             chosen: chosen.as_ref().map(|chosen| chosen.folder.display().to_string()),
             backups: backups.clone(),
             hour,
-            orders,
+            orders: Arc::new(orders),
             changes: changed,
             is_busy: is_busy.clone(),
             waits_for_a_start: waits_for_a_start.clone(),

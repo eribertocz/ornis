@@ -6,7 +6,7 @@ use ornis_random::TaskIdentifier;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// Who is signed in.
 #[derive(Clone, PartialEq, Eq)]
@@ -21,6 +21,8 @@ pub struct Person {
     pub roles: Vec<ProductRole>,
     /// The session of the provider that its token names (`sid`).
     pub session: Option<String>,
+    /// When what its token says ends, on the monotonic clock; `None` for one whose roles are always known (ACS-4.2).
+    pub until: Option<Duration>,
 }
 
 impl fmt::Debug for Person {
@@ -86,6 +88,8 @@ pub struct Call {
     pub body: Option<Value>,
     /// Who asks.
     pub person: Person,
+    /// The code of the language of its session.
+    pub language: String,
     /// The identifier of the request (ARC-4.1).
     pub identifier: TaskIdentifier,
 }

@@ -76,6 +76,11 @@ impl ErrorMessage {
         known.map(|(_, value)| value.as_str())
     }
 
+    /// Every placeholder with its value, for who fills the text somewhere else.
+    pub fn values(&self) -> impl Iterator<Item = (&'static str, &str)> {
+        self.values.iter().map(|(name, value)| (*name, value.as_str()))
+    }
+
     /// The code of the registry shown beside the text.
     pub const fn code(&self) -> Option<&'static str> {
         self.code

@@ -106,6 +106,7 @@ impl<P: Program> Console<P> {
             path,
             body: body_of(operation, asked)?,
             person: session.person.clone(),
+            language: session.language.clone(),
             identifier,
         };
         if operation.is_order() {

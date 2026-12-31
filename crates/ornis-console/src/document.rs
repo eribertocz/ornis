@@ -107,6 +107,21 @@ pub fn is_identifier(text: &str) -> bool {
     text.len() == 32 && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// The operations that the console itself does, whatever program is behind it: those of the session and of the orders. Of
+/// `getTask` and `watchTask` it asks its program only for the task.
+pub const OWN: [&str; 10] = [
+    "signIn",
+    "confirm",
+    "leaveProvider",
+    "getSession",
+    "signOut",
+    "setLanguage",
+    "getOrder",
+    "takeConfirmed",
+    "getTask",
+    "watchTask",
+];
+
 /// Every operation.
 #[derive(Clone, Debug)]
 pub struct Document(Vec<Operation>);

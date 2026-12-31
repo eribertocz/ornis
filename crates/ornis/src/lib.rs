@@ -7,6 +7,7 @@
 
 pub mod arguments;
 pub mod backup;
+pub mod console;
 pub mod domain;
 pub mod identity;
 pub mod language;

@@ -1,0 +1,33 @@
+//! What is behind the console (ADM-2): each operation of its interface reaches the door that does it, and no second one of
+//! anything is here. The console itself, its sessions and its orders are of `ornis-console`.
+
+mod backing;
+mod behind;
+mod cleaning;
+mod desk;
+mod entering;
+mod home;
+mod installed;
+mod moment;
+mod notices;
+mod of_company;
+mod operations;
+mod pieces;
+mod recorded;
+mod report;
+mod serving;
+mod starting;
+mod steps;
+mod tasks;
+mod versions;
+
+pub use behind::{Behind, Reached, Shown, Surroundings, Told};
+pub use desk::Desk;
+pub use entering::{Bundled, Entrance};
+pub(crate) use installed::Started;
+pub use of_company::OfCompany;
+pub use operations::{LEFT, done};
+pub use pieces::{Piece, Pieces, Probe, ProgramProbe, SimulatedProbe, Standing};
+pub use serving::{ConsolePart, Listen};
+pub use tasks::Tasks;
+pub(crate) use tasks::engine_of;

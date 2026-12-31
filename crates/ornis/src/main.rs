@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use ornis::arguments::{Command, Folders, USAGE, parse};
+use ornis::console::{ConsolePart, ProgramProbe};
 use ornis::language;
 use ornis::network::NetworkDoors;
 #[cfg(any(target_os = "linux", windows))]
@@ -17,6 +18,7 @@ use ornis_catalog::Catalogs;
 #[cfg(any(target_os = "linux", windows))]
 use ornis_certificates::SystemRoots;
 use ornis_clock::{SystemClock, SystemMonotonic, SystemZone};
+use ornis_console::Files;
 use ornis_durable::{Disk, StreamLog, SystemDisk, SystemRoom};
 #[cfg(any(target_os = "linux", windows))]
 use ornis_local_call::CallError;
@@ -289,6 +291,12 @@ fn allow_new_recovery_key() -> u8 {
     FAILED
 }
 
+/// The console of this program: its pages are inside it, and it listens on this computer.
+fn console_here() -> ConsolePart {
+    let listen = |at: std::net::SocketAddr| std::net::TcpListener::bind(at);
+    ConsolePart::new(Files::built(), Arc::new(listen), Arc::new(ProgramProbe))
+}
+
 /// `run` on this system; [`FAILED`] when its parts cannot be made.
 fn run_here(folders: &Folders) -> u8 {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
@@ -308,6 +316,7 @@ fn run_here(folders: &Folders) -> u8 {
         backup_helper: backup_helper_with(office.as_ref()),
         restores: ornis::restore::Desk::default(),
         openings: ornis::opening::Desk::default(),
+        console: console_here(),
         office,
     };
     let mut errors = std::io::stderr();

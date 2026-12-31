@@ -1,12 +1,14 @@
 //! What makes the backups and tests them, in a thread of its own because it takes long.
 
 use super::choosing::{Chosen, Followed};
-use super::kept::{Backups as Known, Ended};
+use super::kept::{Backups as Known, Ended, KeptBackup};
 use super::making::{Backups, NotMade};
 use super::told::{told_of, told_of_test};
+use crate::console::engine_of;
 use crate::network::Change;
 use ornis_backup::BackupInstant;
 use ornis_notices::Cause;
+use ornis_random::TaskIdentifier;
 use ornis_record::Actor;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Engine, Failure};
@@ -29,10 +31,15 @@ pub(super) struct Limit {
     pub next: SystemTime,
 }
 
+/// Tells how a backup ended.
+pub type Tell = Box<dyn FnOnce(&Result<KeptBackup, NotMade>) + Send>;
+
 /// What the thread is asked for.
 pub(super) enum Order {
     /// A backup for this actor; with a limit when the schedule asks, and not a person.
     Backup(Actor, Option<Limit>),
+    /// A backup that the console began: its task has this identifier, and its end is told there.
+    Told(Actor, TaskIdentifier, Tell),
     /// The test of the week.
     Test,
 }
@@ -136,8 +143,16 @@ impl Worker {
         told_of(&self.backups, &Err(NotMade::Failed(busy)))
     }
 
+    /// Make the one that the console began. It never waits for another task: its person was told that it began.
+    fn make_told(&self, actor: Actor, task: TaskIdentifier, tell: Tell) -> Vec<Change> {
+        let made = self.backups.make(&engine_of(&self.engine, task), actor);
+        tell(&made);
+        told_of(&self.backups, &made)
+    }
+
     fn follow(&self, order: Order) -> Vec<Change> {
         let changes = match order {
+            Order::Told(actor, task, tell) => self.make_told(actor, task, tell),
             Order::Backup(actor, limit) => self.make(&actor, limit),
             Order::Test => told_of_test(&self.backups.test(None), false),
         };

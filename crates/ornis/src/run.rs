@@ -2,6 +2,7 @@
 
 use crate::arguments::Folders;
 use crate::backup::{BACKUPS_FILE, RunningBackups};
+use crate::console::{ConsolePart, Started as OfConsole};
 use crate::identity::{CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, Places};
 use crate::language;
 use crate::memory_watch::MemoryWatch;
@@ -14,9 +15,9 @@ use crate::restore::{Desk, Driven, Order, drive, restores_of};
 use crate::seals::{RunningSeals, seals_of};
 use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
-use crate::waiting::{Next, next};
+use crate::waiting::{Next, follow_console};
 use crate::watch::{Watch, WatchedFolder};
-use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
+use ornis_catalog::{ErrorKey, ErrorMessage, Language, LogKey};
 use ornis_clock::{Clock, Monotonic, Zone, ZoneSource};
 use ornis_configuration::{CONFIGURATION_FILE, Configuration, IdentityPath};
 use ornis_durable::{Disk, DocumentError, Level, SystemDisk};
@@ -61,6 +62,8 @@ pub struct Parts {
     pub restores: Desk,
     /// Where a person asks to open the installation to other devices.
     pub openings: opening::Desk,
+    /// The console, which lasts from the start of the program to its end.
+    pub console: ConsolePart,
 }
 
 /// How far behind a clock is wrong (PRC-4.4).
@@ -178,9 +181,13 @@ async fn run_once(
     parts.restores.put(restores_of(folders, parts, &engine).ok().flatten());
     let openings = opening::openings_of(folders, parts, &engine).ok().flatten();
     parts.openings.put(openings);
+    parts.console.desk.follow(&mut state, parts.clock.now());
+    // Without its address or its provider there is nobody to sign in: the first start comes before it.
+    let _is_open = people.of_console(&engine, output.language).open(&configuration, parts);
     let running = (network.as_ref(), &mut people);
     let next = go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
+    parts.console.leave();
     if next == Next::Stop {
         return Ended::With(STOPPED);
     }
@@ -202,6 +209,17 @@ struct People {
 }
 
 impl People {
+    /// What the console reaches of them.
+    fn of_console<'a>(&'a self, engine: &'a Engine, language: Language) -> OfConsole<'a> {
+        OfConsole {
+            engine,
+            following: self.following.as_ref(),
+            of_company: self.of_company.as_ref(),
+            backups: self.assistants.backups.as_ref().zip(self.backups.as_ref()),
+            language,
+        }
+    }
+
     /// End everything that follows the installation, and wait for it: what it has in its memory is of before the restore.
     fn end(self) {
         self.following.into_iter().for_each(Following::end);
@@ -363,7 +381,8 @@ async fn go_on(
             }
         }
         people.assistants.go_on(engine, &mut state.board, parts.clock.now());
-        if let Some(next) = next(parts, stop.as_mut()).await {
+        parts.console.look();
+        if let Some(next) = follow_console(state, parts, stop.as_mut()).await {
             return next;
         }
     }

@@ -8,23 +8,9 @@
 mod support;
 
 use ornis_access::ProductRole;
-use ornis_console::{Allowed, Answer, Document, Form, Operation};
+use ornis_console::{Allowed, Answer, Document, Form, OWN, Operation};
 use serde_json::json;
 use support::{Bench, Browser, TASK, code, person, request, task, with_body};
-
-/// The operations that the console itself does, whatever program is behind it.
-const OWN: [&str; 10] = [
-    "signIn",
-    "leaveProvider",
-    "confirm",
-    "getSession",
-    "signOut",
-    "setLanguage",
-    "getOrder",
-    "takeConfirmed",
-    "getTask",
-    "watchTask",
-];
 
 fn address(operation: &Operation) -> String {
     let path = operation

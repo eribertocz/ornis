@@ -258,6 +258,15 @@ impl PeopleService {
         written.map_err(|error| PeopleError::Disk(error.0))
     }
 
+    /// Whether `subject` is an administrator at this instant, by the record and by what the provider says of it now (ADM-1.4).
+    pub fn is_administrator_now(&self, subject: &Subject) -> Result<bool, PeopleError> {
+        match self.require_administrator(subject) {
+            Ok(()) => Ok(true),
+            Err(PeopleError::NotAllowed) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Refuse who is not an administrator at this instant (ADM-1.4): by the record, and by what the
     /// provider says of it now.
     pub(super) fn require_administrator(&self, subject: &Subject) -> Result<(), PeopleError> {

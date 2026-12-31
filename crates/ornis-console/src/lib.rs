@@ -29,7 +29,7 @@ mod ticket;
 pub use answer::{Answer, Content};
 pub use asked::{Asked, LONGEST_BODY, Site};
 pub use console::Console;
-pub use document::{Allowed, Document, Form, Operation};
+pub use document::{Allowed, Document, Form, OWN, Operation};
 pub use files::Files;
 pub use listener::{Limits, serve};
 pub use problem::{Problem, Refusal};

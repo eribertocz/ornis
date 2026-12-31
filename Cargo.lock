@@ -2283,6 +2283,7 @@ dependencies = [
  "ornis-clock",
  "ornis-compatibility",
  "ornis-configuration",
+ "ornis-console",
  "ornis-durable",
  "ornis-findings",
  "ornis-firewall",

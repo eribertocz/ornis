@@ -96,6 +96,11 @@ impl Program {
             backup_helper: self.backup_helper.clone(),
             restores: self.restores.clone(),
             openings: self.openings.clone(),
+            console: ornis::console::ConsolePart::new(
+                ornis_console::Files::default(),
+                Arc::new(|_| Err(std::io::ErrorKind::Unsupported.into())),
+                Arc::new(ornis::console::SimulatedProbe::default()),
+            ),
         };
         let mut shown = Vec::new();
         let mut output = Output {

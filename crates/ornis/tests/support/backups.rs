@@ -496,6 +496,7 @@ impl World {
                 monotonic: Arc::new(self.clock.clone()),
                 zone: Arc::new(FixedZone(Zone::named("America/Bogota").expect("a zone"))),
                 randomness: Arc::new(CountingRandomness::starting_at(0)),
+                stopped: Default::default(),
             },
         }
     }
@@ -586,7 +587,6 @@ pub fn put(disk: &SimulatedDisk, name: &str, bytes: &[u8]) {
         .expect("written");
 }
 
-/// The name of the first backup of the tests.
 pub const FIRST: &str = "ornis-backup-20261226T073000Z.age";
 
 /// A module of each form that needs a pause, and one that works while it runs.
