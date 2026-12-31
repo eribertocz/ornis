@@ -92,7 +92,7 @@ impl Engine {
         Ok(task)
     }
 
-    /// The lock of the installation (ADM-7.1), or the task that holds it.
+    /// The lock of the installation (ADM-7.1), or the task that holds it, when it has a name.
     pub(crate) fn lock(&self) -> Result<Lock, TaskError> {
         for _ in 0..NAME_ATTEMPTS {
             if let Some(lock) = self.disk.lock(&file(LOCK_FILE)?)? {
@@ -106,7 +106,7 @@ impl Engine {
             }
             std::thread::sleep(NAME_PAUSE);
         }
-        Err(TaskError::Disk(DiskError::Refused))
+        Err(TaskError::Held)
     }
 
     /// Every precondition that is not met: the room first, then that of each step.

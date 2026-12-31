@@ -67,7 +67,7 @@ pub(super) fn start(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Res
                 backup: Some(json!({ "bytes": made.bytes, "folder": folder_of(&kept.now()) })),
             },
             Err(NotMade::Failed(failure)) => Ended::Failed(Box::new(told(failure))),
-            Err(NotMade::Busy) => Ended::Failed(Box::new(own.busy_beside(task))),
+            Err(NotMade::Busy | NotMade::Held) => Ended::Failed(Box::new(own.busy_beside(task))),
             Err(NotMade::NotReady) => Ended::Failed(Box::new(Refusal::failed())),
         };
         tasks.end(task, ended);

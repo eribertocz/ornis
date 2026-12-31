@@ -23,6 +23,8 @@ use std::time::{Duration, SystemTime};
 const MONTH: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// How many times a backup waits a minute for another task before it is told as failed.
 const WAITS: usize = 15;
+/// How long it waits for what holds the lock without a journal, each time, until the lock is free.
+const HELD: Duration = Duration::from_secs(5);
 
 /// Until when a backup that pauses may begin: never by day (PRC-4.1).
 #[derive(Clone, Copy, Debug)]
@@ -145,17 +147,23 @@ impl Worker {
         let task = doing.as_ref().map(|work| work.task);
         drop(doing);
         let engine = task.map_or_else(|| self.engine.clone(), |task| engine_of(&self.engine, task));
-        for _ in 0..WAITS {
+        let mut waits = 0;
+        while waits < WAITS {
             // Asked before each try: another task, or a computer that slept, may have taken the night.
             let late = limit.filter(|limit| self.backups.doors.clock.now() > limit.until);
             if let Some(Limit { next, .. }) = late {
                 return (vec![Change::Happened(Cause::BackupMissed { next })], Some(busy()));
             }
             let made = self.backups.make(&engine, actor.clone());
-            if made != Err(NotMade::Busy) {
-                return (told_of(&self.backups, &made), made.err().map(NotMade::into_failure));
-            }
-            std::thread::sleep(ASK_AGAIN);
+            let pause = match made {
+                Err(NotMade::Held) => HELD,
+                Err(NotMade::Busy) => {
+                    waits += 1;
+                    ASK_AGAIN
+                }
+                made => return (told_of(&self.backups, &made), made.err().map(NotMade::into_failure)),
+            };
+            std::thread::sleep(pause);
         }
         let changes = told_of(&self.backups, &Err(NotMade::Failed(busy())));
         (changes, Some(busy()))

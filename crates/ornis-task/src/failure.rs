@@ -59,6 +59,9 @@ pub struct Running {
 pub enum TaskError {
     /// Another task holds the lock (ADM-7.1, `ORN_ADM_BUSY`). Nothing changed.
     Busy(Running),
+    /// Somebody holds the lock without a journal, such as the start of one service: it has no name and no expected end. Nothing
+    /// changed, and the same works once the lock is free.
+    Held,
     /// Preconditions are not met (EXP-1.3): every one of them. Nothing changed.
     Refused(Vec<Failure>),
     /// A step failed and the task was undone (EXP-3.3): the installation is as before.
@@ -97,7 +100,7 @@ impl From<DiskError> for TaskError {
 impl fmt::Display for TaskError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::Busy(_) => "another task holds the lock",
+            Self::Busy(_) | Self::Held => "another task holds the lock",
             Self::Refused(_) => "a precondition is not met",
             Self::Undone(_) => "a step failed and the task was undone",
             Self::Repeated(_) => "two steps of the assistant have the same identifier",

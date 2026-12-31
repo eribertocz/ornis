@@ -291,3 +291,17 @@ fn adm_6_1_an_entry_that_could_not_be_written_is_written_before_the_next_task() 
     let done = (Action::Backup, "done".to_owned());
     assert_eq!(world.recorded(), [done.clone(), done]);
 }
+
+/// The start of one service holds the lock for minutes, and has no journal: that is no fault of the disk.
+#[test]
+fn adm_7_1_a_lock_without_a_journal_is_held_and_nothing_failed() {
+    let disk = SimulatedDisk::new();
+    let world = world(&disk);
+    let lock = disk.lock(&file(LOCK_FILE)).expect("no failure").expect("free");
+    let run = || world.engine.run(&world, &world.assistant(), Actor::ORNIS);
+    assert_eq!(run(), Err(TaskError::Held));
+    assert_eq!(world.engine.recover(&world), Err(TaskError::Held));
+    assert!(!world.exists(JOURNAL_FILE) && !world.exists(HOLD_FILE));
+    drop(lock);
+    assert!(run().is_ok());
+}

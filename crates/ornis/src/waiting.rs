@@ -26,7 +26,10 @@ pub(crate) enum Next {
 }
 
 /// The result of `other`, or `None` when `stop` ends before it.
-async fn until<T>(mut stop: Pin<&mut impl Future<Output = ()>>, other: impl Future<Output = T>) -> Option<T> {
+pub(crate) async fn until<T>(
+    mut stop: Pin<&mut impl Future<Output = ()>>,
+    other: impl Future<Output = T>,
+) -> Option<T> {
     let mut other = std::pin::pin!(other);
     std::future::poll_fn(|context| {
         if stop.as_mut().poll(context).is_ready() {

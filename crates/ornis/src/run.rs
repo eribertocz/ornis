@@ -14,7 +14,7 @@ use crate::own_assistants::OwnAssistants;
 use crate::restore::{Desk, Driven, Order, drive, restores_of};
 use crate::seals::{RunningSeals, SealWishes, seals_of};
 use crate::service_watch::ServiceWatch;
-use crate::settling::settle;
+use crate::settling::{is_free, settle};
 use crate::state::{State, StateError};
 use crate::waiting::{Next, follow_console};
 use crate::watch::{Watch, WatchedFolder};
@@ -121,12 +121,14 @@ enum Ended {
 /// What one run of the program has, once it started.
 type Started = (State, Engine, People);
 
-/// Read everything that `folders` have, settle what the last run left, and follow the installation from now on.
-fn begin(
+/// Read everything that `folders` have, settle what the last run left, and follow the installation from now on; `None` when `stop`
+/// ends before.
+async fn begin(
     (folders, configuration): (&Folders, &Configuration),
     parts: &Parts,
     output: &mut Output<'_>,
-) -> Result<Started, ErrorMessage> {
+    stop: Pin<&mut impl Future<Output = ()>>,
+) -> Result<Option<Started>, ErrorMessage> {
     let state = State::open(parts.state.clone(), parts.clock.as_ref());
     let mut state = state.map_err(|error| error.message(&folders.state))?;
     let engine = engine(&state, parts, output);
@@ -134,6 +136,9 @@ fn begin(
     let people = Opened::open(places(configuration, parts, &state)).map_err(unknown)?;
     let assistants = OwnAssistants::of(configuration, parts, &state, &people);
     let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
+    if !is_free(&engine, stop).await {
+        return Ok(None);
+    }
     settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
     assistants.look_at_keys(&engine, &mut state.board, parts.clock.now());
     let following = people.start(&engine).map_err(unknown)?;
@@ -146,7 +151,7 @@ fn begin(
         backups,
         seals: seals_of(configuration, parts, &state),
     };
-    Ok((state, engine, people))
+    Ok(Some((state, engine, people)))
 }
 
 /// Start, and go on until `stop` ends or something is asked for that nothing may follow.
@@ -154,7 +159,7 @@ async fn run_once(
     folders: &Folders,
     parts: &Parts,
     output: &mut Output<'_>,
-    stop: Pin<&mut impl Future<Output = ()>>,
+    mut stop: Pin<&mut impl Future<Output = ()>>,
 ) -> Ended {
     let configuration = match Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration)) {
         Ok(configuration) => configuration,
@@ -167,8 +172,9 @@ async fn run_once(
         }
     };
     output.language = configuration.language.unwrap_or_else(language::of_system);
-    let (mut state, engine, mut people) = match begin((folders, &configuration), parts, output) {
-        Ok(started) => started,
+    let (mut state, engine, mut people) = match begin((folders, &configuration), parts, output, stop.as_mut()).await {
+        Ok(Some(started)) => started,
+        Ok(None) => return Ended::With(STOPPED),
         Err(message) => {
             output.error(&message);
             return Ended::With(FAILED);

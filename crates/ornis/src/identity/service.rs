@@ -46,7 +46,7 @@ impl PeopleError {
             Self::Refused(refused) => refused.code(),
             Self::Confirmation(required) => Some(required.code()),
             Self::Link(error) => error.code(),
-            Self::Task(TaskError::Busy(_)) => Some(Code::TaskRunning),
+            Self::Task(TaskError::Busy(_) | TaskError::Held) => Some(Code::TaskRunning),
             Self::NotAllowed | Self::Task(_) | Self::Provider(_) | Self::Disk(_) | Self::Randomness => None,
         }
     }

@@ -5,10 +5,33 @@ use crate::output::Output;
 use crate::own_assistants::OwnAssistants;
 use crate::run::Parts;
 use crate::state::StateError;
+use crate::waiting::until;
 use ornis_catalog::{ErrorKey, ErrorMessage};
+use ornis_durable::FileName;
 use ornis_findings::Code;
 use ornis_notices::Board;
-use ornis_task::{Engine, TaskError};
+use ornis_task::{Engine, LOCK_FILE, TaskError};
+use std::pin::Pin;
+use std::time::Duration;
+
+/// How long after a look at the lock that somebody holds without a journal comes the next one.
+const AGAIN: Duration = Duration::from_millis(500);
+
+/// Wait until nobody holds the lock without a journal: the console of the run before may still start a service, and gives the lock back
+/// when that ends. Whether it is so before `stop` ends.
+pub(crate) async fn is_free(engine: &Engine, mut stop: Pin<&mut impl Future<Output = ()>>) -> bool {
+    let is_held = || {
+        let lock = FileName::new(LOCK_FILE).and_then(|file| engine.disk.lock(&file).ok());
+        // What fails, and a task with its journal, the settling tells.
+        matches!(lock, Some(None)) && !engine.has_a_task()
+    };
+    while is_held() {
+        if until(stop.as_mut(), tokio::time::sleep(AGAIN)).await.is_none() {
+            return false;
+        }
+    }
+    true
+}
 
 /// Finish or undo the task that the last run left, before any held service (PRC-7.2). One that
 /// cannot be settled is told, and the program goes on with its services held.

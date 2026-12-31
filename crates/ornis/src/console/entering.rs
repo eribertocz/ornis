@@ -11,6 +11,7 @@ use ornis_identity::{
     Attempt, Discovered, Granted, Identity, NotRecognized, RelyingParty, SignInError, TokenRefused, bundled,
 };
 use ornis_random::Randomness;
+use ornis_task::TaskError;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -25,7 +26,7 @@ pub(super) fn refusal_of(error: &PeopleError, busy: impl FnOnce() -> Refusal) ->
             let refusal = Refusal::new(409);
             code.map_or(refusal.clone(), |code| refusal.with_code(code))
         }
-        PeopleError::Task(ornis_task::TaskError::Busy(_)) => busy(),
+        PeopleError::Task(TaskError::Busy(_) | TaskError::Held) => busy(),
         _ => Refusal::failed(),
     }
 }

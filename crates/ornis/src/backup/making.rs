@@ -40,6 +40,8 @@ pub enum NotMade {
     NotReady,
     /// Another task holds the lock (ADM-7.1).
     Busy,
+    /// Something without a journal holds it, such as the start of one service, and gives it back soon.
+    Held,
     /// It failed: why.
     Failed(Failure),
 }
@@ -49,7 +51,7 @@ impl NotMade {
     pub(super) fn into_failure(self) -> Failure {
         match self {
             Self::Failed(failure) => failure,
-            Self::NotReady | Self::Busy => Failure::Disk(DiskError::Refused),
+            Self::NotReady | Self::Busy | Self::Held => Failure::Disk(DiskError::Refused),
         }
     }
 }
@@ -156,6 +158,7 @@ impl Backups {
             self.doors.start_paused();
             ended.map_err(|error| match error {
                 TaskError::Busy(_) => NotMade::Busy,
+                TaskError::Held => NotMade::Held,
                 TaskError::Refused(failures) => {
                     NotMade::Failed(failures.into_iter().next().unwrap_or_else(|| incomplete(OWN_PART)))
                 }
