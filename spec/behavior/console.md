@@ -43,6 +43,8 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-1.8.** **An order that needs a fresh sign-in** (ACS-3.5). `ornis` answers `ORN_ACS_CONFIRMATION_REQUIRED` and keeps that one order with the session for 5 minutes [Default]. After the sign-in it carries out exactly
   that order, once, and only when the person is the same, by issuer and subject, the sign-in is later than the order, and its `state` was made for that order. A second order takes the place of the one that waits.
   Nothing of it is in an address nor in the storage of the browser. Before the person goes to the provider, the page says what will be done.
+  *Its answer.* The return goes to the page of the order, one of a closed list, and that page takes the answer. An answer that is shown once, as a one-time link or a new recovery key, stays in memory only, with that session alone, until the page takes it or 5 minutes pass [Default],
+  and is given once; what ADM-1.7 keeps says that it was given, never what it held. A page that lost it offers to create another.
 - **ADM-1.5.** Before the console is shown inside Ceyx (ADM-1.2), this file states how that piece is
   authenticated without a token; until then, the console is served only on its own name.
 - **ADM-1.6.** **The progress of an upgrade is not lost.** Step 4 of UPG-1.10 ends the session of the console while the provider is stopped. So,
@@ -213,6 +215,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 17b | An order that `ornis` takes 30 seconds to accept; one refused with `ORN_ADM_BUSY` whose answer was cut | "Pending" until then, never "nothing changed", and one order; the same code with its way to the task | ADM-1.7 |
 | 18 | An order that needs a fresh sign-in, confirmed by its person; by another person; after 5 minutes; its return opened twice; with the `state` of another order | Carried out once; refused; refused; once; refused | ADM-1.8 |
 | 19 | A page open 31 minutes that only refreshes itself | Session ended | ADM-1.4 |
+| 18b | The answer of a confirmed order with a one-time link: taken twice; from another session; after 6 minutes; the outcome asked by its identifier | Given once; refused; gone; the outcome without the link | ADM-1.8 |
 | 20 | An unknown address; every button and link of every screen | The page of ADM-2.5; each opens a page that exists | ADM-2.5 |
 | 21 | "Sign out", then "Back" in the browser | Asks to sign in, in the provider too | ADM-2.6 |
 | 23 | No service in the answer; a check of 3 minutes ago; the last backup failed and no notice; the connection cut; a page that loads for a minute, in every theme | Never "Everything works", nor any invented state | ADM-2.1 |

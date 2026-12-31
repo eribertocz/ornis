@@ -300,6 +300,7 @@ start up to the first sign-in of the first administrator. One program serves the
 | `ORN_INS_ORNIS_ABSENT` | INS-3.9 | `ornis` does not answer the installer of a later row |
 | `ORN_INS_NAME_UNRESOLVED` | INS-5.2 | A name does not resolve to this computer |
 | `ORN_INS_LINK_REQUIRED` | INS-6.2 | A first-start step without its link |
+| `ORN_INS_FIREWALL_REFUSES` | INS-5.2, NET-1.6 | Another rule of the firewall of the computer refuses the other devices |
 | `ORN_INS_NETWORK_PUBLIC` | INS-5.2 | The network of Windows is public, so no other device arrives |
 
 ## Test cases

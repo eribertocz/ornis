@@ -189,6 +189,12 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `return.restore` | | "Everything done after {time} will be lost. Ornis goes back to that moment, with the version {new}." | "Se perderá todo lo hecho después de {time}. Ornis vuelve a ese momento, con la versión {new}." |
 | `restore.partial-question` | | "Ornis cannot read {item}, so it cannot keep it. Everything else is kept in a file. This restore cannot be undone." | "Ornis no puede leer {item}, así que no puede guardarlo. Todo lo demás se guarda en un archivo. Esta restauración no se puede deshacer." |
 | `restore.partial-kept` | | "What could be read was kept in {file}. This restore cannot be undone." | "Lo que se pudo leer se guardó en {file}. Esta restauración no se puede deshacer." |
+| `error.network-public.happened` | `ORN_INS_NETWORK_PUBLIC` | "Windows treats the network of this computer as public, and stops other devices from reaching it." | "Windows trata la red de esta computadora como pública e impide que otros dispositivos lleguen a ella." |
+| `error.network-public.next` | | "If it is the network of your home or office, choose Private network in the settings of Windows, and try again. Do not change it in a hotel, a café or an airport." | "Si es la red de su casa o de su oficina, elija Red privada en la configuración de Windows e inténtelo de nuevo. No lo cambie en un hotel, un café o un aeropuerto." |
+| `error.name-unresolved.happened` | `ORN_INS_NAME_UNRESOLVED` | "This computer does not find {name} at its own address." | "Esta computadora no encuentra {name} en su propia dirección." |
+| `error.name-unresolved.next` | | "Restart this computer, and try again." | "Reinicie esta computadora e inténtelo de nuevo." |
+| `error.devices-refused.happened` | `ORN_INS_FIREWALL_REFUSES` | "Another rule of the firewall of this computer refuses the other devices." | "Otra regla del firewall de esta computadora rechaza a los demás dispositivos." |
+| `error.devices-refused.next` | | "Ask whoever wrote that rule to allow your internal network, and try again." | "Pida a quien escribió esa regla que permita su red interna, e inténtelo de nuevo." |
 | `return.withdrawn` | | "The version {new} was withdrawn because of a security fault: {advisory}. Go back only if you cannot wait." | "La versión {new} se retiró por un fallo de seguridad: {advisory}. Vuelva a ella solo si no puede esperar." |
 
 ## Notices
@@ -385,6 +391,124 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `recovery-key.on-computer.refused` | "Nothing changed. Only an administrator of this computer can allow it." | "Nada cambió. Solo un administrador de esta computadora puede permitirla." |
 | `recovery-key.on-computer.failed` | "Nothing changed. Ornis does not answer on this computer, or it has no recovery key yet." | "Nada cambió. Ornis no responde en esta computadora, o todavía no tiene clave de recuperación." |
 | `recovery-key.on-computer.close` | "Press Enter to close this window." | "Pulse Intro para cerrar esta ventana." |
+| `page.paused.manage` | "Do you manage this installation?" | "¿Administra esta instalación?" |
+| `page.paused.console` | "Open the console" | "Abrir la consola" |
+| `page.maintenance.title` | "Under maintenance until {time}" | "En mantenimiento hasta las {time}" |
+| `page.maintenance.zone` | "Time of {zone}" | "Hora de {zone}" |
+| `page.maintenance.next` | "The dashboards come back by themselves when it ends. Open this page again after that time." | "Los tableros vuelven solos cuando termine. Abra esta página de nuevo después de esa hora." |
+| `page.maintenance.console` | "See the progress in the console" | "Ver el avance en la consola" |
+| `icon.pause` | "Pause Ornis" | "Pausar Ornis" |
+| `icon.resume` | "Resume" | "Reanudar" |
+| `icon.launcher` | "Pause or resume Ornis" | "Pausar o reanudar Ornis" |
+| `console.task.pause` | "pause of Ornis" | "pausa de Ornis" |
+| `console.task.resume` | "resuming Ornis" | "reanudación de Ornis" |
+| `restore.other-folder` | "Folder on the computer of Ornis" | "Carpeta en la computadora de Ornis" |
+| `restore.other-folder-hint` | "Type it as that computer names it. For example: {example}" | "Escríbala como la nombra esa computadora. Por ejemplo: {example}" |
+| `restore.look-in-folder` | "Look for backups there" | "Buscar copias allí" |
+| `restore.none-in-folder` | "There is no backup of Ornis in {folder}." | "No hay ninguna copia de Ornis en {folder}." |
+| `restore.none-kept` | "There is no backup in the backup folder. Choose another folder." | "No hay ninguna copia en la carpeta de copias. Elija otra carpeta." |
+| `restore.file-of-archive` | "{size}. Kept before a restore, {moment}" | "{size}. Guardado antes de una restauración, {moment}" |
+| `restore.continue` | "Check the backup" | "Comprobar la copia" |
+| `restore.reading` | "Checking the backup" | "Comprobando la copia" |
+| `restore.reading-hint` | "We read the whole file before anything changes. A large one takes several minutes." | "Leemos el archivo entero antes de cambiar nada. Uno grande tarda varios minutos." |
+| `restore.camera-hint` | "Hold the sheet straight, with the code inside the picture." | "Sostenga la hoja derecha, con el código dentro de la imagen." |
+| `restore.camera-stop` | "Stop the camera" | "Detener la cámara" |
+| `restore.camera-picture` | "Picture of the camera" | "Imagen de la cámara" |
+| `restore.camera-absent` | "This device has no camera that this page can use. Type the data." | "Este dispositivo no tiene una cámara que esta página pueda usar. Escriba los datos." |
+| `restore.camera-refused` | "The browser did not give permission to use the camera. Allow it, or type the data." | "El navegador no dio permiso para usar la cámara. Permítalo o escriba los datos." |
+| `restore.code-only-read` | "We read the check code. Now scan the earlier sheet, which has the key." | "Leímos el código de comprobación. Ahora escanee la hoja anterior, que tiene la clave." |
+| `restore.pause` | "Nobody can use Ornis meanwhile. It takes about {minutes} minutes." | "Nadie puede usar Ornis mientras tanto. Tarda unos {minutes} minutos." |
+| `restore.pause-unknown` | "Nobody can use Ornis meanwhile. It can take up to an hour." | "Nadie puede usar Ornis mientras tanto. Puede tardar hasta una hora." |
+| `restore.title.running` | "Restoring the backup" | "Restaurando la copia de seguridad" |
+| `restore.title.failed` | "The restore did not finish" | "La restauración no terminó" |
+| `restore.as-before` | "Nothing changed: Ornis is as it was before." | "Nada cambió: Ornis está como antes." |
+| `step.restore.request` | "Record the request" | "Anotar la petición" |
+| `step.restore.row` | "Check the version" | "Comprobar la versión" |
+| `step.restore.archive` | "Keep what there is now" | "Guardar lo que hay ahora" |
+| `step.restore.state` | "Recover the data" | "Recuperar los datos" |
+| `step.restore.address` | "Prepare the address" | "Preparar la dirección" |
+| `step.restore.access` | "Review who can sign in" | "Revisar quién puede entrar" |
+| `step.restore.try` | "Check the services" | "Comprobar los servicios" |
+| `step.restore.open` | "Open Ornis" | "Abrir Ornis" |
+| `restore.partial-title` | "Restore without keeping that part?" | "¿Restaurar sin guardar esa parte?" |
+| `restore.partial-go` | "Restore without keeping it" | "Restaurar sin guardarla" |
+| `restore.archive-kept` | "What was here before is kept in {file}." | "Lo que había antes está guardado en {file}." |
+| `restore.not-given` | "These people were given something after that moment, and they do not have it now. Look at their role or invite them again." | "Estas personas recibieron algo después de ese momento y ahora no lo tienen. Revise su rol o invítelas de nuevo." |
+| `restore.from-backup` | "This could not be read on this computer, so it came from the backup:" | "Esto no se pudo leer en esta computadora, así que vino de la copia:" |
+| `restore.part.ornis` | "the settings of Ornis" | "los ajustes de Ornis" |
+| `restore.part.record` | "the record" | "el registro" |
+| `restore.part.authority` | "the certificate of the devices" | "el certificado de los dispositivos" |
+| `restore.part.secrets` | "the internal keys" | "las claves internas" |
+| `restore.part.provider` | "the sign-in" | "el inicio de sesión" |
+| `restore.administrator.title` | "Who will manage Ornis?" | "¿Quién va a administrar Ornis?" |
+| `restore.administrator.lead` | "Nobody who can sign in is an administrator now. Choose a person or create a new administrator." | "Ninguna persona que pueda entrar es administradora ahora. Elija a una persona o cree un administrador nuevo." |
+| `restore.administrator.name-it` | "Make this person an administrator" | "Hacer administradora a esta persona" |
+| `restore.undo` | "Undo the restore" | "Deshacer la restauración" |
+| `restore.undo-hint` | "Go back to what was here on {moment}." | "Volver a lo que había aquí el {moment}." |
+| `restore.undo-title` | "Undo the restore?" | "¿Deshacer la restauración?" |
+| `restore.undo-sheet` | "The internal keys changed since then. Have the recovery sheet of that moment at hand." | "Las claves internas cambiaron desde entonces. Tenga a mano la hoja de recuperación de ese momento." |
+| `restore.archive-delete` | "Delete that file" | "Eliminar ese archivo" |
+| `restore.archive-delete-title` | "Delete what was kept before the restore?" | "¿Eliminar lo que se guardó antes de la restauración?" |
+| `restore.archive-delete-effect` | "The restore can no longer be undone." | "La restauración ya no se podrá deshacer." |
+| `restore.archive-deleted` | "File deleted." | "Archivo eliminado." |
+| `people.registering` | "Has to register a device" | "Falta que registre un dispositivo" |
+| `people.waits` | "Waits to manage Ornis again" | "Espera volver a administrar Ornis" |
+| `people.confirm` | "Confirm as an administrator" | "Confirmar como administrador" |
+| `people.confirm-title` | "Confirm {name} as an administrator?" | "¿Confirmar a {name} como administrador?" |
+| `people.confirm-effect` | "{name} can manage Ornis again. Confirm it only after you speak in person or by phone." | "{name} podrá administrar Ornis de nuevo. Confírmelo solo después de hablar en persona o por teléfono." |
+| `people.deactivate-title` | "Deactivate {name}?" | "¿Desactivar a {name}?" |
+| `people.deactivate-effect` | "This person cannot sign in until you activate the account again. The open sessions end now." | "No podrá entrar hasta que usted active de nuevo la cuenta. Sus sesiones abiertas se cierran ahora." |
+| `people.activate-title` | "Activate {name} again?" | "¿Activar de nuevo a {name}?" |
+| `people.activate-effect` | "This person can sign in again, with the role that the list shows." | "Podrá entrar de nuevo, con el rol que muestra la lista." |
+| `people.passkey` | "Passkey" | "Llave de acceso" |
+| `people.passkey-unused` | "Not used yet" | "Todavía sin usar" |
+| `people.no-passkey` | "This person has no passkey." | "Esta persona no tiene ninguna llave de acceso." |
+| `people.administrators-keep` | "Keep them all" | "Mantenerlos a todos" |
+| `people.administrators-kept` | "Review recorded." | "Revisión anotada." |
+| `invite.mail` | "Mail address (optional)" | "Dirección de correo (opcional)" |
+| `invite.mail-hint` | "If you give it, Ornis also sends the invitation there." | "Si la indica, Ornis también envía la invitación allí." |
+| `invite.mail-wrong` | "Check the address: it has the form name@example.com" | "Revise la dirección: tiene la forma nombre@ejemplo.com" |
+| `invitation.sent` | "We also sent it to {mail}." | "También la enviamos a {mail}." |
+| `invitation.entered` | "{name} signed in to Ornis" | "{name} ya entró en Ornis" |
+| `invitation.gone` | "This page no longer has the link. Ornis does not keep it: create another one." | "Esta página ya no tiene el enlace. Ornis no lo guarda: cree otro." |
+| `invitation.expired` | "This link expired. Create another one." | "Este enlace venció. Cree otro." |
+| `passkey.own` | "Your passkeys" | "Sus llaves de acceso" |
+| `passkey.own-hint` | "To sign in from another device, or if this one fails." | "Para entrar desde otro dispositivo, o si este falla." |
+| `passkey.beside` | "The page to register it is open beside this one." | "La página para registrarla está abierta al lado de esta." |
+| `passkey.registered` | "Your new passkey is registered." | "Su llave de acceso nueva está registrada." |
+| `folder.path` | "Folder" | "Carpeta" |
+| `folder.path-empty` | "Type the folder." | "Escriba la carpeta." |
+| `folder.absent-now` | "Not connected now." | "No está conectada ahora." |
+| `folder.free` | "{size} free." | "{size} libres." |
+| `backups.earlier-folder` | "The earlier backups are still in {folder}." | "Las copias anteriores siguen en {folder}." |
+| `seals.in-folder` | "On, in {folder}" | "Activada, en {folder}" |
+| `seals.no-stamp` | "None yet" | "Todavía ninguno" |
+| `seals.one-silent` | "Saved. One of the two services did not answer: {service}. Ornis tries again by itself." | "Guardado. Uno de los dos servicios no respondió: {service}. Ornis lo intenta de nuevo solo." |
+| `keys.sheet` | "To change the certificate of this installation, Ornis needs your recovery key." | "Para cambiar el certificado de esta instalación, Ornis necesita su clave de recuperación." |
+| `keys.stops-unknown` | "Ornis stops meanwhile" | "Ornis se detiene mientras tanto" |
+| `step.keys.stop` | "Stop the services" | "Detener los servicios" |
+| `step.keys.change` | "Create and check the new keys" | "Crear y comprobar las claves nuevas" |
+| `step.keys.sessions` | "End every session" | "Cerrar todas las sesiones" |
+| `step.keys.backups` | "Change the keys of the backups" | "Cambiar las claves de las copias" |
+| `step.keys.open` | "Open Ornis" | "Abrir Ornis" |
+| `keys.still` | "This is left for you to change:" | "Esto queda por cambiar, y solo puede hacerlo usted:" |
+| `keys.still.domain` | "The permission of your domain, in the server that manages it." | "El permiso de su dominio, en el servidor que lo administra." |
+| `keys.still.company` | "The secrets of the applications, in the provider of your organization." | "Los secretos de las aplicaciones, en el proveedor de su organización." |
+| `recovery-key.in-use` | "Show the key in use" | "Muestre la clave en uso" |
+| `recovery-key.in-use-lead` | "With it we check that the change is yours. Nothing changes yet." | "Con ella comprobamos que el cambio es suyo. Todavía no cambia nada." |
+| `recovery-key.lost.link` | "I have lost the key" | "Perdí la clave" |
+| `recovery-key.lost.copy` | "Copy the command" | "Copiar la orden" |
+| `recovery-key.lost.waiting` | "Waiting for that step" | "Esperando ese paso" |
+| `recovery-key.lost.allowed` | "Allowed. Now you can create the new key." | "Permitido. Ya puede crear la clave nueva." |
+| `recovery-key.lost.devices` | "Every device will have to install the new certificate." | "Cada dispositivo tendrá que instalar el certificado nuevo." |
+| `recovery-key.gone` | "This page no longer has the new key, and that key was never in use. Create another one." | "Esta página ya no tiene la clave nueva, que nunca llegó a usarse. Cree otra." |
+| `recovery-key.earlier-folders` | "The backups in {folders} are still there, and they open with the earlier key." | "Las copias de {folders} siguen ahí y se abren con la clave anterior." |
+| `state.paused` | "Paused" | "En pausa" |
+| `console.task.restore` | "restore of a backup" | "restauración de una copia" |
+| `console.task.keys` | "rotation of the internal keys" | "cambio de las claves internas" |
+| `console.task.recovery-key` | "rotation of the recovery key" | "cambio de la clave de recuperación" |
+| `console.task.person` | "change of a person" | "cambio de una persona" |
+| `address.open-stops` | "Ornis stops for about a minute." | "Ornis se detiene alrededor de un minuto." |
 
 ## Log messages
 

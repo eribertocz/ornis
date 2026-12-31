@@ -33,8 +33,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
   domain is required for other devices.
 - **NET-1.6.** **From this computer to others.** An installation of "only this computer" is opened later to
   other devices from the console, with the same name: it runs the checks of INS-5.2, opens the
-  firewall (NET-5.1), publishes the name (NET-2.1) and ends with INS-5.5. It is confirmed (ACS-3.5) and recorded, and
-  no passkey is lost.
+  firewall (NET-5.1), publishes the name (NET-2.1) and ends with INS-5.5. It is confirmed (ACS-3.5) and recorded (`exposure.changed`, `old` `this_computer` and `new` `other_devices`), and
+  no passkey is lost. The services start again, because they listen on another address (NET-4.3), and the page says so before the order (`address.open-stops`). When a check fails, everything stays as it was.
 - **NET-1.4.** Changing the address later is a change of provider for the bundled provider
   (IDP-6.4), offered only when IDP-6.3 holds: each person receives a re-registration link (IDP-8),
   valid for 24 hours [Default], shown to the administrator to hand over and mailed only to
@@ -83,7 +83,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
   NET-2.4. Which browser reads which, per system and package, is proved in the first commit of its
   implementation [To verify].
 - **NET-2.6.** If a device does not resolve the name, the console offers an assistant that adds
-  the names, pointing only to the installation's own address, to the router or to that device.
+  the names, pointing only to the installation's own address, to the router or to that device. No button leads to it before it has its page (ADM-2.5), which comes with the arrival of a device (INS-5.5).
 - **NET-2.7.** Leaf certificates last 30 days [Default], start 5 minutes in the past, and are
   renewed at two thirds of their life without any action of a person. A failed renewal is
   retried every hour and gives a severe notice when less than 7 days remain.
@@ -193,6 +193,11 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-4.7.** `ornis` cannot read the key of Ceyx (PRC-5.7), so the page of NET-4.4 is served by a small program of `ornis`,
   `ornis-pause-page`, under the account of Ceyx and with its certificate. The updater, or the engine helper in the server door, starts it when Ceyx has freed its
   port and ends it before Ceyx starts. It answers every path with that page and status 503, and reads nothing else.
+  - Its service is `ornis-ceyx-pause-page`, as a command of Ceyx (PRC-1.1), started and stopped as every service of the installation (PRC-2.5). On Linux it has the account of Ceyx; on Windows, where a service has only the
+    account of its own name, that account, to which the updater gives the certificate of Ceyx. In both, the unit or the host opens to it the certificate and the file below, and nothing else of Ceyx, and lets it write nothing. While a pause lasts, `ornis` starts it again at its own start.
+  - The hour, its zone, the language and the name of the console are in `pause-page.json`, in the configuration folder of Ceyx, that `ornis` writes. The program accepts only the names that it knows, and checks the form of each value.
+  - Because it reads nothing of the request, the page has both languages, first that of the installation.
+  - A request has a limit of size and of time, and the connections at one time are a fixed number: one that waits or says too much is closed, and the page goes on for the others.
   In the server door it is an image that `ornis` builds as that of INS-4.14, `ornis/ornis-pause-page-<version>-<platform>.oci` in the package of the row. It runs
   with the user, the limits and the certificate folder of Ceyx, and with no other folder.
 - **NET-4.5.** HTTP is never served, not even to redirect, except the ACME challenge of NET-3.3,
@@ -310,6 +315,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 13 | Added ranges `0.0.0.0/0`, `::/0` and `8.8.8.0/24` | `ORN_NET_RANGE_PUBLIC` | NET-5.1 |
 | 14 | Server door with Docker and with rootless Podman, request from a public address, also forwarded by the router | Refused; no port listens on every address; the log shows the real address | NET-5.4, NET-5.6, NET-5.7 |
 | 14b | Docker and Podman, rootful and rootless, one address per name and one for all, the name server of the host off: sign-in and a query | Both work | NET-5.5 |
+| 14d | To the page of a pause: a request without an end, one of 1 MiB, one byte each second, and more connections than its number | Each closed at its limit; the page still answers; nothing written, and nothing of Ceyx readable but its certificate | NET-4.7 |
+| 7b | Open to other devices with a public network, with a firewall rule that refuses, and with a cut after each step | Its code each time, and only this computer reaches it, as before | NET-1.6 |
 | 14c | A pause in every door | The page, with a valid certificate and status 503 | NET-4.7 |
 | 15 | The certificate file changed on its way | The fingerprint on the device differs from the console's; the guide says stop | NET-2.4, NET-4.5 |
 | 16 | Uninstall | No firewall rule of `ornis` left | NET-5.1, ADM-8.1 |
