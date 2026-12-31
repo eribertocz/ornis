@@ -361,9 +361,11 @@ describe("the address", () => {
 });
 
 describe("the task", () => {
-  test("arc_3_3 a task whose beginning nobody knows says nothing of it", () => {
-    expect(taskView(task({ started: null }), PRESENT, EN).lead).toBe("");
-    expect(taskView(task({ started: null, started_by: null }), PRESENT, EN).lead).toBe("");
+  test("arc_3_3 a task whose beginning nobody knows says who began it, and no moment", () => {
+    const lead = (started_by: Task["started_by"]): string => taskView(task({ started: null, started_by }), PRESENT, EN).lead;
+    expect(lead({ name: "Eva", you: true })).toBe("You started it.");
+    expect(lead({ name: "Lucía", you: false })).toBe("Lucía started it.");
+    expect(lead(null)).toBe("Ornis started it.");
   });
 
   test("arc_3_3 its step, its text and the time left", () => {

@@ -103,8 +103,12 @@ export function taskTitle(task: Task, texts: Texts): string {
 }
 
 function whoBegan(task: Task, present: Present, texts: Texts): string {
-  // Nobody knows when it began: the page does not say it.
-  if (task.started === null) return "";
+  if (task.started === null) {
+    // Nobody knows when it began: the page says only who did it.
+    if (task.started_by === null) return texts.say("console.task.begun-by-ornis");
+    if (task.started_by.you) return texts.say("console.task.begun-by-you");
+    return texts.say("console.task.begun-by-person", { name: task.started_by.name });
+  }
   const moment = hourWithZone(task.started, present, texts);
   if (task.started_by === null) return texts.say("console.task.started-by-ornis", { moment });
   if (task.started_by.you) return texts.say("console.task.started-by-you", { moment });
