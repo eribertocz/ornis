@@ -229,10 +229,10 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 15c | The provider does not answer; "Cancel" in the provider, with a text of HTML in the address of the return; a return after 11 minutes; the `state` of another browser while an order waits | The page of the sketch each time, without that text nor a script, and no second try; the order still waits | ADM-1.9 |
 | 15d | A confirmation cancelled in the provider | The page of the order says that nothing changed | ADM-1.9, ADM-1.8 |
 | 15e | `ornis` started again with a console open and an order without answer | Asks to sign in; never says "nothing changed" about that order | ADM-1.10 |
-| 15k | An order from another page during a restore; a person lowered just before it, who reads the progress | `ORN_ADM_BUSY` with the restore and its end; the progress alone | ADM-1.4, ADM-7.1 |
 | 15f | A Reader chooses English and signs in again tomorrow; the same person in another browser; the cookie with another value | English; the language of the installation; the same, and no module changes | ADM-1.11 |
 | 15g | "Not wanted" for each of the three notices, `ornis` started again, and its undo; the second passkey of another person | Hidden; shown again; not affected | ADM-1.12 |
 | 15h | "Start again" for a service that starts, for one that never answers, and during a pause | Ends well; `ORN_PRC_SERVICE_DOWN`; not started | ADM-2.8 |
+| 15k | An order from another page during a restore; a person lowered just before it, who reads the progress | `ORN_ADM_BUSY` with the restore and its end; the progress alone | ADM-1.4, ADM-7.1 |
 | 16 | The browser that began an upgrade, and another, while `ornis` is replaced; the same cookie on any other page | Progress and outcome; asks to sign in; refused | ADM-1.6 |
 | 17 | "Back up now" sent twice with one identifier, the answer of the first cut; the identifier with another order, and from another session | One backup; the outcome of the first; `ORN_ADM_ORDER_REFUSED` twice | ADM-1.7 |
 | 17b | An order that `ornis` takes 30 seconds to accept; one refused with `ORN_ADM_BUSY` whose answer was cut | "Pending" until then, never "nothing changed", and one order; the same code with its way to the task | ADM-1.7 |
