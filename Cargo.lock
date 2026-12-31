@@ -1305,6 +1305,7 @@ dependencies = [
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",
@@ -2478,6 +2479,28 @@ dependencies = [
  "ornis-findings",
  "toml 0.9.12+spec-1.1.0",
  "toml_edit",
+]
+
+[[package]]
+name = "ornis-console"
+version = "0.2.3"
+dependencies = [
+ "aws-lc-rs",
+ "bytes",
+ "flate2",
+ "http",
+ "hyper",
+ "hyper-util",
+ "ornis-access",
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-random",
+ "rcgen",
+ "rustls",
+ "rustls-pki-types",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

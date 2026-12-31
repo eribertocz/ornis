@@ -1,0 +1,138 @@
+//! A program for tests, whose persons, answers and failures a test decides.
+
+use crate::problem::Refusal;
+use crate::program::{Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Returned, SignedIn, Unavailable};
+use ornis_access::ProductRole;
+use ornis_random::TaskIdentifier;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// What answers an operation.
+type Answers = Arc<dyn Fn(&Call, Option<&Fresh>) -> Result<Given, Refusal> + Send + Sync>;
+
+/// What a test decides and reads.
+#[derive(Default)]
+pub struct Simulated {
+    /// Who signs in with each code.
+    pub codes: BTreeMap<String, Option<SignedInAs>>,
+    /// The roles of each subject now; none for one whose session ends.
+    pub roles: BTreeMap<String, Option<Vec<ProductRole>>>,
+    /// Whether the provider answers.
+    pub is_away: bool,
+    /// The operations that need a fresh sign-in.
+    pub confirmed: Vec<String>,
+    /// The tasks that are known.
+    pub tasks: BTreeMap<String, Value>,
+    /// Every call that was carried out.
+    pub calls: Vec<Call>,
+    /// The sessions of the provider that ended.
+    pub ended: Vec<Option<String>>,
+    /// The lines of the log.
+    pub lines: Vec<String>,
+    /// How many times the roles were asked of the provider.
+    pub looks: usize,
+    begun: usize,
+}
+
+/// A person and its sign-in.
+pub type SignedInAs = (Person, ornis_access::FreshSignIn);
+
+/// The program. Its copies are the same.
+#[derive(Clone)]
+pub struct SimulatedProgram {
+    state: Arc<Mutex<Simulated>>,
+    answers: Answers,
+}
+
+impl SimulatedProgram {
+    /// One where `answers` does each operation.
+    pub fn new(answers: impl Fn(&Call, Option<&Fresh>) -> Result<Given, Refusal> + Send + Sync + 'static) -> Self {
+        Self {
+            state: Arc::default(),
+            answers: Arc::new(answers),
+        }
+    }
+
+    /// What it is now.
+    pub fn state(&self) -> MutexGuard<'_, Simulated> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Program for SimulatedProgram {
+    type Attempt = String;
+
+    fn begin(&self, fresh: Option<&Person>) -> Result<(String, String), Unavailable> {
+        let mut state = self.state();
+        if state.is_away {
+            return Err(Unavailable);
+        }
+        if let Some(person) = fresh {
+            state.ended.push(person.session.clone());
+        }
+        state.begun += 1;
+        let attempt = format!("state-{}", state.begun);
+        Ok((format!("https://id.example/authorize?state={attempt}"), attempt))
+    }
+
+    fn finish(&self, attempt: String, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
+        let state = self.state();
+        let known = state.codes.get(returned.code).cloned().flatten();
+        let (person, sign_in) = known
+            .filter(|_| returned.state == attempt && !state.is_away)
+            .ok_or(NotSignedIn)?;
+        Ok(SignedIn { person, sign_in })
+    }
+
+    fn look(&self, person: &Person, why: Look) -> Result<Option<Person>, Unavailable> {
+        let mut state = self.state();
+        if why == Look::Changing {
+            state.looks += 1;
+            if state.is_away {
+                return Err(Unavailable);
+            }
+        }
+        let known = state.roles.get(&person.subject).cloned();
+        let roles = known.unwrap_or_else(|| Some(person.roles.clone()));
+        Ok(roles.map(|roles| Person {
+            roles,
+            ..person.clone()
+        }))
+    }
+
+    fn leave(&self, person: &Person) -> Option<String> {
+        self.state().ended.push(person.session.clone());
+        Some("https://id.example/end".to_owned())
+    }
+
+    fn facts(&self) -> Facts {
+        Facts {
+            organization: "Cooperativa Andina".to_owned(),
+            network: None,
+            dashboards: "https://acme.example".to_owned(),
+        }
+    }
+
+    fn language(&self) -> String {
+        "es".to_owned()
+    }
+
+    fn needs_confirmation(&self, call: &Call) -> Result<bool, Refusal> {
+        Ok(self.state().confirmed.contains(&call.operation))
+    }
+
+    fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
+        self.state().calls.push(call.clone());
+        (self.answers)(call, fresh)
+    }
+
+    fn task(&self, task: &str, _: &Person) -> Option<Value> {
+        self.state().tasks.get(task).cloned()
+    }
+
+    fn log(&self, identifier: TaskIdentifier, operation: &str, outcome: &str) {
+        let line = format!("{identifier} {operation} {outcome}");
+        self.state().lines.push(line);
+    }
+}

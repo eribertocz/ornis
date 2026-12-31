@@ -1,0 +1,35 @@
+[package]
+name = "ornis-console"
+description = "The server of the console (ARC-3.2, ADM-1.4): its interface, its sessions, its orders, and the one place where each request is checked."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+aws-lc-rs.workspace = true
+bytes.workspace = true
+flate2.workspace = true
+http.workspace = true
+# Only what listens: without the feature `client` it opens no connection (CFG-3.1).
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+ornis-access = { path = "../ornis-access" }
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-random = { path = "../ornis-random" }
+rustls.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net", "sync"] }
+tokio-rustls.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+rustls-pki-types.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+
+[lints]
+workspace = true
