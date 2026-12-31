@@ -13,7 +13,9 @@ pub mod restores;
 pub mod signing;
 
 use ornis::backup::RunningBackups;
-use ornis::console::{Behind, Bundled, Desk, Pieces, Reached, SimulatedProbe, Surroundings, Tasks, Told};
+use ornis::console::{
+    BegunTasks, Behind, Bundled, Desk, Pieces, Reached, Shown, SimulatedProbe, Surroundings, Tasks, Told,
+};
 use ornis::identity::PeopleWatch;
 use ornis::seals::{RunningSeals, SealWishes};
 use ornis::state::State;
@@ -153,6 +155,11 @@ impl Bench {
 
     /// The same at the name `host`, with the pages of `files`.
     pub fn at(world: World, host: &str, files: Files) -> Self {
+        Self::with(world, (host, files), Default::default())
+    }
+
+    /// The same, that remembers what `kept` says of the run before.
+    pub fn with(world: World, (host, files): (&str, Files), kept: (BegunTasks, Arc<Shown>)) -> Self {
         host_services(&world);
         let running = world.start();
         let origin = format!("https://{host}:7443");
@@ -205,7 +212,7 @@ impl Bench {
                 Arc::new(clock.clone()),
             ),
             office,
-            tasks: Tasks::new(engine.disk.clone(), Arc::new(clock.clone()), Default::default()),
+            tasks: Tasks::new(engine.disk.clone(), Arc::new(clock.clone()), kept.0),
             engine,
             backups: Some(running.backups.clone()),
             maker: Some(maker),
@@ -221,7 +228,7 @@ impl Bench {
                 unwanted: seals.unwanted(),
             }),
             patience: PATIENCE,
-            shown: Default::default(),
+            shown: kept.1,
         };
         let behind = Arc::new(behind);
         let clocks = (Arc::new(clock.clone()) as _, Arc::new(clock.clone()) as _);

@@ -1,9 +1,7 @@
 //! The lines that the console leaves in the log (ARC-4.1): one for each order and for each refusal of somebody who works, and one a
 //! minute for everybody else, so that nobody of the network pushes the others out of it (PRC-8.1).
 
-use crate::asked::Asked;
 use crate::console::Console;
-use crate::gate::COOKIE;
 use crate::program::Program;
 use ornis_random::TaskIdentifier;
 use std::sync::{Mutex, PoisonError};
@@ -31,10 +29,11 @@ impl Unheard {
 }
 
 impl<P: Program> Console<P> {
-    /// Leave a line of how the request `identifier`, of an operation, ended.
-    pub(crate) fn tell(&self, asked: &Asked, identifier: TaskIdentifier, (operation, outcome): (&str, &str)) {
+    /// Leave a line of how the request `identifier`, of an operation, ended. One that `is_heard` has its own: it is of somebody who
+    /// worked with the console when it came, also when it ended its session.
+    pub(crate) fn tell(&self, identifier: TaskIdentifier, (operation, outcome): (&str, &str), is_heard: bool) {
         let Ok(program) = self.program() else { return };
-        if outcome == "done" || self.sessions.works(asked.cookie(COOKIE)) {
+        if is_heard {
             return program.log(identifier, operation, outcome);
         }
         match self.unheard.count(self.sessions.now()) {

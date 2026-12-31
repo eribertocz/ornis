@@ -181,7 +181,7 @@ async fn run_once(
     parts.restores.put(restores_of(folders, parts, &engine).ok().flatten());
     let openings = opening::openings_of(folders, parts, &engine).ok().flatten();
     parts.openings.put(openings);
-    parts.console.desk.follow(&mut state, parts.clock.now());
+    parts.console.desk.begin(&mut state, parts.clock.now());
     // Without its address or its provider there is nobody to sign in: the first start comes before it.
     let _is_open = people
         .of_console((&engine, folders), output.language)
@@ -190,6 +190,8 @@ async fn run_once(
     let next = go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
     parts.console.leave(next != Next::Stop);
+    // What the console told until now, which nobody would hear later.
+    parts.console.desk.follow(&mut state, parts.clock.now());
     if next == Next::Stop {
         return Ended::With(STOPPED);
     }

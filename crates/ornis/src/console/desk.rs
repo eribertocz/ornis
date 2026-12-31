@@ -5,7 +5,7 @@ use crate::network::Change;
 use crate::state::State;
 use ornis_console::Refusal;
 use ornis_notices::{Board, Cause, Notice, Viewer};
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -50,17 +50,34 @@ impl Desk {
         self.on_desk().board.clone()
     }
 
+    /// Leave `ask` on the desk: its number, and where its end is heard.
+    fn put(&self, ask: Ask) -> (u64, Receiver<bool>) {
+        let (done, is_done) = sync_channel(1);
+        let mut desk = self.on_desk();
+        desk.last += 1;
+        let number = desk.last;
+        desk.asked.push(Asked { number, ask, done });
+        (number, is_done)
+    }
+
+    /// Tell `change`, of something that is already done, and wait for it, so that whoever told it reads the notices as they are then.
+    /// It stays on the desk until the program takes it, however late.
+    pub(crate) fn tell(&self, change: Change) {
+        let (_, is_done) = self.put(Ask::Change(change));
+        let _later = is_done.recv_timeout(PATIENCE);
+    }
+
+    /// Let the console read the notices of `state`, with which the program starts. What nobody took before is forgotten: it was of
+    /// notices of before, and the start finds by itself how everything is.
+    pub(crate) fn begin(&self, state: &mut State, now: SystemTime) {
+        self.on_desk().asked.clear();
+        self.follow(state, now);
+    }
+
     /// Ask for a change and wait for it: whether it was done. One that the program did not take in time is taken back, so that
     /// nothing changes after somebody heard that nothing did.
     pub(crate) fn ask(&self, ask: Ask) -> Result<bool, Refusal> {
-        let (done, is_done) = sync_channel(1);
-        let number = {
-            let mut desk = self.on_desk();
-            desk.last += 1;
-            let number = desk.last;
-            desk.asked.push(Asked { number, ask, done });
-            number
-        };
+        let (number, is_done) = self.put(ask);
         if let Ok(is_done) = is_done.recv_timeout(PATIENCE) {
             return Ok(is_done);
         }
@@ -87,8 +104,10 @@ impl Desk {
         let mut told = Vec::new();
         for Asked { ask, done, .. } in asked {
             let mut board = state.board.clone();
+            let is_told = matches!(ask, Ask::Change(_));
             let is_done = answer(ask, &mut board, now) && board.keep(state.disk.as_ref()).is_ok();
-            if is_done {
+            // What is already done is so also on a full disk, where it is kept with the next change.
+            if is_done || is_told {
                 state.board = board;
             }
             told.push((done, is_done));

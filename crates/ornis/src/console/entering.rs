@@ -12,7 +12,7 @@ use ornis_identity::{
 };
 use ornis_random::Randomness;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// Why nobody is told more of an error of the people: the person reads its code. `busy` is the task that runs now.
 pub(super) fn refusal_of(error: &PeopleError, busy: impl FnOnce() -> Refusal) -> Refusal {
@@ -65,6 +65,21 @@ pub(super) struct Party {
     pub returns: String,
     groups_claim: String,
     known: Mutex<Option<Discovered>>,
+    /// When its document was forgotten because of an answer that may only be of a wrong return.
+    doubted: Mutex<Option<SystemTime>>,
+}
+
+/// How often such an answer makes the document be asked for again: anybody can cause one.
+const DOUBTS: Duration = Duration::from_secs(60);
+
+/// Whether what is known of a provider may be old after `error`: it does not answer or its keys are others, or, with `is_due`, its
+/// key changed without another name, or the address of its tokens moved.
+const fn is_stale(error: SignInError, is_due: bool) -> bool {
+    match error {
+        SignInError::OtherState => false,
+        SignInError::Unreachable | SignInError::Token(TokenRefused::UnknownKey) => true,
+        SignInError::Refused | SignInError::Token(TokenRefused::Wrong) => is_due,
+    }
 }
 
 /// Asks a provider for its document.
@@ -77,6 +92,7 @@ impl Party {
             returns: format!("{console}/signed-in"),
             groups_claim: ornis_access::GROUPS_CLAIM.to_owned(),
             known: Mutex::default(),
+            doubted: Mutex::default(),
         }
     }
 
@@ -98,22 +114,36 @@ impl Party {
         })
     }
 
-    /// What the provider answers to `ask`.
+    /// Whether an answer at `now` may be doubted, once in each time.
+    fn is_due(&self, now: SystemTime) -> bool {
+        let last = *self.doubted.lock().unwrap_or_else(PoisonError::into_inner);
+        // A clock that went back doubts at once.
+        last.is_none_or(|last| now.duration_since(last).map_or(true, |since| since >= DOUBTS))
+    }
+
+    /// What the provider answers at `now` to `ask`.
     pub fn ask(
         &self,
-        discover: Discover<'_>,
+        (discover, now): (Discover<'_>, SystemTime),
         ask: impl FnOnce(&mut RelyingParty) -> Result<Granted, SignInError>,
     ) -> Result<Granted, NotSignedIn> {
         let mut party = self.with(discover).map_err(|_| NotSignedIn::Unavailable)?;
         let granted = ask(&mut party);
-        // Its document is asked for again only when it does not answer, or when its keys are others: nobody makes that happen from
-        // outside with a wrong return.
-        let is_stale = matches!(
-            granted,
-            Err(SignInError::Unreachable | SignInError::Token(TokenRefused::UnknownKey))
-        );
-        self.remember((!is_stale).then_some(party.provider));
-        granted.map_err(|error| match error {
+        let error = match granted {
+            Ok(granted) => {
+                self.remember(Some(party.provider));
+                return Ok(granted);
+            }
+            Err(error) => error,
+        };
+        let is_due = self.is_due(now);
+        if is_stale(error, is_due) {
+            self.remember(None);
+            if !is_stale(error, false) {
+                *self.doubted.lock().unwrap_or_else(PoisonError::into_inner) = Some(now);
+            }
+        }
+        Err(match error {
             SignInError::OtherState => NotSignedIn::OtherReturn,
             SignInError::Unreachable => NotSignedIn::Unavailable,
             SignInError::Refused | SignInError::Token(_) => NotSignedIn::Refused,
@@ -141,6 +171,7 @@ pub(super) fn signed_in(
             held,
         },
         sign_in: identity.sign_in,
+        issued: identity.issued,
         behind,
     }
 }
@@ -216,9 +247,10 @@ impl Entrance for Bundled {
         let send = |_: &HttpsAddress, request: &Request| self.way.exchange(request);
         let discover = || self.discover();
         let came = (returned.state, Some(returned.code));
+        let now = self.clock.now();
         let granted = self
             .party
-            .ask(&discover, |party| party.finish(attempt, came, &send, self.clock.now()))?;
+            .ask((&discover, now), |party| party.finish(attempt, came, &send, now))?;
         let identity = granted.identity;
         let known = self.known(&identity.sign_in.issuer, &identity.sign_in.subject);
         let roles = known.as_ref().map(Self::roles).unwrap_or_default();

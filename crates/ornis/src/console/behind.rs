@@ -209,6 +209,11 @@ impl Behind {
 
     pub(super) fn state_of(&self, task: &str, person: &Person) -> Option<Value> {
         let named = |actor: &Actor| self.doer(actor, person);
-        self.tasks.state(task, &self.doors.zone.zone(), &named)
+        let zone = self.doors.zone.zone();
+        let of_schedule = || {
+            let work = self.maker.as_ref()?.work(task)?;
+            Some(self.tasks.state_of_work(&work, &zone, &named))
+        };
+        self.tasks.state(task, &zone, &named).or_else(of_schedule)
     }
 }

@@ -169,12 +169,15 @@ fn conforms(door: &Door) {
     assert_eq!(ends(&mine, &state, &code), None);
     assert_eq!(ends(&mine, &state, &code), Some(NotSignedIn::Refused));
     // A return that is refused asks the provider for nothing more than its token: its document is known.
-    let read = door.provider.known().read;
     let (state, code) = door.comes_back(&mine, None, "eva");
+    let read = door.provider.known().read;
     for _ in 0..3 {
         assert_eq!(ends(&another, &state, &code), Some(NotSignedIn::OtherReturn));
     }
     assert_eq!(ends(&mine, &state, "invented"), Some(NotSignedIn::Refused));
+    assert_eq!(door.provider.known().read, read);
+    // Nor at the next sign-in: such a return makes it doubt of the document once a minute, and it did so just before.
+    door.enters("eva");
     assert_eq!(door.provider.known().read, read);
     // The provider goes away between both.
     let (state, code) = door.comes_back(&mine, None, "eva");
@@ -352,4 +355,37 @@ fn adm_1_4_a_slow_sign_in_holds_no_session_of_a_company() {
     door.clock.advance(MINUTE * 5);
     assert!(door.looks(&eva).is_some());
     assert_eq!((door.ways.0.renewed(), door.ways.1.renewed()), (signs_in, 1));
+}
+
+/// A provider that changes its key without another name, or that moves the address of its tokens: the second try is right, and nobody
+/// makes `ornis` ask for its document more than once a minute.
+#[test]
+fn adm_1_3_a_provider_that_changed_is_known_again_without_another_start() {
+    for door in [of_company("changes"), bundled("changes")] {
+        door.enters("eva");
+        type Change = fn(&Provider);
+        let changes: [Change; 2] = [Provider::changes_its_key, |provider| provider.known().is_moved = true];
+        for change in changes {
+            change(&door.provider);
+            let read = || door.provider.known().read;
+            let before = read();
+            assert_eq!(door.signs_in(None, "eva").err(), Some(NotSignedIn::Refused));
+            door.enters("eva");
+            assert_eq!(read(), before + 1);
+            for _ in 0..5 {
+                let attempt = Door::attempt();
+                let (state, _) = door.comes_back(&attempt, None, "eva");
+                let returned = Returned {
+                    state: &state,
+                    code: "invented",
+                };
+                assert_eq!(
+                    door.entrance.finish(&attempt, &returned).err(),
+                    Some(NotSignedIn::Refused)
+                );
+            }
+            assert_eq!(read(), before + 1);
+            door.clock.advance(MINUTE);
+        }
+    }
 }

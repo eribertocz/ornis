@@ -3,7 +3,7 @@
 
 use super::behind::{Behind, Surroundings, Told};
 use super::tasks::Tasks;
-use ornis_console::Person;
+use ornis_console::{Person, Refusal};
 use ornis_durable::Log;
 use ornis_record::Actor;
 use serde_json::{Value, json};
@@ -38,6 +38,11 @@ impl Meanwhile {
             tasks: behind.tasks.clone(),
             names: names.collect(),
         }
+    }
+
+    /// The task that nothing may follow holds the lock (ADM-7.1).
+    pub(super) fn busy(&self) -> Refusal {
+        Refusal::busy(self.tasks.busy(&self.doors.zone.zone(), None))
     }
 
     /// `Task` of the document for `person`.

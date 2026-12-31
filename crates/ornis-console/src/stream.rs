@@ -23,24 +23,52 @@ pub(crate) fn events<P: Program>(console: Arc<Console<P>>, task: String, session
     receiver
 }
 
-/// The task as `console` shows it now.
-async fn look<P: Program>(console: &Arc<Console<P>>, task: &str, session: SessionKey) -> Option<Value> {
+/// What a look at a task finds.
+enum Looked {
+    /// The task as the console shows it now.
+    Now(Value),
+    /// The person asks for too much at this moment: the next look says it.
+    Later,
+    /// Nobody may see it any more.
+    Over,
+}
+
+async fn look<P: Program>(console: &Arc<Console<P>>, task: &str, session: SessionKey) -> Looked {
+    if !console.sessions.lasts(session) {
+        return Looked::Over;
+    }
+    let Some(turn) = console.turn_of(Some(session)) else {
+        return Looked::Later;
+    };
     let (console, task) = (console.clone(), task.to_owned());
-    let looked = tokio::task::spawn_blocking(move || console.progress(&task, session));
-    looked.await.ok().flatten()
+    let looked = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        console.progress(&task, session)
+    });
+    looked.await.ok().flatten().map_or(Looked::Over, Looked::Now)
 }
 
 async fn follow<P: Program>(console: Arc<Console<P>>, task: String, session: SessionKey, sender: Sender<Bytes>) {
     let mut told: Option<Value> = None;
     let mut last = Instant::now();
-    while let Some(state) = look(&console, &task, session).await {
-        let is_new = told
+    loop {
+        let state = match look(&console, &task, session).await {
+            Looked::Now(state) => Some(state),
+            Looked::Later => None,
+            Looked::Over => return,
+        };
+        let is_over = state
             .as_ref()
-            .is_none_or(|told| without_clock(told) != without_clock(&state));
-        let is_over = state.get("state").is_some_and(|state| state != "running");
-        let event = if is_new {
-            told = Some(state.clone());
-            Some(format!("event: task\ndata: {state}\n\n"))
+            .and_then(|state| state.get("state"))
+            .is_some_and(|state| state != "running");
+        let is_new = |state: &Value| {
+            told.as_ref()
+                .is_none_or(|told| without_clock(told) != without_clock(state))
+        };
+        let event = if let Some(state) = state.filter(is_new) {
+            let event = format!("event: task\ndata: {state}\n\n");
+            told = Some(state);
+            Some(event)
         } else {
             (last.elapsed() >= ALIVE).then(|| "event: alive\ndata: {}\n\n".to_owned())
         };

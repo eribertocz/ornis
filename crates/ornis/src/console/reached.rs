@@ -47,6 +47,13 @@ impl Program for Reached {
         }
     }
 
+    fn busy(&self) -> Option<Refusal> {
+        match self {
+            Self::Whole(_) => None,
+            Self::Meanwhile(meanwhile) => Some(meanwhile.busy()),
+        }
+    }
+
     fn leave(&self, person: &Person) -> Option<String> {
         self.whole()?.entrance.leave(person)
     }

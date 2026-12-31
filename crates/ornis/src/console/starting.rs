@@ -55,7 +55,10 @@ pub(super) fn start(behind: &std::sync::Arc<Behind>, call: &Call, _: Option<&Fre
         return Err(Refusal::absent());
     }
     let task = TaskIdentifier::draw(behind.doors.randomness.as_ref()).map_err(|_| Refusal::failed())?;
-    behind.tasks.begin(task, "service_start", Behind::actor(&call.person));
+    let end = behind.doors.clock.now().checked_add(behind.patience);
+    behind
+        .tasks
+        .begin((task, "service_start"), Behind::actor(&call.person), end);
     let (own, language) = (behind.clone(), call.language.clone());
     let work = move || {
         let is_ready = started(&own, task, &hosted);

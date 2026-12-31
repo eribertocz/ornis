@@ -107,8 +107,8 @@ fn arc_3_3_the_progress_goes_on_while_nothing_may_follow_the_installation() {
     // Its order says what became of it, and leads there.
     let again = bench.console.answer(&asked);
     assert_eq!(
-        again.status, 500,
-        "a role that cannot be read gives nothing of a change"
+        (again.status, body(&again)["task"].clone()),
+        (202, begun["task"].clone())
     );
     let order = format!("/api/1/orders/{}", asked.header("ornis-order").expect("an order"));
     assert_eq!(body(&bench.ask(&eva, &order))["task"], begun["task"]);
@@ -127,7 +127,22 @@ fn arc_3_3_the_progress_goes_on_while_nothing_may_follow_the_installation() {
     for path in ["/api/1/installation", "/api/1/record", "/api/1/services"] {
         assert_eq!(bench.ask(&eva, path).status, 500, "{path}");
     }
-    assert_eq!(bench.give(&eva, ("POST", "/api/1/backups"), None).status, 500);
+    let refused = bench.give(&eva, ("POST", "/api/1/backups"), None);
+    let problem = body(&refused);
+    assert_eq!(
+        (
+            refused.status,
+            &problem["code"],
+            &problem["task"]["task"],
+            &problem["task"]["kind"]
+        ),
+        (
+            409,
+            &json!("ORN_ADM_BUSY"),
+            &json!("7c1f4a90b2d84e6f9a035d1c8e72b640"),
+            &json!("restore")
+        )
+    );
     assert_eq!(bench.ask(&support::Browser::default(), "/sign-in").status, 500);
 }
 
@@ -192,4 +207,38 @@ fn adm_1_4_a_console_with_nothing_behind_it_says_that_it_cannot() {
     bench.console.put(None);
     assert_eq!(bench.ask(&eva, "/api/1/session").status, 500);
     assert!(bench.reached().facts().organization == "tejidos");
+}
+
+/// A review is written in the record before its notice goes: neither a program that is slow nor a cut between both leaves the notice for
+/// ever (ADM-6.5).
+#[test]
+fn adm_6_5_a_record_that_was_reviewed_loses_its_notice_also_when_the_program_was_slow_or_cut() {
+    let bench = Bench::new("reviewed-late");
+    let altered =
+        |bench: &Bench, browser: &support::Browser| body(&bench.ask(browser, "/api/1/record"))["altered"].clone();
+    let eva = bench.enter("eva");
+    bench.found(Cause::RecordAltered { entry: 1 });
+    let head = body(&bench.ask(&eva, "/api/1/record"))["head"].clone();
+    let review = Some(json!({ "head": head }));
+    {
+        let _busy = bench.state.lock().expect("no panic");
+        assert_eq!(bench.give(&eva, ("POST", "/api/1/record/review"), review).status, 204);
+        assert_eq!(altered(&bench, &eva), json!(1), "the program did not take it yet");
+    }
+    bench.settle();
+    assert_eq!(altered(&bench, &eva), Value::Null);
+    // The program was cut between both: the notice is on the disk, and the review in the record.
+    let keeps = |bench: &Bench| {
+        bench.found(Cause::RecordAltered { entry: 1 });
+        let state = bench.state.lock().expect("no panic");
+        state.board.keep(state.disk.as_ref()).expect("kept");
+    };
+    keeps(&bench);
+    let bench = bench.again();
+    assert_eq!(altered(&bench, &bench.enter("eva")), Value::Null);
+    // One that is told after that review waits for another.
+    bench.clock.advance(std::time::Duration::from_secs(1));
+    keeps(&bench);
+    let bench = bench.again();
+    assert_eq!(altered(&bench, &bench.enter("eva")), json!(1));
 }

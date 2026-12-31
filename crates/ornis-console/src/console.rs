@@ -3,13 +3,13 @@
 use crate::answer::Answer;
 use crate::asked::{Asked, Site};
 use crate::attempts::Attempts;
-use crate::document::Document;
-use crate::entering::Places;
+use crate::document::{Document, Form, Operation};
 use crate::files::Files;
 use crate::gate::COOKIE;
 use crate::log::Unheard;
 use crate::orders::Orders;
 use crate::pages::Pages;
+use crate::places::Places;
 use crate::problem::Refusal;
 use crate::program::Program;
 use crate::sessions::{SessionKey, Sessions};
@@ -31,8 +31,10 @@ pub struct Console<P: Program> {
     pub(crate) attempts: Attempts<P::Attempt>,
     pub(crate) clock: Arc<dyn Clock + Send + Sync>,
     pub(crate) site: Site,
-    /// How many ask for something without a session at this moment.
+    /// Who asks the provider for something without a session at this moment.
     pub(crate) entering: Places,
+    /// Who confirms an order.
+    pub(crate) confirming: Places,
     pub(crate) unheard: Unheard,
     turns: Turns,
     files: Files,
@@ -61,6 +63,7 @@ impl<P: Program> Console<P> {
             clock,
             site,
             entering: Places::default(),
+            confirming: Places::default(),
             unheard: Unheard::default(),
             turns: Turns::default(),
             files,
@@ -121,18 +124,36 @@ impl<P: Program> Console<P> {
         self.sessions.find(asked.cookie(COOKIE)).ok().map(|(key, _)| key)
     }
 
-    /// The answer of a session that asks for too much at a time.
-    pub(crate) fn too_many(&self) -> Answer {
-        let identifier = TaskIdentifier::draw(self.randomness.as_ref());
-        identifier.map_or_else(
-            |_| Answer::empty(500),
-            |identifier| Answer::refused(Refusal::new(429), identifier),
-        )
+    /// The answer to `asked`, of a person that asks for too much at a time.
+    pub(crate) fn too_many(&self, asked: &Asked) -> Answer {
+        let Ok(identifier) = TaskIdentifier::draw(self.randomness.as_ref()) else {
+            return Answer::empty(500);
+        };
+        let refused = Answer::refused(Refusal::new(429), identifier);
+        let operation = self
+            .document
+            .find(&asked.method, &asked.path)
+            .map(|(operation, _)| operation);
+        let is_opened = |operation: &&Operation| matches!(operation.form, Form::Page | Form::Address);
+        let Some(operation) = operation.filter(is_opened) else {
+            return refused;
+        };
+        // What the browser itself opens answers a person with a page (ADM-1.9), whose identifier is in the log.
+        self.tell(
+            identifier,
+            (&operation.name, "429"),
+            self.sessions.works(asked.cookie(COOKIE)),
+        );
+        self.pages(asked)
+            .map_or(refused, |pages| pages.not_signed_in(500, identifier))
     }
 
-    /// The turn of one more request of `session`; `None` when it has too many at this moment.
+    /// The turn of one more request of the person of `session`; `None` when it has too many at this moment.
     pub(crate) fn turn_of(&self, session: Option<SessionKey>) -> Option<Turn> {
-        self.turns.take(session)
+        let person = session
+            .and_then(|session| self.sessions.get(session).ok())
+            .map(|seen| seen.person);
+        self.turns.take(person.map(|person| (person.issuer, person.subject)))
     }
 
     /// The task `task` as the person of `session` sees it now; `None` when nobody may see it any more (ARC-3.3). It is no use of

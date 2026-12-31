@@ -60,7 +60,7 @@ pub(super) fn start(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Res
     }
     let task = TaskIdentifier::draw(behind.doors.randomness.as_ref()).map_err(|_| Refusal::failed())?;
     let (actor, tasks, own) = (Behind::actor(&call.person), behind.tasks.clone(), behind.clone());
-    tasks.begin(task, "backup", actor.clone());
+    tasks.begin((task, "backup"), actor.clone(), None);
     let end = move |made: &Result<crate::backup::KeptBackup, NotMade>| {
         let ended = match made {
             Ok(made) => Ended::Finished {

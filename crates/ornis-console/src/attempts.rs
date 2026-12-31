@@ -83,6 +83,15 @@ impl<T> Attempts<T> {
         Ok(cookie)
     }
 
+    /// Why the sign-in of the cookie `cookie` began, when its return says `state` and it still lasts. It stays as it is.
+    pub fn purpose(&self, cookie: Option<&str>, state: &str) -> Option<Purpose> {
+        let key = Key::of(cookie?);
+        let now = self.clock.elapsed();
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let one = known.get(&key).filter(|one| one.state == Key::of(state))?;
+        (now.saturating_sub(one.at) < LASTS).then(|| one.purpose.clone())
+    }
+
     /// Take the one of the cookie `cookie`, whose return says `state`: it is good for one use. One with another state is of
     /// another sign-in, and leaves this one as it was: whoever sends a browser here does not end what it began.
     pub fn take(&self, cookie: Option<&str>, state: &str) -> Option<(Purpose, T)> {

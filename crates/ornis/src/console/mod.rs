@@ -33,6 +33,6 @@ pub use meanwhile::Meanwhile;
 pub use of_company::{OfCompany, Ways};
 pub use operations::{LEFT, done};
 pub use pieces::{Piece, Pieces, Probe, ProgramProbe, SimulatedProbe, Standing};
-pub use serving::{ConsolePart, Listen};
+pub use serving::{ConsolePart, Listen, Place};
 pub(crate) use tasks::engine_of;
 pub use tasks::{BegunTasks, Tasks};

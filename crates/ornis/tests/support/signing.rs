@@ -41,6 +41,8 @@ pub struct Known {
     pub claims: BTreeMap<String, Value>,
     /// Whether it does not answer.
     pub is_away: bool,
+    /// Whether the address of its tokens is another one.
+    pub is_moved: bool,
     /// The seconds that an access token lives.
     pub lives: Option<u64>,
     /// The addresses to which a browser went.
@@ -53,7 +55,7 @@ pub struct Provider {
     issuer: String,
     client: String,
     clock: Arc<dyn Clock + Send + Sync>,
-    key: Arc<EcdsaKeyPair>,
+    key: Arc<Mutex<EcdsaKeyPair>>,
     known: Arc<Mutex<Known>>,
 }
 
@@ -64,9 +66,15 @@ impl Provider {
             issuer: issuer.to_owned(),
             client: client.to_owned(),
             clock,
-            key: Arc::new(key),
+            key: Arc::new(Mutex::new(key)),
             known: Arc::default(),
         }
+    }
+
+    /// From now on it signs with another key, that has the name of the one before.
+    pub fn changes_its_key(&self) {
+        let key = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).expect("a key");
+        *self.key.lock().expect("no panic") = key;
     }
 
     pub fn known(&self) -> MutexGuard<'_, Known> {
@@ -112,7 +120,8 @@ impl Provider {
         let head = json!({ "alg": "ES256", "typ": "JWT", "kid": "one" });
         let part = |value: &Value| base64url(value.to_string().as_bytes());
         let text = format!("{}.{}", part(&head), part(claims));
-        let signature = self.key.sign(&SystemRandom::new(), text.as_bytes()).expect("signed");
+        let key = self.key.lock().expect("no panic");
+        let signature = key.sign(&SystemRandom::new(), text.as_bytes()).expect("signed");
         format!("{text}.{}", base64url(signature.as_ref()))
     }
 
@@ -166,26 +175,28 @@ impl Provider {
             return Err(NoAnswer::Silent);
         }
         self.known().read += usize::from(target.starts_with("/.well-known"));
-        let issuer = &self.issuer;
+        let (issuer, is_moved) = (&self.issuer, self.known().is_moved);
+        let tokens = if is_moved { "/tokens" } else { "/token" };
         let (status, body) = match target {
             "/.well-known/openid-configuration" => (
                 200,
                 json!({
                     "issuer": issuer, "authorization_endpoint": format!("{issuer}/authorize"),
-                    "token_endpoint": format!("{issuer}/token"), "jwks_uri": format!("{issuer}/keys"),
+                    "token_endpoint": format!("{issuer}{tokens}"), "jwks_uri": format!("{issuer}/keys"),
                     "end_session_endpoint": format!("{issuer}/end"), "response_types_supported": ["code"],
                     "subject_types_supported": ["public"], "id_token_signing_alg_values_supported": ["ES256"],
                 }),
             ),
             "/keys" => {
-                let point = self.key.public_key().as_ref();
+                let own = self.key.lock().expect("no panic");
+                let point = own.public_key().as_ref();
                 let key = json!({
                     "kty": "EC", "crv": "P-256", "use": "sig", "alg": "ES256", "kid": "one",
                     "x": base64url(&point[1..33]), "y": base64url(&point[33..65]),
                 });
                 (200, json!({ "keys": [key] }))
             }
-            "/token" => self.exchanged(std::str::from_utf8(body).expect("a form")),
+            target if target == tokens => self.exchanged(std::str::from_utf8(body).expect("a form")),
             _ => (404, Value::Null),
         };
         Ok(Answer {

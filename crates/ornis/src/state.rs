@@ -10,13 +10,14 @@ use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::Clock;
 use ornis_durable::{Disk, DiskError, DocumentError, FileName, Lock};
 use ornis_findings::Code;
-use ornis_notices::{Board, Cause, NOTICES_FILE};
+use ornis_notices::{Board, Cause, NOTICES_FILE, Person, Role, Viewer};
 use ornis_one_time_link::LINKS_FILE;
-use ornis_record::{HEAD_FILE, RECORD_FILE, Record};
+use ornis_record::{Action, HEAD_FILE, RECORD_FILE, Record};
 use ornis_schedule::{Memory, SCHEDULE_FILE};
 use ornis_task::{HOLD_FILE, JOURNAL_FILE, LOCK_FILE, RESERVE_FILE};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 /// The file whose lock `ornis run` holds while it lives, always empty (PRC-7.6).
 pub const RUN_LOCK_FILE: &str = "run.lock";
@@ -84,6 +85,31 @@ fn is_own(disk: &dyn Disk) -> Result<bool, DiskError> {
     Ok(used || disk.is_empty()?)
 }
 
+/// The first entry of the record that fails and since when it is told, until an administrator reviews it (ADM-6.5).
+pub(crate) fn altered(board: &Board) -> Option<(u64, SystemTime)> {
+    let administrator = Viewer {
+        person: Person {
+            issuer: String::new(),
+            subject: String::new(),
+        },
+        roles: [Role::Administrator].into(),
+    };
+    let mut seen = board.seen_by(&administrator).into_iter();
+    seen.find_map(|notice| match notice.cause {
+        Cause::RecordAltered { entry } => Some((entry, notice.since)),
+        _ => None,
+    })
+}
+
+/// Whether an administrator reviewed `record` between `since` and `now`: the review is written before its notice goes, and a cut may
+/// come between both. One of another time is of another alteration, and says nothing of this one.
+fn is_reviewed(record: &Record, (since, now): (SystemTime, SystemTime)) -> Result<bool, StateError> {
+    let entries = record.read(1, usize::MAX).map_err(|_| StateError::Unusable)?;
+    let mut entries = entries.iter().rev();
+    Ok(entries
+        .any(|entry| (since..=now).contains(&entry.instant) && entry.action.known() == Some(Action::RecordReviewed)))
+}
+
 /// The state of the installation, read at the start.
 pub struct State {
     /// The folder.
@@ -124,6 +150,12 @@ impl State {
         if let Some(entry) = examination.altered.into_iter().chain(of_a_stamp).min() {
             board.found(Cause::RecordAltered { entry }, clock.now());
             board.keep(disk.as_ref()).map_err(of_document(NOTICES_FILE))?;
+        } else if let Some((entry, since)) = altered(&board)
+            && is_reviewed(&record, (since, clock.now()))?
+        {
+            board.solved(&Cause::RecordAltered { entry });
+            // On a full disk the next start does it again.
+            let _kept = board.keep(disk.as_ref());
         }
         if board.told().is_none() {
             // From here on, what the record says is told (ACS-3.7). On a full disk it is kept with the first notice.

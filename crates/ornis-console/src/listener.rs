@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::IpAddr;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -32,8 +33,10 @@ use tokio_rustls::TlsAcceptor;
 pub struct Limits {
     /// The most connections at a time.
     pub connections: usize,
-    /// The most of one address of the network.
+    /// The most of one address of the network, once somebody works with the console from it.
     pub of_one_address: usize,
+    /// The most of any other address: a browser that signs in opens no more than some.
+    pub of_an_unknown: usize,
     /// How many of them are left, at the end, only for the devices of those who work with the console now.
     pub kept: usize,
     /// How long a connection lasts without a session.
@@ -48,6 +51,7 @@ impl Limits {
     pub const CONSOLE: Self = Self {
         connections: 256,
         of_one_address: 48,
+        of_an_unknown: 12,
         kept: 64,
         unknown: Duration::from_secs(60),
         patience: Duration::from_secs(10),
@@ -64,8 +68,14 @@ const AGAIN: Duration = Duration::from_millis(100);
 /// How often what nobody may have any more is taken away.
 const FORGETS: Duration = Duration::from_secs(5);
 
-/// The session that the requests of a connection had the last time.
-type Known = Arc<Mutex<Option<SessionKey>>>;
+/// What is known of the requests of a connection.
+#[derive(Default)]
+struct Heard {
+    /// The session that they had the last time.
+    session: Mutex<Option<SessionKey>>,
+    /// Whether the answer of one is being made.
+    is_answering: AtomicBool,
+}
 
 /// The connections of each address now.
 type Counted = Arc<Mutex<HashMap<IpAddr, usize>>>;
@@ -111,11 +121,17 @@ pub async fn serve<P: Program>(
             continue;
         };
         let address = from.ip().to_canonical();
-        if all.available_permits() <= limits.kept && !console.sessions.is_known(address) {
+        let is_known = console.sessions.is_known(address);
+        if all.available_permits() <= limits.kept && !is_known {
             continue;
         }
+        let most = if is_known {
+            limits.of_one_address
+        } else {
+            limits.of_an_unknown
+        };
         let place = all.clone().try_acquire_owned().ok();
-        let Some(place) = place.zip(Place::of(&counted, address, limits.of_one_address)) else {
+        let Some(place) = place.zip(Place::of(&counted, address, most)) else {
             continue;
         };
         // A small answer never waits for the next one.
@@ -147,8 +163,8 @@ async fn converse<P: Program>(
     from: IpAddr,
     limits: Limits,
 ) {
-    let (known, own, patience) = (Known::default(), console.clone(), limits.patience);
-    let told = known.clone();
+    let (heard, own, patience) = (Arc::new(Heard::default()), console.clone(), limits.patience);
+    let told = heard.clone();
     let service = service_fn(move |request| {
         let (console, told) = (own.clone(), told.clone());
         async move { Ok::<_, Infallible>(respond(console, request, (from, told), patience).await) }
@@ -161,18 +177,24 @@ async fn converse<P: Program>(
         .max_headers(MOST_HEADERS);
     let mut serving = std::pin::pin!(protocol.serve_connection(TokioIo::new(connection), service));
     // What went wrong in a connection is of whoever opened it.
-    while timeout(limits.unknown, serving.as_mut()).await.is_err() {
-        let known = *known.lock().unwrap_or_else(PoisonError::into_inner);
-        if !known.is_some_and(|session| console.sessions.lasts(session)) {
+    let mut lasts = limits.unknown;
+    while timeout(lasts, serving.as_mut()).await.is_err() {
+        let session = *heard.session.lock().unwrap_or_else(PoisonError::into_inner);
+        lasts = if session.is_some_and(|session| console.sessions.lasts(session)) {
+            limits.unknown
+        } else if heard.is_answering.load(Ordering::SeqCst) {
+            // Who asked in time has its answer, and a moment to take it.
+            patience
+        } else {
             return;
-        }
+        };
     }
 }
 
 async fn respond<P: Program>(
     console: Arc<Console<P>>,
     request: Request<Incoming>,
-    (from, known): (IpAddr, Known),
+    (from, heard): (IpAddr, Arc<Heard>),
     patience: Duration,
 ) -> Response<Sent> {
     let is_head = request.method() == http::Method::HEAD;
@@ -187,17 +209,19 @@ async fn respond<P: Program>(
     }
     let session = console.session_of(&asked);
     if session.is_some() {
-        *known.lock().unwrap_or_else(PoisonError::into_inner) = session;
+        *heard.session.lock().unwrap_or_else(PoisonError::into_inner) = session;
     }
     let Some(turn) = console.turn_of(session) else {
-        return sent(&console, console.too_many(), is_head);
+        return sent(&console, console.too_many(&asked), is_head);
     };
     let own = console.clone();
     let answer = tokio::task::spawn_blocking(move || {
         let _turn = turn;
         own.answer(&asked)
     });
+    heard.is_answering.store(true, Ordering::SeqCst);
     let answer = answer.await;
+    heard.is_answering.store(false, Ordering::SeqCst);
     sent(&console, answer.unwrap_or_else(|_| Answer::empty(500)), is_head)
 }
 

@@ -76,7 +76,7 @@ pub(crate) struct Seen {
 struct Session {
     seen: Seen,
     /// When its person signed in at the provider the last time, by the clock of the provider.
-    signed_in: Option<SystemTime>,
+    signed_in: SystemTime,
     /// The device that used it the last time.
     from: Option<IpAddr>,
     began: Duration,
@@ -163,7 +163,7 @@ impl Sessions {
     /// Open a session of `person`: its cookie, which nobody else ever has.
     ///
     /// `signed_in` is when it signed in, by the clock of its provider.
-    pub fn open(&self, person: Person, signed_in: Option<SystemTime>) -> Result<Ticket, RandomnessError> {
+    pub fn open(&self, person: Person, signed_in: SystemTime) -> Result<Ticket, RandomnessError> {
         let randomness = self.randomness.as_ref();
         let (cookie, token) = (Ticket::draw(randomness)?, Ticket::draw(randomness)?);
         let (mut places, now) = self.places();
@@ -245,9 +245,9 @@ impl Sessions {
     /// clock of the provider, so no difference between the clocks matters (ADM-1.8).
     pub fn signs_in_again(&self, key: SessionKey, instant: SystemTime) -> bool {
         let again = |session: &mut Session, _: Duration| {
-            let is_later = session.signed_in.is_none_or(|before| instant > before);
+            let is_later = instant > session.signed_in;
             if is_later {
-                session.signed_in = Some(instant);
+                session.signed_in = instant;
             }
             is_later
         };
@@ -383,7 +383,7 @@ mod tests {
             session: None,
             held: None,
         };
-        let Ok(cookie) = sessions.open(person, None) else {
+        let Ok(cookie) = sessions.open(person, clock.now()) else {
             return assert!(sessions.now().is_zero(), "it opens");
         };
         sessions.keep_answer(SessionKey(cookie.key()), json!({ "link": "one-time" }));

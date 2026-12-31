@@ -3,6 +3,7 @@
 use super::behind::Behind;
 use super::moment::{clock, moment};
 use crate::network::Change;
+use crate::state::altered;
 use ornis_backup::FileDigest;
 use ornis_console::{Call, Fresh, Given, Person, Refusal};
 use ornis_durable::{Disk, DiskError, FileName};
@@ -151,19 +152,7 @@ impl Behind {
 
     /// The first entry that fails, until an administrator reviews it (ADM-6.5).
     fn altered(&self) -> Option<u64> {
-        let administrator = ornis_notices::Viewer {
-            person: ornis_notices::Person {
-                issuer: String::new(),
-                subject: String::new(),
-            },
-            roles: [ornis_notices::Role::Administrator].into(),
-        };
-        let board = self.desk.board();
-        let mut seen = board.seen_by(&administrator).into_iter();
-        seen.find_map(|notice| match notice.cause {
-            Cause::RecordAltered { entry } => Some(entry.max(1)),
-            _ => None,
-        })
+        altered(&self.desk.board()).map(|(entry, _)| entry.max(1))
     }
 }
 

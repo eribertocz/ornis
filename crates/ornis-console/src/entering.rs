@@ -6,51 +6,21 @@ use crate::attempts::{LASTS, Purpose};
 use crate::console::Console;
 use crate::document::Operation;
 use crate::gate::COOKIE;
+use crate::places::{Places, Who};
 use crate::problem::Refusal;
 use crate::program::{Begun, NotSignedIn, Person, Program, Returned, SignedIn};
 use crate::sessions::{Gone, SessionKey};
 use ornis_random::TaskIdentifier;
-use std::net::IpAddr;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 /// The cookie of a sign-in in progress.
 pub(crate) const IN_PROGRESS: &str = "__Host-ornis-sign-in";
 const HOME: &str = "/";
+/// How long a return waits for a place.
+const PATIENCE: Duration = Duration::from_secs(5);
 
-/// The most that wait for the provider at a time without a session. It is fewer than what answers everybody, so that nobody from
-/// outside keeps those who work waiting while the provider is slow.
-const MOST: usize = 8;
-/// The most of one device, so that one alone leaves places to the others.
-const MOST_OF_ONE: usize = 2;
-
-/// The places that are taken, each by the device that has it.
-#[derive(Default)]
-pub(crate) struct Places(Mutex<Vec<Option<IpAddr>>>);
-
-/// The place of one of them, until its answer.
-struct Place<'a>(&'a Places, Option<IpAddr>);
-
-impl Places {
-    fn taken(&self) -> MutexGuard<'_, Vec<Option<IpAddr>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn take(&self, device: Option<IpAddr>) -> Option<Place<'_>> {
-        let mut taken = self.taken();
-        let own = taken.iter().filter(|one| **one == device).count();
-        (taken.len() < MOST && own < MOST_OF_ONE).then(|| taken.push(device))?;
-        Some(Place(self, device))
-    }
-}
-
-impl Drop for Place<'_> {
-    fn drop(&mut self) {
-        let mut taken = self.0.taken();
-        if let Some(place) = taken.iter().position(|one| *one == self.1) {
-            taken.swap_remove(place);
-        }
-    }
-}
+/// Where a browser goes on after its return, and the cookie of the session that opened.
+type GoesOn = Result<(String, Option<String>), NotSignedIn>;
 
 /// The cookie `name` with `value`, that only the browser reads. `same_site` says from where it is sent.
 pub(crate) fn cookie(name: &str, value: &str, same_site: &str, seconds: Option<u64>) -> String {
@@ -86,9 +56,18 @@ impl<P: Program> Console<P> {
         }
     }
 
+    /// The places where `purpose` waits for the provider: a confirmation has its own, because its person has a session.
+    fn places_of(&self, asked: &Asked, purpose: &Purpose) -> (&Places, Who) {
+        match purpose {
+            Purpose::Enter(_) => (&self.entering, Who::Device(asked.from)),
+            Purpose::Confirm { session, .. } => (&self.confirming, Who::Session(*session)),
+        }
+    }
+
     /// Send the browser to the provider for `purpose`, with the cookie that ties its return to it.
     pub(crate) fn begin(&self, asked: &Asked, purpose: Purpose, fresh: Option<&Person>) -> Result<Answer, Refusal> {
-        let _place = self.entering.take(asked.from).ok_or(Refusal::failed())?;
+        let (places, who) = self.places_of(asked, &purpose);
+        let _place = places.take(who).ok_or(Refusal::failed())?;
         let Begun {
             address,
             state,
@@ -105,13 +84,10 @@ impl<P: Program> Console<P> {
     fn signed_in(&self, asked: &Asked, identifier: TaskIdentifier) -> Result<Answer, Refusal> {
         let pages = self.pages(asked)?;
         let state = asked.query("state").unwrap_or_default();
-        let attempt = self.attempts.take(asked.cookie(IN_PROGRESS), &state);
-        let attempt = attempt.ok_or(NotSignedIn::OtherReturn);
-        let is_other = attempt.is_err();
-        let came =
-            attempt.and_then(|(purpose, attempt)| self.came_back(purpose, self.finished(attempt, asked, &state)));
+        let is_heard = self.sessions.works(asked.cookie(COOKIE));
+        let (came, is_over) = self.returned(asked, &state);
         let outcome = came.as_ref().map_or_else(|why| why.as_str(), |_| "done");
-        self.tell(asked, identifier, ("signedIn", outcome));
+        self.tell(identifier, ("signedIn", outcome), is_heard || came.is_ok());
         let answer = match came {
             Ok((address, cookie)) => cookie.into_iter().fold(pages.going_on(&address), |answer, cookie| {
                 answer.with("set-cookie", cookie)
@@ -119,27 +95,40 @@ impl<P: Program> Console<P> {
             Err(NotSignedIn::Unavailable) => pages.not_signed_in(500, identifier),
             Err(NotSignedIn::OtherReturn | NotSignedIn::Refused) => pages.not_signed_in(400, identifier),
         };
-        // The sign-in that this browser began goes on.
-        let ended = (!is_other).then(|| no_cookie(IN_PROGRESS, "Lax"));
+        let ended = is_over.then(|| no_cookie(IN_PROGRESS, "Lax"));
         Ok(ended
             .into_iter()
             .fold(answer, |answer, cookie| answer.with("set-cookie", cookie)))
     }
 
-    fn finished(&self, attempt: P::Attempt, asked: &Asked, state: &str) -> Result<SignedIn, NotSignedIn> {
-        // Without a code the person cancelled, or the provider refused: nobody is asked.
-        let code = asked.query("code").ok_or(NotSignedIn::Refused)?;
-        let _place = self.entering.take(asked.from).ok_or(NotSignedIn::Unavailable)?;
-        let program = self.program().map_err(|_| NotSignedIn::Unavailable)?;
-        program.finish(attempt, &Returned { state, code: &code })
+    /// What comes of the return `asked`, and whether the sign-in of its browser is over. One of another sign-in, and one for
+    /// which there is no place or no program, leave it as it was, with the order that waits for it.
+    fn returned(&self, asked: &Asked, state: &str) -> (GoesOn, bool) {
+        let cookie = asked.cookie(IN_PROGRESS);
+        let Some(purpose) = self.attempts.purpose(cookie, state) else {
+            return (Err(NotSignedIn::OtherReturn), false);
+        };
+        let Some(program) = self.program().ok().filter(|program| program.busy().is_none()) else {
+            return (Err(NotSignedIn::Unavailable), false);
+        };
+        // Without a code the person cancelled, or the provider refused: nobody is asked, and it needs no place.
+        let code = asked.query("code");
+        let (places, who) = self.places_of(asked, &purpose);
+        let place = code.as_ref().map(|_| places.wait(who, PATIENCE));
+        if matches!(place, Some(None)) {
+            return (Err(NotSignedIn::Unavailable), false);
+        }
+        // Another return may have taken it meanwhile.
+        let Some((purpose, attempt)) = self.attempts.take(cookie, state) else {
+            return (Err(NotSignedIn::OtherReturn), false);
+        };
+        let finish = |code: String| program.finish(attempt, &Returned { state, code: &code });
+        let signed_in = code.ok_or(NotSignedIn::Refused).and_then(finish);
+        (self.came_back(purpose, signed_in), true)
     }
 
     /// Where the browser goes on after `signed_in`, and the cookie of the session that opened.
-    fn came_back(
-        &self,
-        purpose: Purpose,
-        signed_in: Result<SignedIn, NotSignedIn>,
-    ) -> Result<(String, Option<String>), NotSignedIn> {
+    fn came_back(&self, purpose: Purpose, signed_in: Result<SignedIn, NotSignedIn>) -> GoesOn {
         match (purpose, signed_in) {
             // Whoever sends the browser here with the state of another sign-in says nothing about the order that waits.
             (_, Err(NotSignedIn::OtherReturn)) => Err(NotSignedIn::OtherReturn),
@@ -152,8 +141,10 @@ impl<P: Program> Console<P> {
     }
 
     /// Open the session of who signed in, always a new one; the one that this browser had ends.
-    fn enter(&self, earlier: Option<SessionKey>, signed_in: SignedIn) -> Result<(String, Option<String>), NotSignedIn> {
-        let session = self.sessions.open(signed_in.person, signed_in.sign_in.instant);
+    fn enter(&self, earlier: Option<SessionKey>, signed_in: SignedIn) -> GoesOn {
+        // A token that does not say when the person signed in says when it was given, by the same clock (ADM-1.8).
+        let since = signed_in.sign_in.instant.unwrap_or(signed_in.issued);
+        let session = self.sessions.open(signed_in.person, since);
         let session = session.map_err(|_| NotSignedIn::Unavailable)?;
         if let Some(earlier) = earlier {
             self.sessions.end(earlier, Gone::Absent);

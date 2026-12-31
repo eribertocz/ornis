@@ -172,7 +172,7 @@ fn adm_1_12_case_15g_not_wanted_is_hidden_also_after_another_start_and_its_undo_
         eva = bench.enter("eva");
     }
     look(&bench);
-    // The second passkey of another person is of nobody else.
+    // The second passkey of another person is of nobody else: not of who looks for it in the record, nor of who has its name.
     let lucia = support::restores::subject("lucia");
     let people = bench.behind.entrance.people().expect("the people").clone();
     assert!(!people.is_content_with_one_passkey(&lucia));
@@ -191,4 +191,31 @@ fn adm_1_12_case_15g_not_wanted_is_hidden_also_after_another_start_and_its_undo_
     assert!(!configured(&bench).contains("outside_copy"), "{}", configured(&bench));
     look(&bench);
     assert!(notices(&bench, &eva).keys().eq(first.keys()));
+}
+
+/// Case 15g: the notice of the second passkey is of its person alone, and so is its answer.
+#[test]
+fn adm_1_12_case_15g_nobody_answers_for_the_second_passkey_of_another() {
+    const TEXT: &str = "notice.second-passkey";
+    let bench = Bench::new("of-another");
+    bench.world.add("vega", Assignment::Administrator);
+    let bench = bench.again();
+    let (eva, vega) = (bench.enter("eva"), bench.enter("vega"));
+    bench.behind.pieces.look();
+    bench.look_at_people();
+    let of = |browser: &Browser| notices(&bench, browser).get(TEXT).cloned().expect("its own");
+    let (own, other) = (of(&eva), of(&vega));
+    let press = |method: &str, path: &str| {
+        let answer = (method == "PUT").then(|| json!({ "answer": "not_wanted" }));
+        bench.give(&eva, (method, path), answer).status
+    };
+    assert_ne!(own, other);
+    assert_eq!((press("PUT", &other), press("DELETE", &other)), (404, 404));
+    assert_eq!(press("PUT", &own), 204);
+    bench.look_at_people();
+    assert!(!notices(&bench, &eva).contains_key(TEXT));
+    assert_eq!(of(&vega), other);
+    let people = bench.behind.entrance.people().expect("the people").clone();
+    let is_content = |name| people.is_content_with_one_passkey(&support::restores::subject(name));
+    assert_eq!((is_content("eva"), is_content("vega")), (true, false));
 }

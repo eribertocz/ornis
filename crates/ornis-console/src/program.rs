@@ -91,6 +91,8 @@ pub struct SignedIn {
     pub person: Person,
     /// When and how: what a confirmation looks at (ACS-3.5).
     pub sign_in: FreshSignIn,
+    /// When its token was given, by the clock of its provider.
+    pub issued: SystemTime,
     /// How far the clock of its provider may be behind this one: a sign-in that confirms an order is later than the order.
     pub behind: Duration,
 }
@@ -234,6 +236,11 @@ pub trait Program: Send + Sync + 'static {
 
     /// `person` as it is now, with its roles; `None` when its session ends (ADM-1.4).
     fn look(&self, person: &Person, why: Look) -> Result<Option<Person>, Unavailable>;
+
+    /// The refusal of every change while the program does a task that nothing may follow: that task (ADM-7.1).
+    fn busy(&self) -> Option<Refusal> {
+        None
+    }
 
     /// End the session of the provider of `person`, who signed out. The address where its browser has to go for that, when
     /// `ornis` cannot do it alone (ADM-2.6).

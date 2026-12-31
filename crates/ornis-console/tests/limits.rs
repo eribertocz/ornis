@@ -117,9 +117,15 @@ fn prc_8_1_who_has_no_session_or_no_role_has_one_line_of_the_log_each_minute() {
 }
 
 #[test]
-fn adm_1_4_a_person_with_many_sessions_ends_only_its_own() {
+fn adm_1_10_case_15i_a_person_with_many_sessions_ends_only_its_own() {
     let bench = Bench::new();
-    let elena = bench.administrator();
+    let mut elena = bench.administrator();
+    // An order of the administrator waits meanwhile.
+    bench.program.state().confirmed = vec!["giveRegistrationLink".to_owned()];
+    bench.clock.advance(Duration::from_secs(5));
+    bench.console.answer(&elena.asks("POST", LINK));
+    let begun = bench.console.answer(&elena.asks("GET", "/confirmation"));
+    elena.take(&begun);
     let first = bench.enter(person("rojas", &[]));
     for _ in 0..15 {
         bench.enter(person("rojas", &[]));
@@ -131,6 +137,12 @@ fn adm_1_4_a_person_with_many_sessions_ends_only_its_own() {
     }
     let status = |browser: &Browser| bench.console.answer(&browser.asks("GET", "/api/1/session")).status;
     assert_eq!((status(&first), status(&last), status(&elena)), (401, 200, 200));
+    bench.knows("fresh", person("elena", &[Administrator]));
+    assert_eq!(
+        bench.console.answer(&bench.returns(&elena, &begun, "fresh")).status,
+        200
+    );
+    assert_eq!(bench.done(), ["giveRegistrationLink"]);
 }
 
 /// The clock of a company may be five minutes behind this one, and then a sign-in of before the order would look later than it.

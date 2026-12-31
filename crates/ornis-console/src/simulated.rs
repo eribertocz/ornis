@@ -10,7 +10,7 @@ use ornis_random::TaskIdentifier;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// What answers an operation.
 type Answers = Arc<dyn Fn(&Call, Option<&Fresh>) -> Result<Given, Refusal> + Send + Sync>;
@@ -22,12 +22,16 @@ pub struct Simulated {
     pub codes: BTreeMap<String, Option<SignedInAs>>,
     /// The roles of each subject now; none for one whose session ends.
     pub roles: BTreeMap<String, Option<Vec<ProductRole>>>,
-    /// While a test holds it to write, the provider does not answer a sign-in that begins yet.
+    /// While a test holds it to write, the provider does not answer a sign-in that begins or that comes back yet.
     pub slow: Arc<RwLock<()>>,
     /// How many returns the provider was asked about.
     pub finished: usize,
     /// How far the clock of the provider may be behind; one second when it is nothing.
     pub behind: Duration,
+    /// When its tokens were given; the instant of the sign-in when it is nothing.
+    pub issued: Option<SystemTime>,
+    /// The refusal of every change, while a task goes on that nothing may follow.
+    pub busy: Option<Refusal>,
     /// Whether the provider answers.
     pub is_away: bool,
     /// The operations that need a fresh sign-in.
@@ -93,6 +97,8 @@ impl Program for SimulatedProgram {
     }
 
     fn finish(&self, attempt: String, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
+        let slow = self.state().slow.clone();
+        drop(slow.read().unwrap_or_else(PoisonError::into_inner));
         let mut state = self.state();
         state.finished += 1;
         if returned.state != attempt {
@@ -103,8 +109,10 @@ impl Program for SimulatedProgram {
         }
         let known = state.codes.get(returned.code).cloned().flatten();
         let (person, sign_in) = known.ok_or(NotSignedIn::Refused)?;
+        let issued = state.issued.or(sign_in.instant).unwrap_or(SystemTime::UNIX_EPOCH);
         Ok(SignedIn {
             person,
+            issued,
             sign_in,
             behind: state.behind.max(Duration::from_secs(1)),
         })
@@ -124,6 +132,10 @@ impl Program for SimulatedProgram {
             roles,
             ..person.clone()
         }))
+    }
+
+    fn busy(&self) -> Option<Refusal> {
+        self.state().busy.clone()
     }
 
     fn leave(&self, person: &Person) -> Option<String> {

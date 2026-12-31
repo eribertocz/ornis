@@ -46,7 +46,8 @@ impl<'a> Pages<'a> {
             .catalog
             .render_error(&ErrorMessage::new(ErrorKey::SIGN_IN_FAILED, None));
         let (again, named) = (self.text(Key::SIGN_IN_AGAIN), self.text(Key::SIGN_IN_IDENTIFIER));
-        let (happened, next) = (error.happened, error.next);
+        // A title has no period, as in every page of the console.
+        let (happened, next) = (error.happened.trim_end_matches('.'), error.next);
         let body = format!(
             r#"<h1>{happened}</h1><p>{next}</p><div class="buttons"><a class="button primary" href="/sign-in"><span class="words">{again}</span></a></div><p class="small muted">{named} {identifier}</p>"#
         );

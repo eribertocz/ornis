@@ -131,6 +131,8 @@ fn adm_2_8_and_adm_7_1_a_start_waits_for_a_new_mark_holds_the_lock_and_says_why_
             (&problem["task"]["task"], &problem["task"]["kind"]),
             (&begun["task"], &json!("service_start"))
         );
+        // It takes the time of PRC-2.6 at the most.
+        assert!(problem["task"]["expected_end"].is_string(), "{problem}");
     }
     let ended = bench.ended(&eva, begun["task"].as_str().expect("a task"));
     let problem = &ended["problem"];
@@ -180,5 +182,24 @@ fn adm_7_1_a_backup_that_the_weekly_test_holds_names_it() {
         (task["task"].as_str().map(str::len), &task["expected_end"]),
         (Some(32), &Value::Null)
     );
+    // "See the task" leads to it, also once it ends.
+    let task = task["task"].as_str().expect("an identifier").to_owned();
+    let seen = body(&bench.ask(&eva, &format!("/api/1/tasks/{task}")));
+    assert_eq!(
+        (
+            &seen["state"],
+            &seen["kind"],
+            &seen["started_by"],
+            seen["started"].is_string()
+        ),
+        (&json!("running"), &json!("restore_test"), &Value::Null, true),
+        "{seen}"
+    );
     drop(go_on);
+    let ended = bench.ended(&eva, &task);
+    assert_eq!(
+        (&ended["state"], &ended["problem"]),
+        (&json!("finished"), &Value::Null),
+        "{ended}"
+    );
 }

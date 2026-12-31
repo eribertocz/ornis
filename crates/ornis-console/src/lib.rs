@@ -22,6 +22,7 @@ mod log;
 mod orders;
 mod pages;
 mod patient;
+mod places;
 mod problem;
 mod program;
 mod sessions;

@@ -9,8 +9,8 @@ use ornis_clock::{HourOfDay, Zone};
 use ornis_notices::Cause;
 use ornis_random::TaskIdentifier;
 use ornis_record::Actor;
-use ornis_schedule::{Decision, LATEST_START, Memory, QuietTime, Work, decide};
-use ornis_task::Engine;
+use ornis_schedule::{Decision, LATEST_START, Memory, QuietTime, Work as Due, decide};
+use ornis_task::{Engine, Failure};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -19,13 +19,13 @@ use std::thread::JoinHandle;
 use std::time::SystemTime;
 
 /// The restore test, every week.
-const TEST: Work = Work {
+const TEST: Due = Due {
     identifier: "restore-test",
     pauses: false,
     every_days: 7,
 };
 /// The start of `ornis` that lets it see a folder, at most once on one day, and never by day.
-const START_AGAIN: Work = Work {
+const START_AGAIN: Due = Due {
     identifier: "folder-start",
     pauses: true,
     every_days: 1,
@@ -56,13 +56,36 @@ pub struct Maker {
     doing: Doing,
 }
 
-/// What the schedule asked of the thread and did not end yet: a name of its own, and its kind.
-pub(super) type Doing = Arc<Mutex<Option<(TaskIdentifier, &'static str)>>>;
+/// Something that the thread does or did, and that no console began.
+#[derive(Clone, Debug)]
+pub struct Work {
+    /// Its identifier.
+    pub task: TaskIdentifier,
+    /// Its kind, as the console writes it.
+    pub kind: &'static str,
+    /// Who asked for it.
+    pub by: Actor,
+    /// When.
+    pub started: SystemTime,
+    /// When it ended, and why it failed.
+    pub ended: Option<(SystemTime, Option<Failure>)>,
+}
+
+/// What the thread does now, or did the last.
+pub(super) type Doing = Arc<Mutex<Option<Work>>>;
 
 impl Maker {
     /// What the thread does for the schedule: also the test of the week, which has no journal.
     pub fn doing(&self) -> Option<(TaskIdentifier, &'static str)> {
-        *self.doing.lock().unwrap_or_else(PoisonError::into_inner)
+        let doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
+        let work = doing.as_ref().filter(|work| work.ended.is_none())?;
+        Some((work.task, work.kind))
+    }
+
+    /// The same, or the last thing that it did, when its identifier is `task`.
+    pub fn work(&self, task: &str) -> Option<Work> {
+        let doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
+        doing.clone().filter(|work| work.task.to_string() == task)
     }
 
     /// Make a backup now for `actor`, whose task has the identifier `task`, and `tell` its end. Whether it begins: not while
@@ -131,8 +154,8 @@ impl RunningBackups {
     }
 
     /// The work of the backups (PRC-4.2): one that pauses never runs by day.
-    const fn work(&self) -> Work {
-        Work {
+    const fn work(&self) -> Due {
+        Due {
             identifier: "backup",
             pauses: self.pauses,
             every_days: 1,
@@ -170,13 +193,19 @@ impl RunningBackups {
         if !is_free {
             return false;
         }
-        let kind = if matches!(order, Order::Test) {
-            "restore_test"
-        } else {
-            "backup"
+        let (kind, by) = match &order {
+            Order::Test => ("restore_test", Actor::ORNIS),
+            Order::Backup(actor, _) | Order::Told(actor, ..) => ("backup", actor.clone()),
         };
-        let task = TaskIdentifier::draw(self.backups.doors.randomness.as_ref()).ok();
-        *self.doing.lock().unwrap_or_else(PoisonError::into_inner) = task.map(|task| (task, kind));
+        let doors = &self.backups.doors;
+        let work = TaskIdentifier::draw(doors.randomness.as_ref()).map(|task| Work {
+            task,
+            kind,
+            by,
+            started: doors.clock.now(),
+            ended: None,
+        });
+        *self.doing.lock().unwrap_or_else(PoisonError::into_inner) = work.ok();
         self.orders.send(order).is_ok()
     }
 
@@ -258,7 +287,7 @@ impl RunningBackups {
     }
 
     /// The days that `work` missed, when it runs now; what it missed while it waits is told once (PRC-4.2).
-    fn due(work: &Work, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> Option<u32> {
+    fn due(work: &Due, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> Option<u32> {
         let remembered = state.memory.of(work, now, quiet);
         match decide(work, &remembered, now, quiet) {
             Decision::Run { missed_days } => Some(missed_days),

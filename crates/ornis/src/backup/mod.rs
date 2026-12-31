@@ -25,7 +25,7 @@ pub use installed::{backups_of, doors_of};
 pub use kept::{BACKUPS_FILE, Backups as KeptBackups, BackupsFile, Ended, KeptBackup, KeptFolder, Kind, Tested};
 pub use making::{BACKUP_TASK, Backups, NotMade};
 pub use plan::{Copied, How, Paused, Plan};
-pub use running::{Maker, RunningBackups};
+pub use running::{Maker, RunningBackups, Work};
 pub use steps::UNFINISHED;
 pub(crate) use stream::Reading;
 pub use testing::NotTested;

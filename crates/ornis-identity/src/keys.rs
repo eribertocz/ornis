@@ -65,6 +65,8 @@ pub struct Expected<'a> {
 pub struct Identity {
     /// Who, when and how: what a confirmation looks at (ACS-3.5).
     pub sign_in: FreshSignIn,
+    /// When the token was given, by the clock of its provider.
+    pub issued: SystemTime,
     /// When the token ends.
     pub ends: SystemTime,
     /// The session of the provider, when the token names it.
@@ -238,6 +240,7 @@ fn identity(claims: Claims, expected: Expected<'_>) -> Result<Identity, TokenRef
             instant: auth_time.transpose()?,
             methods: claims.amr,
         },
+        issued,
         ends,
         session: claims.sid,
         groups: claims.others.get(expected.groups_claim).and_then(texts),

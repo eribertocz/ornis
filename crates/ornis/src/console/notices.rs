@@ -197,7 +197,7 @@ impl Behind {
     /// Change the notices for something that is already written: that is what was asked, and it is done. When the program cannot
     /// change them now, its next look does.
     pub(super) fn tell(&self, change: Change) {
-        let _later = self.desk.ask(Ask::Change(change));
+        self.desk.tell(change);
     }
 
     fn solved(&self, cause: &Cause) {

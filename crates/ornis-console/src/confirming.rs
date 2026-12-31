@@ -69,6 +69,9 @@ impl<P: Program> Console<P> {
         // From here on this is the session of the provider that signing out ends.
         self.sessions.is_now(key, signed_in.person.clone());
         let program = self.program()?;
+        if let Some(busy) = program.busy() {
+            return Err(busy);
+        }
         let looked = program
             .look(&signed_in.person, Look::Changing)
             .map_err(|_| Refusal::failed())?;

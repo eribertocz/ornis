@@ -24,13 +24,14 @@ impl<P: Program> Console<P> {
         (operation, path): (&Operation, BTreeMap<String, String>),
         identifier: TaskIdentifier,
     ) -> Answer {
+        let is_heard = self.sessions.works(asked.cookie(COOKIE));
         let answered = self.checked(asked, (operation, path), identifier);
         if operation.is_order() || answered.is_err() {
             let outcome = match &answered {
                 Ok(answer) => answer.status.to_string(),
                 Err(refusal) => refusal.code.map_or_else(|| refusal.status.to_string(), str::to_owned),
             };
-            self.tell(asked, identifier, (&operation.name, &outcome));
+            self.tell(identifier, (&operation.name, &outcome), is_heard);
         }
         answered.unwrap_or_else(|refusal| match operation.form {
             // The browser itself opened it: the console says what there is to say (ADM-1.1).
@@ -98,7 +99,7 @@ impl<P: Program> Console<P> {
     pub(crate) fn look(
         &self,
         program: &P,
-        (key, session): (SessionKey, &Seen),
+        seen: (SessionKey, &Seen),
         operation: &Operation,
     ) -> Result<Person, Refusal> {
         let has_roles = matches!(operation.allowed, Allowed::Roles(_));
@@ -108,6 +109,20 @@ impl<P: Program> Console<P> {
         } else {
             Look::Reading
         };
+        self.look_for(program, seen, (operation, why))
+    }
+
+    /// The same, for `why`.
+    pub(crate) fn look_for(
+        &self,
+        program: &P,
+        (key, session): (SessionKey, &Seen),
+        (operation, why): (&Operation, Look),
+    ) -> Result<Person, Refusal> {
+        // Before anybody is asked about the role: it could not be read now.
+        if let Some(busy) = program.busy().filter(|_| why == Look::Changing) {
+            return Err(busy);
+        }
         let looked = program.look(&session.person, why).map_err(|_| Refusal::failed())?;
         let Some(person) = looked else {
             self.sessions.end(key, Gone::Ended);

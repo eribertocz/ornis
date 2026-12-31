@@ -4,24 +4,24 @@
     reason = "a test file: a failed expectation is a failed test; ENG-1.2 forbids `expect` outside tests"
 )]
 
+#[path = "support/greeting.rs"]
+mod greeting;
 mod support;
 
+use greeting::Known;
 use ornis::arguments::Folders;
 use ornis::office::Office;
 use ornis::service_watch::Services;
 use ornis_local_call::{CallError, Caller, Pieces};
 use ornis_module::{Layout, Owner};
 use ornis_services::SimulatedServices;
-use rustls::{ClientConfig, RootCertStore};
-use rustls_pki_types::{CertificateDer, ServerName};
-use std::net::SocketAddr;
+use rustls_pki_types::CertificateDer;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use support::{Program, folders};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
 const CONFIGURATION: &str = "installation.name = 'office'\n[identity]\npath = 'company'\nissuer = 'https://login.example.com'\nconsole_client = 'console'\n[roles]\nadministrator.group = 'admins'\n";
@@ -45,8 +45,8 @@ struct Computer {
     program: Program,
     folders: Folders,
     secrets: PathBuf,
-    asked: Arc<Mutex<Option<SocketAddr>>>,
-    there: Arc<Mutex<Option<SocketAddr>>>,
+    asked: Known,
+    there: Known,
 }
 
 impl Computer {
@@ -63,14 +63,8 @@ impl Computer {
             },
             updater: Arc::new(Nobody),
         });
-        let (asked, there) = (Arc::new(Mutex::default()), Arc::new(Mutex::default()));
-        let (is_asked, is_there) = (asked.clone(), there.clone());
-        program.listen = Arc::new(move |address| {
-            *is_asked.lock().expect("no panic") = Some(address);
-            let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-            *is_there.lock().expect("no panic") = Some(listener.local_addr()?);
-            Ok(listener)
-        });
+        let (asked, there) = (Known::default(), Known::default());
+        program.listen = greeting::listen(&asked, &there);
         Self {
             program,
             folders,
@@ -82,11 +76,7 @@ impl Computer {
 
     /// Give the console a new certificate.
     fn certify(&self) -> CertificateDer<'static> {
-        let made = rcgen::generate_simple_self_signed([HOST.to_owned()]).expect("a certificate");
-        let write = |name: &str, text: String| std::fs::write(self.secrets.join(name), text).expect("written");
-        write("console.tls.key", made.signing_key.serialize_pem());
-        write("console.tls.certificate", made.cert.pem());
-        made.cert.der().clone()
+        greeting::certify(&self.secrets, HOST)
     }
 
     /// What the console answers to `GET path`, once it is there with the certificate `trusted`.
@@ -101,25 +91,12 @@ impl Computer {
 
     /// A connection to the console, once it is there with the certificate `trusted`.
     async fn connect(&self, trusted: &CertificateDer<'static>) -> TlsStream<TcpStream> {
-        let mut roots = RootCertStore::empty();
-        roots.add(trusted.clone()).expect("a root");
-        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let client = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions();
-        let client = client
-            .expect("versions")
-            .with_root_certificates(roots)
-            .with_no_client_auth();
-        let connector = TlsConnector::from(Arc::new(client));
         for _ in 0..200 {
             tokio::time::sleep(Duration::from_millis(50)).await;
             let Some(address) = *self.there.lock().expect("no panic") else {
                 continue;
             };
-            let Ok(connection) = TcpStream::connect(address).await else {
-                continue;
-            };
-            let name = ServerName::try_from(HOST).expect("a name");
-            if let Ok(connection) = connector.connect(name, connection).await {
+            if let Some(connection) = greeting::connect(address, HOST, trusted).await {
                 return connection;
             }
         }
@@ -159,7 +136,7 @@ async fn listens() {
         // The provider of the company cannot be reached: a page, and nothing of it in the log.
         let failed = computer.says(&second, "/sign-in").await;
         assert!(
-            failed.starts_with("HTTP/1.1 500") && failed.contains("Ornis could not complete the sign-in."),
+            failed.starts_with("HTTP/1.1 500") && failed.contains("Ornis could not complete the sign-in"),
             "{failed}"
         );
         // Somebody is still there when the program stops.

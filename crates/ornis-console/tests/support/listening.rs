@@ -25,6 +25,7 @@ pub const LIMITS: Limits = Limits {
     of_one_address: 4,
     patience: PATIENCE,
     kept: 0,
+    of_an_unknown: 4,
     unknown: LONG,
 };
 

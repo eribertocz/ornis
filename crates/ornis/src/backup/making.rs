@@ -44,6 +44,16 @@ pub enum NotMade {
     Failed(Failure),
 }
 
+impl NotMade {
+    /// The same as the failure of its task: what could not begin failed at something that a person cannot correct.
+    pub(super) fn into_failure(self) -> Failure {
+        match self {
+            Self::Failed(failure) => failure,
+            Self::NotReady | Self::Busy => Failure::Disk(DiskError::Refused),
+        }
+    }
+}
+
 impl From<Failure> for NotMade {
     fn from(failure: Failure) -> Self {
         Self::Failed(failure)

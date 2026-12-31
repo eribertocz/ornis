@@ -28,7 +28,7 @@ fn is_the_page(bench: &Bench, answer: &Answer, status: u16, context: &str) {
         "{context}"
     );
     assert!(
-        page.contains("<h1>Ornis no pudo completar el inicio de sesi\u{f3}n.</h1>"),
+        page.contains("<h1>Ornis no pudo completar el inicio de sesi\u{f3}n</h1>"),
         "{context}: {page}"
     );
     assert!(
@@ -107,7 +107,7 @@ fn adm_1_9_case_15c_a_sign_in_that_cannot_go_on_is_a_small_page_that_says_nothin
     // English is what a browser with another language reads.
     let mut asked = Browser::default().asks("GET", "/signed-in");
     set(&mut asked, "accept-language", "fr");
-    assert!(text(&bench.console.answer(&asked)).contains("Ornis could not complete the sign-in."));
+    assert!(text(&bench.console.answer(&asked)).contains("<h1>Ornis could not complete the sign-in</h1>"));
 }
 
 #[test]

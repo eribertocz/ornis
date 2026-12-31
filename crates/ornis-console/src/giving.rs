@@ -8,7 +8,7 @@ use crate::console::Console;
 use crate::document::{Form, Operation, is_identifier};
 use crate::orders::{Arrival, Outcome};
 use crate::problem::Refusal;
-use crate::program::{Call, Fresh, Given, Program};
+use crate::program::{Call, Fresh, Given, Look, Program};
 use crate::sessions::{Seen, SessionKey, Waiting};
 use crate::ticket::Key;
 
@@ -100,9 +100,11 @@ impl<P: Program> Console<P> {
             Outcome::Pending => Err(Refusal::failed()),
             Outcome::Refused(refusal) => Err(*refusal),
             Outcome::Accepted { task: Some(task), .. } => {
-                // Who may give the order now, as when it came the first time.
+                // Who may give the order now, as when it came the first time. While a task goes on that nothing may follow, only
+                // the progress is read, with the role of the last request: the order was carried out, and that is its outcome.
                 let program = self.program()?;
-                let person = self.look(&program, (key, session), operation)?;
+                let why = program.busy().map_or(Look::Changing, |_| Look::Reading);
+                let person = self.look_for(&program, (key, session), (operation, why))?;
                 let state = program.task(&task, &person).ok_or(Refusal::absent())?;
                 Ok(Answer::json(202, &state))
             }

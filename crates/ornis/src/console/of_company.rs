@@ -75,8 +75,8 @@ impl OfCompany {
         ask: impl FnOnce(&mut RelyingParty, Way<'_>) -> Result<Granted, SignInError>,
     ) -> Result<Granted, NotSignedIn> {
         let send = |address: &HttpsAddress, request: &Request| way.exchange(address, &is_allowed, request);
-        self.party
-            .ask(&|| recognize(way, &self.issuer), |party| ask(party, &send))
+        let discover = || recognize(way, &self.issuer);
+        self.party.ask((&discover, self.clock.now()), |party| ask(party, &send))
     }
 
     fn tokens(&self, granted: &Granted) -> Tokens {

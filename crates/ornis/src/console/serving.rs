@@ -20,16 +20,19 @@ use tokio::sync::{oneshot, watch};
 /// The names of the files of the console, which has no release sheet that gives them.
 const CERTIFICATE: &str = "console.tls.certificate";
 const KEY: &str = "console.tls.key";
-/// The most threads that wait for a disk or a provider at a time.
-const WORKERS: usize = 32;
+/// The most threads that wait for a disk or a provider at a time: 24 for the persons, 32 for the sign-ins and the confirmations
+/// with those that wait for a place, and some for what needs none.
+const WORKERS: usize = 64;
 
 /// Listens at an address of this computer.
 pub type Listen = Arc<dyn Fn(SocketAddr) -> std::io::Result<TcpListener> + Send + Sync>;
 
 /// Where a console is, and with what it proves its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Place {
+pub struct Place {
+    /// Its address, as a browser writes it.
     pub site: Site,
+    /// Where it listens.
     pub at: SocketAddr,
     /// The folder of its certificate.
     pub secrets: PathBuf,
@@ -145,7 +148,7 @@ impl ConsolePart {
     }
 
     /// Put `program` behind the console, which is at `place` from now on, with its `probes`.
-    pub(super) fn put(
+    pub fn put(
         &self,
         place: Place,
         (doors, monotonic): (&Surroundings, &Arc<dyn Monotonic + Send + Sync>),
@@ -204,14 +207,14 @@ impl ConsolePart {
     }
 
     /// What outlives one run of what is behind the console: the tasks that it began, and what it showed.
-    pub(super) fn remembered(&self) -> (BegunTasks, Arc<Shown>) {
+    pub fn remembered(&self) -> (BegunTasks, Arc<Shown>) {
         let kept = self.kept();
         (kept.begun.clone(), kept.shown.clone())
     }
 
     /// Nothing follows the installation any more. When the program `goes_on` with a task that nothing may follow, the console shows
     /// its progress; otherwise it answers that it cannot.
-    pub(crate) fn leave(&self, goes_on: bool) {
+    pub fn leave(&self, goes_on: bool) {
         let mut kept = self.kept();
         kept.probes = None;
         let behind = kept.behind.take().filter(|_| goes_on);

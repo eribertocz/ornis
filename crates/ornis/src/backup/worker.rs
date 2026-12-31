@@ -4,6 +4,7 @@ use super::choosing::{Chosen, Followed};
 use super::kept::{Backups as Known, Ended, KeptBackup};
 use super::making::{Backups, NotMade};
 use super::running::Doing;
+use super::testing::NotTested;
 use super::told::{told_of, told_of_test};
 use crate::console::engine_of;
 use crate::network::Change;
@@ -53,6 +54,14 @@ fn is_offer_due(known: &Known, now: SystemTime) -> bool {
         .is_some_and(|tested| tested.outcome == Ended::Good);
     let is_old = |offered: BackupInstant| now.duration_since(offered.time()).is_ok_and(|since| since >= MONTH);
     is_tested && known.offered.is_none_or(is_old)
+}
+
+/// What a piece of work changes in the notices, and why it failed.
+type Done = (Vec<Change>, Option<Failure>);
+
+/// Another task held the lock all the time.
+const fn busy() -> Failure {
+    Failure::Disk(ornis_durable::DiskError::Refused)
 }
 
 /// What the thread has.
@@ -129,21 +138,27 @@ impl Worker {
         }
     }
 
-    fn make(&self, actor: &Actor, limit: Option<Limit>) -> Vec<Change> {
+    /// Make one for `actor`: its changes of the notices, and why it failed.
+    fn make(&self, actor: &Actor, limit: Option<Limit>) -> Done {
+        // The task has the name by which a person already knows it.
+        let doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
+        let task = doing.as_ref().map(|work| work.task);
+        drop(doing);
+        let engine = task.map_or_else(|| self.engine.clone(), |task| engine_of(&self.engine, task));
         for _ in 0..WAITS {
             // Asked before each try: another task, or a computer that slept, may have taken the night.
             let late = limit.filter(|limit| self.backups.doors.clock.now() > limit.until);
             if let Some(Limit { next, .. }) = late {
-                return vec![Change::Happened(Cause::BackupMissed { next })];
+                return (vec![Change::Happened(Cause::BackupMissed { next })], Some(busy()));
             }
-            let made = self.backups.make(&self.engine, actor.clone());
+            let made = self.backups.make(&engine, actor.clone());
             if made != Err(NotMade::Busy) {
-                return told_of(&self.backups, &made);
+                return (told_of(&self.backups, &made), made.err().map(NotMade::into_failure));
             }
             std::thread::sleep(ASK_AGAIN);
         }
-        let busy = Failure::Disk(ornis_durable::DiskError::Refused);
-        told_of(&self.backups, &Err(NotMade::Failed(busy)))
+        let changes = told_of(&self.backups, &Err(NotMade::Failed(busy())));
+        (changes, Some(busy()))
     }
 
     /// Make the one that the console began. It never waits for another task: its person was told that it began.
@@ -154,12 +169,18 @@ impl Worker {
     }
 
     fn follow(&self, order: Order) -> Vec<Change> {
-        let changes = match order {
-            Order::Told(actor, task, tell) => self.make_told(actor, task, tell),
+        let (changes, failure) = match order {
+            Order::Told(actor, task, tell) => (self.make_told(actor, task, tell), None),
             Order::Backup(actor, limit) => self.make(&actor, limit),
-            Order::Test => told_of_test(&self.backups.test(None), false),
+            Order::Test => {
+                let tested = self.backups.test(None);
+                (told_of_test(&tested, false), tested.err().map(NotTested::into_failure))
+            }
         };
-        *self.doing.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        let now = self.backups.doors.clock.now();
+        if let Some(work) = self.doing.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+            work.ended.get_or_insert((now, failure));
+        }
         self.is_busy.store(false, Ordering::SeqCst);
         changes
     }

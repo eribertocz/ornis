@@ -1,8 +1,10 @@
 //! The long tasks as a person follows them (ARC-3.3): the one that goes on, by its journal, and those that ended, by what the
 //! program remembers of them and by the record.
 
+use super::backing::told;
 use super::moment::{clock, moment};
 use super::steps::{Along, kind_of, steps_of};
+use crate::backup::Work;
 use ornis_clock::{Clock, Zone};
 use ornis_console::Refusal;
 use ornis_durable::{Disk, FileName};
@@ -52,6 +54,8 @@ struct Begun {
     task: String,
     kind: &'static str,
     started: SystemTime,
+    /// When it ends at the latest, when that is known.
+    end: Option<SystemTime>,
     by: Actor,
     /// The last step of the engine that somebody saw: between its end and that of what follows it, the task is still there.
     step: Option<String>,
@@ -136,8 +140,8 @@ impl Tasks {
         serde_json::from_slice(&bytes).ok()
     }
 
-    /// The console begins `task` for `by`.
-    pub(crate) fn begin(&self, task: TaskIdentifier, kind: &'static str, by: Actor) {
+    /// The console begins `task` for `by`, which ends at `end` at the latest, when that is known.
+    pub(crate) fn begin(&self, (task, kind): (TaskIdentifier, &'static str), by: Actor, end: Option<SystemTime>) {
         let mut begun = self.begun();
         if begun.len() == REMEMBERED {
             begun.pop_front();
@@ -146,6 +150,7 @@ impl Tasks {
             task: task.to_string(),
             kind,
             started: self.clock.now(),
+            end,
             by,
             step: None,
             ended: None,
@@ -180,7 +185,7 @@ impl Tasks {
         let begun = self.begun();
         let mut running = begun.iter().rev().filter(|begun| begun.ended.is_none());
         let running = running.find(|begun| Some(&begun.task) != own.as_ref());
-        running.map(|begun| self.held(&begun.task, begun.kind, None, zone))
+        running.map(|begun| self.held(&begun.task, begun.kind, begun.end, zone))
     }
 
     /// The same for one that the schedule began, of which there is no more.
@@ -211,6 +216,26 @@ impl Tasks {
             return Some(self.of_console(begun, zone, named));
         }
         self.entry_of(task).map(|entry| self.of_entry(&entry, zone, named))
+    }
+
+    /// The same for `work`, which the thread of the backups does or did the last, and has no journal: the test of the week.
+    pub(crate) fn state_of_work(&self, work: &Work, zone: &Zone, named: Named<'_>) -> Value {
+        let ended = work.ended.as_ref().map(|(at, failure)| {
+            let ended = failure.as_ref().map_or(Ended::Finished { backup: None }, |failure| {
+                Ended::Failed(Box::new(told(failure)))
+            });
+            (*at, ended)
+        });
+        let begun = Begun {
+            task: work.task.to_string(),
+            kind: work.kind,
+            started: work.started,
+            end: None,
+            by: work.by.clone(),
+            step: None,
+            ended,
+        };
+        self.of_console(&begun, zone, named)
     }
 
     /// The task `task` when the console began it, with the step at which its `journal` has it.
