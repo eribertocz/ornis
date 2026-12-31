@@ -79,10 +79,17 @@ DLV-8).
   service but the bundled provider, so that an administrator can sign in to resume; the console
   stays reachable. Where the desktop shows no such icon, the console and a
   desktop launcher offer the same.
+  - *What it knows.* The icon runs with the rights of the person and reads nothing of the installation. Ornis is paused for it while the service of NET-4.7 runs, which the service manager says to anybody; on Windows
+    the persons of the computer may ask only the state of that one service. So it says so also during the pause of a task, when "Resume" leads to its progress. While Ornis is not paused it says only its name: it cannot know that everything works.
+  - *Where it goes.* To `console.json`, `{"version":1,"host":"<host>"}`, beside the folder of the programs, which the updater writes in operation 4 of PRC-5.2 and everybody may read. It opens only `https://<host>:7443`, at the page of the
+    pause. It keeps no session and no secret, and gives no order.
+  - *How it starts.* The packages bring its entry in the session of each person and the launcher in the menu of applications.
 - **PRC-3.2.** **What a pause is.** It lasts until an administrator resumes it: a restart of the computer or of `ornis` does not end it. Meanwhile
   Ceyx's name shows the page of NET-4.4 with `page.paused.title` and no hour, since nobody knows it. The console says `console.home.paused` in
   the head of the page, with "Resume", never "Everything works" nor a fault: a service stopped by the pause gives no notice. Scheduled work goes on, and the services
   stay stopped after a backup. Pausing and resuming are recorded. With a severe notice open, the notice takes the head and the pause follows it. Nothing else resumes Ornis.
+  It is kept in `pause.json` (PRC-7.4), which the start check of PRC-7.3 reads as the hold: a service that it names does not start, neither at boot nor by hand, except when a task opens it (PRC-7.8). It is in no backup, and
+  a restore neither ends a pause nor brings one. To pause and to resume, the session of an administrator is enough: the page says what stops before the order (EXP-3.2).
 
 ## PRC-4 Scheduled work
 
@@ -137,7 +144,7 @@ DLV-8).
      NET-2.3 for the names of this installation and nothing more, that each range meets NET-5.1, and
      that each port is one of NET-4.2 or NET-4.5. `ornis` gives it only the label `<installation>`:
      the updater checks it against NET-2.1 and builds the names of NET-4.1 itself, always under
-     `.local`. The root is the one that the issuing helper says it has, asked by the updater itself: another is refused, whatever `ornis` gives. It trusts one root at a time and removes only a root that it trusted itself, found by
+     `.local`. With an own address, `ornis` gives also the host of the console, `admin.<address>` (NET-4.1): the updater checks its form and writes it, or the one that it built, in `console.json` (PRC-3.1), which goes with the uninstallation. The root is the one that the issuing helper says it has, asked by the updater itself: another is refused, whatever `ornis` gives. It trusts one root at a time and removes only a root that it trusted itself, found by
      the fingerprint it recorded.
   5. **Uninstall** (ADM-8.1), only on a connection whose caller the system reports as root or as an elevated administrator, as the rescue of operation 3. From `ornis` it is refused: whoever
      controls `ornis` would otherwise delete the installation and its evidence with one message.
@@ -280,7 +287,7 @@ DLV-8).
   5. **The exchange folder** holds a copy of the state for a short time, so only that module and the system open it. The backup helper empties it before and after each
      use and at every start of the computer, and follows no link that the module left there (PRC-5.6).
   6. **The hold on Windows.** `ornis-service-host` runs with the account of the module, so the services of the computer (`NT SERVICE\ALL SERVICES`) may read `hold.json`
-     and `permission.json`, also after each time that they are replaced, and may know whether they exist. Nothing else of those two folders opens to them. A file that is there and
+     `pause.json` and `permission.json`, also after each time that they are replaced, and may know whether they exist. Nothing else of those two folders opens to them. A file that is there and
      cannot be read, or an answer that does not tell whether it is there, counts as held.
 
 ## PRC-6 Memory limits
@@ -305,10 +312,10 @@ DLV-8).
 
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
 - **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
-  `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `schedule.json`,
+  `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `pause.json`, `schedule.json`,
   `notices.json`, `backups.json` (BKP-1.9), `stamps.jsonl` (BKP-4.7), `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
   highest table verified with its exact bytes, and `progress.json` (ADM-1.6). Each JSON file but the table is one object with `version`, `1`. The hold
-  is `{"version":1,"task":"<identifier>","services":["<service>"]}`.
+  is `{"version":1,"task":"<identifier>","services":["<service>"]}`, and the pause `{"version":1,"since":"<instant>","services":["<service>"]}`; who paused is only in the record.
   The journal names a step by its identifier, never by its position: a step that this version does not know keeps the hold (PRC-7.2). On Linux and
   macOS the files have the mode `0600` and the folder `0700`, whatever the mask of the process.
 - **PRC-7.10.** **The steps of a task.** The journal holds the identifiers of all its steps, in order, and no two of a task are equal: an assistant with
@@ -467,6 +474,8 @@ Here 1 GB is 1 000 000 000 bytes and 1 MB is 1 000 000 bytes.
 | 20 | The issuing helper asked for any other name, or for anything but a leaf or a challenge record | Refused | PRC-5.3 |
 | 21 | System clock moved 10 minutes | Severe notice | PRC-4.4 |
 | 22-1 | Pause, then restart the computer; a night with its backup; the first screen | Still paused, with the page of the pause; backup made and services stopped; "Ornis is paused", no notice of a service | PRC-3.2 |
+| 22-2 | `pause.json` that names a service; one that cannot be read; a task that opens the service for itself; a restore during a pause | Does not start, at boot or by hand; the same; it starts for `ornis` only; still paused at its end | PRC-3.2, PRC-7.3 |
+| 22-3 | The icon while a backup has its pause; with `console.json` absent, or with a host that is not of NET-4.1 | "Resume" opens the progress; it opens nothing | PRC-3.1 |
 | 22 | Pause, then resume with a new sign-in | The provider kept running; every service back | PRC-3.1 |
 | 22b | `ornis` asks for a transient unit, for `ornis-updater`, and for a unit of another product named `ornis-x` | Refused | PRC-2.5, PRC-5.2 |
 | 22c | `ornis` asks to trust the root of an installation called as a public site, and to remove a root it did not bring | Refused | PRC-5.2 |

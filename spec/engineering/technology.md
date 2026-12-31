@@ -36,8 +36,8 @@ workflows; this file names what is approved and for what.
 | Bills of materials | cyclonedx-bom, spdx; cargo-cyclonedx to produce them | Apache-2.0/MIT |
 | Backups | age (the library), with its post-quantum keys only (BKP-2.2) [Maintainer, decision 73] | MIT/Apache-2.0 |
 | Windows | windows-service, windows-sys (behind TEC-3) | MIT/Apache-2.0 |
-| Linux | zbus (Avahi over D-Bus) | MIT |
-| Tray | tray-icon | MIT/Apache-2.0 |
+| Linux | zbus, for Avahi over D-Bus and for the icon of the desktop (StatusNotifierItem) | MIT |
+| Tray | tray-icon, on Windows and macOS | MIT/Apache-2.0 |
 | Console tests | Playwright (official container for image tests), axe-core, Vitest | Apache-2.0; axe-core MPL-2.0 (test only) |
 | Fuzzing | cargo-fuzz with libfuzzer-sys | MIT/Apache-2.0 |
 | Tests of the certificates | Pebble, an ACME authority for tests, and BIND 9, a DNS server: only in tests, never shipped, each with its exact version, address and SHA-256 in `tests/acme/` [Maintainer, decision 77] | MPL-2.0 (test only) |
