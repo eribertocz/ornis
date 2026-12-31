@@ -11,6 +11,7 @@ mod support;
 use ornis::console::{LEFT, done};
 use ornis_access::Assignment;
 use ornis_console::{Allowed, Document, OWN};
+use ornis_durable::Disk;
 use ornis_notices::Cause;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -381,4 +382,65 @@ fn adm_1_4_case_11_a_person_that_is_deactivated_has_no_session_any_more() {
         .expect("deactivated");
     let answer = bench.ask(&rojas, "/api/1/record");
     assert_eq!((answer.status, &body(&answer)["session"]), (401, &json!("ended")));
+}
+
+/// Cases 15e and 24b: a new start knows no session and no order, and says nothing about them.
+#[test]
+fn adm_1_10_case_15e_another_start_asks_everybody_to_sign_in_and_knows_no_order_of_before() {
+    let bench = Bench::new("restarted");
+    let eva = bench.enter("eva");
+    let asked = eva.asks("POST", "/api/1/services/ceyx/start");
+    let begun = body(&bench.console.answer(&asked));
+    bench.ended(&eva, begun["task"].as_str().expect("a task"));
+    let order = format!("/api/1/orders/{}", asked.header("ornis-order").expect("an order"));
+    assert_eq!(body(&bench.ask(&eva, &order))["state"], "accepted");
+    let bench = bench.again();
+    let answer = bench.ask(&eva, &order);
+    assert_eq!((answer.status, &body(&answer)["session"]), (401, &json!("absent")));
+    // Another session never hears that nothing changed.
+    let state = body(&bench.ask(&bench.enter("eva"), &order));
+    assert_eq!(state, json!({ "state": "unknown", "task": null, "problem": null }));
+    let task = format!("/api/1/tasks/{}", begun["task"].as_str().expect("a task"));
+    assert_eq!(bench.ask(&bench.enter("eva"), &task).status, 404);
+}
+
+/// Every line and every file that a day of work leaves, read whole (PRI-6, ENG-1.15).
+#[test]
+fn eng_1_15_no_secret_is_in_a_line_nor_in_a_file_of_the_state() {
+    let bench = Bench::new("secrets");
+    let eva = bench.enter("eva");
+    let begun = body(&bench.give(&eva, ("POST", "/api/1/backups"), None));
+    bench.ended(&eva, begun["task"].as_str().expect("a task"));
+    for path in [
+        "/api/1/people",
+        "/api/1/tasks/1",
+        "/signed-in?code=hidden-code&state=hidden-state",
+        "/api/1/record",
+    ] {
+        bench.ask(&eva, path);
+    }
+    let mut secrets: Vec<String> = eva.cookies.iter().map(|(_, value)| value.clone()).collect();
+    secrets.push(eva.token.clone());
+    secrets.extend(["code-1", "session-1", "opaque", "hidden-code", "hidden-state"].map(str::to_owned));
+    let lines = bench.log.lines();
+    assert!(
+        lines.iter().any(|line| line.message.contains("signedIn")),
+        "the log has the sign-in"
+    );
+    let mut all: Vec<String> = lines
+        .iter()
+        .map(|line| format!("{:?} {}", line.task, line.message))
+        .collect();
+    let state = &bench.world.rotating.computer.state;
+    for (name, _) in state.files().expect("the files") {
+        let bytes = state.read(&name).expect("read").unwrap_or_default();
+        all.push(String::from_utf8_lossy(&bytes).into_owned());
+    }
+    assert!(all.len() > lines.len() + 3, "the files were read");
+    for (secret, text) in secrets
+        .iter()
+        .flat_map(|secret| all.iter().map(move |text| (secret, text)))
+    {
+        assert!(!text.contains(secret.as_str()), "{secret} in {text}");
+    }
 }

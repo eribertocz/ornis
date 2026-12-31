@@ -21,7 +21,7 @@ use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedZone, HourOfDay, ManualClock, Zone};
 use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
-use ornis_durable::{Disk, FileName};
+use ornis_durable::{Disk, FileName, MemoryLog};
 use ornis_notices::Cause;
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use restores::rotating::backups::put;
@@ -61,6 +61,7 @@ pub struct Bench {
     pub world: World,
     pub running: Running,
     pub state: Arc<Mutex<State>>,
+    pub log: MemoryLog,
     _program: Program,
 }
 
@@ -145,7 +146,11 @@ impl Bench {
         let clock = world.rotating.computer.clock.clone();
         let disk: Arc<dyn Disk> = Arc::new(world.rotating.computer.state.clone());
         let mut state = State::open(disk, &clock).expect("the state");
-        let engine = running.engine.clone();
+        let log = MemoryLog::default();
+        let engine = ornis_task::Engine {
+            log: Arc::new(log.clone()),
+            ..running.engine.clone()
+        };
         // One program has one record.
         state.record = engine.record.clone();
         let state = Arc::new(Mutex::new(state));
@@ -220,6 +225,7 @@ impl Bench {
             world,
             running,
             state,
+            log,
         }
     }
 
