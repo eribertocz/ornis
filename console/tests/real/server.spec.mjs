@@ -3,7 +3,7 @@
 import { test as base, expect } from "@playwright/test";
 import { readFromRepository } from "../../scripts/files.mjs";
 import { operationsOf } from "../../scripts/generate/interface.mjs";
-import { say } from "../browser/support.mjs";
+import { findings, overflowing, say } from "../browser/support.mjs";
 import { problems } from "../server/schema.mjs";
 import { Network } from "./network.mjs";
 
@@ -181,7 +181,13 @@ test("adm_1_9 case 15c a person who cancels reads one small page, in its languag
   await page.goto(`${network.origin}/sign-in`);
   expect((await answered).status()).toBe(400);
   await expect(title(page)).toHaveText("Ornis no pudo completar el inicio de sesión.");
-  expect(await page.locator("script, img").count()).toBe(0);
+  expect(await page.locator("script, img[src=x]").count()).toBe(0);
+  expect(await page.locator(".brand img").evaluateAll((all) => all.filter((one) => one.checkVisibility() && one.naturalWidth > 0).length)).toBe(1);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overflowing(page), `${width}`).toEqual([]);
+    expect(await findings(page), `${width}`).toEqual([]);
+  }
   await expect(page.getByRole("link")).toHaveCount(1);
   network.person = "eva";
   await page.getByRole("link", { name: "Entrar de nuevo" }).click();

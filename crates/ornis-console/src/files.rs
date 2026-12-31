@@ -16,6 +16,8 @@ const BUILT: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/files.rs"));
 const PAGE: &str = "index.html";
 /// The folder whose files have the digest of their content in their name.
 const NAMED_BY_CONTENT: &str = "assets/";
+/// The letters of that digest.
+const DIGEST: usize = 8;
 const COMPRESSED: [&str; 4] = ["html", "js", "css", "svg"];
 
 #[derive(Clone)]
@@ -73,6 +75,25 @@ impl Files {
             }
         }
         Ok(Self::of(found))
+    }
+
+    /// The addresses of the stylesheets.
+    pub(crate) fn styles(&self) -> impl Iterator<Item = String> {
+        let styles = self.0.keys().filter(|name| name.ends_with(".css"));
+        styles.map(|name| format!("/{name}"))
+    }
+
+    /// The address of the drawing `name`, whose file has the digest of its content after its name.
+    pub(crate) fn drawing(&self, name: &str) -> Option<String> {
+        let is_it = |file: &&String| {
+            let digest = file
+                .strip_prefix(NAMED_BY_CONTENT)
+                .and_then(|file| file.strip_prefix(name)?.strip_prefix('-'));
+            digest
+                .and_then(|digest| digest.strip_suffix(".svg"))
+                .is_some_and(|digest| digest.len() == DIGEST)
+        };
+        self.0.keys().find(is_it).map(|file| format!("/{file}"))
     }
 
     /// `files`, each with its name inside the build.

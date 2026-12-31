@@ -1,7 +1,8 @@
-//! The two small pages that the server itself writes, around a sign-in (ADM-1.9). They have no script and no style: the policy of
-//! every answer is the same, and nothing of what came with the request is ever in them.
+//! The two small pages that the server itself writes, around a sign-in (ADM-1.9). They have no script: only the stylesheet and
+//! the drawings of the console, when this program has its pages. Nothing of what came with the request is ever in them.
 
 use crate::answer::Answer;
+use crate::files::Files;
 use ornis_catalog::{Catalog, Catalogs, ErrorKey, ErrorMessage, Key, Language, Message};
 use ornis_random::TaskIdentifier;
 
@@ -11,15 +12,20 @@ const TITLE: &str = "Ornis";
 /// Writes them in the language of the browser that asked.
 pub(crate) struct Pages<'a> {
     catalog: &'a Catalog,
+    files: &'a Files,
     language: Language,
 }
 
 impl<'a> Pages<'a> {
     /// Those for a browser whose header `Accept-Language` is `accept`.
-    pub fn new(catalogs: &'a Catalogs, accept: Option<&str>) -> Option<Self> {
+    pub fn new((catalogs, files): (&'a Catalogs, &'a Files), accept: Option<&str>) -> Option<Self> {
         let language = Language::of_browser(accept.unwrap_or_default());
         let catalog = catalogs.of(language)?;
-        Some(Self { catalog, language })
+        Some(Self {
+            catalog,
+            files,
+            language,
+        })
     }
 
     fn text(&self, key: Key) -> String {
@@ -42,15 +48,35 @@ impl<'a> Pages<'a> {
         let (again, named) = (self.text(Key::SIGN_IN_AGAIN), self.text(Key::SIGN_IN_IDENTIFIER));
         let (happened, next) = (error.happened, error.next);
         let body = format!(
-            r#"<h1>{happened}</h1><p>{next}</p><p><a href="/sign-in">{again}</a></p><p><small>{named} {identifier}</small></p>"#
+            r#"<h1>{happened}</h1><p>{next}</p><div class="buttons"><a class="button primary" href="/sign-in"><span class="words">{again}</span></a></div><p class="small muted">{named} {identifier}</p>"#
         );
         self.page(status, "", &body)
     }
 
+    /// The bird beside the written name (EXP-7.7), as `Still.svelte` draws both.
+    fn brand(&self) -> String {
+        let drawing = |(class, name): (&str, &str)| {
+            let address = self.files.drawing(name)?;
+            Some(format!(r#"<img class="{class}" src="{address}" alt="">"#))
+        };
+        let grounds = [("on-light", "ornis-mark"), ("on-dark", "ornis-mark-dark")];
+        let drawings: Option<String> = grounds.into_iter().map(drawing).collect();
+        let logo = drawings.map(|both| format!(r#"<span class="logo large" aria-hidden="true">{both}</span>"#));
+        format!(
+            r#"<p class="brand" translate="no">{}{TITLE}</p>"#,
+            logo.unwrap_or_default()
+        )
+    }
+
     fn page(&self, status: u16, head: &str, body: &str) -> Answer {
         let language = self.language;
+        let style = |address: String| format!(r#"<link rel="stylesheet" href="{address}">"#);
+        let styles: String = self.files.styles().map(style).collect();
+        let icon = self.files.drawing("ornis-favicon");
+        let icon = icon.map(|address| format!(r#"<link rel="icon" type="image/svg+xml" href="{address}">"#));
+        let (icon, brand) = (icon.unwrap_or_default(), self.brand());
         let page = format!(
-            r#"<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">{head}<title>{TITLE}</title></head><body><main>{body}</main></body></html>"#
+            r#"<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">{icon}{styles}{head}<title>{TITLE}</title></head><body><main class="still"><div class="stack-24">{brand}{body}</div></main></body></html>"#
         );
         Answer::whole(status, HTML, page)
     }

@@ -31,8 +31,11 @@ fn is_the_page(bench: &Bench, answer: &Answer, status: u16, context: &str) {
         page.contains("<h1>Ornis no pudo completar el inicio de sesi\u{f3}n.</h1>"),
         "{context}: {page}"
     );
-    assert!(page.contains(r#"<html lang="es">"#) && page.contains(r#"<a href="/sign-in">Entrar de nuevo</a>"#));
-    assert_eq!(page.matches("href=").count(), 1, "one link: {page}");
+    assert!(
+        page.contains(r#"<html lang="es">"#)
+            && page.contains(r#"href="/sign-in"><span class="words">Entrar de nuevo</span></a>"#)
+    );
+    assert_eq!(page.matches("<a ").count(), 1, "one link: {page}");
     for never in [
         "<script",
         "http-equiv",
@@ -210,23 +213,25 @@ fn adm_1_11_case_15f_the_language_is_kept_by_the_browser_for_a_year_and_changes_
 fn adm_1_4_many_sign_ins_at_a_time_with_a_slow_provider_leave_room_for_who_works() {
     let bench = Bench::new();
     let elena = bench.administrator();
-    bench.program.state().takes = Duration::from_millis(400);
-    let statuses: Vec<u16> = std::thread::scope(|scope| {
-        let ask = || bench.console.answer(&Browser::default().asks("GET", "/sign-in")).status;
-        let threads: Vec<_> = (0..32).map(|_| scope.spawn(ask)).collect();
+    let slow = bench.program.state().slow.clone();
+    let waits = slow.write().expect("no panic");
+    let (tell, told) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        for _ in 0..32 {
+            let (tell, bench) = (tell.clone(), &bench);
+            scope.spawn(move || {
+                let answer = bench.console.answer(&Browser::default().asks("GET", "/sign-in"));
+                tell.send(answer.status).expect("the test listens");
+            });
+        }
+        let refused: Vec<u16> = told.iter().take(24).collect();
+        assert_eq!(refused, [500; 24]);
         assert_eq!(bench.session(&elena)["name"], "Name of elena");
-        threads
-            .into_iter()
-            .map(|thread| thread.join().expect("no panic"))
-            .collect()
+        drop(waits);
+        let begun: Vec<u16> = told.iter().take(8).collect();
+        assert_eq!(begun, [303; 8]);
     });
-    let (begun, refused) = (
-        statuses.iter().filter(|one| **one == 303).count(),
-        statuses.iter().filter(|one| **one == 500).count(),
-    );
-    assert!((8..32).contains(&begun) && begun + refused == 32, "{statuses:?}");
     // Each place is free again after its answer.
-    bench.program.state().takes = Duration::ZERO;
     assert_eq!(
         bench.console.answer(&Browser::default().asks("GET", "/sign-in")).status,
         303

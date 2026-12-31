@@ -7,7 +7,7 @@ use ornis_catalog::Language;
 use ornis_random::TaskIdentifier;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
 
 /// What answers an operation.
@@ -20,8 +20,8 @@ pub struct Simulated {
     pub codes: BTreeMap<String, Option<SignedInAs>>,
     /// The roles of each subject now; none for one whose session ends.
     pub roles: BTreeMap<String, Option<Vec<ProductRole>>>,
-    /// How long the provider takes to answer a sign-in that begins.
-    pub takes: Duration,
+    /// While a test holds it to write, the provider does not answer a sign-in that begins yet.
+    pub slow: Arc<RwLock<()>>,
     /// Whether the provider answers.
     pub is_away: bool,
     /// The operations that need a fresh sign-in.
@@ -68,8 +68,8 @@ impl Program for SimulatedProgram {
     type Attempt = String;
 
     fn begin(&self, fresh: Option<&Person>) -> Result<(String, String), Unavailable> {
-        let takes = self.state().takes;
-        std::thread::sleep(takes);
+        let slow = self.state().slow.clone();
+        drop(slow.read().unwrap_or_else(PoisonError::into_inner));
         let mut state = self.state();
         if state.is_away {
             return Err(Unavailable);

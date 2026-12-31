@@ -73,7 +73,7 @@ impl<P: Program> Console<P> {
 
     /// The pages of the server in the language of the browser of `asked`.
     pub(crate) fn pages(&self, asked: &Asked) -> Result<Pages<'_>, Refusal> {
-        Pages::new(&self.catalogs, asked.header("accept-language")).ok_or(Refusal::failed())
+        Pages::new((&self.catalogs, &self.files), asked.header("accept-language")).ok_or(Refusal::failed())
     }
 
     pub(crate) fn program(&self) -> Result<Arc<P>, Refusal> {
