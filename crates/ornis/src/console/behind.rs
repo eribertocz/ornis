@@ -10,20 +10,26 @@ use super::tasks::Tasks;
 use crate::backup::{Backups, Maker};
 use crate::office::Office;
 use crate::opening;
+use crate::pause::paused;
+use crate::seals::SealWishes;
 use ornis_access::ProductRole;
 use ornis_catalog::{Catalog, Catalogs, Language, LogKey, log_message};
 use ornis_clock::{Clock, HourOfDay, ZoneSource, instant};
 use ornis_console::{
     Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Refusal, Returned, SignedIn, Unavailable,
 };
-use ornis_durable::{Level, LogLine};
+use ornis_durable::{FileName, Level, Lock, LogLine};
 use ornis_identity::Attempt;
 use ornis_notices::{Role, Viewer};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::Actor;
-use ornis_task::Engine;
+use ornis_task::{Engine, LOCK_FILE};
 use serde_json::Value;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// How long a service may take to be ready (PRC-2.6).
+pub const READY_WITHIN: Duration = Duration::from_secs(120);
 
 /// The clock, the zone and the randomness of the program.
 #[derive(Clone)]
@@ -75,6 +81,10 @@ pub struct Behind {
     pub openings: opening::Desk,
     /// The texts that a value of a notice needs.
     pub catalogs: Catalogs,
+    /// Where it is kept that nobody wants an outside copy.
+    pub seals: Option<SealWishes>,
+    /// How long a service may take to be ready ([`READY_WITHIN`]).
+    pub patience: Duration,
     /// What was shown to a browser, that comes back with an order.
     pub shown: Shown,
 }
@@ -122,6 +132,20 @@ impl Behind {
         self.catalogs.of(language).ok_or(Refusal::failed())
     }
 
+    /// The lock of the tasks, when none runs (ADM-7.1).
+    pub(super) fn alone(&self) -> Result<Lock, Refusal> {
+        let file = FileName::new(LOCK_FILE).ok_or(Refusal::failed())?;
+        let lock = self.engine.disk.lock(&file).map_err(|_| Refusal::failed())?;
+        let busy = || Refusal::busy(self.tasks.busy(&self.doors.zone.zone()));
+        lock.filter(|_| !self.engine.has_a_task()).ok_or_else(busy)
+    }
+
+    /// Whether a pause keeps the service `module` stopped (PRC-3.2).
+    pub(super) fn is_paused(&self, module: &str) -> Result<bool, Refusal> {
+        let pause = paused(self.engine.disk.as_ref()).map_err(|_| Refusal::failed())?;
+        Ok(pause.is_some_and(|pause| pause.services.contains(module)))
+    }
+
     /// The task `task`, which `call` has just begun.
     pub(super) fn begun(&self, task: TaskIdentifier, call: &Call) -> Result<Given, Refusal> {
         let task = task.to_string();
@@ -165,8 +189,8 @@ impl Program for Reached {
         }
     }
 
-    fn language(&self) -> String {
-        self.0.facts.language.code().to_owned()
+    fn language(&self) -> Language {
+        self.0.facts.language
     }
 
     fn needs_confirmation(&self, call: &Call) -> Result<bool, Refusal> {

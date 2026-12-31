@@ -4,6 +4,7 @@
 use crate::identity::codes::{Codes, OpenCode};
 use crate::identity::people_file::PeopleFile;
 use crate::identity::telling::{NotTold, Telling};
+use crate::not_wanted::WithoutSecondPasskey;
 use ornis_access::{Clients, ConfirmationRequired, People, Person, Refused, Subject};
 use ornis_clock::Clock;
 use ornis_durable::DiskError;
@@ -161,6 +162,8 @@ pub struct PeopleService {
     pub(super) links: Mutex<Links>,
     pub(super) engine: Engine,
     pub(super) randomness: Arc<dyn Randomness + Send + Sync>,
+    /// Who does not want a second passkey.
+    pub(super) without_second_passkey: Mutex<WithoutSecondPasskey>,
     /// One change at a time, also of those that are no task.
     turn: Mutex<()>,
     /// The mail addresses of the persons who were removed since the start: each is told of it (ACS-3.7).
@@ -175,6 +178,7 @@ impl PeopleService {
             links: Mutex::new(links),
             engine,
             randomness,
+            without_second_passkey: Mutex::default(),
             turn: Mutex::new(()),
             departed: Mutex::default(),
         }

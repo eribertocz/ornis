@@ -9,6 +9,7 @@ mod answer;
 mod asked;
 mod attempts;
 mod body;
+mod choice;
 mod confirming;
 mod console;
 mod document;
@@ -33,6 +34,8 @@ pub use document::{Allowed, Document, Form, OWN, Operation};
 pub use files::Files;
 pub use listener::{Limits, serve};
 pub use problem::{Problem, Refusal};
-pub use program::{Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Returned, SignedIn, Unavailable};
+pub use program::{
+    Call, Facts, Fresh, Given, Held, Look, NotSignedIn, Person, Program, Returned, SignedIn, Unavailable,
+};
 pub use sessions::{HOURS_IN_ALL, SessionKey, WITHOUT_USE};
 pub use simulated::{Simulated, SimulatedProgram};

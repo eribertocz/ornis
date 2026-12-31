@@ -162,7 +162,7 @@ fn adm_1_4_case_14_a_return_with_the_state_of_another_browser_is_refused() {
     };
     let ((mut victim, own), (_, of_another)) = (begin(), begin());
     let answer = bench.console.answer(&bench.returns(&victim, &of_another, "mine"));
-    assert_eq!(answer.status, 403);
+    assert_eq!(answer.status, 400);
     victim.take(&answer);
     assert_eq!(bench.console.answer(&victim.asks("GET", "/api/1/session")).status, 401);
     // Without the cookie that ties it, and for a second time, neither.
@@ -171,7 +171,7 @@ fn adm_1_4_case_14_a_return_with_the_state_of_another_browser_is_refused() {
             .console
             .answer(&bench.returns(&Browser::default(), &own, "mine"))
             .status,
-        403
+        400
     );
     let (browser, begun) = begin();
     assert_eq!(
@@ -180,14 +180,14 @@ fn adm_1_4_case_14_a_return_with_the_state_of_another_browser_is_refused() {
     );
     assert_eq!(
         bench.console.answer(&bench.returns(&browser, &begun, "mine")).status,
-        403
+        400
     );
     // After 10 minutes.
     let (browser, begun) = begin();
     bench.clock.advance(MINUTE * 10);
     assert_eq!(
         bench.console.answer(&bench.returns(&browser, &begun, "mine")).status,
-        403
+        400
     );
 }
 
@@ -291,10 +291,11 @@ fn adm_1_1_cases_1_and_24_each_role_sees_only_its_own() {
     );
     let nobody = bench.enter(person("rojas", &[]));
     for browser in [&reader, &auditor, &nobody] {
+        let mut browser = browser.clone();
         assert_eq!(
             (
-                status(browser, "/api/1/session"),
-                status(browser, "/api/1/installation")
+                status(&browser, "/api/1/session"),
+                status(&browser, "/api/1/installation")
             ),
             (200, 403)
         );
@@ -302,8 +303,12 @@ fn adm_1_1_cases_1_and_24_each_role_sees_only_its_own() {
             browser.asks("PUT", "/api/1/session/language"),
             &serde_json::json!({ "language": "en" }),
         );
-        assert_eq!(bench.console.answer(&language).status, 204);
-        assert_eq!(bench.session(browser)["language"], "en");
+        let chosen = bench.console.answer(&language);
+        browser.take(&chosen);
+        assert_eq!(
+            (chosen.status, &bench.session(&browser)["language"]),
+            (204, &"en".into())
+        );
     }
     assert_eq!(
         (

@@ -32,6 +32,9 @@ macro_rules! keys {
 keys! {
     /// The key of one text.
     Key
+    SIGN_IN_AGAIN = "sign-in.again";
+    SIGN_IN_GO_ON = "sign-in.go-on";
+    SIGN_IN_IDENTIFIER = "sign-in.identifier";
     TASK_FINISHED = "task.finished";
     TASK_UNDONE = "task.undone";
     SERVICE_DOWN_ENDED = "error.service-down.cause.ended";
@@ -188,6 +191,7 @@ keys! {
     LINK_USED = "error.link-used";
     LINK_EXPIRED = "error.link-expired";
     NOT_OIDC = "error.not-oidc";
+    SIGN_IN_FAILED = "error.sign-in-failed";
     ISSUER_MISMATCH = "error.issuer-mismatch";
     ADDRESS_REFUSED = "error.address-refused";
     CLIENT_FAILED = "error.client-failed";

@@ -66,8 +66,6 @@ pub(crate) struct Session {
     pub token: Ticket,
     /// Who.
     pub person: Person,
-    /// The code of its language.
-    pub language: String,
     began: Duration,
     used: Duration,
     waiting: Option<(Duration, Waiting)>,
@@ -138,8 +136,8 @@ impl Sessions {
         (places, now)
     }
 
-    /// Open a session of `person`, whose language is `language`: its cookie, which nobody else ever has.
-    pub fn open(&self, person: Person, language: String) -> Result<Ticket, RandomnessError> {
+    /// Open a session of `person`: its cookie, which nobody else ever has.
+    pub fn open(&self, person: Person) -> Result<Ticket, RandomnessError> {
         let randomness = self.randomness.as_ref();
         let (cookie, token) = (Ticket::draw(randomness)?, Ticket::draw(randomness)?);
         let (mut places, now) = self.places();
@@ -147,7 +145,6 @@ impl Sessions {
         let session = Session {
             token,
             person,
-            language,
             began: now,
             used: now,
             waiting: None,
@@ -189,11 +186,6 @@ impl Sessions {
     /// The person is now `person`.
     pub fn is_now(&self, key: SessionKey, person: Person) {
         self.change(key, |session, _| session.person = person);
-    }
-
-    /// The person chose `language`.
-    pub fn speak(&self, key: SessionKey, language: String) {
-        self.change(key, |session, _| session.language = language);
     }
 
     /// Keep `waiting` in the place of any order that waited (ADM-1.8).

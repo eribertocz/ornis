@@ -82,4 +82,14 @@ impl People {
     pub const fn want_one_administrator(&mut self) {
         self.wants_one_administrator = true;
     }
+
+    /// Whether an administrator does not want a second one.
+    pub const fn wants_one_administrator(&self) -> bool {
+        self.wants_one_administrator
+    }
+
+    /// The undo of that answer (ADM-1.12).
+    pub const fn want_second_administrator(&mut self) {
+        self.wants_one_administrator = false;
+    }
 }

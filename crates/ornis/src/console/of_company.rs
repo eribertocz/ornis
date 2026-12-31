@@ -6,10 +6,11 @@ use crate::identity::{Authorized, CompanyAdministrators};
 use ornis_access::{ConfirmedAction, Mapping, ProductRole, Provider, confirms};
 use ornis_clock::{Clock, Monotonic};
 use ornis_configuration::HttpsAddress;
-use ornis_console::{Fresh, Look, NotSignedIn, Person, Refusal, Returned, SignedIn, Unavailable};
-use ornis_identity::exchange::{Answer, AnyProvider, NoAnswer, Request};
-use ornis_identity::{Attempt, Discovered, NotRecognized, is_allowed, recognize};
-use serde::Deserialize;
+use ornis_console::{Fresh, Held, Look, NotSignedIn, Person, Refusal, Returned, SignedIn, Unavailable};
+use ornis_identity::exchange::{AnyProvider, Request};
+use ornis_identity::{
+    Attempt, Discovered, Granted, NotRecognized, RelyingParty, Renewal, Send as Way, SignInError, is_allowed, recognize,
+};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -31,14 +32,19 @@ pub struct OfCompany {
     party: Party,
 }
 
-/// What a provider says of an access token besides it.
-#[derive(Deserialize)]
-struct Lifetime {
-    expires_in: Option<u64>,
-}
+/// How far the clock of a company may be from this one, as for its tokens.
+const SKEW: Duration = Duration::from_secs(300);
 
-/// How long a session of the console trusts a token whose provider does not say how long it lives.
-const UNSAID: Duration = Duration::from_secs(300);
+/// What a session keeps of the tokens of its person. It is behind one lock, because the refresh token of many providers is good for
+/// one use, and a page asks for several things at a time.
+struct Kept(Mutex<Tokens>);
+
+struct Tokens {
+    /// When they end, on the monotonic clock.
+    until: Duration,
+    renewal: Option<Renewal>,
+    roles: Vec<ProductRole>,
+}
 
 impl OfCompany {
     /// Those of the provider at `issuer`, where the console at the address `console` is `client`.
@@ -59,6 +65,33 @@ impl OfCompany {
         }
     }
 
+    /// Ask the provider for tokens.
+    fn ask(
+        &self,
+        ask: impl FnOnce(&mut RelyingParty, Way<'_>) -> Result<Granted, SignInError>,
+    ) -> Result<Granted, NotSignedIn> {
+        let send = |address: &HttpsAddress, request: &Request| self.way.exchange(address, &is_allowed, request);
+        self.party.ask(&|| self.discover(), |party| ask(party, &send))
+    }
+
+    fn tokens(&self, granted: &Granted) -> Tokens {
+        Tokens {
+            until: self.monotonic.elapsed().saturating_add(granted.lasts),
+            renewal: granted.renewal.clone(),
+            roles: self.mapping.roles(granted.identity.groups.as_deref()),
+        }
+    }
+
+    /// The tokens that `renewal` gives, when they are of the same `person` (ADM-1.4). Without them its session ends.
+    fn renewed(&self, person: &Person, renewal: &Renewal) -> Option<Tokens> {
+        let granted = self
+            .ask(|party, send| party.renew(renewal, send, self.clock.now()))
+            .ok()?;
+        let who = &granted.identity.sign_in;
+        let is_same = (&who.issuer, &who.subject) == (&person.issuer, &person.subject);
+        is_same.then(|| self.tokens(&granted))
+    }
+
     fn discover(&self) -> Result<Discovered, NotRecognized> {
         recognize(self.way.as_ref(), &self.issuer)
     }
@@ -71,35 +104,34 @@ impl Entrance for OfCompany {
     }
 
     fn finish(&self, attempt: &Attempt, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
-        let lives = Mutex::new(UNSAID);
-        let send = |address: &HttpsAddress, request: &Request| -> Result<Answer, NoAnswer> {
-            let answer = self.way.exchange(address, &is_allowed, request)?;
-            if let Ok(Lifetime {
-                expires_in: Some(seconds),
-            }) = serde_json::from_slice(&answer.body)
-            {
-                *lives.lock().unwrap_or_else(PoisonError::into_inner) = Duration::from_secs(seconds);
-            }
-            Ok(answer)
-        };
-        let discover = || self.discover();
-        let identity = self
-            .party
-            .finish(&discover, (attempt, returned), &send, self.clock.as_ref())?;
-        let roles = self.mapping.roles(identity.groups.as_deref());
-        if roles.contains(&ProductRole::Administrator) {
+        let came = (returned.state, returned.code);
+        let granted = self.ask(|party, send| party.finish(attempt, came, send, self.clock.now()))?;
+        let tokens = self.tokens(&granted);
+        if tokens.roles.contains(&ProductRole::Administrator) {
             // On a full disk the next sign-in writes it.
             let _kept = self.administrators.signed_in(self.clock.now());
         }
-        let lives = *lives.lock().unwrap_or_else(PoisonError::into_inner);
-        let until = self.monotonic.elapsed().saturating_add(lives);
-        Ok(signed_in(identity, None, roles, Some(until)))
+        let roles = tokens.roles.clone();
+        let held = Held::new(Kept(Mutex::new(tokens)));
+        Ok(signed_in(granted.identity, None, roles, Some(held), SKEW))
     }
 
     fn look(&self, person: &Person, _: Look) -> Result<Option<Person>, Unavailable> {
-        // Its token is all that `ornis` knows of its roles, until it ends (ACS-4.2).
-        let is_known = person.until.is_some_and(|until| self.monotonic.elapsed() < until);
-        Ok(is_known.then(|| person.clone()))
+        let Some(Kept(kept)) = person.held.as_ref().and_then(Held::get) else {
+            return Ok(None);
+        };
+        let mut tokens = kept.lock().unwrap_or_else(PoisonError::into_inner);
+        // The token is all that `ornis` knows of the roles, until it ends (ACS-4.2).
+        if self.monotonic.elapsed() >= tokens.until {
+            let Some(renewed) = tokens.renewal.take().and_then(|renewal| self.renewed(person, &renewal)) else {
+                return Ok(None);
+            };
+            *tokens = renewed;
+        }
+        Ok(Some(Person {
+            roles: tokens.roles.clone(),
+            ..person.clone()
+        }))
     }
 
     fn leave(&self, _: &Person) -> Option<String> {

@@ -20,8 +20,9 @@ mod starting;
 mod steps;
 mod tasks;
 mod versions;
+mod wishes;
 
-pub use behind::{Behind, Reached, Shown, Surroundings, Told};
+pub use behind::{Behind, READY_WITHIN, Reached, Shown, Surroundings, Told};
 pub use desk::Desk;
 pub use entering::{Bundled, Entrance};
 pub(crate) use installed::Started;

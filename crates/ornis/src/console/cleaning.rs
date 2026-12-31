@@ -42,7 +42,8 @@ fn is_token(word: &str) -> bool {
 
 /// Whether `word` is an address of a network, with a port or without one.
 fn is_address(word: &str) -> bool {
-    let plain = word.trim_matches(['[', ']']);
+    // Of `[2001:db8::7]:443` the first bracket may be gone by now: it is an edge of the word.
+    let plain = word.trim_start_matches('[').split(']').next().unwrap_or_default();
     let network = plain.split_once('/').map_or(plain, |(address, _)| address);
     let network = network.split_once('%').map_or(network, |(address, _)| address);
     network.parse::<IpAddr>().is_ok() || word.parse::<SocketAddr>().is_ok()

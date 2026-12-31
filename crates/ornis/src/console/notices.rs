@@ -3,7 +3,9 @@
 use super::behind::Behind;
 use super::desk::Ask;
 use super::entering::{asker_of, refusal_of};
+use super::wishes::{item_of, stable_name};
 use crate::network::Change;
+use crate::not_wanted::Wish;
 use ornis_catalog::Catalog;
 use ornis_console::{Call, Fresh, Given, Refusal};
 use ornis_notices::{Cause, Notice, Severity, Viewer};
@@ -16,7 +18,8 @@ use std::sync::{Mutex, PoisonError};
 /// The most answers that a person can still undo.
 const ANSWERED: usize = 64;
 
-/// The names by which the browser speaks of the notices: random, and the same for one cause while the program runs.
+/// The names by which the browser speaks of the notices: random, and the same for one cause while the program runs. Those that may be
+/// marked "Not wanted" have one that never changes, because the undo comes also after another start (ADM-1.12).
 #[derive(Default)]
 pub(super) struct Names {
     known: Mutex<Vec<(Cause, String)>>,
@@ -37,14 +40,6 @@ enum Reply {
 #[serde(deny_unknown_fields)]
 struct NoticeAnswer {
     answer: Reply,
-}
-
-/// Whether it may be marked "Not wanted" for good.
-const fn is_refusable(cause: &Cause) -> bool {
-    matches!(
-        cause,
-        Cause::SecondPasskey { .. } | Cause::SecondAdministrator | Cause::OutsideCopy
-    )
 }
 
 /// Whether an administrator solves it by marking it as reviewed.
@@ -81,7 +76,10 @@ impl Names {
         if let Some((_, name)) = known.iter().find(|(one, _)| one.is_same(cause)) {
             return Some(name.clone());
         }
-        let name = draw()?.to_string();
+        let name = match item_of(cause) {
+            Some(item) => stable_name(item, cause),
+            None => draw()?.to_string(),
+        };
         known.push((cause.clone(), name.clone()));
         Some(name)
     }
@@ -141,7 +139,7 @@ impl Behind {
             },
             "place": notice.cause.place().identifier(),
             "count": notice.count.max(1),
-            "refusable": is_refusable(&notice.cause),
+            "refusable": item_of(&notice.cause).is_some(),
             "reviewable": is_reviewable(&notice.cause),
         }))
     }
@@ -162,15 +160,18 @@ impl Behind {
 pub(super) fn answer(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let answer: NoticeAnswer = super::operations::body(call)?;
     let notice = behind.named(call)?;
-    match answer.answer {
-        Reply::Closed => {
+    match (answer.answer, item_of(&notice.cause)) {
+        (Reply::Closed, _) => {
             let close = Ask::Close(notice.cause.clone(), Behind::viewer(&call.person));
             // A severe one is not closed without solving it.
             behind.desk.ask(close)?.then_some(()).ok_or(Refusal::absent())?;
         }
-        Reply::NotWanted if is_refusable(&notice.cause) => behind.refuse(call, &notice.cause)?,
-        Reply::Reviewed if is_reviewable(&notice.cause) => return behind.review(call, &notice.cause),
-        Reply::NotWanted | Reply::Reviewed => return Err(Refusal::absent()),
+        (Reply::NotWanted, Some(item)) => {
+            behind.wish(call, item, Wish::NotWanted)?;
+            behind.solved(&notice.cause)?;
+        }
+        (Reply::Reviewed, _) if is_reviewable(&notice.cause) => return behind.review(call, &notice.cause),
+        (Reply::NotWanted | Reply::Reviewed, _) => return Err(Refusal::absent()),
     }
     behind.shown.names.remember(call.value("notice"), notice);
     Ok(Given::default())
@@ -178,29 +179,28 @@ pub(super) fn answer(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<
 
 /// `reopenNotice`.
 pub(super) fn reopen(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
-    let notice = behind
-        .shown
-        .names
-        .answered(call.value("notice"))
-        .ok_or(Refusal::absent())?;
-    behind
-        .desk
-        .ask(Ask::Reopen(notice))?
-        .then_some(())
-        .ok_or(Refusal::failed())?;
-    Ok(Given::default())
+    let name = call.value("notice");
+    let answered = behind.shown.names.answered(name);
+    if let Some((item, cause)) = behind.refused_as(call, name) {
+        behind.wish(call, item, Wish::Undone)?;
+        // What it recommends may have been done meanwhile.
+        if !behind.is_asked(&call.person, item) {
+            return Ok(Given::default());
+        }
+        let shown = answered.map_or(Ask::Change(Change::Found(cause)), Ask::Reopen);
+        return behind.asked(shown);
+    }
+    behind.asked(Ask::Reopen(answered.ok_or(Refusal::absent())?))
 }
 
 impl Behind {
-    /// The person does not want what `cause` recommends.
-    fn refuse(&self, call: &Call, cause: &Cause) -> Result<(), Refusal> {
-        if *cause == Cause::SecondAdministrator {
-            let people = self.entrance.people().ok_or(Refusal::absent())?;
-            let refused = people.want_one_administrator(&asker_of(&call.person)?);
-            refused.map_err(|error| refusal_of(&error))?;
-        }
-        let solved = self.desk.ask(Ask::Change(Change::Solved(cause.clone())))?;
-        solved.then_some(()).ok_or(Refusal::failed())
+    fn asked(&self, ask: Ask) -> Result<Given, Refusal> {
+        let is_done = self.desk.ask(ask)?;
+        is_done.then_some(Given::default()).ok_or(Refusal::failed())
+    }
+
+    fn solved(&self, cause: &Cause) -> Result<Given, Refusal> {
+        self.asked(Ask::Change(Change::Solved(cause.clone())))
     }
 
     /// The person found out what `cause` says (IDP-4.11, BKP-2.11).
@@ -217,7 +217,6 @@ impl Behind {
             _ => people.review_recovery_key(&asker),
         };
         reviewed.map_err(|error| refusal_of(&error))?;
-        let solved = self.desk.ask(Ask::Change(Change::Solved(cause.clone())))?;
-        solved.then_some(Given::default()).ok_or(Refusal::failed())
+        self.solved(cause)
     }
 }

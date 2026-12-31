@@ -12,7 +12,7 @@ use crate::opening;
 use crate::output::Output;
 use crate::own_assistants::OwnAssistants;
 use crate::restore::{Desk, Driven, Order, drive, restores_of};
-use crate::seals::{RunningSeals, seals_of};
+use crate::seals::{RunningSeals, SealWishes, seals_of};
 use crate::service_watch::ServiceWatch;
 use crate::state::{State, StateError};
 use crate::waiting::{Next, follow_console};
@@ -183,7 +183,9 @@ async fn run_once(
     parts.openings.put(openings);
     parts.console.desk.follow(&mut state, parts.clock.now());
     // Without its address or its provider there is nobody to sign in: the first start comes before it.
-    let _is_open = people.of_console(&engine, output.language).open(&configuration, parts);
+    let _is_open = people
+        .of_console((&engine, folders), output.language)
+        .open(&configuration, parts);
     let running = (network.as_ref(), &mut people);
     let next = go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
@@ -210,13 +212,21 @@ struct People {
 
 impl People {
     /// What the console reaches of them.
-    fn of_console<'a>(&'a self, engine: &'a Engine, language: Language) -> OfConsole<'a> {
+    fn of_console<'a>(&'a self, (engine, folders): (&'a Engine, &Folders), language: Language) -> OfConsole<'a> {
+        let seals = self.seals.as_ref().map(|seals| SealWishes {
+            configuration: Arc::new(SystemDisk::of_a_person(&folders.configuration)),
+            record: engine.record.clone(),
+            randomness: engine.randomness.clone(),
+            clock: engine.clock.clone(),
+            unwanted: seals.unwanted(),
+        });
         OfConsole {
             engine,
             following: self.following.as_ref(),
             of_company: self.of_company.as_ref(),
             backups: self.assistants.backups.as_ref().zip(self.backups.as_ref()),
             language,
+            seals,
         }
     }
 

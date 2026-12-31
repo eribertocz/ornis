@@ -6,9 +6,11 @@ use crate::attempts::Attempts;
 use crate::document::Document;
 use crate::files::Files;
 use crate::orders::Orders;
+use crate::pages::Pages;
 use crate::problem::Refusal;
 use crate::program::Program;
 use crate::sessions::{SessionKey, Sessions};
+use ornis_catalog::Catalogs;
 use ornis_clock::{Clock, Monotonic};
 use ornis_random::{Randomness, TaskIdentifier};
 use serde_json::Value;
@@ -26,6 +28,7 @@ pub struct Console<P: Program> {
     pub(crate) clock: Arc<dyn Clock + Send + Sync>,
     pub(crate) site: Site,
     files: Files,
+    catalogs: Catalogs,
     headers: Vec<(String, String)>,
     randomness: Arc<dyn Randomness + Send + Sync>,
     program: RwLock<Option<Arc<P>>>,
@@ -50,6 +53,7 @@ impl<P: Program> Console<P> {
             clock,
             site,
             files,
+            catalogs: Catalogs::read().ok()?,
             headers: headers
                 .map(|(name, value)| Some((name.to_ascii_lowercase(), value.as_str()?.to_owned())))
                 .collect::<Option<_>>()?,
@@ -61,6 +65,11 @@ impl<P: Program> Console<P> {
     /// Put `program` behind the console from now on; with `None` it answers that it cannot.
     pub fn put(&self, program: Option<Arc<P>>) {
         *self.program.write().unwrap_or_else(PoisonError::into_inner) = program;
+    }
+
+    /// The pages of the server in the language of the browser of `asked`.
+    pub(crate) fn pages(&self, asked: &Asked) -> Result<Pages<'_>, Refusal> {
+        Pages::new(&self.catalogs, asked.header("accept-language")).ok_or(Refusal::failed())
     }
 
     pub(crate) fn program(&self) -> Result<Arc<P>, Refusal> {
@@ -80,9 +89,6 @@ impl<P: Program> Console<P> {
         };
         if !asked.is_to(&self.site) {
             return Answer::refused(Refusal::of_another_origin(), identifier);
-        }
-        if (asked.method.as_str(), asked.path.as_str()) == ("GET", "/signed-in") {
-            return self.signed_in(asked, identifier);
         }
         if let Some((operation, path)) = self.document.find(&asked.method, &asked.path) {
             return self.operate(asked, (operation, path), identifier);

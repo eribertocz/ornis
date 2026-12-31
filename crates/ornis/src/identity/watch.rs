@@ -70,8 +70,18 @@ impl PeopleWatch {
             changes.extend(found);
             self.next_check = Some(Lifetime::starting_now(self.monotonic.as_ref(), CHECK_EVERY));
         }
-        changes.extend(asked(&self.service.people(), self.service.shared.clock.now()));
+        changes.extend(self.asked());
         changes
+    }
+
+    /// The notices that the people ask for now, but for what somebody does not want (ADM-1.12).
+    fn asked(&self) -> Vec<Change> {
+        let people = self.service.people();
+        let mut asked = people.asked(self.service.shared.clock.now());
+        asked.retain(
+            |asked| !matches!(asked, Asked::SecondPasskey(subject) if self.service.is_content_with_one_passkey(subject)),
+        );
+        notices_of(&people, &asked)
     }
 
     /// How long until the next look: a minute, or until a code has to be voided, 30 seconds before its end (IDP-8.5).
@@ -296,9 +306,8 @@ fn cause_of(people: &People, difference: &Difference) -> Cause {
     Cause::RolesDiffer { person, name }
 }
 
-/// The notices that the people ask for now, and those that are solved, also of who was removed.
-fn asked(people: &People, now: SystemTime) -> Vec<Change> {
-    let asked = people.asked(now);
+/// The notices of what `asked` of the `people`, and those that are solved, also of who was removed.
+fn notices_of(people: &People, asked: &[Asked]) -> Vec<Change> {
     let change = |is_asked: bool, cause: Cause| {
         if is_asked {
             Change::Found(cause)

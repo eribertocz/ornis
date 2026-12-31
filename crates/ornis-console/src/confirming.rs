@@ -9,10 +9,6 @@ use crate::problem::{Problem, Refusal};
 use crate::program::{Call, Fresh, Given, Look, Person, Program, SignedIn};
 use crate::sessions::{SessionKey, Waiting};
 use serde_json::{Value, json};
-use std::time::Duration;
-
-/// A token tells its instants to the second.
-const SECOND: Duration = Duration::from_secs(1);
 
 impl<P: Program> Console<P> {
     /// Send the browser to the fresh sign-in of the order that waits.
@@ -60,7 +56,7 @@ impl<P: Program> Console<P> {
             waiting
                 .asked
                 .duration_since(instant)
-                .map_or(true, |before| before < SECOND)
+                .map_or(true, |before| before < signed_in.behind)
         });
         if !is_same || !is_later {
             return Err(Refusal::unconfirmed());

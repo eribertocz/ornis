@@ -2,10 +2,13 @@
 
 use crate::problem::Refusal;
 use ornis_access::{FreshSignIn, ProductRole};
+use ornis_catalog::Language;
 use ornis_random::TaskIdentifier;
 use serde_json::Value;
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 /// Who is signed in.
@@ -21,8 +24,8 @@ pub struct Person {
     pub roles: Vec<ProductRole>,
     /// The session of the provider that its token names (`sid`).
     pub session: Option<String>,
-    /// When what its token says ends, on the monotonic clock; `None` for one whose roles are always known (ACS-4.2).
-    pub until: Option<Duration>,
+    /// What its program keeps of its session, such as the tokens of its provider: only here, and only while the session lasts.
+    pub held: Option<Held>,
 }
 
 impl fmt::Debug for Person {
@@ -30,6 +33,30 @@ impl fmt::Debug for Person {
         write!(formatter, "Person({})", self.subject)
     }
 }
+
+/// Something that a program keeps with a session. The console never looks at it.
+#[derive(Clone)]
+pub struct Held(Arc<dyn Any + Send + Sync>);
+
+impl Held {
+    /// Keep `value`.
+    pub fn new(value: impl Any + Send + Sync) -> Self {
+        Self(Arc::new(value))
+    }
+
+    /// What is kept, when it is a `T`.
+    pub fn get<T: Any>(&self) -> Option<&T> {
+        self.0.downcast_ref()
+    }
+}
+
+impl PartialEq for Held {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Held {}
 
 /// Why the roles of a person are read again (ADM-1.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,8 +71,8 @@ pub enum Look {
 pub struct Returned<'a> {
     /// The `state` of the address.
     pub state: &'a str,
-    /// The `code` of the address.
-    pub code: &'a str,
+    /// The `code` of the address; `None` when the provider gave none, because the person cancelled or it refused.
+    pub code: Option<&'a str>,
 }
 
 /// A sign-in that ended well.
@@ -54,15 +81,41 @@ pub struct SignedIn {
     pub person: Person,
     /// When and how: what a confirmation looks at (ACS-3.5).
     pub sign_in: FreshSignIn,
+    /// How far the clock of its provider may be behind this one: a sign-in that confirms an order is later than the order.
+    pub behind: Duration,
+}
+
+impl fmt::Debug for SignedIn {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "SignedIn({:?})", self.person)
+    }
 }
 
 /// The provider did not answer: nothing is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unavailable;
 
-/// The return of a sign-in is refused, or the provider does not answer.
+/// Why nobody signed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NotSignedIn;
+pub enum NotSignedIn {
+    /// The return is of another sign-in, or of none that lasts: nothing was asked of the provider.
+    OtherReturn,
+    /// The provider or the person refused it, or its token is not one for it.
+    Refused,
+    /// The provider does not answer.
+    Unavailable,
+}
+
+impl NotSignedIn {
+    /// The word of the log.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::OtherReturn => "other-return",
+            Self::Refused => "refused",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
 
 /// What the console says of the installation to whoever signed in (`Session` of the document).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,8 +232,8 @@ pub trait Program: Send + Sync + 'static {
     /// What every session says of the installation.
     fn facts(&self) -> Facts;
 
-    /// The code of the language of the installation, such as `es`.
-    fn language(&self) -> String;
+    /// The language of the installation.
+    fn language(&self) -> Language;
 
     /// Whether `call`, of an operation that may need a fresh sign-in, needs one.
     fn needs_confirmation(&self, call: &Call) -> Result<bool, Refusal>;

@@ -37,7 +37,7 @@ pub fn person(subject: &str, roles: &[ProductRole]) -> Person {
         name: format!("Name of {subject}"),
         roles: roles.to_vec(),
         session: Some(format!("sid-of-{subject}")),
-        until: None,
+        held: None,
     }
 }
 

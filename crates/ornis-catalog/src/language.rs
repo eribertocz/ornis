@@ -8,6 +8,25 @@ pub(crate) const FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/la
 /// The variables of the locale, in the order the first set one decides.
 const LOCALE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_MESSAGES", "LANG"];
 
+/// The most languages of a browser that are looked at.
+const MOST_ASKED: usize = 32;
+
+/// The language of `part`, such as `es-CO;q=0.8`, with its weight in thousandths; `None` for one that the catalog does not have or
+/// that the browser refuses.
+fn asked_of(part: &str) -> Option<(u32, Language)> {
+    let mut pieces = part.split(';').map(str::trim);
+    let code = pieces.next()?.split('-').next()?.to_ascii_lowercase();
+    let weight = pieces.find_map(|piece| piece.strip_prefix("q="));
+    let weight = weight.map_or(1000, |text| {
+        let (whole, rest) = text.split_once('.').unwrap_or((text, ""));
+        let digits = rest.chars().chain("000".chars()).take(3);
+        let thousandths = digits.collect::<String>().parse::<u32>().unwrap_or(0);
+        if whole == "1" { 1000 } else { thousandths }
+    });
+    let language = Language::of_code(&code)?;
+    (weight > 0).then_some((weight, language))
+}
+
 /// A language of the catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Language(&'static str);
@@ -31,6 +50,15 @@ impl Language {
     pub fn of_locale(locale: &str) -> Self {
         let code = locale.split(['_', '.', '@', '-']).next().unwrap_or_default();
         Self::of_code(&code.to_ascii_lowercase()).unwrap_or(Self::ENGLISH)
+    }
+
+    /// The language that a browser asks for in `accept`, its header `Accept-Language`: the first of the catalog in its order of
+    /// preference, English when there is none.
+    pub fn of_browser(accept: &str) -> Self {
+        let mut asked: Vec<(u32, Self)> = accept.split(',').take(MOST_ASKED).filter_map(asked_of).collect();
+        // Those of one weight keep their order.
+        asked.sort_by_key(|(weight, _)| std::cmp::Reverse(*weight));
+        asked.first().map_or(Self::ENGLISH, |(_, language)| *language)
     }
 
     /// The language given by the first set, non-empty variable of the locale, read through

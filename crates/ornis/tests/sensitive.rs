@@ -8,6 +8,7 @@ use ornis::identity::{
     Asker, Outbox, PeopleError, client_failed, letters, not_in_group, not_recognized, role_unknown, tell as news,
     text_of,
 };
+use ornis::not_wanted::Wish;
 use ornis_access::{Assignment, ConfirmedAction, Mapping, Refused};
 use ornis_catalog::{Catalog, Catalogs, Language};
 use ornis_clock::{Clock, Zone};
@@ -276,11 +277,14 @@ fn acs_3_3_acs_3_8_an_answer_is_recorded_and_solves_the_notice() {
     let ana = Running::signed_in("ana");
     let leo = Asker::SignedIn(subject("leo"));
     assert_eq!(
-        running.people.want_one_administrator(&leo),
+        running.people.wish_for_administrators(&leo, Wish::NotWanted),
         Err(PeopleError::NotAllowed)
     );
     assert_eq!(running.people.review_administrators(&leo), Err(PeopleError::NotAllowed));
-    running.people.want_one_administrator(&ana).expect("recorded");
+    running
+        .people
+        .wish_for_administrators(&ana, Wish::NotWanted)
+        .expect("recorded");
     world.clock.advance(std::time::Duration::from_secs(183 * 24 * 60 * 60));
     running.look();
     assert!(!has(&running, "notice.second-administrator") && has(&running, "notice.review-administrators"));

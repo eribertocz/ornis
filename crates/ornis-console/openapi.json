@@ -35,7 +35,58 @@
             "description": "To the identity provider (IDP-7)."
           },
           "500": {
-            "$ref": "#/components/responses/Failed"
+            "$ref": "#/components/responses/NotSignedIn"
+          }
+        },
+        "security": []
+      }
+    },
+    "/signed-in": {
+      "get": {
+        "operationId": "signedIn",
+        "summary": "The return of the browser from the identity provider, good for one use and only in the browser that began it. It opens a new session and goes on to the first screen or, for a fresh sign-in, carries out the order that waited and goes on to its page (ADM-1.8). It goes on through a page of the server, because the cookie of the session does not come with a request that another site began.",
+        "x-permission": {
+          "roles": [
+            "anyone"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "What ties the return to its sign-in.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "description": "What `ornis` exchanges for the token. None when the person cancelled, or the provider refused.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page, without a script, that goes on to one of the console.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "500": {
+            "$ref": "#/components/responses/NotSignedIn"
           }
         },
         "security": []
@@ -56,7 +107,7 @@
             "description": "To the identity provider (IDP-7)."
           },
           "500": {
-            "$ref": "#/components/responses/Failed"
+            "$ref": "#/components/responses/NotSignedIn"
           }
         }
       }
@@ -76,7 +127,7 @@
             "description": "To the identity provider (IDP-7)."
           },
           "500": {
-            "$ref": "#/components/responses/Failed"
+            "$ref": "#/components/responses/NotSignedIn"
           }
         },
         "security": []
@@ -4255,6 +4306,16 @@
             }
           }
         }
+      },
+      "NotSignedIn": {
+        "description": "A sign-in that cannot go on (ADM-1.9): a page of the server, without a script, with `error.sign-in-failed`, the identifier of the request and one link to begin again, in the language of the browser. It shows nothing of its address nor of what the provider said, and never tries again by itself. `400` for a return that is refused, `500` for the rest.",
+        "content": {
+          "text/html": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "schemas": {
@@ -4441,7 +4502,7 @@
           },
           "language": {
             "type": "string",
-            "description": "The language chosen, that `ornis` also passes to each module (EXP-4.4).",
+            "description": "The language chosen.",
             "enum": [
               "en",
               "es"

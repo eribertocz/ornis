@@ -3,6 +3,7 @@
 
 use crate::answer::{Answer, Content};
 use crate::asked::Asked;
+use crate::choice::chosen_by;
 use crate::console::Console;
 use crate::document::{Allowed, Form, Operation, is_identifier};
 use crate::orders::{Arrival, Outcome};
@@ -64,7 +65,10 @@ impl<P: Program> Console<P> {
         answered.unwrap_or_else(|refusal| match operation.form {
             // The browser itself opened it: the console says what there is to say (ADM-1.1).
             Form::Address if refusal.status != 500 => Answer::to("/"),
-            Form::Address => crate::pages::not_signed_in(500),
+            Form::Address | Form::Page => {
+                let page = self.pages(asked).map(|pages| pages.not_signed_in(500, identifier));
+                page.unwrap_or_else(|refusal| Answer::refused(refusal, identifier))
+            }
             _ => Answer::refused(refusal, identifier),
         })
     }
@@ -82,7 +86,7 @@ impl<P: Program> Console<P> {
         };
         if operation.allowed == Allowed::Anyone {
             // It changes nothing: a link of another page may lead to it.
-            return self.open_to_all(operation, asked);
+            return self.open_to_all(operation, asked, identifier);
         }
         if !is_of_the_console {
             return Err(Refusal::of_another_origin());
@@ -106,7 +110,7 @@ impl<P: Program> Console<P> {
             path,
             body: body_of(operation, asked)?,
             person: session.person.clone(),
-            language: session.language.clone(),
+            language: self.language_of(asked)?.code().to_owned(),
             identifier,
         };
         if operation.is_order() {
@@ -195,6 +199,10 @@ impl<P: Program> Console<P> {
             // What it answered was given once, and is kept nowhere.
             Outcome::Accepted { had_answer: true, .. } => Err(Refusal::absent()),
             Outcome::Accepted { .. } => match operation.form {
+                // The answer that did not arrive had the cookie of the choice.
+                Form::Json(status) if operation.name == "setLanguage" => {
+                    Ok(Answer::empty(status).with("set-cookie", chosen_by(call)?))
+                }
                 Form::Json(status) => Ok(Answer::empty(status)),
                 _ => Err(Refusal::failed()),
             },
@@ -214,7 +222,7 @@ impl<P: Program> Console<P> {
         let call = Call { person, ..call };
         match operation.name.as_str() {
             "signOut" => return Ok((Given::default(), Some(self.sign_out(key)))),
-            "setLanguage" => return self.speak(key, &call).map(|given| (given, None)),
+            "setLanguage" => return Ok((Given::default(), Some(chosen_by(&call)?))),
             "takeConfirmed" => {
                 let answer = self.sessions.take_answer(key).ok_or(Refusal::absent())?;
                 return Ok((Given::read(answer), None));
@@ -233,19 +241,6 @@ impl<P: Program> Console<P> {
         program.answer(&call, None::<&Fresh>).map(|given| (given, None))
     }
 
-    fn speak(&self, key: SessionKey, call: &Call) -> Result<Given, Refusal> {
-        let language = call.body.as_ref().and_then(|body| body.get("language")?.as_str());
-        let known = language.and_then(ornis_catalog::Language::of_code);
-        let is_whole = call
-            .body
-            .as_ref()
-            .and_then(Value::as_object)
-            .is_some_and(|body| body.len() == 1);
-        let language = known.filter(|_| is_whole).ok_or(Refusal::malformed())?;
-        self.sessions.speak(key, language.code().to_owned());
-        Ok(Given::default())
-    }
-
     /// Answer an operation that only reads.
     fn read(
         &self,
@@ -254,7 +249,7 @@ impl<P: Program> Console<P> {
         call: Call,
     ) -> Result<Answer, Refusal> {
         match (operation.name.as_str(), operation.form) {
-            ("getSession", _) => Ok(Answer::json(200, &self.session_of(key, session, &call.person)?)),
+            ("getSession", _) => Ok(Answer::json(200, &self.session_of(key, session, &call)?)),
             ("getOrder", _) => {
                 let state = self.orders.of(call.value("order"), key)?;
                 Ok(Answer::json(200, &self.state_of(state, call.identifier)))
@@ -285,14 +280,15 @@ impl<P: Program> Console<P> {
     }
 
     /// `Session` of the document.
-    fn session_of(&self, key: SessionKey, session: &Session, person: &Person) -> Result<Value, Refusal> {
+    fn session_of(&self, key: SessionKey, session: &Session, call: &Call) -> Result<Value, Refusal> {
         let facts = self.program()?.facts();
+        let (person, language) = (&call.person, &call.language);
         let roles: Vec<&str> = person.roles.iter().map(|role| role.key()).collect();
         Ok(json!({
             "name": person.name,
             "organization": facts.organization,
             "roles": roles,
-            "language": session.language,
+            "language": language,
             "token": session.token.expose(),
             "network": facts.network,
             "dashboards": facts.dashboards,

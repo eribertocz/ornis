@@ -6,9 +6,8 @@ use crate::attempts::{LASTS, Purpose};
 use crate::console::Console;
 use crate::document::Operation;
 use crate::gate::COOKIE;
-use crate::pages;
 use crate::problem::Refusal;
-use crate::program::{Person, Program, Returned, SignedIn};
+use crate::program::{NotSignedIn, Person, Program, Returned, SignedIn};
 use crate::sessions::{Gone, SessionKey};
 use ornis_random::TaskIdentifier;
 
@@ -31,12 +30,18 @@ fn no_cookie(name: &str, same_site: &str) -> String {
 
 impl<P: Program> Console<P> {
     /// The operations that need no session.
-    pub(crate) fn open_to_all(&self, operation: &Operation, asked: &Asked) -> Result<Answer, Refusal> {
+    pub(crate) fn open_to_all(
+        &self,
+        operation: &Operation,
+        asked: &Asked,
+        identifier: TaskIdentifier,
+    ) -> Result<Answer, Refusal> {
         match operation.name.as_str() {
             "signIn" => {
                 let earlier = self.sessions.find(asked.cookie(COOKIE)).ok().map(|(key, _)| key);
                 self.begin(asked, Purpose::Enter(earlier), None)
             }
+            "signedIn" => self.signed_in(asked, identifier),
             "leaveProvider" => Ok(self.leave_provider(asked)),
             _ => Err(Refusal::failed()),
         }
@@ -55,41 +60,60 @@ impl<P: Program> Console<P> {
     }
 
     /// The return from the provider, once for each sign-in.
-    pub(crate) fn signed_in(&self, asked: &Asked, identifier: TaskIdentifier) -> Answer {
+    fn signed_in(&self, asked: &Asked, identifier: TaskIdentifier) -> Result<Answer, Refusal> {
+        let pages = self.pages(asked)?;
         let attempt = self.attempts.take(asked.cookie(IN_PROGRESS));
-        let answered = attempt.and_then(|(purpose, attempt)| match purpose {
-            Purpose::Enter(earlier) => self.enter(earlier, self.finished(attempt, asked)?),
-            Purpose::Confirm { session, order } => {
-                let signed_in = self.finished(attempt, asked);
-                self.confirmed((session, &order), signed_in)
-                    .map(|address| pages::going_on(&address))
-            }
-        });
+        let attempt = attempt.ok_or(NotSignedIn::OtherReturn);
+        let came = attempt.and_then(|(purpose, attempt)| self.came_back(purpose, self.finished(attempt, asked)));
         if let Ok(program) = self.program() {
-            let outcome = if answered.is_some() { "done" } else { "refused" };
+            let outcome = came.as_ref().map_or_else(|why| why.as_str(), |_| "done");
             program.log(identifier, "signedIn", outcome);
         }
-        let answer = answered.unwrap_or_else(|| pages::not_signed_in(403));
-        answer.with("set-cookie", no_cookie(IN_PROGRESS, "Lax"))
+        let answer = match came {
+            Ok((address, cookie)) => cookie.into_iter().fold(pages.going_on(&address), |answer, cookie| {
+                answer.with("set-cookie", cookie)
+            }),
+            Err(NotSignedIn::Unavailable) => pages.not_signed_in(500, identifier),
+            Err(NotSignedIn::OtherReturn | NotSignedIn::Refused) => pages.not_signed_in(400, identifier),
+        };
+        Ok(answer.with("set-cookie", no_cookie(IN_PROGRESS, "Lax")))
     }
 
-    fn finished(&self, attempt: P::Attempt, asked: &Asked) -> Option<SignedIn> {
-        let (state, code) = (asked.query("state")?, asked.query("code")?);
+    fn finished(&self, attempt: P::Attempt, asked: &Asked) -> Result<SignedIn, NotSignedIn> {
+        let (state, code) = (asked.query("state"), asked.query("code"));
         let returned = Returned {
-            state: &state,
-            code: &code,
+            state: state.as_deref().ok_or(NotSignedIn::OtherReturn)?,
+            code: code.as_deref(),
         };
-        self.program().ok()?.finish(attempt, &returned).ok()
+        let program = self.program().map_err(|_| NotSignedIn::Unavailable)?;
+        program.finish(attempt, &returned)
+    }
+
+    /// Where the browser goes on after `signed_in`, and the cookie of the session that opened.
+    fn came_back(
+        &self,
+        purpose: Purpose,
+        signed_in: Result<SignedIn, NotSignedIn>,
+    ) -> Result<(String, Option<String>), NotSignedIn> {
+        match (purpose, signed_in) {
+            // Whoever sends the browser here with the state of another sign-in says nothing about the order that waits.
+            (_, Err(NotSignedIn::OtherReturn)) => Err(NotSignedIn::OtherReturn),
+            (Purpose::Enter(earlier), signed_in) => self.enter(earlier, signed_in?),
+            (Purpose::Confirm { session, order }, signed_in) => {
+                let address = self.confirmed((session, &order), signed_in.ok());
+                Ok((address.ok_or(NotSignedIn::OtherReturn)?, None))
+            }
+        }
     }
 
     /// Open the session of who signed in, always a new one; the one that this browser had ends.
-    fn enter(&self, earlier: Option<SessionKey>, signed_in: SignedIn) -> Option<Answer> {
-        let language = self.program().ok()?.language();
-        let session = self.sessions.open(signed_in.person, language).ok()?;
+    fn enter(&self, earlier: Option<SessionKey>, signed_in: SignedIn) -> Result<(String, Option<String>), NotSignedIn> {
+        let session = self.sessions.open(signed_in.person);
+        let session = session.map_err(|_| NotSignedIn::Unavailable)?;
         if let Some(earlier) = earlier {
             self.sessions.end(earlier, Gone::Absent);
         }
-        Some(pages::going_on(HOME).with("set-cookie", cookie(COOKIE, session.expose(), "Strict", None)))
+        Ok((HOME.to_owned(), Some(cookie(COOKIE, session.expose(), "Strict", None))))
     }
 
     /// End the session `key`: the cookie that takes the place of its own, with which the browser ends that of the provider.

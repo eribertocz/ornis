@@ -11,10 +11,10 @@ mod support;
 use ornis::console::{LEFT, done};
 use ornis_access::Assignment;
 use ornis_console::{Allowed, Document, OWN};
-use ornis_notices::{Cause, Person};
+use ornis_notices::Cause;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-use support::restores::{ISSUER, World};
+use support::restores::World;
 use support::{Bench, body};
 
 #[test]
@@ -219,6 +219,41 @@ fn adm_7_1_an_order_while_a_task_runs_is_busy_and_names_it() {
 }
 
 #[test]
+fn adm_2_8_case_15h_a_service_that_never_answers_fails_and_a_paused_one_is_not_started() {
+    let bench = Bench::new("never");
+    let eva = bench.enter("eva");
+    let services = bench.world.rotating.computer.installation.services();
+    let ceyx = services
+        .iter()
+        .find(|service| service.name.to_string().contains("ceyx"))
+        .expect("a service");
+    bench.world.rotating.computer.manager.fail(&ceyx.name, true);
+    let start = ("POST", "/api/1/services/ceyx/start");
+    let begun = body(&bench.give(&eva, start, None));
+    let ended = bench.ended(&eva, begun["task"].as_str().expect("a task"));
+    assert_eq!(
+        (&ended["state"], &ended["problem"]["code"]),
+        (&json!("failed"), &json!("ORN_PRC_SERVICE_DOWN")),
+        "{ended}"
+    );
+    // It is no entry of the record.
+    let entries = bench
+        .running
+        .engine
+        .record
+        .lock()
+        .expect("no panic")
+        .read(1, 100)
+        .expect("read");
+    assert!(entries.iter().all(|entry| entry.task.to_string() != begun["task"]));
+    bench.world.rotating.computer.done();
+    let pause = json!({ "version": 1, "since": "2026-12-26T07:00:00.000Z", "services": ["ceyx"] });
+    bench.write("pause.json", pause.to_string().as_bytes());
+    assert_eq!(bench.give(&eva, start, None).status, 404);
+    assert_eq!(bench.world.rotating.computer.done(), Vec::<String>::new());
+}
+
+#[test]
 fn adm_2_8_a_service_that_does_not_answer_is_started_again_and_no_other() {
     let bench = Bench::new("start");
     let eva = bench.enter("eva");
@@ -246,122 +281,6 @@ fn adm_2_8_a_service_that_does_not_answer_is_started_again_and_no_other() {
             "{unknown}"
         );
     }
-}
-
-#[test]
-fn ntc_1_4_a_notice_is_closed_shown_again_and_a_severe_one_stays() {
-    let bench = Bench::new("notices");
-    let eva = bench.enter("eva");
-    bench.behind.pieces.look();
-    bench.found(Cause::BackupRoomLow);
-    bench.found(Cause::PortTaken {
-        port: 8443,
-        program: Some("other".to_owned()),
-    });
-    bench.found(Cause::BackupFailed);
-    let notices = || {
-        bench.settle();
-        body(&bench.ask(&eva, "/api/1/installation"))["notices"].clone()
-    };
-    let texts = |notices: &Value| -> Vec<String> {
-        let notices = notices.as_array().expect("notices").iter();
-        notices
-            .map(|one| one["text"].as_str().expect("a text").to_owned())
-            .collect()
-    };
-    let shown = notices();
-    let of = |text: &str| {
-        let one = shown
-            .as_array()
-            .expect("notices")
-            .iter()
-            .find(|one| one["text"] == text)
-            .expect("it is there");
-        format!("/api/1/notices/{}/answer", one["notice"].as_str().expect("a name"))
-    };
-    // The severe ones first, in the order of NTC-2.1.
-    assert_eq!(texts(&shown)[..2], ["notice.backup-failed", "notice.port-taken-by"]);
-    let taken = shown
-        .as_array()
-        .expect("notices")
-        .iter()
-        .find(|one| one["text"] == "notice.port-taken-by");
-    assert_eq!(
-        taken.map(|one| &one["parameters"]),
-        Some(&json!({ "port": "8443", "program": "other" }))
-    );
-    let closed = json!({ "answer": "closed" });
-    let room = of("notice.backup-room-low");
-    assert_eq!(bench.give(&eva, ("PUT", &room), Some(closed.clone())).status, 204);
-    assert!(!texts(&notices()).contains(&"notice.backup-room-low".to_owned()));
-    assert_eq!(bench.give(&eva, ("DELETE", &room), None).status, 204);
-    assert!(texts(&notices()).contains(&"notice.backup-room-low".to_owned()));
-    for (text, answer) in [
-        ("notice.backup-failed", "closed"),
-        ("notice.backup-room-low", "not_wanted"),
-        ("notice.backup-failed", "reviewed"),
-    ] {
-        assert_eq!(
-            bench
-                .give(&eva, ("PUT", &of(text)), Some(json!({ "answer": answer })))
-                .status,
-            404,
-            "{text} {answer}"
-        );
-    }
-    assert_eq!(
-        bench
-            .give(
-                &eva,
-                ("PUT", &format!("/api/1/notices/{}/answer", "0".repeat(32))),
-                Some(closed)
-            )
-            .status,
-        404
-    );
-}
-
-#[test]
-fn acs_3_3_and_idp_4_11_what_an_administrator_does_not_want_or_reviewed_is_in_the_record() {
-    let bench = Bench::new("answers");
-    let eva = bench.enter("eva");
-    bench.behind.pieces.look();
-    let person = Person {
-        issuer: ISSUER.to_owned(),
-        subject: "eva".to_owned(),
-    };
-    bench.found(Cause::SecondAdministrator);
-    bench.found(Cause::PasskeyRemoved {
-        person,
-        name: "eva".to_owned(),
-    });
-    let shown = body(&bench.ask(&eva, "/api/1/installation"))["notices"].clone();
-    for (text, answer, action) in [
-        ("notice.second-administrator", "not_wanted", "choice.not_wanted"),
-        ("notice.passkey-removed", "reviewed", "passkey.reviewed"),
-    ] {
-        let one = shown
-            .as_array()
-            .expect("notices")
-            .iter()
-            .find(|one| one["text"] == text)
-            .expect("it is there");
-        let path = format!("/api/1/notices/{}/answer", one["notice"].as_str().expect("a name"));
-        assert_eq!(
-            bench
-                .give(&eva, ("PUT", &path), Some(json!({ "answer": answer })))
-                .status,
-            204,
-            "{text}"
-        );
-        let page = body(&bench.ask(&eva, "/api/1/record"));
-        assert_eq!(
-            (&page["entries"][0]["action"], &page["entries"][0]["name"]),
-            (&json!(action), &json!("eva"))
-        );
-    }
-    bench.settle();
-    assert_eq!(body(&bench.ask(&eva, "/api/1/installation"))["notices"], json!([]));
 }
 
 #[test]

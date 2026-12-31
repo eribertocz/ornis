@@ -28,6 +28,12 @@ struct Waiting {
 #[derive(Default)]
 pub struct Known {
     waiting: BTreeMap<String, Waiting>,
+    /// What each refresh token renews: each is good for one use.
+    refreshes: BTreeMap<String, Value>,
+    /// Whether it gives refresh tokens.
+    pub gives_refresh: bool,
+    /// How many times somebody renewed, or tried it.
+    pub renewed: usize,
     made: usize,
     /// Members that every token has besides the usual ones, or in their place.
     pub claims: BTreeMap<String, Value>,
@@ -111,17 +117,46 @@ impl Provider {
     fn exchanged(&self, form: &str) -> (u16, Value) {
         let value = |name: &str| query_value(form, name).unwrap_or_default();
         let mut known = self.known();
+        if value("grant_type") == "refresh_token" {
+            known.renewed += 1;
+            let claims = known.refreshes.remove(&value("refresh_token"));
+            let refused = || (400, json!({ "error": "invalid_grant" }));
+            return claims.map_or_else(refused, |claims| self.gives(&mut known, claims));
+        }
         let waiting = known.waiting.remove(&value("code"));
         let is_right = |waiting: &Waiting| code_challenge(&value("code_verifier")) == waiting.challenge;
         let Some(waiting) = waiting.filter(is_right).filter(|_| value("client_id") == self.client) else {
             return (400, json!({ "error": "invalid_grant" }));
         };
-        let lives = known.lives.unwrap_or(300);
-        let id_token = self.token(&waiting.claims);
-        (
-            200,
-            json!({ "access_token": "opaque", "token_type": "Bearer", "expires_in": lives, "id_token": id_token }),
-        )
+        self.gives(&mut known, waiting.claims)
+    }
+
+    /// The tokens of the person of `claims`, whose groups and subject may be others by now.
+    fn gives(&self, known: &mut Known, mut claims: Value) -> (u16, Value) {
+        for (name, value) in &known.claims {
+            claims[name] = value.clone();
+        }
+        let now = self.seconds();
+        (claims["iat"], claims["exp"]) = (json!(now), json!(now + 300));
+        let mut answer = json!({ "access_token": "opaque", "token_type": "Bearer", "id_token": self.token(&claims) });
+        if let Some(lives) = known.lives {
+            answer["expires_in"] = json!(lives);
+        }
+        if known.gives_refresh {
+            known.made += 1;
+            let refresh = format!("refresh-{}", known.made);
+            answer["refresh_token"] = json!(refresh);
+            known.refreshes.insert(refresh, claims);
+        }
+        (200, answer)
+    }
+
+    fn seconds(&self) -> u64 {
+        self.clock
+            .now()
+            .duration_since(UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs()
     }
 
     fn answer(&self, target: &str, body: &[u8]) -> Result<Answer, NoAnswer> {

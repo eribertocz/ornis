@@ -174,7 +174,7 @@ fn adm_1_8_cases_18_and_18b_a_confirmed_order_is_carried_out_once_and_its_link_g
     );
     assert_eq!(bench.done(), ["giveRegistrationLink"]);
     // Its return opened twice.
-    assert_eq!(bench.console.answer(&returned).status, 403);
+    assert_eq!(bench.console.answer(&returned).status, 400);
     assert_eq!(bench.done(), ["giveRegistrationLink"]);
     // What is kept of it says that it was given, never what it held.
     let known = outcome(&bench, &browser, &order);
@@ -284,7 +284,7 @@ fn adm_1_8_case_18_after_5_minutes_or_with_the_state_of_another_order_nothing_is
     bench.knows("fresh", person("elena", &[Administrator]));
     assert_eq!(
         bench.console.answer(&bench.returns(&browser, &late, "fresh")).status,
-        403
+        400
     );
     // A second order takes the place of the first one, whose return is no longer good.
     let (_, first) = ordered(&bench, &mut browser);
@@ -297,7 +297,7 @@ fn adm_1_8_case_18_after_5_minutes_or_with_the_state_of_another_order_nothing_is
         403
     );
     bench.knows("fresh", person("elena", &[Administrator]));
-    assert_eq!(bench.console.answer(&bench.returns(&tied, &first, "fresh")).status, 403);
+    assert_eq!(bench.console.answer(&bench.returns(&tied, &first, "fresh")).status, 400);
     assert_eq!(bench.done(), Vec::<String>::new());
     let second = bench.console.answer(&browser.asks("GET", "/confirmation"));
     browser.take(&second);

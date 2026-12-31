@@ -13,9 +13,12 @@ pub mod signing;
 
 use ornis::backup::RunningBackups;
 use ornis::console::{Behind, Bundled, Desk, Pieces, Reached, SimulatedProbe, Surroundings, Tasks, Told};
+use ornis::identity::PeopleWatch;
+use ornis::seals::{RunningSeals, SealWishes};
 use ornis::state::State;
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedZone, HourOfDay, ManualClock, Zone};
+use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
 use ornis_durable::Disk;
 use ornis_notices::Cause;
@@ -29,6 +32,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
+/// How long a service of the tests may take to be ready.
+const PATIENCE: Duration = Duration::from_millis(600);
 pub const HOST: &str = "tejidos-admin.local:7443";
 pub const ORIGIN: &str = "https://tejidos-admin.local:7443";
 
@@ -155,6 +160,8 @@ impl Bench {
         );
         let (probe, desk) = (SimulatedProbe::default(), Desk::default());
         let office = running.backups.doors.office.clone();
+        let configuration = Configuration::of_folder(&world.configuration).expect("a configuration");
+        let seals = RunningSeals::new(configuration.seals.outside_copy, None, hour, Arc::new(clock.clone()));
         let behind = Behind {
             doors: Surroundings {
                 clock: Arc::new(clock.clone()),
@@ -181,6 +188,14 @@ impl Bench {
             desk: desk.clone(),
             openings: ornis::opening::Desk::default(),
             catalogs: Catalogs::read().expect("the catalogs"),
+            seals: Some(SealWishes {
+                configuration: Arc::new(world.configuration.clone()),
+                record: running.engine.record.clone(),
+                randomness: Arc::new(SystemRandomness),
+                clock: Arc::new(clock.clone()),
+                unwanted: seals.unwanted(),
+            }),
+            patience: PATIENCE,
             shown: Default::default(),
         };
         let behind = Arc::new(behind);
@@ -190,7 +205,7 @@ impl Bench {
         console.put(Some(Arc::new(Reached(behind.clone()))));
         Self {
             console: Arc::new(console),
-            _program: follow(&state, backups, &clock, desk),
+            _program: follow(&state, (backups, seals), &clock, desk),
             behind,
             provider,
             probe,
@@ -275,6 +290,19 @@ impl Bench {
         self.settle();
     }
 
+    /// The program looks at its people, as it does each minute.
+    pub fn look_at_people(&self) {
+        let people = self.behind.entrance.people().expect("the people").clone();
+        let mut watch = PeopleWatch::new(people, Arc::new(self.clock.clone())).without_pause();
+        let changes = watch.look();
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        changes
+            .into_iter()
+            .for_each(|change| change.apply(&mut state.board, self.now()));
+        drop(state);
+        self.settle();
+    }
+
     /// Wait until the console sees the notices as they are now.
     pub fn settle(&self) {
         std::thread::sleep(Duration::from_millis(60));
@@ -291,7 +319,12 @@ impl Bench {
 }
 
 /// Follow the notices as `ornis run` does, but more often.
-fn follow(state: &Arc<Mutex<State>>, backups: RunningBackups, clock: &ManualClock, desk: Desk) -> Program {
+fn follow(
+    state: &Arc<Mutex<State>>,
+    (backups, mut seals): (RunningBackups, RunningSeals),
+    clock: &ManualClock,
+    desk: Desk,
+) -> Program {
     let has_ended = Arc::new(AtomicBool::new(false));
     let (state, clock, ended) = (state.clone(), clock.clone(), has_ended.clone());
     let go_on = move || {
@@ -299,6 +332,7 @@ fn follow(state: &Arc<Mutex<State>>, backups: RunningBackups, clock: &ManualCloc
         while !ended.load(Ordering::SeqCst) {
             let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
             backups.follow(&mut state, clock.now(), &zone);
+            seals.follow(&mut state, clock.now(), &zone);
             desk.follow(&mut state, clock.now());
             drop(state);
             std::thread::sleep(Duration::from_millis(10));

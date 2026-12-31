@@ -6,15 +6,11 @@ use crate::updater_call::Action;
 use ornis_catalog::{ErrorKey, Key};
 use ornis_clock::Deadline;
 use ornis_console::{Call, Fresh, Given, Refusal};
-use ornis_durable::FileName;
 use ornis_findings::Code;
 use ornis_module::Hosted;
 use ornis_random::TaskIdentifier;
-use ornis_task::LOCK_FILE;
 use std::time::Duration;
 
-/// How long a service may take to be ready (PRC-2.6).
-const LONGEST: Duration = Duration::from_secs(120);
 /// How often it is looked at.
 const LOOK: Duration = Duration::from_millis(250);
 
@@ -37,11 +33,11 @@ pub(super) fn start(behind: &std::sync::Arc<Behind>, call: &Call, _: Option<&Fre
     // Only those of this installation have a name here; `ornis` is the one that answers.
     let found = behind.pieces.hosted().into_iter().find(|(known, _)| *known == module);
     let (_, hosted) = found.ok_or(Refusal::absent())?;
-    let zone = behind.doors.zone.zone();
-    let busy = || Refusal::busy(behind.tasks.busy(&zone));
-    let file = FileName::new(LOCK_FILE).ok_or(Refusal::failed())?;
-    let lock = behind.engine.disk.lock(&file).map_err(|_| Refusal::failed())?;
-    let lock = lock.filter(|_| !behind.engine.has_a_task()).ok_or_else(busy)?;
+    let lock = behind.alone()?;
+    // What a person paused, a person resumes (ADM-2.8, PRC-3.2).
+    if behind.is_paused(&module)? {
+        return Err(Refusal::absent());
+    }
     let task = TaskIdentifier::draw(behind.doors.randomness.as_ref()).map_err(|_| Refusal::failed())?;
     behind.tasks.begin(task, "service_start", Behind::actor(&call.person));
     let own = behind.clone();
@@ -68,7 +64,7 @@ pub(super) fn start(behind: &std::sync::Arc<Behind>, call: &Call, _: Option<&Fre
 fn started(behind: &Behind, task: TaskIdentifier, hosted: &Hosted, lock: ornis_durable::Lock) -> bool {
     let ordered = behind.office.act(task, &hosted.service, Action::Restart);
     drop(lock);
-    let end = Deadline::after(LONGEST);
+    let end = Deadline::after(behind.patience);
     while ordered.is_ok() && end.remaining().is_some() {
         if behind.office.services.manager.is_ready(hosted) {
             return true;

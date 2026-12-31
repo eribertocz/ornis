@@ -6,7 +6,7 @@ import { problems } from "../../tests/server/schema.mjs";
 const ROLES = new Set(["administrator", "auditor", "signed_in", "anyone"]);
 const CONFIRMATION = "ORN_ACS_CONFIRMATION_REQUIRED";
 /** What answers before there is a session, or after it. */
-const OPEN = new Set(["signIn", "leaveProvider"]);
+const OPEN = new Set(["signIn", "signedIn", "leaveProvider"]);
 
 function permissionProblems(name, method, operation) {
   const permission = operation["x-permission"];

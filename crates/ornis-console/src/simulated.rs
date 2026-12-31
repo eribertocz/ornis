@@ -3,10 +3,12 @@
 use crate::problem::Refusal;
 use crate::program::{Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Returned, SignedIn, Unavailable};
 use ornis_access::ProductRole;
+use ornis_catalog::Language;
 use ornis_random::TaskIdentifier;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 /// What answers an operation.
 type Answers = Arc<dyn Fn(&Call, Option<&Fresh>) -> Result<Given, Refusal> + Send + Sync>;
@@ -78,11 +80,19 @@ impl Program for SimulatedProgram {
 
     fn finish(&self, attempt: String, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
         let state = self.state();
-        let known = state.codes.get(returned.code).cloned().flatten();
-        let (person, sign_in) = known
-            .filter(|_| returned.state == attempt && !state.is_away)
-            .ok_or(NotSignedIn)?;
-        Ok(SignedIn { person, sign_in })
+        if returned.state != attempt {
+            return Err(NotSignedIn::OtherReturn);
+        }
+        if state.is_away {
+            return Err(NotSignedIn::Unavailable);
+        }
+        let known = returned.code.and_then(|code| state.codes.get(code).cloned().flatten());
+        let (person, sign_in) = known.ok_or(NotSignedIn::Refused)?;
+        Ok(SignedIn {
+            person,
+            sign_in,
+            behind: Duration::from_secs(1),
+        })
     }
 
     fn look(&self, person: &Person, why: Look) -> Result<Option<Person>, Unavailable> {
@@ -114,8 +124,8 @@ impl Program for SimulatedProgram {
         }
     }
 
-    fn language(&self) -> String {
-        "es".to_owned()
+    fn language(&self) -> Language {
+        Language::of_code("es").unwrap_or(Language::ENGLISH)
     }
 
     fn needs_confirmation(&self, call: &Call) -> Result<bool, Refusal> {

@@ -5,9 +5,9 @@ use crate::identity::{Asker, Authorized, Confirmed, PeopleError, PeopleService};
 use ornis_access::{ConfirmedAction, ProductRole, Subject};
 use ornis_clock::Clock;
 use ornis_configuration::HttpsAddress;
-use ornis_console::{Fresh, Look, NotSignedIn, Person, Refusal, Returned, SignedIn, Unavailable};
+use ornis_console::{Fresh, Held, Look, NotSignedIn, Person, Refusal, Returned, SignedIn, Unavailable};
 use ornis_identity::exchange::{LocalProvider, Request};
-use ornis_identity::{Attempt, Discovered, Identity, NotRecognized, RelyingParty, bundled};
+use ornis_identity::{Attempt, Discovered, Granted, Identity, NotRecognized, RelyingParty, SignInError, bundled};
 use ornis_random::Randomness;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -96,19 +96,21 @@ impl Party {
         })
     }
 
-    /// Who came back, through `send`.
-    pub fn finish(
+    /// What the provider answers to `ask`.
+    pub fn ask(
         &self,
         discover: Discover<'_>,
-        (attempt, returned): (&Attempt, &Returned<'_>),
-        send: ornis_identity::Send<'_>,
-        clock: &dyn Clock,
-    ) -> Result<Identity, NotSignedIn> {
-        let mut party = self.with(discover).map_err(|_| NotSignedIn)?;
-        let ended = party.finish(attempt, (returned.state, returned.code), send, clock.now());
+        ask: impl FnOnce(&mut RelyingParty) -> Result<Granted, SignInError>,
+    ) -> Result<Granted, NotSignedIn> {
+        let mut party = self.with(discover).map_err(|_| NotSignedIn::Unavailable)?;
+        let granted = ask(&mut party);
         // Its keys may be others by now; after a failure its document is asked for again.
-        self.remember(ended.is_ok().then_some(party.provider));
-        ended.map_err(|_| NotSignedIn)
+        self.remember(granted.is_ok().then_some(party.provider));
+        granted.map_err(|error| match error {
+            SignInError::OtherState => NotSignedIn::OtherReturn,
+            SignInError::Unreachable => NotSignedIn::Unavailable,
+            SignInError::Refused | SignInError::Token(_) => NotSignedIn::Refused,
+        })
     }
 }
 
@@ -117,7 +119,8 @@ pub(super) fn signed_in(
     identity: Identity,
     name: Option<String>,
     roles: Vec<ProductRole>,
-    until: Option<Duration>,
+    held: Option<Held>,
+    behind: Duration,
 ) -> SignedIn {
     let subject = identity.sign_in.subject.clone();
     SignedIn {
@@ -128,11 +131,15 @@ pub(super) fn signed_in(
             subject,
             roles,
             session: identity.session,
-            until,
+            held,
         },
         sign_in: identity.sign_in,
+        behind,
     }
 }
+
+/// The clock of the bundled provider is this one, and a token tells the second.
+const A_SECOND: Duration = Duration::from_secs(1);
 
 /// The people of the bundled provider.
 pub struct Bundled {
@@ -201,12 +208,20 @@ impl Entrance for Bundled {
     fn finish(&self, attempt: &Attempt, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
         let send = |_: &HttpsAddress, request: &Request| self.way.exchange(request);
         let discover = || self.discover();
-        let identity = self
+        let came = (returned.state, returned.code);
+        let granted = self
             .party
-            .finish(&discover, (attempt, returned), &send, self.clock.as_ref())?;
+            .ask(&discover, |party| party.finish(attempt, came, &send, self.clock.now()))?;
+        let identity = granted.identity;
         let known = self.known(&identity.sign_in.issuer, &identity.sign_in.subject);
         let roles = known.as_ref().map(Self::roles).unwrap_or_default();
-        Ok(signed_in(identity, known.map(|known| known.name), roles, None))
+        Ok(signed_in(
+            identity,
+            known.map(|known| known.name),
+            roles,
+            None,
+            A_SECOND,
+        ))
     }
 
     fn look(&self, person: &Person, why: Look) -> Result<Option<Person>, Unavailable> {

@@ -34,6 +34,8 @@ impl Allowed {
 pub enum Form {
     /// Another address, for the browser itself.
     Address,
+    /// A small page of the server, for the browser itself.
+    Page,
     /// The events of a task.
     Events,
     /// JSON, or nothing, with this status.
@@ -109,8 +111,9 @@ pub fn is_identifier(text: &str) -> bool {
 
 /// The operations that the console itself does, whatever program is behind it: those of the session and of the orders. Of
 /// `getTask` and `watchTask` it asks its program only for the task.
-pub const OWN: [&str; 10] = [
+pub const OWN: [&str; 11] = [
     "signIn",
+    "signedIn",
     "confirm",
     "leaveProvider",
     "getSession",
@@ -194,11 +197,12 @@ fn form_of(responses: &Value) -> Option<Form> {
     if status == "303" {
         return Some(Form::Address);
     }
-    let is_stream = answer
-        .get("content")
-        .is_some_and(|content| content.get("text/event-stream").is_some());
-    if is_stream {
+    let is_a = |kind: &str| answer.get("content").is_some_and(|content| content.get(kind).is_some());
+    if is_a("text/event-stream") {
         return Some(Form::Events);
+    }
+    if is_a("text/html") {
+        return Some(Form::Page);
     }
     status.parse().ok().map(Form::Json)
 }

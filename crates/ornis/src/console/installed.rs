@@ -1,6 +1,6 @@
 //! The console of this computer, made from its configuration and its doors.
 
-use super::behind::{Behind, Reached, Surroundings, Told};
+use super::behind::{Behind, READY_WITHIN, Reached, Surroundings, Told};
 use super::entering::{Bundled, Entrance};
 use super::of_company::OfCompany;
 use super::pieces::Pieces;
@@ -11,6 +11,7 @@ use crate::identity::{CompanyAdministrators, Following, ProviderElsewhere};
 use crate::network::address::Address;
 use crate::office::Office;
 use crate::run::Parts;
+use crate::seals::SealWishes;
 use ornis_access::{Mapping, ProductRole};
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::HourOfDay;
@@ -71,6 +72,14 @@ pub(crate) struct Started<'a> {
     /// The backups, and what makes them.
     pub backups: Option<(&'a Backups, &'a RunningBackups)>,
     pub language: Language,
+    /// Where it is kept that nobody wants an outside copy.
+    pub seals: Option<SealWishes>,
+}
+
+/// The name of the organization as a person wrote it, or that of the installation (CFG-2).
+fn organization_of(configuration: &Configuration, address: &Address) -> String {
+    let written = configuration.installation.organization.clone();
+    written.unwrap_or_else(|| address.installation.as_str().to_owned())
 }
 
 impl Started<'_> {
@@ -82,7 +91,7 @@ impl Started<'_> {
         let site = at(Service::Console);
         let entrance = entrance_of(configuration, parts, (self.following, self.of_company), &site.origin)?;
         let facts = Told {
-            organization: address.installation.as_str().to_owned(),
+            organization: organization_of(configuration, &address),
             dashboards: at(Service::Ceyx).origin,
             language: self.language,
         };
@@ -125,6 +134,8 @@ impl Started<'_> {
             desk: parts.console.desk.clone(),
             openings: parts.openings.clone(),
             catalogs: Catalogs::read().ok()?,
+            seals: self.seals.clone(),
+            patience: READY_WITHIN,
             shown: Default::default(),
         })
     }

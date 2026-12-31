@@ -80,7 +80,9 @@ fn acs_3_3_case_7_one_and_more_than_five_administrators_ask_for_an_action() {
     people = installation(&["ana"], &[("leo", Assignment::Reader)]);
     assert!(people.asked(at(2)).contains(&Asked::SecondAdministrator));
     people.want_one_administrator();
-    assert!(!people.asked(at(2)).contains(&Asked::SecondAdministrator));
+    assert!(!people.asked(at(2)).contains(&Asked::SecondAdministrator) && people.wants_one_administrator());
+    people.want_second_administrator();
+    assert!(people.asked(at(2)).contains(&Asked::SecondAdministrator) && !people.wants_one_administrator());
     let five = installation(&["a", "b", "c", "d", "e"], &[]);
     assert!(
         !five

@@ -15,6 +15,7 @@ pub mod mail_way;
 pub mod memory_watch;
 pub mod network;
 pub mod new_recovery_key;
+pub mod not_wanted;
 pub mod office;
 pub mod opening;
 pub mod output;
