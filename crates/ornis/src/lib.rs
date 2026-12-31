@@ -26,6 +26,7 @@ pub mod rotation;
 pub mod run;
 pub mod seals;
 pub mod service_watch;
+mod settling;
 pub mod state;
 pub mod stop;
 pub mod updater_call;
