@@ -21,6 +21,7 @@ mod provider_way;
 mod registration;
 mod service;
 mod telling;
+mod waiting;
 mod watch;
 
 pub use changes::{Invitation, PeopleAssistants};
