@@ -4,12 +4,13 @@
 set shell := ["bash", "-cu"]
 set windows-shell := ["bash", "-cu"]
 
-check:
+# `just check fuzz` leaves out the recipe `fuzz`: CI runs that one in jobs of its own, at the same time.
+check *without:
     #!/usr/bin/env bash
     set -u
     status=0
-    just repository || status=1
-    for recipe in examples format lint test dependencies fuzz go; do
+    for recipe in repository examples format lint test dependencies fuzz go; do
+        case " {{ without }} " in *" ${recipe} "*) continue ;; esac
         just "${recipe}" || status=1
     done
     exit "${status}"
