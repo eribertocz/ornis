@@ -1,5 +1,6 @@
 //! The units of systemd (PRC-2.1, PRC-5.4, PRC-6.1, PRC-6.2, PRC-7.3), as text.
 
+use ornis_findings::Module;
 use ornis_module::{Layout, Owner, Role, Service, ServiceName};
 use std::path::Path;
 
@@ -31,6 +32,19 @@ ProtectProc=invisible
 ProcSubset=pid
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
+";
+
+/// What the unit of the page of a pause has too. Anybody of the network reaches it, so it sees nothing of the installation but
+/// the files that are opened one by one, and writes nothing (NET-4.7). Its memory holds the key of Ceyx: it never reaches
+/// the disk.
+const PAGE: &str = "\
+TemporaryFileSystem=/etc/ornis:ro /var/lib/ornis:ro /var/log/ornis:ro
+SocketBindDeny=any
+SocketBindAllow=ipv4:tcp:443
+MemoryDenyWriteExecute=yes
+LimitCORE=0
+RestrictAddressFamilies=AF_INET
+ProtectHome=yes
 ";
 
 /// The one capability of a service with a port that Linux keeps for the system.
@@ -126,12 +140,17 @@ pub fn unit(service: &Service, host: &Path, layout: &Layout) -> String {
         .map(|before| format!("{before}.service"))
         .collect();
     let mut unit = format!("[Unit]\nDescription={name}\n");
-    if !after.is_empty() && service.role != Role::Command {
+    if !after.is_empty() && !service.role.is_on_demand() {
         unit += &format!("Wants={}.service\nAfter={}\n", ServiceName::updater(), after.join(" "));
     }
     if service.role == Role::Updater {
         // What these load at the start would take the place of its rules (NET-5.9).
         unit += "After=nftables.service ufw.service firewalld.service\n";
+    }
+    if service.owner == Owner::Module(Module::Ceyx) && service.role == Role::Module {
+        // Both have the same port: whoever starts Ceyx, the page ends first (NET-4.7).
+        let page = ServiceName::pause_page();
+        unit += &format!("Conflicts={page}.service\nAfter={page}.service\n");
     }
     if service.role != Role::Command {
         unit += "StartLimitIntervalSec=120\nStartLimitBurst=5\n";
@@ -140,13 +159,18 @@ pub fn unit(service: &Service, host: &Path, layout: &Layout) -> String {
     unit += &match service.role {
         Role::Updater => updater(service, layout),
         Role::BackupHelper => backup_helper(service),
-        Role::Ornis | Role::IssuingHelper | Role::Module | Role::Command => hosted(service, host, layout),
+        Role::Ornis | Role::IssuingHelper | Role::Module | Role::Command | Role::PausePage => {
+            hosted(service, host, layout)
+        }
     };
     unit += CLOSED;
     for folder in writable(service) {
         unit += &format!("ReadWritePaths={folder}\n");
     }
-    if service.role != Role::Command {
+    for file in &service.only_reads {
+        unit += &format!("BindReadOnlyPaths=-{}\n", file.display());
+    }
+    if !service.role.is_on_demand() {
         unit += "\n[Install]\nWantedBy=multi-user.target\n";
     }
     unit
@@ -219,6 +243,7 @@ fn hosted(service: &Service, host: &Path, layout: &Layout) -> String {
         // A folder that a person chooses for the backups may be in a home (PRC-5.2, operation 8).
         Role::Ornis => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\nProtectHome=tmpfs\n",
         Role::IssuingHelper => ISSUING,
+        Role::PausePage => PAGE,
         _ => "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\nProtectHome=yes\n",
     };
     let capability = if service.has_low_port { LOW_PORT } else { "" };

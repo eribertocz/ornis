@@ -50,6 +50,7 @@ pub struct Program {
     pub network: Option<NetworkDoors>,
     pub backup_helper: Option<Arc<dyn ornis_local_call::Caller>>,
     pub restores: ornis::restore::Desk,
+    pub openings: ornis::opening::Desk,
 }
 
 impl Program {
@@ -62,6 +63,7 @@ impl Program {
             network: None,
             backup_helper: None,
             restores: ornis::restore::Desk::default(),
+            openings: ornis::opening::Desk::default(),
         }
     }
 
@@ -93,6 +95,7 @@ impl Program {
             network: self.network.clone(),
             backup_helper: self.backup_helper.clone(),
             restores: self.restores.clone(),
+            openings: self.openings.clone(),
         };
         let mut shown = Vec::new();
         let mut output = Output {

@@ -3,8 +3,8 @@
 use crate::error::{SystemError, Unfit};
 use crate::ground::{Ground, Inside};
 use crate::simulated::Power;
-use ornis_module::{Folder, Owner};
-use std::collections::BTreeMap;
+use ornis_module::{Folder, Owner, ServiceName};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,6 +19,7 @@ struct State {
     held: BTreeMap<PathBuf, String>,
     spellings: BTreeMap<PathBuf, PathBuf>,
     unfit: BTreeMap<PathBuf, Unfit>,
+    opened: BTreeSet<(PathBuf, ServiceName)>,
 }
 
 /// The ground in memory. Its copies are the same.
@@ -93,6 +94,11 @@ impl SimulatedGround {
         }
     }
 
+    /// The secret files that another service reads too.
+    pub fn opened(&self) -> BTreeSet<(PathBuf, ServiceName)> {
+        self.state().opened.clone()
+    }
+
     /// The folders made inside those of a person.
     pub fn inside(&self) -> Vec<PathBuf> {
         self.state().inside.clone()
@@ -138,6 +144,7 @@ impl Ground for SimulatedGround {
                 state.held.retain(|path, _| !path.starts_with(&folder.path));
                 state.filled.retain(|path| !path.starts_with(&folder.path));
                 state.secrets.retain(|path, _| !path.starts_with(&folder.path));
+                state.opened.retain(|(path, _)| !path.starts_with(&folder.path));
                 Ok(())
             })?;
         }
@@ -190,11 +197,25 @@ impl Ground for SimulatedGround {
         for (name, bytes) in files {
             self.power.change(|| {
                 let secret = (folder.owner, bytes.to_vec());
-                self.state().secrets.insert(folder.path.join(name), secret);
+                let (mut state, file) = (self.state(), folder.path.join(name));
+                // What takes the place of a file has only the readers of its folder.
+                state.opened.retain(|(opened, _)| *opened != file);
+                state.secrets.insert(file, secret);
                 Ok(())
             })?;
         }
         Ok(())
+    }
+
+    fn open_secret(&self, folder: &Folder, name: &str, reader: &ServiceName) -> Result<(), SystemError> {
+        let file = folder.path.join(name);
+        if !self.has_secret(&file)? {
+            return Ok(());
+        }
+        self.power.change(|| {
+            self.state().opened.insert((file, reader.clone()));
+            Ok(())
+        })
     }
 
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError> {

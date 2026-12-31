@@ -18,8 +18,9 @@ use std::io::{ErrorKind, Write};
 
 /// The files of the state of `ornis` that are its record (ADM-6.4).
 pub(crate) const RECORD_FILES: [&str; 2] = ["record-head.json", "record.jsonl"];
-/// Those that are of the task that runs: restored, they would be a task that never ends.
-pub(crate) const OF_THE_TASK: [&str; 5] = ["hold.json", "lock", "reserve", "run.lock", "task.json"];
+/// Those that are of the task that runs, or of a pause: restored, they would be a task that never ends, or a pause that nobody
+/// asked for (BKP-1.11, PRC-3.2).
+pub(crate) const OF_THE_TASK: [&str; 6] = ["hold.json", "lock", "pause.json", "reserve", "run.lock", "task.json"];
 
 /// Whether `name` is an unfinished copy of a file that a service is replacing now.
 fn is_unfinished(name: &str) -> bool {

@@ -177,7 +177,7 @@ impl BackupsFile {
     }
 
     /// The state folder.
-    pub(super) fn state(&self) -> &dyn Disk {
+    pub(crate) fn state(&self) -> &dyn Disk {
         self.disk.as_ref()
     }
 

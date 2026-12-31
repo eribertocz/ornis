@@ -53,7 +53,7 @@ impl Network {
 /// What an address is prepared with.
 pub fn address(root: Option<&str>, ports: &[u16]) -> Value {
     json!({ "kind": "prepare-address", "installation": "office", "root": root,
-            "ranges": ["192.168.0.0/16"], "ports": ports, "exposed": false })
+            "ranges": ["192.168.0.0/16"], "ports": ports, "exposed": false, "address": null })
 }
 
 /// The doors in memory. Their copies are the same.

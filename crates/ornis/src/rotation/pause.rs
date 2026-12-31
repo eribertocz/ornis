@@ -7,7 +7,8 @@ use ornis_random::TaskIdentifier;
 use ornis_task::Failure;
 use std::sync::Arc;
 
-/// The modules of the installation.
+/// The modules of the installation. Its copies are the same.
+#[derive(Clone)]
 pub struct ModulesPause {
     /// What stops and starts them.
     pub doors: BackupDoors,

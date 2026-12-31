@@ -20,8 +20,13 @@ use support::{DAY, FIRST, World, every_form, read};
 /// What has to be true after any interruption or failure, once `ornis` started again and the computer works: the new backup
 /// is whole and known, or there is nothing of it; the earlier one stays; and the services run.
 fn is_settled(world: &World, context: &str) -> bool {
+    let is_cut = context.starts_with("cut") || world.power.is_off();
     world.power.start_again();
     world.state.start_again();
+    if is_cut {
+        // What the hold keeps from starting with the computer starts all the same in the end.
+        world.restart_the_computer();
+    }
     world.disk.start_again();
     world.disk.make_room();
     world.state.make_room();

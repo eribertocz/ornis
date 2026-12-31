@@ -1,7 +1,7 @@
 //! Operation 7: writing one secret or one certificate (PRC-5.7), in the place that the sheet of the
 //! installed row declares and never in one that `ornis` gives.
 
-use crate::message::{Secret, SecretText};
+use crate::message::Secret;
 use crate::refusal::Refusal;
 use crate::updater::Updater;
 use ornis_findings::Module;
@@ -11,6 +11,43 @@ use ornis_module::{
 };
 use ornis_release_sheet::ReleaseSheet;
 use ornis_updater_files::Installed;
+use serde::Deserialize;
+use std::fmt;
+use zeroize::Zeroizing;
+
+/// The most bytes of a secret or of a certificate.
+const SECRET_LIMIT: usize = 64 * 1024;
+
+/// A text that is never shown (PRI-6), and is overwritten when it is dropped, also one that is refused.
+#[derive(Clone, Deserialize)]
+#[serde(try_from = "Zeroizing<String>")]
+pub struct SecretText(Zeroizing<String>);
+
+impl TryFrom<Zeroizing<String>> for SecretText {
+    type Error = &'static str;
+
+    fn try_from(text: Zeroizing<String>) -> Result<Self, Self::Error> {
+        if text.is_empty() || text.len() > SECRET_LIMIT || text.contains('\0') {
+            // The error does not say what the text was.
+            Err("not a secret")
+        } else {
+            Ok(Self(text))
+        }
+    }
+}
+
+impl SecretText {
+    /// The text, only to be written in its place or read as a certificate or a key.
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for SecretText {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("SecretText")
+    }
+}
 
 /// The secret folder of `owner`.
 pub(crate) fn folder_of(installation: &Installation, owner: Owner) -> Result<Folder, Refusal> {

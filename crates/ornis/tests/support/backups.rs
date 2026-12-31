@@ -12,15 +12,16 @@ pub mod keys;
 use keys::Keys;
 use ornis::backup::{BackupDoors, Backups, BackupsFile, SimulatedVolumes};
 use ornis::office::Office;
+use ornis::pause::{Page, SimulatedPage};
 use ornis::service_watch::Services;
 use ornis_backup::{
     About, BackupInstant, BackupWriter, Kept, Method, Opener, Recipient, RecoveryKey, Signer, read_backup,
 };
 use ornis_clock::{Clock, FixedClock, FixedZone, ManualClock, Zone};
-use ornis_durable::{Disk, FileName, MemoryLog, Room, SimulatedDisk, SimulatedRoom};
+use ornis_durable::{Disk, DocumentError, FileName, MemoryLog, Room, SimulatedDisk, SimulatedRoom};
 use ornis_findings::Version;
 use ornis_local_call::{CallError, Caller, Pieces};
-use ornis_module::{Installation, Layout, Role, ServiceName};
+use ornis_module::{Hold, Installation, Layout, Pause, Role, ServiceName, may_start};
 use ornis_random::CountingRandomness;
 use ornis_record::Record;
 use ornis_release_files::Platform;
@@ -92,6 +93,10 @@ pub struct Computer {
     /// The helper ends in the middle of its stream.
     pub is_cut: bool,
     pub bytes: u64,
+    /// The ports that the firewall lets other devices reach.
+    pub ports: Vec<u64>,
+    /// Whether a rule that a person wrote refuses them.
+    pub refuses_devices: bool,
     /// How the updater answers a chosen folder.
     pub folder: Option<Value>,
 }
@@ -101,6 +106,8 @@ pub struct Computer {
 pub struct Shared {
     pub computer: Arc<Mutex<Computer>>,
     manager: SimulatedServices,
+    page: SimulatedPage,
+    power: Power,
 }
 
 impl Shared {
@@ -121,6 +128,8 @@ impl Shared {
             self.say(format!("stop {name}"));
             return Ok(());
         }
+        // Both have one port (NET-4.7).
+        assert!(name != "ornis-ceyx" || !self.page.is_shown(), "the page is still there");
         if role == Some(Role::Command) {
             let fails = locked(&self.computer).failing.contains(name);
             self.manager.fail(&service, fails);
@@ -150,6 +159,20 @@ impl Caller for Updater {
             "service" => {
                 let (name, action) = (operation["service"].as_str(), operation["action"].as_str());
                 let done = self.0.act(name.expect("a name"), action.expect("an action"));
+                if done.is_err() {
+                    answer["outcome"] = json!("failed");
+                }
+            }
+            "prepare-address" => {
+                let ports = operation["ports"].as_array().expect("a list").iter();
+                let ports: Vec<u64> = ports.map(|port| port.as_u64().expect("a port")).collect();
+                let done = self.0.power.change(|| {
+                    let mut computer = locked(&self.0.computer);
+                    answer["refused_by_others"] = json!(computer.refuses_devices && !ports.is_empty());
+                    computer.done.push(format!("open {} ports", ports.len()));
+                    computer.ports = ports;
+                    Ok(())
+                });
                 if done.is_err() {
                     answer["outcome"] = json!("failed");
                 }
@@ -360,6 +383,7 @@ pub struct World {
     /// The one that the last engine writes.
     pub record: Mutex<Arc<Mutex<Record>>>,
     pub own_exchange: SimulatedDisk,
+    pub page: SimulatedPage,
 }
 
 impl World {
@@ -380,6 +404,8 @@ impl World {
                 ..Computer::default()
             })),
             manager: manager.clone(),
+            page: SimulatedPage::default(),
+            power: power.clone(),
         };
         let modules = installation.modules().iter().map(|(module, sheet)| {
             use ornis_release_sheet::BackupMethod;
@@ -404,6 +430,7 @@ impl World {
         let world = Self {
             record: Mutex::new(Arc::new(Mutex::new(record))),
             own_exchange: SimulatedDisk::new(),
+            page: shared.page.clone(),
             state,
             disk: SimulatedDisk::new(),
             volumes: SimulatedVolumes::default(),
@@ -457,6 +484,7 @@ impl World {
                     updater: Arc::new(Updater(self.shared.clone())),
                 },
                 helper: self.helper.clone(),
+                page: Arc::new(self.page.clone()),
                 volumes: Arc::new(self.volumes.clone()),
                 kept: BackupsFile::open(Arc::new(self.state.clone())).expect("read"),
                 installation: Arc::new(move || Some(installation.clone())),
@@ -505,10 +533,36 @@ impl World {
             .collect()
     }
 
+    /// Start the computer again: each service that starts with it looks at the hold and at the pause, as the service host does.
+    pub fn restart_the_computer(&self) {
+        self.manager.start_again();
+        let document = |name| read(&self.state, name);
+        let hold = document("hold.json")
+            .map(|bytes| serde_json::from_slice::<Hold>(&bytes).map_err(|_| DocumentError::Format));
+        let pause = document(ornis::pause::PAUSE_FILE)
+            .map(|bytes| serde_json::from_slice::<Pause>(&bytes).map_err(|_| DocumentError::Format));
+        let (hold, pause) = (hold.transpose(), pause.transpose());
+        for service in self
+            .manager
+            .installed()
+            .iter()
+            .filter(|service| service.role == Role::Module)
+        {
+            let name = service.hosted.held_as.as_deref().unwrap_or_default();
+            if !may_start(name, &hold, &Ok(None), &pause) {
+                let status = Status {
+                    phase: Phase::Stopped,
+                    exit: None,
+                };
+                self.manager.becomes(&service.name, status);
+            }
+        }
+    }
+
     /// The services that do not run, of those that start with the computer.
     pub fn stopped(&self) -> Vec<String> {
         let services = self.manager.installed().into_iter();
-        let services = services.filter(|service| service.role != Role::Command);
+        let services = services.filter(|service| !service.role.is_on_demand());
         let stopped = services.filter(|service| {
             !matches!(
                 self.manager.status(&service.name),

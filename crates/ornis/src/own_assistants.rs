@@ -3,6 +3,7 @@
 use crate::backup::{Backups, backups_of};
 use crate::domain::OwnDomain;
 use crate::identity::{Opened, PeopleAssistants};
+use crate::pause::Pauses;
 use crate::rotation::{Rotations, rotations_of};
 use crate::run::Parts;
 use crate::state::State;
@@ -17,6 +18,7 @@ pub(crate) struct OwnAssistants {
     people: Option<PeopleAssistants>,
     pub domain: Option<OwnDomain>,
     pub backups: Option<Backups>,
+    pauses: Option<Pauses>,
     rotations: Option<Rotations>,
 }
 
@@ -27,9 +29,11 @@ impl Assistants for OwnAssistants {
             .as_ref()
             .and_then(|domain| domain.again(identifier, parameters));
         let of_backups = || self.backups.as_ref()?.build(identifier, parameters);
+        let of_pauses = || self.pauses.as_ref()?.build(identifier, parameters);
         let of_rotations = || self.rotations.as_ref()?.build(identifier, parameters);
         of_domain
             .or_else(of_backups)
+            .or_else(of_pauses)
             .or_else(of_rotations)
             .or_else(|| self.people.as_ref()?.build(identifier, parameters))
     }
@@ -49,6 +53,9 @@ impl OwnAssistants {
         Ok(Self {
             rotations: rotations_of(configuration, parts, doors, people.provider_keys()),
             people: people.assistants(),
+            pauses: backups.as_ref().map(|backups| Pauses {
+                doors: backups.doors.clone(),
+            }),
             domain,
             backups,
         })

@@ -191,6 +191,7 @@ impl Installation {
             groups: Vec::new(),
             is_read: false,
             has_low_port: false,
+            only_reads: Vec::new(),
             longest_seconds: None,
         }
     }

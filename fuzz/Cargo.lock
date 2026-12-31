@@ -2391,6 +2391,7 @@ dependencies = [
  "ornis-notices",
  "ornis-one-time-link",
  "ornis-outbound",
+ "ornis-pause-page",
  "ornis-program-inspection",
  "ornis-random",
  "ornis-record",
@@ -2494,6 +2495,7 @@ dependencies = [
 name = "ornis-module"
 version = "0.2.3"
 dependencies = [
+ "ornis-clock",
  "ornis-durable",
  "ornis-findings",
  "ornis-release-sheet",
@@ -2552,6 +2554,20 @@ dependencies = [
  "rustls-platform-verifier",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "ornis-pause-page"
+version = "0.2.3"
+dependencies = [
+ "aws-lc-rs",
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-durable",
+ "rustls",
+ "rustls-pki-types",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

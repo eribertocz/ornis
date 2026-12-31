@@ -25,9 +25,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// The files of the state that are of the task or of the record.
-const APART: [&str; 7] = [
+const APART: [&str; 8] = [
     "hold.json",
     "lock",
+    "pause.json",
     "record-head.json",
     "record.jsonl",
     "reserve",

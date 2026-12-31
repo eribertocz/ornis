@@ -8,7 +8,7 @@ use toml_edit::{DocumentMut, Item};
 /// The parts that stay as they are now.
 pub const OF_THIS_COMPUTER: [&str; 3] = ["address", "backup", "seals"];
 
-fn read(bytes: &[u8]) -> Result<DocumentMut, ConfigurationError> {
+pub(crate) fn read(bytes: &[u8]) -> Result<DocumentMut, ConfigurationError> {
     // A file with a problem is not taken in part.
     Configuration::parse(bytes)?;
     let text = std::str::from_utf8(bytes).map_err(|_| ConfigurationError::Unreadable)?;

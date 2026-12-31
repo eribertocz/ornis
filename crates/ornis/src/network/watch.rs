@@ -275,6 +275,8 @@ impl NetworkWatch {
                 .look(updater.as_ref(), &mut task, installation, &owners, now),
         );
         changes.extend(self.of_publication());
+        // The proof of INS-5.5: once a device arrived, nobody waits for it any more.
+        changes.extend(self.root.has_arrived().then_some(Change::Solved(Cause::NoDevice)));
         changes
     }
 }

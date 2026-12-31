@@ -35,6 +35,7 @@ ornis-names = { path = "../crates/ornis-names" }
 ornis-notices = { path = "../crates/ornis-notices" }
 ornis-one-time-link = { path = "../crates/ornis-one-time-link" }
 ornis-outbound = { path = "../crates/ornis-outbound" }
+ornis-pause-page = { path = "../crates/ornis-pause-page" }
 ornis-program-inspection = { path = "../crates/ornis-program-inspection" }
 ornis-random = { path = "../crates/ornis-random" }
 ornis-record = { path = "../crates/ornis-record" }
@@ -334,6 +335,13 @@ bench = false
 [[bin]]
 name = "time_stamp"
 path = "fuzz_targets/time_stamp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pause_request"
+path = "fuzz_targets/pause_request.rs"
 test = false
 doc = false
 bench = false

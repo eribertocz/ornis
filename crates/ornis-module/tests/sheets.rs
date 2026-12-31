@@ -7,7 +7,7 @@
 use ornis_durable::{Disk, DocumentError, FileName, SimulatedDisk, read_document};
 use ornis_findings::Module;
 use ornis_module::{
-    BindingError, Hold, Hosted, Installation, Issuer, IssuerIdentifier, Layout, Owner, PROVIDER_SETTINGS,
+    BindingError, Hold, Hosted, Installation, Issuer, IssuerIdentifier, Layout, Owner, PROVIDER_SETTINGS, Pause,
     ProviderSettings, Purpose, Role, SecretKind, ServiceName, Values, configuration_of, folders_of, issuer_secret,
     may_start, memory_limits, provider_folders, secret_places,
 };
@@ -15,6 +15,7 @@ use ornis_release_sheet::{ReleaseSheet, SheetReader};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
+use std::time::SystemTime;
 
 const SERVICE: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/service-1-1.json");
 const TOOL: &str = include_str!("../../../spec/contracts/examples/release-sheet-1/tool.json");
@@ -388,6 +389,10 @@ fn hold(task: &str, services: &[&str]) -> Result<Option<Hold>, DocumentError> {
 fn prc_7_3_and_prc_7_8_a_held_service_starts_only_with_the_permission_of_its_task() {
     let unreadable = || Err(DocumentError::Format);
     let held = hold("a", &["ceyx", "accipiter"]);
+    let paused = |services: &[&str]| {
+        let services = services.iter().map(|name| (*name).to_owned()).collect();
+        Ok(Some(Pause::new(SystemTime::UNIX_EPOCH, services)))
+    };
     for (hold, permission, starts) in [
         (Ok(None), Ok(None), true),
         (Ok(None), unreadable(), true),
@@ -399,7 +404,21 @@ fn prc_7_3_and_prc_7_8_a_held_service_starts_only_with_the_permission_of_its_tas
         (held, unreadable(), false),
         (unreadable(), hold("a", &["ceyx"]), false),
     ] {
-        assert_eq!(may_start("ceyx", &hold, &permission), starts, "{hold:?} {permission:?}");
+        assert_eq!(
+            may_start("ceyx", &hold, &permission, &Ok(None)),
+            starts,
+            "{hold:?} {permission:?}"
+        );
+        assert_eq!(may_start("ceyx", &hold, &permission, &paused(&["accipiter"])), starts);
+        // A pause stops what no task holds, and only a task that opens the service starts it meanwhile (PRC-3.2).
+        let is_opened = starts && matches!(&hold, Ok(Some(hold)) if hold.services.contains("ceyx"));
+        for pause in [paused(&["ceyx"]), Err(DocumentError::Format)] {
+            assert_eq!(
+                may_start("ceyx", &hold, &permission, &pause),
+                is_opened,
+                "{hold:?} {permission:?}"
+            );
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 //! The interface of the folders and the secret files of an installation.
 
 use crate::error::SystemError;
-use ornis_module::{Folder, Service};
+use ornis_module::{Folder, Service, ServiceName};
 use std::path::Path;
 
 /// The folder to make inside one that a person chose (PRC-5.2, operation 8).
@@ -45,6 +45,13 @@ pub trait Ground: Send + Sync {
     /// beside the old ones, with their owner and their permissions, and only then in their places
     /// (PRC-5.7). In a folder that its owner writes too, the owner may write them.
     fn write_secrets(&self, folder: &Folder, files: &[(&str, &[u8])]) -> Result<(), SystemError>;
+
+    /// Let the service `reader` read the secret file `name` of `folder` too, and nothing else of it: the certificate of Ceyx,
+    /// for the page of a pause (NET-4.7). Again, it changes nothing. On Linux both have one account, and the unit of the
+    /// reader opens only that file.
+    fn open_secret(&self, _folder: &Folder, _name: &str, _reader: &ServiceName) -> Result<(), SystemError> {
+        Ok(())
+    }
 
     /// Whether the secret file `path` exists.
     fn has_secret(&self, path: &Path) -> Result<bool, SystemError>;

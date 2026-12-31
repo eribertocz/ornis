@@ -24,6 +24,8 @@ pub struct Address {
     /// Whether its names are those of a domain or of a company, and not `.local`: then there is no local authority, no
     /// root to serve and no name to publish.
     pub has_domain: bool,
+    /// That domain, under which every service has its name (NET-4.1).
+    pub domain: Option<ornis_certificates::Address>,
 }
 
 /// Why an address was not prepared.
@@ -63,6 +65,8 @@ impl Address {
     fn of_any(configuration: &Configuration) -> Option<Self> {
         let name = configuration.installation.name.as_ref()?;
         let is_for_others = configuration.installation.devices == Devices::OtherDevices;
+        let has_domain = configuration.address.kind != AddressKind::Internal;
+        let domain = configuration.address.domain.as_ref().filter(|_| has_domain);
         Some(Self {
             installation: InstallationName::parse(name.as_str()).ok()?,
             is_for_others,
@@ -73,7 +77,8 @@ impl Address {
                 .map(ToString::to_string)
                 .collect(),
             is_exposed: is_for_others && configuration.network.internet,
-            has_domain: configuration.address.kind != AddressKind::Internal,
+            has_domain,
+            domain: domain.and_then(|domain| ornis_certificates::Address::parse(&domain.to_string())),
         })
     }
 
@@ -106,7 +111,14 @@ impl Address {
             ranges: self.ranges.clone(),
             ports: self.ports(),
             exposed: self.is_exposed,
+            address: self.domain.as_ref().map(ToString::to_string),
         }
+    }
+
+    /// The host of `service` (NET-4.1).
+    pub fn host_of(&self, service: Service) -> String {
+        let own = self.domain.as_ref().and_then(|domain| domain.name_of(service.owner()));
+        own.unwrap_or_else(|| ServiceName::new(&self.installation, service).host())
     }
 
     /// The names of the installation, each with the address `own` of this computer: what the assistant of
@@ -175,6 +187,7 @@ pub(crate) fn undo(updater: &dyn Caller, task: TaskIdentifier, address: &Address
         ranges: Vec::new(),
         ports: Vec::new(),
         exposed: false,
+        address: None,
     };
     ask_for(updater, task, &operation)?;
     Ok(())

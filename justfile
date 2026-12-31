@@ -4,12 +4,13 @@
 set shell := ["bash", "-cu"]
 set windows-shell := ["bash", "-cu"]
 
-check:
+# `just check fuzz` leaves out the recipe `fuzz`: CI runs that one in jobs of its own, at the same time.
+check *without:
     #!/usr/bin/env bash
     set -u
     status=0
-    just repository || status=1
-    for recipe in examples format lint test dependencies fuzz go; do
+    for recipe in repository examples format lint test dependencies fuzz go; do
+        case " {{ without }} " in *" ${recipe} "*) continue ;; esac
         just "${recipe}" || status=1
     done
     exit "${status}"
@@ -61,7 +62,7 @@ system:
     if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then
         export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo --preserve-env"
     fi
-    just _report system cargo test -p ornis-backup-helper -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1 --skip real_program
+    just _report system cargo test -p ornis-backup-helper -p ornis-firewall -p ornis-issuing-helper -p ornis-local-call -p ornis-names -p ornis-pause-page -p ornis-ports -p ornis-services -p ornis-service-host -p ornis-trust -p ornis-updater -p ornis --locked --no-fail-fast -- --ignored --test-threads=1 --skip real_program
 
 # The tests against Pebble and BIND 9, the programs of `tests/acme/programs.json`, which this gets first: only on Linux
 # x86-64 and with the rights of an administrator (NET-3, decision 77). Without a program they fail.

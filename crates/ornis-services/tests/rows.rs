@@ -60,6 +60,28 @@ fn read(path: &Path) -> Vec<u8> {
 }
 
 #[test]
+fn prc_3_1_everybody_reads_the_host_of_the_console_which_goes_when_it_has_none() {
+    let folder = Folder::new("console");
+    let layout = Layout::linux(&folder.0);
+    let rows = DiskRows::new(layout.clone());
+    std::fs::create_dir_all(layout.programs_parent()).expect("a folder");
+    assert_eq!(rows.publish_console(None), Ok(()));
+    for host in ["tejidos-admin.local", "tejidos-admin.local", "admin.bi.example.com"] {
+        assert_eq!(rows.publish_console(Some(host)), Ok(()));
+        let document: serde_json::Value = serde_json::from_slice(&read(&layout.console())).expect("JSON");
+        assert_eq!(document, serde_json::json!({ "version": 1, "host": host }));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = layout.console().metadata().expect("readable").permissions().mode();
+            assert_eq!(mode & 0o7777, 0o644);
+        }
+    }
+    assert_eq!(rows.publish_console(None), Ok(()));
+    assert!(!layout.console().exists());
+}
+
+#[test]
 fn prc_5_1_a_row_is_unpacked_whole_and_the_stable_path_leads_to_it() {
     let folder = Folder::new("whole");
     let layout = Layout::linux(&folder.0);

@@ -5,11 +5,14 @@
     reason = "a test module: a failed expectation is a failed test, and each test file uses a part"
 )]
 
+pub mod ceyx;
+pub mod linux;
 pub mod network;
 #[path = "../../../ornis-row-files/tests/support/mod.rs"]
 pub mod row;
 pub mod schema;
 pub mod staging;
+pub mod windows;
 
 use ornis_certificates::KnownRoots;
 use ornis_durable::{Disk, DiskError, FileName, Lock, MemoryLog, SimulatedDisk, Sync};

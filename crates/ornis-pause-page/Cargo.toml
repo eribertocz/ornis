@@ -1,0 +1,31 @@
+[package]
+name = "ornis-pause-page"
+description = "The program that serves the page of a pause in the place of Ceyx, with its account and its certificate (NET-4.7)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+aws-lc-rs.workspace = true
+ornis-catalog = { path = "../ornis-catalog" }
+ornis-clock = { path = "../ornis-clock" }
+ornis-durable = { path = "../ornis-durable" }
+rustls.workspace = true
+rustls-pki-types.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+
+[build-dependencies]
+serde_json.workspace = true
+
+[dev-dependencies]
+ornis-module = { path = "../ornis-module" }
+rcgen.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["net"] }
+
+[lints]
+workspace = true

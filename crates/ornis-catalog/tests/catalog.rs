@@ -154,3 +154,20 @@ fn exp_4_3_the_language_of_a_locale_is_one_of_the_catalog() {
         assert_eq!(Language::of_locale(locale).code(), code, "{locale}");
     }
 }
+
+#[test]
+fn exp_4_3_the_language_is_that_of_the_system() {
+    let of = |variables: &[(&str, &str)]| {
+        let variable = |name: &str| {
+            let found = variables.iter().find(|(known, _)| *known == name);
+            found.map(|(_, value)| (*value).to_owned())
+        };
+        Language::of_environment(variable).code()
+    };
+    assert_eq!(of(&[("LANG", "es_CO.UTF-8")]), "es");
+    assert_eq!(of(&[("LC_ALL", ""), ("LC_MESSAGES", "es"), ("LANG", "en_US")]), "es");
+    assert_eq!(of(&[("LC_ALL", "C"), ("LANG", "es")]), "en");
+    assert_eq!(of(&[]), "en");
+    assert_eq!(Language::of_windows_identifier(0x0C0A).code(), "es");
+    assert_eq!(Language::of_windows_identifier(0x0409).code(), "en");
+}

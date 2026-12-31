@@ -1,0 +1,8 @@
+# Starts the icon beside the clock with each session, from the folder of the entries that start with one.
+[Desktop Entry]
+Type=Application
+Name=Ornis
+Icon=ornis
+Exec=/opt/ornis/programs/current/ornis/ornis-tray
+Terminal=false
+NoDisplay=true

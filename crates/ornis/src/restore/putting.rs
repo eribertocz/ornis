@@ -111,6 +111,7 @@ impl Restoring {
         if self.has_provider_now() {
             self.doors.stop(task, &Owner::Provider.service())?;
         }
+        self.doors.backups.show_page(task);
         Ok(())
     }
 

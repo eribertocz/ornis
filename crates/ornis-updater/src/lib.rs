@@ -36,9 +36,7 @@ pub use checks::NEEDED_BYTES;
 pub use computer::{platform_here, verifier_here};
 pub use installing::COPIES;
 pub use leaf::{HelperAnswer, HelperIssuer, LeafIssuer};
-pub use message::{
-    Action, Address, Answer, Operation, Outcome, Period, Request, Secret, SecretText, Told, Usage, parse,
-};
+pub use message::{Action, Address, Answer, Operation, Outcome, Period, Request, Secret, Told, Usage, parse};
 pub use network::NetworkDoors;
 pub use ornis_services::{
     Computer, OldSystem, SimulatedComputer, ThisComputer, is_in_a_disk, layout_here, may_be_chosen,
@@ -53,6 +51,7 @@ pub use own::updater_here;
 pub use own_none::updater_here;
 pub use refusal::Refusal;
 pub use restored::SignedBy;
+pub use secrets::SecretText;
 #[cfg(target_os = "linux")]
 pub use service_linux::serve_here;
 #[cfg(windows)]

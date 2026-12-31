@@ -4,10 +4,6 @@
 use super::file::{Found, Typed};
 use super::restores::{Allowed, Restores};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
-
-/// How often the program looks whether something was asked.
-const LOOK: Duration = Duration::from_millis(500);
 
 /// A restore that a person asks for.
 pub struct Order {
@@ -59,10 +55,8 @@ impl Desk {
         self.on_desk().order.take()
     }
 
-    /// Wait until a restore is asked for.
-    pub(crate) async fn is_asked(&self) {
-        while self.on_desk().order.is_none() {
-            tokio::time::sleep(LOOK).await;
-        }
+    /// Whether a restore is asked for.
+    pub(crate) fn is_asked(&self) -> bool {
+        self.on_desk().order.is_some()
     }
 }

@@ -30,6 +30,7 @@ impl Restoring {
                 Kind::Partial
             },
             without,
+            gave_back: Default::default(),
             made: Mutex::default(),
         })
     }

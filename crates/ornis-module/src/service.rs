@@ -2,8 +2,10 @@
 //! written by the updater when it installs the row, so that nothing of a release sheet is ever part
 //! of a unit or of a command line of the service manager.
 
+use crate::layout::System;
 use crate::name::ServiceName;
 use ornis_durable::Version;
+use ornis_release_sheet::{ReleaseSheet, TlsReload};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -31,6 +33,17 @@ pub enum NewCertificate {
     Signal,
     /// Only when it starts.
     Restart,
+}
+
+impl NewCertificate {
+    /// How the module of `sheet` takes one on `system`, which may have no signal for it.
+    pub(crate) fn of(sheet: &ReleaseSheet, system: System) -> Option<Self> {
+        match sheet.configuration()?.bindings.tls_reload {
+            TlsReload::Signal if system == System::Linux => Some(Self::Signal),
+            TlsReload::Signal | TlsReload::Restart => Some(Self::Restart),
+            TlsReload::None => None,
+        }
+    }
 }
 
 /// The document of one service. It holds no secret: every account may read it.
@@ -70,6 +83,8 @@ pub struct Hosted {
     pub hold: PathBuf,
     /// The file of the permission (PRC-7.8).
     pub permission: PathBuf,
+    /// The file of a pause (PRC-3.2).
+    pub pause: PathBuf,
     /// The file that exists while the updater has not settled its own operation (PRC-5.5): a service
     /// that a task may hold does not start meanwhile, because its programs may be half replaced.
     pub unsettled: PathBuf,

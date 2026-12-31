@@ -6,7 +6,7 @@ use super::clients::{ClientSecrets, EndSessions, ProviderKeys, SigningKey};
 use super::pause::ModulesPause;
 use super::permission::DomainKey;
 use super::running::{Order, Rotations};
-use super::steps::PartStep;
+use super::steps::{PartStep, Remember};
 use crate::backup::{AllowedBy, Plan};
 use crate::identity::RECOVERY_KEY;
 use ornis_key_rotation::{Order as Parts, Pause};
@@ -78,11 +78,14 @@ fn allowed_text(allowed_by: AllowedBy) -> &'static str {
     }
 }
 
-/// The steps of `parts`, and the position of the first one that a cut does not undo.
-fn steps(parts: Parts) -> (Vec<Box<dyn Step>>, usize) {
+/// The steps of `parts`, after the one that writes which modules run when they pause, and the position of the first one that a cut
+/// does not undo.
+fn steps(parts: Parts, pause: Option<ModulesPause>) -> (Vec<Box<dyn Step>>, usize) {
     let (parts, finish_from) = parts.end();
-    let steps = parts.into_iter().map(|part| Box::new(PartStep(part)) as Box<dyn Step>);
-    (steps.collect(), finish_from)
+    let first = pause.map(|pause| Box::new(Remember(pause)) as Box<dyn Step>);
+    let finish_from = finish_from + usize::from(first.is_some());
+    let parts = parts.into_iter().map(|part| Box::new(PartStep(part)) as Box<dyn Step>);
+    (first.into_iter().chain(parts).collect(), finish_from)
 }
 
 /// What changes of the authority when its root key is sealed to `recipient`: with the key `in_use`, or with a new root when
@@ -115,19 +118,20 @@ impl Rotations {
         })
     }
 
-    fn pause(&self, starts_provider: bool) -> Option<Arc<dyn Pause>> {
+    fn pause(&self, starts_provider: bool) -> Option<ModulesPause> {
         let provider = self.provider.as_ref().filter(|_| starts_provider);
-        Some(Arc::new(ModulesPause {
+        Some(ModulesPause {
             services: Plan::services_of(&(self.backups.installation)()?),
             doors: self.backups.clone(),
             provider: provider.map(|provider| provider.run.clone()),
-        }))
+        })
     }
 
     /// The assistant of "Rotate keys" with `order`, where the public half of the recovery key in use is `in_use`. After a cut
     /// there is no order: what can come back is only undone, and the rest needs nothing of it.
     pub(super) fn of_keys(&self, wanted: Wanted, order: Order, in_use: String) -> Option<Assistant> {
-        let mut parts = Parts::new(Some(self.pause(false)?));
+        let pause = self.pause(false)?;
+        let mut parts = Parts::new(Some(Arc::new(pause.clone())));
         if wanted.has_permission {
             let (door, given) = (self.permission.clone(), order.permission);
             parts.change(Arc::new(DomainKey { door, given }));
@@ -149,7 +153,7 @@ impl Rotations {
             parts.finish(Arc::new(EndSessions(provider.clone())));
         }
         parts.finish(Arc::new(BackupKeys(self.backups.clone())));
-        let (steps, finish_from) = steps(parts);
+        let (steps, finish_from) = steps(parts, Some(pause));
         let item = if wanted.has_root { "keys-and-root" } else { "keys" };
         Some(Assistant {
             identifier: ROTATION_TASK,
@@ -174,7 +178,8 @@ impl Rotations {
         // With a new root every service reads another certificate, and only its start does that.
         let is_lost = allowed_by == AllowedBy::Administrator && self.address.is_some();
         let pause = if is_lost { Some(self.pause(true)?) } else { None };
-        let mut parts = Parts::new(pause);
+        let paused = pause.clone().map(|pause| Arc::new(pause) as Arc<dyn Pause>);
+        let mut parts = Parts::new(paused);
         parts.change(Arc::new(WaitingRecoveryKey {
             doors: self.backups.clone(),
             recipient: recipient.clone(),
@@ -188,7 +193,7 @@ impl Rotations {
             doors: self.backups.clone(),
             recipient: recipient.clone(),
         }));
-        let (steps, finish_from) = steps(parts);
+        let (steps, finish_from) = steps(parts, pause);
         let allowed_by = allowed_text(allowed_by);
         Some(Assistant {
             identifier: RECOVERY_TASK,

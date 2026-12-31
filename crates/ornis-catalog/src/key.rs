@@ -130,6 +130,18 @@ keys! {
     FOLDER_REFUSED_NO_OWNERS = "error.folder-refused.next.no-owners";
     FOLDER_REFUSED_FAT32 = "error.folder-refused.next.fat32";
     FOLDER_REFUSED_NOT_MOUNTED = "error.folder-refused.next.not-mounted-at-start";
+    PAGE_PAUSED_TITLE = "page.paused.title";
+    PAGE_PAUSED_NEXT = "page.paused.next";
+    PAGE_PAUSED_MANAGE = "page.paused.manage";
+    PAGE_PAUSED_CONSOLE = "page.paused.console";
+    PAGE_MAINTENANCE_TITLE = "page.maintenance.title";
+    PAGE_MAINTENANCE_ZONE = "page.maintenance.zone";
+    PAGE_MAINTENANCE_NEXT = "page.maintenance.next";
+    PAGE_MAINTENANCE_CONSOLE = "page.maintenance.console";
+    HOME_PAUSED = "console.home.paused";
+    ICON_PAUSE = "icon.pause";
+    ICON_RESUME = "icon.resume";
+    ICON_LAUNCHER = "icon.launcher";
 }
 
 keys! {
@@ -163,6 +175,9 @@ keys! {
     BACKUP_FOLDER_ABSENT = "error.backup-folder-absent";
     BACKUP_TEST = "error.backup-test";
     BACKUP_ROW = "error.backup-row";
+    NETWORK_PUBLIC = "error.network-public";
+    NAME_UNRESOLVED = "error.name-unresolved";
+    DEVICES_REFUSED = "error.devices-refused";
     RESTORE_KEY = "error.restore-key";
     RESTORE_CHECK_CODE = "error.restore-check-code";
     RESTORE_DAMAGED = "error.restore-damaged";

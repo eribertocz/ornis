@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod address;
+mod devices;
 mod keys;
 mod problem;
 mod ranges;
@@ -14,6 +15,7 @@ mod schema;
 mod values;
 
 pub use address::{DnsName, DnsServer, Host, HttpsAddress, MailServer, SecretReference, StampAddress};
+pub use devices::{devices_written, with_devices};
 pub use problem::{ConfigurationError, Problem};
 pub use ranges::NetworkRange;
 pub use restored::{OF_THIS_COMPUTER, restored};

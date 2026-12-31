@@ -25,6 +25,7 @@ pub use assistant::RESTORE_TASK;
 pub use desk::{Desk, Order};
 pub use doors::{CopyOutside, Reopen, Reopened, RestoreDoors};
 pub use driving::{Driven, drive, restores_of};
+pub(crate) use driving::{Left, alone, in_a_thread};
 pub use file::{Found, NotRead, Source, Typed};
 pub use restores::{Allowed, NotRestored, Restored, Restores};
 pub use waits::{Waits, WaitsFor};

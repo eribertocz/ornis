@@ -128,6 +128,12 @@ pub enum Action {
     /// The terms of the public authority were accepted (NET-3.9).
     #[serde(rename = "terms.accepted")]
     TermsAccepted,
+    /// Ornis was paused (PRC-3.2).
+    #[serde(rename = "paused")]
+    Paused,
+    /// Ornis was resumed.
+    #[serde(rename = "resumed")]
+    Resumed,
     /// An administrator reviewed an altered record (ADM-6.5).
     #[serde(rename = "record.reviewed")]
     RecordReviewed,

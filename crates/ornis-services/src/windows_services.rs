@@ -72,13 +72,14 @@ impl WindowsServices {
                 vec!["run".to_owned(), file]
             },
             is_of_the_system,
-            starts_with_the_computer: service.role != Role::Command,
+            starts_with_the_computer: !service.role.is_on_demand(),
             privileges: match service.role {
                 Role::Updater => UPDATER.to_vec(),
                 Role::BackupHelper => READER.to_vec(),
                 _ => SERVICE.to_vec(),
             },
             stop: Duration::from_secs(service.hosted.stop_seconds.into()) + STOP_MARGIN,
+            is_seen_by_persons: service.role == Role::PausePage,
             rights: if service.role.is_a_helper() {
                 Rights::Query
             } else {

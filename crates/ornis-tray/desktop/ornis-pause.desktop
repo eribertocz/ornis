@@ -1,0 +1,9 @@
+# The launcher, for the menu of the applications: it does what the icon does (PRC-3.1).
+[Desktop Entry]
+Type=Application
+Name=Pause or resume Ornis
+Name[es]=Pausar o reanudar Ornis
+Icon=ornis
+Exec=/opt/ornis/programs/current/ornis/ornis-tray open
+Terminal=false
+Categories=System;

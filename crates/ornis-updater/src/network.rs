@@ -7,7 +7,8 @@ use crate::updater::Updater;
 use ornis_authority::Certificate;
 use ornis_firewall::{FirewallError, HostFirewall, Policy, Port, Ranges, Reach, Transport};
 use ornis_names::{
-    HostsError, HostsFile, InstallationName, NAMES_PORT, ROOT_PORT, Service, hosts_lines, with_names, without_lines,
+    HostsError, HostsFile, InstallationName, NAMES_PORT, ROOT_PORT, Service, ServiceName, hosts_lines, with_names,
+    without_lines,
 };
 use ornis_ports::Ports;
 use ornis_random::TaskIdentifier;
@@ -109,6 +110,20 @@ fn policy_of(asked: &Asked, record: &AddressRecord) -> Result<Policy, Refusal> {
     Ok(Policy { ranges, ports })
 }
 
+/// The host of the console of `address`: that of `installation` with a local authority, whatever else is given, and one under
+/// the own address without it (NET-4.1). An address of its own beside a root is no request of the list.
+fn console_of(installation: &InstallationName, address: &Address) -> Result<String, Refusal> {
+    let own = address.address.as_deref();
+    let own = own
+        .map(|own| ornis_certificates::Address::parse(own).ok_or(Refusal::Unknown))
+        .transpose()?;
+    match (&address.root, own) {
+        (Some(_), Some(_)) => Err(Refusal::Unknown),
+        (None, Some(own)) => own.name_of(Service::Console.owner()).ok_or(Refusal::Unknown),
+        (_, None) => Ok(ServiceName::new(installation, Service::Console).host()),
+    }
+}
+
 impl Updater {
     /// The record of the network; an empty one before the first address.
     pub(crate) fn address(&self) -> Result<AddressRecord, Refusal> {
@@ -141,6 +156,7 @@ impl Updater {
                 return Err(Refusal::RootRefused);
             }
         }
+        let console = console_of(&installation, address)?;
         let asked = Asked {
             ranges: address.ranges.clone(),
             ports: address.ports.clone(),
@@ -157,7 +173,8 @@ impl Updater {
         // The refusal of the firewall is there before anything listens (NET-5.9).
         self.put_rules(&mut record, &asked)?;
         self.put_trust(&mut record, root.as_ref())?;
-        self.put_names(&mut record, &installation)
+        self.put_names(&mut record, &installation)?;
+        Ok(self.rows.publish_console(Some(&console))?)
     }
 
     /// Whether something that a person wrote refuses the devices that the recorded address lets in. What cannot be
@@ -235,6 +252,7 @@ impl Updater {
 
     /// Remove everything of `record` but the closed services, which only their hold opens.
     fn clear_address(&self, mut record: AddressRecord) -> Result<(), Refusal> {
+        self.rows.publish_console(None)?;
         self.put_trust(&mut record, None)?;
         if !record.hosts.is_empty() {
             let text = self.network.hosts.read()?;

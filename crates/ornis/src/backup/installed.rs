@@ -4,6 +4,7 @@ use super::doors::{AskInstallation, BackupDoors};
 use super::kept::BackupsFile;
 use super::making::Backups;
 use super::volumes::SystemVolumes;
+use crate::pause::OfficePage;
 use crate::run::Parts;
 use crate::state::State;
 use ornis_backup::Kept;
@@ -34,8 +35,13 @@ pub fn doors_of(
         return Ok(None);
     };
     let layout = office.layout().clone();
+    let page = OfficePage {
+        office: office.clone(),
+        zone: parts.zone.clone(),
+    };
     Ok(Some(BackupDoors {
         helper,
+        page: Arc::new(page),
         volumes: Arc::new(SystemVolumes),
         kept: BackupsFile::open(state.clone())?,
         record: record.clone(),

@@ -195,7 +195,7 @@ impl ServiceManager for Systemd {
             replace_file(&Path::new(UNITS).join(file(&service.name)), text.as_bytes(), 0o644)?;
         }
         systemctl(&["daemon-reload"])?;
-        let at_boot = services.iter().filter(|service| service.role != Role::Command);
+        let at_boot = services.iter().filter(|service| !service.role.is_on_demand());
         let at_boot: Vec<String> = at_boot.map(|service| file(&service.name)).collect();
         let mut arguments = vec!["enable"];
         arguments.extend(at_boot.iter().map(String::as_str));

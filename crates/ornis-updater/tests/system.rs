@@ -9,33 +9,21 @@
 mod support;
 
 use ornis_authority::Certificate;
-use ornis_durable::MemoryLog;
-use ornis_local_call::SocketCaller;
 use ornis_module::{Layout, Owner};
 use ornis_names::{Interfaces, MulticastQuestion, NameQuestion, Proof, SystemInterfaces, own_address};
-use ornis_ports::SimulatedPorts;
-use ornis_updater::{COPIES, SimulatedComputer, StagedRow, Updater, layout_here, platform_here, updater_here};
+use ornis_updater::layout_here;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-use std::sync::Arc;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::time::{Duration, Instant};
-use support::staging::Staged;
-use support::{ROW, TASK, TestVerifier, ask, files, table, task, version};
+use support::linux::{
+    self, CLIENT, HELPER, Installed, as_account, call, call_as, can_read, has_nothing_of_ornis, install_row, outcome,
+    process, run, systemctl, until,
+};
+use support::{ROW, TASK, files};
 
-/// What the client program reads: the message that it sends.
-const MESSAGE: &str = "ORNIS_TEST_MESSAGE";
-/// The variables with the call that it uses, and the account that receives it.
-const SOCKET: &str = "ORNIS_TEST_SOCKET";
-const RECEIVER: &str = "ORNIS_TEST_RECEIVER";
-/// The call of `ornis` to the updater, and to the issuing helper.
-const UPDATER: &str = "/run/ornis-updater/call";
-const HELPER: &str = "/run/ornis-issuing-helper/ornis";
-/// Where the test puts itself, so that every account can run it.
-const CLIENT: &str = "/srv/ornis-test-client";
 /// The invented service: it is ready at once, and stops when it is asked to. Before that it does what the file
 /// [`ASKED`] says: use all the memory that its sheet declares and both its places, or start processes without end.
 const SERVICE: &str = r#"#!/bin/sh
@@ -53,174 +41,24 @@ while :; do sleep 0.05; done
 "#;
 const ASKED: &str = "/etc/ornis/accipiter/asked";
 
-fn run(program: &str, arguments: &[&str]) -> Output {
-    Command::new(program).args(arguments).output().expect("ran")
-}
-
-fn systemctl(arguments: &[&str]) -> bool {
-    run("systemctl", arguments).status.success()
-}
-
-fn until(what: &str, done: impl Fn() -> bool) {
-    let started = Instant::now();
-    while !done() {
-        assert!(started.elapsed() < Duration::from_secs(30), "never: {what}");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
-/// Call the updater as the account of this process, and write its answer: what [`call_as`] starts.
+/// The other half of every call, which [`call_as`] starts with another account.
 #[test]
 #[ignore = "the other half of a test that needs an administrator: `just system` runs both"]
 fn call_as_this_account() {
-    // Without the variable nobody started it: it is only the other half.
-    let Ok(message) = std::env::var(MESSAGE) else {
-        return;
-    };
-    let socket = std::env::var(SOCKET).expect("a call");
-    let receiver = std::env::var(RECEIVER).expect("an account").parse().expect("a number");
-    let is_updater = socket == UPDATER;
-    let answer = ask(&SocketCaller::new(socket, receiver), is_updater, message.as_bytes());
-    let answer = answer.map(|answer| String::from_utf8(answer).expect("text"));
-    let mut output = std::io::stdout();
-    output
-        .write_all(format!("\nANSWER {answer:?}\n").as_bytes())
-        .expect("written");
+    linux::call_as_this_account();
 }
 
-/// A command of the account `name`, with its own group only; that of `ornis`, also with the group that its unit
-/// gives it to reach the issuing helper.
-fn as_account(name: &str) -> Command {
-    let mut command = Command::new("setpriv");
-    let groups = if name == "ornis" {
-        "--groups=ornis-issuing-helper"
-    } else {
-        "--clear-groups"
-    };
-    command.args([format!("--reuid={name}"), format!("--regid={name}"), groups.into()]);
-    command.current_dir("/");
-    command
-}
-
-/// The answer of the updater to `operation` when the account `name` asks, or `None` when it is not even heard.
-fn call_as(name: &str, operation: &Value) -> Option<Value> {
-    call(name, UPDATER, 0, operation)
-}
-
-/// The answer to `operation` of what listens on `socket` as the account `receiver`.
-fn call(name: &str, socket: &str, receiver: u32, operation: &Value) -> Option<Value> {
-    let request = json!({ "version": 1, "task": TASK, "operation": operation }).to_string();
-    let mut command = as_account(name);
-    command
-        .arg(CLIENT)
-        .args(["--ignored", "--exact", "--nocapture", "call_as_this_account"]);
-    command.env(SOCKET, socket).env(RECEIVER, receiver.to_string());
-    let output = command.env(MESSAGE, request).output().expect("ran");
-    let text = String::from_utf8(output.stdout).expect("text");
-    let answer = text
-        .lines()
-        .find_map(|line| line.strip_prefix("ANSWER "))
-        .expect("an answer");
-    let answer = answer.strip_prefix("Ok(")?.strip_suffix(')')?;
-    let answer: String = serde_json::from_str(answer).expect("a text");
-    Some(serde_json::from_str(&answer).expect("JSON"))
-}
-
-fn outcome(operation: &Value) -> Value {
-    call_as("ornis", operation).expect("answered")["outcome"].clone()
-}
-
-fn can_read(name: &str, path: &Path) -> bool {
-    as_account(name)
-        .arg("cat")
-        .arg(path)
-        .output()
-        .expect("ran")
-        .status
-        .success()
-}
-
-/// The updater of this computer and the staged files of the invented row.
-fn updater() -> (Updater, Staged) {
-    let files = files();
-    let staged = Staged::new("system", &files, &table(&files, |_| {}));
-    let layout = layout_here().expect("folders");
-    let mut updater = updater_here(layout, Arc::new(MemoryLog::default())).expect("an office door");
-    // What the runner has, its free space and its programs on the ports, is not what is tried here.
-    updater.computer = Arc::new(SimulatedComputer::default());
-    updater.network.ports = Arc::new(SimulatedPorts::default());
-    (updater, staged)
-}
-
-fn install(layout: &Layout) {
-    let (updater, staged) = updater();
-    let source = StagedRow {
-        given: staged.given(),
-        copies: layout.updater().join(COPIES),
-        version: version(ROW),
-        platform: platform_here().expect("a platform"),
-        verifier: &TestVerifier,
-        trust: PathBuf::new(),
-    };
-    updater.install(task(), &source).expect("installed");
-    // The programs of the fixtures are invented bytes: the real ones, and a script, take their place.
-    let current = layout.current();
-    let own = Path::new(env!("CARGO_BIN_EXE_ornis-updater"));
-    for name in ["ornis-updater", "ornis-service-host", "ornis-issuing-helper", "ornis"] {
-        let from = if name == "ornis-updater" {
-            own.to_owned()
-        } else {
-            find_program(own, name)
-        };
-        std::fs::copy(from, current.join("ornis").join(name)).expect("copied");
-    }
-    std::fs::write("/etc/ornis/ornis/ornis.toml", "").expect("written");
-    std::fs::set_permissions("/etc/ornis/ornis/ornis.toml", PermissionsExt::from_mode(0o644)).expect("a mode");
+fn install(layout: &Layout) -> Installed {
+    let installed = install_row(
+        layout,
+        &files(),
+        &["ornis-updater", "ornis-service-host", "ornis-issuing-helper", "ornis"],
+    );
+    // The programs of the fixtures are invented bytes: a script takes their place.
     for script in ["accipiter/accipiter", "menura/menura"] {
-        std::fs::write(current.join(script), SERVICE).expect("written");
+        std::fs::write(layout.current().join(script), SERVICE).expect("written");
     }
-    std::fs::copy(std::env::current_exe().expect("a program"), CLIENT).expect("copied");
-    std::fs::set_permissions(CLIENT, PermissionsExt::from_mode(0o755)).expect("a mode");
-}
-
-/// Another program of `ornis`, which cargo built with the tests of its own crate: the newest one, wherever
-/// this version puts it.
-fn find_program(own: &Path, name: &str) -> PathBuf {
-    let target = own
-        .ancestors()
-        .find(|folder| folder.join("debug").is_dir())
-        .expect("the folder of cargo");
-    let arguments = ["-name", name, "-type", "f", "-perm", "/111"];
-    let found = Command::new("find").arg(target).args(arguments).output().expect("ran");
-    let found = String::from_utf8(found.stdout).expect("text");
-    let made = |path: &PathBuf| path.metadata().and_then(|file| file.modified()).expect("readable");
-    found
-        .lines()
-        .map(PathBuf::from)
-        .max_by_key(made)
-        .expect("the program is built")
-}
-
-fn has_nothing_of_ornis() -> bool {
-    let folders = [
-        "/opt/ornis",
-        "/etc/ornis",
-        "/var/lib/ornis",
-        "/var/log/ornis",
-        "/etc/sysusers.d/ornis.conf",
-    ];
-    let names = |path: &str| std::fs::read_to_string(path).expect("readable").contains("ornis");
-    let units = std::fs::read_dir("/etc/systemd/system").expect("readable");
-    let units = units
-        .flatten()
-        .any(|unit| unit.file_name().to_string_lossy().starts_with("ornis"));
-    folders.iter().all(|path| !Path::new(path).exists()) && !names("/etc/passwd") && !names("/etc/group") && !units
-}
-
-/// The process of the service `name`.
-fn process(name: &str) -> String {
-    let shown = run("systemctl", &["show", "--property=MainPID", "--value", name]);
-    String::from_utf8(shown.stdout).expect("text").trim().to_owned()
+    installed
 }
 
 /// Case 1 of PRC-1.3: the real `ornis` starts in its unit, and when it dies the services go on and the
@@ -346,7 +184,7 @@ fn the_address_is_prepared(layout: &Layout) -> Certificate {
 
     let ports = json!([80, 443, 7443, 8443, 9443, 10443]);
     let prepare = json!({ "kind": "prepare-address", "installation": "office", "root": root,
-                          "ranges": ["10.0.0.0/8"], "ports": ports, "exposed": false });
+                          "ranges": ["10.0.0.0/8"], "ports": ports, "exposed": false, "address": null });
     for _ in 0..2 {
         let prepared = call_as("ornis", &prepare).expect("answered");
         assert_eq!(prepared["outcome"], "done", "{prepared}");
@@ -416,7 +254,7 @@ fn ornis_serves_its_address(layout: &Layout, root: &Certificate) {
 fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the_updater() {
     let layout = layout_here().expect("folders");
     assert!(has_nothing_of_ornis(), "a computer without ornis");
-    install(&layout);
+    let _installed = install(&layout);
     assert!(systemctl(&["start", "ornis-updater"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
     // Until then it refuses every operation (PRC-5.5).
@@ -501,7 +339,7 @@ fn prc_1_3_case_1_prc_5_2_and_arc_1_3_the_account_of_ornis_and_no_other_uses_the
     assert_eq!(network(), [false; 3], "as before");
 
     // Installed again, and removed by its operation 5.
-    install(&layout);
+    let _again = install(&layout);
     assert!(systemctl(&["start", "ornis-updater", "ornis-accipiter"]));
     until("the socket", || Path::new("/run/ornis-updater/call").exists());
     until("settled", || Path::new("/run/ornis-updater/settled").exists());

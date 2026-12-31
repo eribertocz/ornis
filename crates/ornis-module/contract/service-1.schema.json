@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": [
     "version", "service", "held_as", "program", "arguments", "probe", "commands", "settings", "exit_codes", "after",
-    "new_certificate", "stop_seconds", "memory_bytes", "most_processes", "hold", "permission", "unsettled", "logs", "log_bytes"
+    "new_certificate", "stop_seconds", "memory_bytes", "most_processes", "hold", "permission", "pause", "unsettled", "logs", "log_bytes"
   ],
   "properties": {
     "version": { "const": 1 },
@@ -33,6 +33,7 @@
     "most_processes": { "type": ["integer", "null"], "minimum": 1 },
     "hold": { "type": "string" },
     "permission": { "type": "string" },
+    "pause": { "type": "string" },
     "unsettled": { "type": "string" },
     "logs": { "type": "string" },
     "log_bytes": { "type": "integer", "minimum": 1 }

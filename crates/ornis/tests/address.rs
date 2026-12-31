@@ -195,7 +195,7 @@ fn prc_5_7_an_address_is_prepared_in_order() {
         |module: &str| json!({"kind": "write-secret", "module": module, "secret": {"kind": "leaf", "again": false}});
     let ports = [443, 8443, 9443, 10443, 7443, 80, 5353];
     let first = json!({"kind": "prepare-address", "installation": "tejidos", "root": root.pem(),
-        "ranges": ["100.64.0.0/10"], "ports": ports, "exposed": false});
+        "ranges": ["100.64.0.0/10"], "ports": ports, "exposed": false, "address": null});
     // A module without a port has no leaf.
     assert_eq!(
         updater.operations(),

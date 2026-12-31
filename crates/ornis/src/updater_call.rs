@@ -36,6 +36,8 @@ pub enum Operation {
         ports: Vec<u16>,
         /// Whether the installation is open to the internet.
         exposed: bool,
+        /// The own address of the installation, without a local authority.
+        address: Option<String>,
     },
     /// Operation 5: uninstall.
     Uninstall {},

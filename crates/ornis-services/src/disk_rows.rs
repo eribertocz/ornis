@@ -241,6 +241,23 @@ impl Rows for DiskRows {
         folder.join(provider_program(self.layout.system())).is_file()
     }
 
+    fn publish_console(&self, host: Option<&str>) -> Result<(), SystemError> {
+        let file = self.layout.console();
+        let Some(host) = host else {
+            return gone(std::fs::remove_file(&file));
+        };
+        let document = serde_json::json!({ "version": 1, "host": host }).to_string();
+        let document = document.as_bytes();
+        if std::fs::read(&file).is_ok_and(|there| there == document) {
+            return Ok(());
+        }
+        let new = file.with_extension("new");
+        gone(std::fs::remove_file(&new))?;
+        write_new(&new, &mut &*document, false)?;
+        std::fs::rename(&new, &file)?;
+        Ok(sync_names(&self.layout.programs_parent())?)
+    }
+
     fn remove_all(&self) -> Result<(), SystemError> {
         for link in [self.next(), self.layout.current()] {
             gone(remove_link(&link))?;

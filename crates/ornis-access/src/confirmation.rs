@@ -27,6 +27,8 @@ pub enum ConfirmedAction {
     Restore,
     /// Delete the archive of a restore.
     DeleteArchive,
+    /// Open the installation to other devices (NET-1.6).
+    OpenToDevices,
     /// Open the installation to the internet.
     OpenToInternet,
     /// Add an internal range.
@@ -57,7 +59,7 @@ pub enum ConfirmedAction {
 
 impl ConfirmedAction {
     /// Every one of them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::NameAdministrator,
         Self::LowerAdministrator,
         Self::RemoveAdministrator,
@@ -65,6 +67,7 @@ impl ConfirmedAction {
         Self::ChangeProvider,
         Self::Restore,
         Self::DeleteArchive,
+        Self::OpenToDevices,
         Self::OpenToInternet,
         Self::AddRange,
         Self::ChangeOutsideCopy,

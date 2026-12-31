@@ -43,7 +43,7 @@ pub const fn text_of(action: Action) -> Option<Key> {
         Action::CertificateLoaded => Key::RECORD_CERTIFICATE_LOADED,
         Action::DomainPermission => Key::RECORD_DOMAIN_PERMISSION,
         Action::TermsAccepted => Key::RECORD_TERMS_ACCEPTED,
-        Action::PersonJoined | Action::Backup => return None,
+        Action::PersonJoined | Action::Backup | Action::Paused | Action::Resumed => return None,
     })
 }
 
@@ -80,6 +80,7 @@ impl Sensitive {
             | Action::PersonConfirmed
             | Action::Restore
             | Action::ArchiveRemoved
+            | Action::ExposureChanged
             | Action::KeyRotated
             | Action::Uninstall => true,
             Action::RoleChanged

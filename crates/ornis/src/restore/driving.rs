@@ -24,7 +24,7 @@ const LOOK: Duration = Duration::from_millis(500);
 
 /// The task that a journal has.
 #[derive(Deserialize)]
-pub(super) struct Left {
+pub(crate) struct Left {
     pub assistant: String,
     pub parameters: Parameters,
 }
@@ -32,8 +32,13 @@ pub(super) struct Left {
 impl Left {
     /// The restore that the last run left in the state folder `disk`. What cannot be read is said by the start.
     pub fn of(disk: &dyn Disk) -> Option<Self> {
+        Self::of_task(disk, RESTORE_TASK)
+    }
+
+    /// The same for the task `identifier`.
+    pub fn of_task(disk: &dyn Disk, identifier: &str) -> Option<Self> {
         let left: Option<Self> = read_document(disk, &FileName::new(JOURNAL_FILE)?).ok()?;
-        left.filter(|left| left.assistant == RESTORE_TASK)
+        left.filter(|left| left.assistant == identifier)
     }
 }
 
@@ -75,8 +80,8 @@ pub fn restores_of(folders: &Folders, parts: &Parts, engine: &Engine) -> Result<
     Ok(Some(Restores::new(doors, engine.clone())))
 }
 
-/// The restores while nothing else has the state folder.
-fn alone(folders: &Folders, parts: &Parts, log: Arc<dyn Log>) -> Result<Option<(Lock, Restores)>, DocumentError> {
+/// The engine of a task that nothing else of `ornis` may follow, while no other program has the state folder.
+pub(crate) fn alone(parts: &Parts, log: Arc<dyn Log>) -> Result<Option<(Lock, Engine)>, DocumentError> {
     let file = FileName::new(RUN_LOCK_FILE).ok_or(DiskError::Refused)?;
     let Some(lock) = parts.state.lock(&file)? else {
         // Another `ornis` runs: the start says it.
@@ -92,13 +97,29 @@ fn alone(folders: &Folders, parts: &Parts, log: Arc<dyn Log>) -> Result<Option<(
         record: Arc::new(Mutex::new(record)),
         waiting: Waiting::default(),
     };
-    Ok(restores_of(folders, parts, &engine)?.map(|restores| (lock, restores)))
+    Ok(Some((lock, engine)))
 }
 
-/// How the drive of a restore ended.
+/// Do `work` in a thread called `name`, and wait for it unless `stop` ends before.
+pub(crate) async fn in_a_thread(
+    name: &str,
+    work: impl FnOnce() + Send + 'static,
+    mut stop: Pin<&mut impl Future<Output = ()>>,
+) -> Result<Driven, StateError> {
+    let driving = std::thread::Builder::new().name(name.to_owned()).spawn(work);
+    let driving = driving.map_err(|_| StateError::Unusable)?;
+    while !driving.is_finished() {
+        if tokio::time::timeout(LOOK, stop.as_mut()).await.is_ok() {
+            return Ok(Driven::Stopped);
+        }
+    }
+    Ok(Driven::Ended)
+}
+
+/// How the drive of a restore, or of another task that nothing follows, ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Driven {
-    /// Nothing of a restore is left: the start goes on.
+    /// Nothing of it is left: the start goes on.
     Ended,
     /// The program has to stop: the next one goes on with it, as after a cut.
     Stopped,
@@ -108,27 +129,21 @@ pub enum Driven {
 pub async fn drive(
     (folders, parts, log): (&Folders, &Parts, Arc<dyn Log>),
     order: Option<Order>,
-    mut stop: Pin<&mut impl Future<Output = ()>>,
+    stop: Pin<&mut impl Future<Output = ()>>,
 ) -> Result<Driven, StateError> {
     if order.is_none() && Left::of(parts.state.as_ref()).is_none() {
         return Ok(Driven::Ended);
     }
-    let restores = alone(folders, parts, log).map_err(|_| StateError::Unusable)?;
-    let Some((_lock, restores)) = restores else {
+    let Some((_lock, engine)) = alone(parts, log).map_err(|_| StateError::Unusable)? else {
+        return Ok(Driven::Ended);
+    };
+    let restores = restores_of(folders, parts, &engine).map_err(|_| StateError::Unusable)?;
+    let Some(restores) = restores else {
         return Ok(Driven::Ended);
     };
     let desk: &Desk = &parts.restores;
     desk.put(Some(restores.clone()));
-    let driving = std::thread::Builder::new()
-        .name("restore".to_owned())
-        .spawn(move || go_on(&restores, order));
-    let driving = driving.map_err(|_| StateError::Unusable)?;
-    while !driving.is_finished() {
-        if tokio::time::timeout(LOOK, stop.as_mut()).await.is_ok() {
-            return Ok(Driven::Stopped);
-        }
-    }
-    Ok(Driven::Ended)
+    in_a_thread("restore", move || go_on(&restores, order), stop).await
 }
 
 /// Do every step, and try again each minute what waits for a disk; the answers of a person go on with it at once.

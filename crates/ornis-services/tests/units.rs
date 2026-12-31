@@ -9,14 +9,17 @@ mod support;
 use ornis_module::{Owner, Service};
 use ornis_services::unit;
 use std::path::Path;
-use support::{OWNER, installation};
+use support::{OWNER, ceyx_in, installation};
 
 const HOST: &str = "/opt/ornis/programs/current/ornis/ornis-service-host";
 
 /// Every service and its unit.
 fn units() -> Vec<(Service, String)> {
     let installation = installation(Path::new("/"));
-    let services = installation.services().into_iter();
+    let services = installation
+        .services()
+        .into_iter()
+        .chain(ceyx_in(Path::new("/")).services());
     services
         .map(|service| {
             let text = unit(&service, Path::new(HOST), installation.layout());
@@ -53,8 +56,9 @@ fn prc_5_4_and_arc_2_4_no_unit_has_a_text_of_a_sheet_and_every_one_is_closed() {
         }
         if !service.role.is_of_the_system() {
             assert_eq!(values(&unit, "ProtectSystem"), ["strict"]);
-            // Only a port that Linux keeps for the system needs one: 80 of `ornis` (NET-4.5).
-            let low = if service.name.as_str() == "ornis" {
+            // Only a port that Linux keeps for the system needs one: 80 of `ornis` (NET-4.5) and 443 of Ceyx, whose page has it
+            // too.
+            let low = if service.has_low_port {
                 "CAP_NET_BIND_SERVICE"
             } else {
                 ""
@@ -201,6 +205,44 @@ fn prc_5_6_and_arc_1_2_case_11_the_backup_helper_has_no_network_and_writes_only_
     ];
     assert_eq!(values(&unit, "ReadWritePaths"), writes);
     assert_eq!(values(&unit, "User"), Vec::<&str>::new(), "it is of the system");
+}
+
+#[test]
+fn net_4_7_the_unit_of_the_page_sees_only_its_three_files_and_ends_before_ceyx_starts() {
+    let page = unit_of("ornis-ceyx-pause-page");
+    for (key, value) in [
+        ("User", "ornis-ceyx"),
+        (
+            "TemporaryFileSystem",
+            "/etc/ornis:ro /var/lib/ornis:ro /var/log/ornis:ro",
+        ),
+        ("SocketBindDeny", "any"),
+        ("SocketBindAllow", "ipv4:tcp:443"),
+        ("RestrictAddressFamilies", "AF_INET"),
+        ("LimitCORE", "0"),
+        ("MemorySwapMax", "0"),
+        ("Restart", "on-failure"),
+    ] {
+        assert_eq!(values(&page, key), [value], "{key}");
+    }
+    let secrets = "/var/lib/ornis/secrets/ceyx";
+    let opened = [
+        format!("-{secrets}/server.tls.certificate"),
+        format!("-{secrets}/server.tls.key"),
+        "-/etc/ornis/ceyx/pause-page.json".to_owned(),
+    ];
+    assert_eq!(values(&page, "BindReadOnlyPaths"), opened);
+    // Nothing starts it with the computer, and it writes nothing.
+    for absent in ["ReadWritePaths", "WantedBy", "SupplementaryGroups"] {
+        assert_eq!(values(&page, absent), Vec::<&str>::new(), "{absent}");
+    }
+    let ceyx = unit_of("ornis-ceyx");
+    assert_eq!(values(&ceyx, "Conflicts"), ["ornis-ceyx-pause-page.service"]);
+    assert!(values(&ceyx, "After").contains(&"ornis-ceyx-pause-page.service"));
+    assert_eq!(
+        values(&unit_of(OWNER.service().as_str()), "Conflicts"),
+        Vec::<&str>::new()
+    );
 }
 
 /// The exposure that `systemd-analyze` gives to `unit`, in tenths, or `None` without that program.

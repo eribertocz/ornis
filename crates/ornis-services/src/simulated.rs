@@ -197,7 +197,7 @@ impl SimulatedServices {
         self.settled.store(false, Ordering::SeqCst);
         for installed in self.services().values_mut() {
             installed.status = STOPPED;
-            if installed.service.role != Role::Command {
+            if !installed.service.role.is_on_demand() {
                 installed.status.phase = Phase::Running;
             }
         }

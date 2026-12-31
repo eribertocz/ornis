@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The pause of an installation, version 1 (PRC-3.2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "since", "services"],
+  "properties": {
+    "version": { "const": 1 },
+    "since": {
+      "description": "Since when, in UTC. Who paused is in the record: every service may read this file.",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+    },
+    "services": {
+      "description": "The services that do not start, each by the name of its module.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }
+    }
+  }
+}
