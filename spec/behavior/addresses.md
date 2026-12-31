@@ -84,6 +84,17 @@ constraints (RFC 5280), mDNS (RFC 6762).
   implementation [To verify].
 - **NET-2.6.** If a device does not resolve the name, the console offers an assistant that adds
   the names, pointing only to the installation's own address, to the router or to that device. No button leads to it before it has its page (ADM-2.5), which comes with the arrival of a device (INS-5.5).
+  It has the three pages of its sketch, `/address/names`, `/address/names/computer` and `/address/names/router`, reached from the failure of INS-5.5 and from the page of the address,
+  and "Back" returns to where the person came from. It exists only with the local authority and other devices, and has the names of NET-4.1 that the installation uses and the address of NET-2.8.
+  1. **First what changes nothing.** The network, the VPN and the private DNS of the device, with the address of NET-4.5 to open on it. While a page of the assistant is open, it waits for a device
+     as INS-5.5 does: when one arrives, the page says so and leads to the certificate (NET-2.4).
+  2. **A computer.** One line for the terminal of Windows, macOS or Linux, which writes the names in its `hosts` file in one line that ends in `# Ornis`, in the place of the one that an earlier
+     time left. Every other line stays. When the file cannot be read, nothing is written. The line holds nothing but the address and the names, downloads nothing and has no secret; the page says what it does. It is
+     never shown on a page over HTTP (NET-4.5), because another device of the network could change it.
+  3. **A phone or a tablet.** It cannot keep names, so they go in the router, with the address of this computer reserved there. A name that ends in `.local` belongs to mDNS (RFC 6762), and a phone may
+     never ask the router for it: the page says so, and that the person can use a computer meanwhile. It never promises that it works.
+  4. **When the address changes.** What was added by hand does not follow NET-2.8. `ornis` keeps the address that the assistant showed last on its two pages of steps; when the names give another one for
+     10 minutes [Default], `notice.names-address-changed` leads to the assistant. The notice goes when a person opens one of those two pages, which show the new address, or when the address is again the one kept.
 - **NET-2.7.** Leaf certificates last 30 days [Default], start 5 minutes in the past, and are
   renewed at two thirds of their life without any action of a person. A failed renewal is
   retried every hour and gives a severe notice when less than 7 days remain.
@@ -283,6 +294,9 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 2g | A computer with a virtual adapter and a VPN | Every name gives only the address of the local network | NET-2.8 |
 | 2h | This computer without a network, a Linux server without a program of mDNS, and a network whose address changes: every name asked on this computer | `127.0.0.1` | NET-2.10 |
 | 2i | A `hosts` file with other lines, without a last line end, with one of the names already there, and with the marks deleted before uninstalling | The other lines byte for byte; `ORN_NET_NAME_TAKEN` and nothing written; only the recorded lines removed | NET-2.10 |
+| 2m | The line of the assistant on Windows, macOS and Linux: run twice, the second time with another address; with other lines in the file and without a last line end; with a file that cannot be read; without the rights of an administrator | One line of Ornis with the last address, and every other line as it was; nothing written and an error of the system in the last two | NET-2.6 |
+| 2n | The assistant open while a device arrives; in an installation of only this computer, with an own domain and with a company certificate | The arrival and the way to the certificate; no way to the assistant and its pages absent in the other three | NET-2.6 |
+| 2o | The address of this computer changes after a page of steps was opened; comes back; changes, and the page is opened again; changes and nobody ever opened it | The notice after 10 minutes; gone; gone; no notice | NET-2.6 |
 | 3 | Every name resolved from default Ubuntu, Fedora, Windows 11, macOS, iOS and Android clients | Resolved | NET-2.1 |
 | 4 | Leaf at two thirds of its life | Renewed | NET-2.7 |
 | 5 | 45-day public certificate | Renewed in its ARI window | NET-3.4 |
