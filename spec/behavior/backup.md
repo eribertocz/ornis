@@ -222,7 +222,7 @@ Standard: the age file format (age-encryption.org/v1).
   higher number, whatever its instant says, because a clock can go back. When it does not, those entries are not available, and the list of BKP-5.6 is shown. For each person
   counts what holds at the end of them: a deactivation that was followed by an activation, or a lowering followed by a rise to the earlier role or more, is not applied again. What was
   given after X and is not in the backup is not given: the outcome names those persons.
-- **BKP-5.13.** **When something of now cannot be read**, the archive cannot be whole. The restore stops there with everything as before, and names the part (`error.backup-incomplete`).
+- **BKP-5.13.** **When something of now cannot be read**, the archive cannot be whole. The restore stops there with everything as before, and names the part (`error.restore-unreadable`).
   Only then the page offers to go on without that part, never first and never by itself: it says which part is not kept, that everything else is, and that this restore cannot be undone
   (`restore.partial-question`), and it is confirmed again in the same way. The archive then has every part that can be read, its manifest names only those, and its `kind` is `partial`: it
   is for a person who needs something from it, it is deleted as any archive, and no undo is offered from it, nor from an older one. A file without a part

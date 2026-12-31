@@ -84,7 +84,7 @@ other behavior file.
 - **EXP-7.3.** Before a screen is implemented, the specification author MUST present its sketch
   (light and dark, phone and desktop) at a link that opens on a phone. The maintainer approves
   it, and it is committed in `spec/behavior/sketches/catalog/` as EXP-7.5 states. When the screen works, it is shown beside its sketch to
-  the maintainer; the image approved then is committed as the reference of the image test (TST-4.2).
+  the maintainer; the image approved then is committed as the reference of the image test, in the engines of TST-4.2.
 - **EXP-7.4.** Changing an approved screen requires showing the old and the new side by side to
   the maintainer.
 - **EXP-7.5.** **A sketch is the minimum.** The sketches approved for 0.3.0 are `spec/behavior/sketches/catalog/0.3.0.html`, one page that opens in a browser with
