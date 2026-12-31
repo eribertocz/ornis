@@ -112,7 +112,7 @@ ACS-5 applies instead.
 - **ACS-3.5.** **Confirmation.** These actions MUST be confirmed by a fresh sign-in of the acting
   administrator: name, lower or remove an administrator; change which group maps to a role; change
   the identity provider; restore a backup; delete the archive of a restore; open the installation to
-  the internet; add an internal range; change or turn off the outside copy of the seals; change the
+  other devices or to the internet; add an internal range; change or turn off the outside copy of the seals; change the
   backup folder or keep fewer backups; change the mail server; turn off the security rows at night;
   give a new registration link; remove a passkey of an administrator; activate an administrator; rotate keys; uninstall. `ornis`, as the relying party of the console (IDP-7),
   asks the provider with `max_age=0` and accepts only a token whose `auth_time` is at most 300
@@ -132,7 +132,7 @@ ACS-5 applies instead.
      through the old one first.
   It is sent after the action is done, and a mail that fails never stops nor undoes one.
 - **ACS-3.8.** **Review.** Every 182 days [Default] the console shows every administrator the list
-  of administrators with "Keep" or "Change" for each; the notice stays until one administrator
+  of administrators with "Change" for each and "Keep them all" for the list; the notice stays until one administrator
   answers. An administrator who has not signed in for 90 days [Default] gives a lasting notice to
   the others.
 

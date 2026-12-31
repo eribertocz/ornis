@@ -132,7 +132,7 @@ PRI-7), [`../delivery/runtime.md`](../delivery/runtime.md) (DLV-12).
   (ACS-3.5) and in the check of ACS-1.10, it looks for others. One that it does not know is removed at once, whoever its person is, the sessions of that person end, its open link is void, and administrators and
   that person receive `notice.passkey-removed`, solved when an administrator marks it as reviewed, which is an entry of the record. When two appear for one link, both are removed.
   The page of the second passkey opens only after a confirmation as that of ACS-3.5, made by the person whose passkey it will be, whatever its role: with only an open session, somebody else could make a passkey that `ornis`
-  takes as known. That person receives a mail (`mail.passkey-added`) where a mail server is configured, and the record has the entry `passkey.added`.
+  takes as known. The page of the provider does not come back, so the confirmation and that page open in another tab, and the page of the console waits until `ornis` sees the passkey. That person receives a mail (`mail.passkey-added`) where a mail server is configured, and the record has the entry `passkey.added`.
   The passkeys that `ornis` knows are never touched, so nobody is left outside. A restore brings the list and the provider of the same instant.
 
 ## IDP-5 Practical test of the bundled provider

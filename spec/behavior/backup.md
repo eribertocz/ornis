@@ -54,7 +54,7 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-1.10.** **Which folder it is.** When a folder is chosen, `ornis` writes in it `ornis-folder.json`, `{"version":1,"identifier":"<32 hexadecimal digits>"}`, drawn at random, and keeps the same in `backups.json`. Before each use both are
   compared, and with another or none the folder is not there (BKP-1.7): another disk may hold an `ornis-backups` of its own. The file says nothing of the installation, and proves nothing against somebody who has the disk: that is
   the work of the signature.
-- **BKP-1.11.** **The parts of `ornis`.** `ornis`: `configuration/` and `state/`, without `task.json`, `hold.json`, `lock`, `run.lock` and `reserve`, which are of the task that runs. `record`: `record.jsonl` and `record-head.json`, both of one instant, from a copy that `ornis` makes in its own exchange folder with no entry written meanwhile. `authority`:
+- **BKP-1.11.** **The parts of `ornis`.** `ornis`: `configuration/` and `state/`, without `task.json`, `hold.json`, `pause.json`, `lock`, `run.lock` and `reserve`, which are of the task that runs. `record`: `record.jsonl` and `record-head.json`, both of one instant, from a copy that `ornis` makes in its own exchange folder with no entry written meanwhile. `authority`:
   `root.pem` and `root-key.age`, which the backup helper asks of the issuing helper, and nothing without a local authority. `secrets`: a folder for each owner, the helpers included. `provider`: what its own command of export writes while it
   runs, by the method `commands`, and nothing when it is off.
 
@@ -169,6 +169,9 @@ Standard: the age file format (age-encryption.org/v1).
   with any other text is ignored. Typing and pasting are always beside it; without a camera, or without its permission, the page
   says so and goes to them. A photo is never asked for as a file, because it would leave the key on a disk. A signature that does not match the fingerprint is refused
   with `ORN_BKP_SIGNATURE_INVALID`; a wrong key with `ORN_BKP_KEY_WRONG`.
+  *Which file.* It is on the computer of Ornis, and the browser may be on another, so a file of the browser is never asked for. The page shows the backups of the folder in use, the latest good one first and already chosen, and the archives apart. "Choose another file" asks for a
+  folder of that computer, which is allowed as that of the backups (PRC-5.2, operation 8), and shows only the files of its `ornis-backups` with a name of this file: nothing else of a disk is ever listed. The name and the size are seen at once;
+  the moment, the version and the address, once the key opened the file and all of it was read.
 - **BKP-5.2.** A restore needs the confirmation of ACS-3.5. At the first start of a computer and
   in the rescue (ADM-5.3), where nobody can sign in, the one-time link, the recovery key and the
   fingerprint of BKP-5.1 take its place. Before it, `ornis` checks the room for the archive and for
@@ -196,7 +199,7 @@ Standard: the age file format (age-encryption.org/v1).
   token, voids every one-time link but the session that drives the restore, and applies again every
   removal, deactivation, lowering and removal of a passkey (ACS-6.4) of the record made after the
   instant X. When those entries are not available, as on a new computer, the same session shows the
-  list of people and roles, and the services open only after it is confirmed there. If applying
+  list of people and roles, and the services open only after it is confirmed there. Whoever is taken off the list is deactivated before a service opens, with an entry of the record: an administrator can activate that person later. If applying
   them would leave no active administrator (ACS-3.1), the services stay held until that session
   names an existing person or creates one, as ADM-5.3 does; the removal is applied then. A key
   rotated after X (SEC-5.1) is rotated again before the services open.
