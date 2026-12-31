@@ -110,6 +110,8 @@ export async function ready(page) {
 
 /** Every finding of axe-core for WCAG 2.2 AA and its good practices. */
 export async function findings(page) {
+  // A color on its way to another is none of the design: what moves ends first. What turns for ever, as a wait, does not count.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((one) => Number.isFinite(one.effect?.getComputedTiming().endTime)).map((one) => one.finished)));
   await page.evaluate(AXE);
   const results = await page.evaluate(() =>
     globalThis.axe.run(document, { resultTypes: ["violations"], runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] }),
