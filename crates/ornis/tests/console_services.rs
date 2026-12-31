@@ -162,20 +162,20 @@ fn adm_7_1_a_backup_that_the_weekly_test_holds_names_it() {
     let begun = body(&bench.give(&eva, ("POST", "/api/1/backups"), None));
     bench.ended(&eva, begun["task"].as_str().expect("a task"));
     let (go_on, goes_on) = channel::<()>();
+    let (is_there, there) = channel::<()>();
     let waits = Box::new(move || {
+        let _there = is_there.send(());
         let _end = goes_on.recv_timeout(Duration::from_secs(60));
     });
     *bench.world.happens.lock().expect("no panic") = Some(("check", waits));
     // The week ends.
     bench.clock.advance(Duration::from_secs(8 * 24 * 60 * 60));
     let eva = bench.enter("eva");
-    let task = (0..400).find_map(|_| {
-        std::thread::sleep(Duration::from_millis(10));
-        let answer = bench.give(&eva, ("POST", "/api/1/backups"), None);
-        let task = body(&answer)["task"].clone();
-        (answer.status == 409 && task["kind"] == "restore_test").then_some(task)
-    });
-    let task = task.expect("the test goes on");
+    // Pressed once the test is there: a backup that began before it would hold it.
+    there.recv_timeout(Duration::from_secs(60)).expect("the test goes on");
+    let answer = bench.give(&eva, ("POST", "/api/1/backups"), None);
+    let task = body(&answer)["task"].clone();
+    assert_eq!((answer.status, &task["kind"]), (409, &json!("restore_test")));
     assert_eq!(
         (task["task"].as_str().map(str::len), &task["expected_end"]),
         (Some(32), &Value::Null)

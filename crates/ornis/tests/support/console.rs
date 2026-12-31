@@ -28,10 +28,10 @@ use restores::rotating::backups::put;
 use restores::{ISSUER, Running, World};
 use serde_json::Value;
 use signing::Provider;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// How long a service of the tests may take to be ready.
 const PATIENCE: Duration = Duration::from_millis(600);
@@ -41,6 +41,8 @@ pub const ORIGIN: &str = "https://tejidos-admin.local:7443";
 /// The program while it follows the installation: what it does with the notices, in a thread as in `ornis run`.
 struct Program {
     has_ended: Arc<AtomicBool>,
+    /// How many times it looked at the notices.
+    looks: Arc<AtomicU64>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -62,7 +64,7 @@ pub struct Bench {
     pub running: Running,
     pub state: Arc<Mutex<State>>,
     pub log: MemoryLog,
-    _program: Program,
+    program: Program,
 }
 
 /// A browser: its cookies, and the token of its session.
@@ -228,7 +230,7 @@ impl Bench {
         console.put(Some(Arc::new(Reached::Whole(behind.clone()))));
         Self {
             console: Arc::new(console),
-            _program: follow(&state, (backups, seals), &clock, desk),
+            program: follow(&state, (backups, seals), &clock, desk),
             behind,
             provider,
             probe,
@@ -337,9 +339,14 @@ impl Bench {
         self.settle();
     }
 
-    /// Wait until the console sees the notices as they are now.
+    /// Wait until the console sees the notices as they are now: a look that began before may end without them, the next one has them.
     pub fn settle(&self) {
-        std::thread::sleep(Duration::from_millis(60));
+        let looks = || self.program.looks.load(Ordering::SeqCst);
+        let (enough, end) = (looks() + 2, Instant::now() + Duration::from_secs(60));
+        while looks() < enough {
+            assert!(Instant::now() < end, "the program does not look at its notices");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     pub fn now(&self) -> SystemTime {
@@ -366,7 +373,8 @@ fn follow(
     desk: Desk,
 ) -> Program {
     let has_ended = Arc::new(AtomicBool::new(false));
-    let (state, clock, ended) = (state.clone(), clock.clone(), has_ended.clone());
+    let looks = Arc::new(AtomicU64::new(0));
+    let (state, clock, ended, looked) = (state.clone(), clock.clone(), has_ended.clone(), looks.clone());
     let go_on = move || {
         let zone = Zone::named("America/Bogota").expect("a zone");
         while !ended.load(Ordering::SeqCst) {
@@ -375,11 +383,13 @@ fn follow(
             seals.follow(&mut state, clock.now(), &zone);
             desk.follow(&mut state, clock.now());
             drop(state);
+            looked.fetch_add(1, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(10));
         }
     };
     Program {
         has_ended,
+        looks,
         thread: Some(std::thread::spawn(go_on)),
     }
 }
