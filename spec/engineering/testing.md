@@ -50,6 +50,9 @@ the tests with people, and the machines they run on.
   help within its limit passes.
 - **TST-4.2.** Image tests compare with the approved reference of each engine within 0.1 % of
   pixels [Default]; how the console looks on each real system is checked by review.
+  - *Which images there are.* Each page that the maintainer approved as a page has its four (light and dark, phone and desktop) in every engine. A state that has a sketch of its own has the four in Chromium
+    and two in Firefox and WebKit: light on a phone, dark on a desktop. A state without a sketch has none: its test looks at what it says and does.
+  - *Which one has what* is a list beside the images. The test fails for an image without its line, for a line without its image, and for a sketch of a state that is in neither.
 - **TST-4.3.** Manual accessibility checklist, every release: keyboard only, NVDA on Windows,
   VoiceOver on macOS and iOS, TalkBack on Android, 200 % zoom.
 
