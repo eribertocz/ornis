@@ -7,6 +7,7 @@ use ornis_random::{Randomness, RandomnessError};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -80,6 +81,8 @@ struct Session {
     from: Option<IpAddr>,
     began: Duration,
     used: Duration,
+    /// The number of that use among those of every session: two of one instant have an order all the same.
+    turn: u64,
     waiting: Option<(Duration, Waiting)>,
     answer: Option<(Duration, Value)>,
 }
@@ -98,6 +101,7 @@ pub(crate) struct Sessions {
     clock: Arc<dyn Monotonic + Send + Sync>,
     randomness: Arc<dyn Randomness + Send + Sync>,
     places: Mutex<HashMap<Key, Place>>,
+    uses: AtomicU64,
 }
 
 impl Session {
@@ -130,6 +134,7 @@ impl Sessions {
             clock,
             randomness,
             places: Mutex::default(),
+            uses: AtomicU64::default(),
         }
     }
 
@@ -169,6 +174,7 @@ impl Sessions {
             from: None,
             began: now,
             used: now,
+            turn: self.uses.fetch_add(1, Ordering::SeqCst),
             waiting: None,
             answer: None,
         };
@@ -202,7 +208,10 @@ impl Sessions {
 
     /// The person used it now, with the device `from`.
     pub fn is_used(&self, key: SessionKey, from: Option<IpAddr>) {
-        self.change(key, |session, now| (session.used, session.from) = (now, from));
+        let turn = self.uses.fetch_add(1, Ordering::SeqCst);
+        self.change(key, |session, now| {
+            (session.used, session.turn, session.from) = (now, turn, from);
+        });
     }
 
     /// Whether it still is.
@@ -331,8 +340,8 @@ impl Sessions {
 /// them are too many, what is remembered of one that ended goes before any that is open.
 fn make_room(places: &mut HashMap<Key, Place>, person: &Person) {
     let used = |place: &Place| match place {
-        Place::Open(session) => (true, session.used),
-        Place::Closed(_, at) | Place::Leaving(_, at) => (false, *at),
+        Place::Open(session) => (true, session.used, session.turn),
+        Place::Closed(_, at) | Place::Leaving(_, at) => (false, *at, 0),
     };
     let own = |place: &Place| matches!(place, Place::Open(session) if session.is_of(person));
     while places.values().filter(|place| own(place)).count() >= MOST_OF_ONE {
