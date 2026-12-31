@@ -51,6 +51,8 @@ pub struct Program {
     pub backup_helper: Option<Arc<dyn ornis_local_call::Caller>>,
     pub restores: ornis::restore::Desk,
     pub openings: ornis::opening::Desk,
+    /// How the console listens: not at all, unless a test says it.
+    pub listen: ornis::console::Listen,
 }
 
 impl Program {
@@ -64,6 +66,7 @@ impl Program {
             backup_helper: None,
             restores: ornis::restore::Desk::default(),
             openings: ornis::opening::Desk::default(),
+            listen: Arc::new(|_| Err(std::io::ErrorKind::Unsupported.into())),
         }
     }
 
@@ -98,7 +101,7 @@ impl Program {
             openings: self.openings.clone(),
             console: ornis::console::ConsolePart::new(
                 ornis_console::Files::default(),
-                Arc::new(|_| Err(std::io::ErrorKind::Unsupported.into())),
+                self.listen.clone(),
                 Arc::new(ornis::console::SimulatedProbe::default()),
             ),
         };

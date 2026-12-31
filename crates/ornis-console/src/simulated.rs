@@ -20,6 +20,8 @@ pub struct Simulated {
     pub codes: BTreeMap<String, Option<SignedInAs>>,
     /// The roles of each subject now; none for one whose session ends.
     pub roles: BTreeMap<String, Option<Vec<ProductRole>>>,
+    /// How long the provider takes to answer a sign-in that begins.
+    pub takes: Duration,
     /// Whether the provider answers.
     pub is_away: bool,
     /// The operations that need a fresh sign-in.
@@ -66,6 +68,8 @@ impl Program for SimulatedProgram {
     type Attempt = String;
 
     fn begin(&self, fresh: Option<&Person>) -> Result<(String, String), Unavailable> {
+        let takes = self.state().takes;
+        std::thread::sleep(takes);
         let mut state = self.state();
         if state.is_away {
             return Err(Unavailable);

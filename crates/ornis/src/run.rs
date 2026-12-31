@@ -391,7 +391,6 @@ async fn go_on(
             }
         }
         people.assistants.go_on(engine, &mut state.board, parts.clock.now());
-        parts.console.look();
         if let Some(next) = follow_console(state, parts, stop.as_mut()).await {
             return next;
         }

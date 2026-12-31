@@ -14,6 +14,7 @@ use ornis_catalog::Catalogs;
 use ornis_clock::{Clock, Monotonic};
 use ornis_random::{Randomness, TaskIdentifier};
 use serde_json::Value;
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, PoisonError, RwLock};
 
 /// The headers of every answer (NET-4.6), which are those that the tests of the console use too.
@@ -27,6 +28,8 @@ pub struct Console<P: Program> {
     pub(crate) attempts: Attempts<P::Attempt>,
     pub(crate) clock: Arc<dyn Clock + Send + Sync>,
     pub(crate) site: Site,
+    /// How many ask for something without a session at this moment.
+    pub(crate) entering: AtomicUsize,
     files: Files,
     catalogs: Catalogs,
     headers: Vec<(String, String)>,
@@ -52,6 +55,7 @@ impl<P: Program> Console<P> {
             attempts: Attempts::new(monotonic, randomness.clone()),
             clock,
             site,
+            entering: AtomicUsize::new(0),
             files,
             catalogs: Catalogs::read().ok()?,
             headers: headers

@@ -10,10 +10,32 @@ use crate::problem::Refusal;
 use crate::program::{NotSignedIn, Person, Program, Returned, SignedIn};
 use crate::sessions::{Gone, SessionKey};
 use ornis_random::TaskIdentifier;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The cookie of a sign-in in progress.
 pub(crate) const IN_PROGRESS: &str = "__Host-ornis-sign-in";
 const HOME: &str = "/";
+
+/// The most that wait for the provider at a time without a session. It is fewer than what answers everybody, so that nobody from
+/// outside keeps those who work waiting while the provider is slow.
+const MOST: usize = 8;
+
+/// The place of one of them, until its answer.
+struct Place<'a>(&'a AtomicUsize);
+
+impl<'a> Place<'a> {
+    fn take(places: &'a AtomicUsize) -> Option<Self> {
+        let more = |taken: usize| (taken < MOST).then_some(taken + 1);
+        let taken = places.try_update(Ordering::SeqCst, Ordering::SeqCst, more);
+        taken.ok().map(|_| Self(places))
+    }
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
 
 /// The cookie `name` with `value`, that only the browser reads. `same_site` says from where it is sent.
 pub(crate) fn cookie(name: &str, value: &str, same_site: &str, seconds: Option<u64>) -> String {
@@ -36,6 +58,7 @@ impl<P: Program> Console<P> {
         asked: &Asked,
         identifier: TaskIdentifier,
     ) -> Result<Answer, Refusal> {
+        let _place = Place::take(&self.entering).ok_or(Refusal::failed())?;
         match operation.name.as_str() {
             "signIn" => {
                 let earlier = self.sessions.find(asked.cookie(COOKIE)).ok().map(|(key, _)| key);

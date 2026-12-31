@@ -11,6 +11,9 @@ use tokio::time::Instant;
 /// How often the program looks whether something was asked.
 const LOOK: Duration = Duration::from_millis(500);
 
+/// How often the console looks at its certificate, so that it comes soon after its first one.
+const CERTIFICATE: Duration = Duration::from_secs(2);
+
 /// Why the program does not wait any longer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Next {
@@ -70,8 +73,10 @@ pub(crate) async fn follow_console(
     let begun = Instant::now();
     loop {
         parts.console.desk.follow(state, parts.clock.now());
-        match next(parts, stop.as_mut(), rest(begun)).await {
+        parts.console.look();
+        match next(parts, stop.as_mut(), rest(begun).min(CERTIFICATE)).await {
             Some(Next::Told) => {}
+            None if !rest(begun).is_zero() => {}
             ended => return ended,
         }
     }

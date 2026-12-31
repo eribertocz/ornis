@@ -204,3 +204,31 @@ fn adm_1_11_case_15f_the_language_is_kept_by_the_browser_for_a_year_and_changes_
         assert_eq!(bench.session(&tomorrow)["language"], "es", "{wrong}");
     }
 }
+
+/// Whoever reaches the console may begin a sign-in: those who work do not wait for a provider that is slow.
+#[test]
+fn adm_1_4_many_sign_ins_at_a_time_with_a_slow_provider_leave_room_for_who_works() {
+    let bench = Bench::new();
+    let elena = bench.administrator();
+    bench.program.state().takes = Duration::from_millis(400);
+    let statuses: Vec<u16> = std::thread::scope(|scope| {
+        let ask = || bench.console.answer(&Browser::default().asks("GET", "/sign-in")).status;
+        let threads: Vec<_> = (0..32).map(|_| scope.spawn(ask)).collect();
+        assert_eq!(bench.session(&elena)["name"], "Name of elena");
+        threads
+            .into_iter()
+            .map(|thread| thread.join().expect("no panic"))
+            .collect()
+    });
+    let (begun, refused) = (
+        statuses.iter().filter(|one| **one == 303).count(),
+        statuses.iter().filter(|one| **one == 500).count(),
+    );
+    assert!((8..32).contains(&begun) && begun + refused == 32, "{statuses:?}");
+    // Each place is free again after its answer.
+    bench.program.state().takes = Duration::ZERO;
+    assert_eq!(
+        bench.console.answer(&Browser::default().asks("GET", "/sign-in")).status,
+        303
+    );
+}

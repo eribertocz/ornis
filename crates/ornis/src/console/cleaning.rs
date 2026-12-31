@@ -13,7 +13,7 @@ const GROUPS: usize = 4;
 const LONGEST_LINE: usize = 2_000;
 
 /// Takes away what must not leave: the words of this installation, and everything that looks like a secret or an address.
-pub(crate) struct Cleaner {
+pub struct Cleaner {
     /// The names of the persons and of the installation, in lower case, the longest first.
     names: Vec<String>,
 }
