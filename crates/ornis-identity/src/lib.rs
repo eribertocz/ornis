@@ -32,5 +32,5 @@ pub use plan::{
 pub use pocket_id::{PocketId, PocketIdPreparation, SecretSource, Way};
 pub use secret::Secret;
 pub use settings::{RELEASE, Settings, declared, undecided};
-pub use sign_in::{Attempt, RelyingParty, Send, SignInError};
+pub use sign_in::{Attempt, Granted, RelyingParty, Renewal, Send, SignInError};
 pub use simulated::{ProviderCopy, ProviderFault, SimulatedProvider};

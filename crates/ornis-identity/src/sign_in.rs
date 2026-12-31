@@ -4,13 +4,13 @@
 use crate::discovery::{Discovered, path_of};
 use crate::encoding::{code_challenge, form};
 use crate::exchange::{Answer, NoAnswer, Request};
-use crate::keys::{Expected, Identity, TokenRefused};
+use crate::keys::{Expected, Identity, Keys, TokenRefused};
 use crate::secret::Secret;
 use ornis_configuration::HttpsAddress;
 use ornis_random::{Randomness, RandomnessError};
 use serde::Deserialize;
 use std::fmt;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// Sends a request to the host of an address, with the limits of the provider in use.
 pub type Send<'a> = &'a dyn Fn(&HttpsAddress, &Request) -> Result<Answer, NoAnswer>;
@@ -80,6 +80,43 @@ pub struct RelyingParty {
 #[derive(Deserialize)]
 struct Tokens {
     id_token: String,
+    expires_in: Option<u64>,
+    refresh_token: Option<String>,
+}
+
+/// What a sign-in gave, or its renewal.
+#[derive(Clone, Debug)]
+pub struct Granted {
+    /// Who signed in.
+    pub identity: Identity,
+    /// How long it lasts: as the access token, or as the ID token when the provider does not say it (ACS-4.2).
+    pub lasts: Duration,
+    /// What renews it, when the provider gave something.
+    pub renewal: Option<Renewal>,
+}
+
+/// What renews a sign-in: it is only in the memory.
+#[derive(Clone, Debug)]
+pub struct Renewal {
+    refresh: Secret,
+    nonce: Secret,
+}
+
+/// Looks at a token with the keys of a provider.
+type Verify = fn(&Keys, &str, Expected<'_>) -> Result<Identity, TokenRefused>;
+
+/// What `tokens` give, whose person is `identity`. A provider that gives no new refresh token lets the one of `before` be used again.
+fn granted(tokens: Tokens, identity: Identity, before: Option<&Secret>, nonce: &Secret, now: SystemTime) -> Granted {
+    let refresh = tokens.refresh_token.map(Secret::new).or_else(|| before.cloned());
+    let left = || identity.ends.duration_since(now).unwrap_or_default();
+    Granted {
+        lasts: tokens.expires_in.map_or_else(left, Duration::from_secs),
+        renewal: refresh.map(|refresh| Renewal {
+            refresh,
+            nonce: nonce.clone(),
+        }),
+        identity,
+    }
 }
 
 impl RelyingParty {
@@ -105,18 +142,18 @@ impl RelyingParty {
         format!("{begins}{separator}{}", form(&fields))
     }
 
-    /// Who signed in, when `attempt` came back with `state` and `code`. The keys are read again when none of
-    /// those that are known signed the token, because a provider changes them.
+    /// Who signed in, when `attempt` came back with `state` and `code`; without a code the person or the provider refused it.
     pub fn finish(
         &mut self,
         attempt: &Attempt,
-        (state, code): (&str, &str),
+        (state, code): (&str, Option<&str>),
         send: Send<'_>,
         now: SystemTime,
-    ) -> Result<Identity, SignInError> {
+    ) -> Result<Granted, SignInError> {
         if state != attempt.state.expose() {
             return Err(SignInError::OtherState);
         }
+        let code = code.ok_or(SignInError::Refused)?;
         let mut fields = vec![
             ("grant_type", "authorization_code"),
             ("code", code),
@@ -124,31 +161,60 @@ impl RelyingParty {
             ("client_id", self.client.as_str()),
             ("code_verifier", attempt.verifier.expose()),
         ];
+        let tokens = self.ask(&mut fields, send)?;
+        let expected = (Keys::verify as Verify, attempt.nonce.expose());
+        let identity = self.identity(&tokens.id_token, expected, send, now)?;
+        Ok(granted(tokens, identity, None, &attempt.nonce, now))
+    }
+
+    /// The same person as the provider knows it now, with `renewal`. Whoever asks compares who it is.
+    pub fn renew(&mut self, renewal: &Renewal, send: Send<'_>, now: SystemTime) -> Result<Granted, SignInError> {
+        let mut fields = vec![
+            ("grant_type", "refresh_token"),
+            ("refresh_token", renewal.refresh.expose()),
+            ("client_id", self.client.as_str()),
+        ];
+        let tokens = self.ask(&mut fields, send)?;
+        let expected = (Keys::verify_renewed as Verify, renewal.nonce.expose());
+        let identity = self.identity(&tokens.id_token, expected, send, now)?;
+        Ok(granted(tokens, identity, Some(&renewal.refresh), &renewal.nonce, now))
+    }
+
+    /// Ask the provider for tokens with `fields`.
+    fn ask<'a>(&'a self, fields: &mut Vec<(&'a str, &'a str)>, send: Send<'_>) -> Result<Tokens, SignInError> {
         fields.extend(self.secret.iter().map(|secret| ("client_secret", secret.expose())));
-        let answer = send(&self.provider.token, &posted(&self.provider.token, &fields));
+        let answer = send(&self.provider.token, &posted(&self.provider.token, fields));
         let answer = answer.map_err(|_| SignInError::Unreachable)?;
         if answer.status != 200 {
             return Err(SignInError::Refused);
         }
-        let tokens: Tokens = serde_json::from_slice(&answer.body).map_err(|_| SignInError::Refused)?;
-        match self.verify(&tokens.id_token, attempt, now) {
-            Err(TokenRefused::UnknownKey) => {
-                self.read_keys(send)?;
-                self.verify(&tokens.id_token, attempt, now).map_err(SignInError::Token)
-            }
-            verified => verified.map_err(SignInError::Token),
-        }
+        serde_json::from_slice(&answer.body).map_err(|_| SignInError::Refused)
     }
 
-    fn verify(&self, token: &str, attempt: &Attempt, now: SystemTime) -> Result<Identity, TokenRefused> {
-        let expected = Expected {
-            issuer: &self.provider.issuer,
-            client: &self.client,
-            nonce: attempt.nonce.expose(),
-            groups_claim: &self.groups_claim,
-            now,
+    /// Who `token` is of. The keys are read again when none of those that are known signed it, because a provider changes them.
+    fn identity(
+        &mut self,
+        token: &str,
+        (verify, nonce): (Verify, &str),
+        send: Send<'_>,
+        now: SystemTime,
+    ) -> Result<Identity, SignInError> {
+        let verified = |party: &Self| {
+            let expected = Expected {
+                issuer: &party.provider.issuer,
+                client: &party.client,
+                nonce,
+                groups_claim: &party.groups_claim,
+                now,
+            };
+            verify(&party.provider.keys, token, expected)
         };
-        self.provider.keys.verify(token, expected)
+        let first = verified(self);
+        if first == Err(TokenRefused::UnknownKey) {
+            self.read_keys(send)?;
+            return verified(self).map_err(SignInError::Token);
+        }
+        first.map_err(SignInError::Token)
     }
 
     fn read_keys(&mut self, send: Send<'_>) -> Result<(), SignInError> {
@@ -158,9 +224,7 @@ impl RelyingParty {
             ..Request::default()
         };
         let answer = send(&self.provider.keys_at, &request).map_err(|_| SignInError::Unreachable)?;
-        let keys = (answer.status == 200)
-            .then(|| crate::keys::Keys::read(&answer.body))
-            .flatten();
+        let keys = (answer.status == 200).then(|| Keys::read(&answer.body)).flatten();
         self.provider.keys = keys.ok_or(SignInError::Unreachable)?;
         Ok(())
     }
