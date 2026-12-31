@@ -88,7 +88,7 @@ other behavior file.
 - **EXP-7.4.** Changing an approved screen requires showing the old and the new side by side to
   the maintainer.
 - **EXP-7.5.** **A sketch is the minimum.** The sketches approved for 0.3.0 are `spec/behavior/sketches/catalog/0.3.0.html`, one page that opens in a browser with
-  no network (decision 66). A real screen asks the person for no more questions, actions or typing than its sketch, and shows
+  no network (decision 66). Its last group, "Version 0.4.0: update Ornis", has those approved for the versions, the upgrade and the return of 0.4.0. A real screen asks the person for no more questions, actions or typing than its sketch, and shows
   every state and way out that the sketch has. It may be better: a difference that a person sees follows EXP-7.4. Its sentences in both languages
   are those of the sketch, except where a rule or [`../reference/texts.md`](../reference/texts.md) gives the text. Where a sketch and a rule differ, the rule
   wins, and the difference is a `spec-defect`. What the page marks as only in the sketch, its data, and the screen named as set aside are not part of the product.

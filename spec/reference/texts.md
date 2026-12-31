@@ -83,6 +83,11 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.link-used.next` | | "Each link is used only once and expires. Ask whoever invited you for a new one. If you did not use it, tell them that too." | "Cada enlace se usa una sola vez y vence. Pida uno nuevo a quien le invitó. Si usted no lo usó, dígaselo también." |
 | `error.link-expired.happened` | `ORN_IDP_LINK_EXPIRED` | "This link no longer works." | "Este enlace ya no sirve." |
 | `error.link-expired.next` | | "Each link is used only once and expires. Ask whoever invited you for a new one." | "Cada enlace se usa una sola vez y vence. Pida uno nuevo a quien le invitó." |
+| `error.sign-in-failed.happened` | | "Ornis could not complete the sign-in." | "Ornis no pudo completar el inicio de sesión." |
+| `error.sign-in-failed.next` | | "Try again. If it happens again, tell an administrator or check, on the computer of Ornis, that the sign-in works." | "Inténtelo de nuevo. Si vuelve a pasar, avise a un administrador o compruebe, en la computadora de Ornis, que el inicio de sesión funciona." |
+| `sign-in.again` | | "Sign in again" | "Entrar de nuevo" |
+| `sign-in.go-on` | | "Continue" | "Continuar" |
+| `sign-in.identifier` | | "Identifier" | "Identificador" |
 | `error.not-oidc.happened` | `ORN_IDP_NOT_OIDC` | "That address does not offer a sign-in that Ornis can use (OpenID Connect)." | "Esa dirección no ofrece un inicio de sesión que Ornis pueda usar (OpenID Connect)." |
 | `error.not-oidc.next` | | "Check the address, or choose another way to sign in." | "Compruebe la dirección o elija otra forma de entrar." |
 | `error.issuer-mismatch.happened` | `ORN_IDP_ISSUER_MISMATCH` | "The provider at that address says that its address is another one: {issuer}." | "El proveedor de esa dirección dice que la suya es otra: {issuer}." |

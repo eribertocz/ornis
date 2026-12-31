@@ -18,7 +18,7 @@ connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
 - **CFG-1.2.** Secrets are never values in that file: it holds references to the secret places
   (SEC-2.1). A reference is `secret:<name>`, with lower-case letters, digits and hyphens; anything else in a
   key that takes one is `ORN_CFG_INVALID`, without its value.
-- **CFG-1.3.** **Forms of the values.** `installation.name` as NET-2.1; `roles.<role>`, only the roles of
+- **CFG-1.3.** **Forms of the values.** `installation.name` as NET-2.1; `installation.organization`, the name as the person wrote it at the first start, only to be shown, 1 to 100 characters without control characters; `roles.<role>`, only the roles of
   ACS-1.1; `identity.issuer` and `network.proxy`, an `https` address without user, password, query or
   fragment; `mail.server`, `host` or `host:port`, 465 when absent; `address.dns_provider`, lower-case
   letters, digits and hyphens; `backup.folder`, an absolute path.
@@ -34,6 +34,7 @@ connection `ornis` may open. A connection outside CFG-3 is a defect (ENG-1.14).
 | Those with a list of values in CFG-2 | Each value between double quotes, in the order of CFG-2, separated by a comma and a space |
 | Those that are `true` or `false` | `true, false` |
 | `installation.name` | `"ornis-company"` |
+| `installation.organization` | `"Example Company"` |
 | `address.domain`, `address.dns_zone` | `"company.example"` |
 | `address.dns_key_name` | `"ornis-key.company.example"` |
 | `address.dns_provider` | `"rfc2136"` |
@@ -81,6 +82,7 @@ These keys are added by the issue that uses them, and are unknown (CFG-1.1) unti
 
 | Key | Type | Default | Rule |
 |---|---|---|---|
+| `installation.organization` | text | `installation.name` | INS-6.1 |
 | `address.acme_directory` | HTTPS address | `https://acme-v02.api.letsencrypt.org/directory` | NET-3.1 |
 | `address.dns_server` | `host` or `host:port` | port 53 | NET-3.2 |
 | `address.dns_zone` | DNS name | — | NET-3.2 |
