@@ -3,6 +3,7 @@
 use super::choosing::{Chosen, Followed};
 use super::kept::{Backups as Known, Ended, KeptBackup};
 use super::making::{Backups, NotMade};
+use super::running::Doing;
 use super::told::{told_of, told_of_test};
 use crate::console::engine_of;
 use crate::network::Change;
@@ -12,9 +13,9 @@ use ornis_random::TaskIdentifier;
 use ornis_record::Actor;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Engine, Failure};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, SystemTime};
 
 /// How often a person is asked to try the recovery key (BKP-3.2).
@@ -59,6 +60,8 @@ pub(super) struct Worker {
     pub backups: Backups,
     pub engine: Engine,
     pub is_busy: Arc<AtomicBool>,
+    /// What the schedule asked for.
+    pub doing: Doing,
     /// The folder of the configuration, until it is in use.
     pub chosen: Option<Chosen>,
     /// Whether `ornis` has to start again to see it.
@@ -156,6 +159,7 @@ impl Worker {
             Order::Backup(actor, limit) => self.make(&actor, limit),
             Order::Test => told_of_test(&self.backups.test(None), false),
         };
+        *self.doing.lock().unwrap_or_else(PoisonError::into_inner) = None;
         self.is_busy.store(false, Ordering::SeqCst);
         changes
     }

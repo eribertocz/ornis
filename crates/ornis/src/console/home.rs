@@ -96,7 +96,7 @@ impl Behind {
     }
 
     /// The modules that the pause of a person stopped, and since when.
-    fn pause(&self) -> Option<(SystemTime, Vec<String>)> {
+    pub(super) fn pause(&self) -> Option<(SystemTime, Vec<String>)> {
         let pause = paused(self.engine.disk.as_ref()).ok()??;
         Some((pause.since, pause.services.into_iter().collect()))
     }
@@ -151,7 +151,8 @@ pub(super) fn installation(behind: &Behind, call: &Call, _: Option<&Fresh>) -> R
         .seen_by(&viewer)
         .iter()
         .any(|notice| is_of_a_certificate(&notice.cause));
-    let (active, administrators) = behind.entrance.count();
+    let people = behind.entrance.count();
+    let people = people.map(|(active, administrators)| json!({ "active": active, "administrators": administrators }));
     let named = |actor: &Actor| behind.doer(actor, &call.person);
     let task = behind
         .tasks
@@ -162,7 +163,7 @@ pub(super) fn installation(behind: &Behind, call: &Call, _: Option<&Fresh>) -> R
         "checked": moment(checked, &zone),
         "services": pieces.iter().map(|piece| written_piece(piece, &zone)).collect::<Vec<_>>(),
         "backups": behind.backups(now, &zone),
-        "people": { "active": active, "administrators": administrators },
+        "people": people,
         "certificate": if asks { "attention" } else { "current" },
         "version": env!("CARGO_PKG_VERSION"),
         "notices": behind.notices(&viewer, behind.catalog(&call.language)?),

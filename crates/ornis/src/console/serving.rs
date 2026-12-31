@@ -1,11 +1,12 @@
 //! The console while the program runs: it listens from the moment that it has its certificate, takes each new one without
 //! closing a connection, and goes on between two starts of what is behind it.
 
-use super::behind::{Reached, Surroundings};
+use super::behind::{Behind, Reached, Shown, Surroundings};
 use super::desk::Desk;
 use super::pieces::{Following, Probe};
+use super::tasks::BegunTasks;
 use ornis_clock::Monotonic;
-use ornis_console::{Console, Files, Limits, Site, serve};
+use ornis_console::{Console, Files, Limits, Program, Site, serve};
 use rustls::ServerConfig;
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
@@ -49,6 +50,10 @@ struct Kept {
     console: Option<(Site, Arc<Console<Reached>>)>,
     serving: Option<Serving>,
     probes: Option<Following>,
+    /// What follows the installation, while it does.
+    behind: Option<Arc<Behind>>,
+    begun: BegunTasks,
+    shown: Arc<Shown>,
 }
 
 /// What the program has of its console, from its start to its end.
@@ -89,8 +94,8 @@ fn tls_of(files: &[Vec<u8>]) -> Option<ServerConfig> {
 }
 
 /// Serve `console` in a thread of its own until `stop` is dropped.
-fn begin(
-    console: Arc<Console<Reached>>,
+fn begin<P: Program>(
+    console: Arc<Console<P>>,
     listener: TcpListener,
     tls: watch::Receiver<Arc<ServerConfig>>,
     mut stop: oneshot::Receiver<()>,
@@ -144,7 +149,7 @@ impl ConsolePart {
         &self,
         place: Place,
         (doors, monotonic): (&Surroundings, &Arc<dyn Monotonic + Send + Sync>),
-        program: Reached,
+        behind: Arc<Behind>,
         probes: Option<Following>,
     ) {
         let mut kept = self.kept();
@@ -155,7 +160,8 @@ impl ConsolePart {
             Console::new(place.site.clone(), self.files.clone(), clocks, doors.randomness.clone()).map(Arc::new)
         });
         let Some(console) = console else { return };
-        console.put(Some(Arc::new(program)));
+        console.put(Some(Arc::new(Reached::Whole(behind.clone()))));
+        kept.behind = Some(behind);
         kept.console = Some((place.site.clone(), console));
         if kept.serving.as_ref().is_some_and(|serving| serving.place != place) {
             kept.serving = None;
@@ -197,12 +203,21 @@ impl ConsolePart {
         }
     }
 
-    /// Nothing is behind the console any more: it goes on answering that it cannot, until another start.
-    pub(crate) fn leave(&self) {
+    /// What outlives one run of what is behind the console: the tasks that it began, and what it showed.
+    pub(super) fn remembered(&self) -> (BegunTasks, Arc<Shown>) {
+        let kept = self.kept();
+        (kept.begun.clone(), kept.shown.clone())
+    }
+
+    /// Nothing follows the installation any more. When the program `goes_on` with a task that nothing may follow, the console shows
+    /// its progress; otherwise it answers that it cannot.
+    pub(crate) fn leave(&self, goes_on: bool) {
         let mut kept = self.kept();
         kept.probes = None;
+        let behind = kept.behind.take().filter(|_| goes_on);
+        let meanwhile = behind.map(|behind| Reached::Whole(behind).meanwhile());
         if let Some((_, console)) = &kept.console {
-            console.put(None);
+            console.put(meanwhile.map(Arc::new));
         }
     }
 

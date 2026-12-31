@@ -155,6 +155,8 @@ pub struct Pieces {
     probe: Arc<dyn Probe>,
     clock: Arc<dyn Clock + Send + Sync>,
     known: Arc<Mutex<Known>>,
+    /// One look at a time.
+    looking: Arc<Mutex<()>>,
 }
 
 impl Pieces {
@@ -165,6 +167,7 @@ impl Pieces {
             probe,
             clock,
             known: Arc::default(),
+            looking: Arc::default(),
         }
     }
 
@@ -173,22 +176,33 @@ impl Pieces {
         self.services.modules()
     }
 
-    /// Run every probe once.
+    /// Whether `service` works at this moment.
+    pub fn works(&self, service: &Hosted) -> bool {
+        let status = self.services.manager.status(&service.service);
+        status.is_ok_and(|status| status.phase == Phase::Running) && self.probe.answers(service)
+    }
+
+    /// Why `service` does not work.
+    pub(super) fn cause_of(&self, service: &Hosted) -> DownCause {
+        let status = self.services.manager.status(&service.service);
+        status.map_or(DownCause::Unknown, |status| cause_of(service, status))
+    }
+
+    /// Run every probe once. What was known stays there until the end, so that nobody sees fewer pieces meanwhile.
     pub fn look(&self) {
-        let mut seen = std::mem::take(&mut self.known.lock().unwrap_or_else(PoisonError::into_inner).seen);
+        let _alone = self.looking.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut seen = self.known.lock().unwrap_or_else(PoisonError::into_inner).seen.clone();
         let modules = self.services.modules();
         seen.retain(|module, _| modules.iter().any(|(known, _)| known == module));
         for (module, hosted) in modules {
-            let status = self.services.manager.status(&hosted.service);
-            let runs = status.as_ref().is_ok_and(|status| status.phase == Phase::Running);
             let piece = seen.entry(module).or_default();
-            if runs && self.probe.answers(&hosted) {
+            if self.works(&hosted) {
                 *piece = Seen::default();
                 continue;
             }
             piece.failures = piece.failures.saturating_add(1);
             piece.since = piece.since.or_else(|| Some(self.clock.now()));
-            piece.cause = Some(status.map_or(DownCause::Unknown, |status| cause_of(&hosted, status)));
+            piece.cause = Some(self.cause_of(&hosted));
         }
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         *known = Known {

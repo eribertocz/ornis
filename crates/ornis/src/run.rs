@@ -189,7 +189,7 @@ async fn run_once(
     let running = (network.as_ref(), &mut people);
     let next = go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
-    parts.console.leave();
+    parts.console.leave(next != Next::Stop);
     if next == Next::Stop {
         return Ended::With(STOPPED);
     }

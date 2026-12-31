@@ -7,13 +7,15 @@ use ornis_clock::Clock;
 use ornis_configuration::HttpsAddress;
 use ornis_console::{Fresh, Held, Look, NotSignedIn, Person, Refusal, Returned, SignedIn, Unavailable};
 use ornis_identity::exchange::{LocalProvider, Request};
-use ornis_identity::{Attempt, Discovered, Granted, Identity, NotRecognized, RelyingParty, SignInError, bundled};
+use ornis_identity::{
+    Attempt, Discovered, Granted, Identity, NotRecognized, RelyingParty, SignInError, TokenRefused, bundled,
+};
 use ornis_random::Randomness;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-/// Why nobody is told more of an error of the people: the person reads its code.
-pub(super) fn refusal_of(error: &PeopleError) -> Refusal {
+/// Why nobody is told more of an error of the people: the person reads its code. `busy` is the task that runs now.
+pub(super) fn refusal_of(error: &PeopleError, busy: impl FnOnce() -> Refusal) -> Refusal {
     let code = error.code().map(|code| code.as_str());
     match error {
         PeopleError::NotAllowed => Refusal::not_allowed(),
@@ -23,7 +25,7 @@ pub(super) fn refusal_of(error: &PeopleError) -> Refusal {
             let refusal = Refusal::new(409);
             code.map_or(refusal.clone(), |code| refusal.with_code(code))
         }
-        PeopleError::Task(ornis_task::TaskError::Busy(_)) => Refusal::busy(None),
+        PeopleError::Task(ornis_task::TaskError::Busy(_)) => busy(),
         _ => Refusal::failed(),
     }
 }
@@ -45,8 +47,8 @@ pub trait Entrance: Send + Sync {
     /// The name of the person (`issuer`, `subject`), when it is known, also of one that was removed.
     fn name_of(&self, issuer: &str, subject: &str) -> Option<String>;
 
-    /// The persons that can sign in, and the administrators among them, when `ornis` knows them.
-    fn count(&self) -> (usize, usize);
+    /// The persons that can sign in, and the administrators among them; `None` when only their provider knows them.
+    fn count(&self) -> Option<(usize, usize)>;
 
     /// Take `fresh` as the confirmation of `action`, which is on nobody, by `person` (ACS-3.5).
     fn authorize(&self, action: ConfirmedAction, person: &Person, fresh: &Fresh) -> Result<Authorized, Refusal>;
@@ -104,8 +106,13 @@ impl Party {
     ) -> Result<Granted, NotSignedIn> {
         let mut party = self.with(discover).map_err(|_| NotSignedIn::Unavailable)?;
         let granted = ask(&mut party);
-        // Its keys may be others by now; after a failure its document is asked for again.
-        self.remember(granted.is_ok().then_some(party.provider));
+        // Its document is asked for again only when it does not answer, or when its keys are others: nobody makes that happen from
+        // outside with a wrong return.
+        let is_stale = matches!(
+            granted,
+            Err(SignInError::Unreachable | SignInError::Token(TokenRefused::UnknownKey))
+        );
+        self.remember((!is_stale).then_some(party.provider));
         granted.map_err(|error| match error {
             SignInError::OtherState => NotSignedIn::OtherReturn,
             SignInError::Unreachable => NotSignedIn::Unavailable,
@@ -208,7 +215,7 @@ impl Entrance for Bundled {
     fn finish(&self, attempt: &Attempt, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
         let send = |_: &HttpsAddress, request: &Request| self.way.exchange(request);
         let discover = || self.discover();
-        let came = (returned.state, returned.code);
+        let came = (returned.state, Some(returned.code));
         let granted = self
             .party
             .ask(&discover, |party| party.finish(attempt, came, &send, self.clock.now()))?;
@@ -261,10 +268,10 @@ impl Entrance for Bundled {
         self.known(issuer, subject).map(|known| known.name)
     }
 
-    fn count(&self) -> (usize, usize) {
+    fn count(&self) -> Option<(usize, usize)> {
         let people = self.service.people();
         let active = people.present().filter(|person| person.group().is_some()).count();
-        (active, people.active_administrators())
+        Some((active, people.active_administrators()))
     }
 
     fn authorize(&self, action: ConfirmedAction, person: &Person, fresh: &Fresh) -> Result<Authorized, Refusal> {
@@ -272,7 +279,7 @@ impl Entrance for Bundled {
         let confirmed = self
             .service
             .confirm((action, None), &subject, &fresh.sign_in, fresh.asked);
-        let confirmed: Confirmed = confirmed.map_err(|error| refusal_of(&error))?;
+        let confirmed: Confirmed = confirmed.map_err(|error| refusal_of(&error, || Refusal::busy(None)))?;
         let authorized = self.service.authorize(&confirmed, action);
         authorized.map_err(|_| Refusal::unconfirmed())
     }

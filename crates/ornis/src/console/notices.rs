@@ -2,7 +2,7 @@
 
 use super::behind::Behind;
 use super::desk::Ask;
-use super::entering::{asker_of, refusal_of};
+use super::entering::asker_of;
 use super::wishes::{item_of, stable_name};
 use crate::network::Change;
 use crate::not_wanted::Wish;
@@ -168,7 +168,7 @@ pub(super) fn answer(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<
         }
         (Reply::NotWanted, Some(item)) => {
             behind.wish(call, item, Wish::NotWanted)?;
-            behind.solved(&notice.cause)?;
+            behind.solved(&notice.cause);
         }
         (Reply::Reviewed, _) if is_reviewable(&notice.cause) => return behind.review(call, &notice.cause),
         (Reply::NotWanted | Reply::Reviewed, _) => return Err(Refusal::absent()),
@@ -180,27 +180,28 @@ pub(super) fn answer(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<
 /// `reopenNotice`.
 pub(super) fn reopen(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let name = call.value("notice");
-    let answered = behind.shown.names.answered(name);
     if let Some((item, cause)) = behind.refused_as(call, name) {
         behind.wish(call, item, Wish::Undone)?;
         // What it recommends may have been done meanwhile.
-        if !behind.is_asked(&call.person, item) {
-            return Ok(Given::default());
+        if behind.is_asked(&call.person, item) {
+            behind.tell(Change::Found(cause));
         }
-        let shown = answered.map_or(Ask::Change(Change::Found(cause)), Ask::Reopen);
-        return behind.asked(shown);
+        return Ok(Given::default());
     }
-    behind.asked(Ask::Reopen(answered.ok_or(Refusal::absent())?))
+    let answered = behind.shown.names.answered(name).ok_or(Refusal::absent())?;
+    let is_there = behind.desk.ask(Ask::Reopen(answered, Behind::viewer(&call.person)))?;
+    is_there.then(Given::default).ok_or(Refusal::absent())
 }
 
 impl Behind {
-    fn asked(&self, ask: Ask) -> Result<Given, Refusal> {
-        let is_done = self.desk.ask(ask)?;
-        is_done.then_some(Given::default()).ok_or(Refusal::failed())
+    /// Change the notices for something that is already written: that is what was asked, and it is done. When the program cannot
+    /// change them now, its next look does.
+    pub(super) fn tell(&self, change: Change) {
+        let _later = self.desk.ask(Ask::Change(change));
     }
 
-    fn solved(&self, cause: &Cause) -> Result<Given, Refusal> {
-        self.asked(Ask::Change(Change::Solved(cause.clone())))
+    fn solved(&self, cause: &Cause) {
+        self.tell(Change::Solved(cause.clone()));
     }
 
     /// The person found out what `cause` says (IDP-4.11, BKP-2.11).
@@ -216,7 +217,8 @@ impl Behind {
             }
             _ => people.review_recovery_key(&asker),
         };
-        reviewed.map_err(|error| refusal_of(&error))?;
-        self.solved(cause)
+        reviewed.map_err(|error| self.refusal_of(&error))?;
+        self.solved(cause);
+        Ok(Given::default())
     }
 }

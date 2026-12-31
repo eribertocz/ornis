@@ -114,6 +114,12 @@ fn of_document(file: &'static str) -> impl Fn(DocumentError) -> IdentityError {
 }
 
 impl Places {
+    /// A new way to the bundled provider `host`, which answers one question at a time.
+    fn way(&self, outbound: Arc<Outbound>, host: Host, port: u16) -> Arc<dyn LocalProvider> {
+        let (issuing, randomness) = (self.issuing.clone(), self.randomness.clone());
+        Arc::new(Reached::new(outbound, Endpoint { host, port }, issuing, randomness))
+    }
+
     /// What the people and their tasks share, with the service of the provider; `None` when this installation
     /// does not use the bundled one (IDP-1.1), or has no name yet.
     fn shared(&self) -> Result<Option<Provided>, IdentityError> {
@@ -126,12 +132,8 @@ impl Places {
         let (Some(host), Some(outbound)) = (Host::parse(&name), outbound(&self.configuration, Some(port))) else {
             return Ok(None);
         };
-        let way: Arc<dyn LocalProvider> = Arc::new(Reached::new(
-            outbound,
-            Endpoint { host, port },
-            self.issuing.clone(),
-            self.randomness.clone(),
-        ));
+        // Those who sign in have a way of their own: whoever does it slowly holds no question about a role.
+        let [way, of_sign_ins] = [(); 2].map(|()| self.way(outbound.clone(), host.clone(), port));
         let layout = self.office.layout();
         let updater = self.office.updater.clone();
         let secrets = OwnSecrets::new(&layout.secrets(Owner::Ornis), updater, self.randomness.clone());
@@ -162,7 +164,7 @@ impl Places {
         let preparation = Arc::new(move |key| {
             Box::new(PocketIdPreparation::new(Way::new(prepared.clone(), &issuer), key)) as Box<dyn Preparation>
         });
-        Ok(Some((shared, Arc::new(run), preparation, way)))
+        Ok(Some((shared, Arc::new(run), preparation, of_sign_ins)))
     }
 
     /// What `read` says of the installed row.

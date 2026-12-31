@@ -22,7 +22,7 @@ use ornis_clock::{Clock, FixedZone, HourOfDay, ManualClock, Zone};
 use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
 use ornis_durable::{Disk, FileName, MemoryLog};
-use ornis_notices::Cause;
+use ornis_notices::{Cause, Person, Role, Viewer};
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use restores::rotating::backups::put;
 use restores::{ISSUER, Running, World};
@@ -127,6 +127,17 @@ impl Browser {
     }
 }
 
+/// `subject`, an administrator, as who sees the notices.
+pub fn viewer(subject: &str) -> Viewer {
+    Viewer {
+        person: Person {
+            issuer: ISSUER.to_owned(),
+            subject: subject.to_owned(),
+        },
+        roles: [Role::Administrator].into(),
+    }
+}
+
 impl Bench {
     /// One whose administrator is Eva.
     pub fn new(test: &str) -> Self {
@@ -192,7 +203,7 @@ impl Bench {
                 Arc::new(clock.clone()),
             ),
             office,
-            tasks: Tasks::new(engine.disk.clone(), engine.record.clone(), Arc::new(clock.clone())),
+            tasks: Tasks::new(engine.disk.clone(), Arc::new(clock.clone()), Default::default()),
             engine,
             backups: Some(running.backups.clone()),
             maker: Some(maker),
@@ -214,7 +225,7 @@ impl Bench {
         let clocks = (Arc::new(clock.clone()) as _, Arc::new(clock.clone()) as _);
         let site = Site::new(host, 7443);
         let console = Console::new(site, files, clocks, Arc::new(SystemRandomness)).expect("a document");
-        console.put(Some(Arc::new(Reached(behind.clone()))));
+        console.put(Some(Arc::new(Reached::Whole(behind.clone()))));
         Self {
             console: Arc::new(console),
             _program: follow(&state, (backups, seals), &clock, desk),
@@ -232,6 +243,16 @@ impl Bench {
     /// End this program and start another one on the same computer.
     pub fn again(self) -> Self {
         Self::of(self.leave())
+    }
+
+    /// The program does a task that nothing may follow.
+    pub fn meanwhile(&self) {
+        self.console.put(Some(Arc::new(self.reached().meanwhile())));
+    }
+
+    /// The program as the console asks it.
+    pub fn reached(&self) -> Reached {
+        Reached::Whole(self.behind.clone())
     }
 
     /// End this program: what is left is the computer.

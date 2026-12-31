@@ -35,6 +35,8 @@ pub struct Known {
     /// How many times somebody renewed, or tried it.
     pub renewed: usize,
     made: usize,
+    /// How many times its document was asked for.
+    pub read: usize,
     /// Members that every token has besides the usual ones, or in their place.
     pub claims: BTreeMap<String, Value>,
     /// Whether it does not answer.
@@ -163,6 +165,7 @@ impl Provider {
         if self.known().is_away {
             return Err(NoAnswer::Silent);
         }
+        self.known().read += usize::from(target.starts_with("/.well-known"));
         let issuer = &self.issuer;
         let (status, body) = match target {
             "/.well-known/openid-configuration" => (

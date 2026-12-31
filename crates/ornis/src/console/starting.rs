@@ -2,29 +2,45 @@
 
 use super::behind::Behind;
 use super::tasks::Ended;
+use crate::service_watch::DownService;
 use crate::updater_call::Action;
-use ornis_catalog::{ErrorKey, Key};
+use ornis_catalog::Catalog;
 use ornis_clock::Deadline;
 use ornis_console::{Call, Fresh, Given, Refusal};
-use ornis_findings::Code;
-use ornis_module::Hosted;
+use ornis_module::{Hold, Hosted};
 use ornis_random::TaskIdentifier;
-use std::time::Duration;
+use ornis_services::read_foreign;
+use std::time::{Duration, SystemTime};
 
+/// The most bytes of a mark: the number of a process.
+const LONGEST_MARK: u64 = 64;
 /// How often it is looked at.
 const LOOK: Duration = Duration::from_millis(250);
 
-/// The service `module` did not start.
-fn down(behind: &Behind, module: &str) -> Refusal {
-    let zone = behind.doors.zone.zone();
-    let cause = behind.catalogs.of(ornis_catalog::Language::ENGLISH);
-    let cause = cause.map(|catalog| catalog.render(&ornis_catalog::Message::new(Key::SERVICE_DOWN_UNKNOWN)));
-    Refusal::new(500)
-        .with_code(Code::ServiceDown.as_str())
-        .with_text(ErrorKey::SERVICE_DOWN.identifier())
-        .with("service", crate::service_watch::known_name(module))
-        .with("time", zone.written(behind.doors.clock.now()))
-        .with("cause", cause.unwrap_or_default())
+/// The service `hosted` of `module` did not start: why, in the language `code`.
+fn down(behind: &Behind, (module, hosted): (&str, &Hosted), code: &str) -> Refusal {
+    let down = DownService {
+        module: module.to_owned(),
+        since: behind.doors.clock.now(),
+        cause: behind.pieces.cause_of(hosted),
+    };
+    let told = |catalog: &Catalog| super::backing::told_of(&down.message(catalog, &behind.doors.zone.zone()));
+    behind.catalog(code).map_or(Refusal::failed(), told)
+}
+
+/// The mark that says that `hosted` is ready, as its host wrote it.
+fn mark_of(hosted: &Hosted) -> Option<(SystemTime, Vec<u8>)> {
+    let mark = hosted.ready_mark();
+    let written = std::fs::symlink_metadata(&mark).and_then(|file| file.modified()).ok()?;
+    Some((written, read_foreign(&mark, LONGEST_MARK).ok()??))
+}
+
+/// Whether a task holds the service `module`, whose place it is in `hosted` (PRC-7.3). What cannot be read does.
+fn is_held(module: &str, hosted: &Hosted) -> bool {
+    match std::fs::read(&hosted.hold) {
+        Ok(bytes) => serde_json::from_slice::<Hold>(&bytes).map_or(true, |hold| hold.services.contains(module)),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// `startService`.
@@ -34,21 +50,23 @@ pub(super) fn start(behind: &std::sync::Arc<Behind>, call: &Call, _: Option<&Fre
     let found = behind.pieces.hosted().into_iter().find(|(known, _)| *known == module);
     let (_, hosted) = found.ok_or(Refusal::absent())?;
     let lock = behind.alone()?;
-    // What a person paused, a person resumes (ADM-2.8, PRC-3.2).
-    if behind.is_paused(&module)? {
+    // What a person paused, a person resumes, and what a task holds, the task starts (ADM-2.8). One that works is not started again.
+    if behind.is_paused(&module)? || is_held(&module, &hosted) || behind.pieces.works(&hosted) {
         return Err(Refusal::absent());
     }
     let task = TaskIdentifier::draw(behind.doors.randomness.as_ref()).map_err(|_| Refusal::failed())?;
     behind.tasks.begin(task, "service_start", Behind::actor(&call.person));
-    let own = behind.clone();
+    let (own, language) = (behind.clone(), call.language.clone());
     let work = move || {
-        let is_ready = started(&own, task, &hosted, lock);
+        let is_ready = started(&own, task, &hosted);
         let ended = if is_ready {
             Ended::Finished { backup: None }
         } else {
-            Ended::Failed(Box::new(down(&own, &module)))
+            Ended::Failed(Box::new(down(&own, (&module, &hosted), &language)))
         };
         own.pieces.look();
+        // Nothing else began while this one went on (ADM-7.1).
+        drop(lock);
         own.tasks.end(task, ended);
     };
     let begun = std::thread::Builder::new().name("start-service".to_owned()).spawn(work);
@@ -59,14 +77,14 @@ pub(super) fn start(behind: &std::sync::Arc<Behind>, call: &Call, _: Option<&Fre
     behind.begun(task, call)
 }
 
-/// Start `hosted`, and wait until it is ready. The lock is given back as soon as the service manager has the order: from then
-/// on it is a service like the others.
-fn started(behind: &Behind, task: TaskIdentifier, hosted: &Hosted, lock: ornis_durable::Lock) -> bool {
+/// Start `hosted`, and wait until its host says that it is ready: a mark of before the order says nothing.
+fn started(behind: &Behind, task: TaskIdentifier, hosted: &Hosted) -> bool {
+    let before = mark_of(hosted);
     let ordered = behind.office.act(task, &hosted.service, Action::Restart);
-    drop(lock);
     let end = Deadline::after(behind.patience);
     while ordered.is_ok() && end.remaining().is_some() {
-        if behind.office.services.manager.is_ready(hosted) {
+        let is_new = hosted.probe.is_none() || mark_of(hosted) != before;
+        if is_new && behind.office.services.manager.is_ready(hosted) {
             return true;
         }
         std::thread::sleep(LOOK);

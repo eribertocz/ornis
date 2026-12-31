@@ -35,20 +35,18 @@ fn last_lines(folder: &Path) -> Vec<Line> {
         .collect();
     files.sort();
     let mut lines: Vec<Line> = Vec::new();
-    // Each command of a module has files of its own there: the newest lines are chosen by their instant.
-    for file in files.iter().rev() {
+    // Each command of a module has files of its own there, whose names say nothing of which are the newest lines.
+    for file in &files {
         let Ok(Some(bytes)) = read_foreign(file, LONGEST_FILE) else {
             continue;
         };
-        let of_file = bytes.split(|byte| *byte == b'\n').rev().take(LINES);
-        lines.extend(of_file.filter_map(|line| serde_json::from_slice(line).ok()));
-        if lines.len() >= LINES * 4 {
-            break;
-        }
+        let written = bytes.split(|byte| *byte == b'\n').rev();
+        let of_file = written.filter(|line| !line.is_empty()).take(LINES);
+        lines.extend(of_file.filter_map(|line| serde_json::from_slice::<Line>(line).ok()));
+        lines.sort_by(|one, other| one.timestamp.cmp(&other.timestamp));
+        lines.drain(..lines.len().saturating_sub(LINES));
     }
-    lines.sort_by(|one, other| one.timestamp.cmp(&other.timestamp));
-    let first = lines.len().saturating_sub(LINES);
-    lines.split_off(first)
+    lines
 }
 
 /// Whether `text` is an instant as a log writes it, so that nothing else hides there.
@@ -114,7 +112,10 @@ impl Behind {
     }
 
     fn states(&self, call: &Call) -> String {
-        let pieces = self.pieces.now(&self.desk.board(), &Self::viewer(&call.person), &[]);
+        let paused = self.pause().map(|(_, services)| services).unwrap_or_default();
+        let pieces = self
+            .pieces
+            .now(&self.desk.board(), &Self::viewer(&call.person), &paused);
         let state = |piece: &super::pieces::Piece| {
             let state = if piece.standing == Standing::Works {
                 "ok"

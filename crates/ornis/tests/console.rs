@@ -10,7 +10,7 @@ mod support;
 
 use ornis::console::{LEFT, done};
 use ornis_access::Assignment;
-use ornis_console::{Allowed, Document, OWN};
+use ornis_console::{Allowed, Document, Form, OWN};
 use ornis_durable::Disk;
 use ornis_notices::Cause;
 use serde_json::{Value, json};
@@ -49,14 +49,16 @@ fn arc_3_2_an_operation_that_is_left_answers_503_after_its_permission_and_change
             "GET" => bench.ask(browser, &path),
             method => bench.give(browser, (method, &path), content.clone()),
         };
-        let expected = |is_allowed: bool| if is_allowed { [503, 303] } else { [403, 303] };
-        assert!(expected(true).contains(&ask(&eva).status), "{}", operation.name);
+        // One that the browser itself opens leads back to the console, and says it nowhere else.
+        let opens = operation.form == Form::Address;
+        let expected = |is_allowed: bool| match (opens, is_allowed) {
+            (true, _) => 303,
+            (false, true) => 503,
+            (false, false) => 403,
+        };
+        assert_eq!(ask(&eva).status, expected(true), "{}", operation.name);
         let is_of_everybody = operation.allowed == Allowed::SignedIn;
-        assert!(
-            expected(is_of_everybody).contains(&ask(&lucia).status),
-            "{}",
-            operation.name
-        );
+        assert_eq!(ask(&lucia).status, expected(is_of_everybody), "{}", operation.name);
     }
     assert_eq!(bench.behind.engine.record.lock().expect("no panic").head(), before);
 }
@@ -223,6 +225,7 @@ fn adm_7_1_an_order_while_a_task_runs_is_busy_and_names_it() {
 fn adm_2_8_case_15h_a_service_that_never_answers_fails_and_a_paused_one_is_not_started() {
     let bench = Bench::new("never");
     let eva = bench.enter("eva");
+    bench.probe.fail(&["ceyx"]);
     let services = bench.world.rotating.computer.installation.services();
     let ceyx = services
         .iter()
@@ -258,6 +261,7 @@ fn adm_2_8_case_15h_a_service_that_never_answers_fails_and_a_paused_one_is_not_s
 fn adm_2_8_a_service_that_does_not_answer_is_started_again_and_no_other() {
     let bench = Bench::new("start");
     let eva = bench.enter("eva");
+    bench.probe.fail(&["accipiter"]);
     let _before = bench.world.rotating.computer.done();
     let answer = bench.give(&eva, ("POST", "/api/1/services/accipiter/start"), None);
     let begun = body(&answer);
@@ -363,7 +367,7 @@ fn adm_6_6_case_7i_an_entry_that_ornis_added_after_the_page_does_not_stop_a_revi
         ("POST", "/api/1/record/review"),
         Some(json!({ "head": seen["head"] })),
     );
-    assert!([204, 409].contains(&review.status));
+    assert_eq!(review.status, 204);
 }
 
 #[test]
@@ -389,6 +393,7 @@ fn adm_1_4_case_11_a_person_that_is_deactivated_has_no_session_any_more() {
 fn adm_1_10_case_15e_another_start_asks_everybody_to_sign_in_and_knows_no_order_of_before() {
     let bench = Bench::new("restarted");
     let eva = bench.enter("eva");
+    bench.probe.fail(&["ceyx"]);
     let asked = eva.asks("POST", "/api/1/services/ceyx/start");
     let begun = body(&bench.console.answer(&asked));
     bench.ended(&eva, begun["task"].as_str().expect("a task"));

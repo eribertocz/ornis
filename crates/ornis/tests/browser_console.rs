@@ -96,6 +96,11 @@ fn answer(bench: &Bench, asked: &Value) -> Value {
             bench.provider.known().is_away = asked["is"] == true;
             Value::Null
         }
+        // Only this module does not answer from now on.
+        "down" => {
+            bench.probe.fail(&[text("module").expect("a module")]);
+            Value::Null
+        }
         // Everything that was done, by the record.
         "record" => {
             let record = bench.running.engine.record.lock().expect("no panic");

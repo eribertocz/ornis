@@ -14,7 +14,7 @@ use ornis_task::Engine;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
@@ -43,6 +43,7 @@ pub struct RunningBackups {
     orders: Arc<Sender<Order>>,
     changes: Receiver<Vec<Change>>,
     is_busy: Arc<AtomicBool>,
+    doing: Doing,
     waits_for_a_start: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -52,9 +53,18 @@ pub struct RunningBackups {
 pub struct Maker {
     orders: Weak<Sender<Order>>,
     is_busy: Arc<AtomicBool>,
+    doing: Doing,
 }
 
+/// What the schedule asked of the thread and did not end yet: a name of its own, and its kind.
+pub(super) type Doing = Arc<Mutex<Option<(TaskIdentifier, &'static str)>>>;
+
 impl Maker {
+    /// What the thread does for the schedule: also the test of the week, which has no journal.
+    pub fn doing(&self) -> Option<(TaskIdentifier, &'static str)> {
+        *self.doing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Make a backup now for `actor`, whose task has the identifier `task`, and `tell` its end. Whether it begins: not while
     /// another one, or a test, goes on.
     pub fn make(&self, actor: Actor, task: TaskIdentifier, tell: Tell) -> bool {
@@ -72,6 +82,7 @@ impl RunningBackups {
         Maker {
             orders: Arc::downgrade(&self.orders),
             is_busy: self.is_busy.clone(),
+            doing: self.doing.clone(),
         }
     }
 
@@ -85,6 +96,7 @@ impl RunningBackups {
         zone: &Zone,
     ) -> std::io::Result<Self> {
         let (is_busy, waits_for_a_start) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let doing = Doing::default();
         let ((orders, ordered), (changes, changed)) = (channel(), channel());
         let mut chosen = chosen.map(Chosen::new);
         let mut running = Self {
@@ -95,6 +107,7 @@ impl RunningBackups {
             orders: Arc::new(orders),
             changes: changed,
             is_busy: is_busy.clone(),
+            doing: doing.clone(),
             waits_for_a_start: waits_for_a_start.clone(),
             thread: None,
         };
@@ -108,6 +121,7 @@ impl RunningBackups {
             backups,
             engine,
             is_busy,
+            doing,
             chosen,
             waits_for_a_start,
         };
@@ -153,7 +167,17 @@ impl RunningBackups {
 
     fn order(&self, order: Order) -> bool {
         let is_free = !self.is_busy.swap(true, Ordering::SeqCst);
-        is_free && self.orders.send(order).is_ok()
+        if !is_free {
+            return false;
+        }
+        let kind = if matches!(order, Order::Test) {
+            "restore_test"
+        } else {
+            "backup"
+        };
+        let task = TaskIdentifier::draw(self.backups.doors.randomness.as_ref()).ok();
+        *self.doing.lock().unwrap_or_else(PoisonError::into_inner) = task.map(|task| (task, kind));
+        self.orders.send(order).is_ok()
     }
 
     fn is_free(&self) -> bool {

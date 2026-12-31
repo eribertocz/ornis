@@ -1,25 +1,23 @@
 //! What is behind the console while the program follows the installation: the doors of its assistants, and what it knows.
 
 use super::desk::Desk;
-use super::entering::{Entrance, attempt};
+use super::entering::{Entrance, refusal_of};
+use super::meanwhile::Meanwhile;
 use super::notices::Names;
-use super::operations;
 use super::pieces::Pieces;
 use super::recorded::Heads;
 use super::tasks::Tasks;
 use crate::backup::{Backups, Maker};
+use crate::identity::PeopleError;
 use crate::office::Office;
 use crate::opening;
 use crate::pause::paused;
 use crate::seals::SealWishes;
 use ornis_access::ProductRole;
-use ornis_catalog::{Catalog, Catalogs, Language, LogKey, log_message};
-use ornis_clock::{Clock, HourOfDay, ZoneSource, instant};
-use ornis_console::{
-    Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Refusal, Returned, SignedIn, Unavailable,
-};
-use ornis_durable::{FileName, Level, Lock, LogLine};
-use ornis_identity::Attempt;
+use ornis_catalog::{Catalog, Catalogs, Language};
+use ornis_clock::{Clock, HourOfDay, ZoneSource};
+use ornis_console::{Call, Given, Person, Refusal};
+use ornis_durable::{FileName, Lock};
 use ornis_notices::{Role, Viewer};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::Actor;
@@ -30,6 +28,10 @@ use std::time::Duration;
 
 /// How long a service may take to be ready (PRC-2.6).
 pub const READY_WITHIN: Duration = Duration::from_secs(120);
+
+/// How many times the task that holds the lock is looked for, and how long after the last time.
+const TRIES: usize = 10;
+const AGAIN: Duration = Duration::from_millis(20);
 
 /// The clock, the zone and the randomness of the program.
 #[derive(Clone)]
@@ -86,7 +88,7 @@ pub struct Behind {
     /// How long a service may take to be ready ([`READY_WITHIN`]).
     pub patience: Duration,
     /// What was shown to a browser, that comes back with an order.
-    pub shown: Shown,
+    pub shown: Arc<Shown>,
 }
 
 /// What a browser gives back: its name of each notice, and the head of the record that it saw.
@@ -98,7 +100,31 @@ pub struct Shown {
 
 /// The program that the console asks. Its copies are the same.
 #[derive(Clone)]
-pub struct Reached(pub Arc<Behind>);
+pub enum Reached {
+    /// It follows the installation.
+    Whole(Arc<Behind>),
+    /// It does a task that nothing may follow, such as a restore: only the progress is there.
+    Meanwhile(Arc<Meanwhile>),
+}
+
+impl Reached {
+    /// What stays of it during a task that nothing may follow.
+    #[must_use]
+    pub fn meanwhile(&self) -> Self {
+        match self {
+            Self::Whole(behind) => Self::Meanwhile(Arc::new(Meanwhile::of(behind))),
+            Self::Meanwhile(_) => self.clone(),
+        }
+    }
+
+    /// All of it, when it follows the installation.
+    pub(super) fn whole(&self) -> Option<&Arc<Behind>> {
+        match self {
+            Self::Whole(behind) => Some(behind),
+            Self::Meanwhile(_) => None,
+        }
+    }
+}
 
 impl Behind {
     /// `person` as who does something, in the record.
@@ -136,8 +162,36 @@ impl Behind {
     pub(super) fn alone(&self) -> Result<Lock, Refusal> {
         let file = FileName::new(LOCK_FILE).ok_or(Refusal::failed())?;
         let lock = self.engine.disk.lock(&file).map_err(|_| Refusal::failed())?;
-        let busy = || Refusal::busy(self.tasks.busy(&self.doors.zone.zone()));
-        lock.filter(|_| !self.engine.has_a_task()).ok_or_else(busy)
+        lock.filter(|_| !self.engine.has_a_task()).ok_or_else(|| self.busy())
+    }
+
+    /// Another task runs now, and which one (ADM-7.1).
+    pub(super) fn busy(&self) -> Refusal {
+        self.busy_with(None)
+    }
+
+    /// The same for `task`, that did not begin because of it.
+    pub(super) fn busy_beside(&self, task: TaskIdentifier) -> Refusal {
+        self.busy_with(Some(task))
+    }
+
+    fn busy_with(&self, own: Option<TaskIdentifier>) -> Refusal {
+        let zone = self.doors.zone.zone();
+        let of_schedule = || self.maker.as_ref().and_then(Maker::doing);
+        // One takes the lock a moment before it writes its journal.
+        for _ in 0..TRIES {
+            let found = self.tasks.busy(&zone, own);
+            if let Some(task) = found.or_else(|| of_schedule().map(|doing| self.tasks.written_busy(doing, &zone))) {
+                return Refusal::busy(Some(task));
+            }
+            std::thread::sleep(AGAIN);
+        }
+        Refusal::busy(None)
+    }
+
+    /// Why a change of the people was refused.
+    pub(super) fn refusal_of(&self, error: &PeopleError) -> Refusal {
+        refusal_of(error, || self.busy())
     }
 
     /// Whether a pause keeps the service `module` stopped (PRC-3.2).
@@ -153,65 +207,8 @@ impl Behind {
         Ok(Given::task(task, state))
     }
 
-    fn state_of(&self, task: &str, person: &Person) -> Option<Value> {
+    pub(super) fn state_of(&self, task: &str, person: &Person) -> Option<Value> {
         let named = |actor: &Actor| self.doer(actor, person);
         self.tasks.state(task, &self.doors.zone.zone(), &named)
-    }
-}
-
-impl Program for Reached {
-    type Attempt = Attempt;
-
-    fn begin(&self, fresh: Option<&Person>) -> Result<(String, Attempt), Unavailable> {
-        let attempt = attempt(self.0.doors.randomness.as_ref())?;
-        let address = self.0.entrance.begin(&attempt, fresh)?;
-        Ok((address, attempt))
-    }
-
-    fn finish(&self, attempt: Attempt, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
-        self.0.entrance.finish(&attempt, returned)
-    }
-
-    fn look(&self, person: &Person, why: Look) -> Result<Option<Person>, Unavailable> {
-        self.0.entrance.look(person, why)
-    }
-
-    fn leave(&self, person: &Person) -> Option<String> {
-        self.0.entrance.leave(person)
-    }
-
-    fn facts(&self) -> Facts {
-        Facts {
-            organization: self.0.facts.organization.clone(),
-            // No door of this version asks the system for it.
-            network: None,
-            dashboards: self.0.facts.dashboards.clone(),
-        }
-    }
-
-    fn language(&self) -> Language {
-        self.0.facts.language
-    }
-
-    fn needs_confirmation(&self, call: &Call) -> Result<bool, Refusal> {
-        operations::needs_confirmation(call)
-    }
-
-    fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
-        operations::answer(&self.0, call, fresh)
-    }
-
-    fn task(&self, task: &str, person: &Person) -> Option<Value> {
-        self.0.state_of(task, person)
-    }
-
-    fn log(&self, identifier: TaskIdentifier, operation: &str, outcome: &str) {
-        let values = [("operation", operation.to_owned()), ("outcome", outcome.to_owned())];
-        self.0.engine.log.write(&LogLine {
-            timestamp: instant::written(self.0.doors.clock.now()),
-            level: Level::Info,
-            message: log_message(LogKey::OPERATION, &values),
-            task: Some(identifier.to_string()),
-        });
     }
 }

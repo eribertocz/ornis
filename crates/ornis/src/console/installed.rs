@@ -1,6 +1,6 @@
 //! The console of this computer, made from its configuration and its doors.
 
-use super::behind::{Behind, READY_WITHIN, Reached, Surroundings, Told};
+use super::behind::{Behind, READY_WITHIN, Surroundings, Told};
 use super::entering::{Bundled, Entrance};
 use super::of_company::OfCompany;
 use super::pieces::Pieces;
@@ -17,6 +17,7 @@ use ornis_catalog::{Catalogs, Language};
 use ornis_clock::HourOfDay;
 use ornis_configuration::Configuration;
 use ornis_console::Site;
+use ornis_identity::exchange::AnyProvider;
 use ornis_module::Owner;
 use ornis_names::Service;
 use ornis_outbound::{List, Outbound, system_tls};
@@ -55,9 +56,12 @@ fn entrance_of(
     let tls = system_tls().ok()?;
     let (known, of_proxy) = (configuration.clone(), tls.clone());
     let door = move |others| Outbound::new(&known, List::new(&known, others), of_proxy.clone());
-    let way = ProviderElsewhere::new(Box::new(door), tls).ok()?;
+    let new_way = || -> Option<Arc<dyn AnyProvider>> {
+        let way = ProviderElsewhere::new(Box::new(door.clone()), tls.clone());
+        Some(Arc::new(way.ok()?))
+    };
     Some(Box::new(OfCompany::new(
-        (Arc::new(way), issuer),
+        ((new_way()?, new_way()?), issuer),
         (client, console),
         (mapping_of(configuration)?, of_company?.clone()),
         (parts.clock.clone(), parts.monotonic.clone()),
@@ -102,7 +106,7 @@ impl Started<'_> {
         };
         let behind = self.behind(parts, office, (entrance, facts), configuration.quiet_hour)?;
         let (doors, probes) = (behind.doors.clone(), behind.pieces.clone().follow().ok());
-        let program = Reached(Arc::new(behind));
+        let program = Arc::new(behind);
         parts.console.put(place, (&doors, &parts.monotonic), program, probes);
         Some(())
     }
@@ -126,7 +130,7 @@ impl Started<'_> {
             entrance,
             pieces: Pieces::new(office.services.clone(), parts.console.probe.clone(), clock.clone()),
             office,
-            tasks: Tasks::new(engine.disk.clone(), engine.record.clone(), clock),
+            tasks: Tasks::new(engine.disk.clone(), clock, parts.console.remembered().0),
             engine,
             backups: self.backups.map(|(backups, _)| backups.clone()),
             maker: self.backups.map(|(_, running)| running.maker()),
@@ -136,7 +140,7 @@ impl Started<'_> {
             catalogs: Catalogs::read().ok()?,
             seals: self.seals.clone(),
             patience: READY_WITHIN,
-            shown: Default::default(),
+            shown: parts.console.remembered().1,
         })
     }
 }

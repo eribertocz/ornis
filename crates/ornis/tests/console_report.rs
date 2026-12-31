@@ -78,3 +78,45 @@ fn adm_2_4_case_3_the_report_has_none_of_50_planted_secrets_addresses_and_names(
         }
     }
 }
+
+/// The newest lines of every command of a module, whatever the names of their files say, and the pause of a person.
+#[test]
+fn adm_2_4_the_report_has_the_newest_lines_of_each_command_and_the_real_states() {
+    let bench = Bench::new("report-lines");
+    let eva = bench.enter("eva");
+    bench.behind.pieces.look();
+    let logs = bench.behind.office.layout().all_logs().join("accipiter");
+    std::fs::create_dir_all(&logs).expect("a folder");
+    let line = |minute: usize, second: usize, text: &str| {
+        let timestamp = format!("2026-12-26T0{}:{:02}:{second:02}.000Z", minute / 60, minute % 60);
+        format!(
+            "{}\n",
+            json!({ "timestamp": timestamp, "level": "info", "message": text })
+        )
+    };
+    // Nine files of old lines, whose names come last, and one of the newest line, whose name comes first.
+    for file in 0..9 {
+        let old: String = (0..1200).map(|number| line(number / 60, number % 60, "old")).collect();
+        std::fs::write(logs.join(format!("z-{file}.jsonl")), old).expect("written");
+    }
+    std::fs::write(logs.join("a.jsonl"), line(400, 0, "newest")).expect("written");
+    let text = |bench: &Bench| {
+        body(&bench.ask(&eva, "/api/1/diagnostic-report"))["report"]
+            .as_str()
+            .expect("a report")
+            .to_owned()
+    };
+    let report = text(&bench);
+    assert_eq!(report.matches(" accipiter info ").count(), 1000);
+    assert!(report.contains(" accipiter info newest"));
+    // One thousand lines are one thousand, also with the end of the last one.
+    std::fs::remove_dir_all(&logs).expect("removed");
+    std::fs::create_dir_all(&logs).expect("a folder");
+    let exact: String = (0..1000).map(|number| line(number / 60, number % 60, "one")).collect();
+    std::fs::write(logs.join("one.jsonl"), exact).expect("written");
+    assert_eq!(text(&bench).matches(" accipiter info one").count(), 1000);
+    assert!(text(&bench).contains("accipiter ok"));
+    let pause = json!({ "version": 1, "since": "2026-12-26T07:00:00.000Z", "services": ["accipiter"] });
+    bench.write("pause.json", pause.to_string().as_bytes());
+    assert!(text(&bench).contains("accipiter paused"));
+}

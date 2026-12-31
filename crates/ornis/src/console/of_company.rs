@@ -17,8 +17,8 @@ use std::time::Duration;
 /// The persons of the provider of a company, or of its bridge: `ornis` keeps nothing of them but the last sign-in of an
 /// administrator (ACS-5.3).
 pub struct OfCompany {
-    /// The way to its provider.
-    pub way: Arc<dyn AnyProvider>,
+    /// The ways to its provider: that of those who sign in, and that of the sessions that are open. Neither waits for the other.
+    ways: Ways,
     /// Its address, as the person wrote it.
     pub issuer: String,
     /// The group of each role.
@@ -31,6 +31,9 @@ pub struct OfCompany {
     pub monotonic: Arc<dyn Monotonic + Send + Sync>,
     party: Party,
 }
+
+/// Two ways to one provider.
+pub type Ways = (Arc<dyn AnyProvider>, Arc<dyn AnyProvider>);
 
 /// How far the clock of a company may be from this one, as for its tokens.
 const SKEW: Duration = Duration::from_secs(300);
@@ -49,13 +52,13 @@ struct Tokens {
 impl OfCompany {
     /// Those of the provider at `issuer`, where the console at the address `console` is `client`.
     pub fn new(
-        (way, issuer): (Arc<dyn AnyProvider>, String),
+        (ways, issuer): (Ways, String),
         (client, console): (String, &str),
         (mapping, administrators): (Mapping, CompanyAdministrators),
         (clock, monotonic): (Arc<dyn Clock + Send + Sync>, Arc<dyn Monotonic + Send + Sync>),
     ) -> Self {
         Self {
-            way,
+            ways,
             issuer,
             mapping,
             administrators,
@@ -68,10 +71,12 @@ impl OfCompany {
     /// Ask the provider for tokens.
     fn ask(
         &self,
+        way: &dyn AnyProvider,
         ask: impl FnOnce(&mut RelyingParty, Way<'_>) -> Result<Granted, SignInError>,
     ) -> Result<Granted, NotSignedIn> {
-        let send = |address: &HttpsAddress, request: &Request| self.way.exchange(address, &is_allowed, request);
-        self.party.ask(&|| self.discover(), |party| ask(party, &send))
+        let send = |address: &HttpsAddress, request: &Request| way.exchange(address, &is_allowed, request);
+        self.party
+            .ask(&|| recognize(way, &self.issuer), |party| ask(party, &send))
     }
 
     fn tokens(&self, granted: &Granted) -> Tokens {
@@ -85,7 +90,9 @@ impl OfCompany {
     /// The tokens that `renewal` gives, when they are of the same `person` (ADM-1.4). Without them its session ends.
     fn renewed(&self, person: &Person, renewal: &Renewal) -> Option<Tokens> {
         let granted = self
-            .ask(|party, send| party.renew(renewal, send, self.clock.now()))
+            .ask(self.ways.1.as_ref(), |party, send| {
+                party.renew(renewal, send, self.clock.now())
+            })
             .ok()?;
         let who = &granted.identity.sign_in;
         let is_same = (&who.issuer, &who.subject) == (&person.issuer, &person.subject);
@@ -93,7 +100,7 @@ impl OfCompany {
     }
 
     fn discover(&self) -> Result<Discovered, NotRecognized> {
-        recognize(self.way.as_ref(), &self.issuer)
+        recognize(self.ways.0.as_ref(), &self.issuer)
     }
 }
 
@@ -104,8 +111,10 @@ impl Entrance for OfCompany {
     }
 
     fn finish(&self, attempt: &Attempt, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
-        let came = (returned.state, returned.code);
-        let granted = self.ask(|party, send| party.finish(attempt, came, send, self.clock.now()))?;
+        let came = (returned.state, Some(returned.code));
+        let granted = self.ask(self.ways.0.as_ref(), |party, send| {
+            party.finish(attempt, came, send, self.clock.now())
+        })?;
         let tokens = self.tokens(&granted);
         if tokens.roles.contains(&ProductRole::Administrator) {
             // On a full disk the next sign-in writes it.
@@ -154,8 +163,8 @@ impl Entrance for OfCompany {
         None
     }
 
-    fn count(&self) -> (usize, usize) {
-        (0, 0)
+    fn count(&self) -> Option<(usize, usize)> {
+        None
     }
 
     fn authorize(&self, action: ConfirmedAction, person: &Person, fresh: &Fresh) -> Result<Authorized, Refusal> {

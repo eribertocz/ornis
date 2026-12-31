@@ -1,7 +1,6 @@
 //! The record as a person reads it (ADM-6.3), and its review (ADM-6.6).
 
 use super::behind::Behind;
-use super::desk::Ask;
 use super::moment::{clock, moment};
 use crate::network::Change;
 use ornis_backup::FileDigest;
@@ -242,8 +241,6 @@ pub(super) fn review(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<
         .map_err(|_| Refusal::failed())?;
     *record = again;
     drop(record);
-    let solved = behind
-        .desk
-        .ask(Ask::Change(Change::Solved(Cause::RecordAltered { entry: 1 })))?;
-    solved.then_some(Given::default()).ok_or(Refusal::failed())
+    behind.tell(Change::Solved(Cause::RecordAltered { entry: 1 }));
+    Ok(Given::default())
 }

@@ -7,11 +7,12 @@ use ornis_clock::{Clock, Zone};
 use ornis_console::Refusal;
 use ornis_durable::{Disk, FileName};
 use ornis_random::{Randomness, RandomnessError, TaskIdentifier};
-use ornis_record::{Actor, Entry, Outcome, Record};
+use ornis_record::{Actor, Entry, Outcome, RECORD_FILE};
 use ornis_task::{Engine, JOURNAL_FILE};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
+use std::io::Read;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -61,10 +62,13 @@ struct Begun {
 #[derive(Clone)]
 pub struct Tasks {
     disk: Arc<dyn Disk>,
-    record: Arc<Mutex<Record>>,
     clock: Arc<dyn Clock + Send + Sync>,
-    begun: Arc<Mutex<VecDeque<Begun>>>,
+    begun: BegunTasks,
 }
+
+/// Those that the console began. They outlive one run of what is behind it, as the sessions do.
+#[derive(Clone, Default)]
+pub struct BegunTasks(Arc<Mutex<VecDeque<Begun>>>);
 
 /// How persons are named, for one who looks.
 pub(crate) type Named<'a> = &'a dyn Fn(&Actor) -> Value;
@@ -75,7 +79,8 @@ struct Shown<'a> {
     kind: &'a str,
     state: &'static str,
     is_interrupted: bool,
-    started: SystemTime,
+    /// When it began, when somebody knows it.
+    started: Option<SystemTime>,
     by: &'a Actor,
     along: Along<'a>,
     left: Option<SystemTime>,
@@ -117,18 +122,13 @@ pub(crate) fn engine_of(engine: &Engine, task: TaskIdentifier) -> Engine {
 }
 
 impl Tasks {
-    /// Those of the state folder `disk`, whose `record` says how each one ended.
-    pub fn new(disk: Arc<dyn Disk>, record: Arc<Mutex<Record>>, clock: Arc<dyn Clock + Send + Sync>) -> Self {
-        Self {
-            disk,
-            record,
-            clock,
-            begun: Arc::default(),
-        }
+    /// Those of the state folder `disk`, whose record says how each one ended, with those that were `begun` before.
+    pub fn new(disk: Arc<dyn Disk>, clock: Arc<dyn Clock + Send + Sync>, begun: BegunTasks) -> Self {
+        Self { disk, clock, begun }
     }
 
     fn begun(&self) -> MutexGuard<'_, VecDeque<Begun>> {
-        self.begun.lock().unwrap_or_else(PoisonError::into_inner)
+        self.begun.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn journal(&self) -> Option<Journal> {
@@ -170,23 +170,28 @@ impl Tasks {
         self.journal().map(|journal| journal.task).or_else(of_console)
     }
 
-    /// `BusyTask` of the document: the task that holds the lock.
-    pub(crate) fn busy(&self, zone: &Zone) -> Option<Value> {
-        let now = self.clock.now();
-        let written = |task: &str, kind: &str, end: Option<SystemTime>| {
-            let end = end.filter(|end| *end > now).map(|end| moment(end, zone));
-            json!({ "task": task, "kind": kind, "expected_end": end, "zone": zone.identifier(now) })
-        };
+    /// `BusyTask` of the document: the task that holds the lock, and not `own`, that did not begin because of it.
+    pub(crate) fn busy(&self, zone: &Zone, own: Option<TaskIdentifier>) -> Option<Value> {
+        let own = own.map(|own| own.to_string());
         if let Some(journal) = self.journal() {
-            return Some(written(
-                &journal.task,
-                kind_of(&journal.assistant),
-                Some(journal.expected_end),
-            ));
+            let end = Some(journal.expected_end);
+            return Some(self.held(&journal.task, kind_of(&journal.assistant), end, zone));
         }
         let begun = self.begun();
-        let running = begun.iter().rev().find(|begun| begun.ended.is_none());
-        running.map(|begun| written(&begun.task, begun.kind, None))
+        let mut running = begun.iter().rev().filter(|begun| begun.ended.is_none());
+        let running = running.find(|begun| Some(&begun.task) != own.as_ref());
+        running.map(|begun| self.held(&begun.task, begun.kind, None, zone))
+    }
+
+    /// The same for one that the schedule began, of which there is no more.
+    pub(crate) fn written_busy(&self, (task, kind): (TaskIdentifier, &str), zone: &Zone) -> Value {
+        self.held(&task.to_string(), kind, None, zone)
+    }
+
+    fn held(&self, task: &str, kind: &str, end: Option<SystemTime>, zone: &Zone) -> Value {
+        let now = self.clock.now();
+        let end = end.filter(|end| *end > now).map(|end| moment(end, zone));
+        json!({ "task": task, "kind": kind, "expected_end": end, "zone": zone.identifier(now) })
     }
 
     /// `task` never began: another one was before it.
@@ -231,8 +236,8 @@ impl Tasks {
             kind: kind_of(&journal.assistant),
             state: "running",
             is_interrupted: journal.interrupted,
-            // The journal does not say when it began: what a person sees of a task of the schedule is what goes on now.
-            started: begun.map_or(now, |begun| begun.started),
+            // The journal does not say when it began: only the console knows it, of its own.
+            started: begun.map(|begun| begun.started),
             by: &journal.actor,
             along,
             left: Some(journal.expected_end),
@@ -266,7 +271,7 @@ impl Tasks {
             kind: begun.kind,
             state,
             is_interrupted: false,
-            started: begun.started,
+            started: Some(begun.started),
             by: &begun.by,
             along,
             left: None,
@@ -288,7 +293,7 @@ impl Tasks {
             state: if is_undone { "undone" } else { "finished" },
             is_interrupted: outcome != Some(Outcome::Done),
             // The record says only when it ended.
-            started: entry.instant,
+            started: None,
             by: &entry.actor,
             along: if is_undone { Along::Failed } else { Along::Done },
             left: None,
@@ -302,8 +307,12 @@ impl Tasks {
     /// The entry of the record that says how `task` ended.
     fn entry_of(&self, task: &str) -> Option<Entry> {
         let task = TaskIdentifier::parse(task)?;
-        let record = self.record.lock().unwrap_or_else(PoisonError::into_inner);
-        let entries = record.read(1, usize::MAX).ok()?;
+        let mut bytes = Vec::new();
+        let mut reader = self.disk.reader(&FileName::new(RECORD_FILE)?).ok()??;
+        reader.read_to_end(&mut bytes).ok()?;
+        // One line for each entry; the last one may be being written.
+        let entries = bytes.split(|byte| *byte == b'\n');
+        let entries: Vec<Entry> = entries.filter_map(|line| serde_json::from_slice(line).ok()).collect();
         let is_it = |entry: &Entry| entry.task == task && entry.target.known.outcome().is_some();
         entries.into_iter().rev().find(is_it)
     }
@@ -321,7 +330,7 @@ fn written(shown: &Shown<'_>, now: SystemTime, zone: &Zone, named: Named<'_>) ->
         "clock": clock(now, zone),
         "state": shown.state,
         "interrupted": shown.is_interrupted,
-        "started": moment(shown.started, zone),
+        "started": shown.started.map(|started| moment(started, zone)),
         "started_by": named(shown.by),
         "steps": steps_of(shown.kind, &shown.along),
         "seconds_left": left.map(|left| left.as_secs()),

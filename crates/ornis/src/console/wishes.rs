@@ -1,7 +1,7 @@
 //! What a person marks "Not wanted" in a notice, and its undo (ADM-1.12).
 
 use super::behind::Behind;
-use super::entering::{asker_of, refusal_of};
+use super::entering::asker_of;
 use crate::not_wanted::{Item, Wish};
 use aws_lc_rs::digest::{SHA256, digest};
 use ornis_access::{Asked, Subject};
@@ -100,6 +100,6 @@ impl Behind {
             Item::SecondPasskey => people.wish_for_passkeys(&asker, wish),
             _ => people.wish_for_administrators(&asker, wish),
         };
-        kept.map_err(|error| refusal_of(&error))
+        kept.map_err(|error| self.refusal_of(&error))
     }
 }
