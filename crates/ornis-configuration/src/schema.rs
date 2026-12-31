@@ -29,9 +29,10 @@ const FOLDER: &str = r#""/srv/copies", 'D:\copies'"#;
 const NAME: &str = r#""name""#;
 
 /// Every key of CFG-2, in its order: no other list of them exists.
-pub const KEYS: [&str; 35] = [
+pub const KEYS: [&str; 36] = [
     "language",
     "installation.name",
+    "installation.organization",
     "installation.devices",
     "address.kind",
     "address.domain",
@@ -72,6 +73,8 @@ pub const KEYS: [&str; 35] = [
 pub struct Installation {
     /// `installation.name`; without it, `ornis-<organization>`, which the first start proposes.
     pub name: Option<InstallationName>,
+    /// `installation.organization`: the name as a person wrote it, only to be shown.
+    pub organization: Option<String>,
     /// `installation.devices`.
     pub devices: Devices,
 }
@@ -277,9 +280,16 @@ impl Configuration {
     }
 }
 
+/// The name `text` of an organization: 1 to 100 characters, none of control.
+fn organization(text: &str) -> Option<String> {
+    let is_short = (1..=100).contains(&text.chars().count());
+    (is_short && !text.chars().any(char::is_control)).then(|| text.to_owned())
+}
+
 fn installation(keys: &mut Keys<'_>) -> Installation {
     Installation {
         name: keys.text("installation.name", r#""ornis-company""#, InstallationName::parse),
+        organization: keys.text("installation.organization", r#""Example Company""#, organization),
         devices: keys
             .word("installation.devices", Devices::WORDS, Devices::parse)
             .unwrap_or(Devices::ThisComputer),

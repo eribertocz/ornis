@@ -3,13 +3,18 @@
 use crate::problem::ConfigurationError;
 use crate::restored::read;
 use crate::schema::Configuration;
-use toml_edit::{DocumentMut, TableLike, Value};
+use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
 
 /// A table and a name in it.
 pub(crate) type Place = (&'static str, &'static str);
 
 fn table_of(file: &DocumentMut, (table, _): Place) -> Option<&dyn TableLike> {
     file.get(table)?.as_table_like()
+}
+
+/// Whether the file `bytes` has the table of `place`.
+pub(crate) fn has_table(bytes: &[u8], place: Place) -> Result<bool, ConfigurationError> {
+    Ok(table_of(&read(bytes)?, place).is_some())
 }
 
 /// Whether the file `bytes` has the key of `place`.
@@ -29,9 +34,13 @@ fn put(table: &mut dyn TableLike, name: &str, value: &str) {
     }
 }
 
-/// The file `bytes` whose key of `place` is `value`; with none it does not have the key. A file without the table is not changed.
+/// The file `bytes` whose key of `place` is `value`, in a new table at its end when it has none; with none it does not have the
+/// key.
 pub(crate) fn with_key(bytes: &[u8], place: Place, value: Option<&str>) -> Result<Vec<u8>, ConfigurationError> {
     let mut file = read(bytes)?;
+    if value.is_some() && !file.contains_key(place.0) {
+        file.insert(place.0, Item::Table(Table::new()));
+    }
     if let Some(table) = file.get_mut(place.0).and_then(|item| item.as_table_like_mut()) {
         match value {
             Some(value) => put(table, place.1, value),

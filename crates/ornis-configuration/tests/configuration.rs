@@ -30,6 +30,10 @@ fn values(key: &str) -> (Vec<String>, Vec<&'static str>) {
                 "'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
             ],
         ),
+        "installation.organization" => (
+            &["'Example Company, S.A.'", "'\u{d1}and\u{fa}'"],
+            &["''", "7", "\"a\\nb\"", "\"\\u0000\""],
+        ),
         "installation.devices" => (&["'this_computer'", "'other_devices'"], &["'all'", "true"]),
         "address.kind" => (&["'internal'", "'domain'", "'company_certificate'"], &["'public'"]),
         "address.domain" => (
@@ -195,6 +199,7 @@ fn cfg_1_1_the_keys_are_those_of_the_specification() {
     assert_eq!(
         added,
         [
+            "installation.organization",
             "address.acme_directory",
             "address.dns_server",
             "address.dns_zone",
