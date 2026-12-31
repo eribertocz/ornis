@@ -1,0 +1,6 @@
+POST /api/1/backups
+host: a.example:7443
+cookie: __Host-ornis={session}
+origin: https://other.example
+sec-fetch-site: same-site
+

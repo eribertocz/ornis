@@ -50,7 +50,7 @@ test("adm_1_4 adm_1_9 a person signs in, and the cookies are those of the consol
   expect(await page.evaluate(() => document.cookie)).toBe("");
 });
 
-test("eng_1_15 exp_6_2 the policy of the real server lets the console work and nothing else run", async ({ page, network }) => {
+test("eng_1_15 the policy of the real server lets the console work and nothing else run", async ({ page, network }) => {
   const refused = [];
   page.on("console", (message) => message.type() === "error" && refused.push(message.text()));
   const answers = [];
@@ -86,7 +86,7 @@ test("eng_1_15 exp_6_2 the policy of the real server lets the console work and n
   expect(ran).toEqual({ ran: false, evaluated: false, elsewhere: false, typed: true });
 });
 
-test("exp_6_1 the first screen is ready in less than one second", async ({ page, network }) => {
+test("exp_2_2 the first screen is ready in less than one second", async ({ page, network }) => {
   await enter(page, network);
   const begun = Date.now();
   await page.goto(`${network.origin}/`, { waitUntil: "commit" });

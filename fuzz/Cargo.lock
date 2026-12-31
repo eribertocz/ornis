@@ -1261,6 +1261,7 @@ dependencies = [
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",
@@ -2125,6 +2126,7 @@ dependencies = [
 name = "ornis"
 version = "0.2.3"
 dependencies = [
+ "aws-lc-rs",
  "ornis-access",
  "ornis-acme",
  "ornis-authority",
@@ -2134,6 +2136,7 @@ dependencies = [
  "ornis-clock",
  "ornis-compatibility",
  "ornis-configuration",
+ "ornis-console",
  "ornis-durable",
  "ornis-findings",
  "ornis-firewall",
@@ -2157,6 +2160,7 @@ dependencies = [
  "ornis-task",
  "ornis-windows",
  "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "tokio",
@@ -2319,6 +2323,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ornis-console"
+version = "0.2.3"
+dependencies = [
+ "aws-lc-rs",
+ "bytes",
+ "flate2",
+ "http",
+ "hyper",
+ "hyper-util",
+ "ornis-access",
+ "ornis-catalog",
+ "ornis-clock",
+ "ornis-random",
+ "rustls",
+ "serde_json",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "ornis-delivery-check"
 version = "0.2.3"
 dependencies = [
@@ -2379,6 +2403,7 @@ dependencies = [
  "ornis-clock",
  "ornis-compatibility",
  "ornis-configuration",
+ "ornis-console",
  "ornis-durable",
  "ornis-findings",
  "ornis-identity",

@@ -23,6 +23,7 @@ ornis-compatibility = { path = "../crates/ornis-compatibility" }
 ornis-certificates = { path = "../crates/ornis-certificates" }
 ornis-clock = { path = "../crates/ornis-clock" }
 ornis-configuration = { path = "../crates/ornis-configuration" }
+ornis-console = { path = "../crates/ornis-console" }
 ornis-durable = { path = "../crates/ornis-durable" }
 ornis-findings = { path = "../crates/ornis-findings" }
 ornis-identity = { path = "../crates/ornis-identity" }
@@ -342,6 +343,20 @@ bench = false
 [[bin]]
 name = "pause_request"
 path = "fuzz_targets/pause_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "console_request"
+path = "fuzz_targets/console_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "console_report"
+path = "fuzz_targets/console_report.rs"
 test = false
 doc = false
 bench = false
