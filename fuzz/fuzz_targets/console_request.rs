@@ -81,7 +81,12 @@ struct Open {
     console: Console<SimulatedProgram>,
     session: String,
     token: String,
+    /// How many requests it heard.
+    heard: usize,
 }
+
+/// How many requests one console hears: fewer than the orders that a session may give, over which every one is refused.
+const MOST: usize = 2048;
 
 static OPEN: Mutex<Option<Open>> = Mutex::new(None);
 
@@ -94,6 +99,7 @@ fn open() -> Open {
         console,
         session,
         token,
+        heard: 0,
     }
 }
 
@@ -105,14 +111,16 @@ fn lasts(one: &Open) -> bool {
 
 fuzz_target!(|data: &[u8]| {
     let mut kept = OPEN.lock().expect("no panic");
-    let _ended = kept.take_if(|one| !lasts(one));
+    let _ended = kept.take_if(|one| one.heard == MOST || !lasts(one));
     let kept = kept.get_or_insert_with(open);
     let Open {
         program,
         console,
         session,
         token,
+        heard,
     } = kept;
+    *heard += 1;
     program.state().calls.clear();
     program.state().lines.clear();
     // The words that nobody guesses, for the requests that a page of the console makes.

@@ -134,7 +134,8 @@ test("adm_1_4 a page of another name of the same domain changes nothing and read
 
   // A frame of the console, to make somebody press its buttons: the browser shows nothing of it, so it never asks for its program.
   const loaded = [];
-  attacker.on("request", (request) => request.url().startsWith(network.origin) && loaded.push(new URL(request.url()).pathname));
+  // Only what the frame asks for: a browser may tell late of the beacon of before, which the page itself sent.
+  attacker.on("request", (request) => request.url().startsWith(network.origin) && request.frame().parentFrame() !== null && loaded.push(new URL(request.url()).pathname));
   await attacker.evaluate((origin) => {
     const frame = document.createElement("iframe");
     frame.src = `${origin}/`;
@@ -189,7 +190,7 @@ test("adm_1_9 case 15c a person who cancels reads one small page, in its languag
   const answered = page.waitForResponse((response) => response.url().includes("/signed-in?"));
   await page.goto(`${network.origin}/sign-in`);
   expect((await answered).status()).toBe(400);
-  await expect(title(page)).toHaveText("Ornis no pudo completar el inicio de sesión.");
+  await expect(title(page)).toHaveText("Ornis no pudo completar el inicio de sesión");
   expect(await page.locator("script, img[src=x]").count()).toBe(0);
   expect(await page.locator(".brand img").evaluateAll((all) => all.filter((one) => one.checkVisibility() && one.naturalWidth > 0).length)).toBe(1);
   for (const width of [320, 1280]) {
