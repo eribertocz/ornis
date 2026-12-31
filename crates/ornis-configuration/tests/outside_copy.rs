@@ -3,18 +3,22 @@
 
 use ornis_configuration::{Configuration, OutsideCopy, with_outside_copy};
 
+/// A folder of the system where the test runs.
+const FOLDER: &str = if cfg!(windows) { r"D:\copies" } else { "/srv/copies" };
+
 fn changed(text: &str, chosen: Option<OutsideCopy>) -> String {
     String::from_utf8(with_outside_copy(text.as_bytes(), chosen).expect("changed")).expect("text")
 }
 
 #[test]
 fn adm_1_12_only_the_key_of_the_outside_copy_changes_and_its_undo_takes_it_away() {
-    for text in [
+    for written in [
         "",
         "# Ours.\n[installation]\nname = 'office' # the name\n\n[backup]\ndaily_kept = 9\n",
-        "installation.name = 'office'\nseals.folder = '/srv/copies' # there\n",
-        "[seals]\nfolder = '/srv/copies'\n[backup]\ndaily_kept = 9\n",
+        "installation.name = 'office'\nseals.folder = 'FOLDER' # there\n",
+        "[seals]\nfolder = 'FOLDER'\n[backup]\ndaily_kept = 9\n",
     ] {
+        let text = &written.replace("FOLDER", FOLDER);
         let refused = changed(text, Some(OutsideCopy::NotWanted));
         let configuration = Configuration::parse(refused.as_bytes()).expect("valid");
         assert_eq!(
