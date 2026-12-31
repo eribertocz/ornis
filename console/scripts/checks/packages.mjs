@@ -3,13 +3,14 @@
 // TEC-1 names, and nothing else is there.
 
 const LOCK = "console/package-lock.json";
-const SHIPPED = new Set(["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "OFL-1.1"]);
+const SHIPPED = new Set(["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib", "OFL-1.1", "(MIT OR Apache-2.0)"]);
 const TOOLS = new Set([...SHIPPED, "MPL-2.0", "LGPL-2.1"]);
 /** The packages that TEC-1 names, and whether a part of them reaches the browser of a person. */
 const APPROVED = {
   svelte: true,
   lucide: true,
   "@fontsource/inter": true,
+  qr: true,
   vite: false,
   "@sveltejs/vite-plugin-svelte": false,
   typescript: false,

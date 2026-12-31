@@ -1,11 +1,12 @@
 // The states that the sketch draws, as answers of the invented server.
 import { errorExample, InventedServer, example } from "./invented.mjs";
+import { MOVING_TASKS, OTHER_TASKS, TASK_STORIES } from "./story-tasks.mjs";
 
 export const TASK = example("getTask").task;
 const at = (time) => `2026-12-${time}:00-04:00`;
 
 const notice = (over) => ({
-  notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, ...over,
+  notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, reviewable: false, ...over,
 });
 
 /** A task with its first steps done, the next running, and the others waiting. */
@@ -70,6 +71,7 @@ export const STORIES = {
   "session-ended": ["/", (server) => server.refuse("getSession", "SignInRequired")],
   "not-administrator": ["/", (server) =>
     server.change("getSession", (session) => Object.assign(session, { name: "Joaquín Vega", roles: ["reader"] }))],
+  ...TASK_STORIES,
 };
 
 /**
@@ -95,6 +97,7 @@ export const LIVE_STORIES = {
   loading: { path: "/", prepare: (server) => server.slow("getInstallation", 20_000), then: async (page) => {
     await page.locator(".waiting .home").waitFor();
   } },
+  ...MOVING_TASKS,
 };
 
 const press = (selector) => async (page) => page.locator(selector).first().click();
@@ -140,6 +143,7 @@ export const OTHER_STORIES = {
     await page.locator(".message .button.ghost").click();
     await page.locator(".toast .buttons").waitFor();
   } },
+  ...OTHER_TASKS,
 };
 
 /** Every state that something must happen to reach. */

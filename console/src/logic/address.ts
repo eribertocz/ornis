@@ -101,7 +101,6 @@ export function openView(address: Address, texts: Texts): OpenView {
 export interface CauseView {
   readonly title: string;
   readonly step: readonly Run[];
-  readonly action: Action | null;
 }
 
 /** The proof with a real device. */
@@ -115,15 +114,12 @@ export interface FirstDeviceView {
 }
 
 /** The causes of a device that does not arrive, in the order of INS-5.5. */
-function causes(network: string | null, pages: Pages, texts: Texts): readonly CauseView[] {
+function causes(network: string | null, texts: Texts): readonly CauseView[] {
   const wifi = network === null ? texts.runs("devices.cause-wifi-next-unnamed") : texts.runs("devices.cause-wifi-next", { network });
-  const assistant = pages.has(PATHS.assistant);
-  const name = { title: texts.say("devices.cause-name"), step: texts.runs("devices.cause-name-next"), action: lead(texts.say("devices.assistant"), PATHS.assistant) };
   return [
-    { title: texts.say("devices.cause-wifi"), step: wifi, action: null },
-    { title: texts.say("devices.cause-vpn"), step: texts.runs("devices.cause-vpn-next"), action: null },
-    { title: texts.say("devices.cause-apart"), step: texts.runs("devices.cause-apart-next"), action: null },
-    ...(assistant ? [name] : []),
+    { title: texts.say("devices.cause-wifi"), step: wifi },
+    { title: texts.say("devices.cause-vpn"), step: texts.runs("devices.cause-vpn-next") },
+    { title: texts.say("devices.cause-apart"), step: texts.runs("devices.cause-apart-next") },
   ];
 }
 
@@ -132,7 +128,7 @@ export function firstDeviceView(address: Address, waited: number, pages: Pages, 
   const { root, arrived, network } = address;
   const code = root === null ? null : { rows: root.code, address: root.address, label: texts.say("devices.qr", { address: root.address }) };
   const install = code !== null && pages.has(PATHS.guide) ? lead(texts.say("devices.install"), PATHS.guide, "primary") : null;
-  return { code, arrived, install, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(network, pages, texts) };
+  return { code, arrived, install, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(network, texts) };
 }
 
 /** Why the way could not be opened, and whether the person changes it in a page of Windows. */

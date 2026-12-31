@@ -1,0 +1,171 @@
+/* The recovery sheet, on the screen and on paper; the camera that reads it; the steps of a restore. */
+.logo {
+  display: grid;
+  flex: none;
+  inline-size: var(--icon-24);
+  block-size: var(--icon-24);
+}
+.logo.large {
+  inline-size: var(--space-48);
+  block-size: var(--space-48);
+}
+.logo > * {
+  inline-size: 100%;
+  block-size: 100%;
+}
+.still .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  padding: var(--space-16);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-mark);
+  background-color: var(--color-surface-raised-1);
+}
+.sheet > header {
+  padding-block-end: var(--space-12);
+  border-block-end: var(--stroke-1) solid var(--color-border);
+}
+.dated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+}
+/* Four in a line, and fewer when the text of the person is so large that a group does not fit. */
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-4);
+}
+.key > li {
+  display: grid;
+  flex: none;
+  inline-size: calc((100% - 3 * var(--space-4)) / 4);
+  min-inline-size: max-content;
+  justify-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  border-radius: var(--radius-control);
+}
+.key .group {
+  display: grid;
+  place-items: center;
+  min-block-size: var(--space-32);
+  font-size: var(--font-size-panel-title-font-size);
+  font-weight: var(--font-size-panel-title-font-weight);
+  line-height: var(--font-size-panel-title-line-height);
+  white-space: nowrap;
+}
+.sheet .key:not(.covered) .group {
+  animation: appear var(--duration-open) var(--easing-enter);
+}
+.key > .asked {
+  min-inline-size: 0;
+  background-color: var(--color-selection);
+}
+.asked .label {
+  color: var(--color-text);
+}
+.slot {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--row-comfortable);
+  padding: 0;
+  border: var(--stroke-2) solid var(--color-action);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--font-size-panel-title-font-weight);
+  text-align: center;
+  text-transform: uppercase;
+}
+.camera {
+  overflow: hidden;
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface-sunken);
+}
+.camera video {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.paper-bar {
+  justify-content: space-between;
+}
+.paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-24);
+  padding: var(--space-24) var(--space-16);
+  border: var(--stroke-1) solid var(--color-border-control);
+  border-radius: var(--radius-mark);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+.paper > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+.rail {
+  display: grid;
+  gap: var(--space-8);
+}
+.rail > ol {
+  display: none;
+}
+.mark[data-state="now"],
+.mark[data-state="todo"] {
+  font-size: var(--font-size-label-font-size);
+  font-weight: var(--font-size-panel-title-font-weight);
+  line-height: 1;
+}
+.mark[data-state="now"] {
+  border-color: var(--color-action);
+  background-color: var(--color-action);
+  color: var(--color-text-on-action);
+}
+.mark[data-state="todo"] {
+  border-color: var(--color-border-control);
+}
+.avatar.big {
+  inline-size: var(--space-48);
+  block-size: var(--space-48);
+  font-size: var(--font-size-panel-title-font-size);
+}
+@media (--from-medium) {
+  .key > li {
+    inline-size: calc((100% - 4 * var(--space-4)) / 5);
+  }
+  .sheet,
+  .paper {
+    padding: var(--space-24);
+  }
+  .rail > ol {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-16);
+    padding-block-start: var(--space-8);
+  }
+  .rail > ol > li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+  }
+  .rail [data-state="now"] {
+    font-weight: var(--font-size-panel-title-font-weight);
+  }
+  .rail > ol > [data-state="todo"] {
+    color: var(--color-text-muted);
+  }
+}

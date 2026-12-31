@@ -7,7 +7,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "description": "The interface between the console in the browser and `ornis` (ARC-3.2). Every operation states its permission in `x-permission`: `roles`, any one of which is enough, or `signed_in`, whoever has a session, with a role or without one (ADM-1.1), or `anyone`; and `confirmation`, whether it needs a fresh sign-in (ACS-3.5). Every answer carries `Cache-Control: no-store`. A path that is not of this document and has no file answers the page of the console, which has its own addresses. An answer may gain a member only in a new version of the document."
+    "description": "The interface between the console in the browser and `ornis` (ARC-3.2). Every operation states its permission in `x-permission`: `roles`, any one of which is enough, or `signed_in`, whoever has a session, with a role or without one (ADM-1.1), or `anyone`; and `confirmation`, whether it needs a fresh sign-in (ACS-3.5), always or in the cases that its summary names. `x-page` is the page of the console where the return of that sign-in goes. Every answer carries `Cache-Control: no-store`. A path that is not of this document and has no file answers the page of the console, which has its own addresses. An answer may gain a member only in a new version of the document."
   },
   "servers": [
     {
@@ -44,7 +44,7 @@
     "/confirmation": {
       "get": {
         "operationId": "confirm",
-        "summary": "Opens the fresh sign-in (ACS-3.5) of the order kept with this session. Its return carries out that order and goes to the page of its task, `/tasks/{task}`. Without such an order it goes to the first screen.",
+        "summary": "Opens the fresh sign-in (ACS-3.5) of the order kept with this session. Its return carries out that order and goes to the page of its task, `/tasks/{task}`; when it began none, to the page that `x-page` of its operation names, where the console takes its answer with `takeConfirmed`. Without such an order it goes to the first screen.",
         "x-permission": {
           "roles": [
             "administrator"
@@ -114,7 +114,8 @@
                   "language": "es",
                   "token": "EXAMPLE-ONLY-EXAMPLE-ONLY-EXAMPLE-ONLY-EXAM",
                   "network": "Oficina",
-                  "dashboards": "https://cooperativa-andina.local"
+                  "dashboards": "https://cooperativa-andina.local",
+                  "confirmed": false
                 }
               }
             }
@@ -286,7 +287,8 @@
                   "certificate": "current",
                   "version": "0.3.0",
                   "notices": [],
-                  "task": null
+                  "task": null,
+                  "paused": null
                 }
               }
             }
@@ -544,7 +546,9 @@
                   "pauses": false,
                   "ended": null,
                   "backup": null,
-                  "problem": null
+                  "problem": null,
+                  "wait": false,
+                  "question": null
                 }
               }
             }
@@ -746,7 +750,9 @@
                   "pauses": false,
                   "ended": null,
                   "backup": null,
-                  "problem": null
+                  "problem": null,
+                  "wait": false,
+                  "question": null
                 }
               }
             }
@@ -859,7 +865,7 @@
     "/api/1/address/devices": {
       "post": {
         "operationId": "openToDevices",
-        "summary": "Opens an installation of only this computer to the other devices of its network (NET-1.6).",
+        "summary": "Opens an installation of only this computer to the other devices of its network (NET-1.6). The services start again. When a check fails, everything stays as it was, and the task says why, with a code of INS-5.2.",
         "x-permission": {
           "roles": [
             "administrator"
@@ -921,10 +927,12 @@
                     }
                   ],
                   "seconds_left": 10,
-                  "pauses": false,
+                  "pauses": true,
                   "ended": null,
                   "backup": null,
-                  "problem": null
+                  "problem": null,
+                  "wait": false,
+                  "question": null
                 }
               }
             }
@@ -1277,7 +1285,9 @@
                   "pauses": true,
                   "ended": null,
                   "backup": null,
-                  "problem": null
+                  "problem": null,
+                  "wait": false,
+                  "question": null
                 }
               }
             }
@@ -1374,7 +1384,9 @@
                   "pauses": false,
                   "ended": null,
                   "backup": null,
-                  "problem": null
+                  "problem": null,
+                  "wait": false,
+                  "question": null
                 }
               }
             }
@@ -1488,6 +1500,2603 @@
           },
           "403": {
             "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/confirmed": {
+      "post": {
+        "operationId": "takeConfirmed",
+        "summary": "Takes the answer of the order that a fresh sign-in confirmed, when the session says that one waits (ADM-1.8). It is kept in memory only, with that session alone, until it is taken or 5 minutes pass, and is given once; what ADM-1.7 keeps says that it was given, never what it held. An order that began a task has none: the return of the sign-in goes to its page.",
+        "x-permission": {
+          "roles": [
+            "signed_in"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Confirmed"
+                },
+                "example": {
+                  "operation": "changeRole",
+                  "state": "done",
+                  "problem": null,
+                  "link": null,
+                  "recovery_key": null,
+                  "parameters": {
+                    "name": "Lucía Fernández",
+                    "role": "administrator"
+                  },
+                  "notes": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people": {
+      "get": {
+        "operationId": "getPeople",
+        "summary": "The people, their roles and the invitations that wait (ACS-6.1).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/People"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "people": [
+                    {
+                      "person": "10000000-0000-4000-8000-000000000001",
+                      "name": "Mariana Rojas",
+                      "role": "administrator",
+                      "auditor": false,
+                      "you": true,
+                      "state": "active",
+                      "passkeys": [
+                        {
+                          "passkey": "1a",
+                          "device": "computer",
+                          "name": "Windows",
+                          "last_used": "2026-12-22T17:20:00-04:00"
+                        }
+                      ]
+                    },
+                    {
+                      "person": "20000000-0000-4000-8000-000000000001",
+                      "name": "Tomás Quispe",
+                      "role": "administrator",
+                      "auditor": false,
+                      "you": false,
+                      "state": "active",
+                      "passkeys": [
+                        {
+                          "passkey": "2a",
+                          "device": "computer",
+                          "name": "Windows",
+                          "last_used": "2026-12-22T17:20:00-04:00"
+                        },
+                        {
+                          "passkey": "2b",
+                          "device": "phone",
+                          "name": "Android",
+                          "last_used": "2026-12-22T08:05:00-04:00"
+                        }
+                      ]
+                    },
+                    {
+                      "person": "30000000-0000-4000-8000-000000000001",
+                      "name": "Lucía Fernández",
+                      "role": "author",
+                      "auditor": false,
+                      "you": false,
+                      "state": "active",
+                      "passkeys": [
+                        {
+                          "passkey": "3a",
+                          "device": "computer",
+                          "name": "Windows",
+                          "last_used": "2026-12-22T17:20:00-04:00"
+                        },
+                        {
+                          "passkey": "3b",
+                          "device": "phone",
+                          "name": "Android",
+                          "last_used": "2026-12-22T08:05:00-04:00"
+                        }
+                      ]
+                    },
+                    {
+                      "person": "40000000-0000-4000-8000-000000000001",
+                      "name": "Andrés Molina",
+                      "role": "reader",
+                      "auditor": true,
+                      "you": false,
+                      "state": "active",
+                      "passkeys": [
+                        {
+                          "passkey": "4b",
+                          "device": "phone",
+                          "name": "Android",
+                          "last_used": "2026-12-22T08:05:00-04:00"
+                        }
+                      ]
+                    },
+                    {
+                      "person": "50000000-0000-4000-8000-000000000001",
+                      "name": "Joaquín Vega",
+                      "role": "reader",
+                      "auditor": false,
+                      "you": false,
+                      "state": "active",
+                      "passkeys": [
+                        {
+                          "passkey": "5b",
+                          "device": "phone",
+                          "name": "Android",
+                          "last_used": "2026-12-22T08:05:00-04:00"
+                        }
+                      ]
+                    }
+                  ],
+                  "invitations": [
+                    {
+                      "person": "60000000-0000-4000-8000-000000000001",
+                      "name": "Elena Paz",
+                      "role": "reader",
+                      "auditor": false,
+                      "expires": "2026-12-30T10:40:00-04:00",
+                      "expired": false
+                    }
+                  ],
+                  "mail": false,
+                  "devices": "others",
+                  "review": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "invitePerson",
+        "summary": "Invites a person (ACS-6.6). When the answer is lost, so is the link: another one is made with `inviteAgain`.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPerson"
+              },
+              "example": {
+                "name": "Elena Paz",
+                "mail": null,
+                "role": "reader",
+                "auditor": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                },
+                "example": {
+                  "person": "60000000-0000-4000-8000-000000000001",
+                  "name": "Elena Paz",
+                  "role": "reader",
+                  "kind": "invitation",
+                  "link": "https://cooperativa-andina-admin.local/link#EXAMPLE-ONLY-NOT-VALID",
+                  "code": [
+                    "1111111001001001000110110111001111111",
+                    "1000001010000100100011111010001000001",
+                    "1011101011110101101001010000101011101",
+                    "1011101011111100110011011101001011101",
+                    "1011101001001110111111010100101011101",
+                    "1000001000001001010000000110101000001",
+                    "1111111010101010101010101010101111111",
+                    "0000000011100100111110101010000000000",
+                    "1000001010010001100101011011011001110",
+                    "0110000001000100111000001100000011110",
+                    "1001101010001011110101001001101100011",
+                    "1001000010010000000110100010110101001",
+                    "0101111011110101100010111000101100101",
+                    "0100010111001011101101010011100101001",
+                    "0110011000010011101000101011010111011",
+                    "1001010100100000100101100011111101110",
+                    "1010011011010100001111101101011000101",
+                    "1100000101011010100001000001001100110",
+                    "0001001110101100101101010001000111101",
+                    "1101010110011001100000101000010111001",
+                    "1001011010010000010000111110111011000",
+                    "1111100011101011011100110111000010100",
+                    "0011101111011011010011001011110111001",
+                    "1010000010001110111000110010110111010",
+                    "1110111010111010010011101101001110010",
+                    "1101100110110010001010100010101100000",
+                    "1010001000000101101101001001010000011",
+                    "1001000110011110100100000000010011100",
+                    "1011111000000001010100111100111111001",
+                    "0000000011111001101111010000100010000",
+                    "1111111001011111011100010000101010001",
+                    "1000001001010011100011001001100010000",
+                    "1011101001000110001111101011111110110",
+                    "1011101001010000010010100110111001001",
+                    "1011101001110100000011100011010000011",
+                    "1000001000000101101000001010010011001",
+                    "1111111010100100101110011000110100101"
+                  ],
+                  "expires": "2026-12-30T10:43:00-04:00",
+                  "mail": null,
+                  "guide": {
+                    "address": "http://cooperativa-andina.local/guide",
+                    "code": [
+                      "11111110110101100010001111111",
+                      "10000010000010100000001000001",
+                      "10111010110111010101001011101",
+                      "10111010001110000110001011101",
+                      "10111010011100100010001011101",
+                      "10000010101111101110001000001",
+                      "11111110101010101010101111111",
+                      "00000000010001000001100000000",
+                      "10100011010011001000100100101",
+                      "10100000011110011001111100011",
+                      "11101110110011110111011011101",
+                      "01100000100000101010001100000",
+                      "01011110000011110011101100001",
+                      "01010101100101111101101100111",
+                      "00010010011110010001011111001",
+                      "11000001100011011000110000000",
+                      "10010110010111011000101001001",
+                      "00110001000110011101011101111",
+                      "11100110110011110101001000001",
+                      "00110000000010111000000110000",
+                      "11010011000101101001111111010",
+                      "00000000110011110100100011101",
+                      "11111110100010011000101010001",
+                      "10000010001001001011100011010",
+                      "10111010011101001001111111001",
+                      "10111010010101011000110010001",
+                      "10111010111100010010110010011",
+                      "10000010001011100011101111000",
+                      "11111110101001011000101001001"
+                    ],
+                    "fingerprint": "4E:91:C7:0B:5D:A2:38:F6:1C:E4:77:29:B0:63:DE:15:8A:F2:46:9D:03:BC:58:E1:7F:34:A9:C0:6B:12:95:D8"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/review": {
+      "post": {
+        "operationId": "reviewAdministrators",
+        "summary": "The administrators are kept as they are (ACS-3.8).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/{person}/invitation": {
+      "parameters": [
+        {
+          "name": "person",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getLinkState",
+        "summary": "Whether the last link of a person was used, while its page is open (ACS-6.2).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkState"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "waiting"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "inviteAgain",
+        "summary": "Makes another link for an invitation that nobody used, and voids the one before (ACS-6.2). It is confirmed only when the invitation is of an administrator.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people/{person}/invitation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                },
+                "example": {
+                  "person": "60000000-0000-4000-8000-000000000001",
+                  "name": "Elena Paz",
+                  "role": "reader",
+                  "kind": "invitation",
+                  "link": "https://cooperativa-andina-admin.local/link#EXAMPLE-ONLY-NOT-VALID",
+                  "code": [
+                    "1111111001001001000110110111001111111",
+                    "1000001010000100100011111010001000001",
+                    "1011101011110101101001010000101011101",
+                    "1011101011111100110011011101001011101",
+                    "1011101001001110111111010100101011101",
+                    "1000001000001001010000000110101000001",
+                    "1111111010101010101010101010101111111",
+                    "0000000011100100111110101010000000000",
+                    "1000001010010001100101011011011001110",
+                    "0110000001000100111000001100000011110",
+                    "1001101010001011110101001001101100011",
+                    "1001000010010000000110100010110101001",
+                    "0101111011110101100010111000101100101",
+                    "0100010111001011101101010011100101001",
+                    "0110011000010011101000101011010111011",
+                    "1001010100100000100101100011111101110",
+                    "1010011011010100001111101101011000101",
+                    "1100000101011010100001000001001100110",
+                    "0001001110101100101101010001000111101",
+                    "1101010110011001100000101000010111001",
+                    "1001011010010000010000111110111011000",
+                    "1111100011101011011100110111000010100",
+                    "0011101111011011010011001011110111001",
+                    "1010000010001110111000110010110111010",
+                    "1110111010111010010011101101001110010",
+                    "1101100110110010001010100010101100000",
+                    "1010001000000101101101001001010000011",
+                    "1001000110011110100100000000010011100",
+                    "1011111000000001010100111100111111001",
+                    "0000000011111001101111010000100010000",
+                    "1111111001011111011100010000101010001",
+                    "1000001001010011100011001001100010000",
+                    "1011101001000110001111101011111110110",
+                    "1011101001010000010010100110111001001",
+                    "1011101001110100000011100011010000011",
+                    "1000001000000101101000001010010011001",
+                    "1111111010100100101110011000110100101"
+                  ],
+                  "expires": "2026-12-30T10:43:00-04:00",
+                  "mail": null,
+                  "guide": {
+                    "address": "http://cooperativa-andina.local/guide",
+                    "code": [
+                      "11111110110101100010001111111",
+                      "10000010000010100000001000001",
+                      "10111010110111010101001011101",
+                      "10111010001110000110001011101",
+                      "10111010011100100010001011101",
+                      "10000010101111101110001000001",
+                      "11111110101010101010101111111",
+                      "00000000010001000001100000000",
+                      "10100011010011001000100100101",
+                      "10100000011110011001111100011",
+                      "11101110110011110111011011101",
+                      "01100000100000101010001100000",
+                      "01011110000011110011101100001",
+                      "01010101100101111101101100111",
+                      "00010010011110010001011111001",
+                      "11000001100011011000110000000",
+                      "10010110010111011000101001001",
+                      "00110001000110011101011101111",
+                      "11100110110011110101001000001",
+                      "00110000000010111000000110000",
+                      "11010011000101101001111111010",
+                      "00000000110011110100100011101",
+                      "11111110100010011000101010001",
+                      "10000010001001001011100011010",
+                      "10111010011101001001111111001",
+                      "10111010010101011000110010001",
+                      "10111010111100010010110010011",
+                      "10000010001011100011101111000",
+                      "11111110101001011000101001001"
+                    ],
+                    "fingerprint": "4E:91:C7:0B:5D:A2:38:F6:1C:E4:77:29:B0:63:DE:15:8A:F2:46:9D:03:BC:58:E1:7F:34:A9:C0:6B:12:95:D8"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelInvitation",
+        "summary": "Voids the invitation.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/{person}/registration": {
+      "parameters": [
+        {
+          "name": "person",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "giveRegistrationLink",
+        "summary": "Makes a link to register another device of a person who exists (ACS-6.5).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people/{person}/invitation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invitation"
+                },
+                "example": {
+                  "person": "30000000-0000-4000-8000-000000000001",
+                  "name": "Lucía Fernández",
+                  "role": "author",
+                  "kind": "registration",
+                  "link": "https://cooperativa-andina-admin.local/link#EXAMPLE-ONLY-NOT-VALID",
+                  "code": [
+                    "1111111001001001000110110111001111111",
+                    "1000001010000100100011111010001000001",
+                    "1011101011110101101001010000101011101",
+                    "1011101011111100110011011101001011101",
+                    "1011101001001110111111010100101011101",
+                    "1000001000001001010000000110101000001",
+                    "1111111010101010101010101010101111111",
+                    "0000000011100100111110101010000000000",
+                    "1000001010010001100101011011011001110",
+                    "0110000001000100111000001100000011110",
+                    "1001101010001011110101001001101100011",
+                    "1001000010010000000110100010110101001",
+                    "0101111011110101100010111000101100101",
+                    "0100010111001011101101010011100101001",
+                    "0110011000010011101000101011010111011",
+                    "1001010100100000100101100011111101110",
+                    "1010011011010100001111101101011000101",
+                    "1100000101011010100001000001001100110",
+                    "0001001110101100101101010001000111101",
+                    "1101010110011001100000101000010111001",
+                    "1001011010010000010000111110111011000",
+                    "1111100011101011011100110111000010100",
+                    "0011101111011011010011001011110111001",
+                    "1010000010001110111000110010110111010",
+                    "1110111010111010010011101101001110010",
+                    "1101100110110010001010100010101100000",
+                    "1010001000000101101101001001010000011",
+                    "1001000110011110100100000000010011100",
+                    "1011111000000001010100111100111111001",
+                    "0000000011111001101111010000100010000",
+                    "1111111001011111011100010000101010001",
+                    "1000001001010011100011001001100010000",
+                    "1011101001000110001111101011111110110",
+                    "1011101001010000010010100110111001001",
+                    "1011101001110100000011100011010000011",
+                    "1000001000000101101000001010010011001",
+                    "1111111010100100101110011000110100101"
+                  ],
+                  "expires": "2026-12-24T10:43:00-04:00",
+                  "mail": null,
+                  "guide": {
+                    "address": "http://cooperativa-andina.local/guide",
+                    "code": [
+                      "11111110110101100010001111111",
+                      "10000010000010100000001000001",
+                      "10111010110111010101001011101",
+                      "10111010001110000110001011101",
+                      "10111010011100100010001011101",
+                      "10000010101111101110001000001",
+                      "11111110101010101010101111111",
+                      "00000000010001000001100000000",
+                      "10100011010011001000100100101",
+                      "10100000011110011001111100011",
+                      "11101110110011110111011011101",
+                      "01100000100000101010001100000",
+                      "01011110000011110011101100001",
+                      "01010101100101111101101100111",
+                      "00010010011110010001011111001",
+                      "11000001100011011000110000000",
+                      "10010110010111011000101001001",
+                      "00110001000110011101011101111",
+                      "11100110110011110101001000001",
+                      "00110000000010111000000110000",
+                      "11010011000101101001111111010",
+                      "00000000110011110100100011101",
+                      "11111110100010011000101010001",
+                      "10000010001001001011100011010",
+                      "10111010011101001001111111001",
+                      "10111010010101011000110010001",
+                      "10111010111100010010110010011",
+                      "10000010001011100011101111000",
+                      "11111110101001011000101001001"
+                    ],
+                    "fingerprint": "4E:91:C7:0B:5D:A2:38:F6:1C:E4:77:29:B0:63:DE:15:8A:F2:46:9D:03:BC:58:E1:7F:34:A9:C0:6B:12:95:D8"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/{person}/role": {
+      "parameters": [
+        {
+          "name": "person",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "changeRole",
+        "summary": "Changes the role (ACS-3). It is confirmed only to name or to lower an administrator. That of the last administrator is `ORN_ACS_LAST_ADMINISTRATOR`.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people/{person}",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleChange"
+              },
+              "example": {
+                "role": "reader",
+                "auditor": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/{person}/confirmation": {
+      "parameters": [
+        {
+          "name": "person",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "confirmAdministrator",
+        "summary": "An administrator who registered again has its role back (ACS-6.5).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people/{person}",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/{person}/deactivation": {
+      "parameters": [
+        {
+          "name": "person",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "deactivatePerson",
+        "summary": "The person cannot sign in until it is activated. It is confirmed only for an administrator.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people/{person}",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "activatePerson",
+        "summary": "The person can sign in again. It is confirmed only for an administrator.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people/{person}",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/{person}": {
+      "parameters": [
+        {
+          "name": "person",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "delete": {
+        "operationId": "removePerson",
+        "summary": "Removes a person; every record that names it stays (ACS-6.3). It is confirmed only for an administrator.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/people/{person}/passkeys/{passkey}": {
+      "parameters": [
+        {
+          "name": "person",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        },
+        {
+          "name": "passkey",
+          "in": "path",
+          "required": true,
+          "description": "Which one.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      ],
+      "delete": {
+        "operationId": "removePasskey",
+        "summary": "Removes the passkey of a lost device and ends the sessions of its person (ACS-6.4). It is confirmed only for an administrator.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/people/{person}",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/account/passkeys": {
+      "get": {
+        "operationId": "getOwnPasskeys",
+        "summary": "The passkeys of the person of this session (ADM-5.1).",
+        "x-permission": {
+          "roles": [
+            "signed_in"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnPasskeys"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "passkeys": [
+                    {
+                      "passkey": "1a",
+                      "device": "computer",
+                      "name": "Windows",
+                      "last_used": "2026-12-22T17:20:00-04:00"
+                    }
+                  ],
+                  "registering": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/backups/settings": {
+      "get": {
+        "operationId": "getBackupSettings",
+        "summary": "The folder of the backups, how many are kept, and the check code (BKP-1.8, BKP-2.6).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSettings"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "in_use": "E:\\",
+                  "folders": [
+                    {
+                      "path": "E:\\",
+                      "folder": {
+                        "label": "Copias",
+                        "place": "E:"
+                      },
+                      "kind": "disk",
+                      "free_bytes": 806000000000
+                    },
+                    {
+                      "path": "C:\\",
+                      "folder": {
+                        "label": null,
+                        "place": "C:"
+                      },
+                      "kind": "system",
+                      "free_bytes": 64000000000
+                    }
+                  ],
+                  "keep": {
+                    "daily": 7,
+                    "weekly": 4
+                  },
+                  "backup_bytes": 5900000000,
+                  "check_code": {
+                    "fingerprint": "B3:0F:62:9A:D4:17:EC:58:21:7E:C9:06:4B:F5:80:3D:A7:5C:19:E2:68:0D:B4:91:FA:36:C2:7D:53:88:0E:4F",
+                    "since": "2026-12-23T09:15:00-04:00"
+                  },
+                  "earlier": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "put": {
+        "operationId": "changeBackupSettings",
+        "summary": "Changes the folder of the backups or how many are kept (BKP-1.8). It is confirmed only for another folder or for fewer backups. Everything is checked before: `ORN_BKP_SPACE`, `ORN_PRC_FOLDER_REFUSED`.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/backups",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupChange"
+              },
+              "example": {
+                "folder": "E:\\",
+                "daily": 14,
+                "weekly": 4
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/backups/settings/deleted": {
+      "get": {
+        "operationId": "countDeletedBackups",
+        "summary": "How many backups the next good one deletes when these are kept (BKP-1.8).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "name": "daily",
+            "in": "query",
+            "required": false,
+            "description": "Daily.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "weekly",
+            "in": "query",
+            "required": false,
+            "description": "Weekly.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupCount"
+                },
+                "example": {
+                  "count": 4
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/backups/seals": {
+      "get": {
+        "operationId": "getSeals",
+        "summary": "The outside copy of the seals (BKP-4).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SealSettings"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "choice": "services",
+                  "folder": null,
+                  "path": null,
+                  "last": "2026-12-23T02:32:00-04:00",
+                  "folders": [
+                    {
+                      "path": "E:\\",
+                      "folder": {
+                        "label": "Copias",
+                        "place": "E:"
+                      },
+                      "kind": "disk",
+                      "free_bytes": 806000000000
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "put": {
+        "operationId": "chooseSeals",
+        "summary": "Turns on the outside copy, changes it or turns it off (BKP-4.7). It is tried before: `ORN_BKP_SEALS_UNREACHABLE`.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/backups",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SealChange"
+              },
+              "example": {
+                "choice": "services",
+                "folder": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/restore": {
+      "get": {
+        "operationId": "getRestore",
+        "summary": "The restore, as far as it is (BKP-5).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restore"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "task": null,
+                  "checked": null,
+                  "unreadable": null,
+                  "undo": null,
+                  "question": null,
+                  "outcome": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startRestore",
+        "summary": "Restores the file that was read (BKP-5.7).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreOrder"
+              },
+              "example": {
+                "file": "ornis-backup-20261223T063000Z.age",
+                "without": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The task began (ARC-3.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "restore",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "request",
+                      "state": "done",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "row",
+                      "state": "running",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "archive",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "state",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "address",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "access",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "try",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "open",
+                      "state": "waiting",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 420,
+                  "pauses": true,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null,
+                  "wait": true,
+                  "question": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/restore/files": {
+      "get": {
+        "operationId": "getRestoreFiles",
+        "summary": "The backups and the archives of a folder of the computer of Ornis that may be restored (BKP-5.1); without `folder`, that of the backups. The folder is allowed as that of the backups (PRC-5.2), and only the files of its `ornis-backups` with a name of BKP-2.1 are listed: no other name of a disk is ever in the answer. A folder that is not allowed is answered as one without files.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "required": false,
+            "description": "The path of a folder.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreFiles"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "folder": {
+                    "label": "Copias",
+                    "place": "E:"
+                  },
+                  "path": "E:\\",
+                  "files": [
+                    {
+                      "folder": "E:\\",
+                      "file": "ornis-backup-20261223T063000Z.age",
+                      "kind": "backup",
+                      "at": "2026-12-23T02:30:00-04:00",
+                      "bytes": 5900000000
+                    },
+                    {
+                      "folder": "E:\\",
+                      "file": "ornis-backup-20261222T063000Z.age",
+                      "kind": "backup",
+                      "at": "2026-12-22T02:30:00-04:00",
+                      "bytes": 5900000000
+                    },
+                    {
+                      "folder": "E:\\",
+                      "file": "ornis-backup-20261221T063000Z.age",
+                      "kind": "backup",
+                      "at": "2026-12-21T02:30:00-04:00",
+                      "bytes": 5800000000
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/restore/check": {
+      "post": {
+        "operationId": "checkBackupFile",
+        "summary": "Begins to read a file whole, with what its sheet says (BKP-5.1). Nothing changes; `getRestore` says how far it is.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreSource"
+              },
+              "example": {
+                "folder": "E:\\",
+                "file": "ornis-backup-20261223T063000Z.age",
+                "recovery": "AGE-SECRET-KEY-PQ-1EXAMPLEONLY7XUV3NS2K9TAH5WGD8CYR4ZF6LPM2VJEQT7NX0US9HKD5AG",
+                "check_code": "B3:0F:62:9A:D4:17:EC:58:21:7E:C9:06:4B:F5:80:3D:A7:5C:19:E2:68:0D:B4:91:FA:36:C2:7D:53:88:0E:4F"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "forgetBackupFile",
+        "summary": "Forgets the file and what was typed: the person went back.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/restore/undo": {
+      "post": {
+        "operationId": "undoRestore",
+        "summary": "Undoes the last restore (BKP-5.5).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreSheet"
+              },
+              "example": {
+                "recovery": null,
+                "check_code": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The task began (ARC-3.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "restore_undo",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "request",
+                      "state": "done",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "row",
+                      "state": "running",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "archive",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "state",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "address",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "access",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "try",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "open",
+                      "state": "waiting",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 420,
+                  "pauses": true,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null,
+                  "wait": true,
+                  "question": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/restore/archive": {
+      "delete": {
+        "operationId": "deleteArchive",
+        "summary": "Deletes the archive of the last restore, which is then not undone any more (BKP-5.2).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/restore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/restore/people": {
+      "post": {
+        "operationId": "confirmRestoredPeople",
+        "summary": "The people of the list go on signing in, but those taken off, who are deactivated before a service opens (BKP-5.6).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoredPeople"
+              },
+              "example": {
+                "deactivated": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/restore/administrator": {
+      "put": {
+        "operationId": "nameRestoredAdministrator",
+        "summary": "A person of the list manages Ornis (BKP-5.6).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoredAdministrator"
+              },
+              "example": {
+                "person": "30000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRestoredAdministrator",
+        "summary": "Creates an administrator, as the rescue does (BKP-5.6). Its passkey is made in the page of `/restore/administrator`, and then the restore goes on.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAdministrator"
+              },
+              "example": {
+                "name": "Mariana Rojas (2)"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/restore/administrator": {
+      "get": {
+        "operationId": "openRestoredAdministrator",
+        "summary": "Opens the page of the provider where the administrator just created makes its passkey. Its address has a code of 5 minutes (IDP-8.5), so the console never sees it. Without one that waits it goes to the first screen.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "responses": {
+          "303": {
+            "description": "To the identity provider (IDP-8.5)."
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/account/passkey/new": {
+      "get": {
+        "operationId": "openOwnPasskey",
+        "summary": "Opens the fresh sign-in (ACS-3.5) of the person, whatever its role, and after it the page of the provider where that person makes another passkey (IDP-4.11). That page does not come back: the console opens this address in another tab, by a link that the person presses, and sees through `getOwnPasskeys` when the passkey exists. By itself it changes nothing.",
+        "x-permission": {
+          "roles": [
+            "signed_in"
+          ],
+          "confirmation": false
+        },
+        "responses": {
+          "303": {
+            "description": "To the identity provider (IDP-7)."
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/keys": {
+      "get": {
+        "operationId": "getKeys",
+        "summary": "What a rotation needs, and what the last one left (SEC-5, BKP-2.11).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Keys"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "needs_sheet": true,
+                  "minutes": 3,
+                  "new_code": null,
+                  "still": [],
+                  "lost": {
+                    "system": "windows",
+                    "command": "\"C:\\Program Files\\Ornis\\ornis.exe\" allow-new-recovery-key",
+                    "allowed": false,
+                    "new_authority": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/keys/rotation": {
+      "post": {
+        "operationId": "rotateKeys",
+        "summary": "Changes every internal key at once (SEC-5.4). Another recovery key than the one in use is `ORN_BKP_KEY_WRONG`, and nothing changes.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRotation"
+              },
+              "example": {
+                "recovery": "AGE-SECRET-KEY-PQ-1EXAMPLEONLY7XUV3NS2K9TAH5WGD8CYR4ZF6LPM2VJEQT7NX0US9HKD5AG",
+                "with_root": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The task began (ARC-3.3).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                },
+                "example": {
+                  "task": "7c1f4a90b2d84e6f9a035d1c8e72b640",
+                  "kind": "keys",
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "state": "running",
+                  "interrupted": false,
+                  "started": "2026-12-23T10:42:00-04:00",
+                  "started_by": {
+                    "name": "Mariana Rojas",
+                    "you": true
+                  },
+                  "steps": [
+                    {
+                      "step": "stop",
+                      "state": "done",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "change",
+                      "state": "running",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "sessions",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "backups",
+                      "state": "waiting",
+                      "parameters": {}
+                    },
+                    {
+                      "step": "open",
+                      "state": "waiting",
+                      "parameters": {}
+                    }
+                  ],
+                  "seconds_left": 170,
+                  "pauses": true,
+                  "ended": null,
+                  "backup": null,
+                  "problem": null,
+                  "wait": true,
+                  "question": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/keys/check-code": {
+      "put": {
+        "operationId": "keepCheckCode",
+        "summary": "The sheet of the new check code is kept: from now on it signs the backups (BKP-2.6).",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeptCode"
+              },
+              "example": {
+                "fingerprint": "7C:D8:15:A3:4E:90:B6:2F:E1:07:5B:C4:38:9D:F2:60:AC:13:8E:47:D5:7A:02:BF:69:F4:1D:86:C0:3B:52:E9"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/keys/recovery": {
+      "post": {
+        "operationId": "makeRecoveryKey",
+        "summary": "Makes a new recovery key, with the one in use or with the permission of an administrator of the computer (BKP-2.11). The one in use stays in force until `confirmRecoveryKey`.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": true
+        },
+        "x-page": "/keys/recovery",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyInUse"
+              },
+              "example": {
+                "recovery": "AGE-SECRET-KEY-PQ-1EXAMPLEONLY7XUV3NS2K9TAH5WGD8CYR4ZF6LPM2VJEQT7NX0US9HKD5AG"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewRecoveryKey"
+                },
+                "example": {
+                  "groups": [
+                    "AGE-",
+                    "SECR",
+                    "ET-K",
+                    "EY-P",
+                    "Q-1E",
+                    "XAMP",
+                    "LEON",
+                    "LY7X",
+                    "UV3N",
+                    "S2K9",
+                    "TAH5",
+                    "WGD8",
+                    "CYR4",
+                    "ZF6L",
+                    "PM2V",
+                    "JEQT",
+                    "7NX0",
+                    "US9H",
+                    "KD5A",
+                    "G"
+                  ],
+                  "asked": 9,
+                  "check_code": {
+                    "fingerprint": "B3:0F:62:9A:D4:17:EC:58:21:7E:C9:06:4B:F5:80:3D:A7:5C:19:E2:68:0D:B4:91:FA:36:C2:7D:53:88:0E:4F",
+                    "since": "2026-12-23T09:15:00-04:00"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "forgetRecoveryKey",
+        "summary": "Forgets the new recovery key that nobody confirmed: the one in use stays.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/keys/recovery/confirmation": {
+      "post": {
+        "operationId": "confirmRecoveryKey",
+        "summary": "Puts the new recovery key in force, once its group was typed (BKP-2.2). Another group changes nothing and may be typed again.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyGroup"
+              },
+              "example": {
+                "group": "UV3N"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryKeyChanged"
+                },
+                "example": {
+                  "earlier_folders": []
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      }
+    },
+    "/api/1/pause": {
+      "put": {
+        "operationId": "pauseOrnis",
+        "summary": "Pauses Ornis until a person resumes it (PRC-3.2). It answers once the services stopped.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "resumeOrnis",
+        "summary": "Resumes Ornis. It answers once the services work.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Busy"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -1811,7 +4420,8 @@
           "language",
           "token",
           "network",
-          "dashboards"
+          "dashboards",
+          "confirmed"
         ],
         "properties": {
           "name": {
@@ -1856,6 +4466,10 @@
               }
             ],
             "description": "The address of Ceyx."
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "Whether the answer of an order that a fresh sign-in confirmed waits to be taken with `takeConfirmed` (ADM-1.8)."
           }
         }
       },
@@ -1903,11 +4517,12 @@
           },
           "state": {
             "type": "string",
-            "description": "Works, needs attention or does not answer.",
+            "description": "Works, needs attention, does not answer, or stopped by the pause of a person (PRC-3.2), which is no fault.",
             "enum": [
               "works",
               "attention",
-              "down"
+              "down",
+              "paused"
             ]
           },
           "since": {
@@ -2136,7 +4751,8 @@
           "severity",
           "place",
           "count",
-          "refusable"
+          "refusable",
+          "reviewable"
         ],
         "properties": {
           "notice": {
@@ -2171,6 +4787,10 @@
           "refusable": {
             "type": "boolean",
             "description": "Whether it may be marked \"Not wanted\" for good; the others of attention are only closed."
+          },
+          "reviewable": {
+            "type": "boolean",
+            "description": "Whether an administrator solves it by marking it as reviewed, which is an entry of the record (IDP-4.11, BKP-2.11). The record that was altered has its own review."
           }
         }
       },
@@ -2184,10 +4804,11 @@
         "properties": {
           "answer": {
             "type": "string",
-            "description": "`closed` until the cause returns (NTC-1.4); `not_wanted` for good, and recorded.",
+            "description": "`closed` until the cause returns (NTC-1.4); `not_wanted` for good, and recorded; `reviewed`, only for one that is `reviewable`, and recorded.",
             "enum": [
               "closed",
-              "not_wanted"
+              "not_wanted",
+              "reviewed"
             ]
           }
         }
@@ -2205,7 +4826,8 @@
           "certificate",
           "version",
           "notices",
-          "task"
+          "task",
+          "paused"
         ],
         "properties": {
           "clock": {
@@ -2280,6 +4902,17 @@
               }
             ],
             "description": "The task that holds the lock, so that a page opened again shows it (ARC-3.3)."
+          },
+          "paused": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Pause"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while Ornis is not paused."
           }
         }
       },
@@ -2788,7 +5421,7 @@
       },
       "TaskKind": {
         "type": "string",
-        "description": "What the task does: `backup`, `devices` (NET-1.6), `service_start`, `uninstall`, or a later one.",
+        "description": "What the task does: `backup`, `devices` (NET-1.6), `service_start`, `uninstall`, `restore` (BKP-5.7), `restore_undo` (BKP-5.5), `keys` (SEC-5.4), `recovery_key` (BKP-2.11), `person`, `pause`, `resume`, or a later one.",
         "pattern": "^[a-z_]{1,64}$"
       },
       "TaskStep": {
@@ -2803,7 +5436,7 @@
         "properties": {
           "step": {
             "type": "string",
-            "description": "Its key, stable for its kind. For `backup`: `room`, `identity`, `dashboards`, `seal`, `check`. For `devices`: `network`, `firewall`, `names`, `sleep`.",
+            "description": "Its key, stable for its kind. For `backup`: `room`, `identity`, `dashboards`, `seal`, `check`. For `devices`: `network`, `firewall`, `names`, `sleep`. For `restore` and `restore_undo`: `request`, `row`, `archive`, `state`, `address`, `access`, `try`, `open`. For `keys`: `stop`, `change`, `sessions`, `backups`, `open`.",
             "pattern": "^[a-z_]{1,64}$"
           },
           "state": {
@@ -2839,7 +5472,9 @@
           "pauses",
           "ended",
           "backup",
-          "problem"
+          "problem",
+          "wait",
+          "question"
         ],
         "properties": {
           "task": {
@@ -2968,6 +5603,25 @@
               }
             ],
             "description": "Only with `failed`."
+          },
+          "wait": {
+            "type": "boolean",
+            "description": "Whether it starts, for `ornis` only, a service that it holds: until it ends the page says not to use Ornis (PRC-7.8)."
+          },
+          "question": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "people",
+                  "administrator"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it waits for a person to say, with the services held (BKP-5.6): `getRestore` has the rest."
           }
         }
       },
@@ -3012,6 +5666,1617 @@
               }
             ],
             "description": "Only with `refused`: the same that the order would have been answered."
+          }
+        }
+      },
+      "Pause": {
+        "type": "object",
+        "description": "A pause that a person began (PRC-3.2).",
+        "additionalProperties": false,
+        "required": [
+          "since",
+          "started_by"
+        ],
+        "properties": {
+          "since": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Since when."
+          },
+          "started_by": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Doer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who; null when it is no longer known."
+          }
+        }
+      },
+      "Doer": {
+        "type": "object",
+        "description": "A person who did something.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "you"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "you": {
+            "type": "boolean",
+            "description": "Whether it is the person of this session."
+          }
+        }
+      },
+      "Confirmed": {
+        "type": "object",
+        "description": "How the order that a fresh sign-in confirmed ended (ADM-1.8). It is given once, only to the session that gave the order, and `ornis` keeps it only in memory, for 5 minutes.",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "state",
+          "problem",
+          "link",
+          "recovery_key",
+          "parameters",
+          "notes"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "description": "The operation that was ordered.",
+            "pattern": "^[a-zA-Z]{1,64}$"
+          },
+          "state": {
+            "type": "string",
+            "description": "`done`, or `refused` with its problem.",
+            "enum": [
+              "done",
+              "refused"
+            ]
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Problem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `refused`."
+          },
+          "link": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Invitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only of `giveRegistrationLink` and `inviteAgain`."
+          },
+          "recovery_key": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewRecoveryKey"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only of `makeRecoveryKey`."
+          },
+          "parameters": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Parameters"
+              }
+            ],
+            "description": "The words that its text needs: `name` of the person, and with `changeRole` its `role`; `folder` with `changeBackupSettings`, only when it changed; `choice` with `chooseSeals`."
+          },
+          "notes": {
+            "type": "array",
+            "description": "What the person has to read of what was done.",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          }
+        }
+      },
+      "Note": {
+        "type": "object",
+        "description": "A text of the catalog that goes with something done.",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "parameters"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Its key.",
+            "pattern": "^[a-z]+(?:[.-][a-z-]+)*$"
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/Parameters"
+          }
+        }
+      },
+      "FolderChoice": {
+        "type": "object",
+        "description": "A folder of the computer of Ornis that may be chosen.",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "folder",
+          "kind",
+          "free_bytes"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its path, which a choice gives back."
+          },
+          "folder": {
+            "$ref": "#/components/schemas/Folder"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`system` is on the disk of the system, `disk` on another disk, `other` anywhere else.",
+            "enum": [
+              "system",
+              "disk",
+              "other"
+            ]
+          },
+          "free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The room left; null when it cannot be reached.",
+            "minimum": 0
+          }
+        }
+      },
+      "CheckCode": {
+        "type": "object",
+        "description": "The check code of the backups (BKP-2.3), which is no secret.",
+        "additionalProperties": false,
+        "required": [
+          "fingerprint",
+          "since"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "SHA-256, upper-case hexadecimal pairs separated by colons.",
+            "pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$"
+          },
+          "since": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Since when it signs, or will."
+          }
+        }
+      },
+      "Passkey": {
+        "type": "object",
+        "description": "A passkey that `ornis` knows (IDP-4.11).",
+        "additionalProperties": false,
+        "required": [
+          "passkey",
+          "device",
+          "name",
+          "last_used"
+        ],
+        "properties": {
+          "passkey": {
+            "type": "string",
+            "description": "Its identifier, for its removal.",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "device": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "computer",
+                  "phone",
+                  "security_key"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind of device where it is; null when it is not known."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name that it has, such as Windows; null when it has none."
+          },
+          "last_used": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when it was never used."
+          }
+        }
+      },
+      "Person": {
+        "type": "object",
+        "description": "A person that may sign in, or that was deactivated.",
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "name",
+          "role",
+          "auditor",
+          "you",
+          "state",
+          "passkeys"
+        ],
+        "properties": {
+          "person": {
+            "type": "string",
+            "description": "Its identifier.",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role; `auditor` alone when it has no other.",
+            "enum": [
+              "administrator",
+              "author",
+              "reader",
+              "auditor"
+            ]
+          },
+          "auditor": {
+            "type": "boolean",
+            "description": "Whether it is also an auditor."
+          },
+          "you": {
+            "type": "boolean",
+            "description": "Whether it is the person of this session."
+          },
+          "state": {
+            "type": "string",
+            "description": "`active`; `deactivated`; `registering`, it has to use a new link (ACS-6.5); `waits`, it registered again and another administrator has to confirm its role.",
+            "enum": [
+              "active",
+              "deactivated",
+              "registering",
+              "waits"
+            ]
+          },
+          "passkeys": {
+            "type": "array",
+            "description": "Its passkeys.",
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            }
+          }
+        }
+      },
+      "PendingInvitation": {
+        "type": "object",
+        "description": "An invitation that nobody used yet.",
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "name",
+          "role",
+          "auditor",
+          "expires",
+          "expired"
+        ],
+        "properties": {
+          "person": {
+            "type": "string",
+            "description": "The identifier of who is invited.",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role that it gives.",
+            "enum": [
+              "administrator",
+              "author",
+              "reader",
+              "auditor"
+            ]
+          },
+          "auditor": {
+            "type": "boolean",
+            "description": "Whether it is also an auditor."
+          },
+          "expires": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Its end."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Whether it ended, or a restore voided it (IDP-8.8)."
+          }
+        }
+      },
+      "People": {
+        "type": "object",
+        "description": "The people and their roles (ACS-6.1).",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "people",
+          "invitations",
+          "mail",
+          "devices",
+          "review"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "people": {
+            "type": "array",
+            "description": "Everybody but who was only invited.",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "minItems": 1
+          },
+          "invitations": {
+            "type": "array",
+            "description": "The invitations that wait.",
+            "items": {
+              "$ref": "#/components/schemas/PendingInvitation"
+            }
+          },
+          "mail": {
+            "type": "boolean",
+            "description": "Whether `ornis` can send mail: only then an address is asked."
+          },
+          "devices": {
+            "type": "string",
+            "description": "As `Address.devices`: nobody is invited while only this computer opens Ornis (ACS-6.2).",
+            "enum": [
+              "others",
+              "only_this_computer"
+            ]
+          },
+          "review": {
+            "type": "boolean",
+            "description": "Whether the administrators wait for their review (ACS-3.8)."
+          }
+        }
+      },
+      "NewPerson": {
+        "type": "object",
+        "description": "Whom to invite (ACS-6.6).",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "mail",
+          "role",
+          "auditor"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name.",
+            "pattern": "\\S"
+          },
+          "mail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its mail address, only when `ornis` can send mail."
+          },
+          "role": {
+            "type": "string",
+            "description": "An administrator is named once it signed in.",
+            "enum": [
+              "author",
+              "reader"
+            ]
+          },
+          "auditor": {
+            "type": "boolean",
+            "description": "Whether it is also an auditor."
+          }
+        }
+      },
+      "RoleChange": {
+        "type": "object",
+        "description": "The role that a person will have.",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "auditor"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "description": "The role.",
+            "enum": [
+              "administrator",
+              "author",
+              "reader"
+            ]
+          },
+          "auditor": {
+            "type": "boolean",
+            "description": "Whether it is also an auditor."
+          }
+        }
+      },
+      "Invitation": {
+        "type": "object",
+        "description": "A one-time link, shown now and never again: `ornis` does not keep it (ACS-6.2). It is only in this answer, never in an address, a log or the storage of the browser.",
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "name",
+          "role",
+          "kind",
+          "link",
+          "code",
+          "expires",
+          "mail",
+          "guide"
+        ],
+        "properties": {
+          "person": {
+            "type": "string",
+            "description": "Whom it is for.",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name."
+          },
+          "role": {
+            "type": "string",
+            "description": "The role.",
+            "enum": [
+              "administrator",
+              "author",
+              "reader",
+              "auditor"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "description": "An invitation, or a new registration of who exists (ACS-6.5).",
+            "enum": [
+              "invitation",
+              "registration"
+            ]
+          },
+          "link": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SecureAddress"
+              }
+            ],
+            "description": "The link, with its secret after `#`."
+          },
+          "code": {
+            "type": "array",
+            "description": "The QR code of `link`, without its margin, a square of 21 to 177 rows.",
+            "items": {
+              "type": "string",
+              "description": "One row: `1` is dark.",
+              "pattern": "^[01]{21,177}$"
+            }
+          },
+          "expires": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "Its end."
+          },
+          "mail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address where it was also sent."
+          },
+          "guide": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "The guide that prepares the device.",
+                "additionalProperties": false,
+                "required": [
+                  "address",
+                  "code",
+                  "fingerprint"
+                ],
+                "properties": {
+                  "address": {
+                    "type": "string",
+                    "description": "Its address, on HTTP: it opens before the certificate is trusted.",
+                    "pattern": "^http://[a-z0-9.-]+/guide$"
+                  },
+                  "code": {
+                    "type": "array",
+                    "description": "The QR code of `address`, without its margin, a square of 21 to 177 rows.",
+                    "items": {
+                      "type": "string",
+                      "description": "One row: `1` is dark.",
+                      "pattern": "^[01]{21,177}$"
+                    }
+                  },
+                  "fingerprint": {
+                    "type": "string",
+                    "description": "The one to compare (NET-2.4).",
+                    "pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no device has to install a certificate."
+          }
+        }
+      },
+      "LinkState": {
+        "type": "object",
+        "description": "What became of the last link of a person.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "state"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "state": {
+            "type": "string",
+            "description": "`entered`, its passkey exists; `expired`, its end came or another took its place.",
+            "enum": [
+              "waiting",
+              "entered",
+              "expired"
+            ]
+          }
+        }
+      },
+      "OwnPasskeys": {
+        "type": "object",
+        "description": "The passkeys of the person of this session.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "passkeys",
+          "registering"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "passkeys": {
+            "type": "array",
+            "description": "Them.",
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            }
+          },
+          "registering": {
+            "type": "boolean",
+            "description": "Whether the page of the provider for another one was opened and still works (IDP-4.11)."
+          }
+        }
+      },
+      "BackupSettings": {
+        "type": "object",
+        "description": "The folder of the backups and how many are kept (BKP-1.8).",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "in_use",
+          "folders",
+          "keep",
+          "backup_bytes",
+          "check_code",
+          "earlier"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "in_use": {
+            "type": "string",
+            "description": "The path of the folder in use."
+          },
+          "folders": {
+            "type": "array",
+            "description": "The folder in use first, then the disks that are there.",
+            "items": {
+              "$ref": "#/components/schemas/FolderChoice"
+            },
+            "minItems": 1
+          },
+          "keep": {
+            "type": "object",
+            "description": "How many are kept.",
+            "additionalProperties": false,
+            "required": [
+              "daily",
+              "weekly"
+            ],
+            "properties": {
+              "daily": {
+                "type": "integer",
+                "description": "Daily.",
+                "minimum": 1
+              },
+              "weekly": {
+                "type": "integer",
+                "description": "Weekly.",
+                "minimum": 0
+              }
+            }
+          },
+          "backup_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The size of the last good one; null when there is none.",
+            "minimum": 0
+          },
+          "check_code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckCode"
+              }
+            ],
+            "description": "The one in use."
+          },
+          "earlier": {
+            "type": "array",
+            "description": "Earlier folders that still have backups.",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            }
+          }
+        }
+      },
+      "BackupChange": {
+        "type": "object",
+        "description": "The folder and how many to keep.",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "daily",
+          "weekly"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Its path, on the computer of Ornis.",
+            "pattern": "\\S"
+          },
+          "daily": {
+            "type": "integer",
+            "description": "From 1 to 31.",
+            "minimum": 1
+          },
+          "weekly": {
+            "type": "integer",
+            "description": "From 0 to 52.",
+            "minimum": 0
+          }
+        }
+      },
+      "BackupCount": {
+        "type": "object",
+        "description": "How many backups the next good one deletes.",
+        "additionalProperties": false,
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "How many.",
+            "minimum": 0
+          }
+        }
+      },
+      "SealSettings": {
+        "type": "object",
+        "description": "The outside copy of the seals (BKP-4).",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "choice",
+          "folder",
+          "path",
+          "last",
+          "folders"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "choice": {
+            "type": "string",
+            "description": "What is on; `off` also when it was refused for good (BKP-4.4).",
+            "enum": [
+              "services",
+              "folder",
+              "off"
+            ]
+          },
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Folder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `folder`."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its path."
+          },
+          "last": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last seal kept outside."
+          },
+          "folders": {
+            "type": "array",
+            "description": "The disks that are there, but that of the system.",
+            "items": {
+              "$ref": "#/components/schemas/FolderChoice"
+            }
+          }
+        }
+      },
+      "SealChange": {
+        "type": "object",
+        "description": "Where to keep the seals.",
+        "additionalProperties": false,
+        "required": [
+          "choice",
+          "folder"
+        ],
+        "properties": {
+          "choice": {
+            "type": "string",
+            "description": "`off` is \"not wanted\", and recorded.",
+            "enum": [
+              "services",
+              "folder",
+              "off"
+            ]
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its path, only with `folder`."
+          }
+        }
+      },
+      "RestoreFile": {
+        "type": "object",
+        "description": "A file that may be restored, by its name and its place alone: nothing of it was opened.",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "file",
+          "kind",
+          "at",
+          "bytes"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "The path of its folder."
+          },
+          "file": {
+            "type": "string",
+            "description": "Its name.",
+            "pattern": "^ornis-(?:backup|archive)-[0-9]{8}T[0-9]{6}Z\\.age$"
+          },
+          "kind": {
+            "type": "string",
+            "description": "An `archive` is what a restore kept before it began (BKP-5.2). A partial one is never offered (BKP-5.13).",
+            "enum": [
+              "backup",
+              "archive"
+            ]
+          },
+          "at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "The instant of its name."
+          },
+          "bytes": {
+            "type": "integer",
+            "description": "Its size.",
+            "minimum": 0
+          }
+        }
+      },
+      "RestoreFiles": {
+        "type": "object",
+        "description": "The files of a folder.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "folder",
+          "path",
+          "files"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "folder": {
+            "$ref": "#/components/schemas/Folder"
+          },
+          "path": {
+            "type": "string",
+            "description": "The path that was read."
+          },
+          "files": {
+            "type": "array",
+            "description": "The newest first, the archives after the backups.",
+            "items": {
+              "$ref": "#/components/schemas/RestoreFile"
+            }
+          }
+        }
+      },
+      "RestoreSource": {
+        "type": "object",
+        "description": "The file, and what its sheet says (BKP-5.1). The key goes only in the body of this request; `ornis` holds it in memory until the restore ends, or `forgetBackupFile`.",
+        "additionalProperties": false,
+        "required": [
+          "folder",
+          "file",
+          "recovery",
+          "check_code"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "The path of its folder."
+          },
+          "file": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "recovery": {
+            "type": "string",
+            "description": "The recovery key; spaces, line breaks and capitals do not matter."
+          },
+          "check_code": {
+            "type": "string",
+            "description": "The check code, in the same way."
+          }
+        }
+      },
+      "CheckedFile": {
+        "type": "object",
+        "description": "How far the reading of the whole file is.",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "file",
+          "part",
+          "problem",
+          "found"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "`reading`; `ready`, it may be restored; `refused`, and nothing changed.",
+            "enum": [
+              "reading",
+              "ready",
+              "refused"
+            ]
+          },
+          "file": {
+            "$ref": "#/components/schemas/RestoreFile"
+          },
+          "part": {
+            "type": "integer",
+            "description": "How much was read, of 100.",
+            "minimum": 0
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Problem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `refused`: `ORN_BKP_KEY_WRONG`, `ORN_BKP_SIGNATURE_INVALID`, `ORN_BKP_ROW_UNKNOWN`, `ORN_BKP_INCOMPLETE` or `ORN_BKP_ADDRESS_UNSUPPORTED`."
+          },
+          "found": {
+            "oneOf": [
+              {
+                "type": "object",
+                "description": "What the file is, once it was opened.",
+                "additionalProperties": false,
+                "required": [
+                  "at",
+                  "version",
+                  "address",
+                  "same_address",
+                  "over",
+                  "minutes"
+                ],
+                "properties": {
+                  "at": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/Moment"
+                      }
+                    ],
+                    "description": "The moment that a restore goes back to."
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The version of its row."
+                  },
+                  "address": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/SecureAddress"
+                      }
+                    ],
+                    "description": "Its address."
+                  },
+                  "same_address": {
+                    "type": "boolean",
+                    "description": "Whether it is the present one, so that every passkey works (BKP-5.4)."
+                  },
+                  "over": {
+                    "type": "boolean",
+                    "description": "Whether there is an installation here, which is kept in a file first (BKP-5.2)."
+                  },
+                  "minutes": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "How long Ornis stops; null when nothing was measured.",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `ready`."
+          }
+        }
+      },
+      "RestoreUndo": {
+        "type": "object",
+        "description": "What undoes the last restore (BKP-5.5).",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "at",
+          "version",
+          "needs_sheet",
+          "minutes"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The name of its archive."
+          },
+          "at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "The moment that it goes back to."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version of then."
+          },
+          "needs_sheet": {
+            "type": "boolean",
+            "description": "Whether the keys changed since, so that the key and the check code are asked."
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How long Ornis stops; null when nothing was measured.",
+            "minimum": 1
+          }
+        }
+      },
+      "RestoreQuestion": {
+        "type": "object",
+        "description": "What a restore waits for a person to say, with the services held (BKP-5.6).",
+        "additionalProperties": false,
+        "required": [
+          "about",
+          "people",
+          "registering"
+        ],
+        "properties": {
+          "about": {
+            "type": "string",
+            "description": "`people`: who of these goes on signing in. `administrator`: nobody would manage Ornis.",
+            "enum": [
+              "people",
+              "administrator"
+            ]
+          },
+          "people": {
+            "type": "array",
+            "description": "Who may sign in, by the backup.",
+            "items": {
+              "type": "object",
+              "description": "A person of the backup.",
+              "additionalProperties": false,
+              "required": [
+                "person",
+                "name",
+                "role",
+                "auditor"
+              ],
+              "properties": {
+                "person": {
+                  "type": "string",
+                  "description": "Its identifier.",
+                  "pattern": "^[A-Za-z0-9-]{1,64}$"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The name."
+                },
+                "role": {
+                  "type": "string",
+                  "description": "The role.",
+                  "enum": [
+                    "administrator",
+                    "author",
+                    "reader",
+                    "auditor"
+                  ]
+                },
+                "auditor": {
+                  "type": "boolean",
+                  "description": "Whether it is also an auditor."
+                }
+              }
+            }
+          },
+          "registering": {
+            "type": "boolean",
+            "description": "Whether an administrator was created and its passkey does not exist yet."
+          }
+        }
+      },
+      "RestoreOutcome": {
+        "type": "object",
+        "description": "How the last restore ended (BKP-5.11 to BKP-5.13).",
+        "additionalProperties": false,
+        "required": [
+          "task",
+          "at",
+          "address",
+          "not_given",
+          "from_backup",
+          "archive",
+          "partial"
+        ],
+        "properties": {
+          "task": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              }
+            ],
+            "description": "Its task."
+          },
+          "at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              }
+            ],
+            "description": "The moment that it went back to."
+          },
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SecureAddress"
+              }
+            ],
+            "description": "The address of the installation."
+          },
+          "not_given": {
+            "type": "array",
+            "description": "The names of who had something that was given after that moment, and has it no more.",
+            "items": {
+              "type": "string",
+              "description": "A name."
+            }
+          },
+          "from_backup": {
+            "type": "array",
+            "description": "What could not be read here and came from the file: `ornis`, `record`, `authority`, `secrets`, `provider` or a module.",
+            "items": {
+              "type": "string",
+              "description": "A part.",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            }
+          },
+          "archive": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the file with what was here before; null when there was nothing."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Whether that file lacks a part, so that nothing is undone from it."
+          }
+        }
+      },
+      "Restore": {
+        "type": "object",
+        "description": "The restore of a backup, as far as it is.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "task",
+          "checked",
+          "unreadable",
+          "undo",
+          "question",
+          "outcome"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "task": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Identifier"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The restore or the undo that runs."
+          },
+          "checked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckedFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The file that this session gave."
+          },
+          "unreadable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of now that stopped the last try because nobody can read it (BKP-5.13): only then a restore may go on without it."
+          },
+          "undo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestoreUndo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nothing can be undone."
+          },
+          "question": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestoreQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the running restore waits for."
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RestoreOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That of the last one that ended well."
+          }
+        }
+      },
+      "RestoreOrder": {
+        "type": "object",
+        "description": "Restores the file that `checkBackupFile` read.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "without"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Its name, as it was checked: another one is refused."
+          },
+          "without": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of `unreadable` that is not kept, once a person read what that means; null otherwise."
+          }
+        }
+      },
+      "RestoreSheet": {
+        "type": "object",
+        "description": "What the sheet of that time says, only when `needs_sheet`.",
+        "additionalProperties": false,
+        "required": [
+          "recovery",
+          "check_code"
+        ],
+        "properties": {
+          "recovery": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recovery key."
+          },
+          "check_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check code."
+          }
+        }
+      },
+      "RestoredPeople": {
+        "type": "object",
+        "description": "The answer to the list of the people.",
+        "additionalProperties": false,
+        "required": [
+          "deactivated"
+        ],
+        "properties": {
+          "deactivated": {
+            "type": "array",
+            "description": "Who was taken off the list: deactivated, not removed, so that an administrator can activate that person later.",
+            "items": {
+              "type": "string",
+              "description": "An identifier.",
+              "pattern": "^[A-Za-z0-9-]{1,64}$"
+            }
+          }
+        }
+      },
+      "RestoredAdministrator": {
+        "type": "object",
+        "description": "Who will manage Ornis.",
+        "additionalProperties": false,
+        "required": [
+          "person"
+        ],
+        "properties": {
+          "person": {
+            "type": "string",
+            "description": "One of the list.",
+            "pattern": "^[A-Za-z0-9-]{1,64}$"
+          }
+        }
+      },
+      "NewAdministrator": {
+        "type": "object",
+        "description": "A new administrator.",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name.",
+            "pattern": "\\S"
+          }
+        }
+      },
+      "Keys": {
+        "type": "object",
+        "description": "The internal keys and the recovery key.",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "needs_sheet",
+          "minutes",
+          "new_code",
+          "still",
+          "lost"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "needs_sheet": {
+            "type": "boolean",
+            "description": "Whether a new certificate needs the recovery key in use (SEC-5.4): with a local authority."
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How long a rotation stops Ornis; null when nothing was measured.",
+            "minimum": 1
+          },
+          "new_code": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CheckCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The check code of a rotation whose sheet nobody said to have kept (BKP-2.6)."
+          },
+          "still": {
+            "type": "array",
+            "description": "What the last rotation left for a person (SEC-5.4).",
+            "items": {
+              "type": "string",
+              "description": "`domain`, the permission of an own domain; `company`, the secrets of the clients in the provider of the company.",
+              "enum": [
+                "domain",
+                "company"
+              ]
+            }
+          },
+          "lost": {
+            "type": "object",
+            "description": "The way without the key in use (BKP-2.11).",
+            "additionalProperties": false,
+            "required": [
+              "system",
+              "command",
+              "allowed",
+              "new_authority"
+            ],
+            "properties": {
+              "system": {
+                "type": "string",
+                "description": "That of the computer of Ornis.",
+                "enum": [
+                  "windows",
+                  "linux"
+                ]
+              },
+              "command": {
+                "type": "string",
+                "description": "What an administrator of it types."
+              },
+              "allowed": {
+                "type": "boolean",
+                "description": "Whether a new recovery key is allowed now without the one in use."
+              },
+              "new_authority": {
+                "type": "boolean",
+                "description": "Whether every device then has to trust a new certificate (NET-2.9)."
+              }
+            }
+          }
+        }
+      },
+      "KeyRotation": {
+        "type": "object",
+        "description": "Changes every internal key (SEC-5.3).",
+        "additionalProperties": false,
+        "required": [
+          "recovery",
+          "with_root"
+        ],
+        "properties": {
+          "recovery": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recovery key in use, when `needs_sheet`. It goes only in this body, and `ornis` forgets it when the task ends."
+          },
+          "with_root": {
+            "type": "boolean",
+            "description": "Whether the certificate of the devices changes too."
+          }
+        }
+      },
+      "KeptCode": {
+        "type": "object",
+        "description": "The sheet of a check code is kept.",
+        "additionalProperties": false,
+        "required": [
+          "fingerprint"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "Which.",
+            "pattern": "^([0-9A-F]{2}:){31}[0-9A-F]{2}$"
+          }
+        }
+      },
+      "KeyInUse": {
+        "type": "object",
+        "description": "What allows a new recovery key (BKP-2.11).",
+        "additionalProperties": false,
+        "required": [
+          "recovery"
+        ],
+        "properties": {
+          "recovery": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key in use; null when an administrator of the computer allowed it. It goes only in this body."
+          }
+        }
+      },
+      "NewRecoveryKey": {
+        "type": "object",
+        "description": "A new recovery key, that waits until a person confirms it. It is shown now and never again: it is only in this answer, never in an address, a log or the storage of the browser.",
+        "additionalProperties": false,
+        "required": [
+          "groups",
+          "asked",
+          "check_code"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "description": "The key in groups of 4 characters.",
+            "items": {
+              "type": "string",
+              "description": "A group.",
+              "pattern": "^[A-Z0-9-]{1,4}$"
+            },
+            "minItems": 2
+          },
+          "asked": {
+            "type": "integer",
+            "description": "The number of the group to type (BKP-2.2).",
+            "minimum": 1
+          },
+          "check_code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckCode"
+              }
+            ],
+            "description": "That of the sheet, which stays."
+          }
+        }
+      },
+      "KeyGroup": {
+        "type": "object",
+        "description": "The group that was asked.",
+        "additionalProperties": false,
+        "required": [
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "It; spaces and capitals do not matter."
+          }
+        }
+      },
+      "RecoveryKeyChanged": {
+        "type": "object",
+        "description": "The new recovery key is in force.",
+        "additionalProperties": false,
+        "required": [
+          "earlier_folders"
+        ],
+        "properties": {
+          "earlier_folders": {
+            "type": "array",
+            "description": "Folders of before whose backups still open with the earlier key: nobody deletes them (BKP-2.5).",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            }
           }
         }
       }

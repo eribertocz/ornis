@@ -4,7 +4,7 @@
   import { around } from "../page/context";
   import Breakable from "./Breakable.svelte";
 
-  /** A code for the camera, and its address in letters for who has none. */
+  /** A code for the camera, and its address in letters for who has none, unless it is a secret. */
   interface Props {
     code: GuideCode;
   }
@@ -18,8 +18,8 @@
   <div class="qr" data-theme="light" role="img" aria-label={code.label}>
     <svg viewBox={drawn.box} shape-rendering="crispEdges" aria-hidden="true"><path d={drawn.path} /></svg>
   </div>
-  <p class="small">
+  {#if code.address !== ""}<p class="small">
     <span class="muted">{$texts.say("devices.no-camera")}</span><br />
     <span class="strong"><Breakable text={code.address} /></span>
-  </p>
+  </p>{/if}
 </div>

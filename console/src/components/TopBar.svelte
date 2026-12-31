@@ -4,23 +4,29 @@
   import { administers } from "../logic/console";
   import { around } from "../page/context";
   import AccountDialog from "./AccountDialog.svelte";
+  import Logo from "./Logo.svelte";
 
   /** The bar of every page: the product, the organization and the account. */
   interface Props {
     session: Session | null;
   }
   const { session }: Props = $props();
-  const { texts, entrance } = around().console;
+  const { texts, entrance, page } = around().console;
   let open = $state(false);
+  // A link of the dialog of the account opens its page, without the dialog over it.
+  $effect(() => {
+    void $page;
+    open = false;
+  });
   const letters = $derived(initials(session?.name ?? ""));
 </script>
 
 <header class="top">
   <!-- Who only reads the record has no first screen (ADM-1.1). -->
   {#if session === null || administers($entrance)}
-    <a class="brand" href="/" translate="no">Ornis</a>
+    <a class="brand" href="/" translate="no"><Logo size="small" />Ornis</a>
   {:else}
-    <span class="brand" translate="no">Ornis</span>
+    <span class="brand" translate="no"><Logo size="small" />Ornis</span>
   {/if}
   <span class="organization small">{shown(session?.organization ?? "")}</span>
   {#if session}

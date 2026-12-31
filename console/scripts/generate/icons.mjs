@@ -4,10 +4,12 @@ import * as lucide from "lucide";
 
 /** The icons that the screens use. */
 export const ICONS = [
-  "activity", "chevron-left", "chevron-right", "circle-alert", "clock", "copy", "database-backup",
-  "download", "external-link", "file-text", "folder", "globe", "key-round", "loader-circle",
-  "log-in", "octagon-alert", "package", "plus", "scroll-text", "shield", "shield-check", "trash-2",
-  "triangle-alert", "undo-2", "user", "user-plus", "users", "wifi-off", "wrench", "x",
+  "activity", "chevron-down", "chevron-left", "chevron-right", "circle-alert", "circle-check",
+  "clock", "copy", "database-backup", "download", "external-link", "file-text", "folder",
+  "folder-open", "globe", "house", "info", "key", "key-round", "laptop", "loader-circle", "log-in",
+  "monitor", "octagon-alert", "package", "play", "plus", "printer", "scan-line", "scroll-text",
+  "shield", "shield-check", "smartphone", "trash-2", "triangle-alert", "undo-2", "user",
+  "user-plus", "users", "wifi-off", "wrench", "x",
 ];
 
 /** The name that Lucide exports: `trash-2` is `Trash2`. */

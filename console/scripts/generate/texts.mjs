@@ -3,7 +3,10 @@
 // code (ENG-1.9).
 
 /** The families of texts of the programs that the console may show. */
-const SHOWN = [/^error\.(busy|service-down)\./, /^notice\./, /^task\./, /^state\./];
+const SHOWN = [
+  /^error\.(?:busy|service-down|last-administrator|confirmation-required|role-unknown|folder-refused|seals-unreachable|network-public|name-unresolved|devices-refused)\./,
+  /^error\.(?:recovery-key|restore|backup)-/, /^notice\./, /^task\./, /^state\./, /^folder\./, /^restore\./, /^console\.record\./,
+];
 
 /** A text of TOML on one line: a basic string, whose escapes are those of JSON, or a literal one. */
 const textOf = (written) => (written.startsWith("'") ? written.slice(1, -1) : JSON.parse(written));

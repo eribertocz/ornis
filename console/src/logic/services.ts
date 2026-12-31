@@ -12,7 +12,7 @@ import { ago, fullMoment, hourWithZone, type Present } from "./time";
 export type Mark = "waiting" | "running" | "ok" | "attention" | "bad";
 
 const KNOWN = ["ceyx", "accipiter", "provider", "ornis"] as const;
-const MARKS = { works: "ok", attention: "attention", down: "bad" } as const;
+const MARKS = { works: "ok", attention: "attention", down: "bad", paused: "waiting" } as const;
 
 /** A piece in the list. */
 export interface ServiceView {

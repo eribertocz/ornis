@@ -1,6 +1,6 @@
 /** What a lasting notice says and where its button leads (NTC-1). */
 
-import type { BackupSummary, Notice } from "../../generated/interface";
+import type { BackupSummary, Installation, Notice } from "../../generated/interface";
 import { backUpNow, folderName } from "./backups";
 import { command, lead, type Action } from "./command";
 import { PATHS, pathOfPlace, type Pages } from "./pages";
@@ -19,7 +19,7 @@ export interface NoticeView {
   readonly step: string;
   /** Null while the page where it is solved does not exist (ADM-2.5). */
   readonly action: Action | null;
-  /** How it is closed; null for a severe one, which only its solution ends (NTC-1.4). */
+  /** How it is closed; null for a severe one, which only its solution ends (NTC-1.4), unless that is its review. */
   readonly close: Action | null;
 }
 
@@ -72,6 +72,8 @@ function solve(notice: Notice, pages: Pages, texts: Texts): Action | null {
 }
 
 function closing(notice: Notice, texts: Texts): Action | null {
+  // What only a person can settle, once it found out who did it (IDP-4.11, BKP-2.11).
+  if (notice.reviewable) return command(texts.say("console.record.review"), { do: "answer-notice", notice: notice.notice, answer: "reviewed" });
   if (notice.severity === "severe") return null;
   const answer = notice.refusable ? "not_wanted" : "closed";
   const refusal = notice.text === SECOND_PASSKEY ? "notices.not-wanted-passkey" : "console.notice.not-wanted";
@@ -103,4 +105,10 @@ export function noticeView(notice: Notice, summary: BackupSummary, pages: Pages,
     action: solve(notice, pages, texts),
     close: closing(notice, texts),
   };
+}
+
+/** The refusal of the second passkey, for its own page; null when nothing recommends it now. */
+export function refusePasskey({ notices }: Installation, texts: Texts): Action | null {
+  const notice = notices.find(({ text, refusable }) => text === SECOND_PASSKEY && refusable);
+  return notice === undefined ? null : closing(notice, texts);
 }

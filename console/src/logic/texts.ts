@@ -2,7 +2,7 @@
 
 import { CATALOG, type TextKey } from "../../generated/texts";
 import { formatMessage, parseMessage, placeholders, type Part, type Run, type Values } from "./message";
-import { shown } from "./shown";
+import { shown, whole } from "./shown";
 
 export type { TextKey } from "../../generated/texts";
 export type { Run } from "./message";
@@ -38,7 +38,7 @@ export class Texts {
 
   /** The runs of a text, for one that gives more weight to some words. */
   runs(key: TextKey, values: Values = {}): readonly Run[] {
-    return formatMessage(this.message(key, this.entries[key] ?? key), this.fit(values), this.language);
+    return this.format(this.message(key, this.entries[key] ?? key), values);
   }
 
   /** A text. */
@@ -56,7 +56,7 @@ export class Texts {
   sentences(key: TextKey, values: Values = {}): readonly string[] {
     const cut = (this.entries[key] ?? key).split(/(?<=\.) (?=[\p{Lu}{])/u);
     return cut.map((sentence, index) =>
-      formatMessage(this.message(`${key}/${index}`, sentence), this.fit(values), this.language)
+      this.format(this.message(`${key}/${index}`, sentence), values)
         .map((run) => run.text)
         .join(""),
     );
@@ -69,6 +69,10 @@ export class Texts {
     const digits = value < 100 ? 1 : 0;
     const size = new Intl.NumberFormat(this.language, { maximumFractionDigits: digits }).format(value);
     return this.say(key, { size });
+  }
+
+  private format(parts: readonly Part[], values: Values): readonly Run[] {
+    return formatMessage(parts, this.fit(values), this.language).map((run) => ({ ...run, text: whole(run.text) }));
   }
 
   private message(name: string, text: string): readonly Part[] {

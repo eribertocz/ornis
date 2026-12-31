@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { Address, Backups, Notice, RecordPage, Services, Task, Versions } from "../../generated/interface";
+import type { Address, Backups, Notice, RecordPage, RestoreFiles, Services, Task, Versions } from "../../generated/interface";
+import { whole } from "../../src/logic/shown";
 import { addressView, fingerprintGroups, firstDeviceView, NO_DEVICE_AFTER, openProblem, openView } from "../../src/logic/address";
 import { AVAILABLE } from "../../src/logic/available";
 import { backupsView } from "../../src/logic/backups";
@@ -12,6 +13,7 @@ import { qrPath } from "../../src/logic/qr";
 import { waitingView } from "../../src/logic/placeholder";
 import { recordView } from "../../src/logic/record";
 import { RecordLog } from "../../src/logic/record-log";
+import { latest, offered } from "../../src/logic/restore";
 import { servicesView } from "../../src/logic/services";
 import { lostView, stepViews, taskView } from "../../src/logic/task";
 import { themeOf } from "../../src/logic/theme";
@@ -19,10 +21,12 @@ import { versionsView } from "../../src/logic/versions";
 import { EN, ES, EVERY, example, installation, PRESENT, settle, task, type Mutable } from "./support";
 
 const PRODUCT = new Pages(AVAILABLE);
+/** A version whose people, keys and pause are still to come. */
+const EARLIER = new Pages(AVAILABLE.filter((path) => !["/people", "/people/invite", "/keys", "/pause"].includes(path)));
 const words = (runs: readonly { readonly text: string }[]): string => runs.map((run) => run.text).join("");
 
 function notice(over: Partial<Notice>): Mutable<Notice> {
-  return { notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, ...over };
+  return { notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, reviewable: false, ...over };
 }
 
 describe("the first screen", () => {
@@ -133,7 +137,7 @@ describe("the first screen", () => {
     expect(homeView(home, false, PRESENT, EVERY, EN).backups.hint).toBe(EN.say("home.no-backup"));
   });
 
-  test("exp_2_2 the shape of the page while it loads holds no word", () => {
+  test("exp_2_2 the shape of the page while it loads holds no word of it", () => {
     for (const texts of [EN, ES]) {
       const said: string[] = [];
       JSON.stringify(waitingView(EVERY, texts), (key, value: unknown) => {
@@ -141,7 +145,9 @@ describe("the first screen", () => {
         return value;
       });
       expect(said.length).toBeGreaterThan(20);
-      expect(said.join("")).toMatch(/^\s*$/u);
+      // As wide as the words of the page, and none of them: the browser tests see that nothing is drawn either.
+      const words = new Set(JSON.stringify(homeView(installation(), false, PRESENT, EVERY, texts)).match(/\p{L}{4,}/gu));
+      expect((said.join(" ").match(/\p{L}{4,}/gu) ?? []).filter((word) => words.has(word))).toEqual([]);
     }
   });
 });
@@ -176,15 +182,17 @@ describe("what exists", () => {
   });
 
   test("adm_2_2 a task that the version does not have is not shown, not even named", () => {
-    expect(homeView(installation(), false, PRESENT, PRODUCT, EN).entries.at(-1)?.hint).toBe("Report, uninstall");
+    expect(homeView(installation(), false, PRESENT, EARLIER, EN).entries.at(-1)?.hint).toBe("Report, uninstall");
     expect(homeView(installation(), false, PRESENT, EVERY, ES).entries.at(-1)?.hint).toBe("Informe, claves, pausa, desinstalar");
-    expect(homeView(installation(), false, PRESENT, PRODUCT, EN).people).toBeNull();
+    expect(homeView(installation(), false, PRESENT, EARLIER, EN).people).toBeNull();
   });
 
   test("adm_2_5 the pages that the list has are drawn, and an unknown address is absent", () => {
     for (const path of AVAILABLE) expect(pageOf(path).name, path).not.toBe("absent");
-    for (const path of ["/people", "/tasks/x", "/tasks/../address", "//example.com", "/ADDRESS"]) expect(pageOf(path).name).toBe("absent");
+    expect([...AVAILABLE].sort()).toEqual(Object.values(PATHS).sort());
+    for (const path of ["/person", "/people/a/b", "/people/../keys", "/address/assistant", "/tasks/x", "/tasks/../address", "//example.com", "/ADDRESS"]) expect(pageOf(path).name).toBe("absent");
     expect(pageOf("/backups/")).toEqual({ name: "backups" });
+    expect([pageOf("/people/a-1"), pageOf("/people/a-1/invitation")]).toEqual([{ name: "person", person: "a-1" }, { name: "invitation", person: "a-1" }]);
     expect(pageOf(`/tasks/${"a".repeat(32)}`)).toEqual({ name: "task", task: "a".repeat(32) });
   });
 });
@@ -233,6 +241,27 @@ describe("the services", () => {
   });
 });
 
+describe("the file of a restore", () => {
+  test("bkp_5_1 the latest backup is already chosen, and what a restore kept goes apart, after them", () => {
+    const { files } = example<RestoreFiles>("getRestoreFiles");
+    const [newest] = files;
+    if (newest === undefined) throw new Error("the example has no file");
+    const archive = { ...newest, file: "ornis-archive-20261223T120000Z.age", kind: "archive" as const };
+    expect(offered([archive, ...files])).toEqual([files, [archive]]);
+    expect(latest([archive, ...files])).toBe(newest);
+    expect(latest([archive])).toBe(archive);
+    expect(latest([])).toBeNull();
+  });
+});
+
+describe("opening to other devices", () => {
+  test("net_1_6 exp_2_3 the question says that Ornis stops, and for how long", () => {
+    for (const network of ["Oficina", null]) {
+      expect(questionOf({ do: "ask-devices", network }, EN)?.effects).toContain("Ornis stops for about a minute.");
+    }
+  });
+});
+
 describe("the backups", () => {
   test("exp_2_3 a backup that pauses the platform is asked first, with its length", () => {
     const backups = example<Mutable<Backups>>("getBackups");
@@ -247,7 +276,7 @@ describe("the backups", () => {
   test("adm_2_2 the last, the next, the weekly test, and those that are kept", () => {
     const view = backupsView(example<Backups>("getBackups"), PRESENT, EVERY, ES);
     expect(view.figures.map((figure) => figure.value)).toEqual(["Hace 8 horas", "Mañana, 02:30", "Correcta"]);
-    expect(view.kept[0]).toMatchObject({ when: "2026-12-23 02:30", detail: "Comprobada · 5,9 GB" });
+    expect(view.kept[0]).toMatchObject({ when: whole("2026-12-23 02:30"), detail: "Comprobada · 5,9 GB" });
     expect(view.settings.map((setting) => setting.hint)).toEqual(["«Copias» (E:), 806 GB libres. 7 diarias y 4 semanales.", "Activada, dos servicios públicos"]);
   });
 
@@ -255,7 +284,7 @@ describe("the backups", () => {
     const backups = example<Mutable<Backups>>("getBackups");
     Object.assign(backups, { kept: [], test: { state: "never", at: null } });
     backups.summary.last = null;
-    expect(backupsView(backups, PRESENT, EVERY, EN).empty).toContain("tonight: 2026-12-24 02:30 (America/La_Paz)");
+    expect(backupsView(backups, PRESENT, EVERY, EN).empty).toContain(whole("tonight: 2026-12-24 02:30 (America/La_Paz)"));
     backups.summary.next = null;
     expect(backupsView(backups, PRESENT, EVERY, EN).empty).not.toContain("tonight");
   });
@@ -266,7 +295,7 @@ describe("the address", () => {
 
   test("adm_2_2 the certificate, its end, and the fingerprint in groups", () => {
     const view = addressView(address(), EVERY, ES);
-    expect(view.facts.map((fact) => fact.value)).toEqual(["Al día", "2027-01-13 09:15 (America/La_Paz)", "2027-01-03", "Válido hasta 2046-12-14", "Cerrado. Solo su red interna."]);
+    expect(view.facts.map((fact) => fact.value)).toEqual(["Al día", whole("2027-01-13 09:15 (America/La_Paz)"), whole("2027-01-03"), whole("Válido hasta 2046-12-14"), "Cerrado. Solo su red interna."]);
     expect(view.fingerprint).toHaveLength(8);
     expect(fingerprintGroups(address().root?.fingerprint ?? "").join("")).toBe(address().root?.fingerprint);
   });
@@ -311,11 +340,11 @@ describe("the address", () => {
     expect(openProblem(task({ kind: "devices", state: "failed" }), address(), EN)?.settings).toBeNull();
   });
 
-  test("adm_2_2 a device that does not arrive in 2 minutes has the four causes, in order", () => {
+  test("adm_2_2 a device that does not arrive in 2 minutes has its causes, in order", () => {
     const waiting = address({ arrived: false });
     expect(firstDeviceView(waiting, NO_DEVICE_AFTER - 1, EVERY, EN).causes).toEqual([]);
     expect(firstDeviceView(waiting, NO_DEVICE_AFTER, EVERY, EN).causes.map((cause) => cause.title)).toEqual([
-      "It is on another Wi-Fi network", "It uses a VPN", "The network keeps devices apart", "It does not find the name",
+      "It is on another Wi-Fi network", "It uses a VPN", "The network keeps devices apart",
     ]);
     expect(firstDeviceView(address(), NO_DEVICE_AFTER, EVERY, EN).causes).toEqual([]);
   });
@@ -343,7 +372,7 @@ describe("the task", () => {
   test("arc_3_3 finished, undone, failed and unsettled each say what became of it", () => {
     const ended = { ended: "2026-12-23T10:44:00-04:00", seconds_left: null } as const;
     const good = taskView(task({ ...ended, state: "finished", backup: { bytes: 5_900_000_000, folder: { label: "Copias", place: "E:" } } }), PRESENT, EN);
-    expect([good.title, good.lead]).toEqual(["Backup finished", "2026-12-23 10:44 (America/La_Paz), 5.9 GB, on “Copias” (E:)"]);
+    expect([good.title, good.lead]).toEqual(["Backup finished", whole("2026-12-23 10:44 (America/La_Paz), 5.9 GB, on “Copias” (E:)")]);
     expect(taskView(task({ ...ended, state: "finished", interrupted: true }), PRESENT, EN).interruption).toBe("The task backup was interrupted and is now finished.");
     expect(taskView(task({ ...ended, state: "undone", interrupted: true }), PRESENT, EN).interruption).toContain("Nothing changed.");
     expect(taskView(task({ ...ended, state: "unsettled" }), PRESENT, EN).problem?.happened).toBe("The task backup could not be undone completely");
@@ -386,7 +415,7 @@ describe("errors, the record and the versions", () => {
     const page = example<Mutable<RecordPage>>("getRecord");
     page.entries.push({ entry: 1, at: "2026-12-21T01:00:00-04:00", action: "later.action", actor: "rescue", name: null, target: { odd: "1" } });
     const view = recordView(page, page.entries, EN);
-    expect(view.days.map((day) => day.day)).toEqual(["2026-12-23", "2026-12-22", "2026-12-21"]);
+    expect(view.days.map((day) => day.day)).toEqual([whole("2026-12-23"), whole("2026-12-22"), whole("2026-12-21")]);
     expect(view.days.flatMap((day) => day.entries.map((entry) => entry.what))).toEqual([
       "Backup made", "Lucía Fernández went from Reader to Author", "Joaquín Vega accepted the invitation", "Tomás Quispe is an administrator", "Second passkey: “I do not want it”", "later.action",
     ]);
@@ -438,7 +467,7 @@ describe("errors, the record and the versions", () => {
     const page = pageOfEntries([3, 2, 1], false);
     const entries = page.entries.map((one, index) => (index === 1 ? { ...one, at: "2026-12-20T01:00:00-04:00" } : one));
     const { days } = recordView(page, entries, EN);
-    expect([days.map((day) => day.day), new Set(days.map((day) => day.key)).size]).toEqual([["2026-12-21", "2026-12-20", "2026-12-21"], 3]);
+    expect([days.map((day) => day.day), new Set(days.map((day) => day.key)).size]).toEqual([[whole("2026-12-21"), whole("2026-12-20"), whole("2026-12-21")], 3]);
   });
 
   test("adm_2_2 an altered record says the first entry that fails, and nothing is repaired", () => {

@@ -25,7 +25,10 @@ const TEXTS = { en: own("en"), es: own("es") };
 
 /** A text of the catalog, with its simple placeholders. */
 export const say = (key, values = {}, language = "es") =>
-  TEXTS[language][key].replaceAll(/<\/?b>/g, "").replaceAll(/\{([a-z_]+)\}/g, (_, name) => values[name] ?? name);
+  TEXTS[language][key] && whole(TEXTS[language][key].replaceAll(/<\/?b>/g, "").replaceAll(/\{([a-z_]+)\}/g, (_, name) => values[name] ?? name));
+
+/** A date as the console writes it: no line ends after its hyphens. */
+export const whole = (text) => text.replaceAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$1-\u2060$2-\u2060$3");
 
 /** Everything that the browser complains about. A lost connection is part of the tests. */
 function watchPage(page) {

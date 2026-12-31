@@ -1,13 +1,15 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { Session } from "../../generated/interface";
+  import { PATHS } from "../logic/pages";
   import { shown } from "../logic/shown";
   import { LANGUAGES, Texts } from "../logic/texts";
   import { around } from "../page/context";
   import LostMessage from "./LostMessage.svelte";
   import Modal from "./Modal.svelte";
   import PlainButton from "./PlainButton.svelte";
-  import Tick from "./Tick.svelte";
+  import NavigationRow from "./NavigationRow.svelte";
+  import Segments from "./Segments.svelte";
 
   /** The account of the person: the language (EXP-4.4) and the way out. */
   interface Props {
@@ -17,7 +19,7 @@
   const { session, onclose }: Props = $props();
   const { console } = around();
   const { texts, speaking } = console;
-  const languages = LANGUAGES.map((code) => ({ code, name: new Texts(code).say("language.name") }));
+  const languages = LANGUAGES.map((code) => ({ value: code, label: new Texts(code).say("language.name"), language: code }));
 
   /** Why a language was not kept is said in the page, below this dialog. */
   async function speak(code: string): Promise<void> {
@@ -34,17 +36,8 @@
 
 <Modal title={$texts.say("console.account.title")} {onclose}>
   <p class="strong">{shown(session.name)}</p>
-  <fieldset class="stack-8">
-    <legend class="small">{$texts.say("console.account.language")}</legend>
-    <div class="options">
-      {#each languages as { code, name } (code)}
-        <label class="option" lang={code}>
-          <input type="radio" name="language" value={code} checked={$texts.language === code} onchange={() => void speak(code)} />
-          <span>{#if $texts.language === code}<Tick />{/if}{name}</span>
-        </label>
-      {/each}
-    </div>
-  </fieldset>
+  <Segments legend={$texts.say("console.account.language")} options={languages} value={$texts.language} onchoose={(code) => void speak(code)} />
+  {#if console.pages.has(PATHS.passkey)}<ul class="rows"><NavigationRow icon="key-round" title={$texts.say("passkey.own")} hint={$texts.say("passkey.own-hint")} to={PATHS.passkey} /></ul>{/if}
   {#if $speaking === "lost"}<LostMessage />{/if}
   <div class="buttons end">
     <PlainButton label={$texts.say("app.close")} onpress={onclose} />

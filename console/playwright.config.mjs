@@ -18,5 +18,5 @@ export default defineConfig({
   snapshotPathTemplate: "tests/browser/references/{projectName}/{arg}{ext}",
   use: { locale: "es-BO", contextOptions: { reducedMotion: "reduce" }, trace: "off" },
   // The words and the actions of a page are the same in every engine: one is enough to compare them.
-  projects: chosen.map((name) => ({ name, use: ENGINES[name], testIgnore: name === "chromium" ? [] : ["sketch.spec.mjs"] })),
+  projects: chosen.map((name) => ({ name, use: ENGINES[name], testIgnore: name === "chromium" ? [] : ["sketch.spec.mjs"], grepInvert: name === "chromium" ? [] : /@chromium-only/ })),
 });

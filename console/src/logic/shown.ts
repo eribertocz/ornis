@@ -38,3 +38,11 @@ export function initials(name: string): string {
   const words = shown(name).replaceAll(/[\u2068\u2069]/g, "").split(/\s+/).filter((word) => word !== "");
   return words.slice(0, 2).map((word) => [...word][0]?.toUpperCase() ?? "").join("");
 }
+
+/** A date of ISO 8601. */
+const DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+/** Nobody sees it, and no line ends beside it. */
+const JOINER = "\u2060";
+
+/** A text whose dates stay in one line: some browsers end a line after each hyphen. */
+export const whole = (text: string): string => text.replaceAll(DATE, `$1-${JOINER}$2-${JOINER}$3`);

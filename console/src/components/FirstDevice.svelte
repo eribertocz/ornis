@@ -2,10 +2,10 @@
   import { firstDeviceView } from "../logic/address";
   import { around } from "../page/context";
   import ActionButton from "./ActionButton.svelte";
+  import Arrival from "./Arrival.svelte";
   import Loaded from "./Loaded.svelte";
   import QrCode from "./QrCode.svelte";
   import Runs from "./Runs.svelte";
-  import StateMark from "./StateMark.svelte";
 
   /** The proof with a real device (INS-5.5): the code, its arrival, and the causes when none comes. */
   const { console, now } = around();
@@ -21,10 +21,7 @@
     {#snippet children(address)}
       {@const view = firstDeviceView(address, $now - opened, console.pages, $texts)}
       {#if view.code}<QrCode code={view.code} />{/if}
-      <div class="arrival" class:arrived={view.arrived} role="status">
-        <StateMark mark={view.arrived ? "ok" : "running"} />
-        <p class="strong">{$texts.say(view.arrived ? "devices.arrived" : "devices.waiting")}</p>
-      </div>
+      <Arrival here={view.arrived} words={$texts.say(view.arrived ? "devices.arrived" : "devices.waiting")} />
       {#if view.causes.length > 0}
         <div class="stack-8">
           <h3>{$texts.say("devices.none-yet")}</h3>
@@ -34,7 +31,6 @@
               <li>
                 <p class="strong">{cause.title}</p>
                 <p class="muted"><Runs runs={cause.step} /></p>
-                {#if cause.action}<div class="buttons"><ActionButton action={cause.action} /></div>{/if}
               </li>
             {/each}
           </ol>

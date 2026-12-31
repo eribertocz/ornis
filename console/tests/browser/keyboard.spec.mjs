@@ -1,7 +1,7 @@
 // Every screen with the keyboard alone (EXP-5.2, WCAG 2.1.1, 2.4.3, 2.4.7, 2.4.11, 2.5.8).
 import { expect, NAMES, say, test } from "./support.mjs";
 
-const REACHABLE = "a[href], button, summary, input, [tabindex='0']";
+const REACHABLE = "a[href], button, summary, input, textarea, [tabindex='0']";
 
 /** What has the focus: its position among the reachable ones, and whether a person sees it. */
 const focused = (page) =>
@@ -9,13 +9,14 @@ const focused = (page) =>
     const element = document.activeElement;
     const within = document.querySelector("dialog[open]") ?? document;
     // Of the options of a group the keyboard reaches the one that is chosen; the arrows, the others.
-    const reached = (one) => one.getClientRects().length > 0 && !one.closest("[inert]") && (one.type !== "radio" || one.checked);
+    const reached = (one) => one.getClientRects().length > 0 && one.checkVisibility() && !one.closest("[inert]") && (one.type !== "radio" || one.checked);
     const all = [...within.querySelectorAll(selector)].filter(reached);
     const box = element.getBoundingClientRect();
-    // An option is drawn by the element beside it.
-    const style = getComputedStyle(element.type === "radio" ? element.nextElementSibling : element);
+    // An option is drawn by the element beside it, and an answer of a question by the one around it.
+    const drawn = element.closest(".choice") ?? (element.type === "radio" ? element.nextElementSibling : element);
+    const style = getComputedStyle(drawn);
     const seen = box.top >= 0 && box.bottom <= innerHeight + 1;
-    return { index: all.indexOf(element), count: all.length, ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2, seen, height: box.height, text: element.textContent };
+    return { index: all.indexOf(element), count: all.length, ring: style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2, seen, height: drawn.getBoundingClientRect().height, text: element.textContent };
   }, REACHABLE);
 
 for (const name of NAMES) {

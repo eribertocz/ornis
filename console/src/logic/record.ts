@@ -3,6 +3,7 @@
 import type { RecordEntry, RecordPage } from "../../generated/interface";
 import type { IconName } from "../../generated/icons";
 import { command, type Action } from "./command";
+import { roleName } from "./roles";
 import { shown } from "./shown";
 import { isTextKey, type Texts } from "./texts";
 import { dayOf, hourOf } from "./time";
@@ -41,11 +42,6 @@ export interface RecordView {
 const ACTORS = { ornis: "record.by.ornis", rescue: "console.record.actor.rescue", installer: "console.record.actor.installer" } as const;
 
 type Words = readonly [icon: IconName, text: string];
-
-function roleName(role: string | undefined, texts: Texts): string {
-  const key = `role.${role ?? ""}`;
-  return isTextKey(key) ? texts.say(key) : shown(role ?? "");
-}
 
 function roleWords({ target }: RecordEntry, texts: Texts): Words {
   const name = target["name"];
@@ -96,8 +92,14 @@ function words(entry: RecordEntry, texts: Texts): Words {
     case "record.reviewed":
       return ["shield-check", texts.say("console.record.reviewed")];
     default:
-      return ["file-text", shown(entry.action)];
+      return ["file-text", otherWords(entry, texts)];
   }
+}
+
+/** The text of `texts.md` for an action, when it has one. */
+function otherWords({ action, target }: RecordEntry, texts: Texts): string {
+  const key = `console.record.${action.replaceAll(/[._]/g, "-")}`;
+  return isTextKey(key) ? texts.say(key, target) : shown(action);
 }
 
 function entryView(entry: RecordEntry, texts: Texts): EntryView {

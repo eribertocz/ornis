@@ -19,6 +19,9 @@ export type OrderName = {
   [Name in keyof Operations]: Operations[Name] extends { method: "GET" } ? never : Name;
 }[keyof Operations];
 
+/** What an order answers besides a task: for some, what is shown once and kept nowhere. */
+export type GivenBy<Name extends OrderName> = Operations[Name]["answer"] extends keyof Schemas ? Schemas[Operations[Name]["answer"]] : null;
+
 /** What a read answers. */
 export type AnswerOf<Name extends ReadName> = Schemas[Operations[Name]["answer"] & keyof Schemas];
 
@@ -38,8 +41,9 @@ export type ReadFailure =
 export type ReadOutcome<Value> = { readonly kind: "answer"; readonly value: Value } | ReadFailure;
 
 /** What became of an order. */
-export type OrderOutcome =
-  | { readonly kind: "done" }
+export type OrderOutcome<Given = unknown> =
+  /** `given` is absent when nothing is answered, and when the answer was lost: `ornis` never gives it twice. */
+  | { readonly kind: "done"; readonly given?: Given }
   | { readonly kind: "task"; readonly task: string }
   | { readonly kind: "confirm" }
   /** It never reached `ornis`: nothing changed. */
@@ -117,7 +121,7 @@ export class Client {
    * Gives an order. `lost` is told when the connection goes, and when it is back; the outcome comes
    * once `ornis` has one.
    */
-  async order(name: OrderName, details: Details = {}, lost: (isLost: boolean) => void = () => undefined): Promise<OrderOutcome> {
+  async order<Name extends OrderName>(name: Name, details: Details = {}, lost: (isLost: boolean) => void = () => undefined): Promise<OrderOutcome<GivenBy<Name>>> {
     const operation = OPERATIONS[name];
     const order = this.surroundings.identifier();
     const headers = { "Ornis-Session": this.token, "Ornis-Order": order };
@@ -130,15 +134,16 @@ export class Client {
     }
     if (!succeeded(answer)) return refusalOf(answer);
     if (operation.answer === null) return { kind: "done" };
-    if (!fits(answer.body, SHAPES.Task)) return this.settle(order, lost);
-    return { kind: "task", task: (answer.body as Task).task };
+    if (!fits(answer.body, SHAPES[operation.answer])) return this.settle(order, lost);
+    if (operation.answer === "Task") return { kind: "task", task: (answer.body as Task).task };
+    return { kind: "done", given: answer.body as GivenBy<Name> };
   }
 
   /**
    * Asks what became of an order, while there is no answer or it is still being handled. The page
    * asks by itself, so it is no use of the session (ADM-1.4).
    */
-  private async settle(order: string, lost: (isLost: boolean) => void): Promise<OrderOutcome> {
+  private async settle(order: string, lost: (isLost: boolean) => void): Promise<OrderOutcome<never>> {
     for (;;) {
       const outcome = await this.read("getOrder", { path: { order }, background: true });
       if (outcome.kind === "answer") {
@@ -154,7 +159,7 @@ export class Client {
   }
 }
 
-function refusalOf(answer: Answer): OrderOutcome {
+function refusalOf(answer: Answer): OrderOutcome<never> {
   const failure = failureOf(answer);
   if (failure.kind === "unreachable") return { kind: "problem", problem: null };
   if (failure.kind === "problem" && failure.problem?.code === CONFIRMATION) return { kind: "confirm" };
