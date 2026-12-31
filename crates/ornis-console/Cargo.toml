@@ -29,7 +29,7 @@ tokio-rustls.workspace = true
 [dev-dependencies]
 rcgen.workspace = true
 rustls-pki-types.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
 
 [lints]
 workspace = true

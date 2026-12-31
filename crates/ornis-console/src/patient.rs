@@ -74,7 +74,11 @@ mod tests {
 
     #[test]
     fn adm_1_4_who_reads_nothing_of_a_long_answer_loses_it() -> std::io::Result<()> {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        // The time of the test passes only when nothing else is left to do, however busy the computer is.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()?;
         runtime.block_on(async {
             let (near, mut far) = duplex(16);
             let mut patient = Patient::new(near, Duration::from_millis(50));
