@@ -56,8 +56,10 @@ fn is_the_page(bench: &Bench, answer: &Answer, status: u16, context: &str) {
     );
 }
 
-/// Go to `path`, with a browser that prefers Spanish.
+/// Go to `path`, a minute later, with a browser that prefers Spanish.
 fn begin(bench: &Bench, browser: &mut Browser, path: &str) -> Answer {
+    // Those without a session have one line of the log each minute.
+    bench.clock.advance(MINUTE);
     let begun = bench.console.answer(&browser.asks("GET", path));
     browser.take(&begun);
     begun
@@ -99,6 +101,7 @@ fn adm_1_9_case_15c_a_sign_in_that_cannot_go_on_is_a_small_page_that_says_nothin
     let answer = comes_back(&bench, &browser, &begun, "code=x&state={state}");
     is_the_page(&bench, &answer, 400, "late");
     // Without anything of a sign-in.
+    bench.clock.advance(MINUTE);
     let answer = comes_back(&bench, &Browser::default(), &begun, hostile);
     is_the_page(&bench, &answer, 400, "of nobody");
     // English is what a browser with another language reads.
@@ -217,10 +220,12 @@ fn adm_1_4_many_sign_ins_at_a_time_with_a_slow_provider_leave_room_for_who_works
     let waits = slow.write().expect("no panic");
     let (tell, told) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
-        for _ in 0..32 {
+        for device in 0..32 {
             let (tell, bench) = (tell.clone(), &bench);
             scope.spawn(move || {
-                let answer = bench.console.answer(&Browser::default().asks("GET", "/sign-in"));
+                let mut asked = Browser::default().asks("GET", "/sign-in");
+                asked.from = Some([192, 0, 2, device].into());
+                let answer = bench.console.answer(&asked);
                 tell.send(answer.status).expect("the test listens");
             });
         }

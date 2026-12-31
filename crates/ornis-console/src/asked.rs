@@ -81,6 +81,12 @@ impl Asked {
         self.header("origin") == Some(site.origin.as_str()) && !self.is_from_another_page()
     }
 
+    /// Whether the browser opens it as a page of its own (Fetch Metadata), or says nothing of it.
+    pub(crate) fn is_opened(&self) -> bool {
+        let into = self.headers.iter().filter(|(name, _)| name == "sec-fetch-dest");
+        into.into_iter().all(|(_, into)| into == "document")
+    }
+
     /// Whether the page asked by itself, and not the person.
     pub(crate) fn is_background(&self) -> bool {
         self.header("ornis-background") == Some("1")

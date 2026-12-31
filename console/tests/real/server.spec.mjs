@@ -248,6 +248,7 @@ test("arc_3_2 every answer of the operations that reach their door is one of the
   for (const [name, path] of Object.entries({ getSession: "session", getInstallation: "installation", getServices: "services", getRecord: "record", getVersions: "versions", getDiagnosticReport: "diagnostic-report" })) {
     isOf(name, await ask("GET", `/api/1/${path}`));
   }
+  await network.console.ask("down", { module: "ceyx" });
   for (const [name, path] of [["startBackup", "backups"], ["startService", "services/ceyx/start"]]) {
     const { task } = isOf(name, await ask("POST", `/api/1/${path}`));
     await expect.poll(async () => isOf("getTask", await ask("GET", `/api/1/tasks/${task}`)).state).toBe("finished");

@@ -4,7 +4,7 @@ use crate::answer::Answer;
 use crate::asked::Asked;
 use crate::attempts::Purpose;
 use crate::console::Console;
-use crate::gate::outcome_of;
+use crate::giving::Arrived;
 use crate::problem::{Problem, Refusal};
 use crate::program::{Call, Fresh, Given, Look, Person, Program, SignedIn};
 use crate::sessions::{SessionKey, Waiting};
@@ -27,9 +27,12 @@ impl<P: Program> Console<P> {
     pub(crate) fn confirmed(&self, (key, order): (SessionKey, &str), signed_in: Option<SignedIn>) -> Option<String> {
         let waiting = self.sessions.take_waiting(key, order)?;
         let person = self.sessions.get(key).ok()?.person;
+        // From here on whoever asks for it hears that it is being carried out, and never that it was refused.
+        self.orders.go_on(order);
+        let arrived = Arrived::new(self, order);
         let call = &waiting.call;
         let done = self.carry_out_confirmed(key, &waiting, &person, signed_in);
-        self.orders.settle(order, outcome_of(&done));
+        arrived.end(&done);
         let program = self.program().ok()?;
         let outcome = done
             .as_ref()
@@ -58,7 +61,9 @@ impl<P: Program> Console<P> {
                 .duration_since(instant)
                 .map_or(true, |before| before < signed_in.behind)
         });
-        if !is_same || !is_later {
+        // It is also later than the sign-in that this session had, as the provider itself counts the time.
+        let is_new = |instant| self.sessions.signs_in_again(key, instant);
+        if !is_same || !is_later || !signed_in.sign_in.instant.is_some_and(is_new) {
             return Err(Refusal::unconfirmed());
         }
         // From here on this is the session of the provider that signing out ends.

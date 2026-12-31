@@ -7,6 +7,7 @@ use crate::body::Sent;
 use crate::console::Console;
 use crate::patient::Patient;
 use crate::program::Program;
+use crate::sessions::SessionKey;
 use crate::stream::events;
 use http::{HeaderName, HeaderValue, Request, Response, StatusCode};
 use hyper::body::{Body, Incoming};
@@ -18,7 +19,7 @@ use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::IpAddr;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -33,6 +34,10 @@ pub struct Limits {
     pub connections: usize,
     /// The most of one address of the network.
     pub of_one_address: usize,
+    /// How many of them are left, at the end, only for the devices of those who work with the console now.
+    pub kept: usize,
+    /// How long a connection lasts without a session.
+    pub unknown: Duration,
     /// How long the greeting of TLS, the head of a request, its body, and each write may take, each of them. A connection
     /// without a request ends after the same time.
     pub patience: Duration,
@@ -43,6 +48,8 @@ impl Limits {
     pub const CONSOLE: Self = Self {
         connections: 256,
         of_one_address: 48,
+        kept: 64,
+        unknown: Duration::from_secs(60),
         patience: Duration::from_secs(10),
     };
 }
@@ -53,6 +60,12 @@ const LONGEST_HEAD: usize = 16 * 1024;
 const MOST_HEADERS: usize = 64;
 /// How long after an error of the system the next connection is asked for.
 const AGAIN: Duration = Duration::from_millis(100);
+
+/// How often what nobody may have any more is taken away.
+const FORGETS: Duration = Duration::from_secs(5);
+
+/// The session that the requests of a connection had the last time.
+type Known = Arc<Mutex<Option<SessionKey>>>;
 
 /// The connections of each address now.
 type Counted = Arc<Mutex<HashMap<IpAddr, usize>>>;
@@ -91,12 +104,16 @@ pub async fn serve<P: Program>(
     limits: Limits,
 ) {
     let (all, counted) = (Arc::new(Semaphore::new(limits.connections)), Counted::default());
+    let _forgetting = tokio::spawn(forget(Arc::downgrade(&console)));
     loop {
         let Ok((connection, from)) = listener.accept().await else {
             tokio::time::sleep(AGAIN).await;
             continue;
         };
         let address = from.ip().to_canonical();
+        if all.available_permits() <= limits.kept && !console.sessions.is_known(address) {
+            continue;
+        }
         let place = all.clone().try_acquire_owned().ok();
         let Some(place) = place.zip(Place::of(&counted, address, limits.of_one_address)) else {
             continue;
@@ -108,22 +125,33 @@ pub async fn serve<P: Program>(
         let _serving = tokio::spawn(async move {
             let _place = place;
             if let Ok(Ok(connection)) = timeout(limits.patience, greeting).await {
-                converse(console, connection, address, limits.patience).await;
+                converse(console, connection, address, limits).await;
             }
         });
     }
 }
 
-/// Answer every request of `connection`.
+/// Take away what waits in the sessions once its time ends, also when nobody asks for anything.
+async fn forget<P: Program>(console: Weak<Console<P>>) {
+    loop {
+        tokio::time::sleep(FORGETS).await;
+        let Some(console) = console.upgrade() else { return };
+        console.sessions.forget();
+    }
+}
+
+/// Answer every request of `connection`, for as long as somebody with a session has it, or for a moment.
 async fn converse<P: Program>(
     console: Arc<Console<P>>,
     connection: impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
     from: IpAddr,
-    patience: Duration,
+    limits: Limits,
 ) {
+    let (known, own, patience) = (Known::default(), console.clone(), limits.patience);
+    let told = known.clone();
     let service = service_fn(move |request| {
-        let console = console.clone();
-        async move { Ok::<_, Infallible>(respond(console, request, from, patience).await) }
+        let (console, told) = (own.clone(), told.clone());
+        async move { Ok::<_, Infallible>(respond(console, request, (from, told), patience).await) }
     });
     let mut protocol = http1::Builder::new();
     protocol
@@ -131,14 +159,20 @@ async fn converse<P: Program>(
         .header_read_timeout(patience)
         .max_buf_size(LONGEST_HEAD)
         .max_headers(MOST_HEADERS);
+    let mut serving = std::pin::pin!(protocol.serve_connection(TokioIo::new(connection), service));
     // What went wrong in a connection is of whoever opened it.
-    let _ended = protocol.serve_connection(TokioIo::new(connection), service).await;
+    while timeout(limits.unknown, serving.as_mut()).await.is_err() {
+        let known = *known.lock().unwrap_or_else(PoisonError::into_inner);
+        if !known.is_some_and(|session| console.sessions.lasts(session)) {
+            return;
+        }
+    }
 }
 
 async fn respond<P: Program>(
     console: Arc<Console<P>>,
     request: Request<Incoming>,
-    from: IpAddr,
+    (from, known): (IpAddr, Known),
     patience: Duration,
 ) -> Response<Sent> {
     let is_head = request.method() == http::Method::HEAD;
@@ -148,8 +182,22 @@ async fn respond<P: Program>(
         Ok(Err(status)) => return sent(&console, Answer::empty(status).with("connection", "close"), is_head),
         Err(_) => return sent(&console, Answer::empty(408).with("connection", "close"), is_head),
     };
+    if let Some(file) = console.file(&asked) {
+        return sent(&console, file, is_head);
+    }
+    let session = console.session_of(&asked);
+    if session.is_some() {
+        *known.lock().unwrap_or_else(PoisonError::into_inner) = session;
+    }
+    let Some(turn) = console.turn_of(session) else {
+        return sent(&console, console.too_many(), is_head);
+    };
     let own = console.clone();
-    let answer = tokio::task::spawn_blocking(move || own.answer(&asked)).await;
+    let answer = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        own.answer(&asked)
+    });
+    let answer = answer.await;
     sent(&console, answer.unwrap_or_else(|_| Answer::empty(500)), is_head)
 }
 

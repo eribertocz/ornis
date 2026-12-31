@@ -67,12 +67,22 @@ pub enum Look {
     Changing,
 }
 
+/// A sign-in that begins.
+pub struct Begun<T> {
+    /// Where the browser goes.
+    pub address: String,
+    /// What the return has to say in `state`: the console compares it before anybody is asked.
+    pub state: String,
+    /// What the program compares the token with.
+    pub attempt: T,
+}
+
 /// What came back with a person from the provider.
 pub struct Returned<'a> {
     /// The `state` of the address.
     pub state: &'a str,
-    /// The `code` of the address; `None` when the provider gave none, because the person cancelled or it refused.
-    pub code: Option<&'a str>,
+    /// The `code` of the address.
+    pub code: &'a str,
 }
 
 /// A sign-in that ended well.
@@ -212,12 +222,12 @@ impl Given {
 
 /// The program behind the console. Each call may wait for a disk or for a provider: none runs where the connections are.
 pub trait Program: Send + Sync + 'static {
-    /// What ties the return of a sign-in to its beginning: its `state`, its `nonce` and its PKCE.
+    /// What ties the token of a sign-in to its beginning: its `nonce` and its PKCE.
     type Attempt: Send + 'static;
 
     /// Where the browser goes to sign in, and what its return is compared with. `fresh` is who confirms an order: then the
     /// person has to sign in again whatever session it has, and the program first ends the one of the provider (ACS-3.5).
-    fn begin(&self, fresh: Option<&Person>) -> Result<(String, Self::Attempt), Unavailable>;
+    fn begin(&self, fresh: Option<&Person>) -> Result<Begun<Self::Attempt>, Unavailable>;
 
     /// Who signed in, when `returned` is the return of `attempt`.
     fn finish(&self, attempt: Self::Attempt, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn>;

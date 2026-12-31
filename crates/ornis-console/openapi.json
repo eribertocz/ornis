@@ -177,6 +177,9 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
           }
@@ -203,11 +206,17 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
           "403": {
             "$ref": "#/components/responses/NotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -250,11 +259,17 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
           "403": {
             "$ref": "#/components/responses/NotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -350,6 +365,9 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
           }
@@ -402,6 +420,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -413,6 +434,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Busy"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -440,6 +464,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -451,6 +478,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Busy"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -528,6 +558,9 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
           }
@@ -604,6 +637,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -615,6 +651,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Busy"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -726,8 +765,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -808,6 +853,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -816,6 +864,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Busy"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -907,8 +958,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -988,6 +1045,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -997,8 +1057,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -1103,11 +1169,17 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
           "403": {
             "$ref": "#/components/responses/NotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -1150,6 +1222,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -1158,6 +1233,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Busy"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -1233,6 +1311,9 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
           }
@@ -1278,6 +1359,9 @@
           },
           "403": {
             "$ref": "#/components/responses/NotAllowed"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -1343,6 +1427,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -1352,8 +1439,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -1451,6 +1544,9 @@
           "404": {
             "$ref": "#/components/responses/Absent"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
           }
@@ -1499,6 +1595,9 @@
           },
           "404": {
             "$ref": "#/components/responses/Absent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -1552,6 +1651,9 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
           }
@@ -1599,6 +1701,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -1610,6 +1715,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Busy"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
           },
           "500": {
             "$ref": "#/components/responses/Failed"
@@ -1762,8 +1870,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -1894,6 +2008,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -1903,8 +2020,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -1931,6 +2054,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -1940,8 +2066,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2000,8 +2132,14 @@
           "404": {
             "$ref": "#/components/responses/Absent"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -2117,6 +2255,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2129,8 +2270,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -2155,6 +2302,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2167,8 +2317,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2298,6 +2454,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2310,8 +2469,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2365,6 +2530,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2377,8 +2545,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2418,6 +2592,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2430,8 +2607,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2471,6 +2654,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2483,8 +2669,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -2510,6 +2702,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2522,8 +2717,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2563,6 +2764,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2575,8 +2779,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2626,6 +2836,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2638,8 +2851,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2691,8 +2910,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2766,8 +2991,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -2808,6 +3039,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2817,8 +3051,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2870,14 +3110,23 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -2935,8 +3184,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -2976,6 +3231,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -2985,8 +3243,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3035,8 +3299,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -3146,6 +3416,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3155,8 +3428,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3230,14 +3509,23 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3280,6 +3568,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3289,8 +3580,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -3315,6 +3612,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3324,8 +3624,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3437,6 +3743,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3446,8 +3755,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3475,6 +3790,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3487,8 +3805,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3528,6 +3852,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3540,8 +3867,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3581,6 +3914,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3593,8 +3929,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -3632,6 +3974,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3644,8 +3989,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3738,8 +4089,14 @@
           "403": {
             "$ref": "#/components/responses/NotAllowed"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3836,6 +4193,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3845,8 +4205,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3886,6 +4252,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3895,8 +4264,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -3973,6 +4348,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -3982,8 +4360,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -4008,6 +4392,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -4017,8 +4404,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -4068,6 +4461,9 @@
               }
             }
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -4077,8 +4473,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -4105,6 +4507,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -4114,8 +4519,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       },
@@ -4140,6 +4551,9 @@
           "204": {
             "description": "Done."
           },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
           "401": {
             "$ref": "#/components/responses/SignInRequired"
           },
@@ -4149,8 +4563,14 @@
           "409": {
             "$ref": "#/components/responses/Busy"
           },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
           "500": {
             "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
           }
         }
       }
@@ -4313,6 +4733,57 @@
           "text/html": {
             "schema": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "Malformed": {
+        "description": "The request is not one that the console makes: its order has no identifier, or its body or its address has another form. Nothing changed.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 400,
+              "code": null,
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4"
+            }
+          }
+        }
+      },
+      "TooMany": {
+        "description": "The session asks for too much at a time, or gave too many orders. Nothing changed.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 429,
+              "code": null,
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4"
+            }
+          }
+        }
+      },
+      "NotYet": {
+        "description": "This version does not do it yet. Nothing changed.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "status": 503,
+              "code": null,
+              "text": null,
+              "parameters": {},
+              "identifier": "0b6e4d2a91f34c7885d1e0a6c23f97b4"
             }
           }
         }
@@ -4914,25 +5385,32 @@
             "$ref": "#/components/schemas/BackupSummary"
           },
           "people": {
-            "type": "object",
-            "description": "The persons that can sign in.",
-            "additionalProperties": false,
-            "required": [
-              "active",
-              "administrators"
-            ],
-            "properties": {
-              "active": {
-                "type": "integer",
-                "description": "All.",
-                "minimum": 0
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "active",
+                  "administrators"
+                ],
+                "properties": {
+                  "active": {
+                    "type": "integer",
+                    "description": "All.",
+                    "minimum": 0
+                  },
+                  "administrators": {
+                    "type": "integer",
+                    "description": "Those with the role of administrator.",
+                    "minimum": 0
+                  }
+                }
               },
-              "administrators": {
-                "type": "integer",
-                "description": "Those with the role of administrator.",
-                "minimum": 0
+              {
+                "type": "null"
               }
-            }
+            ],
+            "description": "The persons that can sign in; null with a company provider, which alone knows them."
           },
           "certificate": {
             "type": "string",
@@ -5563,12 +6041,15 @@
             "description": "Whether `ornis` stopped in the middle of it."
           },
           "started": {
-            "allOf": [
+            "oneOf": [
               {
                 "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
               }
             ],
-            "description": "When it began."
+            "description": "When it began; null when nobody knows, as for one that no console began."
           },
           "started_by": {
             "oneOf": [

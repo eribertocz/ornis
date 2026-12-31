@@ -1,7 +1,9 @@
 //! A program for tests, whose persons, answers and failures a test decides.
 
 use crate::problem::Refusal;
-use crate::program::{Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Returned, SignedIn, Unavailable};
+use crate::program::{
+    Begun, Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Returned, SignedIn, Unavailable,
+};
 use ornis_access::ProductRole;
 use ornis_catalog::Language;
 use ornis_random::TaskIdentifier;
@@ -22,6 +24,10 @@ pub struct Simulated {
     pub roles: BTreeMap<String, Option<Vec<ProductRole>>>,
     /// While a test holds it to write, the provider does not answer a sign-in that begins yet.
     pub slow: Arc<RwLock<()>>,
+    /// How many returns the provider was asked about.
+    pub finished: usize,
+    /// How far the clock of the provider may be behind; one second when it is nothing.
+    pub behind: Duration,
     /// Whether the provider answers.
     pub is_away: bool,
     /// The operations that need a fresh sign-in.
@@ -67,7 +73,7 @@ impl SimulatedProgram {
 impl Program for SimulatedProgram {
     type Attempt = String;
 
-    fn begin(&self, fresh: Option<&Person>) -> Result<(String, String), Unavailable> {
+    fn begin(&self, fresh: Option<&Person>) -> Result<Begun<String>, Unavailable> {
         let slow = self.state().slow.clone();
         drop(slow.read().unwrap_or_else(PoisonError::into_inner));
         let mut state = self.state();
@@ -79,23 +85,28 @@ impl Program for SimulatedProgram {
         }
         state.begun += 1;
         let attempt = format!("state-{}", state.begun);
-        Ok((format!("https://id.example/authorize?state={attempt}"), attempt))
+        Ok(Begun {
+            address: format!("https://id.example/authorize?state={attempt}"),
+            state: attempt.clone(),
+            attempt,
+        })
     }
 
     fn finish(&self, attempt: String, returned: &Returned<'_>) -> Result<SignedIn, NotSignedIn> {
-        let state = self.state();
+        let mut state = self.state();
+        state.finished += 1;
         if returned.state != attempt {
             return Err(NotSignedIn::OtherReturn);
         }
         if state.is_away {
             return Err(NotSignedIn::Unavailable);
         }
-        let known = returned.code.and_then(|code| state.codes.get(code).cloned().flatten());
+        let known = state.codes.get(returned.code).cloned().flatten();
         let (person, sign_in) = known.ok_or(NotSignedIn::Refused)?;
         Ok(SignedIn {
             person,
             sign_in,
-            behind: Duration::from_secs(1),
+            behind: state.behind.max(Duration::from_secs(1)),
         })
     }
 

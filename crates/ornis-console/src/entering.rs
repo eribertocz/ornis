@@ -7,10 +7,11 @@ use crate::console::Console;
 use crate::document::Operation;
 use crate::gate::COOKIE;
 use crate::problem::Refusal;
-use crate::program::{NotSignedIn, Person, Program, Returned, SignedIn};
+use crate::program::{Begun, NotSignedIn, Person, Program, Returned, SignedIn};
 use crate::sessions::{Gone, SessionKey};
 use ornis_random::TaskIdentifier;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::net::IpAddr;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// The cookie of a sign-in in progress.
 pub(crate) const IN_PROGRESS: &str = "__Host-ornis-sign-in";
@@ -19,21 +20,35 @@ const HOME: &str = "/";
 /// The most that wait for the provider at a time without a session. It is fewer than what answers everybody, so that nobody from
 /// outside keeps those who work waiting while the provider is slow.
 const MOST: usize = 8;
+/// The most of one device, so that one alone leaves places to the others.
+const MOST_OF_ONE: usize = 2;
+
+/// The places that are taken, each by the device that has it.
+#[derive(Default)]
+pub(crate) struct Places(Mutex<Vec<Option<IpAddr>>>);
 
 /// The place of one of them, until its answer.
-struct Place<'a>(&'a AtomicUsize);
+struct Place<'a>(&'a Places, Option<IpAddr>);
 
-impl<'a> Place<'a> {
-    fn take(places: &'a AtomicUsize) -> Option<Self> {
-        let more = |taken: usize| (taken < MOST).then_some(taken + 1);
-        let taken = places.try_update(Ordering::SeqCst, Ordering::SeqCst, more);
-        taken.ok().map(|_| Self(places))
+impl Places {
+    fn taken(&self) -> MutexGuard<'_, Vec<Option<IpAddr>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn take(&self, device: Option<IpAddr>) -> Option<Place<'_>> {
+        let mut taken = self.taken();
+        let own = taken.iter().filter(|one| **one == device).count();
+        (taken.len() < MOST && own < MOST_OF_ONE).then(|| taken.push(device))?;
+        Some(Place(self, device))
     }
 }
 
 impl Drop for Place<'_> {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        let mut taken = self.0.taken();
+        if let Some(place) = taken.iter().position(|one| *one == self.1) {
+            taken.swap_remove(place);
+        }
     }
 }
 
@@ -58,25 +73,29 @@ impl<P: Program> Console<P> {
         asked: &Asked,
         identifier: TaskIdentifier,
     ) -> Result<Answer, Refusal> {
-        let _place = Place::take(&self.entering).ok_or(Refusal::failed())?;
         match operation.name.as_str() {
+            // Only the page of a person goes to the provider: no picture nor script of another page takes it there.
+            "signIn" if !asked.is_opened() => Ok(self.pages(asked)?.not_signed_in(400, identifier)),
             "signIn" => {
                 let earlier = self.sessions.find(asked.cookie(COOKIE)).ok().map(|(key, _)| key);
                 self.begin(asked, Purpose::Enter(earlier), None)
             }
             "signedIn" => self.signed_in(asked, identifier),
-            "leaveProvider" => Ok(self.leave_provider(asked)),
+            "leaveProvider" => self.leave_provider(asked),
             _ => Err(Refusal::failed()),
         }
     }
 
     /// Send the browser to the provider for `purpose`, with the cookie that ties its return to it.
     pub(crate) fn begin(&self, asked: &Asked, purpose: Purpose, fresh: Option<&Person>) -> Result<Answer, Refusal> {
-        let (address, attempt) = self.program()?.begin(fresh).map_err(|_| Refusal::failed())?;
-        let begun = self
-            .attempts
-            .begin(asked.from, purpose, attempt)
-            .map_err(|_| Refusal::failed())?;
+        let _place = self.entering.take(asked.from).ok_or(Refusal::failed())?;
+        let Begun {
+            address,
+            state,
+            attempt,
+        } = self.program()?.begin(fresh).map_err(|_| Refusal::failed())?;
+        let begun = self.attempts.begin(asked.from, purpose, (&state, attempt));
+        let begun = begun.map_err(|_| Refusal::failed())?;
         // The return comes from another site, so a strict cookie would not come with it.
         let tied = cookie(IN_PROGRESS, begun.expose(), "Lax", Some(LASTS.as_secs()));
         Ok(Answer::to(&address).with("set-cookie", tied))
@@ -85,13 +104,14 @@ impl<P: Program> Console<P> {
     /// The return from the provider, once for each sign-in.
     fn signed_in(&self, asked: &Asked, identifier: TaskIdentifier) -> Result<Answer, Refusal> {
         let pages = self.pages(asked)?;
-        let attempt = self.attempts.take(asked.cookie(IN_PROGRESS));
+        let state = asked.query("state").unwrap_or_default();
+        let attempt = self.attempts.take(asked.cookie(IN_PROGRESS), &state);
         let attempt = attempt.ok_or(NotSignedIn::OtherReturn);
-        let came = attempt.and_then(|(purpose, attempt)| self.came_back(purpose, self.finished(attempt, asked)));
-        if let Ok(program) = self.program() {
-            let outcome = came.as_ref().map_or_else(|why| why.as_str(), |_| "done");
-            program.log(identifier, "signedIn", outcome);
-        }
+        let is_other = attempt.is_err();
+        let came =
+            attempt.and_then(|(purpose, attempt)| self.came_back(purpose, self.finished(attempt, asked, &state)));
+        let outcome = came.as_ref().map_or_else(|why| why.as_str(), |_| "done");
+        self.tell(asked, identifier, ("signedIn", outcome));
         let answer = match came {
             Ok((address, cookie)) => cookie.into_iter().fold(pages.going_on(&address), |answer, cookie| {
                 answer.with("set-cookie", cookie)
@@ -99,17 +119,19 @@ impl<P: Program> Console<P> {
             Err(NotSignedIn::Unavailable) => pages.not_signed_in(500, identifier),
             Err(NotSignedIn::OtherReturn | NotSignedIn::Refused) => pages.not_signed_in(400, identifier),
         };
-        Ok(answer.with("set-cookie", no_cookie(IN_PROGRESS, "Lax")))
+        // The sign-in that this browser began goes on.
+        let ended = (!is_other).then(|| no_cookie(IN_PROGRESS, "Lax"));
+        Ok(ended
+            .into_iter()
+            .fold(answer, |answer, cookie| answer.with("set-cookie", cookie)))
     }
 
-    fn finished(&self, attempt: P::Attempt, asked: &Asked) -> Result<SignedIn, NotSignedIn> {
-        let (state, code) = (asked.query("state"), asked.query("code"));
-        let returned = Returned {
-            state: state.as_deref().ok_or(NotSignedIn::OtherReturn)?,
-            code: code.as_deref(),
-        };
+    fn finished(&self, attempt: P::Attempt, asked: &Asked, state: &str) -> Result<SignedIn, NotSignedIn> {
+        // Without a code the person cancelled, or the provider refused: nobody is asked.
+        let code = asked.query("code").ok_or(NotSignedIn::Refused)?;
+        let _place = self.entering.take(asked.from).ok_or(NotSignedIn::Unavailable)?;
         let program = self.program().map_err(|_| NotSignedIn::Unavailable)?;
-        program.finish(attempt, &returned)
+        program.finish(attempt, &Returned { state, code: &code })
     }
 
     /// Where the browser goes on after `signed_in`, and the cookie of the session that opened.
@@ -131,7 +153,7 @@ impl<P: Program> Console<P> {
 
     /// Open the session of who signed in, always a new one; the one that this browser had ends.
     fn enter(&self, earlier: Option<SessionKey>, signed_in: SignedIn) -> Result<(String, Option<String>), NotSignedIn> {
-        let session = self.sessions.open(signed_in.person);
+        let session = self.sessions.open(signed_in.person, signed_in.sign_in.instant);
         let session = session.map_err(|_| NotSignedIn::Unavailable)?;
         if let Some(earlier) = earlier {
             self.sessions.end(earlier, Gone::Absent);
@@ -148,12 +170,12 @@ impl<P: Program> Console<P> {
     }
 
     /// End the session of the provider of who has just signed out. Without such a person nothing ends.
-    fn leave_provider(&self, asked: &Asked) -> Answer {
+    fn leave_provider(&self, asked: &Asked) -> Result<Answer, Refusal> {
         let person = self.sessions.take_leaving(asked.cookie(COOKIE));
         let Some(person) = person else {
-            return Answer::to(HOME);
+            return Ok(Answer::to(HOME));
         };
         let address = self.program().ok().and_then(|program| program.leave(&person));
-        Answer::to(address.as_deref().unwrap_or(HOME)).with("set-cookie", no_cookie(COOKIE, "Strict"))
+        Ok(Answer::to(address.as_deref().unwrap_or(HOME)).with("set-cookie", no_cookie(COOKIE, "Strict")))
     }
 }

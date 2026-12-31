@@ -37,6 +37,12 @@ describe("the first screen", () => {
     expect([view.head, view.solve, view.running, view.notices]).toEqual([null, null, null, []]);
   });
 
+  test("adm_2_1 with the provider of a company nobody says how many persons there are, only where they are", () => {
+    const view = homeView({ ...installation(), people: null }, false, PRESENT, EVERY, ES);
+    expect(view.figures.map((figure) => figure.name)).not.toContain("Personas");
+    expect(view.people?.to).toBe("/people");
+  });
+
   test("adm_2_1 one notice for three nights, with its cause, one button and no way to close it", () => {
     const home = installation();
     home.backups.failure = { nights: 3, cause: "folder_absent" };
@@ -355,6 +361,11 @@ describe("the address", () => {
 });
 
 describe("the task", () => {
+  test("arc_3_3 a task whose beginning nobody knows says nothing of it", () => {
+    expect(taskView(task({ started: null }), PRESENT, EN).lead).toBe("");
+    expect(taskView(task({ started: null, started_by: null }), PRESENT, EN).lead).toBe("");
+  });
+
   test("arc_3_3 its step, its text and the time left", () => {
     const view = taskView(task(), PRESENT, EN);
     expect([view.title, view.lead]).toEqual(["Making a backup", "You started it at 10:42 (America/La_Paz)."]);

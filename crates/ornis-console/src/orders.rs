@@ -5,7 +5,7 @@ use crate::problem::Refusal;
 use crate::sessions::SessionKey;
 use crate::ticket::Key;
 use ornis_clock::{Deadline, Monotonic};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -74,10 +74,21 @@ impl Orders {
     }
 
     /// The order `order` of `session` arrived with the identifier `identifier`. One that is still being handled is waited for.
-    pub fn arrive(&self, identifier: &str, session: SessionKey, order: Key) -> Arrival {
+    /// Those of a session that does not last any more go with it.
+    pub fn arrive(
+        &self,
+        identifier: &str,
+        (session, lasts): (SessionKey, impl Fn(SessionKey) -> bool),
+        order: Key,
+    ) -> Arrival {
         let now = self.clock.elapsed();
         let mut known = self.known();
-        known.retain(|_, one| now.saturating_sub(one.at) < REMEMBERED || one.outcome == Outcome::Pending);
+        let open: HashSet<SessionKey> = known.values().map(|one| one.session).collect();
+        let open: HashSet<SessionKey> = open.into_iter().filter(|session| lasts(*session)).collect();
+        known.retain(|_, one| {
+            let is_old = now.saturating_sub(one.at) >= REMEMBERED || !open.contains(&one.session);
+            !is_old || one.outcome == Outcome::Pending
+        });
         let Some(earlier) = known.get(identifier) else {
             if known.values().filter(|one| one.session == session).count() >= MOST {
                 return Arrival::TooMany;
@@ -109,6 +120,13 @@ impl Orders {
             };
             let waited = self.settled.wait_timeout(known, left);
             known = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+
+    /// The order `identifier`, that waited for its fresh sign-in, is being carried out from now on.
+    pub fn go_on(&self, identifier: &str) {
+        if let Some(one) = self.known().get_mut(identifier) {
+            one.outcome = Outcome::Pending;
         }
     }
 

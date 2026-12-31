@@ -127,7 +127,22 @@ fn adm_1_7_an_order_whose_work_broke_is_never_left_pending() {
 }
 
 #[test]
-fn adm_1_7_an_order_is_remembered_for_24_hours_of_its_session_and_needs_an_identifier() {
+fn adm_1_7_an_order_is_remembered_for_as_long_as_its_session_and_needs_an_identifier() {
+    let bench = Bench::new();
+    let browser = bench.administrator();
+    let first = browser.asks("POST", "/api/1/backups");
+    assert_eq!(bench.console.answer(&first).status, 202);
+    // The session is used until its last minute, and its first order is still known.
+    for _ in 0..19 {
+        bench.clock.advance(MINUTE * 25);
+        assert_eq!(outcome(&bench, &browser, &identifier(&first))["state"], "accepted");
+    }
+    bench.clock.advance(MINUTE * 5);
+    // With the session goes its order: the same identifier is of nobody then.
+    let another = bench.administrator();
+    let mut again = another.asks("POST", "/api/1/backups");
+    set(&mut again, "ornis-order", &identifier(&first));
+    assert_eq!(bench.console.answer(&again).status, 202);
     let bench = Bench::new();
     let browser = bench.administrator();
     for wrong in ["", "1", &"A".repeat(32), &"0".repeat(33)] {
@@ -147,6 +162,8 @@ fn ordered(bench: &Bench, browser: &mut Browser) -> (String, Answer) {
         (answer.status, code(&answer).as_str()),
         (403, "ORN_ACS_CONFIRMATION_REQUIRED")
     );
+    // A person takes some seconds to sign in again.
+    bench.clock.advance(Duration::from_secs(5));
     let begun = bench.console.answer(&browser.asks("GET", "/confirmation"));
     browser.take(&begun);
     (identifier(&asked), begun)
@@ -236,7 +253,7 @@ fn adm_1_8_case_18_another_person_an_earlier_sign_in_and_a_lost_role_confirm_not
                 bench.knows("fresh", person("elena", &[Administrator]));
                 let mut state = bench.program.state();
                 let sign_in = state.codes.get_mut("fresh").and_then(Option::as_mut).expect("known");
-                sign_in.1.instant = Some(bench.now() - Duration::from_secs(2));
+                sign_in.1.instant = Some(bench.now() - Duration::from_secs(7));
             },
             "ORN_ACS_CONFIRMATION_REQUIRED",
         ),

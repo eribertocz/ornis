@@ -5,6 +5,8 @@
     reason = "test support, not used whole by every test program; ENG-1.2 forbids `expect` outside tests"
 )]
 
+pub mod listening;
+
 use ornis_access::{FreshSignIn, ProductRole};
 use ornis_clock::{Clock, FixedClock, ManualClock};
 use ornis_console::{Answer, Asked, Call, Console, Files, Fresh, Given, Person, Refusal, SimulatedProgram, Site};

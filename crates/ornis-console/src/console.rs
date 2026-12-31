@@ -4,17 +4,20 @@ use crate::answer::Answer;
 use crate::asked::{Asked, Site};
 use crate::attempts::Attempts;
 use crate::document::Document;
+use crate::entering::Places;
 use crate::files::Files;
+use crate::gate::COOKIE;
+use crate::log::Unheard;
 use crate::orders::Orders;
 use crate::pages::Pages;
 use crate::problem::Refusal;
 use crate::program::Program;
 use crate::sessions::{SessionKey, Sessions};
+use crate::turns::{Turn, Turns};
 use ornis_catalog::Catalogs;
 use ornis_clock::{Clock, Monotonic};
 use ornis_random::{Randomness, TaskIdentifier};
 use serde_json::Value;
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, PoisonError, RwLock};
 
 /// The headers of every answer (NET-4.6), which are those that the tests of the console use too.
@@ -29,7 +32,9 @@ pub struct Console<P: Program> {
     pub(crate) clock: Arc<dyn Clock + Send + Sync>,
     pub(crate) site: Site,
     /// How many ask for something without a session at this moment.
-    pub(crate) entering: AtomicUsize,
+    pub(crate) entering: Places,
+    pub(crate) unheard: Unheard,
+    turns: Turns,
     files: Files,
     catalogs: Catalogs,
     headers: Vec<(String, String)>,
@@ -55,7 +60,9 @@ impl<P: Program> Console<P> {
             attempts: Attempts::new(monotonic, randomness.clone()),
             clock,
             site,
-            entering: AtomicUsize::new(0),
+            entering: Places::default(),
+            unheard: Unheard::default(),
+            turns: Turns::default(),
             files,
             catalogs: Catalogs::read().ok()?,
             headers: headers
@@ -97,10 +104,35 @@ impl<P: Program> Console<P> {
         if let Some((operation, path)) = self.document.find(&asked.method, &asked.path) {
             return self.operate(asked, (operation, path), identifier);
         }
+        self.file(asked)
+            .unwrap_or_else(|| Answer::refused(Refusal::absent(), identifier))
+    }
+
+    /// The page or the file that `asked` names, from the memory: it waits for nothing.
+    pub(crate) fn file(&self, asked: &Asked) -> Option<Answer> {
         let is_read = asked.method == "GET" || asked.method == "HEAD";
-        let file = || self.files.answer(asked);
-        let found = (is_read && !asked.path.starts_with("/api/")).then(file).flatten();
-        found.unwrap_or_else(|| Answer::refused(Refusal::absent(), identifier))
+        let is_one = is_read && !asked.path.starts_with("/api/") && asked.is_to(&self.site);
+        let is_file = is_one && self.document.find(&asked.method, &asked.path).is_none();
+        is_file.then(|| self.files.answer(asked)).flatten()
+    }
+
+    /// The session of `asked`, when it still is.
+    pub(crate) fn session_of(&self, asked: &Asked) -> Option<SessionKey> {
+        self.sessions.find(asked.cookie(COOKIE)).ok().map(|(key, _)| key)
+    }
+
+    /// The answer of a session that asks for too much at a time.
+    pub(crate) fn too_many(&self) -> Answer {
+        let identifier = TaskIdentifier::draw(self.randomness.as_ref());
+        identifier.map_or_else(
+            |_| Answer::empty(500),
+            |identifier| Answer::refused(Refusal::new(429), identifier),
+        )
+    }
+
+    /// The turn of one more request of `session`; `None` when it has too many at this moment.
+    pub(crate) fn turn_of(&self, session: Option<SessionKey>) -> Option<Turn> {
+        self.turns.take(session)
     }
 
     /// The task `task` as the person of `session` sees it now; `None` when nobody may see it any more (ARC-3.3). It is no use of

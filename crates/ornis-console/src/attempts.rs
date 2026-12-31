@@ -35,6 +35,7 @@ struct Known<T> {
     at: Duration,
     from: Option<IpAddr>,
     purpose: Purpose,
+    state: Key,
     attempt: T,
 }
 
@@ -55,7 +56,12 @@ impl<T> Attempts<T> {
     }
 
     /// Keep `attempt`, that the device `from` began: the cookie of its browser.
-    pub fn begin(&self, from: Option<IpAddr>, purpose: Purpose, attempt: T) -> Result<Ticket, RandomnessError> {
+    pub fn begin(
+        &self,
+        from: Option<IpAddr>,
+        purpose: Purpose,
+        (state, attempt): (&str, T),
+    ) -> Result<Ticket, RandomnessError> {
         let cookie = Ticket::draw(self.randomness.as_ref())?;
         let at = self.clock.elapsed();
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
@@ -70,17 +76,20 @@ impl<T> Attempts<T> {
             at,
             from,
             purpose,
+            state: Key::of(state),
             attempt,
         };
         known.insert(cookie.key(), one);
         Ok(cookie)
     }
 
-    /// Take the one of the cookie `cookie`: its return is good for one use.
-    pub fn take(&self, cookie: Option<&str>) -> Option<(Purpose, T)> {
+    /// Take the one of the cookie `cookie`, whose return says `state`: it is good for one use. One with another state is of
+    /// another sign-in, and leaves this one as it was: whoever sends a browser here does not end what it began.
+    pub fn take(&self, cookie: Option<&str>, state: &str) -> Option<(Purpose, T)> {
         let key = Key::of(cookie?);
         let now = self.clock.elapsed();
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        known.get(&key).filter(|one| one.state == Key::of(state))?;
         let one = known.remove(&key)?;
         (now.saturating_sub(one.at) < LASTS).then_some((one.purpose, one.attempt))
     }

@@ -6,6 +6,7 @@ use ornis_clock::Monotonic;
 use ornis_random::{Randomness, RandomnessError};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -19,8 +20,10 @@ pub(crate) const WAITS: Duration = Duration::from_secs(5 * 60);
 const LEAVES: Duration = Duration::from_secs(60);
 /// How long it is remembered why a session ended.
 const REMEMBERED: Duration = Duration::from_secs(24 * 60 * 60);
-/// The most sessions at a time. Over it, the one that was used least recently ends.
+/// The most sessions at a time. Over it, what is remembered of one that ended goes, and then the one that was used least recently.
 const MOST: usize = 1024;
+/// The most of one person: whoever can sign in ends only its own with many of them.
+const MOST_OF_ONE: usize = 16;
 
 /// Which session: what is kept of its cookie.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -59,13 +62,22 @@ pub(crate) struct Waiting {
     pub asked: SystemTime,
 }
 
-/// A session.
+/// What a request needs of a session. What waits in it stays there.
 #[derive(Clone, Debug)]
-pub(crate) struct Session {
+pub(crate) struct Seen {
     /// The token that every change carries.
     pub token: Ticket,
     /// Who.
     pub person: Person,
+}
+
+/// A session.
+struct Session {
+    seen: Seen,
+    /// When its person signed in at the provider the last time, by the clock of the provider.
+    signed_in: Option<SystemTime>,
+    /// The device that used it the last time.
+    from: Option<IpAddr>,
     began: Duration,
     used: Duration,
     waiting: Option<(Duration, Waiting)>,
@@ -100,11 +112,15 @@ impl Session {
         }
     }
 
-    /// Whether the answer of a confirmed order waits at `now`.
-    fn has_answer(&self, now: Duration) -> bool {
-        self.answer
-            .as_ref()
-            .is_some_and(|(at, _)| now.saturating_sub(*at) < WAITS)
+    /// Take away what has waited for too long at `now`: it may be a one-time link or a key.
+    fn forget(&mut self, now: Duration) {
+        let is_late = |at: Duration| now.saturating_sub(at) >= WAITS;
+        self.waiting.take_if(|(at, _)| is_late(*at));
+        self.answer.take_if(|(at, _)| is_late(*at));
+    }
+
+    fn is_of(&self, person: &Person) -> bool {
+        (&self.seen.person.issuer, &self.seen.person.subject) == (&person.issuer, &person.subject)
     }
 }
 
@@ -127,6 +143,9 @@ impl Sessions {
             {
                 *place = Place::Closed(gone, now);
             }
+            if let Place::Open(session) = place {
+                session.forget(now);
+            }
             match place {
                 Place::Open(_) => true,
                 Place::Closed(_, at) => now.saturating_sub(*at) < REMEMBERED,
@@ -137,14 +156,17 @@ impl Sessions {
     }
 
     /// Open a session of `person`: its cookie, which nobody else ever has.
-    pub fn open(&self, person: Person) -> Result<Ticket, RandomnessError> {
+    ///
+    /// `signed_in` is when it signed in, by the clock of its provider.
+    pub fn open(&self, person: Person, signed_in: Option<SystemTime>) -> Result<Ticket, RandomnessError> {
         let randomness = self.randomness.as_ref();
         let (cookie, token) = (Ticket::draw(randomness)?, Ticket::draw(randomness)?);
         let (mut places, now) = self.places();
-        make_room(&mut places);
+        make_room(&mut places, &person);
         let session = Session {
-            token,
-            person,
+            seen: Seen { token, person },
+            signed_in,
+            from: None,
             began: now,
             used: now,
             waiting: None,
@@ -155,15 +177,15 @@ impl Sessions {
     }
 
     /// The session of the cookie `cookie`. Finding it is no use of it.
-    pub fn find(&self, cookie: Option<&str>) -> Result<(SessionKey, Session), Gone> {
+    pub fn find(&self, cookie: Option<&str>) -> Result<(SessionKey, Seen), Gone> {
         let key = SessionKey(Key::of(cookie.ok_or(Gone::Absent)?));
         self.get(key).map(|session| (key, session))
     }
 
     /// The session `key` as it is now.
-    pub fn get(&self, key: SessionKey) -> Result<Session, Gone> {
+    pub fn get(&self, key: SessionKey) -> Result<Seen, Gone> {
         match self.places().0.get(&key.0) {
-            Some(Place::Open(session)) => Ok(session.as_ref().clone()),
+            Some(Place::Open(session)) => Ok(session.seen.clone()),
             Some(Place::Closed(gone, _)) => Err(*gone),
             Some(Place::Leaving(..)) | None => Err(Gone::Absent),
         }
@@ -178,14 +200,54 @@ impl Sessions {
         }
     }
 
-    /// The person used it now.
-    pub fn is_used(&self, key: SessionKey) {
-        self.change(key, |session, now| session.used = now);
+    /// The person used it now, with the device `from`.
+    pub fn is_used(&self, key: SessionKey, from: Option<IpAddr>) {
+        self.change(key, |session, now| (session.used, session.from) = (now, from));
+    }
+
+    /// Whether it still is.
+    pub fn lasts(&self, key: SessionKey) -> bool {
+        matches!(self.places().0.get(&key.0), Some(Place::Open(_)))
+    }
+
+    /// Whether the cookie `cookie` is of somebody with a role.
+    pub fn works(&self, cookie: Option<&str>) -> bool {
+        self.find(cookie).is_ok_and(|(_, seen)| !seen.person.roles.is_empty())
+    }
+
+    /// Whether somebody with a role uses the device `from`.
+    pub fn is_known(&self, from: IpAddr) -> bool {
+        self.places().0.values().any(|place| {
+            matches!(place, Place::Open(session) if session.from == Some(from) && !session.seen.person.roles.is_empty())
+        })
+    }
+
+    /// The moment of now, on the clock of the sessions.
+    pub fn now(&self) -> Duration {
+        self.clock.elapsed()
+    }
+
+    /// Take away what nobody may have any more, without waiting for a request.
+    pub fn forget(&self) {
+        let _forgotten = self.places();
+    }
+
+    /// The person signed in at the provider again, at `instant`: whether that is later than the time before. Both are of the
+    /// clock of the provider, so no difference between the clocks matters (ADM-1.8).
+    pub fn signs_in_again(&self, key: SessionKey, instant: SystemTime) -> bool {
+        let again = |session: &mut Session, _: Duration| {
+            let is_later = session.signed_in.is_none_or(|before| instant > before);
+            if is_later {
+                session.signed_in = Some(instant);
+            }
+            is_later
+        };
+        self.change(key, again).unwrap_or_default()
     }
 
     /// The person is now `person`.
     pub fn is_now(&self, key: SessionKey, person: Person) {
-        self.change(key, |session, _| session.person = person);
+        self.change(key, |session, _| session.seen.person = person);
     }
 
     /// Keep `waiting` in the place of any order that waited (ADM-1.8).
@@ -195,12 +257,7 @@ impl Sessions {
 
     /// The order that waits.
     pub fn waiting(&self, key: SessionKey) -> Option<Waiting> {
-        let waiting = |session: &mut Session, now: Duration| {
-            let waiting = session.waiting.as_ref();
-            waiting
-                .filter(|(at, _)| now.saturating_sub(*at) < WAITS)
-                .map(|(_, waiting)| waiting.clone())
-        };
+        let waiting = |session: &mut Session, _: Duration| session.waiting.as_ref().map(|(_, waiting)| waiting.clone());
         self.change(key, waiting).flatten()
     }
 
@@ -225,17 +282,14 @@ impl Sessions {
 
     /// Whether such an answer waits.
     pub fn has_answer(&self, key: SessionKey) -> bool {
-        self.change(key, |session, now| session.has_answer(now))
+        self.change(key, |session, _| session.answer.is_some())
             .unwrap_or_default()
     }
 
     /// Take it: it is given once.
     pub fn take_answer(&self, key: SessionKey) -> Option<Value> {
-        let take = |session: &mut Session, now: Duration| {
-            let waits = session.has_answer(now);
-            session.answer.take().filter(|_| waits).map(|(_, answer)| answer)
-        };
-        self.change(key, take).flatten()
+        let take = |session: &mut Session, _: Duration| session.answer.take();
+        self.change(key, take).flatten().map(|(_, answer)| answer)
     }
 
     /// End the session `key` because of `gone`.
@@ -255,7 +309,7 @@ impl Sessions {
         };
         // Without a way out the session is over all the same.
         let way = way.ok()?;
-        places.insert(way.key(), Place::Leaving(session.person, now));
+        places.insert(way.key(), Place::Leaving(session.seen.person, now));
         Some(way)
     }
 
@@ -273,15 +327,69 @@ impl Sessions {
     }
 }
 
-/// End the session that was used least recently, when there are too many.
-fn make_room(places: &mut HashMap<Key, Place>) {
+/// Make room for one more session, of `person`: its own that was used least recently ends when it has too many; and when all of
+/// them are too many, what is remembered of one that ended goes before any that is open.
+fn make_room(places: &mut HashMap<Key, Place>, person: &Person) {
     let used = |place: &Place| match place {
-        Place::Open(session) => session.used,
-        Place::Closed(_, at) | Place::Leaving(_, at) => *at,
+        Place::Open(session) => (true, session.used),
+        Place::Closed(_, at) | Place::Leaving(_, at) => (false, *at),
     };
+    let own = |place: &Place| matches!(place, Place::Open(session) if session.is_of(person));
+    while places.values().filter(|place| own(place)).count() >= MOST_OF_ONE {
+        remove_first(places, |place| own(place).then(|| used(place)));
+    }
     while places.len() >= MOST {
-        let oldest = places.iter().min_by_key(|(_, place)| used(place)).map(|(key, _)| *key);
-        let Some(oldest) = oldest else { return };
-        places.remove(&oldest);
+        remove_first(places, |place| Some(used(place)));
+    }
+}
+
+/// Remove the first of `places` in the order that `order` gives; those without one stay.
+fn remove_first<T: Ord>(places: &mut HashMap<Key, Place>, order: impl Fn(&Place) -> Option<T>) {
+    let ordered = places.iter().filter_map(|(key, place)| Some((order(place)?, *key)));
+    if let Some((_, first)) = ordered.min_by(|(one, _), (other, _)| one.cmp(other)) {
+        places.remove(&first);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Place, Sessions, WAITS};
+    use crate::program::Person;
+    use crate::sessions::SessionKey;
+    use ornis_clock::{Clock, FixedClock, ManualClock};
+    use ornis_random::CountingRandomness;
+    use serde_json::json;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    #[test]
+    fn pri_6_what_is_given_once_leaves_the_memory_after_5_minutes_though_nobody_asks() {
+        let clock = ManualClock::at(FixedClock::at_unix_seconds(1).now());
+        let sessions = Sessions::new(Arc::new(clock.clone()), Arc::new(CountingRandomness::starting_at(0)));
+        let person = Person {
+            issuer: "a".to_owned(),
+            subject: "b".to_owned(),
+            name: "c".to_owned(),
+            roles: Vec::new(),
+            session: None,
+            held: None,
+        };
+        let Ok(cookie) = sessions.open(person, None) else {
+            return assert!(sessions.now().is_zero(), "it opens");
+        };
+        sessions.keep_answer(SessionKey(cookie.key()), json!({ "link": "one-time" }));
+        let is_there = || {
+            let places = sessions.places.lock();
+            places.is_ok_and(|places| {
+                let mut all = places.values();
+                all.any(|place| matches!(place, Place::Open(session) if session.answer.is_some()))
+            })
+        };
+        clock.advance(WAITS.saturating_sub(Duration::from_secs(1)));
+        sessions.forget();
+        assert!(is_there());
+        clock.advance(Duration::from_secs(1));
+        sessions.forget();
+        assert!(!is_there());
     }
 }

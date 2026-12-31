@@ -6,105 +6,14 @@
 
 mod support;
 
-use ornis_console::{Limits, serve};
-use rustls::pki_types::{PrivateKeyDer, ServerName};
-use rustls::{ClientConfig, RootCertStore, ServerConfig};
-use std::sync::Arc;
+use ornis_console::Limits;
+use rustls::pki_types::ServerName;
 use std::time::Duration;
-use support::{Bench, Browser, HOST, ORIGIN, TASK, task};
+use support::listening::{LIMITS, LONG, NAME, cookies, listening, rest, run};
+use support::{HOST, ORIGIN, TASK, task};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpStream;
 use tokio::time::timeout;
-use tokio_rustls::TlsConnector;
-use tokio_rustls::client::TlsStream;
-
-const NAME: &str = "admin.acme.example";
-const PATIENCE: Duration = Duration::from_millis(1500);
-const LONG: Duration = Duration::from_secs(10);
-const LIMITS: Limits = Limits {
-    connections: 6,
-    of_one_address: 4,
-    patience: PATIENCE,
-};
-
-/// A console that listens, and how a browser reaches it.
-struct Listening {
-    bench: Bench,
-    address: std::net::SocketAddr,
-    connector: TlsConnector,
-    _tls: tokio::sync::watch::Sender<Arc<ServerConfig>>,
-}
-
-async fn listening(limits: Limits) -> Listening {
-    let made = rcgen::generate_simple_self_signed([NAME.to_owned()]).expect("a certificate");
-    let key = PrivateKeyDer::try_from(made.signing_key.serialize_der()).expect("a key");
-    let certificate = made.cert.der().clone();
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let server = ServerConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions();
-    let server = server.expect("the versions").with_no_client_auth();
-    let server = server
-        .with_single_cert(vec![certificate.clone()], key)
-        .expect("both fit");
-    let mut roots = RootCertStore::empty();
-    roots.add(certificate).expect("a root");
-    let client = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions();
-    let client = client
-        .expect("the versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
-    let address = listener.local_addr().expect("an address");
-    let bench = Bench::new();
-    let (sender, receiver) = tokio::sync::watch::channel(Arc::new(server));
-    tokio::spawn(serve(bench.console.clone(), listener, receiver, limits));
-    Listening {
-        bench,
-        address,
-        connector: TlsConnector::from(Arc::new(client)),
-        _tls: sender,
-    }
-}
-
-impl Listening {
-    async fn connect(&self) -> TlsStream<TcpStream> {
-        let connection = TcpStream::connect(self.address).await.expect("it listens");
-        let name = ServerName::try_from(NAME).expect("a name");
-        self.connector
-            .connect(name, connection)
-            .await
-            .expect("it is the console")
-    }
-
-    /// Everything that comes until the connection ends.
-    async fn says(&self, request: &str) -> String {
-        let mut connection = self.connect().await;
-        connection.write_all(request.as_bytes()).await.expect("sent");
-        rest(&mut connection).await
-    }
-}
-
-async fn rest(connection: &mut TlsStream<TcpStream>) -> String {
-    let mut all = Vec::new();
-    // One that is cut says no goodbye of TLS.
-    let _cut = timeout(LONG, connection.read_to_end(&mut all))
-        .await
-        .expect("the connection ends");
-    String::from_utf8_lossy(&all).into_owned()
-}
-
-fn cookies(browser: &Browser) -> String {
-    let all: Vec<String> = browser
-        .cookies
-        .iter()
-        .map(|(name, value)| format!("{name}={value}"))
-        .collect();
-    all.join("; ")
-}
-
-fn run(test: impl Future<Output = ()>) {
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
-    runtime.expect("a runtime").block_on(test);
-}
 
 #[test]
 fn net_4_6_every_answer_has_the_strict_headers() {
@@ -325,6 +234,16 @@ fn arc_3_3_case_9_the_events_of_a_task_tell_each_change_and_end_with_it() {
             heard.contains("content-type: text/event-stream") && heard.contains(r#""state":"running""#),
             "{heard}"
         );
+        // Each change comes while the page is open, and what did not change comes once.
+        let mut moved = task("running");
+        moved["steps"] = "the second".into();
+        program.state().tasks.insert(TASK.to_owned(), moved);
+        while !heard.contains("the second") {
+            let mut piece = [0; 1024];
+            let read = timeout(LONG, connection.read(&mut piece)).await;
+            heard += &String::from_utf8_lossy(&piece[..read.expect("in time").expect("open")]);
+        }
+        assert_eq!(heard.matches("event: task").count(), 2, "{heard}");
         // The browser is closed: the task goes on, and the page opened again shows it as it is.
         drop(connection);
         program.state().tasks.insert(TASK.to_owned(), task("finished"));
