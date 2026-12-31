@@ -9,6 +9,8 @@ pub(crate) const REMOVED: &str = "[removed]";
 const LONG: usize = 16;
 /// The groups in a row that are a key as a sheet writes it.
 const GROUPS: usize = 4;
+/// The letters of a name that is taken away also inside of a longer word. A shorter one is in many words that are nobody's name.
+const LONG_NAME: usize = 5;
 /// The most letters of a line.
 const LONGEST_LINE: usize = 2_000;
 
@@ -49,6 +51,17 @@ fn is_address(word: &str) -> bool {
     network.parse::<IpAddr>().is_ok() || word.parse::<SocketAddr>().is_ok()
 }
 
+/// Whether `word` has, between other signs, what is an address of a network by itself. A path of code, as `std::io`, has none: its
+/// letters go on.
+fn has_address_inside(word: &str) -> bool {
+    let is_of_one = |letter: char| letter.is_ascii_hexdigit() || letter == ':' || letter == '.';
+    let mut pieces = word.split(|letter: char| !is_of_one(letter) && !letter.is_ascii_alphanumeric());
+    pieces.any(|piece| {
+        let ends = [piece, piece.trim_matches('.'), piece.trim_end_matches(':')];
+        ends.into_iter().any(is_address)
+    })
+}
+
 /// Whether a part of `word`, as in `peer=192.0.2.7:443`, is an address of a network.
 fn has_address(word: &str) -> bool {
     let parts = || {
@@ -72,7 +85,7 @@ fn cleaned_word(word: &str) -> String {
     let start = word.len() - word.trim_start_matches(is_edge).len();
     let end = word.trim_end_matches(is_edge).len().max(start);
     let inside = &word[start..end];
-    if inside.contains('@') || has_address(inside) {
+    if inside.contains('@') || has_address(inside) || has_address_inside(word) {
         return format!("{}{REMOVED}{}", &word[..start], &word[end..]);
     }
     if let Some(cut) = inside.find(['?', '#']) {
@@ -119,7 +132,7 @@ impl Cleaner {
         without_groups(&cleaned.join(" "))
     }
 
-    /// `line` without the names, wherever they are a whole word.
+    /// `line` without the names.
     fn without_names(&self, line: &str) -> String {
         let mut line = line.to_owned();
         for name in &self.names {
@@ -133,12 +146,13 @@ impl Cleaner {
     }
 }
 
-/// Where `name`, in lower case, is a whole word of `line` from the byte `from` on, whatever the size of its letters.
+/// Where `name`, in lower case, is a whole word of `line`, or a part of one when it is long, from the byte `from` on, whatever the size of its letters.
 fn find_word(line: &str, name: &str, from: usize) -> Option<(usize, usize)> {
     let rest = line.get(from..)?;
+    let is_long = name.chars().count() >= LONG_NAME;
     let mut before: Option<char> = line.get(..from).and_then(|before| before.chars().last());
     for (place, letter) in rest.char_indices() {
-        let is_start = before.is_none_or(|before| !before.is_alphanumeric());
+        let is_start = is_long || before.is_none_or(|before| !before.is_alphanumeric());
         before = Some(letter);
         if !is_start {
             continue;
@@ -155,7 +169,7 @@ fn find_word(line: &str, name: &str, from: usize) -> Option<(usize, usize)> {
             }
             end = place + within + letter.len_utf8();
         }
-        let is_whole = !rest[end..].chars().next().is_some_and(char::is_alphanumeric);
+        let is_whole = is_long || !rest[end..].chars().next().is_some_and(char::is_alphanumeric);
         if end > place && wanted.as_str().is_empty() && is_whole {
             return Some((from + place, from + end));
         }
@@ -251,6 +265,7 @@ mod tests {
             "GET /readyz 200 in 12 ms",
             "configuration/ceyx/ceyx.toml: 3 keys, 0 problems",
             "2026-12-26T07:30:00Z analysis began (paz)",
+            "std::io::Error at ornis::backup::copy, 12:30",
         ] {
             let expected = line.replace("(paz)", "([removed])");
             assert_eq!(cleaner.clean(line), expected);
@@ -264,5 +279,28 @@ mod tests {
             cleaner.clean("ÍÑIGO DE ÑANDÚ and ñandú, ANA: analysis"),
             "[removed] and [removed], [removed]: analysis"
         );
+    }
+
+    /// What the fuzz target found: an address beside other signs, and a name inside a longer word.
+    #[test]
+    fn adm_2_4_an_address_and_a_long_name_go_wherever_they_are() {
+        let cleaner = Cleaner::new(["tejidos".to_owned()]);
+        for line in [
+            "401:db8::",
+            "x[80::\u{fffd}1%",
+            "keytejidosAA0",
+            "[2001:db8::7]:8443",
+            "(192.0.2.7)",
+        ] {
+            let cleaned = cleaner.clean(line);
+            assert!(
+                cleaned.contains("[removed]")
+                    && !cleaned.contains("0:")
+                    && !cleaned.contains("401")
+                    && !cleaned.contains("tejidos"),
+                "{cleaned}"
+            );
+            assert!(!cleaned.contains("192."), "{cleaned}");
+        }
     }
 }
