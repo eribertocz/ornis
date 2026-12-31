@@ -13,6 +13,7 @@ mod ranges;
 mod restored;
 mod schema;
 mod values;
+mod written;
 
 pub use address::{DnsName, DnsServer, Host, HttpsAddress, MailServer, SecretReference, StampAddress};
 pub use devices::{devices_written, with_devices};
