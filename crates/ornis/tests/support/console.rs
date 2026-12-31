@@ -2,6 +2,7 @@
 //! between them and the browser is the program.
 #![allow(
     clippy::expect_used,
+    clippy::panic,
     dead_code,
     reason = "test support, not used whole by every test program; ENG-1.2 forbids `expect` outside tests"
 )]
@@ -20,7 +21,7 @@ use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedZone, HourOfDay, ManualClock, Zone};
 use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
-use ornis_durable::Disk;
+use ornis_durable::{Disk, FileName};
 use ornis_notices::Cause;
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use restores::rotating::backups::put;
@@ -133,8 +134,14 @@ impl Bench {
 
     /// The one of `world`, that starts now.
     pub fn of(world: World) -> Self {
+        Self::at(world, "tejidos-admin.local", Files::default())
+    }
+
+    /// The same at the name `host`, with the pages of `files`.
+    pub fn at(world: World, host: &str, files: Files) -> Self {
         host_services(&world);
         let running = world.start();
+        let origin = format!("https://{host}:7443");
         let clock = world.rotating.computer.clock.clone();
         let disk: Arc<dyn Disk> = Arc::new(world.rotating.computer.state.clone());
         let mut state = State::open(disk, &clock).expect("the state");
@@ -155,7 +162,7 @@ impl Bench {
         let entrance = Bundled::new(
             running.people(),
             Arc::new(provider.clone()),
-            ORIGIN,
+            &origin,
             Arc::new(clock.clone()),
         );
         let (probe, desk) = (SimulatedProbe::default(), Desk::default());
@@ -200,8 +207,8 @@ impl Bench {
         };
         let behind = Arc::new(behind);
         let clocks = (Arc::new(clock.clone()) as _, Arc::new(clock.clone()) as _);
-        let site = Site::new("tejidos-admin.local", 7443);
-        let console = Console::new(site, Files::default(), clocks, Arc::new(SystemRandomness)).expect("a document");
+        let site = Site::new(host, 7443);
+        let console = Console::new(site, files, clocks, Arc::new(SystemRandomness)).expect("a document");
         console.put(Some(Arc::new(Reached(behind.clone()))));
         Self {
             console: Arc::new(console),
@@ -310,6 +317,12 @@ impl Bench {
 
     pub fn now(&self) -> SystemTime {
         self.clock.now()
+    }
+
+    /// Take the file `name` of the state folder away.
+    pub fn forget(&self, name: &str) {
+        let state = &self.world.rotating.computer.state;
+        state.remove(&FileName::new(name).expect("a name")).expect("removed");
     }
 
     /// Put `bytes` in the file `name` of the state folder, as somebody who is not `ornis` does.

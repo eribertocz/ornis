@@ -9,7 +9,7 @@ check *without:
     #!/usr/bin/env bash
     set -u
     status=0
-    for recipe in repository examples format lint test dependencies fuzz go; do
+    for recipe in repository examples format lint test console dependencies fuzz go; do
         case " {{ without }} " in *" ${recipe} "*) continue ;; esac
         just "${recipe}" || status=1
     done
@@ -51,6 +51,21 @@ lint:
 # Every test of the programs.
 test:
     @just _report test cargo test --workspace --locked
+
+# The checks of the console in the browser: its document, its texts, its types, its unit tests, its build and its size.
+console:
+    @just _report console-packages npm --prefix console ci --ignore-scripts --no-audit --no-fund
+    @just _report console npm --prefix console run --silent check
+
+# The real server of the console in real browsers (ADM-1.4), with the engine that `ENGINE` names or with the three of them. It needs
+# them installed (`npx playwright install` in `console/`), so it is not part of `just check`: CI runs it in the container of Playwright.
+console-server:
+    #!/usr/bin/env bash
+    set -eu
+    program="$(cargo test -p ornis --test browser_console --locked --no-run --message-format=json | node console/tests/real/program.mjs)"
+    cd console
+    npm run --silent build
+    ORNIS_BROWSER_CONSOLE="${program}" npm run --silent server
 
 # The tests that need an administrator and the real service manager: other accounts, real services.
 # They install and remove services, so they run only on a computer that can be thrown away, such as

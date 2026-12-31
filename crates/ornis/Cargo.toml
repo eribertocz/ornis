@@ -58,5 +58,10 @@ x509-cert.workspace = true
 tokio = { workspace = true, features = ["net", "test-util"] }
 tokio-rustls.workspace = true
 
+# The console for the tests with real browsers (`console/tests/server-real`), which start it with its pages.
+[[test]]
+name = "browser_console"
+harness = false
+
 [lints]
 workspace = true
