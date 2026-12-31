@@ -36,6 +36,19 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   ADM-5.3, the only `Host` and `Origin` accepted are `localhost` with their port, and the cookie has
   its own name.
   The requests that a page makes by itself say so, and do not count as use.
+  *The renewal of a company provider.* The end is that of the access token (ACS-4.2), or of the ID token when the answer does not say it. With a refresh token, `ornis` renews at the first request after that end, takes the new token only when its issuer and subject are the same, and
+  reads the role again from it. The session ends when there is no refresh token, and when the provider refuses or does not answer; the person signs in again. `ornis` asks for no `offline_access`, and keeps these tokens in memory only.
+- **ADM-1.9.** **A sign-in that fails.** The browser itself opens `/sign-in`, `/signed-in`, `/confirmation` and `/sign-out`, so none of them answers a person with JSON. When one cannot go on, because the provider does not answer, the
+  person cancelled, the attempt ended or its `state` is of another browser, it answers a small page of the server, without a script: `error.sign-in-failed` (the sketch `sign-in-failed`), the identifier of the request (ARC-4.1) and one link to begin again.
+  It is in the language of the browser, shows nothing of its address nor of what the provider said, and never tries again by itself; the log has the reason. The status is `400` for a return that is refused and `500` for the rest.
+  A confirmation that is refused goes back to the page of its order, which `takeConfirmed` tells that nothing changed (ADM-1.8); when the return belongs to no session, it is the page above, and an order that waits is left as it was.
+- **ADM-1.10.** **What is only in memory.** The sessions, the orders with their outcome, and the page of a task that ended are in no file. When `ornis` starts again, every person signs in again, and a new session never asks for the
+  orders of an earlier one, so it says nothing about them: what was done is in the record.
+- **ADM-1.11.** **The language of a person.** `setLanguage` changes only what that person sees in that browser, and needs no role. One more `__Host-` cookie with `SameSite=Strict` keeps `en` or `es` for a year [Default], and nothing else; any
+  other value is ignored. Without it, a session begins with `language` of the configuration, which is the one that the modules receive (EXP-4.4) and does not change.
+- **ADM-1.12.** **"Not wanted" and its undo.** The entry `choice.not_wanted` has in `item` `second-passkey`, for its actor alone, `second-administrator` or `outside-copy`, for the installation. The undo writes the same entry with
+  `outcome` `undone`, and the last one counts. For the second passkey the record is the only memory; the other two also change what already keeps them, `people.json` and `seals.outside_copy`, whose undo takes the key away. Neither needs a
+  confirmation, because the notice exists only when there is nothing to turn off; when an outside copy is on, there is no such notice, and the order gives `404`.
 - **ADM-1.7.** **An order is carried out once.** The browser gives each order an identifier of 128 random bits. `ornis` keeps it with its outcome for 24 hours [Default] and, when it comes again,
   answers that outcome and does nothing more. It keeps the identifier when the order arrives, before the lock and before any work, so the outcome of one that is still being handled is "pending", and that of a refused one
   has its code; the same identifier with another order, or from another session, is refused with `ORN_ADM_ORDER_REFUSED`. When an answer does not arrive, the browser asks for the outcome while it is pending, and never
@@ -69,7 +82,7 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-2.6.** **The account.** The button of the account opens the name of the person, the language and "Sign out", which ends the session of the console and that of the provider.
 - **ADM-2.7.** **The button of a notice** bears the title of the page of its place. With several severe notices, the first in the order of NTC-2.1 takes the head of the page, and
   the others follow it in the same form.
-- **ADM-2.8.** **A service that does not answer** has the button `console.service.start-again`, which starts that service and no other. "Restore a backup" is offered there only for Ceyx (ADM-5.2).
+- **ADM-2.8.** **A service that does not answer** has the button `console.service.start-again`, which starts that service and no other. It is a task that holds the lock (ADM-7.1) and is no entry of the record, because it changes nothing of the installation; it ends when the service is ready, or fails with `ORN_PRC_SERVICE_DOWN` after the time of PRC-2.6. A service that a hold or a pause keeps stopped (PRC-7.3) is not started. "Restore a backup" is offered there only for Ceyx (ADM-5.2).
 - **ADM-2.3.** **State of a piece.** Every 30 seconds [Default] `ornis` runs its probe: green when it
   answers, yellow after one failure or when a notice of attention is open for it, red after three
   failures in a row or with a severe notice. The words beside the color are those of
@@ -210,6 +223,13 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 13 | Rescue with the provider stopped and its data broken | Return and restore offered, and both work | ADM-5.2, ADM-5.3 |
 | 14 | Return from the provider with the `state` of another browser | Refused | ADM-1.4 |
 | 15 | Company provider: a person leaves the administrator group with the console open | Refused once the token ends | ADM-1.4, ACS-4.2 |
+| 15b | Company provider: the token ends with a refresh token; with one that gives another subject; with none; with the provider without answer | Goes on, with the role read again; ended; ended; ended | ADM-1.4 |
+| 15c | The provider does not answer; "Cancel" in the provider, with a text of HTML in the address of the return; a return after 11 minutes; the `state` of another browser while an order waits | The page of the sketch each time, without that text nor a script, and no second try; the order still waits | ADM-1.9 |
+| 15d | A confirmation cancelled in the provider | The page of the order says that nothing changed | ADM-1.9, ADM-1.8 |
+| 15e | `ornis` started again with a console open and an order without answer | Asks to sign in; never says "nothing changed" about that order | ADM-1.10 |
+| 15f | A Reader chooses English and signs in again tomorrow; the same person in another browser; the cookie with another value | English; the language of the installation; the same, and no module changes | ADM-1.11 |
+| 15g | "Not wanted" for each of the three notices, `ornis` started again, and its undo; the second passkey of another person | Hidden; shown again; not affected | ADM-1.12 |
+| 15h | "Start again" for a service that starts, for one that never answers, and during a pause | Ends well; `ORN_PRC_SERVICE_DOWN`; not started | ADM-2.8 |
 | 16 | The browser that began an upgrade, and another, while `ornis` is replaced; the same cookie on any other page | Progress and outcome; asks to sign in; refused | ADM-1.6 |
 | 17 | "Back up now" sent twice with one identifier, the answer of the first cut; the identifier with another order, and from another session | One backup; the outcome of the first; `ORN_ADM_ORDER_REFUSED` twice | ADM-1.7 |
 | 17b | An order that `ornis` takes 30 seconds to accept; one refused with `ORN_ADM_BUSY` whose answer was cut | "Pending" until then, never "nothing changed", and one order; the same code with its way to the task | ADM-1.7 |
