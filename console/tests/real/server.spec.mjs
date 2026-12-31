@@ -3,7 +3,7 @@
 import { test as base, expect } from "@playwright/test";
 import { readFromRepository } from "../../scripts/files.mjs";
 import { operationsOf } from "../../scripts/generate/interface.mjs";
-import { findings, overflowing, say } from "../browser/support.mjs";
+import { findings, isOfALostRequest, overflowing, say } from "../browser/support.mjs";
 import { problems } from "../server/schema.mjs";
 import { Network } from "./network.mjs";
 
@@ -25,7 +25,7 @@ const test = base.extend({
   page: async ({ context }, use) => {
     const page = await context.newPage();
     const complaints = [];
-    page.on("pageerror", (error) => complaints.push(`error: ${error}`));
+    page.on("pageerror", (error) => isOfALostRequest(error) || complaints.push(`error: ${error}`));
     page.on("dialog", (dialog) => (complaints.push(`dialog: ${dialog.message()}`), dialog.dismiss()));
     await use(page);
     expect(complaints).toEqual([]);
@@ -43,6 +43,20 @@ async function enter(page, network, person = "eva") {
   await expect(title(page)).toBeVisible();
 }
 
+/**
+ * A new page of somebody else on the same domain, for one attack that leaves it for the console: `Cross-Origin-Opener-Policy` makes
+ * Firefox move such a page to another process, and what a test asks of it afterwards may never come (see `arrive`).
+ */
+async function attack(context, address, act, ...details) {
+  const attacker = await context.newPage();
+  await attacker.goto("https://other.acme.example/");
+  const answered = context.waitForEvent("response", (response) => response.url() === address);
+  await attacker.evaluate(act, [address, ...details]);
+  const status = (await answered).status();
+  await attacker.close();
+  return status;
+}
+
 test("adm_1_4 adm_1_9 a person signs in, and the cookies are those of the console alone", async ({ page, context, network }) => {
   await enter(page, network);
   const cookies = (await context.cookies()).filter(({ domain }) => domain === network.console.host);
@@ -50,16 +64,19 @@ test("adm_1_4 adm_1_9 a person signs in, and the cookies are those of the consol
   expect(await page.evaluate(() => document.cookie)).toBe("");
 });
 
-test("eng_1_15 the policy of the real server lets the console work and nothing else run", async ({ page, network }) => {
+test("eng_1_15 the policy of the real server lets the console work and nothing else run", async ({ page, context, network }) => {
   const refused = [];
   page.on("console", (message) => message.type() === "error" && refused.push(message.text()));
-  const answers = [];
-  page.on("response", (response) => answers.push(response));
+  const asked = new Set();
+  page.on("request", (request) => request.method() === "GET" && request.url().startsWith(network.origin) && asked.add(request.url()));
   await enter(page, network);
   expect(refused).toEqual([]);
-  for (const response of answers.filter((one) => one.url().startsWith(network.origin))) {
+  // The page, its files, its data and the sign-in. The server is asked again: WebKit does not tell a test the headers of every answer.
+  expect(asked.size).toBeGreaterThan(4);
+  for (const address of asked) {
+    const response = await context.request.get(address, { maxRedirects: 0 });
     const policy = response.headers()["content-security-policy"];
-    expect(policy, response.url()).toContain("require-trusted-types-for 'script'");
+    expect(policy, `${response.status()} ${address}`).toContain("require-trusted-types-for 'script'");
     expect(policy).not.toMatch(/unsafe-inline|unsafe-eval/);
   }
   const ran = await page.evaluate(async () => {
@@ -98,8 +115,6 @@ test("adm_1_4 a page of another name of the same domain changes nothing and read
   await enter(page, network);
   const before = await network.console.ask("record");
   const attacker = await context.newPage();
-  const framed = [];
-  attacker.on("console", (message) => framed.push(message.text()));
   await attacker.goto("https://other.acme.example/");
   const tried = await attacker.evaluate(async ([origin, order]) => {
     const outcome = (promise) => promise.then(async (response) => ({ type: response.type, text: response.type === "opaque" ? "" : await response.text() }), () => "refused");
@@ -117,17 +132,18 @@ test("adm_1_4 a page of another name of the same domain changes nothing and read
   expect(tried).toMatchObject({ read: "refused", withHeaders: "refused", signOut: "refused" });
   for (const blind of [tried.blind, tried.order]) expect(blind === "refused" || blind.type === "opaque").toBe(true);
 
-  // A frame of the console, to make somebody press its buttons.
+  // A frame of the console, to make somebody press its buttons: the browser shows nothing of it, so it never asks for its program.
+  const loaded = [];
+  attacker.on("request", (request) => request.url().startsWith(network.origin) && loaded.push(new URL(request.url()).pathname));
   await attacker.evaluate((origin) => {
     const frame = document.createElement("iframe");
     frame.src = `${origin}/`;
     document.body.append(frame);
   }, network.origin);
   await attacker.waitForTimeout(500);
-  for (const frame of attacker.frames().slice(1)) expect(await frame.evaluate(() => document.querySelectorAll("h1, button").length).catch(() => 0)).toBe(0);
+  expect(loaded).toEqual(["/"]);
 
   // A window of it, whose page the opener would read or lead elsewhere.
-  const opened = context.waitForEvent("page");
   const reached = await attacker.evaluate(async (origin) => {
     const other = open(`${origin}/`);
     await new Promise((resolve) => setTimeout(resolve, 800));
@@ -137,21 +153,17 @@ test("adm_1_4 a page of another name of the same domain changes nothing and read
       return { closed: other.closed, text: null };
     }
   }, network.origin);
-  await (await opened).close();
   expect(reached.text ?? "").toBe("");
 
   // A form that a press sends with the whole page.
   for (const [path, type] of [["/api/1/backups", "text/plain"], ["/api/1/record/review", "application/x-www-form-urlencoded"]]) {
-    await attacker.goto("https://other.acme.example/");
-    const answered = attacker.waitForResponse((response) => response.url() === network.origin + path);
-    await attacker.evaluate(([action, enctype]) => {
+    const press = ([action, enctype]) => {
       const form = Object.assign(document.createElement("form"), { method: "post", action, enctype });
       form.append(Object.assign(document.createElement("input"), { name: "language", value: "en" }));
       document.body.append(form);
       form.submit();
-    }, [network.origin + path, type]);
-    expect((await answered).status(), path).toBe(403);
-    await attacker.waitForURL(network.origin + path);
+    };
+    expect(await attack(context, network.origin + path, press, type), path).toBe(403);
   }
   expect(await network.console.ask("record")).toEqual(before);
   await page.reload();
@@ -161,16 +173,13 @@ test("adm_1_4 a page of another name of the same domain changes nothing and read
 
 test("adm_1_4 adm_2_6 a link of another page neither signs anybody out nor ends a sign-in in progress", async ({ page, context, network }) => {
   await enter(page, network);
-  const attacker = await context.newPage();
-  await attacker.goto("https://other.acme.example/");
-  for (const path of ["/sign-out", "/signed-in?state=x&code=y", "/confirmation"]) {
-    await attacker.evaluate((address) => {
-      const link = Object.assign(document.createElement("a"), { href: address, textContent: "x" });
-      document.body.append(link);
-      link.click();
-    }, network.origin + path);
-    await attacker.waitForURL((address) => address.host !== "other.acme.example");
-    await attacker.goto("https://other.acme.example/");
+  const press = ([address]) => {
+    const link = Object.assign(document.createElement("a"), { href: address, textContent: "x" });
+    document.body.append(link);
+    link.click();
+  };
+  for (const [path, status] of [["/sign-out", 303], ["/signed-in?state=x&code=y", 400], ["/confirmation", 303]]) {
+    expect(await attack(context, network.origin + path, press), path).toBe(status);
   }
   expect((await page.evaluate(() => fetch("/api/1/session").then((response) => response.status)))).toBe(200);
 });
