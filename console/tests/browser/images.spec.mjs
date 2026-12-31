@@ -7,8 +7,7 @@
 // one that nobody approved.
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { CONSOLE, read } from "../../scripts/files.mjs";
-import { LIVE_STORIES, STORIES } from "../server/story.mjs";
+import { CONSOLE, read, readFromRepository } from "../../scripts/files.mjs";
 import { expect, NAMES, test } from "./support.mjs";
 
 const REFERENCES = join(CONSOLE, "tests/browser/references");
@@ -29,7 +28,7 @@ test("exp_7_3 the images are those of the list, each of a screen that exists", (
   expect(found.sort()).toEqual(wanted.map(({ image }) => image).sort());
   expect(screens.filter(({ name }) => !NAMES.includes(name))).toEqual([]);
   expect(approvals.filter(({ images }) => !["every", "few"].includes(images))).toEqual([]);
-  const sketched = [...Object.keys(STORIES), ...Object.keys(LIVE_STORIES)];
+  const sketched = [...readFromRepository("spec/behavior/sketches/catalog/0.3.0.html").matchAll(/^ *screen\("([^"]+)"/gm)].map(([, name]) => name);
   expect(screens.filter(({ name, images }) => images === "few" && !sketched.includes(name))).toEqual([]);
 });
 
