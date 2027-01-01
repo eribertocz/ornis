@@ -112,7 +112,7 @@ Prefix reserved for a file still to be written: `GDE` (guides).
 ## CNV-5 Marks
 
 - **[Verified: source, date]**: checked against the named source on that date.
-- **[To verify]**: MUST be checked before the rule is implemented; listed again under "Open
+- **[To verify]**: MUST be checked before the rule is implemented or, where the text says so, before the release that brings it; listed again under "Open
   verification" at the end of its file.
 - **[Default]**: a default value chosen by the specification author; the maintainer may change
   it.

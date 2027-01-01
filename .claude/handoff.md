@@ -33,7 +33,7 @@ context (#149; the changes of its second round were not reviewed again), with it
 - **Sketches (EXP-7.3):** https://claude.ai/artifact/NQNCAJ588Pv8M5VoKkjv3r. The maintainer sees every sketch and every
   real screen at this one link (`#real`), never as loose images. The second version,
   with the tokens of Ceyx, waits for the approval of the maintainer. Once approved: its sentences go to `texts.md`, and the tokens it lacks are asked of Ceyx.
-- **Before #161:** prove on real devices the points "To verify" of INS-6.6 and NET-2.4, and read a printed
+- **Before the release (#162):** prove on real devices the points "To verify" of INS-6.6, NET-2.4 and ACS-6.6, and read a printed
   sheet with real cameras (decision 63).
 - **#158 starts with evidence** on ACS-6.4, M20 and M4 against Pocket ID; the specification author
   answers it there.

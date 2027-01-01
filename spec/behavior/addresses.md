@@ -75,7 +75,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
   certificate warning of the browser means "stop". The product never asks anyone to accept one; the question
   of the system when a person installs the root is another thing, and the guide shows it. Where the
   dialog of a system shows only a digest other than SHA-256, the console also shows that one, for that system
-  only [To verify on Windows and Android, before its implementation].
+  only [To verify on Windows and Android, before the release that brings it].
 - **NET-2.5.** On the installation computer, once the first start knows the name (INS-6.1), the
   updater (PRC-5.2) trusts the root in the system store and, on Linux, also in the machine-wide
   policy files of the browsers, in folders that only root writes; on macOS, INS-3.7 applies. It never

@@ -37,4 +37,4 @@ images of the comparison are tests, the page asks to hold the sheet straight and
 
 ## Not verified
 
-A real camera, printed paper, Firefox, Safari and a phone: they are tried with a real sheet before #161 is merged. [To verify]
+A real camera, printed paper, Firefox, Safari and a phone: they are tried with a real sheet before the release of 0.3.0 (#162). [To verify]
