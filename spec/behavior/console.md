@@ -161,6 +161,8 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-8.1.** "Uninstall" is confirmed (ACS-3.5) and begins in the console on its own name, not from inside Ceyx. **It ends on the computer of the installation.** The console makes the last
   backup and then shows `uninstall.last-step`, with the one step of that system: on Windows, "Ornis" in the installed apps; on Linux, `sudo ornis uninstall`. Whoever does it is an administrator of that
   computer, and the updater checks it (PRC-5.2, operation 5): so neither a stolen session nor an `ornis` that was taken over deletes an installation.
+  The page of that task, once it ended well, is the one that shows it (the sketches `uninstall-last-step` and `uninstall-last-step-linux`), with the folder of the backup and only the step of the system of the installation.
+  It never says that Ornis was uninstalled, and everything goes on working until that step is done. When the backup fails, the page says so and shows no step.
 - **ADM-8.3.** **Begun on the computer.** That step works also without the console, for an installation whose console does not open. It first says when the last good backup was made and where it is, or that there is
   none, and asks once. On Windows, the entry of the installed apps does that step, elevated and with its question. Where the package is removed without
   a person who answers, by `apt`, by `dnf` or silently on Windows, a complete installation refuses it, changes nothing and says the command of that step, so that nothing is lost by mistake nor left in halves.
