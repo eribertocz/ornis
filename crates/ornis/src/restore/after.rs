@@ -5,7 +5,7 @@ use ornis_durable::{Disk, DiskError, DocumentError, FileName, read_document};
 use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Entry, EntryDigest, HEAD_FILE, Outcome, Record, TargetMember};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The items of the entry of a rotation of every key.
 const EVERY_KEY: [&str; 2] = ["keys", "keys-and-root"];
@@ -48,6 +48,13 @@ impl After {
         };
         let own = later.iter().position(|entry| entry.task == task);
         later.truncate(own.unwrap_or(later.len()));
+        // A task that was undone left nothing of what its entries say, such as whom a restore that failed took off the list.
+        let undone: BTreeSet<_> = later
+            .iter()
+            .filter(|entry| !is_done(entry))
+            .map(|entry| entry.task)
+            .collect();
+        later.retain(|entry| !undone.contains(&entry.task));
         Ok(if goes_on { Self::Known(later) } else { Self::Unknown })
     }
 
@@ -65,7 +72,7 @@ impl After {
 }
 
 /// Whether what `entry` says was done, and not undone.
-fn is_done(entry: &Entry) -> bool {
+pub(super) fn is_done(entry: &Entry) -> bool {
     entry.target.known.outcome() != Some(Outcome::Undone)
 }
 

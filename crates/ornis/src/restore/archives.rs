@@ -1,10 +1,11 @@
 //! The archives of the restores that were made: what undoes the last one, and their deletion (BKP-5.2, BKP-5.5, BKP-5.13).
 
+use super::after::is_done;
 use super::file::Source;
 use super::restores::Restores;
 use crate::backup::keeping::{delete, forget_archives, is_whole};
 use crate::backup::{KeptBackup, Kind};
-use crate::identity::Authorized;
+use crate::identity::{Authorized, RECOVERY_KEY};
 use ornis_access::{ConfirmationRequired, ConfirmedAction};
 use ornis_record::{Action, Entry, NewEntry, Outcome, Target, TargetMember};
 use ornis_task::Failure;
@@ -26,7 +27,10 @@ impl Restores {
     /// that one is partial: an earlier archive is a backup to restore, and never the undo of what came after (BKP-5.5, BKP-5.13).
     fn of_the_last(&self) -> Option<KeptBackup> {
         let kept = self.doors.backups.kept.now();
-        let last = kept.archives().next_back().filter(|last| last.kind == Kind::Archive)?;
+        // The last one of any folder is of the last restore: one of before in the folder in use is not.
+        let last = kept.backups.iter().rev().find(|known| known.kind != Kind::Backup)?;
+        let is_here = kept.folder.as_ref().is_some_and(|folder| folder.path == last.folder);
+        (is_here && last.kind == Kind::Archive).then_some(())?;
         let record = self.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
         let entries = record.read(1, usize::MAX).ok()?;
         drop(record);
@@ -36,7 +40,14 @@ impl Restores {
             entry.action.known() == Some(Action::Restore) && matches!(outcome, Some(Outcome::Done | Outcome::Finished))
         };
         let mut later = entries.iter().rev().take_while(|entry| !is_a_good_restore(entry));
-        let is_deleted = later.any(|entry| entry.action.known() == Some(Action::ArchiveRemoved));
+        let is_deleted = later.any(|entry| match entry.action.known() {
+            Some(Action::ArchiveRemoved) => true,
+            // Another recovery key deletes every archive that it reaches (BKP-5.2).
+            Some(Action::KeyRotated) => {
+                entry.target.known.get(TargetMember::Item) == Some(RECOVERY_KEY) && is_done(entry)
+            }
+            _ => false,
+        });
         (!is_deleted).then(|| last.clone())
     }
 
