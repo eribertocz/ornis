@@ -428,6 +428,7 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `restore.other-folder-hint` | "Type it as that computer names it. For example: {example}" | "Escríbala como la nombra esa computadora. Por ejemplo: {example}" |
 | `restore.look-in-folder` | "Look for backups there" | "Buscar copias allí" |
 | `restore.none-in-folder` | "There is no backup of Ornis in {folder}." | "No hay ninguna copia de Ornis en {folder}." |
+| `restore.none-in-folder-hint` | "Write the folder that holds ornis-backups. If it is in the personal folder of somebody, or on a disk that opens only while somebody is signed in, copy ornis-backups to a folder such as {example} and write that one." | "Escriba la carpeta que contiene ornis-backups. Si está en la carpeta personal de alguien, o en un disco que solo se abre mientras alguien tiene la sesión iniciada, copie ornis-backups a una carpeta como {example} y escriba esa." |
 | `restore.none-kept` | "There is no backup in the backup folder. Choose another folder." | "No hay ninguna copia en la carpeta de copias. Elija otra carpeta." |
 | `restore.file-of-archive` | "{size}. Kept before a restore, {moment}" | "{size}. Guardado antes de una restauración, {moment}" |
 | `restore.continue` | "Check the backup" | "Comprobar la copia" |

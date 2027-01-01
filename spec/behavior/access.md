@@ -131,7 +131,7 @@ ACS-5 applies instead.
   2. where a mail server is configured, every administrator, the one who acted included, and the person whom it concerns receive a mail (`mail.action`). It holds no link. A change of the mail server is sent
      through the old one first.
   It is sent after the action is done, and a mail that fails never stops nor undoes one.
-  Of the settings, `setting.changed` of `backup.folder`, `backup.daily_kept`, `backup.weekly_kept` and `seals.outside_copy` tells it, and so does `choice.not_wanted` of the outside copy of the seals, whichever page it came from. Keeping more backups tells it too: who reads it loses nothing. The notice, the mail and the page of the record say `{item}` with the words of `console.item.*`, never with the key of the configuration.
+  Of the settings, `setting.changed` of `backup.folder`, `backup.daily_kept`, `backup.weekly_kept` and `seals.outside_copy` tells it, and so does `choice.not_wanted` of the outside copy of the seals, whichever page it came from. Keeping more backups tells it too: who reads it loses nothing. One order that changes two settings tells both. The notice, the mail and the page of the record say `{item}` with the words of `console.item.*`, never with the key of the configuration.
   An uninstall tells it when it is asked for (`uninstall.requested`), because afterwards nobody can be told.
 - **ACS-3.8.** **Review.** Every 182 days [Default] the console shows every administrator the list
   of administrators with "Change" for each and "Keep them all" for the list; the notice stays until one administrator
