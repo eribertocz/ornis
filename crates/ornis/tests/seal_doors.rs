@@ -185,7 +185,7 @@ fn keeps(folders: &dyn SealFolders, chosen: &Path, connect: impl Fn()) {
     }
     assert_eq!(
         folders.keep(chosen, &name("a"), b"other"),
-        Err(DiskError::Refused),
+        Err(DiskError::Failed(std::io::ErrorKind::AlreadyExists)),
         "never replaced"
     );
     assert_eq!(folders.keep(chosen, &name("b"), b"two"), Ok(()));
