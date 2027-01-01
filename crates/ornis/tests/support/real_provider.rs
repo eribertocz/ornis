@@ -92,6 +92,9 @@ impl RealProvider {
         let preparation_key = secret();
         keep("encryption-key", secret().expose());
         keep("preparation-key", preparation_key.expose());
+        for image in ornis_identity::IMAGES {
+            std::fs::write(folder.join(image.file), image.content).expect("written");
+        }
         Self {
             program: program(),
             name,
@@ -124,6 +127,7 @@ impl RealProvider {
             certificate_key: &key,
             roots: Some(&root),
             preparation_key: in_preparation.then_some(preparation.as_path()),
+            images: Some(&self.folder),
         };
         let mut command = Command::new(&self.program);
         command

@@ -70,7 +70,7 @@ impl ProviderPlace {
 
 /// The names of the settings that `ornis` may give, in byte order: no other reaches the program, so nothing
 /// that changes how it is loaded can (IDP-4.7).
-pub const PROVIDER_SETTINGS: [&str; 39] = [
+pub const PROVIDER_SETTINGS: [&str; 43] = [
     "ALLOW_INSECURE_CALLBACK_URLS",
     "ALLOW_OWN_ACCOUNT_EDIT",
     "ALLOW_USER_SIGNUPS",
@@ -78,6 +78,7 @@ pub const PROVIDER_SETTINGS: [&str; 39] = [
     "APPEARANCE",
     "APP_NAME",
     "APP_URL",
+    "BACKGROUND_IMAGE_PATH",
     "CIMD_URL_ALLOWLIST",
     "CLUSTER_PORT",
     "DEVICE_LOGIN_ENABLED",
@@ -86,11 +87,14 @@ pub const PROVIDER_SETTINGS: [&str; 39] = [
     "EMAIL_LOGIN_CODES",
     "EMAIL_LOGIN_CODES_FOR_ADMINS",
     "ENABLED_FEATURES",
+    "FAVICON_PATH",
     "FIDO_CMDS_URL",
     "FIDO_MDS_URL",
     "HOST",
     "ICON_LIBRARY_URL",
     "LDAP_ENABLED",
+    "LOGO_DARK_PATH",
+    "LOGO_LIGHT_PATH",
     "OUTBOUND_ALLOWED_HOSTS_APPLICATION_IMAGE",
     "OUTBOUND_ALLOWED_HOSTS_BACKCHANNEL_LOGOUT",
     "OUTBOUND_ALLOWED_HOSTS_CLIENT_LOGO",

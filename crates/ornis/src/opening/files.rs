@@ -86,6 +86,7 @@ mod tests {
                 certificate_key: nothing,
                 roots: None,
                 preparation_key: None,
+                images: None,
             };
             settings.environment()
         };
