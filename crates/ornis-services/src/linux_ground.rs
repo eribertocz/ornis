@@ -191,12 +191,7 @@ impl Ground for LinuxGround {
         crate::linux_chosen::make_inside(chosen, inside)
     }
 
-    fn let_read_inside(
-        &self,
-        chosen: &Path,
-        inside: &Inside<'_>,
-        is_one: &dyn Fn(&str) -> bool,
-    ) -> Result<bool, SystemError> {
-        crate::linux_reading::let_read(chosen, inside, is_one)
+    fn let_read_backups(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+        crate::linux_reading::let_read(chosen, inside)
     }
 }

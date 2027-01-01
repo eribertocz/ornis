@@ -76,12 +76,8 @@ fn pin_checked(chosen: &Path, inside: &Inside<'_>) -> Result<(Vec<PinnedFolder>,
     }
 }
 
-/// Let `ornis` read the folder `inside` of `chosen`: see [`Ground::let_read_inside`](crate::Ground::let_read_inside).
-pub(crate) fn let_read(
-    chosen: &Path,
-    inside: &Inside<'_>,
-    _is_one: &dyn Fn(&str) -> bool,
-) -> Result<bool, SystemError> {
+/// Let `ornis` read the folder `inside` of `chosen`: see [`Ground::let_read_backups`](crate::Ground::let_read_backups).
+pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
     let (_pinned, real) = pin_checked(chosen, inside)?;
     let found = match PinnedFolder::open(&chosen.join(inside.name), false) {
         Ok(found) => found,

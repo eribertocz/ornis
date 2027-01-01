@@ -144,6 +144,18 @@ async fn begin(
     Ok(Some((state, engine, people)))
 }
 
+/// The configuration of `folders`; what is wrong in it is told.
+fn configuration_of(folders: &Folders, output: &mut Output<'_>) -> Option<Configuration> {
+    let read = Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration));
+    read.inspect_err(|error| {
+        let file = folders.configuration.join(CONFIGURATION_FILE);
+        for message in error.messages(&file.display().to_string()) {
+            output.error(&message);
+        }
+    })
+    .ok()
+}
+
 /// Start, and go on until `stop` ends or something is asked for that nothing may follow.
 async fn run_once(
     folders: &Folders,
@@ -151,15 +163,8 @@ async fn run_once(
     output: &mut Output<'_>,
     mut stop: Pin<&mut impl Future<Output = ()>>,
 ) -> Ended {
-    let configuration = match Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration)) {
-        Ok(configuration) => configuration,
-        Err(error) => {
-            let file = folders.configuration.join(CONFIGURATION_FILE);
-            for message in error.messages(&file.display().to_string()) {
-                output.error(&message);
-            }
-            return Ended::With(FAILED);
-        }
+    let Some(configuration) = configuration_of(folders, output) else {
+        return Ended::With(FAILED);
     };
     output.language = configuration.language.unwrap_or_else(language::of_system);
     let (mut state, engine, mut people) = match begin((folders, &configuration), parts, output, stop.as_mut()).await {

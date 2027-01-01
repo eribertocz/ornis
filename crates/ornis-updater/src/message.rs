@@ -128,21 +128,17 @@ pub enum Usage {
 }
 
 impl Usage {
-    /// The name of the usage.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Backups => "backups",
-            Self::Seals => "seals",
-            Self::ReadBackups => "read-backups",
-        }
-    }
-
     /// The folder that it makes inside the one chosen.
     pub const fn folder(self) -> &'static str {
         match self {
             Self::Backups | Self::ReadBackups => "ornis-backups",
             Self::Seals => "ornis-seals",
         }
+    }
+
+    /// Its name in the service manager: that of its folder without `ornis-`.
+    pub fn name(self) -> &'static str {
+        self.folder().trim_start_matches("ornis-")
     }
 }
 

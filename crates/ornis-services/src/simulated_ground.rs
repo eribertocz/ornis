@@ -267,12 +267,7 @@ impl Ground for SimulatedGround {
             Ok(unfit.is_none())
         })
     }
-    fn let_read_inside(
-        &self,
-        chosen: &Path,
-        inside: &Inside<'_>,
-        _is_one: &dyn Fn(&str) -> bool,
-    ) -> Result<bool, SystemError> {
+    fn let_read_backups(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
         self.power.change(|| {
             self.refuse_taken(chosen)?;
             if self.is_closed(chosen, inside) {

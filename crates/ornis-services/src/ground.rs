@@ -77,15 +77,10 @@ pub trait Ground: Send + Sync {
         may_lack_owners: bool,
     ) -> Result<bool, SystemError>;
 
-    /// Let the account of `ornis` read the folder `inside` of `chosen`, and the files of it whose name `is_one`, each opened without
+    /// Let the account of `ornis` read the folder `inside` of `chosen`, and the files of it with a name of a backup, each opened without
     /// following a link. Nothing is made, and nobody has less than before. Whether there is such a folder. What may not be chosen is
     /// refused as in [`make_inside_a_disk`](Self::make_inside_a_disk), but any disk serves. A ground that does not do it refuses.
-    fn let_read_inside(
-        &self,
-        _chosen: &Path,
-        _inside: &Inside<'_>,
-        _is_one: &dyn Fn(&str) -> bool,
-    ) -> Result<bool, SystemError> {
+    fn let_read_backups(&self, _chosen: &Path, _inside: &Inside<'_>) -> Result<bool, SystemError> {
         Err(SystemError::from(std::io::Error::from(std::io::ErrorKind::Unsupported)))
     }
 }

@@ -145,7 +145,7 @@ fn prc_5_2_case_29d_only_the_backups_of_another_folder_are_read_and_nothing_else
             services,
             may_be_chosen: &|_| true,
         };
-        LinuxGround.let_read_inside(chosen, &inside, &|name| name.starts_with("ornis-backup-"))
+        LinuxGround.let_read_backups(chosen, &inside)
     };
     // A disk that is there only now serves to read.
     let disk = Disk::new("read", "mkfs.ext4");
@@ -155,8 +155,8 @@ fn prc_5_2_case_29d_only_the_backups_of_another_folder_are_read_and_nothing_else
     let folder = disk.place.join("ornis-backups");
     let closed = |mode| std::fs::Permissions::from_mode(mode);
     std::fs::create_dir(&folder).expect("made");
-    let names = ["ornis-backup-1", "other", "ornis-backup-2", "ornis-backup-3"];
-    let [backup, other, link, twice] = names.map(|name| folder.join(name));
+    let names = ["20261223T063000Z", "x", "20261224T063000Z", "20261225T063000Z"];
+    let [backup, other, link, twice] = names.map(|name| folder.join(format!("ornis-backup-{name}.age")));
     let outside = disk.place.join("outside");
     for file in [&backup, &other, &outside] {
         std::fs::write(file, "x").expect("written");

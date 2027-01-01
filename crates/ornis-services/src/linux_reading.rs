@@ -1,6 +1,7 @@
 //! The right of `ornis` to read the backups of a folder that a person chose, on Linux (PRC-5.2, operation 8, only to read). It is
 //! one more entry of the list of each file (`acl(5)`): its owner, its group and its mode stay as they are.
 
+use crate::chosen::is_a_backup;
 use crate::error::SystemError;
 use crate::ground::Inside;
 use crate::linux_chosen::{Accounts, open_checked, open_folder};
@@ -148,8 +149,8 @@ fn open_file(folder: &OwnedFd, name: &std::ffi::CStr) -> Option<File> {
     (found.is_file() && found.nlink() == 1).then_some(file)
 }
 
-/// Let `ornis` read the folder `inside` of `chosen`: see [`Ground::let_read_inside`](crate::Ground::let_read_inside).
-pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>, is_one: &dyn Fn(&str) -> bool) -> Result<bool, SystemError> {
+/// Let `ornis` read the folder `inside` of `chosen`: see [`Ground::let_read_backups`](crate::Ground::let_read_backups).
+pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
     let (user, _) = account(ServiceName::ornis().as_str())?;
     let folder = open_checked(chosen, inside, &Accounts::of(inside.services)?)?;
     let Some(found) = open_folder(&folder, inside.name) else {
@@ -158,7 +159,7 @@ pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>, is_one: &dyn Fn(&str)
     for entry in Dir::read_from(&found).map_err(Error::from)? {
         let entry = entry.map_err(Error::from)?;
         let name = entry.file_name();
-        if name.to_str().is_ok_and(is_one)
+        if name.to_str().is_ok_and(is_a_backup)
             && let Some(file) = open_file(&found, name)
         {
             let_do(&file, user, READ)?;
