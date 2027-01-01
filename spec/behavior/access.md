@@ -131,6 +131,8 @@ ACS-5 applies instead.
   2. where a mail server is configured, every administrator, the one who acted included, and the person whom it concerns receive a mail (`mail.action`). It holds no link. A change of the mail server is sent
      through the old one first.
   It is sent after the action is done, and a mail that fails never stops nor undoes one.
+  Of the settings, `setting.changed` of `backup.folder`, `backup.daily_kept`, `backup.weekly_kept` and `seals.outside_copy` tells it, and so does `choice.not_wanted` of the outside copy of the seals, whichever page it came from. Keeping more backups tells it too: who reads it loses nothing.
+  An uninstall tells it when it is asked for (`uninstall.requested`), because afterwards nobody can be told.
 - **ACS-3.8.** **Review.** Every 182 days [Default] the console shows every administrator the list
   of administrators with "Change" for each and "Keep them all" for the list; the notice stays until one administrator
   answers. An administrator who has not signed in for 90 days [Default] gives a lasting notice to
@@ -258,6 +260,7 @@ ACS-5 applies instead.
 | 15 | Token without a groups claim | No role | ACS-2.3 |
 | 16 | Removed person re-invited | New subject; old records untouched | ACS-1.3, ACS-6.3 |
 | 17 | Each action of ACS-3.5, two administrators, mail configured | Mail to both; notice to the one who did not act; one entry of the record | ACS-3.7 |
+| 17a | The folder of the backups changed, the outside copy of the seals turned off and an uninstall asked for, two administrators, mail configured | As in 17, each one | ACS-3.7 |
 | 17b | The QR code of an invitation read with a phone, and read again after its use | The person registers its passkey; `ORN_IDP_LINK_USED` | ACS-6.2 |
 | 17c | A person who is not technical invites another, on a computer and a phone, without help | The actions of ACS-6.6 are counted, none more; both end inside Ornis | ACS-6.6 |
 | 17d | The provider's page closed, or "skip" pressed, before the passkey is made | "Try again" works in the same browser | ACS-6.6, IDP-8.5 |

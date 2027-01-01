@@ -171,6 +171,9 @@ DLV-8).
      - on Linux, a folder of a disk that the desktop mounts when a person signs in, instead of the system at every start: the
        backups of the night would find no disk. The system mounts it when its service manager has that mount from its configuration.
      The answer of these last two says which it was, with its own next step.
+     *Only to read*, for a restore (BKP-5.1): the folder chosen has an `ornis-backups` already, or the answer says that there is none. The updater makes nothing, adds nothing to the unit, and changes neither the folder of
+     the backups nor that of the seals. It gives the account of `ornis` the right to read that `ornis-backups` and, in it, the files with a name of a backup, opened one by one without following a link. What it refuses is the same, but for a disk
+     that keeps no owners or that the desktop mounted: a backup is encrypted and signed, and it is read only now.
   9. **Turn the bundled provider on or off** (IDP-4.2).
   10. **Open a held service for `ornis` only**, and end that (PRC-7.8).
   11. **Renew the folder of the bundled provider** (IDP-4.7). The request has no field. The updater sees by itself that the service is stopped and that no process of its

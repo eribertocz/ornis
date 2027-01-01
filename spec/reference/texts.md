@@ -385,6 +385,7 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.record.administrators-reviewed` | "Administrators reviewed" | "Administradores revisados" |
 | `console.record.setting-changed` | "Setting changed: {item}" | "Ajuste cambiado: {item}" |
 | `console.record.archive-removed` | "Archive of a restore deleted" | "Archivo de una restauración eliminado" |
+| `console.record.uninstall-requested` | "Uninstalling Ornis was asked for" | "Se pidió desinstalar Ornis" |
 | `console.record.uninstall` | "Ornis was uninstalled" | "Ornis se desinstaló" |
 | `page.paused.title` | "The dashboards are paused" | "Los tableros están en pausa" |
 | `page.paused.next` | "Whoever manages Ornis paused them and will resume them. Your data is safe." | "Quien administra Ornis los puso en pausa y los reanudará. Sus datos están a salvo." |

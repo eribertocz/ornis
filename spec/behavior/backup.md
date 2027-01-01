@@ -172,7 +172,7 @@ Standard: the age file format (age-encryption.org/v1).
   says so and goes to them. A photo is never asked for as a file, because it would leave the key on a disk. A signature that does not match the fingerprint is refused
   with `ORN_BKP_SIGNATURE_INVALID`; a wrong key with `ORN_BKP_KEY_WRONG`.
   *Which file.* It is on the computer of Ornis, and the browser may be on another, so a file of the browser is never asked for. The page shows the backups of the folder in use, the latest good one first and already chosen, and the archives apart. "Choose another file" asks for a
-  folder of that computer, which is allowed as that of the backups (PRC-5.2, operation 8), and shows only the files of its `ornis-backups` with a name of this file: nothing else of a disk is ever listed. The name and the size are seen at once;
+  folder of that computer, which is allowed only to be read (PRC-5.2, operation 8): the folder in use, its permission and what is kept in it stay as they are. A path that operation 8 refuses by its text is refused by `ornis` first, before it opens anything. It shows only the files of its `ornis-backups` with a name of this file: nothing else of a disk is ever listed. The name and the size are seen at once;
   the moment, the version and the address, once the key opened the file and all of it was read.
 - **BKP-5.2.** A restore needs the confirmation of ACS-3.5. At the first start of a computer and
   in the rescue (ADM-5.3), where nobody can sign in, the one-time link, the recovery key and the
@@ -195,6 +195,7 @@ Standard: the age file format (age-encryption.org/v1).
   file has the digest of the list (BKP-1.9). When it is deleted, or that restore kept only a `partial` one (BKP-5.13), nothing is offered: an earlier archive is a backup to restore, and never the undo of what came after. The undo is a restore of the
   archive, in the order of BKP-5.7, with its own archive and with BKP-5.6, X being the instant of the archive. It asks for the confirmation of ACS-3.5 and for no key or fingerprint: the
   backup helper opens the archive with the installation key and checks that it signed it. When that key was rotated since and its earlier one is gone (BKP-2.6), it asks for the key and the fingerprint as in BKP-5.1. Before it, the page says that what was done since the restore is lost (`return.restore`).
+  When an undo cannot read a part of now, it stops and asks as BKP-5.13 says; whoever goes on without that part can undo nothing more.
 
 - **BKP-5.6.** **A restore never returns access.** Before a service opens after a restore, `ornis`
   starts the bundled provider for itself only (PRC-7.8), ends every session in it, revokes every refresh
@@ -227,7 +228,7 @@ Standard: the age file format (age-encryption.org/v1).
 - **BKP-5.13.** **When something of now cannot be read**, the archive cannot be whole. The restore stops there with everything as before, and names the part (`error.restore-unreadable`).
   Only then the page offers to go on without that part, never first and never by itself: it says which part is not kept, that everything else is, and that this restore cannot be undone
   (`restore.partial-question`), and it is confirmed again in the same way. The archive then has every part that can be read, its manifest names only those, and its `kind` is `partial`: it
-  is for a person who needs something from it, it is deleted as any archive, and no undo is offered from it, nor from an older one. A file without a part
+  is for a person who needs something from it, a person deletes it from its folder when it is no longer needed, and no undo is offered from it, nor from an older one. A file without a part
   of its row is never restored, whoever chooses it: `ORN_BKP_INCOMPLETE`, before anything changes. Everything else is the same: a step that fails before the services
   open puts back what was there (BKP-5.7). The outcome names the file (`restore.partial-kept`).
 - **BKP-5.8.** **An internal address does not enter the server door.** A backup whose `address.kind` is `internal` is refused there with
@@ -353,6 +354,8 @@ is the Ed25519 signature of its exact bytes, 64 bytes, with the backup signing k
 | 28 | The folder of the backups changed and two backups made after X; restore to X | The folder of now, with both backups in the list; the record continues its chain and every stamp is still right | BKP-5.11 |
 | 29 | A restore undone; a person removed between the restore and the undo; the keys rotated and a good backup made in between; the archive deleted | The state of before; still removed; asks for the key and the fingerprint; the undo is not offered | BKP-5.5 |
 | 29b | A restore, its undo, and the archive of the undo deleted; a whole restore and then a partial one | No undo is offered in either, and the earlier archive is in the list of backups | BKP-5.5, BKP-5.13 |
+| 29c | A restore with the folder A, then the folder B and another restore, then the folder A again | No undo is offered | BKP-5.5 |
+| 29d | Another folder looked at from the page of a restore, and `ornis` started again; a path of another computer, a relative one and one with `..` | The next backup is made in the folder in use; refused, and nothing was opened | BKP-5.1, PRC-5.2 |
 | 30 | A step of a restore that fails, in each step before the services open; the same where there was no state; the link expired while the list of people waits | The state of before, with its keys; an empty computer that can begin again; a new link goes on from the list | BKP-5.7 |
 | 31 | A person removed after the backup with the clock set back a day; one deactivated and activated again; one lowered to Reader and raised to Author, who was Administrator in the backup; one invited after it | Removed; active; Author; named in the outcome, and not there | BKP-5.12 |
 | 32 | A record that does not go on from that of the backup | The list of the people is shown, and no service opens before it is confirmed | BKP-5.12 |
