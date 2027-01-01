@@ -544,5 +544,6 @@ person, so that a diagnostic report reads the same everywhere.
 | `log.step` | step {step} of the task: {phase} |
 | `log.task-ended` | the task ended: {outcome} |
 | `log.operation` | operation {operation}: {outcome} |
+| `log.waiting` | a task of before still holds the lock; the start waits for it |
 | `log.service-held` | the service {service} is held and did not start |
 | `log.lines-lost` | {count} lines of the service {service} were lost |
