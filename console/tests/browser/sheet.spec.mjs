@@ -105,6 +105,44 @@ test("bkp_5_1 the camera stops when the person says so, and when the page closes
   await expect.poll(() => states(page)).toEqual(["ended", "ended"]);
 });
 
+test("bkp_5_1 a browser that never says that the picture began does not stop the reading", async ({ page, open }) => {
+  await withCamera(page, FULL);
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      play.call(this).catch(() => undefined);
+      return new Promise(() => undefined);
+    };
+  });
+  await start(open, "/restore");
+  await button(page, "restore.scan").click();
+  await expect(page.getByText(say("restore.scanned")).first()).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(0);
+});
+
+test("bkp_5_1 a camera without a picture ends by itself: the page says so, and offers to scan again and to type", async ({ page, open }) => {
+  await withCamera(page, FULL);
+  await page.addInitScript(() => {
+    const { getUserMedia } = navigator.mediaDevices;
+    let times = 0;
+    // The first camera never gives a picture.
+    navigator.mediaDevices.getUserMedia = async (asked) => {
+      times += 1;
+      if (times > 1) return getUserMedia(asked);
+      const stream = document.createElement("canvas").captureStream(0);
+      globalThis.tracks.push(...stream.getTracks());
+      return stream;
+    };
+  });
+  await start(open, "/restore");
+  await button(page, "restore.scan").click();
+  await expect(page.getByText(say("restore.camera-absent"))).toBeVisible({ timeout: 20_000 });
+  expect(await states(page)).toEqual(["ended"]);
+  await expect(page.getByLabel(say("restore.key"), { exact: true })).toBeVisible();
+  await button(page, "restore.scan").click();
+  await expect(page.getByText(say("restore.scanned")).first()).toBeVisible();
+});
+
 for (const [name, why] of [["NotAllowedError", "restore.camera-refused"], ["NotFoundError", "restore.camera-absent"]]) {
   test(`bkp_5_1 case_2b with ${name} the page says so, and typing works`, async ({ page, open }) => {
     await page.addInitScript((failure) => Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => Promise.reject(new DOMException("", failure)) } }), name);

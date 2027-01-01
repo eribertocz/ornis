@@ -14,7 +14,8 @@
     onread: (key: string | null, code: string) => void;
   }
   const { onread }: Props = $props();
-  const { texts } = around().console;
+  const { console } = around();
+  const { texts } = console;
   let camera = $state.raw<SheetCamera | null>(null);
   let failure = $state<CameraFailure | null>(null);
   let has = $state<"nothing" | "code" | "all">("nothing");
@@ -54,7 +55,7 @@
 
   function scan(): void {
     [failure, has] = [null, "nothing"];
-    camera = new SheetCamera(accept);
+    camera = new SheetCamera(accept, () => console.seconds());
   }
 </script>
 
