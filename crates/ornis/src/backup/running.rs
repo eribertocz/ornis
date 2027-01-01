@@ -45,6 +45,8 @@ pub struct RunningBackups {
     is_busy: Arc<AtomicBool>,
     doing: Doing,
     waits_for_a_start: Arc<AtomicBool>,
+    /// Whether it ends.
+    is_ending: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -121,7 +123,8 @@ impl RunningBackups {
         state: &mut State,
         zone: &Zone,
     ) -> std::io::Result<Self> {
-        let (is_busy, waits_for_a_start) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let flag = || Arc::new(AtomicBool::new(false));
+        let (is_busy, waits_for_a_start, is_ending) = (flag(), flag(), flag());
         let doing = Doing::default();
         let ((orders, ordered), (changes, changed)) = (channel(), channel());
         let wanted = WantedFolder::new(chosen.clone());
@@ -136,6 +139,7 @@ impl RunningBackups {
             is_busy: is_busy.clone(),
             doing: doing.clone(),
             waits_for_a_start: waits_for_a_start.clone(),
+            is_ending: is_ending.clone(),
             thread: None,
         };
         let now = running.backups.doors.clock.now();
@@ -153,6 +157,7 @@ impl RunningBackups {
             wanted,
             chosen,
             waits_for_a_start,
+            is_ending,
         };
         let go_on = move || worker.go_on(&ordered, &changes);
         running.thread = Some(std::thread::Builder::new().name("backups".to_owned()).spawn(go_on)?);
@@ -188,8 +193,9 @@ impl RunningBackups {
         self.order(Order::Backup(actor, None))
     }
 
-    /// End its thread, and wait for the backup or the test that goes on.
+    /// End its thread, and wait for the backup or the test that goes on. One that waits for another task is not begun.
     pub fn end(self) {
+        self.is_ending.store(true, Ordering::SeqCst);
         drop((self.orders, self.changes));
         let _ended = self.thread.map(JoinHandle::join);
     }

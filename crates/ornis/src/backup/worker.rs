@@ -26,6 +26,8 @@ const MONTH: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const WAITS: usize = 15;
 /// How long it waits for what holds the lock without a journal, each time, until the lock is free.
 const HELD: Duration = Duration::from_secs(5);
+/// How soon a wait hears that `ornis` ends.
+const HEARD: Duration = Duration::from_millis(200);
 
 /// Until when a backup that pauses may begin: never by day (PRC-4.1).
 #[derive(Clone, Copy, Debug)]
@@ -81,6 +83,8 @@ pub(super) struct Worker {
     pub chosen: Option<Chosen>,
     /// Whether `ornis` has to start again to see it.
     pub waits_for_a_start: Arc<AtomicBool>,
+    /// Whether `ornis` ends: what waits for another task is not begun any more.
+    pub is_ending: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -173,10 +177,23 @@ impl Worker {
                 }
                 made => return (told_of(&self.backups, &made), made.err().map(NotMade::into_failure)),
             };
-            std::thread::sleep(pause);
+            if !self.waits(pause) {
+                return (Vec::new(), Some(busy()));
+            }
         }
         let changes = told_of(&self.backups, &Err(NotMade::Failed(busy())));
         (changes, Some(busy()))
+    }
+
+    /// Wait for `pause`. Whether `ornis` goes on.
+    fn waits(&self, pause: Duration) -> bool {
+        let mut left = pause;
+        while !left.is_zero() && !self.is_ending.load(Ordering::SeqCst) {
+            let step = left.min(HEARD);
+            std::thread::sleep(step);
+            left -= step;
+        }
+        !self.is_ending.load(Ordering::SeqCst)
     }
 
     /// Make the one that the console began. It never waits for another task: its person was told that it began.

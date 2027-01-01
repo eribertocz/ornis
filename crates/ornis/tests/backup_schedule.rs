@@ -14,6 +14,7 @@ use ornis_clock::{Clock, HourOfDay, Zone};
 use ornis_durable::{Disk, DiskError, FileName, SimulatedDisk, SimulatedRoom};
 use ornis_notices::{Cause, Person, Role, Viewer};
 use ornis_record::Actor;
+use ornis_schedule::LATEST_START;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -304,4 +305,44 @@ fn adm_7_1_the_backup_of_the_night_waits_for_a_lock_without_a_journal() {
     drop(held);
     ornis.until("the backup", |ornis| ornis.count() == 1);
     assert!(!ornis.causes().contains(&Cause::BackupFailed), "{:?}", ornis.causes());
+}
+
+/// One that pauses does not wait into the day: the night is missed, and told with its next one.
+#[test]
+fn prc_4_2_the_wait_of_the_backup_of_the_night_ends_before_the_day() {
+    let mut ornis = Running::start(pausing("held-until-day"), CHOSEN);
+    let name = FileName::new(ornis_task::LOCK_FILE).expect("a name");
+    let held = ornis.world.state.lock(&name).expect("no failure").expect("free");
+    ornis.world.clock.advance(DAY);
+    ornis.follow();
+    std::thread::sleep(Duration::from_secs(1));
+    ornis.world.clock.advance(LATEST_START + Duration::from_secs(1));
+    let is_missed = |cause: &Cause| matches!(cause, Cause::BackupMissed { .. });
+    ornis.until("it is missed", |ornis| ornis.causes().iter().any(is_missed));
+    drop(held);
+    ornis.follow();
+    assert_eq!(ornis.count(), 0);
+}
+
+/// Whoever stops `ornis` does not wait for who holds the lock.
+#[test]
+fn prc_7_5_a_stop_ends_the_wait_of_the_backup_of_the_night() {
+    let mut ornis = Running::start(pausing("held-stop"), CHOSEN);
+    let name = FileName::new(ornis_task::LOCK_FILE).expect("a name");
+    let held = ornis.world.state.lock(&name).expect("no failure").expect("free");
+    ornis.world.clock.advance(DAY);
+    ornis.follow();
+    std::thread::sleep(Duration::from_millis(500));
+    let (done, ended) = std::sync::mpsc::channel();
+    let backups = ornis.backups;
+    std::thread::spawn(move || {
+        backups.end();
+        let _heard = done.send(());
+    });
+    assert!(
+        ended.recv_timeout(Duration::from_secs(10)).is_ok(),
+        "it waits for the lock"
+    );
+    drop(held);
+    assert_eq!(ornis.world.kept()["backups"].as_array().map_or(0, Vec::len), 0);
 }
