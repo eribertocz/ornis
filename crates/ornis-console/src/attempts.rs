@@ -7,7 +7,7 @@ use ornis_random::{Randomness, RandomnessError};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// How long one lasts.
 pub(crate) const LASTS: Duration = Duration::from_secs(10 * 60);
@@ -27,6 +27,13 @@ pub(crate) enum Purpose {
         session: SessionKey,
         /// The identifier of the order.
         order: String,
+    },
+    /// To make another passkey of the person of this session (ADM-5.1), who asked for it at this instant.
+    Passkey {
+        /// The session.
+        session: SessionKey,
+        /// When.
+        asked: SystemTime,
     },
 }
 

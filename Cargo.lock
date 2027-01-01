@@ -2306,6 +2306,7 @@ dependencies = [
  "ornis-services",
  "ornis-task",
  "ornis-windows",
+ "qrcode",
  "rcgen",
  "rustls",
  "rustls-pki-types",

@@ -13,6 +13,7 @@ use ornis_notices::Cause;
 use ornis_record::{Action, Actor, Entry, Outcome};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 const MINUTE: u64 = 60;
@@ -66,6 +67,14 @@ fn failure_of(kept: &KeptBackups) -> Option<Value> {
     Some(json!({ "nights": failed.len(), "cause": cause.map_or("other", |(_, cause)| cause) }))
 }
 
+/// Whether `cause` is of a certificate of the address.
+pub(super) const fn is_of_a_certificate(cause: &Cause) -> bool {
+    matches!(
+        cause,
+        Cause::Certificate { .. } | Cause::CompanyCertificate { .. } | Cause::CertificateTerms
+    )
+}
+
 impl Behind {
     /// The next quiet hour after `now`.
     fn next_backup(&self, now: SystemTime, zone: &Zone) -> SystemTime {
@@ -75,7 +84,7 @@ impl Behind {
     }
 
     /// `BackupSummary` of the document.
-    fn backups(&self, now: SystemTime, zone: &Zone) -> Value {
+    pub(super) fn summary(&self, now: SystemTime, zone: &Zone) -> Value {
         let Some(backups) = &self.backups else {
             return json!({ "last": null, "next": null, "folder": { "label": null, "place": "" }, "failure": null, "pause": null });
         };
@@ -136,15 +145,9 @@ impl Behind {
 }
 
 /// `getInstallation` (ADM-2.1).
-pub(super) fn installation(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn installation(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let (zone, now) = (behind.doors.zone.zone(), behind.doors.clock.now());
     let (checked, pieces) = behind.pieces_of(&call.person)?;
-    let is_of_a_certificate = |cause: &Cause| {
-        matches!(
-            cause,
-            Cause::Certificate { .. } | Cause::CompanyCertificate { .. } | Cause::CertificateTerms
-        )
-    };
     let viewer = Behind::viewer(&call.person);
     let board = behind.desk.board();
     let asks = board
@@ -162,7 +165,7 @@ pub(super) fn installation(behind: &Behind, call: &Call, _: Option<&Fresh>) -> R
         "clock": clock(now, &zone),
         "checked": moment(checked, &zone),
         "services": pieces.iter().map(|piece| written_piece(piece, &zone)).collect::<Vec<_>>(),
-        "backups": behind.backups(now, &zone),
+        "backups": behind.summary(now, &zone),
         "people": people,
         "certificate": if asks { "attention" } else { "current" },
         "version": env!("CARGO_PKG_VERSION"),
@@ -173,7 +176,7 @@ pub(super) fn installation(behind: &Behind, call: &Call, _: Option<&Fresh>) -> R
 }
 
 /// `getServices`.
-pub(super) fn services(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn services(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let (zone, now) = (behind.doors.zone.zone(), behind.doors.clock.now());
     let (checked, pieces) = behind.pieces_of(&call.person)?;
     let kept = behind.backups.as_ref().map(|backups| backups.doors.kept.now());

@@ -7,6 +7,7 @@ use ornis_console::{Call, Fresh, Given, Refusal};
 use ornis_module::Owner;
 use ornis_services::DiskRows;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 /// The page of the releases, which only the browser of a person opens.
@@ -36,7 +37,7 @@ impl Behind {
 }
 
 /// `getVersions`.
-pub(super) fn versions(behind: &Behind, _: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn versions(behind: &Arc<Behind>, _: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let (zone, now) = (behind.doors.zone.zone(), behind.doors.clock.now());
     let installed = behind.installed().ok_or(Refusal::failed())?;
     let part = |(service, version): (String, String)| -> Value {

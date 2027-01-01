@@ -11,7 +11,7 @@ use ornis_record::{Action, Entry, Outcome};
 use ornis_schedule::{Decision, QuietTime, Work, decide};
 use ornis_task::JOURNAL_FILE;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 /// The copy of every day.
@@ -33,10 +33,26 @@ const AGAIN: Duration = Duration::from_secs(60 * 60);
 
 type Copied = Result<Vec<String>, NotCopied>;
 
+/// The outside copy of now, which a person may change while the program runs. Its copies are the same.
+#[derive(Clone, Default)]
+pub struct CopyInUse(Arc<Mutex<Option<Copies>>>);
+
+impl CopyInUse {
+    /// The one of now.
+    pub fn now(&self) -> Option<Copies> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Follow `copies` from now on, or none.
+    pub fn set(&self, copies: Option<Copies>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = copies;
+    }
+}
+
 /// The outside copy, followed by the program.
 pub struct RunningSeals {
     unwanted: Unwanted,
-    copies: Option<Copies>,
+    copies: CopyInUse,
     hour: HourOfDay,
     monotonic: Arc<dyn Monotonic + Send + Sync>,
     results: (Sender<Copied>, Receiver<Copied>),
@@ -75,7 +91,7 @@ impl RunningSeals {
             // One that never was is made now, as when a person turns it on.
             again: last.is_none().then_some(Duration::ZERO),
             seen: last.unwrap_or(0),
-            copies,
+            copies: CopyInUse(Arc::new(Mutex::new(copies))),
             hour,
             monotonic,
             results: channel(),
@@ -88,17 +104,23 @@ impl RunningSeals {
         self.unwanted.clone()
     }
 
+    /// What is copied, for whoever changes that.
+    pub fn in_use(&self) -> CopyInUse {
+        self.copies.clone()
+    }
+
     /// Change the notices of `state` with what was done, and begin what is due at `now`.
     pub fn follow(&mut self, state: &mut State, now: SystemTime, zone: &Zone) {
         let before = state.memory.clone();
-        let is_missing = self.copies.is_none() && !self.unwanted.is_so();
+        let copies = self.copies.now();
+        let is_missing = copies.is_none() && !self.unwanted.is_so();
         if is_missing {
             state.board.found(Cause::OutsideCopy, now);
         } else {
             state.board.solved(&Cause::OutsideCopy);
         }
         let quiet = QuietTime { hour: self.hour, zone };
-        if let Some(copies) = self.copies.clone() {
+        if let Some(copies) = copies {
             self.take_results(state, now, quiet);
             self.begin_what_is_due(&copies, state, now, quiet);
             Self::tell(state, now, quiet);

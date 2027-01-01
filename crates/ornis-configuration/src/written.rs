@@ -24,8 +24,7 @@ pub(crate) fn is_written(bytes: &[u8], place: Place) -> Result<bool, Configurati
 }
 
 /// Put `value` where the key `name` is, with its comments, or after the other keys of its table.
-fn put(table: &mut dyn TableLike, name: &str, value: &str) {
-    let mut value = Value::from(value);
+fn put(table: &mut dyn TableLike, name: &str, mut value: Value) {
     if let Some(there) = table.get_mut(name).and_then(|item| item.as_value_mut()) {
         value.decor_mut().clone_from(there.decor());
         *there = value;
@@ -37,11 +36,19 @@ fn put(table: &mut dyn TableLike, name: &str, value: &str) {
 /// The file `bytes` whose key of `place` is `value`, in a new table at its end when it has none; with none it does not have the
 /// key.
 pub(crate) fn with_key(bytes: &[u8], place: Place, value: Option<&str>) -> Result<Vec<u8>, ConfigurationError> {
+    with_keys(bytes, vec![(place, value.map(Value::from))])
+}
+
+/// The same for several keys at once: only the file with all of them has to be valid.
+pub(crate) fn with_keys(bytes: &[u8], keys: Vec<(Place, Option<Value>)>) -> Result<Vec<u8>, ConfigurationError> {
     let mut file = read(bytes)?;
-    if value.is_some() && !file.contains_key(place.0) {
-        file.insert(place.0, Item::Table(Table::new()));
-    }
-    if let Some(table) = file.get_mut(place.0).and_then(|item| item.as_table_like_mut()) {
+    for (place, value) in keys {
+        if value.is_some() && !file.contains_key(place.0) {
+            file.insert(place.0, Item::Table(Table::new()));
+        }
+        let Some(table) = file.get_mut(place.0).and_then(|item| item.as_table_like_mut()) else {
+            continue;
+        };
         match value {
             Some(value) => put(table, place.1, value),
             None => drop(table.remove(place.1)),

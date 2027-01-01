@@ -1,6 +1,6 @@
 //! The backups while the program runs: when each piece of their work is due (PRC-4).
 
-use super::choosing::{Chosen, Followed};
+use super::choosing::{Chosen, Followed, WantedFolder};
 use super::making::Backups;
 use super::worker::{Limit, Order, Tell, Worker};
 use crate::network::Change;
@@ -39,7 +39,7 @@ pub struct RunningBackups {
     hour: HourOfDay,
     pauses: bool,
     /// The folder of the configuration.
-    chosen: Option<String>,
+    chosen: WantedFolder,
     orders: Arc<Sender<Order>>,
     changes: Receiver<Vec<Change>>,
     is_busy: Arc<AtomicBool>,
@@ -51,6 +51,8 @@ pub struct RunningBackups {
 /// Makes a backup when the console asks. It keeps nothing alive: once the backups are followed no more, it makes none.
 #[derive(Clone)]
 pub struct Maker {
+    /// The folder that the configuration says.
+    pub wanted: WantedFolder,
     orders: Weak<Sender<Order>>,
     is_busy: Arc<AtomicBool>,
     doing: Doing,
@@ -103,6 +105,7 @@ impl RunningBackups {
     /// What makes a backup for the console.
     pub fn maker(&self) -> Maker {
         Maker {
+            wanted: self.chosen.clone(),
             orders: Arc::downgrade(&self.orders),
             is_busy: self.is_busy.clone(),
             doing: self.doing.clone(),
@@ -121,10 +124,11 @@ impl RunningBackups {
         let (is_busy, waits_for_a_start) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
         let doing = Doing::default();
         let ((orders, ordered), (changes, changed)) = (channel(), channel());
+        let wanted = WantedFolder::new(chosen.clone());
         let mut chosen = chosen.map(Chosen::new);
         let mut running = Self {
             pauses: backups.doors.plan().is_some_and(|plan| plan.pauses()),
-            chosen: chosen.as_ref().map(|chosen| chosen.folder.display().to_string()),
+            chosen: wanted.clone(),
             backups: backups.clone(),
             hour,
             orders: Arc::new(orders),
@@ -145,6 +149,8 @@ impl RunningBackups {
             engine,
             is_busy,
             doing,
+            seen: wanted.now(),
+            wanted,
             chosen,
             waits_for_a_start,
         };
@@ -220,7 +226,8 @@ impl RunningBackups {
         }
         let in_use = self.backups.doors.kept.now().folder;
         let in_use = in_use.map(|folder| folder.path.display().to_string());
-        let folders: Vec<String> = in_use.iter().chain(&self.chosen).cloned().collect();
+        let wanted = self.chosen.now().map(|folder| folder.display().to_string());
+        let folders: Vec<String> = in_use.iter().chain(&wanted).cloned().collect();
         state.board.keep_only_backup_folders(&folders);
         let quiet = QuietTime { hour: self.hour, zone };
         let before = state.memory.clone();

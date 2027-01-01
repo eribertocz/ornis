@@ -157,7 +157,7 @@ impl BackupDoors {
 
     /// Use the folder of the backups inside of `chosen` from now on. One that already says which it is keeps its
     /// identifier: another installation may use it too, and each deletes only what it knows.
-    pub(super) fn adopt(&self, chosen: &Path) -> Result<(), DiskError> {
+    pub(crate) fn adopt(&self, chosen: &Path) -> Result<(), DiskError> {
         let disk = self.volumes.folder(chosen)?;
         let identifier = match identifier_of(disk.as_ref()) {
             Some(identifier) => identifier,

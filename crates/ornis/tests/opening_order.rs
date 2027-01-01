@@ -32,12 +32,18 @@ fn authorized(action: ConfirmedAction) -> Authorized {
     running.people.authorize(&confirmed, action).expect("authorized")
 }
 
+/// Ask for it, as the task that the console already told.
+fn order(desk: &ornis::opening::Desk, action: ConfirmedAction) -> Result<(), ornis_access::ConfirmationRequired> {
+    let task = ornis_random::TaskIdentifier::draw(&ornis_random::SystemRandomness).expect("random");
+    desk.order(authorized(action), task, Box::new(|_| {}))
+}
+
 #[test]
 fn net_1_6_and_acs_3_5_only_who_confirmed_this_very_action_opens_it() {
     let desk = ornis::opening::Desk::default();
-    assert!(desk.order(authorized(ConfirmedAction::Restore)).is_err());
+    assert!(order(&desk, ConfirmedAction::Restore).is_err());
     assert_eq!(desk.last(), None);
-    assert!(desk.order(authorized(ConfirmedAction::OpenToDevices)).is_ok());
+    assert!(order(&desk, ConfirmedAction::OpenToDevices).is_ok());
     assert!(desk.openings().is_none(), "no program runs");
 }
 
@@ -49,7 +55,7 @@ fn net_1_6_a_running_program_ends_what_it_follows_tries_it_and_goes_on() {
     let mut runtime = tokio::runtime::Builder::new_current_thread();
     let runtime = runtime.enable_all().build().expect("a runtime");
     let stop = async {
-        desk.order(authorized(ConfirmedAction::OpenToDevices)).expect("asked");
+        order(&desk, ConfirmedAction::OpenToDevices).expect("asked");
         while desk.last().is_none() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -73,7 +79,7 @@ fn net_1_6_a_stop_in_the_same_moment_wins_and_what_was_asked_is_not_begun() {
     let mut runtime = tokio::runtime::Builder::new_current_thread();
     let runtime = runtime.enable_all().build().expect("a runtime");
     // It ends at once, and may not be asked again after that.
-    let stop = async { desk.order(authorized(ConfirmedAction::OpenToDevices)).expect("asked") };
+    let stop = async { order(&desk, ConfirmedAction::OpenToDevices).expect("asked") };
     let (code, _) = runtime.block_on(program.run(&folders, "en", stop));
     assert_eq!((code, desk.last()), (STOPPED, None));
     let started = program.messages();

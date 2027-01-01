@@ -165,6 +165,11 @@ impl Tasks {
         }
     }
 
+    /// Whether one that the console began goes on, also before it has the lock or its journal.
+    pub(crate) fn has_begun(&self) -> bool {
+        self.begun().iter().any(|begun| begun.ended.is_none())
+    }
+
     /// The task that goes on now: the one that has the journal, or one that the console began and that has none yet.
     pub(crate) fn running(&self) -> Option<String> {
         let of_console = || {
@@ -180,7 +185,10 @@ impl Tasks {
         let own = own.map(|own| own.to_string());
         if let Some(journal) = self.journal() {
             let end = Some(journal.expected_end);
-            return Some(self.held(&journal.task, kind_of(&journal.assistant), end, zone));
+            let begun = self.begun();
+            let begun = begun.iter().find(|begun| begun.task == journal.task);
+            let kind = begun.map_or_else(|| kind_of(&journal.assistant), |begun| begun.kind);
+            return Some(self.held(&journal.task, kind, end, zone));
         }
         let begun = self.begun();
         let mut running = begun.iter().rev().filter(|begun| begun.ended.is_none());
@@ -258,7 +266,8 @@ impl Tasks {
         };
         let shown = Shown {
             task: &journal.task,
-            kind: kind_of(&journal.assistant),
+            // The console knows what its person calls it: an uninstalling begins as a backup.
+            kind: begun.map_or_else(|| kind_of(&journal.assistant), |begun| begun.kind),
             state: "running",
             is_interrupted: journal.interrupted,
             // The journal does not say when it began: only the console knows it, of its own.

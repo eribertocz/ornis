@@ -70,7 +70,8 @@ pub fn backups_of(
         keep: Kept {
             daily: number(configuration.backup.daily_kept),
             weekly: number(configuration.backup.weekly_kept),
-        },
+        }
+        .into(),
         doors,
     }))
 }

@@ -478,7 +478,7 @@ impl World {
         let (layout, installation) = (self.installation.layout().clone(), self.installation.clone());
         let manager = Arc::new(self.manager.clone());
         Backups {
-            keep: Kept { daily, weekly },
+            keep: Kept { daily, weekly }.into(),
             doors: BackupDoors {
                 office: Office {
                     services: Services { layout, manager },

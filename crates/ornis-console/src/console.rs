@@ -40,7 +40,7 @@ pub struct Console<P: Program> {
     files: Files,
     catalogs: Catalogs,
     headers: Vec<(String, String)>,
-    randomness: Arc<dyn Randomness + Send + Sync>,
+    pub(crate) randomness: Arc<dyn Randomness + Send + Sync>,
     program: RwLock<Option<Arc<P>>>,
 }
 

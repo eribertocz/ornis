@@ -4,6 +4,7 @@ use super::behind::Behind;
 use super::home::folder_of;
 use super::tasks::Ended;
 use crate::backup::NotMade;
+use ornis_access::ConfirmedAction;
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_console::{Call, Fresh, Given, Refusal};
 use ornis_random::TaskIdentifier;
@@ -50,6 +51,24 @@ pub(super) fn told(failure: &Failure) -> Refusal {
 
 /// `startBackup`.
 pub(super) fn start(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+    make(behind, call, "backup")
+}
+
+/// Whether `uninstall` is confirmed: always.
+pub(super) fn confirms_uninstall(behind: &Arc<Behind>, _: &Call) -> Result<bool, Refusal> {
+    behind.maker.as_ref().map(|_| true).ok_or(Refusal::failed())
+}
+
+/// `uninstall` (ADM-8.1): the last backup. Everything else is done on the computer of Ornis, by an administrator of it.
+pub(super) fn uninstall(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
+    let fresh = fresh.ok_or(Refusal::unconfirmed())?;
+    let action = ConfirmedAction::Uninstall;
+    drop(behind.entrance.authorize(action, &call.person, fresh)?);
+    make(behind, call, "uninstall")
+}
+
+/// Make a backup as the task `kind`.
+fn make(behind: &Arc<Behind>, call: &Call, kind: &'static str) -> Result<Given, Refusal> {
     let maker = behind.maker.as_ref().ok_or(Refusal::failed())?;
     // Also one that has no journal holds the lock (ADM-7.1). The backup takes it when it begins.
     drop(behind.alone()?);
@@ -60,11 +79,11 @@ pub(super) fn start(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Res
     }
     let task = TaskIdentifier::draw(behind.doors.randomness.as_ref()).map_err(|_| Refusal::failed())?;
     let (actor, tasks, own) = (Behind::actor(&call.person), behind.tasks.clone(), behind.clone());
-    tasks.begin((task, "backup"), actor.clone(), None);
+    tasks.begin((task, kind), actor.clone(), None);
     let end = move |made: &Result<crate::backup::KeptBackup, NotMade>| {
         let ended = match made {
             Ok(made) => Ended::Finished {
-                backup: Some(json!({ "bytes": made.bytes, "folder": folder_of(&kept.now()) })),
+                backup: (kind == "backup").then(|| json!({ "bytes": made.bytes, "folder": folder_of(&kept.now()) })),
             },
             Err(NotMade::Failed(failure)) => Ended::Failed(Box::new(told(failure))),
             Err(NotMade::Busy | NotMade::Held) => Ended::Failed(Box::new(own.busy_beside(task))),

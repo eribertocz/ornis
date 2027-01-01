@@ -1,6 +1,7 @@
 //! The one interface of the program behind the console (ARC-2.2): who a person is, and what each operation does.
 
 use crate::problem::Refusal;
+use crate::sessions::SessionKey;
 use ornis_access::{FreshSignIn, ProductRole};
 use ornis_catalog::Language;
 use ornis_random::TaskIdentifier;
@@ -153,6 +154,8 @@ pub struct Call {
     pub body: Option<Value>,
     /// Who asks.
     pub person: Person,
+    /// The session that asks: what is kept for one is of no other, also of the same person.
+    pub session: SessionKey,
     /// The code of the language of its session.
     pub language: String,
     /// The identifier of the request (ARC-4.1).

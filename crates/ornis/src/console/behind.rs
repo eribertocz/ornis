@@ -2,26 +2,32 @@
 
 use super::desk::Desk;
 use super::entering::{Entrance, refusal_of};
+use super::keys::NewKey;
 use super::meanwhile::Meanwhile;
 use super::notices::Names;
 use super::pieces::Pieces;
 use super::recorded::Heads;
+use super::seals::Sealing;
 use super::tasks::Tasks;
 use crate::backup::{Backups, Maker};
+use crate::disks::Disks;
 use crate::identity::PeopleError;
 use crate::office::Office;
 use crate::opening;
-use crate::pause::paused;
-use crate::seals::SealWishes;
+use crate::pause::{Pauses, paused};
+use crate::restore;
+use crate::rotation::Rotations;
+use crate::settings::Settings;
 use ornis_access::ProductRole;
 use ornis_catalog::{Catalog, Catalogs, Language};
-use ornis_clock::{Clock, HourOfDay, ZoneSource};
+use ornis_clock::{Clock, HourOfDay, Monotonic, ZoneSource};
 use ornis_console::{Call, Given, Person, Refusal};
 use ornis_durable::{FileName, Lock};
+use ornis_local_call::Caller;
 use ornis_notices::{Role, Viewer};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::Actor;
-use ornis_task::{Engine, LOCK_FILE};
+use ornis_task::{Assistants, Engine, LOCK_FILE};
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
@@ -51,8 +57,23 @@ pub struct Told {
     pub organization: String,
     /// The address of Ceyx.
     pub dashboards: String,
+    /// That of the console itself.
+    pub console: String,
     /// The language of the installation.
     pub language: Language,
+}
+
+/// The assistants that an order of the console runs: the same ones that the program has.
+#[derive(Clone)]
+pub struct Assistance {
+    /// What builds each task again after a cut.
+    pub all: Arc<dyn Assistants + Send + Sync>,
+    /// The pause of Ornis.
+    pub pauses: Option<Pauses>,
+    /// The rotations.
+    pub rotations: Option<Rotations>,
+    /// The restores, and where one is asked for.
+    pub restores: restore::Desk,
 }
 
 /// Everything that an operation reaches.
@@ -83,8 +104,20 @@ pub struct Behind {
     pub openings: opening::Desk,
     /// The texts that a value of a notice needs.
     pub catalogs: Catalogs,
-    /// Where it is kept that nobody wants an outside copy.
-    pub seals: Option<SealWishes>,
+    /// The outside copy of the seals.
+    pub seals: Option<Sealing>,
+    /// The configuration, and where a change of it is recorded.
+    pub settings: Settings,
+    /// The way to the issuing helper, which has the root of the local authority.
+    pub issuing: Option<Arc<dyn Caller>>,
+    /// The disks that a person may choose.
+    pub disks: Arc<dyn Disks>,
+    /// The assistants that an order runs.
+    pub assistance: Assistance,
+    /// The new recovery key that waits for its group.
+    pub new_key: NewKey,
+    /// The clock of the waits.
+    pub monotonic: Arc<dyn Monotonic + Send + Sync>,
     /// How long a service may take to be ready ([`READY_WITHIN`]).
     pub patience: Duration,
     /// What was shown to a browser, that comes back with an order.
@@ -162,7 +195,8 @@ impl Behind {
     pub(super) fn alone(&self) -> Result<Lock, Refusal> {
         let file = FileName::new(LOCK_FILE).ok_or(Refusal::failed())?;
         let lock = self.engine.disk.lock(&file).map_err(|_| Refusal::failed())?;
-        lock.filter(|_| !self.engine.has_a_task()).ok_or_else(|| self.busy())
+        let is_free = !self.engine.has_a_task() && !self.tasks.has_begun();
+        lock.filter(|_| is_free).ok_or_else(|| self.busy())
     }
 
     /// Another task runs now, and which one (ADM-7.1).
@@ -198,6 +232,20 @@ impl Behind {
     pub(super) fn is_paused(&self, module: &str) -> Result<bool, Refusal> {
         let pause = paused(self.engine.disk.as_ref()).map_err(|_| Refusal::failed())?;
         Ok(pause.is_some_and(|pause| pause.services.contains(module)))
+    }
+
+    /// Do `work`, that of `task`, in a thread called `name`; without one the task never began.
+    pub(super) fn in_a_thread(
+        &self,
+        task: TaskIdentifier,
+        name: &str,
+        work: impl FnOnce() + Send + 'static,
+    ) -> Result<(), Refusal> {
+        let begun = std::thread::Builder::new().name(name.to_owned()).spawn(work);
+        begun.map(drop).map_err(|_| {
+            self.tasks.forget(task);
+            Refusal::failed()
+        })
     }
 
     /// The task `task`, which `call` has just begun.

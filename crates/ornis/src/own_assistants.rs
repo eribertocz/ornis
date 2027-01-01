@@ -18,8 +18,8 @@ pub(crate) struct OwnAssistants {
     people: Option<PeopleAssistants>,
     pub domain: Option<OwnDomain>,
     pub backups: Option<Backups>,
-    pauses: Option<Pauses>,
-    rotations: Option<Rotations>,
+    pub pauses: Option<Pauses>,
+    pub rotations: Option<Rotations>,
 }
 
 impl Assistants for OwnAssistants {

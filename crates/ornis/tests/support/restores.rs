@@ -17,9 +17,13 @@ pub mod rotations;
 pub use rotations::rotating;
 
 use ornis::backup::{Backups, BackupsFile, KeptBackup, Kind};
+use ornis::console::Assistance;
 use ornis::identity::{Asker, Codes, PeopleFile, PeopleService, Shared};
 use ornis::network::address::Address;
-use ornis::restore::{Allowed, Found, NotRestored, Order, Reopened, RestoreDoors, Restored, Restores, Source, Typed};
+use ornis::pause::Pauses;
+use ornis::restore::{
+    Allowed, Desk, Found, NotRestored, Order, Reopened, RestoreDoors, Restored, Restores, Source, Typed,
+};
 use ornis::rotation::Rotations;
 use ornis_access::{Assignment, ConfirmedAction, FreshSignIn, Invited, People, Subject};
 use ornis_clock::Clock;
@@ -325,7 +329,41 @@ impl World {
     }
 }
 
+/// The same, for a console that outlives who made it.
+struct OwnTasks {
+    restores: Restores,
+    rotations: Rotations,
+    backups: Backups,
+    pauses: Pauses,
+}
+
+impl Assistants for OwnTasks {
+    fn build(&self, identifier: &str, parameters: &Parameters) -> Option<Assistant> {
+        let all: [&dyn Assistants; 4] = [&self.restores, &self.rotations, &self.backups, &self.pauses];
+        all.into_iter().find_map(|one| one.build(identifier, parameters))
+    }
+}
+
 impl Running {
+    /// What the console reaches of these tasks.
+    pub fn assistance(&self) -> Assistance {
+        let pauses = Pauses {
+            doors: self.backups.doors.clone(),
+        };
+        let restores = Desk::default();
+        Assistance {
+            all: Arc::new(OwnTasks {
+                restores: self.restores.clone(),
+                rotations: self.rotations.clone(),
+                backups: self.backups.clone(),
+                pauses: pauses.clone(),
+            }),
+            pauses: Some(pauses),
+            rotations: Some(self.rotations.clone()),
+            restores,
+        }
+    }
+
     /// The people as the disk has them.
     pub fn people(&self) -> Arc<PeopleService> {
         (self.people)().people

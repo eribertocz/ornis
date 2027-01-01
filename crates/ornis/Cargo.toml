@@ -41,6 +41,7 @@ ornis-schedule = { path = "../ornis-schedule" }
 ornis-seals = { path = "../ornis-seals" }
 ornis-services = { path = "../ornis-services" }
 ornis-task = { path = "../ornis-task" }
+qrcode.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true
 serde.workspace = true

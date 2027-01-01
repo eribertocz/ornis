@@ -10,7 +10,7 @@ use ornis_clock::Clock;
 use ornis_durable::DiskError;
 use ornis_findings::Code;
 use ornis_identity::{IdentityProvider, ProviderError, Voided};
-use ornis_one_time_link::{LinkError, Links};
+use ornis_one_time_link::{Kept, LinkError, Links};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::{Action, Actor, NewEntry, Target, TargetMember};
 use ornis_task::{Engine, TaskError};
@@ -200,6 +200,14 @@ impl PeopleService {
 
     pub(super) fn links(&self) -> MutexGuard<'_, Links> {
         self.links.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The last link that was made for `subject`, whatever became of it: what is kept of it opens nothing (ACS-6.2).
+    pub fn last_link(&self, subject: &Subject) -> Option<Kept> {
+        let links = self.links();
+        let mut all = links.all().iter().rev();
+        all.find(|link| link.subject.as_deref() == Some(subject.as_str()))
+            .cloned()
     }
 
     pub(super) fn codes(&self) -> MutexGuard<'_, Codes> {

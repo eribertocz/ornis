@@ -13,6 +13,7 @@ use ornis_random::TaskIdentifier;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::sync::{Mutex, PoisonError};
 
 /// The most answers that a person can still undo.
@@ -157,7 +158,7 @@ impl Behind {
 }
 
 /// `answerNotice` (NTC-1.4).
-pub(super) fn answer(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn answer(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let answer: NoticeAnswer = super::operations::body(call)?;
     let notice = behind.named(call)?;
     match (answer.answer, item_of(&notice.cause)) {
@@ -178,7 +179,7 @@ pub(super) fn answer(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<
 }
 
 /// `reopenNotice`.
-pub(super) fn reopen(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn reopen(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let name = call.value("notice");
     if let Some((item, cause)) = behind.refused_as(call, name) {
         behind.wish(call, item, Wish::Undone)?;

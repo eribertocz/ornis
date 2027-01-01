@@ -11,8 +11,9 @@ use ornis_module::{ServiceName, System};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_schedule::ASK_AGAIN;
 use ornis_services::is_hidden_from_ornis;
-use ornis_task::LOCK_FILE;
+use ornis_task::{Failure, LOCK_FILE};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 /// Why a folder was not allowed.
@@ -22,6 +23,36 @@ pub enum NotAllowed {
     Refused(ErrorMessage, Option<Key>),
     /// The updater did not answer.
     Updater(UpdaterError),
+}
+
+/// Why the folder that a person chose is not used. Nothing changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotChosen {
+    /// It is not allowed.
+    NotAllowed(NotAllowed),
+    /// It has no room for one backup like the last good one (`ORN_BKP_SPACE`).
+    NoRoom(Failure),
+}
+
+/// The folder that the configuration says, which a person may change while the program runs. Its copies are the same.
+#[derive(Clone, Debug, Default)]
+pub struct WantedFolder(Arc<Mutex<Option<PathBuf>>>);
+
+impl WantedFolder {
+    /// The folder `chosen`, when the configuration has one.
+    pub fn new(chosen: Option<PathBuf>) -> Self {
+        Self(Arc::new(Mutex::new(chosen)))
+    }
+
+    /// The one of now.
+    pub fn now(&self) -> Option<PathBuf> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Want `folder` from now on: the backups follow it at their next look.
+    pub fn set(&self, folder: PathBuf) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(folder);
+    }
 }
 
 /// The longest wait between two questions to the updater for a folder that it refuses.
@@ -101,6 +132,21 @@ impl BackupDoors {
     pub fn allow(&self, chosen: &Path) -> Result<Option<Key>, NotAllowed> {
         let asked = (chosen, Usage::Backups);
         allow_folder(self.office.updater.as_ref(), self.randomness.as_ref(), asked)
+    }
+
+    /// Everything that is looked at before `chosen` is the folder of the backups (BKP-1.8): the updater allows it, and it has room
+    /// for one like the last good one, where `ornis` sees it already. What the person has to read of its disk.
+    pub fn try_folder(&self, chosen: &Path) -> Result<Option<Key>, NotChosen> {
+        let to_read = self.allow(chosen).map_err(NotChosen::NotAllowed)?;
+        let needed = self.kept.now().last_good().map_or(0, |backup| backup.bytes);
+        match self.volumes.room(chosen) {
+            Ok(room) if room.free < needed => Err(NotChosen::NoRoom(Failure::NoRoom {
+                code: Some(Code::BackupSpace.as_str()),
+                needed,
+                free: room.free,
+            })),
+            _ => Ok(to_read),
+        }
     }
 
     /// Use the folder `chosen` of the configuration, when it is another than the one in use. The backups of that one stay

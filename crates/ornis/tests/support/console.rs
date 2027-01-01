@@ -14,18 +14,24 @@ pub mod signing;
 
 use ornis::backup::RunningBackups;
 use ornis::console::{
-    BegunTasks, Behind, Bundled, Desk, Pieces, Reached, Shown, SimulatedProbe, Surroundings, Tasks, Told,
+    BegunTasks, Behind, Bundled, Desk, NewKey, Pieces, Reached, Sealing, Shown, SimulatedProbe, Surroundings, Tasks,
+    Told,
 };
+use ornis::disks::SimulatedDisks;
 use ornis::identity::PeopleWatch;
-use ornis::seals::{RunningSeals, SealWishes};
+use ornis::seals::{RunningSeals, SealDoors, SealWishes, SimulatedSealFolders, StampsFile, StoredRoots};
+use ornis::settings::Settings;
 use ornis::state::State;
+use ornis_authority::{AuthorityLifetimes, create_authority};
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedZone, HourOfDay, ManualClock, Zone};
 use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
 use ornis_durable::{Disk, FileName, MemoryLog};
+use ornis_local_call::{CallError, Caller};
 use ornis_notices::{Cause, Person, Role, Viewer};
 use ornis_random::{SystemRandomness, TaskIdentifier};
+use ornis_seals::{NoAnswer, SimulatedTimeStamping};
 use restores::rotating::backups::put;
 use restores::{ISSUER, Running, World};
 use serde_json::Value;
@@ -66,6 +72,9 @@ pub struct Bench {
     pub running: Running,
     pub state: Arc<Mutex<State>>,
     pub log: MemoryLog,
+    /// The disks that a person may choose, and what its folder for the seals has.
+    pub disks: SimulatedDisks,
+    pub folders: SimulatedSealFolders,
     program: Program,
 }
 
@@ -142,6 +151,25 @@ pub fn viewer(subject: &str) -> Viewer {
     }
 }
 
+/// The issuing helper, for who asks only which root there is.
+struct Root(String);
+
+impl Root {
+    fn new(clock: &ManualClock) -> Self {
+        let installation = ornis_names::InstallationName::parse("tejidos").expect("a name");
+        let made = create_authority(&installation, AuthorityLifetimes::INSTALLATION, clock);
+        Self(made.expect("an authority").root.pem().to_owned())
+    }
+}
+
+impl Caller for Root {
+    fn call(&self, _: &[u8]) -> Result<Vec<u8>, CallError> {
+        let authority = serde_json::json!({ "installation": "tejidos", "root": self.0, "sealed": null });
+        let answer = serde_json::json!({ "version": 1, "outcome": "done", "reason": null, "authority": authority, "chain": null });
+        Ok(answer.to_string().into_bytes())
+    }
+}
+
 impl Bench {
     /// One whose administrator is Eva.
     pub fn new(test: &str) -> Self {
@@ -194,6 +222,24 @@ impl Bench {
         let office = running.backups.doors.office.clone();
         let configuration = Configuration::of_folder(&world.configuration).expect("a configuration");
         let seals = RunningSeals::new(configuration.seals.outside_copy, None, hour, Arc::new(clock.clone()));
+        let settings = Settings {
+            configuration: Arc::new(world.configuration.clone()),
+            record: running.engine.record.clone(),
+            randomness: Arc::new(SystemRandomness),
+            clock: Arc::new(clock.clone()),
+        };
+        let (folders, disks) = (SimulatedSealFolders::default(), SimulatedDisks::default());
+        let doors = SealDoors {
+            // No service answers here: the right answers are in the tests of the seals themselves.
+            stamping: Arc::new(SimulatedTimeStamping::new(|_, _| Err(NoAnswer::Silent))),
+            roots: Arc::new(StoredRoots),
+            folders: Arc::new(folders.clone()),
+            stamps: StampsFile::new(engine.disk.clone()),
+            state: engine.disk.clone(),
+            record: engine.record.clone(),
+            randomness: Arc::new(SystemRandomness),
+            updater: office.updater.clone(),
+        };
         let behind = Behind {
             doors: Surroundings {
                 clock: Arc::new(clock.clone()),
@@ -203,6 +249,7 @@ impl Bench {
             facts: Told {
                 organization: "tejidos".to_owned(),
                 dashboards: "https://tejidos.local".to_owned(),
+                console: origin.clone(),
                 language: Language::of_code("es").expect("a language"),
             },
             entrance: Box::new(entrance),
@@ -220,13 +267,20 @@ impl Bench {
             desk: desk.clone(),
             openings: ornis::opening::Desk::default(),
             catalogs: Catalogs::read().expect("the catalogs"),
-            seals: Some(SealWishes {
-                configuration: Arc::new(world.configuration.clone()),
-                record: running.engine.record.clone(),
-                randomness: Arc::new(SystemRandomness),
-                clock: Arc::new(clock.clone()),
-                unwanted: seals.unwanted(),
+            seals: Some(Sealing {
+                wishes: SealWishes {
+                    settings: settings.clone(),
+                    unwanted: seals.unwanted(),
+                },
+                in_use: seals.in_use(),
+                doors,
             }),
+            settings,
+            issuing: Some(Arc::new(Root::new(&clock))),
+            disks: Arc::new(disks.clone()),
+            assistance: running.assistance(),
+            new_key: NewKey::default(),
+            monotonic: Arc::new(clock.clone()),
             patience: PATIENCE,
             shown: kept.1,
         };
@@ -246,6 +300,8 @@ impl Bench {
             running,
             state,
             log,
+            disks,
+            folders,
         }
     }
 
@@ -308,6 +364,55 @@ impl Bench {
             asked.body = content.to_string().into_bytes();
         }
         self.console.answer(&asked)
+    }
+
+    /// Confirm the order that waits in `browser` with a fresh sign-in of `name`: what its page takes, or the address of its task.
+    pub fn confirm(&self, browser: &mut Browser, name: &str) -> Result<Value, String> {
+        // A token tells the second: this sign-in is later than the one before.
+        self.clock.advance(Duration::from_secs(2));
+        let address = self.sign_in(browser, "/confirmation", name);
+        if let Some(task) = address.strip_prefix("/tasks/") {
+            return Err(task.to_owned());
+        }
+        let taken = self.give(browser, ("POST", "/api/1/confirmed"), None);
+        assert_eq!(taken.status, 200, "{address}");
+        Ok(body(&taken))
+    }
+
+    /// Give an order that is confirmed, and confirm it as `name`.
+    pub fn give_confirmed(
+        &self,
+        (browser, name): (&mut Browser, &str),
+        order: (&str, &str),
+        content: Option<Value>,
+    ) -> Result<Value, String> {
+        let asked = self.give(browser, order, content);
+        let code = body(&asked)["code"].clone();
+        assert_eq!(
+            (asked.status, code.as_str()),
+            (403, Some("ORN_ACS_CONFIRMATION_REQUIRED")),
+            "{order:?}"
+        );
+        self.confirm(browser, name)
+    }
+
+    /// Read `path`, that answers.
+    pub fn read(&self, browser: &Browser, path: &str) -> Value {
+        let answer = self.ask(browser, path);
+        assert_eq!(answer.status, 200, "{path}: {}", body(&answer));
+        body(&answer)
+    }
+
+    /// What the record has of each action since the entry `since`.
+    pub fn actions(&self, since: u64) -> Vec<String> {
+        let record = self.behind.engine.record.lock().expect("no panic");
+        let entries = record.read(since + 1, 10_000).expect("read");
+        entries.iter().map(|entry| entry.action.to_string()).collect()
+    }
+
+    /// The number of the last entry of the record.
+    pub fn last_entry(&self) -> u64 {
+        self.behind.engine.record.lock().expect("no panic").head().0
     }
 
     /// The task `task` once it ended.

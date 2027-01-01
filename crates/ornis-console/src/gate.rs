@@ -81,6 +81,7 @@ impl<P: Program> Console<P> {
             path,
             body: body_of(operation, asked)?,
             person: session.person.clone(),
+            session: key,
             language: self.language_of(asked)?.code().to_owned(),
             identifier,
         };
@@ -89,8 +90,10 @@ impl<P: Program> Console<P> {
         }
         let person = self.look(self.program()?.as_ref(), (key, &session), operation)?;
         let call = Call { person, ..call };
-        if operation.name == "confirm" {
-            return self.confirm(asked, key, &call);
+        match operation.name.as_str() {
+            "confirm" => return self.confirm(asked, key, &call),
+            "openOwnPasskey" => return self.open_passkey(asked, &call),
+            _ => {}
         }
         self.read(operation, (key, &session), call)
     }

@@ -60,7 +60,9 @@ impl<P: Program> Console<P> {
     fn places_of(&self, asked: &Asked, purpose: &Purpose) -> (&Places, Who) {
         match purpose {
             Purpose::Enter(_) => (&self.entering, Who::Device(asked.from)),
-            Purpose::Confirm { session, .. } => (&self.confirming, Who::Session(*session)),
+            Purpose::Confirm { session, .. } | Purpose::Passkey { session, .. } => {
+                (&self.confirming, Who::Session(*session))
+            }
         }
     }
 
@@ -136,6 +138,10 @@ impl<P: Program> Console<P> {
             (Purpose::Confirm { session, order }, signed_in) => {
                 let address = self.confirmed((session, &order), signed_in.ok());
                 Ok((address.ok_or(NotSignedIn::OtherReturn)?, None))
+            }
+            (Purpose::Passkey { session, asked }, signed_in) => {
+                let address = self.passkey_page((session, asked), signed_in?);
+                Ok((address.ok_or(NotSignedIn::Refused)?, None))
             }
         }
     }

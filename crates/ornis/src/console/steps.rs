@@ -12,9 +12,10 @@ const KINDS: [(&str, &str); 6] = [
     ("resumed", "resume"),
 ];
 /// The kinds whose name is the same in both.
-const SAME: [&str; 7] = [
+const SAME: [&str; 8] = [
     "backup",
     "restore",
+    "restore_undo",
     "person",
     "pause",
     "resume",
@@ -35,6 +36,41 @@ const BACKUP: Steps = &[
 ];
 /// The one step of a service that starts.
 const START: Steps = &[("start", &[])];
+/// Those of a last backup before uninstalling (ADM-8.1): one, for who reads them.
+const LAST_BACKUP: Steps = &[(
+    "backup",
+    &[
+        "remember", "pause", "copy", "resume", "verify", "write", "clear", "keep",
+    ],
+)];
+/// Those of the opening to other devices (NET-1.6). The network is looked at before the first one.
+const DEVICES: Steps = &[
+    ("network", &[]),
+    ("firewall", &["open-firewall", "stop"]),
+    ("names", &["listen", "expect-device"]),
+    ("sleep", &[]),
+];
+/// Those of a rotation (SEC-5.3).
+const ROTATION: Steps = &[
+    ("stop", &["remember", "pause"]),
+    ("change", &["domain-permission", "certificates", "client-secrets"]),
+    ("sessions", &["provider-key", "end-sessions"]),
+    ("backups", &["backup-keys"]),
+    ("open", &["forget-earlier", "resume"]),
+];
+/// Those of a restore and of its undo (BKP-5.7).
+const RESTORE: Steps = &[
+    ("request", &["request"]),
+    ("row", &["row"]),
+    ("archive", &["archive"]),
+    ("state", &["state"]),
+    ("address", &["address"]),
+    ("access", &["access"]),
+    ("try", &["try"]),
+    ("open", &["open"]),
+];
+/// The kinds that are a backup, whatever its person calls it.
+const BACKUPS: [&str; 2] = ["backup", "uninstall"];
 /// The steps of a backup during which the services are stopped.
 const STOPPED: [&str; 3] = ["pause", "copy", "resume"];
 
@@ -64,7 +100,7 @@ impl Along<'_> {
     /// Whether the services are stopped for the others meanwhile.
     pub fn pauses(&self, kind: &str) -> bool {
         match kind {
-            "backup" => self.step().is_some_and(|step| STOPPED.contains(&step)),
+            _ if BACKUPS.contains(&kind) => self.step().is_some_and(|step| STOPPED.contains(&step)),
             "service_start" | "person" => false,
             _ => self.step().is_some(),
         }
@@ -72,7 +108,12 @@ impl Along<'_> {
 
     /// Whether it may start, for `ornis` only, a service that it holds (PRC-7.8).
     pub fn waits(&self, kind: &str) -> bool {
-        kind == "backup" && self.step() == Some("copy")
+        match kind {
+            _ if BACKUPS.contains(&kind) => self.step() == Some("copy"),
+            "restore" | "restore_undo" => self.step() == Some("try"),
+            "keys" | "recovery_key" => self.step() == Some("resume"),
+            _ => false,
+        }
     }
 }
 
@@ -87,6 +128,10 @@ fn known(kind: &str) -> Steps {
     match kind {
         "backup" => BACKUP,
         "service_start" => START,
+        "uninstall" => LAST_BACKUP,
+        "devices" => DEVICES,
+        "keys" => ROTATION,
+        "restore" | "restore_undo" => RESTORE,
         _ => &[],
     }
 }

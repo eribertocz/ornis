@@ -79,8 +79,8 @@ impl Program for Reached {
     }
 
     fn needs_confirmation(&self, call: &Call) -> Result<bool, Refusal> {
-        self.asked().map_err(|_| Refusal::failed())?;
-        operations::needs_confirmation(call)
+        let behind = self.asked().map_err(|_| Refusal::failed())?;
+        operations::needs_confirmation(behind, call)
     }
 
     fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {

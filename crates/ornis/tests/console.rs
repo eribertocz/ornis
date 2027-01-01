@@ -8,7 +8,7 @@
 #[path = "support/console.rs"]
 mod support;
 
-use ornis::console::{LEFT, done};
+use ornis::console::done;
 use ornis_access::Assignment;
 use ornis_console::{Allowed, Document, Form, OWN};
 use ornis_durable::Disk;
@@ -19,46 +19,39 @@ use support::restores::World;
 use support::{Bench, body};
 
 #[test]
-fn arc_3_2_the_operations_done_and_those_left_are_together_the_whole_document() {
+fn arc_3_2_the_operations_of_the_program_and_of_the_console_are_the_whole_document() {
     let document = Document::read().expect("a document");
     let whole: BTreeSet<&str> = document.operations().iter().map(|one| one.name.as_str()).collect();
-    let lists: Vec<&str> = OWN.into_iter().chain(done()).chain(LEFT).collect();
+    let lists: Vec<&str> = OWN.into_iter().chain(done()).collect();
     let known: BTreeSet<&str> = lists.iter().copied().collect();
     assert_eq!((known.len(), &known), (lists.len(), &whole));
 }
 
 #[test]
-fn arc_3_2_an_operation_that_is_left_answers_503_after_its_permission_and_changes_nothing() {
-    let bench = Bench::new("left");
+fn adm_1_1_no_operation_of_an_administrator_answers_a_reader_and_none_is_done() {
+    let bench = Bench::new("reader");
     bench.world.add("lucia", Assignment::Reader);
     let bench = bench.again();
-    let (eva, lucia) = (bench.enter("eva"), bench.enter("lucia"));
+    let lucia = bench.enter("lucia");
     let before = bench.behind.engine.record.lock().expect("no panic").head();
     let document = Document::read().expect("a document");
-    for operation in document
-        .operations()
-        .iter()
-        .filter(|one| LEFT.contains(&one.name.as_str()))
-    {
-        let path = operation
-            .path
-            .replace("{person}", "lucia")
-            .replace("{passkey}", "key-1");
+    let own = [Allowed::Anyone, Allowed::SignedIn];
+    let all = document.operations().iter().filter(|one| !own.contains(&one.allowed));
+    for operation in all {
+        let zeros = "0".repeat(32);
+        let path = operation.path.replace("{person}", "eva").replace("{passkey}", "key-1");
+        let path = path
+            .replace("{service}", "ceyx")
+            .replace("{task}", &zeros)
+            .replace("{notice}", &zeros);
         let content = operation.has_body.then(|| json!({}));
-        let ask = |browser| match operation.method {
-            "GET" => bench.ask(browser, &path),
-            method => bench.give(browser, (method, &path), content.clone()),
+        let answer = match operation.method {
+            "GET" => bench.ask(&lucia, &path),
+            method => bench.give(&lucia, (method, &path), content),
         };
-        // One that the browser itself opens leads back to the console, and says it nowhere else.
-        let opens = operation.form == Form::Address;
-        let expected = |is_allowed: bool| match (opens, is_allowed) {
-            (true, _) => 303,
-            (false, true) => 503,
-            (false, false) => 403,
-        };
-        assert_eq!(ask(&eva).status, expected(true), "{}", operation.name);
-        let is_of_everybody = operation.allowed == Allowed::SignedIn;
-        assert_eq!(ask(&lucia).status, expected(is_of_everybody), "{}", operation.name);
+        // One that the browser itself opens leads back to the console.
+        let expected = if operation.form == Form::Address { 303 } else { 403 };
+        assert_eq!(answer.status, expected, "{}", operation.name);
     }
     assert_eq!(bench.behind.engine.record.lock().expect("no panic").head(), before);
 }
