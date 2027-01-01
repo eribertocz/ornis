@@ -7,12 +7,14 @@ use crate::ground::Inside;
 use crate::windows_ground::SYSTEM;
 use crate::windows_services::account;
 use ornis_module::{Service, ServiceName};
-use ornis_windows::{Allowed, PinnedFile, PinnedFolder, is_in_a_local_disk, own_sid, sid_of_account};
+use ornis_windows::{Allowed, PinnedFile, PinnedFolder, is_in_a_local_disk, lets, own_sid, sid_of_account};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 /// Every service of the computer.
 const ALL_SERVICES: &str = "S-1-5-80-0";
+/// To write a file in a folder, and to make another one in it (`FILE_ADD_FILE | FILE_ADD_SUBDIRECTORY`).
+const WRITE: u32 = 0x6;
 
 /// Hold open every folder of `chosen`, from the start of the disk on. None is a link, and none is of
 /// `accounts` nor names one of them in its list.
@@ -77,21 +79,10 @@ fn pin_checked(chosen: &Path, inside: &Inside<'_>) -> Result<(Vec<PinnedFolder>,
     }
 }
 
-/// Hold open the folder `path`, to be given when its disk keeps who may do what.
-fn open_to_give(path: &Path) -> std::io::Result<PinnedFolder> {
-    let found = PinnedFolder::open(path, false)?;
-    if !found.disk_format()?.keeps_owners {
-        return Ok(found);
-    }
-    drop(found);
-    // What is open from here on is looked at again by whoever asks.
-    PinnedFolder::open(path, true)
-}
-
 /// Let `ornis` read the folder `inside` of `chosen`: see [`Ground::let_read_backups`](crate::Ground::let_read_backups).
 pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
     let (_pinned, real) = pin_checked(chosen, inside)?;
-    let found = match open_to_give(&chosen.join(inside.name)) {
+    let found = match PinnedFolder::open(&chosen.join(inside.name), false) {
         Ok(found) => found,
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => return Ok(false),
         Err(error) => return Err(error.into()),
@@ -110,10 +101,13 @@ pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>) -> Result<bool, Syste
         if name.to_str().is_some_and(is_a_backup)
             && let Ok(file) = PinnedFile::open(&chosen.join(inside.name).join(&name))
         {
-            file.let_read(&ornis)?;
+            // One that does not take it, as on a disk that is only read, does not keep the others from it, and `ornis` tries to read it
+            // all the same.
+            let _given = file.let_read(&ornis);
         }
     }
-    found.let_list(&ornis)?;
+    // It is the same folder: nobody puts another one in its place while `found` is open.
+    let _given = PinnedFolder::open(&chosen.join(inside.name), true).and_then(|folder| folder.let_list(&ornis));
     Ok(true)
 }
 
@@ -143,7 +137,7 @@ pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>, may_lack_owners: b
         return Err(refused());
     }
     let ornis = account(&ServiceName::ornis());
-    if list.contains(&format!(";{})", sid_of_account(&ornis)?)) {
+    if lets(&list, &sid_of_account(&ornis)?, WRITE) {
         // Made at an earlier time.
         return Ok(true);
     }

@@ -148,7 +148,7 @@ fn prc_5_2_case_29d_only_the_backups_of_another_folder_are_read_and_nothing_else
         LinuxGround.let_read_backups(chosen, &inside)
     };
     // A disk that is there only now serves to read.
-    let disk = Disk::new("read", "mkfs.ext4");
+    let mut disk = Disk::new("read", "mkfs.ext4");
     disk.mount();
     assert_eq!(let_read(&disk.place), Ok(false));
     assert!(!disk.place.join("ornis-backups").exists(), "nothing is made");
@@ -178,5 +178,28 @@ fn prc_5_2_case_29d_only_the_backups_of_another_folder_are_read_and_nothing_else
         assert_eq!((found.uid(), found.mode() & 0o777), (0, mode));
     }
     assert_eq!(std::fs::metadata(&backup).expect("there").uid(), 0, "its owner stays");
+    // One that takes no right, whatever its name, keeps it from no other one.
+    let of_day = |day: u8| folder.join(format!("ornis-backup-202612{day}T063000Z.age"));
+    let days = [20, 21, 22].map(of_day);
+    for file in &days {
+        std::fs::write(file, "x").expect("written");
+        std::fs::set_permissions(file, closed(0o600)).expect("closed");
+    }
+    let fixed = |flag: &str| {
+        let status = std::process::Command::new("chattr").arg(flag).arg(&days[1]).status();
+        assert!(status.expect("ran").success());
+    };
+    fixed("+i");
+    assert_eq!(let_read(&disk.place), Ok(true));
+    assert_eq!(days.each_ref().map(|file| as_ornis("cat", file)), [true, false, true]);
+    fixed("-i");
+    // Nor does a disk that is only read keep the files that `ornis` reads already from it.
+    std::fs::set_permissions(&days[1], closed(0o644)).expect("open");
+    std::fs::set_permissions(&folder, closed(0o755)).expect("open");
+    disk.unmount();
+    disk.options = "loop,ro".to_owned();
+    disk.mount();
+    assert_eq!(let_read(&disk.place), Ok(true));
+    assert!(as_ornis("cat", &days[1]));
     drop(disk);
 }

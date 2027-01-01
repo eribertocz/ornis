@@ -30,9 +30,9 @@ const LOOK: u32 = FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | READ_CONTROL;
 const GIVE: u32 = WRITE_DAC | WRITE_OWNER;
 
 /// Read a file, and nothing more (`FILE_GENERIC_READ`).
-const READ: &str = "0x120089";
+const READ: u32 = 0x0012_0089;
 /// See what a folder holds and go through it (`FILE_GENERIC_READ | FILE_GENERIC_EXECUTE`).
-const LIST_AND_ENTER: &str = "0x1200a9";
+const LIST_AND_ENTER: u32 = 0x0012_00A9;
 
 /// The flag of a file system that keeps an owner and a list for each file (`FILE_PERSISTENT_ACLS`).
 const KEEPS_OWNERS: u32 = 0x8;
@@ -213,10 +213,9 @@ impl PinnedFile {
 }
 
 /// Let `account` do `rights` with the open `file` besides what its list says.
-fn let_read(file: &File, account: &str, rights: &str) -> io::Result<()> {
+fn let_read(file: &File, account: &str, rights: u32) -> io::Result<()> {
     let (_, list) = owner_and_list_of(file)?;
-    let entry = format!("(A;;{rights};;;{})", sid_of_account(account)?);
-    let Some(list) = with_entry(&list, &entry) else {
+    let Some(list) = with_entry(&list, &sid_of_account(account)?, rights) else {
         return Ok(());
     };
     let descriptor = Descriptor::parse(&list)?;
@@ -227,46 +226,79 @@ fn let_read(file: &File, account: &str, rights: &str) -> io::Result<()> {
     })
 }
 
-/// The list `list` with `entry` after the others of its own, and before those of the folder above, as the system wants them. `None`
-/// when it is there, and when there is no list: then everybody may do everything.
-fn with_entry(list: &str, entry: &str) -> Option<String> {
-    let start = list.find('(').unwrap_or(list.len());
-    let (flags, entries) = list.split_at(start);
-    if entries.contains(entry) || flags.contains("NO_ACCESS_CONTROL") {
-        return None;
-    }
-    let (mut depth, mut from, mut place, mut is_text) = (0_usize, 0, entries.len(), false);
+/// Where each entry of `entries` begins, and what is between its brackets.
+fn split(entries: &str) -> Vec<(usize, &str)> {
+    let (mut depth, mut from, mut is_text, mut all) = (0_usize, 0, false, Vec::new());
     for (at, letter) in entries.char_indices() {
         // A condition may hold a text with any sign.
         is_text ^= letter == '"';
         match letter {
-            _ if is_text => continue,
+            _ if is_text => {}
             '(' => {
                 from = if depth == 0 { at } else { from };
                 depth += 1;
             }
-            ')' => depth = depth.saturating_sub(1),
-            _ => continue,
-        }
-        let is_whole = depth == 0;
-        // The second part of an entry says whether it came from the folder above.
-        if is_whole
-            && entries[from..at]
-                .split(';')
-                .nth(1)
-                .is_some_and(|flags| flags.contains("ID"))
-        {
-            place = from;
-            break;
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    all.push((from, &entries[from + 1..at]));
+                }
+            }
+            _ => {}
         }
     }
+    all
+}
+
+/// The rights that `text` says: a number, or the names of those that have one. The letters of single rights never have all that reading
+/// needs (`SYNCHRONIZE` has none), so they count as nothing.
+fn rights_of(text: &str) -> u32 {
+    if let Some(number) = text.strip_prefix("0x") {
+        return u32::from_str_radix(number, 16).unwrap_or(0);
+    }
+    let of_name = |name: &[u8]| match name {
+        b"FA" | b"GA" => 0x001F_01FF,
+        b"FR" | b"GR" => 0x0012_0089,
+        b"FW" | b"GW" => 0x0012_0116,
+        b"FX" | b"GX" => 0x0012_00A0,
+        _ => 0,
+    };
+    let names = text.as_bytes().chunks(2).map(of_name);
+    names.fold(0, |rights, right| rights | right)
+}
+
+/// Whether an entry of `list`, as the system writes it, lets the account `sid` do all of `rights` with that file or folder itself.
+pub fn lets(list: &str, sid: &str, rights: u32) -> bool {
+    split(list).into_iter().any(|(_, entry)| {
+        let parts: Vec<&str> = entry.split(';').collect();
+        let ["A", flags, given, _, _, account] = parts[..] else {
+            return false;
+        };
+        // One with `IO` is only for what is inside.
+        account == sid && !flags.contains("IO") && rights_of(given) & rights == rights
+    })
+}
+
+/// The list `list` with an entry that lets `sid` do `rights`, after the others of its own, and before those of the folder above, as the
+/// system wants them. `None` when one lets it already, and when there is no list: then everybody may do everything.
+fn with_entry(list: &str, sid: &str, rights: u32) -> Option<String> {
+    let start = list.find('(').unwrap_or(list.len());
+    let (flags, entries) = list.split_at(start);
+    if lets(entries, sid, rights) || flags.contains("NO_ACCESS_CONTROL") {
+        return None;
+    }
+    // The second part of an entry says whether it came from the folder above.
+    let is_from_above = |entry: &str| entry.split(';').nth(1).is_some_and(|flags| flags.contains("ID"));
+    let first = split(entries).into_iter().find(|(_, entry)| is_from_above(entry));
+    let place = first.map_or(entries.len(), |(from, _)| from);
     // The system keeps that a list follows the folder above only when it is asked to.
     let flags = if flags.contains("AI") && !flags.contains("AR") {
         flags.replacen("AI", "ARAI", 1)
     } else {
         flags.to_owned()
     };
-    Some(format!("{flags}{}{entry}{}", &entries[..place], &entries[place..]))
+    let (own, above) = entries.split_at(place);
+    Some(format!("{flags}{own}(A;;{rights:#x};;;{sid}){above}"))
 }
 
 /// The security identifier of the owner of the open `file`, and its list as the system writes it.
@@ -319,11 +351,12 @@ fn text_of_list(descriptor: &Descriptor) -> io::Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::with_entry;
+    use super::{LIST_AND_ENTER, READ, lets, with_entry};
+
+    const SID: &str = "S-1-5-80-7";
 
     #[test]
     fn prc_5_2_case_29d_one_entry_is_added_and_every_other_one_stays() {
-        let entry = "(A;;0x120089;;;S-1-5-80-7)";
         for (list, expected) in [
             // Its own ones first, and then those of the folder above.
             (
@@ -337,10 +370,29 @@ mod tests {
                 "D:(XA;;FR;;;WD;(@User.a == \"(x\"))(A;;0x120089;;;S-1-5-80-7)(A;ID;FA;;;SY)",
             ),
         ] {
-            assert_eq!(with_entry(list, entry).as_deref(), Some(expected), "{list}");
+            assert_eq!(with_entry(list, SID, READ).as_deref(), Some(expected), "{list}");
         }
-        for list in ["D:NO_ACCESS_CONTROL", "D:P(A;;0x120089;;;S-1-5-80-7)(A;;FA;;;SY)"] {
-            assert_eq!(with_entry(list, entry), None, "{list}");
+        assert_eq!(with_entry("D:NO_ACCESS_CONTROL", SID, READ), None);
+    }
+
+    /// The system writes the same right with a number or with its name: another look adds nothing.
+    #[test]
+    fn prc_5_2_case_29d_an_entry_that_is_there_is_found_as_the_system_writes_it() {
+        for rights in ["0x120089", "FR", "GR", "0x1201bf", "FA"] {
+            let list = format!("D:P(A;;{rights};;;{SID})(A;;FA;;;SY)");
+            assert_eq!(with_entry(&list, SID, READ), None, "{list}");
+        }
+        for rights in ["0x1200a9", "FRFX"] {
+            let list = format!("D:P(A;;{rights};;;{SID})");
+            assert_eq!(with_entry(&list, SID, LIST_AND_ENTER), None, "{list}");
+        }
+        for other in [
+            "(A;;FR;;;S-1-5-80-77)",
+            "(D;;FR;;;S-1-5-80-7)",
+            "(A;OICIIO;FR;;;S-1-5-80-7)",
+            "(A;;FW;;;S-1-5-80-7)",
+        ] {
+            assert!(!lets(other, SID, READ), "{other}");
         }
     }
 }

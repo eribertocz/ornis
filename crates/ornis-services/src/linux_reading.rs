@@ -162,10 +162,12 @@ pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>) -> Result<bool, Syste
         if name.to_str().is_ok_and(is_a_backup)
             && let Some(file) = open_file(&found, name)
         {
-            let_do(&file, user, READ)?;
+            // One that does not take it, as on a disk that is only read, does not keep the others from it, and `ornis` tries to read it
+            // all the same.
+            let _given = let_do(&file, user, READ);
         }
     }
-    let_do(&found, user, READ | SEARCH)?;
+    let _given = let_do(&found, user, READ | SEARCH);
     Ok(true)
 }
 

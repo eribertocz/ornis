@@ -111,6 +111,20 @@ fn prc_5_2_cases_22e_22g_and_22h_the_folder_of_the_backups_is_the_one_that_was_o
     icacls(&["/remove", r"NT SERVICE\ornis-nucifraga"]);
     icacls(&["/setowner", r"NT SERVICE\ornis"]);
     refused(&owned);
+    // `ornis` only reads the one of another installation: empty it is given to write, and with something in it it is not its own.
+    let read = chosen.join("read");
+    let inner = read.join("ornis-backups");
+    std::fs::create_dir_all(&inner).expect("made");
+    for entry in [["/setowner", "*S-1-5-32-544"], ["/grant", r"NT SERVICE\ornis:(RX)"]] {
+        let status = Command::new("icacls").arg(&inner).args(entry).status().expect("ran");
+        assert!(status.success(), "{entry:?}");
+    }
+    std::fs::write(inner.join("kept"), "").expect("written");
+    refused(&read);
+    std::fs::remove_file(inner.join("kept")).expect("removed");
+    assert_eq!(make(&read), Ok(true));
+    std::fs::write(inner.join("kept"), "").expect("written");
+    assert_eq!(make(&read), Ok(true), "made before");
     // Case 22h: nobody moves the chosen folder while it is open, and a link in place of the new one is
     // never given.
     let person = chosen.join("person");

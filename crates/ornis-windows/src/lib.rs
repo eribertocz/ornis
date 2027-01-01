@@ -52,7 +52,9 @@ pub use system::memory::computer_memory;
 #[cfg(windows)]
 pub use system::permissions::{Access, Grant, protect};
 #[cfg(windows)]
-pub use system::pinned::{DiskFormat, PinnedFile, PinnedFolder, change_time_of, is_in_a_local_disk, names_of, path_of};
+pub use system::pinned::{
+    DiskFormat, PinnedFile, PinnedFolder, change_time_of, is_in_a_local_disk, lets, names_of, path_of,
+};
 #[cfg(windows)]
 pub use system::pipe::{Accepted, PipeCallers, PipeEnd, PipeInstance};
 #[cfg(windows)]
