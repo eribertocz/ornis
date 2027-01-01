@@ -212,7 +212,9 @@ const watchMotion = (page) => page.addInitScript(() => {
       known.add(animation);
       const names = animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame));
       const { duration } = animation.effect.getComputedTiming();
-      globalThis.moved.push({ of: animation.effect.target?.className ?? "", names: [...new Set(names)].filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)), duration });
+      // A transition that turns back in the middle lasts less than its style says: what the style says is what counts.
+      const said = animation instanceof CSSTransition ? getComputedStyle(animation.effect.target, animation.effect.pseudoElement).transitionDuration.split(", ").map((one) => parseFloat(one) * (one.endsWith("ms") ? 1 : 1000)) : [duration];
+      globalThis.moved.push({ of: animation.effect.target?.className ?? "", names: [...new Set(names)].filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)), duration, said });
     }
     requestAnimationFrame(look);
   };
@@ -222,11 +224,18 @@ const watchMotion = (page) => page.addInitScript(() => {
   }
 });
 
+/** The pointer passes over a button, whose color turns back in the middle of its change. */
+async function passOver(page) {
+  await button(page, "people.lost").hover();
+  await page.waitForTimeout(50);
+  await page.mouse.move(0, 0);
+}
+
 /** The presses that move each kind of thing: a page, a tab, a step, a dialog, a row that goes, a check. */
 const PRESSES = {
   "device-android": [(page) => page.locator(".option").nth(1).click()],
   people: [(page) => page.locator("a.row").nth(2).click()],
-  "change-role": [(page) => button(page, "people.lost").click(), (page) => button(page, "app.cancel").click()],
+  "change-role": [passOver, (page) => button(page, "people.lost").click(), (page) => button(page, "app.cancel").click()],
   "rotate-recovery-key": [(page) => button(page, "recovery-key.show").click(), (page) => button(page, "keys.kept").click()],
   "restore-1": [(page) => button(page, "restore.file-other").click(), (page) => page.getByLabel(say("restore.key"), { exact: true }).fill(SHEET.key)],
   "restore-3": [(page) => page.getByRole("checkbox").first().click()],
@@ -247,7 +256,10 @@ for (const [name, presses] of Object.entries(PRESSES)) {
     // A color that changes under the hand moves nothing and lays out nothing.
     const allowed = ["opacity", "transform", "translate", "backgroundColor", "borderColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"];
     expect(moved.flatMap(({ names }) => names).filter((one) => !allowed.includes(one))).toEqual([]);
-    for (const { duration, of } of moved) expect([0, 120, 200, 320, 960], `${of}`).toContain(Math.round(duration));
+    for (const { duration, said, of } of moved) {
+      for (const one of said) expect([0, 120, 200, 320, 960], `${of}`).toContain(Math.round(one));
+      expect(duration, `${of}`).toBeLessThanOrEqual(Math.max(...said) + 1);
+    }
     expect(shifted).toBeLessThanOrEqual(0.02);
   });
 
