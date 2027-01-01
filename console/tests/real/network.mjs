@@ -81,6 +81,12 @@ export class Network {
     }
   }
 
+  /** `ornis` ends and starts again, on the same computer. */
+  async startAgain() {
+    const port = await this.console.ask("start-again");
+    this.ports[`${this.console.host}:7443`] = this.console.port = port;
+  }
+
   /** Cut the way to the console, or open it again. */
   cut(isCut) {
     this.#isCut = isCut;

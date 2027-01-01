@@ -98,6 +98,9 @@ export class Walk {
     const confirmed = await Promise.race([taken, begun]);
     await expect(this.page.getByRole("heading", { level: 1 })).toBeVisible();
     for (const one of ["confirm", name]) this.done.add(one);
+    // It was carried out once: nothing waits any more (ADM-1.8).
+    const again = await this.page.request.get(`${this.network.origin}/confirmation`, { maxRedirects: 0 });
+    expect([again.status(), again.headers().location], name).toEqual([303, "/"]);
     if (confirmed === null) return new URL(this.page.url()).pathname.split("/").at(-1);
     this.done.add("takeConfirmed");
     expect(problems(DOCUMENT, { $ref: "#/components/schemas/Confirmed" }, confirmed), name).toEqual([]);

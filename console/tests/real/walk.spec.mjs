@@ -30,7 +30,7 @@ async function walk(name, { page, network }, steps) {
   expect(WALKS[name].filter((operation) => !walked.done.has(operation))).toEqual([]);
 }
 
-test("arc_3_2 the walks do every operation of the document", () => {
+test("arc_3_2 exp_1_2 the walks do every operation of the document", () => {
   const walked = Object.values(WALKS).flat();
   expect(walked.toSorted()).toEqual(EVERY.toSorted());
 });

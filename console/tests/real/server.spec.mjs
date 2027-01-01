@@ -205,3 +205,33 @@ test("adm_1_11 the language that a person chooses is that of its browser from th
   await enter(page, network);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
+
+test("adm_1_10 case 15e a console that was open while ornis started again asks to sign in, and never says that its order changed nothing", async ({ page, network }) => {
+  await enter(page, network);
+  await page.goto(`${network.origin}/backups`);
+  const done = async () => (await network.console.ask("record")).filter((action) => action === "backup").length;
+  const before = await done();
+  const begin = page.getByRole("button", { name: say("backups.now"), exact: true });
+  await expect(begin).toBeEnabled();
+  // The order arrives, and the connection loses its answer.
+  await page.route(`${network.origin}/api/1/backups`, async (route) => {
+    if (route.request().method() === "POST") {
+      expect((await route.fetch()).status()).toBe(202);
+      network.cut(true);
+      return route.abort("connectionreset");
+    }
+    return route.continue();
+  });
+  await begin.click();
+  await page.getByRole("dialog").getByRole("button", { name: say("backups.now"), exact: true }).click();
+  await expect.poll(done, { timeout: 15_000 }).toBeGreaterThan(before);
+  const said = [];
+  const nothing = say("console.order.not-arrived");
+  await page.exposeFunction("says", (text) => void (text.includes(nothing.split(". ").at(-1)) && said.push(text)));
+  await page.evaluate(() => new MutationObserver(() => void globalThis.says(document.body.innerText)).observe(document.body, { subtree: true, childList: true, characterData: true }));
+  await network.startAgain();
+  network.cut(false);
+  await expect(title(page)).toHaveText(say("ended.title"), { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: say("ended.again") })).toBeVisible();
+  expect(said).toEqual([]);
+});

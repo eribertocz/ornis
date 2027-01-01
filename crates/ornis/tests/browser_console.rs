@@ -206,17 +206,25 @@ fn main() {
         Files::read(Path::new(&folder)).expect("the pages of the console")
     });
     let kind = std::env::args().nth(2);
-    let mut bench = Bench::at(world(kind.as_deref()), HOST, files);
+    let mut bench = Bench::at(world(kind.as_deref()), HOST, files.clone());
     support::certify(&bench);
     bench.behind.pieces.look();
     let (tls, text) = certificate();
-    let port = listen(&bench, tls);
+    let port = listen(&bench, tls.clone());
     println!(
         "{}",
         json!({ "port": port, "host": HOST, "issuer": ISSUER, "tls": text })
     );
     let mut lines = std::io::stdin().lock().lines().map_while(Result::ok);
     while let Some(asked) = next(&mut lines) {
+        if asked["do"] == "start-again" {
+            // Nothing of the program before is left: who was connected to it has no answer any more.
+            bench.console.put(None);
+            bench = Bench::at(bench.leave(), HOST, files.clone());
+            bench.behind.pieces.look();
+            println!("{}", json!({ "answer": listen(&bench, tls.clone()) }));
+            continue;
+        }
         if asked["do"] != "restore" {
             println!("{}", json!({ "answer": answer(&bench, &asked) }));
             continue;
