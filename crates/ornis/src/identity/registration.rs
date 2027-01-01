@@ -235,6 +235,24 @@ impl PeopleService {
         Ok((subject, page))
     }
 
+    /// Take `subject` back, whom the same `actor` created a moment ago. Whether it is gone: one that has its passkey stays.
+    pub(crate) fn take_back_administrator(&self, actor: Actor, subject: &Subject) -> Result<bool, PeopleError> {
+        let _turn = self.turn();
+        self.look_at(subject)?;
+        let person = self.person(subject)?;
+        if person.is_removed {
+            return Ok(true);
+        }
+        if person.standing == Standing::Active {
+            return Ok(false);
+        }
+        self.close_registration(subject)?;
+        self.record(actor, Action::PersonRemoved, self.target_with_role(subject)?)?;
+        self.shared.file.change(|people| people.remove(subject))??;
+        self.shared.tell(subject).map_err(told_error)?;
+        Ok(true)
+    }
+
     /// Look whether `subject`, whose page is open, has its passkey.
     pub(crate) fn admit(&self, subject: &Subject) -> Result<(), PeopleError> {
         let _turn = self.turn();

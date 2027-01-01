@@ -178,6 +178,25 @@ fn bkp_2_11_a_new_key_that_nobody_confirms_is_forgotten() {
         .expect("no task");
     assert_eq!(bench.give(&eva, ("DELETE", "/api/1/keys/recovery"), None).status, 204);
     assert_eq!(bench.give(&eva, ("DELETE", "/api/1/keys/recovery"), None).status, 404);
+    // Nor does it stay with a session that ended, or for longer than one without use lives.
+    let has_one = || bench.world.rotating.helper_keys().has_waiting_recovery();
+    let forget = || bench.behind.forget_late(|session| bench.console.lasts(session));
+    for signs_out in [true, false] {
+        let mut eva = bench.enter("eva");
+        let content = Some(json!({ "recovery": typed(&bench) }));
+        bench
+            .give_confirmed((&mut eva, "eva"), order, content)
+            .expect("no task");
+        forget();
+        assert!(has_one(), "it waits for its group");
+        if signs_out {
+            assert_eq!(bench.give(&eva, ("DELETE", "/api/1/session"), None).status, 204);
+        } else {
+            bench.clock.advance(ornis_console::WITHOUT_USE);
+        }
+        forget();
+        assert!(!has_one(), "{signs_out}");
+    }
 }
 
 #[test]
@@ -230,6 +249,24 @@ fn adm_8_1_uninstalling_makes_the_last_backup_and_removes_nothing() {
         bench.read(&eva, "/api/1/backups")["kept"].as_array().map(Vec::len),
         Some(1)
     );
+}
+
+/// The backup of an uninstall fails: its page shows no step that is left.
+#[test]
+fn adm_8_1_an_uninstall_whose_backup_fails_has_no_last_step() {
+    let bench = Bench::new("uninstall-fails");
+    let mut eva = bench.enter("eva");
+    let computer = &bench.world.rotating.computer;
+    computer.computer().failing.insert("ornis-nucifraga-backup".into());
+    let task = bench
+        .give_confirmed((&mut eva, "eva"), ("POST", "/api/1/uninstall"), None)
+        .expect_err("a task");
+    let ended = bench.ended(&eva, &task);
+    assert_eq!(
+        (&ended["state"], &ended["kind"]),
+        (&json!("failed"), &json!("uninstall"))
+    );
+    assert_eq!(ended.get("last_step").filter(|step| !step.is_null()), None, "{ended}");
 }
 
 #[test]

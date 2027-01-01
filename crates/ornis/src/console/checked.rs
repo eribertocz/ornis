@@ -2,7 +2,7 @@
 //! restore ends, the session forgets it or nobody asks for it for as long as a session without use.
 
 use super::backing::told_of;
-use super::behind::Behind;
+use super::behind::{Behind, Shown};
 use super::moment::moment;
 use crate::backup::{Ask, Kind, named};
 use crate::restore::{Found, HowFar, NotRead, Restores, Source, Typed};
@@ -39,9 +39,12 @@ pub(super) struct Checked {
     asked: Duration,
 }
 
-/// Where it is. Its copies are the same.
+/// The most that are kept: each is read whole, and only administrators give one.
+const MOST: usize = 8;
+
+/// The file of each session that gave one. Its copies are the same.
 #[derive(Clone, Default)]
-pub(super) struct CheckedFile(Arc<Mutex<Option<Checked>>>);
+pub(super) struct CheckedFile(Arc<Mutex<Vec<Checked>>>);
 
 /// `RestoreFile` of the document.
 pub(super) fn written_file((folder, file): (&Path, &str), bytes: u64, zone: &Zone) -> Option<Value> {
@@ -65,36 +68,42 @@ pub(super) fn refusal_of(error: &NotRead) -> Refusal {
 }
 
 impl CheckedFile {
-    fn known(&self) -> MutexGuard<'_, Option<Checked>> {
+    fn known(&self) -> MutexGuard<'_, Vec<Checked>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The file of `session`, which asks for it at `now`.
     pub fn of(&self, session: SessionKey, now: Duration) -> Option<Checked> {
+        self.forget_late(now, |_| true);
         let mut known = self.known();
-        if let Some(late) = known.take_if(|known| now.saturating_sub(known.asked) >= WITHOUT_USE) {
-            late.seen.stop();
-        }
-        let own = known.as_mut().filter(|known| known.session == session)?;
+        let own = known.iter_mut().find(|known| known.session == session)?;
         own.asked = now;
         Some(own.clone())
     }
 
     /// Forget that of `session`, and what was typed.
     pub fn forget(&self, session: SessionKey) {
-        if let Some(gone) = self.known().take_if(|known| known.session == session) {
-            gone.seen.stop();
-        }
+        self.forget_all(|known| known.session == session);
     }
 
-    /// Forget it, whose ever it is: the restore ended.
+    /// Forget every one: a restore ended, and what they said of the installation is of before.
     pub fn clear(&self) {
-        if let Some(gone) = self.known().take() {
+        self.forget_all(|_| true);
+    }
+
+    /// Forget those that nobody asked for since as long as a session without use, and those of a session that does not last.
+    pub fn forget_late(&self, now: Duration, lasts: impl Fn(SessionKey) -> bool) {
+        self.forget_all(|known| now.saturating_sub(known.asked) >= WITHOUT_USE || !lasts(known.session));
+    }
+
+    fn forget_all(&self, is_gone: impl Fn(&Checked) -> bool) {
+        for gone in self.known().extract_if(.., |known| is_gone(known)) {
             gone.seen.stop();
         }
     }
 
-    /// Begin to read `source`, of this many `bytes`, for `session`, whose person `typed` the sheet: it takes the place of any other.
+    /// Begin to read `source`, of this many `bytes`, for `session`, whose person `typed` the sheet: it takes the place of the one that
+    /// this session gave before, and never that of another one.
     pub fn begin(
         &self,
         restores: Restores,
@@ -113,9 +122,13 @@ impl CheckedFile {
             state: State::Reading,
             asked: now,
         };
-        if let Some(before) = self.known().replace(checked.clone()) {
-            before.seen.stop();
+        self.forget(session);
+        let mut known = self.known();
+        if known.len() >= MOST {
+            return Err(Refusal::new(429));
         }
+        known.push(checked.clone());
+        drop(known);
         let own = self.clone();
         let read = move || {
             let found = restores.look_seen(&checked.source, Some(&checked.typed), &checked.seen);
@@ -130,12 +143,19 @@ impl CheckedFile {
 
     fn end(&self, identifier: TaskIdentifier, found: Result<Found, NotRead>) {
         let mut known = self.known();
-        if let Some(own) = known.as_mut().filter(|known| known.identifier == identifier) {
+        if let Some(own) = known.iter_mut().find(|known| known.identifier == identifier) {
             own.state = match found {
                 Ok(found) => State::Ready(Box::new(found)),
                 Err(error) => State::Refused(Box::new(refusal_of(&error))),
             };
         }
+    }
+}
+
+impl Shown {
+    /// How many files are kept, each with what was typed of its sheet.
+    pub fn files(&self) -> usize {
+        self.checked.known().len()
     }
 }
 

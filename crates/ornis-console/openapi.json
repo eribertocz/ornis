@@ -6789,7 +6789,7 @@
               "string",
               "null"
             ],
-            "description": "The address where it was also sent."
+            "description": "The address where it was also sent. Null says nothing of the mail: its server may take it after this answer."
           },
           "guide": {
             "oneOf": [

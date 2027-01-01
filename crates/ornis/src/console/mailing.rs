@@ -53,7 +53,7 @@ impl Says<'_> {
 
 impl Behind {
     /// Send what `says` to `person`: the address where it was sent. `None` without an address, without a mail server, and when that
-    /// did not take it in time: nobody is told that it was sent.
+    /// did not take it in time: then it may still be sent, and nobody is told that it was nor that it was not.
     pub(super) fn mail_link(&self, person: &Person, issuer: &str, says: &Says<'_>) -> Option<String> {
         let (way, address) = (self.mail.clone()?, person.mail.clone()?);
         let catalog = self.catalogs.of(self.facts.language)?;

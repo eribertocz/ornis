@@ -156,6 +156,11 @@ impl<P: Program> Console<P> {
         self.turns.take(person.map(|person| (person.issuer, person.subject)))
     }
 
+    /// Whether the session `session` still is: what is kept for one that ended is of nobody. It is no use of it.
+    pub fn lasts(&self, session: SessionKey) -> bool {
+        self.sessions.lasts(session)
+    }
+
     /// The task `task` as the person of `session` sees it now; `None` when nobody may see it any more (ARC-3.3). It is no use of
     /// the session.
     pub(crate) fn progress(&self, task: &str, session: SessionKey) -> Option<Value> {

@@ -179,6 +179,12 @@ impl ConsolePart {
     /// Take a new certificate, or begin to listen once there is one and the port is free. It is tried again at each look.
     pub(crate) fn look(&self) {
         let mut kept = self.kept();
+        if let Some((behind, (_, console))) = kept.behind.clone().zip(kept.console.clone()) {
+            drop(kept);
+            // A typed key and a new one leave the memory by themselves.
+            behind.forget_late(|session| console.lasts(session));
+            kept = self.kept();
+        }
         let Some((place, (_, console))) = kept.place.clone().zip(kept.console.clone()) else {
             return;
         };

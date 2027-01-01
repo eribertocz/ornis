@@ -125,8 +125,23 @@ fn bkp_5_1_only_the_backups_of_a_folder_are_listed_and_a_wrong_key_is_told() {
     assert_eq!(bench.read(&again, "/api/1/restore")["checked"], Value::Null);
     assert_eq!(bench.give(&again, RESTORE, order(&file.1)).status, 404);
     is_nowhere(&bench, &eva);
+    // One that it gives is beside that, and takes no place of it.
+    assert_eq!(check(&bench, &again, &file, None)["state"], "ready");
+    assert_eq!(bench.read(&eva, "/api/1/restore")["checked"]["state"], "ready");
     assert_eq!(bench.give(&eva, ("DELETE", "/api/1/restore/check"), None).status, 204);
     assert_eq!(bench.read(&eva, "/api/1/restore")["checked"], Value::Null);
+    // What was typed leaves the memory with its session, which nobody has to ask for, and with its time.
+    let shown = &bench.behind.shown;
+    let forget = || bench.behind.forget_late(|session| bench.console.lasts(session));
+    forget();
+    assert_eq!(shown.files(), 1, "that of the session that goes on");
+    assert_eq!(bench.give(&again, ("DELETE", "/api/1/session"), None).status, 204);
+    forget();
+    assert_eq!(shown.files(), 0);
+    assert_eq!(check(&bench, &eva, &file, None)["state"], "ready");
+    bench.clock.advance(Duration::from_secs(30 * 60));
+    forget();
+    assert_eq!(shown.files(), 0);
 }
 
 #[test]
@@ -349,10 +364,11 @@ fn bkp_5_6_who_takes_every_administrator_off_names_one_or_creates_it_before_a_se
                 return;
             }
             assert_eq!(bench.ask(&eva, "/restore/administrator").header("location"), Some("/"));
-            assert_eq!(
-                bench.give(&eva, ("POST", path), Some(json!({ "name": "Noa" }))).status,
-                204
-            );
+            // Asked twice, one person is left.
+            for name in ["Nora", "Noa"] {
+                let content = Some(json!({ "name": name }));
+                assert_eq!(bench.give(&eva, ("POST", path), content).status, 204, "{name}");
+            }
             let opened = bench.ask(&eva, "/restore/administrator");
             let page = opened.header("location").expect("the provider").to_owned();
             assert!(
@@ -376,12 +392,17 @@ fn bkp_5_6_who_takes_every_administrator_off_names_one_or_creates_it_before_a_se
             assert!(bench.log.lines().iter().all(|line| !format!("{line:?}").contains(code)));
         });
         // Each answer is an entry of the record (ADM-1.4).
-        let answer = if creates { "person.invited" } else { "role.changed" };
-        for action in ["person.deactivated", answer] {
+        let answers: &[(&str, usize)] = if creates {
+            &[("person.invited", 2), ("person.removed", 1)]
+        } else {
+            &[("role.changed", 1)]
+        };
+        for (action, times) in [("person.deactivated", 1)].iter().chain(answers) {
             let said = bench.actions(0).iter().filter(|one| *one == action).count();
-            assert_eq!(said, 1, "{action}");
+            assert_eq!(said, *times, "{action}");
         }
         let people = bench.behind.entrance.people().expect("the people").people();
+        assert!(people.present().all(|person| person.name != "Nora"));
         assert!(people.person(&subject("eva")).expect("known").is_deactivated);
         assert_eq!(people.active_administrators(), 1, "{creates}");
         let leo = bench.enter("leo");
@@ -450,9 +471,18 @@ fn bkp_5_13_case_35_the_part_that_cannot_be_read_is_named_and_then_left_out_by_i
         (&json!(true), &Value::Null, &Value::Null),
         "{restore}"
     );
-    // Its file is never offered.
+    // Its file is never offered, and who names it hears why it is not restored.
     let files = bench.read(&eva, "/api/1/restore/files").to_string();
-    assert!(!files.contains(restore["outcome"]["archive"].as_str().expect("a name")));
+    let partial = restore["outcome"]["archive"].as_str().expect("a name");
+    assert!(!files.contains(partial));
+    let sheet = bench.world.sheet();
+    let content =
+        json!({ "folder": file.0, "file": partial, "recovery": *sheet.recovery, "check_code": sheet.check_code });
+    let refused = bench.give(&eva, ("POST", "/api/1/restore/check"), Some(content));
+    assert_eq!(
+        (refused.status, &body(&refused)["code"]),
+        (409, &json!("ORN_BKP_INCOMPLETE"))
+    );
 }
 
 #[test]

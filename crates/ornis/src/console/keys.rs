@@ -37,11 +37,32 @@ impl fmt::Debug for NewKey {
 }
 
 impl NewKey {
-    /// It, unless it waited for as long as a session without use: nobody types its group any more.
-    fn known(&self, now: Duration) -> MutexGuard<'_, Option<(SessionKey, Duration, NewRecoveryKey)>> {
-        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        known.take_if(|(_, since, _)| now.saturating_sub(*since) >= WITHOUT_USE);
-        known
+    fn known(&self) -> MutexGuard<'_, Option<(SessionKey, Duration, NewRecoveryKey)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Forget it once it waited at `now` for as long as a session without use, or the session that has it does not last: nobody types
+    /// its group any more. Whether it was so. One that is being confirmed stays.
+    fn forget_late(&self, now: Duration, lasts: impl Fn(SessionKey) -> bool) -> bool {
+        let Ok(mut known) = self.0.try_lock() else { return false };
+        let is_late = |(session, since, _): &mut (SessionKey, Duration, NewRecoveryKey)| {
+            now.saturating_sub(*since) >= WITHOUT_USE || !lasts(*session)
+        };
+        known.take_if(is_late).is_some()
+    }
+}
+
+impl Behind {
+    /// Take out of the memory what a person typed or was given and nobody may use any more: its time ended, or its session does not
+    /// last.
+    pub fn forget_late(&self, lasts: impl Fn(SessionKey) -> bool) {
+        let now = self.monotonic.elapsed();
+        self.shown.checked.forget_late(now, &lasts);
+        if self.new_key.forget_late(now, &lasts)
+            && let Ok(rotations) = self.rotations_here()
+        {
+            rotations.forget_new_recovery_key();
+        }
     }
 }
 
@@ -245,9 +266,13 @@ pub(super) fn make(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> 
         NotAllowed::NotNow => Refusal::new(409).with_text(ErrorKey::RECOVERY_KEY_NOT_ALLOWED.identifier()),
         NotAllowed::Failed => Refusal::failed(),
     })?;
-    let answer = written(behind, &new)?;
-    let now = behind.monotonic.elapsed();
-    *behind.new_key.known(now) = Some((call.session, now, new));
+    let answer = written(behind, &new).inspect_err(|_| {
+        // Nobody has its groups.
+        if let Ok(rotations) = behind.rotations_here() {
+            rotations.forget_new_recovery_key();
+        }
+    })?;
+    *behind.new_key.known() = Some((call.session, behind.monotonic.elapsed(), new));
     Ok(Given {
         once: Some("recovery_key"),
         ..Given::read(answer)
@@ -256,7 +281,7 @@ pub(super) fn make(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> 
 
 /// `forgetRecoveryKey`: another session's is not touched.
 pub(super) fn forget(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
-    let mut known = behind.new_key.known(behind.monotonic.elapsed());
+    let mut known = behind.new_key.known();
     known
         .take_if(|(session, ..)| *session == call.session)
         .ok_or(Refusal::absent())?;
@@ -267,8 +292,11 @@ pub(super) fn forget(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Re
 /// `confirmRecoveryKey`: with another group nothing changes, and it may be typed again.
 pub(super) fn confirm(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let typed: Group = body(call)?;
-    let mut known = behind.new_key.known(behind.monotonic.elapsed());
-    let new = known.as_ref().filter(|(session, ..)| *session == call.session);
+    let (mut known, now) = (behind.new_key.known(), behind.monotonic.elapsed());
+    let is_own = |(session, since, _): &&(SessionKey, Duration, NewRecoveryKey)| {
+        *session == call.session && now.saturating_sub(*since) < WITHOUT_USE
+    };
+    let new = known.as_ref().filter(is_own);
     let (_, _, new) = new.ok_or(Refusal::absent())?;
     let engine = (
         &behind.engine,

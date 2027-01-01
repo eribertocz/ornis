@@ -18,7 +18,7 @@ pub(crate) async fn between_starts(
 ) -> Result<Driven, StateError> {
     let is_asked = order.is_some() || parts.openings.is_asked();
     // The console of the run before may still start a service: what a person asked for waits for the end of that, and does not fail.
-    if is_asked && !is_free(parts.state.as_ref(), stop.as_mut()).await {
+    if is_asked && !is_free(parts.state.as_ref(), output, stop.as_mut()).await {
         return Ok(Driven::Stopped);
     }
     match drive((folders, parts, output.log.clone()), order, stop.as_mut()).await? {

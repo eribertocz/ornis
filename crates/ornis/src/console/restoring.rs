@@ -7,7 +7,7 @@ use super::copies::written_folder;
 use super::ended::{Ended, Made};
 use super::moment::{clock, moment};
 use super::operations::body;
-use crate::restore::{Allowed, Found, NotRestored, Order, Restored, Source, Told, Typed};
+use crate::restore::{Allowed, Found, NotRead, NotRestored, Order, Restored, Source, Told, Typed};
 use ornis_access::{ConfirmedAction, Subject};
 use ornis_console::{Call, Fresh, Given, Refusal, SessionKey};
 use ornis_random::TaskIdentifier;
@@ -146,8 +146,8 @@ pub(super) fn check(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Res
     let asked: FileAndSheet = body(call)?;
     let (source, bytes) = behind.backup_file(&asked.folder, &asked.file)?;
     if behind.partial_files(&source.folder).contains(&source.file) {
-        // It is never restored (BKP-5.13).
-        return Err(Refusal::absent());
+        // A part of it is missing, so it is never restored (BKP-5.13).
+        return Err(refusal_of(&NotRead::Damaged));
     }
     let typed = Typed {
         recovery: asked.recovery,

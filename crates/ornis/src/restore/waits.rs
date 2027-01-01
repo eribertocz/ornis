@@ -27,11 +27,14 @@ struct Known {
 
 /// The question and its answers. Its copies are the same.
 #[derive(Clone, Default)]
-pub struct Waits(Arc<Mutex<Known>>);
+pub struct Waits {
+    known: Arc<Mutex<Known>>,
+    creating: Arc<Mutex<()>>,
+}
 
 impl Waits {
     fn known(&self) -> MutexGuard<'_, Known> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.known.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// What the restore waits for now.
@@ -72,9 +75,14 @@ impl Waits {
         self.known().named.clone()
     }
 
-    /// `subject` was created, and is an administrator once its passkey exists.
-    pub(super) fn create(&self, subject: Subject) {
-        self.known().created = Some(subject);
+    /// Nobody else creates an administrator while the result is kept.
+    pub(super) fn creating(&self) -> MutexGuard<'_, ()> {
+        self.creating.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `subject` was created, and is an administrator once its passkey exists; with `None`, the one that was created is no more.
+    pub(super) fn create(&self, subject: Option<Subject>) {
+        self.known().created = subject;
     }
 
     pub(super) fn created(&self) -> Option<Subject> {

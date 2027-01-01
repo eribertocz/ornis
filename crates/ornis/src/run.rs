@@ -125,7 +125,7 @@ async fn begin(
     let people = Opened::open(places(configuration, parts, &state)).map_err(unknown)?;
     let assistants = OwnAssistants::of(configuration, parts, &state, &people);
     let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
-    if !is_free(engine.disk.as_ref(), stop).await {
+    if !is_free(engine.disk.as_ref(), output, stop).await {
         return Ok(None);
     }
     settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;

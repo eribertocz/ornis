@@ -68,14 +68,26 @@ impl Restores {
     }
 
     /// Create the administrator `name`, because nobody else would be left: the page of the provider where it makes its
-    /// passkey. Once it exists the restore goes on.
+    /// passkey. Once it exists the restore goes on. Asked again, the one that has no passkey yet goes, so that one is left.
     pub fn create_administrator(&self, name: &str) -> Option<Result<ProviderPage, PeopleError>> {
         matches!(self.waits.now()?, WaitsFor::Administrator(_)).then_some(())?;
         let restoring = self.current().clone()?;
         let reopened = restoring.reopened().ok()??;
+        let _creating = self.waits.creating();
+        if let Some(before) = self.waits.created() {
+            match reopened
+                .people
+                .take_back_administrator(restoring.actor.clone(), &before)
+            {
+                Ok(true) => self.waits.create(None),
+                // It has its passkey: the restore goes on with it.
+                Ok(false) => return None,
+                Err(error) => return Some(Err(error)),
+            }
+        }
         let created = reopened.people.create_administrator(restoring.actor.clone(), name);
         Some(created.map(|(subject, page)| {
-            self.waits.create(subject);
+            self.waits.create(Some(subject));
             page
         }))
     }

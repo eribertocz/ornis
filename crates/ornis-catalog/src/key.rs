@@ -220,6 +220,7 @@ keys! {
     LogKey
     STARTED = "log.started";
     STOPPED = "log.stopped";
+    WAITING = "log.waiting";
     STEP = "log.step";
     TASK_ENDED = "log.task-ended";
     OPERATION = "log.operation";

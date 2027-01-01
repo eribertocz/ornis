@@ -3,6 +3,7 @@
 use super::checked::CheckedFile;
 use super::desk::Desk;
 use super::driving::{Driver, Restoring};
+use super::ended::Ended;
 use super::entering::{Entrance, refusal_of};
 use super::in_flight::InFlight;
 use super::keys::NewKey;
@@ -173,6 +174,17 @@ impl Reached {
     }
 }
 
+/// Ends a task whose thread breaks, so that nobody waits for it for ever: the next start settles what it left.
+struct EndsBroken(Tasks, TaskIdentifier);
+
+impl Drop for EndsBroken {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.end(self.1, Ended::Failed(Box::new(Refusal::failed())));
+        }
+    }
+}
+
 impl Behind {
     /// The restore, as far as it is.
     pub(super) fn restoring(&self) -> Restoring<'_> {
@@ -260,14 +272,19 @@ impl Behind {
         Ok(pause.is_some_and(|pause| pause.services.contains(module)))
     }
 
-    /// Do `work`, that of `task`, in a thread called `name`; without one the task never began.
+    /// Do `work`, that of `task`, in a thread called `name`; without one the task never began. One that breaks ends its task.
     pub(super) fn in_a_thread(
         &self,
         task: TaskIdentifier,
         name: &str,
         work: impl FnOnce() + Send + 'static,
     ) -> Result<(), Refusal> {
-        let begun = std::thread::Builder::new().name(name.to_owned()).spawn(work);
+        let broken = EndsBroken(self.tasks.clone(), task);
+        let whole = move || {
+            let _broken = broken;
+            work();
+        };
+        let begun = std::thread::Builder::new().name(name.to_owned()).spawn(whole);
         begun.map(drop).map_err(|_| {
             self.tasks.forget(task);
             Refusal::failed()
@@ -289,5 +306,34 @@ impl Behind {
             Some(self.tasks.state_of_work(&work, &zone, &named))
         };
         self.tasks.state(task, &zone, &named).or_else(of_schedule)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EndsBroken, Tasks};
+    use ornis_clock::FixedClock;
+    use ornis_durable::SimulatedDisk;
+    use ornis_random::{SystemRandomness, TaskIdentifier};
+    use ornis_record::Actor;
+    use std::sync::Arc;
+
+    #[test]
+    #[allow(clippy::expect_used, clippy::panic, reason = "a test: the thread has to break")]
+    fn adm_7_1_a_task_whose_thread_breaks_has_ended() {
+        let clock = Arc::new(FixedClock::at_unix_seconds(0));
+        for breaks in [false, true] {
+            let tasks = Tasks::new(Arc::new(SimulatedDisk::new()), clock.clone(), Default::default());
+            let task = TaskIdentifier::draw(&SystemRandomness).expect("random");
+            tasks.begin((task, "keys"), Actor::ORNIS, None);
+            let broken = EndsBroken(tasks.clone(), task);
+            let worked = std::thread::spawn(move || {
+                let _broken = broken;
+                assert!(!breaks, "on purpose");
+            });
+            assert_eq!(worked.join().is_err(), breaks);
+            // One that did not break says its own end.
+            assert_eq!(tasks.has_begun(), !breaks);
+        }
     }
 }
