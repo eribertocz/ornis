@@ -123,7 +123,7 @@ pub(super) fn files(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Res
     let mut files = behind.files_of(&folder);
     // By its instant, which the name has: the newest first, and the archives after the backups.
     files.sort_by_key(|(name, _)| {
-        let named = super::checked::named(name.as_str());
+        let named = crate::backup::named(name.as_str());
         (
             named.map(|(kind, _)| kind != crate::backup::Kind::Backup),
             std::cmp::Reverse(named.map(|(_, instant)| instant)),

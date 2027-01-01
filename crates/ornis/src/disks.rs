@@ -46,8 +46,7 @@ pub trait Disks: Send + Sync {
 pub struct SystemDisks(pub Layout);
 
 /// The places of the table of the mounts `table` that are on a disk of this computer, each disk once.
-#[cfg(any(target_os = "linux", test))]
-fn places_of(table: &str) -> Vec<PathBuf> {
+pub fn places_of(table: &str) -> Vec<PathBuf> {
     let mut known = BTreeMap::new();
     for line in table.lines() {
         let Some((first, second)) = line.split_once(" - ") else {

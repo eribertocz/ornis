@@ -4,9 +4,9 @@
 use super::backing::told_of;
 use super::behind::Behind;
 use super::moment::moment;
-use crate::backup::{Ask, Kind};
+use crate::backup::{Ask, Kind, named};
 use crate::restore::{Found, HowFar, NotRead, Restores, Source, Typed};
-use ornis_backup::{BackupInstant, Manifest, archive_name, backup_name};
+use ornis_backup::Manifest;
 use ornis_clock::Zone;
 use ornis_console::{Problem, Refusal, SessionKey, WITHOUT_USE};
 use ornis_durable::FileName;
@@ -15,11 +15,6 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-
-/// The beginnings of the names of a backup and of an archive, and their end (BKP-2.1).
-const BACKUP: &str = "ornis-backup-";
-const ARCHIVE: &str = "ornis-archive-";
-const END: &str = ".age";
 
 /// How far the reading is.
 #[derive(Clone)]
@@ -47,33 +42,6 @@ pub(super) struct Checked {
 /// Where it is. Its copies are the same.
 #[derive(Clone, Default)]
 pub(super) struct CheckedFile(Arc<Mutex<Option<Checked>>>);
-
-/// What the name `file` of a folder is, and its instant; `None` for any other name.
-pub(super) fn named(file: &str) -> Option<(Kind, BackupInstant)> {
-    let (kind, rest) = match file.strip_prefix(BACKUP) {
-        Some(rest) => (Kind::Backup, rest),
-        None => (Kind::Archive, file.strip_prefix(ARCHIVE)?),
-    };
-    let compact = rest.strip_suffix(END)?;
-    let is_plain = compact.len() == 16 && compact.is_ascii();
-    let part = |from: usize, to: usize| is_plain.then(|| compact.get(from..to)).flatten();
-    let text = format!(
-        "{}-{}-{}T{}:{}:{}Z",
-        part(0, 4)?,
-        part(4, 6)?,
-        part(6, 8)?,
-        part(9, 11)?,
-        part(11, 13)?,
-        part(13, 15)?
-    );
-    let instant = BackupInstant::read(&text)?;
-    let name = if kind == Kind::Backup {
-        backup_name(instant)
-    } else {
-        archive_name(instant)
-    };
-    (name == file).then_some((kind, instant))
-}
 
 /// `RestoreFile` of the document.
 pub(super) fn written_file((folder, file): (&Path, &str), bytes: u64, zone: &Zone) -> Option<Value> {
@@ -255,35 +223,5 @@ impl Behind {
         let read = || doors.volumes.folder(folder).and_then(|disk| disk.files()).ok();
         let allowed = || doors.allow(folder).ok().and_then(|_| read());
         read().or_else(allowed).unwrap_or_default()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::named;
-    use crate::backup::Kind;
-
-    #[test]
-    fn bkp_5_1_only_the_exact_name_of_a_backup_is_one() {
-        assert_eq!(
-            named("ornis-backup-20261223T063000Z.age").map(|(kind, _)| kind),
-            Some(Kind::Backup)
-        );
-        assert_eq!(
-            named("ornis-archive-20261223T063000Z.age").map(|(kind, _)| kind),
-            Some(Kind::Archive)
-        );
-        for wrong in [
-            "",
-            "ornis-backup-.age",
-            "ornis-backup-20261323T063000Z.age",
-            "ornis-backup-20261223T063000Z.age.tmp",
-            "ornis-backup-20261223t063000z.age",
-            "ornis-backup-2026122ñT06300Z.age",
-            "../ornis-backup-20261223T063000Z.age",
-            "ornis-unfinished.age",
-        ] {
-            assert!(named(wrong).is_none(), "{wrong}");
-        }
     }
 }
