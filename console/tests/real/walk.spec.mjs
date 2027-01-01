@@ -166,7 +166,7 @@ test("arc_3_2 bkp_5_2 bkp_5_5 a restore and its undo go on between two starts, a
     await walked.give("forgetBackupFile");
     expect((await walked.read("getRestore")).checked).toBeNull();
     await walked.check(file);
-    const orders = { startRestore: { file: file.file, without: null }, undoRestore: { recovery: null, check_code: null } };
+    const orders = { startRestore: { file: file.file, without: null }, undoRestore: { recovery: null, check_code: null, without: null } };
     for (const [name, body] of Object.entries(orders)) {
       const task = await walked.confirm(name, { body });
       await walked.ask("restore");

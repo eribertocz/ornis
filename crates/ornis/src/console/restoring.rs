@@ -37,20 +37,21 @@ struct RestoreOrder {
     without: Option<String>,
 }
 
-/// `RestoreSheet` of the document.
+/// `RestoreUndoOrder` of the document.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Sheet {
+struct UndoOrder {
     recovery: Option<Zeroizing<String>>,
     check_code: Option<String>,
+    without: Option<String>,
 }
 
-impl Sheet {
-    /// What was typed: both of them or nothing.
-    fn typed(self) -> Result<Option<Typed>, Refusal> {
+impl UndoOrder {
+    /// What was typed of the sheet, both of them or nothing, and the part that is left out.
+    fn read(self) -> Result<(Option<Typed>, Option<String>), Refusal> {
         match (self.recovery, self.check_code) {
-            (Some(recovery), Some(check_code)) => Ok(Some(Typed { recovery, check_code })),
-            (None, None) => Ok(None),
+            (Some(recovery), Some(check_code)) => Ok((Some(Typed { recovery, check_code }), self.without)),
+            (None, None) => Ok((None, self.without)),
             _ => Err(Refusal::malformed()),
         }
     }
@@ -180,11 +181,14 @@ impl Behind {
         let checked = checked.filter(|checked| checked.source.file.as_str() == order.file);
         let checked = checked.ok_or(Refusal::absent())?;
         let found = checked.found().cloned().ok_or(Refusal::absent())?;
-        let unreadable = self.restores()?.unreadable();
-        // A part is left out only after a try stopped because of it.
-        (order.without.is_none() || order.without == unreadable)
-            .then_some((order, found, checked.typed))
-            .ok_or(Refusal::absent())
+        self.may_go_without(order.without.as_ref())?;
+        Ok((order, found, checked.typed))
+    }
+
+    /// A part is left out only after a try stopped because of it (BKP-5.13).
+    fn may_go_without(&self, part: Option<&String>) -> Result<(), Refusal> {
+        let is_known = part.is_none() || part == self.restores()?.unreadable().as_ref();
+        is_known.then_some(()).ok_or(Refusal::absent())
     }
 
     /// The archive that undoes the last restore, and whether its sheet is asked.
@@ -265,8 +269,10 @@ pub(super) fn start(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) ->
 
 /// Whether `undoRestore` is confirmed: always, with the sheet when it is needed.
 pub(super) fn confirms_undo(behind: &Arc<Behind>, call: &Call) -> Result<bool, Refusal> {
-    let (_, needs_sheet) = behind.undone_by()?;
-    let typed = body::<Sheet>(call)?.typed()?;
+    let (source, needs_sheet) = behind.undone_by()?;
+    let (typed, without) = body::<UndoOrder>(call)?.read()?;
+    behind.may_go_without(without.as_ref())?;
+    behind.shown.means(call, &source);
     (typed.is_some() || !needs_sheet)
         .then_some(true)
         .ok_or(Refusal::malformed())
@@ -276,7 +282,9 @@ pub(super) fn confirms_undo(behind: &Arc<Behind>, call: &Call) -> Result<bool, R
 pub(super) fn undo(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
     let fresh = fresh.ok_or(Refusal::unconfirmed())?;
     let (source, _) = behind.undone_by()?;
-    let (typed, restores) = (body::<Sheet>(call)?.typed()?, behind.restores()?);
+    behind.shown.is_meant(call, &source)?;
+    let ((typed, without), restores) = (body::<UndoOrder>(call)?.read()?, behind.restores()?);
+    behind.may_go_without(without.as_ref())?;
     // Held until the task is marked as begun: two orders of one instant never begin both (ADM-7.1).
     let alone = behind.alone()?;
     let authorized = behind
@@ -293,7 +301,7 @@ pub(super) fn undo(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> 
             allowed: Allowed::Confirmed(authorized),
             found,
             typed,
-            without: Vec::new(),
+            without: without.into_iter().collect(),
         }),
         Err(error) => told.end(&Err(NotRestored::File(error))),
     };
@@ -302,8 +310,10 @@ pub(super) fn undo(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> 
 }
 
 /// Whether `deleteArchive` is confirmed: always, when there is one.
-pub(super) fn confirms_deletion(behind: &Arc<Behind>, _: &Call) -> Result<bool, Refusal> {
-    behind.restores()?.offered().map(|_| true).ok_or(Refusal::absent())
+pub(super) fn confirms_deletion(behind: &Arc<Behind>, call: &Call) -> Result<bool, Refusal> {
+    let (_, archive) = behind.restores()?.offered().ok_or(Refusal::absent())?;
+    behind.shown.means(call, &archive);
+    Ok(true)
 }
 
 /// `deleteArchive`.
@@ -311,6 +321,7 @@ pub(super) fn delete(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -
     let fresh = fresh.ok_or(Refusal::unconfirmed())?;
     let restores = behind.restores()?;
     let (_, archive) = restores.offered().ok_or(Refusal::absent())?;
+    behind.shown.is_meant(call, &archive)?;
     let _alone = behind.alone()?;
     let authorized = behind
         .entrance

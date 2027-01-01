@@ -2,8 +2,9 @@
 
 import type { CheckedFile, Restore, RestoreFile, RestoreOutcome, RestoreUndo } from "../../generated/interface";
 import type { Fact } from "./address";
-import { ask, command, type Action, type Command, type Give } from "./command";
+import { ask, command, lead, type Action, type Command, type Give } from "./command";
 import { questionBefore } from "./dialogs";
+import { PATHS } from "./pages";
 import { problemView, type ProblemView } from "./problem";
 import { shown } from "./shown";
 import { isCheckCode, isKey } from "./sheet";
@@ -104,15 +105,23 @@ export function partName(part: string, texts: Texts): string {
   return isTextKey(key) ? texts.say(key) : shown(part.charAt(0).toUpperCase() + part.slice(1));
 }
 
-/** The way to go on without a part that nobody can read, only after a try stopped because of it (BKP-5.13). */
-export function partialCommand(restore: Restore, texts: Texts): Action | null {
-  const { unreadable, checked } = restore;
-  if (unreadable === null || checked?.state !== "ready") return null;
+/** The question before a restore or an undo that keeps everything but `part`, which nobody can read (BKP-5.13). */
+function askWithout(part: string, give: Give, texts: Texts): Command {
+  const effects = [texts.say("restore.partial-question", { item: partName(part, texts) })];
+  return ask(questionBefore({ title: texts.say("restore.partial-title"), effects, go: texts.say("restore.partial-go"), give, confirms: true, danger: true }, texts));
+}
+
+/** The way to go on without a part that nobody can read, only after a try of `kind` stopped because of it (BKP-5.13). */
+export function partialCommand({ unreadable, checked, undo }: Restore, kind: string, texts: Texts): Action | null {
+  if (unreadable === null) return null;
   const label = texts.say("restore.partial-go");
-  const give: Give = { do: "give", order: "startRestore", body: { file: checked.file.file, without: unreadable } };
-  const effects = [texts.say("restore.partial-question", { item: partName(unreadable, texts) })];
-  const question = questionBefore({ title: texts.say("restore.partial-title"), effects, go: label, give, confirms: true, danger: true }, texts);
-  return command(label, ask(question));
+  if (kind === "restore_undo") {
+    if (undo === null) return null;
+    // The sheet was typed on that page, and is nowhere else.
+    return undo.needs_sheet ? lead(texts.say("restore.undo"), PATHS.restore) : command(label, undoWithout(unreadable, null, texts));
+  }
+  if (checked?.state !== "ready") return null;
+  return command(label, askWithout(unreadable, { do: "give", order: "startRestore", body: { file: checked.file.file, without: unreadable } }, texts));
 }
 
 /** The undo of the last restore (BKP-5.5). */
@@ -141,12 +150,22 @@ export function undoView(undo: RestoreUndo, present: Present, texts: Texts): Und
   };
 }
 
+/** What a person typed of the sheet of then, when it is asked. */
+export type TypedSheet = { readonly key: string; readonly code: string } | null;
+
+const undoOrder = (sheet: TypedSheet, without: string | null): Give => ({
+  do: "give",
+  order: "undoRestore",
+  body: { recovery: sheet?.key ?? null, check_code: sheet?.code ?? null, without },
+});
+
+/** The question before an undo that leaves `part` out. */
+export const undoWithout = (part: string, sheet: TypedSheet, texts: Texts): Command => askWithout(part, undoOrder(sheet, part), texts);
+
 /** The question before the undo: what is lost, and the pause. */
-export function undoCommand(undo: RestoreUndo, sheet: { readonly key: string; readonly code: string } | null, present: Present, texts: Texts): Command {
-  const body = { recovery: sheet?.key ?? null, check_code: sheet?.code ?? null };
+export function undoCommand(undo: RestoreUndo, sheet: TypedSheet, present: Present, texts: Texts): Command {
   const effects = [texts.say("return.restore", { time: fullMoment(undo.at, present.clock.zone, texts), new: undo.version }), pauseOf(undo.minutes, texts)];
-  const give: Give = { do: "give", order: "undoRestore", body };
-  return ask(questionBefore({ title: texts.say("restore.undo-title"), effects, go: texts.say("restore.undo"), give, confirms: true, danger: true }, texts));
+  return ask(questionBefore({ title: texts.say("restore.undo-title"), effects, go: texts.say("restore.undo"), give: undoOrder(sheet, null), confirms: true, danger: true }, texts));
 }
 
 /** How a restore ended (BKP-5.11 to BKP-5.13). */

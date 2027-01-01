@@ -3659,11 +3659,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RestoreSheet"
+                "$ref": "#/components/schemas/RestoreUndoOrder"
               },
               "example": {
                 "recovery": null,
-                "check_code": null
+                "check_code": null,
+                "without": null
               }
             }
           }
@@ -7568,13 +7569,14 @@
           }
         }
       },
-      "RestoreSheet": {
+      "RestoreUndoOrder": {
         "type": "object",
-        "description": "What the sheet of that time says, only when `needs_sheet`.",
+        "description": "Undoes the last restore, with what the sheet of that time says, only when `needs_sheet`.",
         "additionalProperties": false,
         "required": [
           "recovery",
-          "check_code"
+          "check_code",
+          "without"
         ],
         "properties": {
           "recovery": {
@@ -7590,6 +7592,13 @@
               "null"
             ],
             "description": "The check code."
+          },
+          "without": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of `unreadable` that is not kept, once a person read what that means; null otherwise."
           }
         }
       },

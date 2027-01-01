@@ -53,7 +53,7 @@
             <RestoreForm {files} bind:typed {chosen} checked={restore.checked} onchoose={(file) => (chosen = file)} />
           {/snippet}
         </Loaded>
-        {#if restore.undo}<RestoreUndo undo={restore.undo} {present} />{/if}
+        {#if restore.undo}<RestoreUndo undo={restore.undo} unreadable={restore.unreadable} {present} />{/if}
       {/if}
     {/snippet}
   </Loaded>

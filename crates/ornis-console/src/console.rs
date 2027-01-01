@@ -163,6 +163,6 @@ impl<P: Program> Console<P> {
         let operation = self.document.operations().iter().find(|one| one.name == "watchTask")?;
         let program = self.program().ok()?;
         let person = self.look(&program, (session, &known), operation).ok()?;
-        program.task(task, &person)
+        program.task(task, (&person, session))
     }
 }

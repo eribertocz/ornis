@@ -221,7 +221,7 @@ fn bkp_5_2_and_bkp_5_5_case_16_a_restore_and_its_undo_are_ordered_from_the_conso
         (&restore["undo"]["needs_sheet"], &restore["undo"]["file"]),
         (&json!(false), &restore["outcome"]["archive"])
     );
-    let none = Some(json!({ "recovery": null, "check_code": null }));
+    let none = Some(json!({ "recovery": null, "check_code": null, "without": null }));
     let undone = bench.give_confirmed((&mut eva, "eva"), ("POST", "/api/1/restore/undo"), none);
     let undone = undone.expect_err("a task");
     let bench = bench.restore_meanwhile(|_| {});
@@ -486,9 +486,11 @@ fn adm_1_4_cases_15l_and_15m_a_session_goes_on_during_a_restore_and_nobody_else_
         assert_eq!(bench.give(&eva, ("DELETE", "/api/1/session"), None).status, 204);
         assert_eq!(refused(&eva).0, 401);
         assert_eq!(refused(&other), busy);
+        let seen = bench.read(&other, &format!("/api/1/tasks/{task}"));
         assert_eq!(
-            bench.read(&other, &format!("/api/1/tasks/{task}"))["question"],
-            "people"
+            (&seen["state"], &seen["question"]),
+            (&json!("running"), &Value::Null),
+            "the progress alone"
         );
         assert!(asks().is_some() && !bench.world.rotating.computer.stopped().is_empty());
         // Whoever comes with a new link answers at the door itself.
@@ -496,4 +498,93 @@ fn adm_1_4_cases_15l_and_15m_a_session_goes_on_during_a_restore_and_nobody_else_
         assert_eq!(restores.answer_people(Vec::new()), Some(()));
     });
     assert_eq!(bench.read(&other, &format!("/api/1/tasks/{task}"))["state"], "finished");
+}
+
+const UNDO: (&str, &str) = ("POST", "/api/1/restore/undo");
+
+fn undo(without: Option<&str>) -> Option<Value> {
+    Some(json!({ "recovery": null, "check_code": null, "without": without }))
+}
+
+/// Restore the backup `file` from the console, as Eva.
+fn restore_it(bench: Bench, eva: &mut Browser, file: &(String, String)) -> Bench {
+    bench.clock.advance(Duration::from_secs(60));
+    assert_eq!(check(&bench, eva, file, None)["state"], "ready");
+    let asked = bench.give_confirmed((eva, "eva"), RESTORE, order(&file.1));
+    let task = asked.expect_err("a task");
+    let bench = bench.restore_meanwhile(|_| {});
+    assert_eq!(
+        bench.read(eva, &format!("/api/1/tasks/{task}"))["state"],
+        "finished",
+        "{}",
+        bench.world.story()
+    );
+    bench
+}
+
+#[test]
+fn bkp_5_5_and_bkp_5_13_an_undo_that_cannot_read_a_part_asks_before_it_goes_without_it() {
+    let bench = Bench::new("undo-partial");
+    let mut eva = bench.enter("eva");
+    let file = back_up(&bench, &eva);
+    bench.world.write("of the second day");
+    let bench = restore_it(bench, &mut eva, &file);
+    bench.clock.advance(Duration::from_secs(60));
+    let computer = &bench.world.rotating.computer;
+    computer.computer().failing.insert("ornis-provider-export".into());
+    assert_eq!(bench.give(&eva, UNDO, undo(Some("provider"))).status, 404, "too soon");
+    let asked = bench.give_confirmed((&mut eva, "eva"), UNDO, undo(None));
+    let task = asked.expect_err("a task");
+    let bench = bench.restore_meanwhile(|_| {});
+    let ended = bench.read(&eva, &format!("/api/1/tasks/{task}"));
+    assert_eq!(
+        (&ended["state"], &ended["problem"]["code"]),
+        (&json!("failed"), &json!("ORN_BKP_INCOMPLETE")),
+        "{ended}"
+    );
+    assert_eq!(bench.world.written(), "of the first day");
+    let restore = bench.read(&eva, "/api/1/restore");
+    assert_eq!(restore["unreadable"], "provider", "{restore}");
+    assert_ne!(restore["undo"], Value::Null, "it may still be undone");
+    assert_eq!(bench.give(&eva, UNDO, undo(Some("ceyx"))).status, 404, "another part");
+    bench.clock.advance(Duration::from_secs(60));
+    let asked = bench.give_confirmed((&mut eva, "eva"), UNDO, undo(Some("provider")));
+    let task = asked.expect_err("a task");
+    let bench = bench.restore_meanwhile(|_| {});
+    assert_eq!(
+        bench.read(&eva, &format!("/api/1/tasks/{task}"))["state"],
+        "finished",
+        "{}",
+        bench.world.story()
+    );
+    assert_eq!(bench.world.written(), "of the second day");
+    let restore = bench.read(&eva, "/api/1/restore");
+    assert_eq!(
+        (&restore["undo"], &restore["outcome"]["partial"]),
+        (&Value::Null, &json!(true)),
+        "nothing more is undone: {restore}"
+    );
+}
+
+#[test]
+fn adm_1_8_an_archive_that_is_another_one_after_the_confirmation_is_neither_undone_nor_deleted() {
+    let bench = Bench::new("another-archive");
+    let mut eva = bench.enter("eva");
+    let file = back_up(&bench, &eva);
+    let backup = bench.world.start().backups.doors.kept.now().backups[0].clone();
+    let bench = restore_it(bench, &mut eva, &file);
+    for (order, content) in [(UNDO, undo(None)), (("DELETE", "/api/1/restore/archive"), None)] {
+        let offered = || bench.read(&eva, "/api/1/restore")["undo"]["file"].clone();
+        let before = offered();
+        assert_eq!(bench.give(&eva, order, content).status, 403);
+        // Meanwhile somebody else restores.
+        bench.clock.advance(Duration::from_secs(60));
+        let restored = bench.running.restore(&backup, bench.world.sheet());
+        assert!(restored.is_ok(), "{restored:?}");
+        let after = offered();
+        assert_ne!(before, after);
+        let confirmed = bench.confirm(&mut eva, "eva").expect("no task");
+        assert_eq!(confirmed["state"], "refused", "{confirmed}");
+        assert_eq!(bench.read(&eva, "/api/1/restore")["undo"]["file"], after);
+    }
 }

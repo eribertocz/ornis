@@ -43,7 +43,7 @@
     <!-- Never the first offer: only after this try stopped because of that part (BKP-5.13). -->
     <Loaded name="getRestore" every={null}>
       {#snippet children(restore)}
-        {@const partial = partialCommand(restore, $texts)}
+        {@const partial = partialCommand(restore, task.kind, $texts)}
         {#if partial}
           <section class="stack-8 arrives">
             <h2>{$texts.say("restore.partial-title")}</h2>

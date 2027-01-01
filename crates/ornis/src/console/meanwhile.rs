@@ -76,8 +76,9 @@ impl Meanwhile {
         restoring.answer(call)
     }
 
-    /// `Task` of the document for `person`.
-    pub(super) fn state_of(&self, task: &str, person: &Person) -> Option<Value> {
+    /// `Task` of the document for `person`. What it asks is only for the `session` that drives it: any other one reads the progress
+    /// (BKP-5.6).
+    pub(super) fn state_of(&self, task: &str, (person, session): (&Person, SessionKey)) -> Option<Value> {
         let named = |actor: &Actor| {
             let Actor::Person { issuer, subject } = actor else {
                 return Value::Null;
@@ -90,7 +91,8 @@ impl Meanwhile {
         let mut state = self.tasks.state(task, &self.doors.zone.zone(), &named)?;
         let asked = self.restores.restores().and_then(|restores| restores.waits_for());
         // Only the task that goes on waits.
-        if let Some(asked) = asked.filter(|_| state["state"] == "running") {
+        let is_asked = state["state"] == "running" && self.is_answer("getRestore", session);
+        if let Some(asked) = asked.filter(|_| is_asked) {
             state["question"] = match asked {
                 WaitsFor::People(_) => "people".into(),
                 WaitsFor::Administrator(_) => "administrator".into(),

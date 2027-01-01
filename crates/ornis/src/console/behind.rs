@@ -6,6 +6,7 @@ use super::driving::{Driver, Restoring};
 use super::entering::{Entrance, refusal_of};
 use super::in_flight::InFlight;
 use super::keys::NewKey;
+use super::meant::Meant;
 use super::meanwhile::Meanwhile;
 use super::notices::Names;
 use super::pieces::Pieces;
@@ -138,6 +139,8 @@ pub struct Shown {
     pub(super) checked: CheckedFile,
     /// Who drives the restore that goes on.
     pub(super) driver: Mutex<Driver>,
+    /// Which archive each order that is being confirmed is about.
+    pub(super) meant: Meant,
     /// The orders that are being done.
     pub(super) in_flight: InFlight,
 }

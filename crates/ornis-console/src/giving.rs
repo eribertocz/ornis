@@ -105,7 +105,7 @@ impl<P: Program> Console<P> {
                 let program = self.program()?;
                 let why = program.busy().map_or(Look::Changing, |_| Look::Reading);
                 let person = self.look_for(&program, (key, session), (operation, why))?;
-                let state = program.task(&task, &person).ok_or(Refusal::absent())?;
+                let state = program.task(&task, (&person, key)).ok_or(Refusal::absent())?;
                 Ok(Answer::json(202, &state))
             }
             // What it answered was given once, and is kept nowhere.

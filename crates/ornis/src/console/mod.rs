@@ -18,6 +18,7 @@ mod installed;
 mod invitations;
 mod keys;
 mod mailing;
+mod meant;
 mod meanwhile;
 mod moment;
 mod notices;

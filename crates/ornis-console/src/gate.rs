@@ -145,12 +145,13 @@ impl<P: Program> Console<P> {
                 Ok(Answer::json(200, &self.state_of(state, call.identifier)))
             }
             ("getTask", _) => {
-                let task = self.program()?.task(call.value("task"), &call.person);
+                let task = self.program()?.task(call.value("task"), (&call.person, key));
                 Ok(Answer::json(200, &task.ok_or(Refusal::absent())?))
             }
             (_, Form::Events) => {
                 let task = call.value("task");
-                self.program()?.task(task, &call.person).ok_or(Refusal::absent())?;
+                let seen = self.program()?.task(task, (&call.person, key));
+                seen.ok_or(Refusal::absent())?;
                 let mut answer = Answer::whole(200, "text/event-stream", "");
                 answer.content = Content::Events {
                     task: task.to_owned(),

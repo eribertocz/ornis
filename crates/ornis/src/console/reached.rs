@@ -103,10 +103,10 @@ impl Program for Reached {
         }
     }
 
-    fn task(&self, task: &str, person: &Person) -> Option<Value> {
+    fn task(&self, task: &str, (person, session): (&Person, SessionKey)) -> Option<Value> {
         match self {
             Self::Whole(behind) => behind.state_of(task, person),
-            Self::Meanwhile(meanwhile) => meanwhile.state_of(task, person),
+            Self::Meanwhile(meanwhile) => meanwhile.state_of(task, (person, session)),
         }
     }
 

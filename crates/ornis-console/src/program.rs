@@ -267,8 +267,8 @@ pub trait Program: Send + Sync + 'static {
     /// Do `call`. One that needs a fresh sign-in comes only with it.
     fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal>;
 
-    /// The task `task` as `person` sees it (`Task` of the document); `None` when nobody knows it.
-    fn task(&self, task: &str, person: &Person) -> Option<Value>;
+    /// The task `task` as `person` sees it in its `session` (`Task` of the document); `None` when nobody knows it.
+    fn task(&self, task: &str, seen_by: (&Person, SessionKey)) -> Option<Value>;
 
     /// Write in the log how the request `identifier` of `operation` ended (ARC-4.1).
     fn log(&self, identifier: TaskIdentifier, operation: &str, outcome: &str);
