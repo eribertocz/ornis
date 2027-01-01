@@ -163,6 +163,7 @@ impl ConsolePart {
             Console::new(place.site.clone(), self.files.clone(), clocks, doors.randomness.clone()).map(Arc::new)
         });
         let Some(console) = console else { return };
+        kept.shown.take_orders(true);
         console.put(Some(Arc::new(Reached::Whole(behind.clone()))));
         kept.behind = Some(behind);
         kept.console = Some((place.site.clone(), console));
@@ -213,15 +214,21 @@ impl ConsolePart {
     }
 
     /// Nothing follows the installation any more. When the program `goes_on` with a task that nothing may follow, the console shows
-    /// its progress; otherwise it answers that it cannot.
+    /// its progress; otherwise it answers that it cannot. An order that is being done ends ([`has_orders`](Self::has_orders)).
     pub fn leave(&self, goes_on: bool) {
         let mut kept = self.kept();
         kept.probes = None;
+        kept.shown.take_orders(false);
         let behind = kept.behind.take().filter(|_| goes_on);
         let meanwhile = behind.map(|behind| Reached::Whole(behind).meanwhile());
         if let Some((_, console)) = &kept.console {
             console.put(meanwhile.map(Arc::new));
         }
+    }
+
+    /// Whether an order of before is still being done.
+    pub(crate) fn has_orders(&self) -> bool {
+        self.kept().shown.has_orders()
     }
 
     /// The console, once a program was behind it.

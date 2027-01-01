@@ -2,6 +2,7 @@
 
 use super::behind::{Behind, Reached};
 use super::entering::attempt;
+use super::in_flight::is_order;
 use super::operations;
 use ornis_catalog::{Language, LogKey, log_message};
 use ornis_clock::instant;
@@ -86,7 +87,11 @@ impl Program for Reached {
 
     fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
         match self {
-            Self::Whole(behind) => operations::answer(behind, call, fresh),
+            Self::Whole(behind) if !is_order(&call.operation) => operations::answer(behind, call, fresh),
+            Self::Whole(behind) => {
+                let _in_flight = behind.shown.in_flight.begin().ok_or_else(|| behind.busy())?;
+                operations::answer(behind, call, fresh)
+            }
             Self::Meanwhile(meanwhile) => meanwhile.answer(call),
         }
     }

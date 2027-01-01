@@ -18,7 +18,7 @@ use crate::service_watch::ServiceWatch;
 use crate::settings::Settings;
 use crate::settling::{is_free, settle};
 use crate::state::{State, StateError};
-use crate::waiting::{Next, follow_console};
+use crate::waiting::{Next, follow_console, orders_end};
 use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, Language, LogKey};
 use ornis_clock::{Clock, Monotonic, Zone, ZoneSource};
@@ -182,9 +182,12 @@ async fn run_once(
         .of_console((&engine, folders), &parts.restores, output.language)
         .open(&configuration, parts);
     let running = (network.as_ref(), &mut people);
-    let next = go_on(&mut state, &engine, parts, running, output, stop).await;
+    let mut next = go_on(&mut state, &engine, parts, running, output, stop.as_mut()).await;
     output.log(Level::Info, LogKey::STOPPED);
     parts.console.leave(next != Next::Stop);
+    if next != Next::Stop && !orders_end(&mut state, parts, stop).await {
+        next = Next::Stop;
+    }
     // What the console told until now, which nobody would hear later.
     parts.console.desk.follow(&mut state, parts.clock.now());
     if next == Next::Stop {

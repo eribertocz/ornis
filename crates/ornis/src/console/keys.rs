@@ -173,11 +173,13 @@ pub(super) fn confirms_rotation(behind: &Arc<Behind>, call: &Call) -> Result<boo
 pub(super) fn rotate(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
     let fresh = fresh.ok_or(Refusal::unconfirmed())?;
     let (asked, rotations): (Rotation, _) = (body(call)?, behind.rotations_here()?.clone());
-    drop(behind.alone()?);
+    // Held until the task is marked as begun: two orders of one instant never begin both (ADM-7.1).
+    let alone = behind.alone()?;
     let action = ConfirmedAction::RotateKeys;
     let authorized = behind.entrance.authorize(action, &call.person, fresh)?;
     let task = behind.draw()?;
     behind.tasks.begin((task, "keys"), Behind::actor(&call.person), None);
+    drop(alone);
     let own = behind.clone();
     let order = Order {
         recovery: asked.recovery,

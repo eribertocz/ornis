@@ -244,12 +244,14 @@ pub(super) fn confirms(behind: &Arc<Behind>, call: &Call) -> Result<bool, Refusa
 pub(super) fn start(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
     let fresh = fresh.ok_or(Refusal::unconfirmed())?;
     let (order, found, typed) = behind.checked_for(call)?;
-    drop(behind.alone()?);
+    // Held until the task is marked as begun: two orders of one instant never begin both (ADM-7.1).
+    let alone = behind.alone()?;
     let authorized = behind
         .entrance
         .authorize(ConfirmedAction::Restore, &call.person, fresh)?;
     let task = behind.draw()?;
     behind.tasks.begin((task, KINDS[0]), Behind::actor(&call.person), None);
+    drop(alone);
     behind.shown.drive(call.session);
     behind.assistance.restores.order(Order {
         told: Some(told_to(behind, task)),
@@ -275,12 +277,14 @@ pub(super) fn undo(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> 
     let fresh = fresh.ok_or(Refusal::unconfirmed())?;
     let (source, _) = behind.undone_by()?;
     let (typed, restores) = (body::<Sheet>(call)?.typed()?, behind.restores()?);
-    drop(behind.alone()?);
+    // Held until the task is marked as begun: two orders of one instant never begin both (ADM-7.1).
+    let alone = behind.alone()?;
     let authorized = behind
         .entrance
         .authorize(ConfirmedAction::Restore, &call.person, fresh)?;
     let task = behind.draw()?;
     behind.tasks.begin((task, KINDS[1]), Behind::actor(&call.person), None);
+    drop(alone);
     behind.shown.drive(call.session);
     let (told, desk) = (told_to(behind, task), behind.assistance.restores.clone());
     let read = move || match restores.look(&source, typed.as_ref()) {

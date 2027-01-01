@@ -13,6 +13,7 @@ mod driving;
 mod ended;
 mod entering;
 mod home;
+mod in_flight;
 mod installed;
 mod invitations;
 mod keys;

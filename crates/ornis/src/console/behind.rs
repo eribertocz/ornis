@@ -4,6 +4,7 @@ use super::checked::CheckedFile;
 use super::desk::Desk;
 use super::driving::{Driver, Restoring};
 use super::entering::{Entrance, refusal_of};
+use super::in_flight::InFlight;
 use super::keys::NewKey;
 use super::meanwhile::Meanwhile;
 use super::notices::Names;
@@ -137,6 +138,8 @@ pub struct Shown {
     pub(super) checked: CheckedFile,
     /// Who drives the restore that goes on.
     pub(super) driver: Mutex<Driver>,
+    /// The orders that are being done.
+    pub(super) in_flight: InFlight,
 }
 
 /// The program that the console asks. Its copies are the same.

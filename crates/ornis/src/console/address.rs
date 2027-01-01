@@ -135,12 +135,14 @@ fn ended(opened: &Result<(), NotOpened>) -> Ended {
 pub(super) fn open(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
     let fresh = fresh.ok_or(Refusal::unconfirmed())?;
     can_open(behind, call)?;
-    drop(behind.alone()?);
+    // Held until the task is marked as begun: two orders of one instant never begin both (ADM-7.1).
+    let alone = behind.alone()?;
     let action = ConfirmedAction::OpenToDevices;
     let authorized = behind.entrance.authorize(action, &call.person, fresh)?;
     let task = behind.draw()?;
     let actor: Actor = Behind::actor(&call.person);
     behind.tasks.begin((task, "devices"), actor, None);
+    drop(alone);
     let tasks = behind.tasks.clone();
     let tell = move |opened: &Result<(), NotOpened>| tasks.end(task, ended(opened));
     if behind.openings.order(authorized, task, Box::new(tell)).is_err() {
