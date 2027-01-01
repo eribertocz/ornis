@@ -448,7 +448,9 @@
               "enum": [
                 "backups",
                 "seals",
-                "read-backups"
+                "read-backups",
+                "backups-again",
+                "seals-again"
               ]
             }
           }

@@ -267,6 +267,13 @@ impl Ground for SimulatedGround {
             Ok(unfit.is_none())
         })
     }
+
+    /// One that was made here counts as used, until its disk is out.
+    fn was_used(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+        self.refuse_taken(chosen)?;
+        Ok(self.state().inside.contains(&chosen.join(inside.name)))
+    }
+
     fn let_read_backups(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
         self.power.change(|| {
             self.refuse_taken(chosen)?;

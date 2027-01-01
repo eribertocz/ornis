@@ -191,6 +191,10 @@ impl Ground for LinuxGround {
         crate::linux_chosen::make_inside(chosen, inside)
     }
 
+    fn was_used(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+        crate::linux_chosen::was_used(chosen, inside)
+    }
+
     fn let_read_backups(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
         crate::linux_reading::let_read(chosen, inside)
     }

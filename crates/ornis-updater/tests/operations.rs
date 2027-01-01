@@ -294,6 +294,32 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_a_plain_one_of_a_disk() {
     assert_eq!(world.manager.allowed().len(), 1);
 }
 
+/// A folder that `ornis` used has its permission again, and in the place of a disk that is out nothing is made (BKP-1.7).
+#[test]
+fn prc_5_2_and_bkp_1_7_a_folder_that_was_used_is_allowed_again_and_never_made() {
+    let world = World::installed("again");
+    let disk = if cfg!(windows) { "C:" } else { "" };
+    let ask = |folder: &str, usage: &str| {
+        let operation = json!({ "kind": "allow-folder", "folder": format!("{disk}{folder}"), "usage": usage });
+        told(&world, &operation)
+    };
+    for usage in ["backups", "seals"] {
+        let again = format!("{usage}-again");
+        let before = (world.manager.allowed(), world.ground.inside());
+        assert_eq!(ask("/mnt/disk", &again), refused("folder-refused"), "{usage}");
+        assert_eq!(
+            (world.manager.allowed(), world.ground.inside()),
+            before,
+            "nothing is made"
+        );
+        assert_eq!(ask("/mnt/disk", usage), done());
+        assert_eq!(ask("/mnt/other", usage), done());
+        assert_eq!(ask("/mnt/disk", &again), done());
+        let place = PathBuf::from(format!("{disk}/mnt/disk/ornis-{usage}"));
+        assert_eq!(world.manager.allowed()[usage], place);
+    }
+}
+
 /// Operation 8 only to read, for a restore (BKP-5.1).
 #[test]
 fn prc_5_2_case_29d_another_folder_is_only_read_and_the_one_in_use_keeps_its_permission() {

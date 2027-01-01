@@ -123,6 +123,10 @@ pub enum Usage {
     Backups,
     /// The copy outside of the seals.
     Seals,
+    /// The backups, where `ornis` used the folder before and only needs its permission again: nothing is made (BKP-1.7).
+    BackupsAgain,
+    /// The same for the copy outside of the seals.
+    SealsAgain,
     /// The backups of another folder, which are only read: nothing is made, and no other permission changes (BKP-5.1).
     ReadBackups,
 }
@@ -131,14 +135,9 @@ impl Usage {
     /// The folder that it makes inside the one chosen.
     pub const fn folder(self) -> &'static str {
         match self {
-            Self::Backups | Self::ReadBackups => "ornis-backups",
-            Self::Seals => "ornis-seals",
+            Self::Backups | Self::BackupsAgain | Self::ReadBackups => "ornis-backups",
+            Self::Seals | Self::SealsAgain => "ornis-seals",
         }
-    }
-
-    /// Its name in the service manager: that of its folder without `ornis-`.
-    pub fn name(self) -> &'static str {
-        self.folder().trim_start_matches("ornis-")
     }
 }
 

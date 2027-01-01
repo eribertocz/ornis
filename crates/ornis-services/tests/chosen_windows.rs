@@ -125,6 +125,22 @@ fn prc_5_2_cases_22e_22g_and_22h_the_folder_of_the_backups_is_the_one_that_was_o
     assert_eq!(make(&read), Ok(true));
     std::fs::write(inner.join("kept"), "").expect("written");
     assert_eq!(make(&read), Ok(true), "made before");
+    // The same folder again: nothing is made, and without the file that says which one it is, it may be that of another disk.
+    let again = |path: &Path| {
+        let inside = Inside {
+            name: "ornis-backups",
+            services: &services,
+            may_be_chosen: &|_| true,
+        };
+        WindowsGround.give_again(path, &inside)
+    };
+    assert_eq!(again(&read), Err(SystemError::Taken(read.clone())), "never used");
+    std::fs::write(inner.join("ornis-folder.json"), "{}").expect("written");
+    assert_eq!(again(&read), Ok(true));
+    let empty = chosen.join("empty");
+    std::fs::create_dir(&empty).expect("made");
+    assert_eq!(again(&empty), Err(SystemError::Taken(empty.clone())));
+    assert!(!empty.join("ornis-backups").exists(), "nothing is made");
     // Case 22h: nobody moves the chosen folder while it is open, and a link in place of the new one is
     // never given.
     let person = chosen.join("person");

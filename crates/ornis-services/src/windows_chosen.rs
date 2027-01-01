@@ -111,6 +111,22 @@ pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>) -> Result<bool, Syste
     Ok(true)
 }
 
+/// Whether `ornis` used the folder `inside` of `chosen`: see [`Ground::was_used`](crate::Ground::was_used).
+pub(crate) fn was_used(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+    let (_pinned, real) = pin_checked(chosen, inside)?;
+    let Ok(found) = PinnedFolder::open(&chosen.join(inside.name), false) else {
+        return Ok(false);
+    };
+    if found.path()? != real.join(inside.name) {
+        return Ok(false);
+    }
+    let is_file = |name| {
+        let file = std::fs::symlink_metadata(chosen.join(inside.name).join(name));
+        file.is_ok_and(|file| file.is_file())
+    };
+    Ok(inside.first_file().is_none_or(is_file))
+}
+
 /// Make the folder `inside` in `chosen`: see [`Ground::make_inside_a_disk`](crate::Ground::make_inside_a_disk).
 pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>, may_lack_owners: bool) -> Result<bool, SystemError> {
     let refused = || SystemError::Taken(chosen.to_owned());

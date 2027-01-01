@@ -116,6 +116,29 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
         0
     );
     assert!(disk.place.join("ornis-backups").exists());
+    // The same folder again: nothing is made, and without the file that says which one it is, it may be that of another disk.
+    let again = |name: &'static str| {
+        let inside = Inside {
+            name,
+            services,
+            may_be_chosen: &|_| true,
+        };
+        LinuxGround.give_again(&disk.place, &inside)
+    };
+    let refused = Err(SystemError::Taken(disk.place.clone()));
+    assert_eq!(again("ornis-backups"), refused, "never used");
+    let which = disk.place.join("ornis-backups/ornis-folder.json");
+    std::os::unix::fs::symlink("/etc/passwd", &which).expect("linked");
+    assert_eq!(again("ornis-backups"), refused, "a link");
+    std::fs::remove_file(&which).expect("removed");
+    std::fs::write(&which, "{}").expect("written");
+    assert_eq!(again("ornis-backups"), Ok(true));
+    assert_eq!(again("ornis-seals"), refused);
+    assert!(!disk.place.join("ornis-seals").exists(), "nothing is made");
+    // The disk is out, and its empty place is a folder of the disk of the system.
+    disk.unmount();
+    assert_eq!(again("ornis-backups"), refused);
+    assert_eq!(std::fs::read_dir(&disk.place).expect("readable").count(), 0);
     drop(disk);
 }
 

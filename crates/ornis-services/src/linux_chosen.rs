@@ -8,7 +8,8 @@ use crate::linux_mounts::check_disk;
 use crate::systemd::{account, group, names};
 use ornis_module::{Service, ServiceName};
 use rustix::fs::{
-    AtFlags, Dir, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat, statat, unlinkat,
+    AtFlags, Dir, FileType, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat, statat,
+    unlinkat,
 };
 use std::io::Error;
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -130,6 +131,19 @@ fn is_empty(folder: &OwnedFd) -> bool {
             })
         })
     })
+}
+
+/// Whether `ornis` used the folder `inside` of `chosen`: see [`Ground::was_used`](crate::Ground::was_used).
+pub(crate) fn was_used(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+    let folder = open_checked(chosen, inside, &Accounts::of(inside.services)?)?;
+    let Some(found) = open_folder(&folder, inside.name) else {
+        return Ok(false);
+    };
+    let is_file = |name| {
+        let file = statat(&found, name, AtFlags::SYMLINK_NOFOLLOW);
+        file.is_ok_and(|file| FileType::from_raw_mode(file.st_mode) == FileType::RegularFile)
+    };
+    Ok(inside.first_file().is_none_or(is_file))
 }
 
 /// Make the folder `inside` in `chosen`: see [`Ground::make_inside_a_disk`](crate::Ground::make_inside_a_disk).
