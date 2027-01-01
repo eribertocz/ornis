@@ -44,6 +44,7 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   A confirmation that is refused goes back to the page of its order, which `takeConfirmed` tells that nothing changed (ADM-1.8); when the return belongs to no session, it is the page above, and an order that waits is left as it was.
 - **ADM-1.10.** **What is only in memory.** The sessions, the orders with their outcome, and the page of a task that ended are in no file. When `ornis` starts again, every person signs in again, and a new session never asks for the
   orders of an earlier one, so it says nothing about them: what was done is in the record.
+  A person has at most 16 sessions [Default]: one more ends the oldest of that same person, and never one of another.
 - **ADM-1.11.** **The language of a person.** `setLanguage` changes only what that person sees in that browser, and needs no role. One more `__Host-` cookie with `SameSite=Strict` keeps `en` or `es` for a year [Default], and nothing else; any
   other value is ignored. Without it, a session begins with `language` of the configuration, which is the one that the modules receive (EXP-4.4) and does not change.
 - **ADM-1.12.** **"Not wanted" and its undo.** The entry `choice.not_wanted` has in `item` `second-passkey`, for its actor alone, `second-administrator` or `outside-copy`, for the installation. The undo writes the same entry with
@@ -54,7 +55,8 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   has its code; the same identifier with another order, or from another session, is refused with `ORN_ADM_ORDER_REFUSED`. When an answer does not arrive, the browser asks for the outcome while it is pending, and never
   sends the order again by itself. It says that nothing changed only when `ornis` does not know the identifier. An order to sign out that has no answer yet covers the page at once and says that the session is not closed.
 - **ADM-1.8.** **An order that needs a fresh sign-in** (ACS-3.5). `ornis` answers `ORN_ACS_CONFIRMATION_REQUIRED` and keeps that one order with the session for 5 minutes [Default]. After the sign-in it carries out exactly
-  that order, once, and only when the person is the same, by issuer and subject, the sign-in is later than the order, and its `state` was made for that order. A second order takes the place of the one that waits.
+  that order, once, and only when the person is the same, by issuer and subject, the sign-in is later than the order, and its `state` was made for that order. The clock of a company provider may differ from that of `ornis`: there, its
+  `auth_time` must also be strictly later than that of the sign-in or confirmation that the session had before, so one that the person did not repeat never confirms. A second order takes the place of the one that waits.
   Nothing of it is in an address nor in the storage of the browser. Before the person goes to the provider, the page says what will be done.
   *Its answer.* The return goes to the page of the order, one of a closed list, and that page takes the answer. An answer that is shown once, as a one-time link or a new recovery key, stays in memory only, with that session alone, until the page takes it or 5 minutes pass [Default],
   and is given once; what ADM-1.7 keeps says that it was given, never what it held. A page that lost it offers to create another.
@@ -82,7 +84,7 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
 - **ADM-2.6.** **The account.** The button of the account opens the name of the person, the language and "Sign out", which ends the session of the console and that of the provider.
 - **ADM-2.7.** **The button of a notice** bears the title of the page of its place. With several severe notices, the first in the order of NTC-2.1 takes the head of the page, and
   the others follow it in the same form.
-- **ADM-2.8.** **A service that does not answer** has the button `console.service.start-again`, which starts that service and no other. It is a task that holds the lock (ADM-7.1) and is no entry of the record, because it changes nothing of the installation; it ends when the service is ready, or fails with `ORN_PRC_SERVICE_DOWN` after the time of PRC-2.6. A service that a hold or a pause keeps stopped (PRC-7.3) is not started. "Restore a backup" is offered there only for Ceyx (ADM-5.2).
+- **ADM-2.8.** **A service that does not answer** has the button `console.service.start-again`, which starts that service and no other. It is a task that holds the lock (ADM-7.1) and is no entry of the record, because it changes nothing of the installation; it ends when the service is ready, or fails with `ORN_PRC_SERVICE_DOWN` after the time of PRC-2.6. One that works, or that a hold or a pause keeps stopped (PRC-7.3), is not started. "Restore a backup" is offered there only for Ceyx (ADM-5.2).
 - **ADM-2.3.** **State of a piece.** Every 30 seconds [Default] `ornis` runs its probe: green when it
   answers, yellow after one failure or when a notice of attention is open for it, red after three
   failures in a row or with a severe notice. The words beside the color are those of
@@ -227,6 +229,8 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 15c | The provider does not answer; "Cancel" in the provider, with a text of HTML in the address of the return; a return after 11 minutes; the `state` of another browser while an order waits | The page of the sketch each time, without that text nor a script, and no second try; the order still waits | ADM-1.9 |
 | 15d | A confirmation cancelled in the provider | The page of the order says that nothing changed | ADM-1.9, ADM-1.8 |
 | 15e | `ornis` started again with a console open and an order without answer | Asks to sign in; never says "nothing changed" about that order | ADM-1.10 |
+| 15i | A person without a role signs in 1 100 times, each time as a new browser, while an administrator reads | The session of the administrator goes on, and so does the order that waits in it | ADM-1.10 |
+| 15j | A computer without a session asks for the sign-in and its return without a pause, with a wrong `state` | Others sign in, the orders go on, and the log has one line a minute | ADM-1.4 |
 | 15f | A Reader chooses English and signs in again tomorrow; the same person in another browser; the cookie with another value | English; the language of the installation; the same, and no module changes | ADM-1.11 |
 | 15g | "Not wanted" for each of the three notices, `ornis` started again, and its undo; the second passkey of another person | Hidden; shown again; not affected | ADM-1.12 |
 | 15h | "Start again" for a service that starts, for one that never answers, and during a pause | Ends well; `ORN_PRC_SERVICE_DOWN`; not started | ADM-2.8 |
@@ -234,6 +238,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 17 | "Back up now" sent twice with one identifier, the answer of the first cut; the identifier with another order, and from another session | One backup; the outcome of the first; `ORN_ADM_ORDER_REFUSED` twice | ADM-1.7 |
 | 17b | An order that `ornis` takes 30 seconds to accept; one refused with `ORN_ADM_BUSY` whose answer was cut | "Pending" until then, never "nothing changed", and one order; the same code with its way to the task | ADM-1.7 |
 | 18 | An order that needs a fresh sign-in, confirmed by its person; by another person; after 5 minutes; its return opened twice; with the `state` of another order | Carried out once; refused; refused; once; refused | ADM-1.8 |
+| 18c | Company provider: the return of a confirmation with the `auth_time` of the sign-in that opened the session, 2 minutes ago; with a new one, whose clock is 2 minutes behind | Refused; carried out | ADM-1.8 |
 | 19 | A page open 31 minutes that only refreshes itself | Session ended | ADM-1.4 |
 | 18b | The answer of a confirmed order with a one-time link: taken twice; from another session; after 6 minutes; the outcome asked by its identifier | Given once; refused; gone; the outcome without the link | ADM-1.8 |
 | 20 | An unknown address; every button and link of every screen | The page of ADM-2.5; each opens a page that exists | ADM-2.5 |
