@@ -251,6 +251,32 @@ fn adm_8_1_uninstalling_makes_the_last_backup_and_removes_nothing() {
     );
 }
 
+/// The helper made it and then did not answer what its page needs: nobody has its groups, so nobody can confirm it.
+#[test]
+fn bkp_2_11_a_new_key_that_could_not_be_given_is_forgotten() {
+    let bench = Bench::new("not-given");
+    let mut eva = bench.enter("eva");
+    let faults = bench.world.rotating.faults.clone();
+    let fails = move || faults.at(0, support::restores::rotating::host::faults::Broken::Before);
+    let asked = bench.give(
+        &eva,
+        ("POST", "/api/1/keys/recovery"),
+        Some(json!({ "recovery": typed(&bench) })),
+    );
+    assert_eq!(asked.status, 403);
+    *bench.world.happens.lock().expect("no panic") = Some(("describe", Box::new(fails)));
+    let given = bench.confirm(&mut eva, "eva").expect("no task");
+    assert_eq!(
+        (&given["state"], &given["recovery_key"]),
+        (&json!("refused"), &Value::Null)
+    );
+    assert!(
+        bench.world.happens.lock().expect("no panic").is_none(),
+        "its page was asked for"
+    );
+    assert!(!bench.world.rotating.helper_keys().has_waiting_recovery());
+}
+
 /// The backup of an uninstall fails: its page shows no step that is left.
 #[test]
 fn adm_8_1_an_uninstall_whose_backup_fails_has_no_last_step() {

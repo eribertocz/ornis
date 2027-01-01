@@ -89,7 +89,7 @@ impl Program for Reached {
         match self {
             Self::Whole(behind) if !is_order(&call.operation) => operations::answer(behind, call, fresh),
             Self::Whole(behind) => {
-                let _in_flight = behind.shown.in_flight.begin().ok_or_else(|| behind.busy())?;
+                let _in_flight = behind.shown.begin_order().ok_or_else(|| behind.busy())?;
                 operations::answer(behind, call, fresh)
             }
             Self::Meanwhile(meanwhile) => meanwhile.answer(call),

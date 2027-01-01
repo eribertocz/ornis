@@ -14,10 +14,10 @@ struct Counted {
 
 /// How many go on now, and whether another one may begin.
 #[derive(Default)]
-pub(super) struct InFlight(Mutex<Counted>);
+pub struct InFlight(Mutex<Counted>);
 
 /// One that goes on, until this is dropped.
-pub(super) struct OneOrder<'console>(&'console InFlight);
+pub struct OneOrder<'console>(&'console InFlight);
 
 impl InFlight {
     fn counted(&self) -> MutexGuard<'_, Counted> {
@@ -25,7 +25,7 @@ impl InFlight {
     }
 
     /// Begin one; `None` when a task that nothing may follow is about to begin.
-    pub fn begin(&self) -> Option<OneOrder<'_>> {
+    fn begin(&self) -> Option<OneOrder<'_>> {
         let mut counted = self.counted();
         (!counted.is_closed).then(|| {
             counted.orders += 1;
@@ -46,6 +46,11 @@ pub(super) fn is_order(operation: &str) -> bool {
 }
 
 impl Shown {
+    /// Begin one, which goes on for as long as the result is kept; `None` when a task that nothing may follow is about to begin.
+    pub fn begin_order(&self) -> Option<OneOrder<'_>> {
+        self.in_flight.begin()
+    }
+
     /// Whether orders may begin from now on. Those that go on end.
     pub fn take_orders(&self, may_begin: bool) {
         self.in_flight.counted().is_closed = !may_begin;

@@ -23,6 +23,9 @@ export const test = base.extend({
     const page = await context.newPage();
     // An address without what comes after `?`: what ties a sign-in is in no line, also when it is invented.
     const note = (what, address, more = "") => network.note(`${what} ${address.split(/[?#]/)[0]} ${more}`);
+    const says = (text) => network.note(`the page says ${String(text).replaceAll(/[?#][^\s'")]*/g, "")}`);
+    page.on("console", (one) => says(`${one.type()}: ${one.text()}`));
+    page.on("pageerror", says);
     page.on("request", (one) => one.isNavigationRequest() && note("asks", one.url()));
     page.on("response", (one) => one.request().isNavigationRequest() && note("answered", one.url(), one.status()));
     page.on("requestfailed", (one) => note("failed", one.url(), one.failure()?.errorText));

@@ -113,3 +113,29 @@ fn adm_7_1_what_is_asked_for_while_the_lock_is_held_waits_for_it() {
     // This computer has no office door, and that is the only reason.
     assert_eq!((code, desk.last()), (STOPPED, Some(Err(NotOpened::Unreadable))));
 }
+
+/// An order that the console was doing when the task was asked for, such as one of the people: it ends first, and no other one begins.
+#[test]
+fn adm_7_1_an_opening_begins_once_the_orders_of_the_console_ended() {
+    let program = Program::new();
+    let folders = folders("opening-orders", Some("language = \"en\"\n"));
+    let desk = program.openings.clone();
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().build().expect("a runtime");
+    let stop = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let shown = program.shown.borrow().clone().expect("it runs");
+        let going_on = shown.begin_order().expect("nothing waits");
+        order(&desk, ConfirmedAction::OpenToDevices).expect("asked");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(desk.last(), None, "it waits");
+        assert!(shown.begin_order().is_none(), "no other one begins");
+        drop(going_on);
+        while desk.last().is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let (code, _) = runtime.block_on(program.run(&folders, "en", stop));
+    assert_eq!(code, STOPPED);
+    assert!(desk.last().is_some(), "it began then");
+}
