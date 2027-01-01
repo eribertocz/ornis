@@ -1,7 +1,7 @@
 //! Folders held open (PRC-5.2, operation 8): while one is, nobody renames it, deletes it or puts another
 //! in its place, and what is asked and given is of that folder, never of what has its path meanwhile.
 
-use super::accounts::text_of_sid;
+use super::accounts::{sid_of_account, text_of_sid};
 use super::descriptor::Descriptor;
 use super::folders::{Allowed, list_for, succeeded, wide_path};
 use std::fs::{File, OpenOptions};
@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
 };
-use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID};
+use windows_sys::Win32::Security::{
+    DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SetKernelObjectSecurity,
+};
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -26,6 +28,11 @@ use windows_sys::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOVABL
 const LOOK: u32 = FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | READ_CONTROL;
 /// What one that is given to an account is opened for besides.
 const GIVE: u32 = WRITE_DAC | WRITE_OWNER;
+
+/// Read a file, and nothing more (`FILE_GENERIC_READ`).
+const READ: &str = "0x120089";
+/// See what a folder holds and go through it (`FILE_GENERIC_READ | FILE_GENERIC_EXECUTE`).
+const LIST_AND_ENTER: &str = "0x1200a9";
 
 /// The flag of a file system that keeps an owner and a list for each file (`FILE_PERSISTENT_ACLS`).
 const KEEPS_OWNERS: u32 = 0x8;
@@ -160,26 +167,13 @@ impl PinnedFolder {
 
     /// The security identifier of its owner, and its list as the system writes it.
     pub fn owner_and_list(&self) -> io::Result<(String, String)> {
-        let what = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
-        let (mut owner, mut descriptor): (PSID, PSECURITY_DESCRIPTOR) = (std::ptr::null_mut(), std::ptr::null_mut());
-        // SAFETY: the folder is open with the right to read both; `descriptor` receives an allocation
-        // that holds `owner` and is freed when it drops.
-        succeeded(unsafe {
-            GetSecurityInfo(
-                self.0.as_raw_handle(),
-                SE_FILE_OBJECT,
-                what,
-                &mut owner,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                &mut descriptor,
-            )
-        })?;
-        let descriptor = Descriptor::of_the_system(descriptor);
-        // SAFETY: `owner` points inside `descriptor`, which lives until the end of this function.
-        let owner = unsafe { text_of_sid(owner) }?;
-        Ok((owner, text_of_list(&descriptor)?))
+        owner_and_list_of(&self.0)
+    }
+
+    /// Let `account` also see what it holds, and change nothing else: nobody has less, its owner is the same, and no file in it is
+    /// touched. It has to be open to be given.
+    pub fn let_list(&self, account: &str) -> io::Result<()> {
+        let_read(&self.0, account, LIST_AND_ENTER)
     }
 
     /// Give it to the administrators of the system, and let only the system, them and `accounts` do what
@@ -187,6 +181,116 @@ impl PinnedFolder {
     pub fn allow(&self, accounts: &[(&str, Allowed)]) -> io::Result<()> {
         list_for(accounts, true)?.give_to_open(self.0.as_raw_handle())
     }
+}
+
+/// A file held open, that is no link and has no other name: what has one may be a file of another folder.
+#[derive(Debug)]
+pub struct PinnedFile(File);
+
+impl PinnedFile {
+    /// Hold open the file `path`. Whoever holds its folder open too knows that it is the one of that folder.
+    pub fn open(path: &Path) -> io::Result<Self> {
+        let mut options = OpenOptions::new();
+        // Without `FILE_FLAG_BACKUP_SEMANTICS` a folder is not opened.
+        options
+            .access_mode(FILE_READ_ATTRIBUTES | READ_CONTROL | WRITE_DAC)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+        let file = options.open(path)?;
+        let found = file.metadata()?;
+        let is_plain = found.is_file() && found.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0;
+        if is_plain && names_of(&file)? == 1 {
+            Ok(Self(file))
+        } else {
+            Err(io::ErrorKind::InvalidData.into())
+        }
+    }
+
+    /// Let `account` also read it, and change nothing else: nobody has less, and its owner is the same.
+    pub fn let_read(&self, account: &str) -> io::Result<()> {
+        let_read(&self.0, account, READ)
+    }
+}
+
+/// Let `account` do `rights` with the open `file` besides what its list says.
+fn let_read(file: &File, account: &str, rights: &str) -> io::Result<()> {
+    let (_, list) = owner_and_list_of(file)?;
+    let entry = format!("(A;;{rights};;;{})", sid_of_account(account)?);
+    let Some(list) = with_entry(&list, &entry) else {
+        return Ok(());
+    };
+    let descriptor = Descriptor::parse(&list)?;
+    // Nothing of the folder above is asked again, and nothing goes to what is inside.
+    // SAFETY: the file is open with the right to change its list, and the descriptor is valid until the call returns.
+    succeeded_or_last(unsafe {
+        SetKernelObjectSecurity(file.as_raw_handle(), DACL_SECURITY_INFORMATION, descriptor.get())
+    })
+}
+
+/// The list `list` with `entry` after the others of its own, and before those of the folder above, as the system wants them. `None`
+/// when it is there, and when there is no list: then everybody may do everything.
+fn with_entry(list: &str, entry: &str) -> Option<String> {
+    let start = list.find('(').unwrap_or(list.len());
+    let (flags, entries) = list.split_at(start);
+    if entries.contains(entry) || flags.contains("NO_ACCESS_CONTROL") {
+        return None;
+    }
+    let (mut depth, mut from, mut place, mut is_text) = (0_usize, 0, entries.len(), false);
+    for (at, letter) in entries.char_indices() {
+        // A condition may hold a text with any sign.
+        is_text ^= letter == '"';
+        match letter {
+            _ if is_text => continue,
+            '(' => {
+                from = if depth == 0 { at } else { from };
+                depth += 1;
+            }
+            ')' => depth = depth.saturating_sub(1),
+            _ => continue,
+        }
+        let is_whole = depth == 0;
+        // The second part of an entry says whether it came from the folder above.
+        if is_whole
+            && entries[from..at]
+                .split(';')
+                .nth(1)
+                .is_some_and(|flags| flags.contains("ID"))
+        {
+            place = from;
+            break;
+        }
+    }
+    // The system keeps that a list follows the folder above only when it is asked to.
+    let flags = if flags.contains("AI") && !flags.contains("AR") {
+        flags.replacen("AI", "ARAI", 1)
+    } else {
+        flags.to_owned()
+    };
+    Some(format!("{flags}{}{entry}{}", &entries[..place], &entries[place..]))
+}
+
+/// The security identifier of the owner of the open `file`, and its list as the system writes it.
+fn owner_and_list_of(file: &File) -> io::Result<(String, String)> {
+    let what = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    let (mut owner, mut descriptor): (PSID, PSECURITY_DESCRIPTOR) = (std::ptr::null_mut(), std::ptr::null_mut());
+    // SAFETY: the file is open with the right to read both; `descriptor` receives an allocation
+    // that holds `owner` and is freed when it drops.
+    succeeded(unsafe {
+        GetSecurityInfo(
+            file.as_raw_handle(),
+            SE_FILE_OBJECT,
+            what,
+            &mut owner,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut descriptor,
+        )
+    })?;
+    let descriptor = Descriptor::of_the_system(descriptor);
+    // SAFETY: `owner` points inside `descriptor`, which lives until the end of this function.
+    let owner = unsafe { text_of_sid(owner) }?;
+    Ok((owner, text_of_list(&descriptor)?))
 }
 
 /// The list of who may do what in `descriptor`, as text.
@@ -211,4 +315,32 @@ fn text_of_list(descriptor: &Descriptor) -> io::Result<String> {
     // SAFETY: the system wrote `length` units there, which live until `_freed` drops.
     let units = unsafe { std::slice::from_raw_parts(text, usize::try_from(length).unwrap_or(0)) };
     Ok(String::from_utf16_lossy(units).trim_end_matches('\0').to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_entry;
+
+    #[test]
+    fn prc_5_2_case_29d_one_entry_is_added_and_every_other_one_stays() {
+        let entry = "(A;;0x120089;;;S-1-5-80-7)";
+        for (list, expected) in [
+            // Its own ones first, and then those of the folder above.
+            (
+                "D:AI(D;;FA;;;WD)(A;;FA;;;BA)(A;ID;FA;;;SY)(A;OICIID;FR;;;BU)",
+                "D:ARAI(D;;FA;;;WD)(A;;FA;;;BA)(A;;0x120089;;;S-1-5-80-7)(A;ID;FA;;;SY)(A;OICIID;FR;;;BU)",
+            ),
+            ("D:PAI(A;;FA;;;SY)", "D:PARAI(A;;FA;;;SY)(A;;0x120089;;;S-1-5-80-7)"),
+            ("D:P", "D:P(A;;0x120089;;;S-1-5-80-7)"),
+            (
+                "D:(XA;;FR;;;WD;(@User.a == \"(x\"))(A;ID;FA;;;SY)",
+                "D:(XA;;FR;;;WD;(@User.a == \"(x\"))(A;;0x120089;;;S-1-5-80-7)(A;ID;FA;;;SY)",
+            ),
+        ] {
+            assert_eq!(with_entry(list, entry).as_deref(), Some(expected), "{list}");
+        }
+        for list in ["D:NO_ACCESS_CONTROL", "D:P(A;;0x120089;;;S-1-5-80-7)(A;;FA;;;SY)"] {
+            assert_eq!(with_entry(list, entry), None, "{list}");
+        }
+    }
 }

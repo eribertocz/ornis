@@ -82,7 +82,7 @@ pub fn may_be_chosen(folder: &Path, layout: &Layout, system: &[PathBuf]) -> bool
 }
 
 /// Whether `name` is that of a backup or of an archive (BKP-2.1, BKP-5.2), such as `ornis-backup-20261226T023000Z.age`.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", windows, test))]
 pub(crate) fn is_a_backup(name: &str) -> bool {
     let rest = ["ornis-backup-", "ornis-archive-"]
         .iter()

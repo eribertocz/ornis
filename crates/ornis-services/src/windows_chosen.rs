@@ -1,12 +1,13 @@
 //! A folder inside one that a person chose, on Windows (PRC-5.2, operation 8). Every folder of the path is
 //! held open meanwhile, so that none is replaced, and the rights are given to the open folder.
 
+use crate::chosen::is_a_backup;
 use crate::error::{SystemError, Unfit};
 use crate::ground::Inside;
 use crate::windows_ground::SYSTEM;
 use crate::windows_services::account;
 use ornis_module::{Service, ServiceName};
-use ornis_windows::{Allowed, PinnedFolder, is_in_a_local_disk, own_sid, sid_of_account};
+use ornis_windows::{Allowed, PinnedFile, PinnedFolder, is_in_a_local_disk, own_sid, sid_of_account};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -76,15 +77,44 @@ fn pin_checked(chosen: &Path, inside: &Inside<'_>) -> Result<(Vec<PinnedFolder>,
     }
 }
 
+/// Hold open the folder `path`, to be given when its disk keeps who may do what.
+fn open_to_give(path: &Path) -> std::io::Result<PinnedFolder> {
+    let found = PinnedFolder::open(path, false)?;
+    if !found.disk_format()?.keeps_owners {
+        return Ok(found);
+    }
+    drop(found);
+    // What is open from here on is looked at again by whoever asks.
+    PinnedFolder::open(path, true)
+}
+
 /// Let `ornis` read the folder `inside` of `chosen`: see [`Ground::let_read_backups`](crate::Ground::let_read_backups).
 pub(crate) fn let_read(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
     let (_pinned, real) = pin_checked(chosen, inside)?;
-    let found = match PinnedFolder::open(&chosen.join(inside.name), false) {
+    let found = match open_to_give(&chosen.join(inside.name)) {
         Ok(found) => found,
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => return Ok(false),
         Err(error) => return Err(error.into()),
     };
-    Ok(found.path()? == real.join(inside.name))
+    if found.path()? != real.join(inside.name) {
+        return Ok(false);
+    }
+    if !found.disk_format()?.keeps_owners {
+        // There everybody reads everything.
+        return Ok(true);
+    }
+    let ornis = account(&ServiceName::ornis());
+    for entry in std::fs::read_dir(chosen.join(inside.name))? {
+        let name = entry?.file_name();
+        // A link, a folder, and a file that has another name too are never given.
+        if name.to_str().is_some_and(is_a_backup)
+            && let Ok(file) = PinnedFile::open(&chosen.join(inside.name).join(&name))
+        {
+            file.let_read(&ornis)?;
+        }
+    }
+    found.let_list(&ornis)?;
+    Ok(true)
 }
 
 /// Make the folder `inside` in `chosen`: see [`Ground::make_inside_a_disk`](crate::Ground::make_inside_a_disk).
