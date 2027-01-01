@@ -3,7 +3,7 @@
 use ornis_catalog::{Key, Message};
 
 /// The words of `item`, as the record names it, when it has some.
-fn words_of(item: &str) -> Option<Key> {
+pub fn words_of(item: &str) -> Option<Key> {
     Some(match item {
         "backup.folder" => Key::ITEM_BACKUP_FOLDER,
         "backup.daily_kept" | "backup.weekly_kept" => Key::ITEM_BACKUPS_KEPT,

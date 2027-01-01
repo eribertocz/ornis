@@ -7,7 +7,7 @@ use ornis_access::{Assignment, People, ProductRole, Subject};
 use ornis_catalog::{Catalog, Key, Message};
 use ornis_clock::Zone;
 use ornis_configuration::{BACKUP_DAILY, BACKUP_FOLDER, BACKUP_WEEKLY};
-use ornis_notices::{Board, Cause, Letter, Person, action_on};
+use ornis_notices::{Board, Cause, Letter, Person, action_on, words_of};
 use ornis_record::{Action, Actor, Entry, Outcome, Record, TargetMember};
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
@@ -243,11 +243,15 @@ pub fn tell(board: &mut Board, record: &Mutex<Record>, people: &People, now: Sys
     };
     drop(record);
     entries.iter().for_each(|entry| tell_of_recovery_key(entry, board, now));
-    let mut orders = BTreeSet::new();
-    // One order that changes several settings is one action.
-    let is_another = |entry: &&Entry| entry.action.known() != Some(Action::SettingChanged) || orders.insert(entry.task);
+    let mut said = BTreeSet::new();
+    // One order may change several settings, and each is told; two that a person knows by the same words are told once.
+    let mut is_another = |entry: &&Entry| {
+        let item = entry.target.known.get(TargetMember::Item).unwrap_or_default();
+        let words = words_of(item).map(Key::identifier).unwrap_or(item);
+        entry.action.known() != Some(Action::SettingChanged) || said.insert((entry.task, words.to_owned()))
+    };
     let sensitive = entries.iter().filter(|entry| News::of(entry).is_some());
-    let news: Vec<News> = sensitive.filter(is_another).filter_map(News::of).collect();
+    let news: Vec<News> = sensitive.filter(&mut is_another).filter_map(News::of).collect();
     news.iter().for_each(|one| one.apply(board, people, now));
     board.tell_up_to(last);
     news

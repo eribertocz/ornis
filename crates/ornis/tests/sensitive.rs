@@ -170,7 +170,7 @@ fn acs_3_7_case_17a_the_backups_the_seals_and_an_uninstall_tell_the_others() {
             record.append(&world.clock, entry).expect("written");
         };
     let task = || TaskIdentifier::draw(&SystemRandomness).expect("random");
-    // One order that changes three settings is one action.
+    // One order that changes three settings, two of which have the same words.
     let of_backups = task();
     for item in ["backup.folder", "backup.daily_kept", "backup.weekly_kept"] {
         write(&running, Action::SettingChanged, Some(item), None, of_backups);
@@ -212,15 +212,16 @@ fn acs_3_7_case_17a_the_backups_the_seals_and_an_uninstall_tell_the_others() {
     let texts: Vec<String> = sent.iter().map(first).collect();
     let expected = [
         "Setting changed: folder of the backups",
+        "Setting changed: number of backups that are kept",
         "Setting changed: outside copy of the seals",
         "Marked as not wanted: outside copy of the seals",
         "Uninstalling Ornis was asked for",
     ];
     assert_eq!(texts, expected.map(|text| [text, text]).concat());
-    assert_eq!(receivers(&mail, 0), ["ana", "leo"].repeat(4));
+    assert_eq!(receivers(&mail, 0), ["ana", "leo"].repeat(5));
     assert!(told(&running.board, "ana").is_empty());
     let last = "ana made an important change: Uninstalling Ornis was asked for. Check that it was expected.";
-    assert_eq!(told(&running.board, "leo"), [(4, last.to_owned())]);
+    assert_eq!(told(&running.board, "leo"), [(5, last.to_owned())]);
     // The notice says which one too, in the words of a person.
     write(
         &running,
@@ -232,7 +233,7 @@ fn acs_3_7_case_17a_the_backups_the_seals_and_an_uninstall_tell_the_others() {
     tell(&world, &mut running, &mail);
     let last =
         "ana made an important change: Setting changed: number of backups that are kept. Check that it was expected.";
-    assert_eq!(told(&running.board, "leo"), [(5, last.to_owned())]);
+    assert_eq!(told(&running.board, "leo"), [(6, last.to_owned())]);
 }
 
 /// Case 6b: one row with its count, closed and opened again; and nobody to tell.

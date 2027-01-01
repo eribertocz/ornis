@@ -18,6 +18,6 @@ mod rows;
 pub use board::{Board, CannotClose, NOTICES_FILE, Notice};
 pub use cause::{Cause, CertificateLevel, Place, Severity};
 pub use disk::{ALMOST_FULL, DiskLevel, LOW, disk_level};
-pub use item::action_on;
+pub use item::{action_on, words_of};
 pub use mail::{Letter, Mail, MailError, MemoryMail};
 pub use person::{Addressee, Person, Role, Viewer};
