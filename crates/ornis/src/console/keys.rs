@@ -5,9 +5,10 @@ use super::backing::{told, told_of};
 use super::behind::Behind;
 use super::copies::written_folder;
 use super::drawn::digits;
+use super::ended::{Ended, Made};
 use super::moment::clock;
 use super::operations::body;
-use super::tasks::{Ended, engine_of};
+use super::tasks::engine_of;
 use crate::rotation::{Allowed, NewRecoveryKey, NotAllowed, NotRotated, Order, Rotated, Rotations};
 use ornis_access::ConfirmedAction;
 use ornis_catalog::{ErrorKey, ErrorMessage};
@@ -73,13 +74,21 @@ struct Group {
     group: Zeroizing<String>,
 }
 
-/// What an administrator of the computer types, and the word of its system.
-fn command(layout: &Layout) -> (&'static str, String) {
+/// The word of the document for the system of the installation.
+pub(super) const fn system_of(layout: &Layout) -> &'static str {
     match layout.system() {
-        System::Linux => ("linux", format!("sudo ornis {ALLOW}")),
+        System::Linux => "linux",
+        System::Windows => "windows",
+    }
+}
+
+/// What an administrator of the computer types.
+fn command(layout: &Layout) -> String {
+    match layout.system() {
+        System::Linux => format!("sudo ornis {ALLOW}"),
         System::Windows => {
             let program = layout.program(Owner::Ornis, "ornis");
-            ("windows", format!("\"{}\" {ALLOW}", program.display()))
+            format!("\"{}\" {ALLOW}", program.display())
         }
     }
 }
@@ -125,7 +134,8 @@ pub(super) fn read(behind: &Arc<Behind>, _: &Call, _: Option<&Fresh>) -> Result<
     let (zone, now) = (behind.doors.zone.zone(), behind.doors.clock.now());
     let rotations = behind.rotations_here()?;
     let new_code = behind.check_codes()?.1;
-    let (system, command) = command(behind.office.layout());
+    let layout = behind.office.layout();
+    let (system, command) = (system_of(layout), command(layout));
     // What the console never changes is left for a person after every rotation (SEC-5.4).
     let domain = rotations.is_public.then_some("domain");
     let company = rotations.provider.is_none().then_some("company");
@@ -179,7 +189,7 @@ pub(super) fn rotate(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -
         let ended = match rotations.rotate((&engine, own.assistance.all.as_ref()), authorized, order) {
             Ok(rotated) => {
                 own.tell_rotated(&rotated);
-                Ended::Finished { backup: None }
+                Ended::Finished(Made::default())
             }
             Err(NotRotated::Task(TaskError::Busy(_) | TaskError::Held)) => {
                 Ended::Failed(Box::new(own.busy_beside(task)))

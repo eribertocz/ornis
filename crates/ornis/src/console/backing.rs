@@ -1,15 +1,16 @@
 //! "Back up now" (BKP-1.2): the order begins the backup and answers at once with its task (ARC-3.3).
 
 use super::behind::Behind;
+use super::ended::{Ended, Made};
 use super::home::folder_of;
-use super::tasks::Ended;
+use super::keys::system_of;
 use crate::backup::NotMade;
 use ornis_access::ConfirmedAction;
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_console::{Call, Fresh, Given, Refusal};
 use ornis_random::TaskIdentifier;
 use ornis_task::Failure;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const FAILED: u16 = 500;
@@ -67,6 +68,20 @@ pub(super) fn uninstall(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>
     make(behind, call, "uninstall")
 }
 
+/// What the page of a backup of `kind` shows of it: an uninstalling goes on with the step of the `system` of the installation.
+fn made_as(kind: &str, bytes: u64, (folder, system): (Value, &str)) -> Made {
+    if kind == "uninstall" {
+        return Made {
+            last_step: Some(json!({ "folder": folder, "system": system })),
+            ..Made::default()
+        };
+    }
+    Made {
+        backup: Some(json!({ "bytes": bytes, "folder": folder })),
+        ..Made::default()
+    }
+}
+
 /// Make a backup as the task `kind`.
 fn make(behind: &Arc<Behind>, call: &Call, kind: &'static str) -> Result<Given, Refusal> {
     let maker = behind.maker.as_ref().ok_or(Refusal::failed())?;
@@ -78,13 +93,12 @@ fn make(behind: &Arc<Behind>, call: &Call, kind: &'static str) -> Result<Given, 
         return Err(Refusal::failed());
     }
     let task = TaskIdentifier::draw(behind.doors.randomness.as_ref()).map_err(|_| Refusal::failed())?;
+    let system = system_of(behind.office.layout());
     let (actor, tasks, own) = (Behind::actor(&call.person), behind.tasks.clone(), behind.clone());
     tasks.begin((task, kind), actor.clone(), None);
     let end = move |made: &Result<crate::backup::KeptBackup, NotMade>| {
         let ended = match made {
-            Ok(made) => Ended::Finished {
-                backup: (kind == "backup").then(|| json!({ "bytes": made.bytes, "folder": folder_of(&kept.now()) })),
-            },
+            Ok(made) => Ended::Finished(made_as(kind, made.bytes, (folder_of(&kept.now()), system))),
             Err(NotMade::Failed(failure)) => Ended::Failed(Box::new(told(failure))),
             Err(NotMade::Busy | NotMade::Held) => Ended::Failed(Box::new(own.busy_beside(task))),
             Err(NotMade::NotReady) => Ended::Failed(Box::new(Refusal::failed())),

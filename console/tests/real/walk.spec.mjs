@@ -122,6 +122,8 @@ test("arc_3_2 bkp_1_8 the settings of the backups and the seals reach their door
     await walked.confirm("chooseSeals", { body: { choice: "folder", folder: other } });
     expect((await walked.read("getSeals")).choice).toBe("folder");
     await walked.ended(await walked.confirm("uninstall"));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("uninstall.last-step.title"));
+    await expect(page.getByText(say("uninstall.last-step.why"))).toBeVisible();
   });
 });
 
@@ -164,13 +166,14 @@ test("arc_3_2 bkp_5_2 bkp_5_5 a restore and its undo go on between two starts, a
       await walked.ended(task);
       await walked.ask("advance", { seconds: 60 });
     }
-    // The archive of each of the two is there: the last one is offered (BKP-5.5), until nothing can be undone.
+    // The archive of each of the two is there. Without the last one nothing is undone: the earlier one is a backup (BKP-5.5).
     const offered = async () => (await walked.read("getRestore")).undo?.file;
     const last = await offered();
-    await walked.confirm("deleteArchive");
-    expect(await offered()).not.toBe(last);
+    expect(last).toBeDefined();
     await walked.confirm("deleteArchive");
     expect(await offered()).toBeUndefined();
+    const { files } = await walked.read("getRestoreFiles");
+    expect(files.filter(({ kind, file }) => kind === "archive" && file !== last)).toHaveLength(1);
   });
 });
 

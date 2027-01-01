@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import ActionButton from "../components/ActionButton.svelte";
   import DevicesTask from "../components/DevicesTask.svelte";
   import Loaded from "../components/Loaded.svelte";
   import NewCode from "../components/NewCode.svelte";
@@ -9,7 +10,7 @@
   import Shell from "../components/Shell.svelte";
   import TaskProgress from "../components/TaskProgress.svelte";
   import Waiting from "../components/Waiting.svelte";
-  import { isRestore, taskView } from "../logic/task";
+  import { isRestore, lastStep, taskView } from "../logic/task";
   import { unloadedView } from "../logic/unloaded";
   import { around } from "../page/context";
 
@@ -42,6 +43,14 @@
       <Loaded name="getKeys">
         {#snippet children(keys)}<NewCode {keys} />{/snippet}
       </Loaded>
+    {:else if $watched.task.last_step}
+      {@const system = $watched.task.last_step.system}
+      <section class="stack-16">
+        <p class="measure">{lastStep(system, $texts)}</p>
+        {#if system === "linux"}<p class="command" translate="no">sudo ornis uninstall</p>{/if}
+        <p class="muted measure">{$texts.say("uninstall.last-step.why")}</p>
+      </section>
+      <div class="buttons"><ActionButton action={view.back} /></div>
     {:else}
       <TaskProgress task={$watched.task} {view} lost={$watched.lost} onretry={() => void watch.start()} />
     {/if}

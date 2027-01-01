@@ -15,7 +15,7 @@ import { recordView } from "../../src/logic/record";
 import { RecordLog } from "../../src/logic/record-log";
 import { latest, offered } from "../../src/logic/restore";
 import { servicesView } from "../../src/logic/services";
-import { lostView, stepViews, taskView } from "../../src/logic/task";
+import { lastStep, lostView, stepViews, taskView } from "../../src/logic/task";
 import { themeOf } from "../../src/logic/theme";
 import { versionsView } from "../../src/logic/versions";
 import { EN, ES, EVERY, example, installation, PRESENT, settle, task, type Mutable } from "./support";
@@ -405,6 +405,27 @@ describe("the task", () => {
     expect(view.lastKnown).toBe("The last we knew: 10:43 (America/La_Paz)");
     expect(words(view.check)).toContain("the network Oficina");
     expect(words(lostView(task(), PRESENT, null, EN).check)).toContain("on your network");
+  });
+});
+
+describe("the last step of uninstalling", () => {
+  const over = { kind: "uninstall", steps: [], backup: null, question: null } as const;
+  const folder = { label: "Copias", place: "E:" };
+
+  test("adm_8_1 once the last backup is ready, the page says the step that is left and where", () => {
+    const ended = task({ ...over, state: "finished", last_step: { folder, system: "windows" } });
+    const view = taskView(ended, PRESENT, EN);
+    expect(view.title).toBe(EN.say("uninstall.last-step.title"));
+    expect(view.lead).toContain("Copias");
+    expect(view.origin.to).toBe("/other-tasks");
+    expect(lastStep("windows", EN)).toContain("Installed apps");
+    expect(lastStep("linux", EN)).toBe("On that computer, open a terminal and type:");
+  });
+
+  test("adm_8_1 a last backup that failed says so, and no step", () => {
+    const view = taskView(task({ ...over, state: "failed", problem: null }), PRESENT, EN);
+    expect(view.title).not.toBe(EN.say("uninstall.last-step.title"));
+    expect(view.problem).not.toBeNull();
   });
 });
 

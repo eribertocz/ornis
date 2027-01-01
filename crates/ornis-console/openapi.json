@@ -6168,6 +6168,28 @@
               }
             ],
             "description": "What it waits for a person to say, with the services held (BKP-5.6): `getRestore` has the rest."
+          },
+          "last_step": {
+            "type": "object",
+            "description": "Only with a finished `uninstall`: what its page needs to say the step that is left on the computer of Ornis (ADM-8.1).",
+            "additionalProperties": false,
+            "required": [
+              "folder",
+              "system"
+            ],
+            "properties": {
+              "folder": {
+                "$ref": "#/components/schemas/Folder"
+              },
+              "system": {
+                "type": "string",
+                "description": "That of the installation.",
+                "enum": [
+                  "windows",
+                  "linux"
+                ]
+              }
+            }
           }
         }
       },

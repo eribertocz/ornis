@@ -10,6 +10,7 @@ mod copies;
 mod desk;
 mod drawn;
 mod driving;
+mod ended;
 mod entering;
 mod home;
 mod installed;

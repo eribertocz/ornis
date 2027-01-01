@@ -214,6 +214,11 @@ fn adm_8_1_uninstalling_makes_the_last_backup_and_removes_nothing() {
         ended["steps"],
         json!([{ "step": "backup", "state": "done", "parameters": {} }])
     );
+    // The step that is left is done on that computer (ADM-8.1).
+    let left = &ended["last_step"];
+    let system = if cfg!(windows) { "windows" } else { "linux" };
+    assert_eq!(left["system"], system, "{ended}");
+    assert!(left["folder"]["place"].as_str().is_some_and(|place| !place.is_empty()));
     assert_eq!(
         bench.read(&eva, "/api/1/backups")["kept"].as_array().map(Vec::len),
         Some(1)

@@ -359,3 +359,15 @@
     max-inline-size: var(--dialog-width);
   }
 }
+
+/* What is typed on the computer of Ornis: one press selects the whole of it. */
+.command {
+  padding: var(--space-12) var(--space-16);
+  border: var(--stroke-1) solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background-color: var(--color-surface-sunken);
+  font-size: var(--font-size-table-value-font-size);
+  line-height: var(--font-size-table-value-line-height);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

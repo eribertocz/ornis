@@ -3,8 +3,8 @@
 use super::backing::told;
 use super::behind::Behind;
 use super::drawn::code;
+use super::ended::{Ended, Made};
 use super::moment::{clock, moment};
-use super::tasks::Ended;
 use crate::network::address::Address;
 use crate::network::issuing_call::{self, Ask};
 use crate::opening::NotOpened;
@@ -123,7 +123,7 @@ pub(super) fn read(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Resu
 /// How an opening that ended so is told.
 fn ended(opened: &Result<(), NotOpened>) -> Ended {
     match opened {
-        Ok(()) => Ended::Finished { backup: None },
+        Ok(()) => Ended::Finished(Made::default()),
         Err(error) => {
             let why = error.failures().first().map(|failure| told(failure));
             Ended::Failed(Box::new(why.unwrap_or(Refusal::failed())))

@@ -1,7 +1,7 @@
 //! Starting again a service that does not answer (ADM-2.8, PRC-2.6): that one, and no other.
 
 use super::behind::Behind;
-use super::tasks::Ended;
+use super::ended::{Ended, Made};
 use crate::service_watch::DownService;
 use crate::updater_call::Action;
 use ornis_catalog::Catalog;
@@ -63,7 +63,7 @@ pub(super) fn start(behind: &std::sync::Arc<Behind>, call: &Call, _: Option<&Fre
     let work = move || {
         let is_ready = started(&own, task, &hosted);
         let ended = if is_ready {
-            Ended::Finished { backup: None }
+            Ended::Finished(Made::default())
         } else {
             Ended::Failed(Box::new(down(&own, (&module, &hosted), &language)))
         };

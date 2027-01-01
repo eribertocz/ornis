@@ -4,9 +4,9 @@ use super::backing::told;
 use super::behind::{Behind, Shown};
 use super::checked::{refusal_of, written_file};
 use super::copies::written_folder;
+use super::ended::{Ended, Made};
 use super::moment::{clock, moment};
 use super::operations::body;
-use super::tasks::Ended;
 use crate::restore::{Allowed, Found, NotRestored, Order, Restored, Source, Told, Typed};
 use ornis_access::{ConfirmedAction, Subject};
 use ornis_console::{Call, Fresh, Given, Refusal, SessionKey};
@@ -77,7 +77,7 @@ fn told_to(behind: &Behind, task: TaskIdentifier) -> Told {
     let tell = move |ended: &Result<Restored, NotRestored>| {
         shown.end_restore(ended.is_ok());
         let ended = match ended {
-            Ok(_) => Ended::Finished { backup: None },
+            Ok(_) => Ended::Finished(Made::default()),
             Err(error) => Ended::Failed(Box::new(not_restored(error))),
         };
         tasks.end(task, ended);
