@@ -7,15 +7,17 @@
     reason = "test support, not used whole by every test program; ENG-1.2 forbids `expect` outside tests"
 )]
 
+#[path = "configured.rs"]
+pub mod configured;
 #[path = "restores.rs"]
 pub mod restores;
 #[path = "signing.rs"]
 pub mod signing;
 
+use configured::{entrance_of, has_mail, host_services};
 use ornis::backup::RunningBackups;
 use ornis::console::{
-    BegunTasks, Behind, Bundled, Desk, NewKey, Pieces, Reached, Sealing, Shown, SimulatedProbe, Surroundings, Tasks,
-    Told,
+    BegunTasks, Behind, Desk, NewKey, Pieces, Reached, Sealing, Shown, SimulatedProbe, Surroundings, Tasks, Told,
 };
 use ornis::disks::SimulatedDisks;
 use ornis::identity::PeopleWatch;
@@ -219,13 +221,7 @@ impl Bench {
             started.expect("a thread")
         };
         let maker = backups.maker();
-        let provider = Provider::new(ISSUER, ornis_identity::CONSOLE_CLIENT, Arc::new(clock.clone()));
-        let entrance = Bundled::new(
-            running.people(),
-            Arc::new(provider.clone()),
-            &origin,
-            Arc::new(clock.clone()),
-        );
+        let (entrance, provider) = entrance_of(&world, &running, &origin);
         let (probe, desk) = (SimulatedProbe::default(), Desk::default());
         let office = running.backups.doors.office.clone();
         let configuration = Configuration::of_folder(&world.configuration).expect("a configuration");
@@ -261,7 +257,7 @@ impl Bench {
                 console: origin.clone(),
                 language: Language::of_code("es").expect("a language"),
             },
-            entrance: Box::new(entrance),
+            entrance,
             pieces: Pieces::new(
                 office.services.clone(),
                 Arc::new(probe.clone()),
@@ -542,44 +538,6 @@ impl Bench {
     }
 }
 
-/// Say in the configuration that other devices open `ornis` too.
-pub fn open_to_others(world: &World) {
-    let file = FileName::new("ornis.toml").expect("a name");
-    let before = world.configuration.read(&file).expect("read").expect("there");
-    let after = ornis_configuration::with_devices(&before, Some(ornis_configuration::Devices::OtherDevices));
-    put(&world.configuration, "ornis.toml", &after.expect("valid"));
-}
-
-/// Add `text` at the end of the configuration.
-fn configure(world: &World, text: &str) {
-    let file = FileName::new("ornis.toml").expect("a name");
-    let mut content = world.configuration.read(&file).expect("read").expect("there");
-    content.extend_from_slice(text.as_bytes());
-    put(&world.configuration, "ornis.toml", &content);
-}
-
-/// Name a mail server in the configuration.
-pub fn send_mail(world: &World) {
-    configure(
-        world,
-        "\n[mail]\nserver = \"mail.example.com\"\nsender = \"ornis@example.com\"\n",
-    );
-}
-
-/// Give the installation an own domain, whose certificate every device trusts.
-pub fn with_domain(world: &World) {
-    configure(
-        world,
-        "\n[address]\nkind = \"domain\"\ndomain = \"ornis.example.com\"\n",
-    );
-}
-
-/// Whether the configuration of `world` names a mail server.
-fn has_mail(world: &World) -> bool {
-    let configuration = Configuration::of_folder(&world.configuration).expect("a configuration");
-    configuration.mail.server.is_some()
-}
-
 /// Put a certificate where the console has its own.
 pub fn certify(bench: &Bench) {
     let secrets = bench.behind.office.layout().secrets(ornis_module::Owner::Ornis);
@@ -614,25 +572,5 @@ fn follow(
         has_ended,
         looks,
         thread: Some(std::thread::spawn(go_on)),
-    }
-}
-
-/// Write what the updater leaves of each service, and that every one is ready.
-fn host_services(world: &World) {
-    let computer = &world.rotating.computer;
-    for service in computer.installation.services() {
-        let file = computer.installation.layout().hosted(&service.name);
-        let made = std::fs::create_dir_all(file.parent().expect("a folder"));
-        let hosted = serde_json::to_vec(&service.hosted).expect("JSON");
-        made.and_then(|()| std::fs::write(file, hosted)).expect("written");
-        if let Some(settings) = &service.hosted.settings {
-            let made = std::fs::create_dir_all(settings.file.parent().expect("a folder"));
-            let written = br#"{"version":1,"settings":{}}"#;
-            made.and_then(|()| std::fs::write(&settings.file, written))
-                .expect("written");
-        }
-        let mark = service.hosted.ready_mark();
-        let made = std::fs::create_dir_all(mark.parent().expect("a folder"));
-        made.and_then(|()| std::fs::write(mark, b"")).expect("written");
     }
 }

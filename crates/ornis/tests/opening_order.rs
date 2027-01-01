@@ -13,6 +13,7 @@ use ornis::opening::NotOpened;
 use ornis::run::STOPPED;
 use ornis_access::{ConfirmedAction, FreshSignIn};
 use ornis_clock::Clock;
+use ornis_durable::{Disk, FileName, SystemDisk};
 use std::time::Duration;
 use support::{Program, folders};
 
@@ -84,4 +85,31 @@ fn net_1_6_a_stop_in_the_same_moment_wins_and_what_was_asked_is_not_begun() {
     assert_eq!((code, desk.last()), (STOPPED, None));
     let started = program.messages();
     assert_eq!(started.iter().filter(|message| message.contains("started")).count(), 1);
+}
+
+/// The console of the run before may still start a service, which holds the lock and has no journal: what a person asked for waits for
+/// the end of that, and does not end as failed because of it.
+#[test]
+fn adm_7_1_what_is_asked_for_while_the_lock_is_held_waits_for_it() {
+    let program = Program::new();
+    let folders = folders("opening-held", Some("language = \"en\"\n"));
+    let desk = program.openings.clone();
+    let mut runtime = tokio::runtime::Builder::new_current_thread();
+    let runtime = runtime.enable_all().build().expect("a runtime");
+    let stop = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let lock = FileName::new(ornis_task::LOCK_FILE).expect("a name");
+        let held = SystemDisk::new(&folders.state).lock(&lock).expect("no failure");
+        let held = held.expect("no task runs");
+        order(&desk, ConfirmedAction::OpenToDevices).expect("asked");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(desk.last(), None, "it waits");
+        drop(held);
+        while desk.last().is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let (code, _) = runtime.block_on(program.run(&folders, "en", stop));
+    // This computer has no office door, and that is the only reason.
+    assert_eq!((code, desk.last()), (STOPPED, Some(Err(NotOpened::Unreadable))));
 }

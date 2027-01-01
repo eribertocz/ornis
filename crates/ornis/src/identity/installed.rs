@@ -1,10 +1,11 @@
 //! The people and the bundled provider of an installation of the office door, joined while `ornis` runs.
 
 use crate::identity::connection::clients_of;
+use crate::identity::outbox::Mails;
 use crate::identity::provider_way::Reached;
 use crate::identity::{
-    Codes, MakePreparation, OfficeProvider, Outbox, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService,
-    PeopleWatch, ProviderAddress, ProviderRun, Shared, client_secret, letters, tell,
+    Codes, MakePreparation, OfficeProvider, OwnSecrets, PeopleAssistants, PeopleFile, PeopleService, PeopleWatch,
+    ProviderAddress, ProviderRun, Shared, client_secret, letters, tell,
 };
 use crate::mail_way::{MailWay, mail_of};
 use crate::network::Change;
@@ -25,7 +26,7 @@ use ornis_local_call::Caller;
 use ornis_mail::Addresses;
 use ornis_module::{Installation, Owner};
 use ornis_names::{Service, ServiceName};
-use ornis_notices::{Board, Letter, Mail, Person};
+use ornis_notices::{Board, Mail};
 use ornis_one_time_link::Links;
 use ornis_outbound::{Endpoint, List, OtherHosts, Outbound, system_tls};
 use ornis_random::{Randomness, TaskIdentifier};
@@ -71,13 +72,6 @@ pub struct Places {
 
 /// What the people and their tasks share, the provider as a service and in a preparation, and the way to it.
 type Provided = (Shared, Arc<ProviderRun>, MakePreparation, Arc<dyn LocalProvider>);
-
-/// The mails of the people that wait, and the way of each one, when a mail server is configured.
-#[derive(Clone)]
-struct Mails {
-    waiting: Sender<Vec<(Person, Letter)>>,
-    way: Arc<dyn Mail>,
-}
 
 /// The people and the provider of one installation.
 pub struct Installed {
@@ -211,9 +205,7 @@ impl Places {
         let way = |server: &_| Arc::new(MailWay::new(outbound, server, tls)) as Arc<dyn ornis_mail::Way>;
         let secrets = SystemDisk::new(&folder);
         let mail = mail_of(&self.configuration, &secrets, way, addresses, self.clock.clone())?;
-        let way: Arc<dyn Mail> = Arc::new(mail);
-        let waiting = Outbox::new(way.clone()).start().ok()?;
-        Some(Mails { waiting, way })
+        Mails::start(Arc::new(mail)).ok()
     }
 
     /// The people of `shared`, whose tasks `engine` runs.

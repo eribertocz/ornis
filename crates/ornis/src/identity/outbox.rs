@@ -17,6 +17,21 @@ const MOST_WAITING: usize = 1_000;
 /// A mail to a person.
 type Addressed = (Person, Letter);
 
+/// The mails of the people while a mail server is configured: those that wait, and the way of one that is sent now.
+#[derive(Clone)]
+pub(super) struct Mails {
+    pub waiting: Sender<Vec<Addressed>>,
+    pub way: Arc<dyn Mail>,
+}
+
+impl Mails {
+    /// Send what comes through `way`, for as long as the result is kept.
+    pub fn start(way: Arc<dyn Mail>) -> std::io::Result<Self> {
+        let waiting = Outbox::new(way.clone()).start()?;
+        Ok(Self { waiting, way })
+    }
+}
+
 /// The mails that wait.
 pub struct Outbox {
     mail: Arc<dyn Mail>,

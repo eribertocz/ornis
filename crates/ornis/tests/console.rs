@@ -15,6 +15,7 @@ use ornis_durable::Disk;
 use ornis_notices::Cause;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use std::time::Duration;
 use support::restores::World;
 use support::{Bench, body};
 
@@ -441,4 +442,42 @@ fn eng_1_15_no_secret_is_in_a_line_nor_in_a_file_of_the_state() {
     {
         assert!(!text.contains(secret.as_str()), "{secret} in {text}");
     }
+}
+
+/// With the real entrance of a company, whose clock is 2 minutes behind.
+#[test]
+fn adm_1_8_case_18c_a_company_confirms_with_a_sign_in_that_is_later_than_the_one_that_opened_the_session() {
+    let world = World::new("console-company");
+    support::configured::of_a_company(&world);
+    let bench = Bench::of(world);
+    let seconds = || {
+        let now = bench.now() - Duration::from_secs(120);
+        json!(now.duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_secs())
+    };
+    let signs_in_at = |instant: &Value| {
+        bench
+            .provider
+            .known()
+            .claims
+            .insert("auth_time".to_owned(), instant.clone());
+    };
+    let first = seconds();
+    signs_in_at(&first);
+    let mut eva = bench.enter("eva");
+    bench.clock.advance(Duration::from_secs(120));
+    let order = ("POST", "/api/1/uninstall");
+    let refused = bench.give_confirmed((&mut eva, "eva"), order, None).expect("no task");
+    assert_eq!(
+        (&refused["state"], &refused["problem"]["code"]),
+        (&json!("refused"), &json!("ORN_ACS_CONFIRMATION_REQUIRED")),
+        "the sign-in that opened the session: {refused}"
+    );
+    assert_eq!(bench.actions(0).iter().filter(|action| *action == "backup").count(), 0);
+    // `confirm` takes two seconds more: the clock of the company goes on with that of `ornis`.
+    bench.clock.advance(Duration::from_secs(1));
+    signs_in_at(&seconds());
+    let task = bench
+        .give_confirmed((&mut eva, "eva"), order, None)
+        .expect_err("a task");
+    assert_eq!(bench.ended(&eva, &task)["state"], "finished");
 }

@@ -18,7 +18,7 @@ fn office(test: &str) -> Bench {
     let world = World::new(&format!("people-{test}"));
     world.add("leo", Assignment::Administrator);
     world.add("lucia", Assignment::Reader);
-    support::open_to_others(&world);
+    support::configured::open_to_others(&world);
     Bench::of(world)
 }
 
@@ -395,8 +395,8 @@ fn mailed(bench: &Bench, browser: &Browser) -> Value {
 #[test]
 fn acs_6_2_and_acs_6_5_case_17h_a_link_goes_by_mail_to_its_person_and_is_on_the_screen_all_the_same() {
     let world = World::new("console-mailed");
-    support::open_to_others(&world);
-    support::send_mail(&world);
+    support::configured::open_to_others(&world);
+    support::configured::send_mail(&world);
     let bench = Bench::of(world);
     let mut eva = bench.enter("eva");
     assert_eq!(bench.read(&eva, "/api/1/people")["mail"], true);
@@ -455,9 +455,9 @@ fn acs_6_2_and_acs_6_5_case_17h_a_link_goes_by_mail_to_its_person_and_is_on_the_
 #[test]
 fn acs_6_2_case_17h_with_an_own_domain_the_mail_has_only_the_link() {
     let world = World::new("console-mailed-domain");
-    support::open_to_others(&world);
-    support::send_mail(&world);
-    support::with_domain(&world);
+    support::configured::open_to_others(&world);
+    support::configured::send_mail(&world);
+    support::configured::with_domain(&world);
     let bench = Bench::of(world);
     let eva = bench.enter("eva");
     let invitation = mailed(&bench, &eva);

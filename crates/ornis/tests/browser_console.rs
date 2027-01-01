@@ -97,7 +97,7 @@ fn world(kind: Option<&str>) -> World {
     match kind {
         Some("office") => {
             world.add("leo", Assignment::Administrator);
-            support::open_to_others(&world);
+            support::configured::open_to_others(&world);
         }
         Some("bare") => {
             for file in ["record.jsonl", "record-head.json"] {

@@ -20,26 +20,26 @@ use ornis_console::{Fresh, Look, NotSignedIn, Person, Returned, SignedIn};
 use ornis_durable::SimulatedDisk;
 use ornis_identity::Attempt;
 use ornis_identity::encoding::query_value;
-use ornis_identity::exchange::{Answer, AnyProvider, NoAnswer, Request};
+use ornis_identity::exchange::{Answer, AnyProvider, LocalProvider, NoAnswer, Request};
 use ornis_random::SystemRandomness;
 use restores::{ISSUER, World};
 use serde_json::json;
 use signing::Provider;
 use std::net::IpAddr;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const CONSOLE: &str = "https://tejidos-admin.local:7443";
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A way to the provider that counts what renews a session.
+/// A way to the provider that counts what renews a session, and that a test may hold.
 #[derive(Clone)]
-struct Counted(Provider, Arc<AtomicUsize>);
+struct Counted(Provider, Arc<AtomicUsize>, Arc<Mutex<()>>);
 
 impl Counted {
     fn new(provider: &Provider) -> Self {
-        Self(provider.clone(), Arc::default())
+        Self(provider.clone(), Arc::default(), Arc::default())
     }
 
     fn renewed(&self) -> usize {
@@ -54,9 +54,17 @@ impl AnyProvider for Counted {
         condition: &(dyn Fn(IpAddr) -> bool + Sync),
         request: &Request,
     ) -> Result<Answer, NoAnswer> {
+        drop(self.2.lock().expect("no panic"));
         let renews = String::from_utf8_lossy(&request.body).contains("refresh_token");
         self.1.fetch_add(usize::from(renews), Ordering::SeqCst);
         AnyProvider::exchange(&self.0, address, condition, request)
+    }
+}
+
+impl LocalProvider for Counted {
+    fn exchange(&self, request: &Request) -> Result<Answer, NoAnswer> {
+        drop(self.2.lock().expect("no panic"));
+        LocalProvider::exchange(&self.0, request)
     }
 }
 
@@ -112,9 +120,10 @@ fn bundled(test: &str) -> Door {
     let clock = world.rotating.computer.clock.clone();
     let provider = Provider::new(ISSUER, ornis_identity::CONSOLE_CLIENT, Arc::new(clock.clone()));
     let people = world.start().people();
-    let entrance = Bundled::new(people, Arc::new(provider.clone()), CONSOLE, Arc::new(clock.clone()));
+    let ways = (Counted::new(&provider), Counted::new(&provider));
+    let entrance = Bundled::new(people, Arc::new(ways.0.clone()), CONSOLE, Arc::new(clock.clone()));
     Door {
-        ways: (Counted::new(&provider), Counted::new(&provider)),
+        ways,
         entrance: Box::new(entrance),
         provider,
         clock,
@@ -355,6 +364,40 @@ fn adm_1_4_a_slow_sign_in_holds_no_session_of_a_company() {
     door.clock.advance(MINUTE * 5);
     assert!(door.looks(&eva).is_some());
     assert_eq!((door.ways.0.renewed(), door.ways.1.renewed()), (signs_in, 1));
+}
+
+/// Somebody waits at the way of those who sign in, which answers nothing: whoever works goes on at once (the other way).
+#[test]
+fn adm_1_4_whoever_works_waits_for_nobody_who_signs_in() {
+    for door in [bundled("held-way"), of_company("held-way")] {
+        door.provider.known().gives_refresh = true;
+        let eva = door.enters("eva");
+        let (attempt, entrance) = (Door::attempt(), &door.entrance);
+        let (state, code) = door.comes_back(&attempt, None, "eva");
+        let held = door.ways.0.2.lock().expect("no panic");
+        std::thread::scope(|scope| {
+            let waits = scope.spawn(|| {
+                let returned = Returned {
+                    state: &state,
+                    code: &code,
+                };
+                entrance.finish(&attempt, &returned).is_ok()
+            });
+            // The token of the company ended: it is renewed through the other way.
+            door.clock.advance(MINUTE * 5);
+            let (told, heard) = std::sync::mpsc::channel();
+            let eva = &eva;
+            scope.spawn(move || {
+                let looked = entrance.look(eva, Look::Changing);
+                let _heard = told.send(looked.is_ok_and(|person| person.is_some()));
+            });
+            let goes_on = heard.recv_timeout(Duration::from_secs(10));
+            let was_waiting = !waits.is_finished();
+            drop(held);
+            assert_eq!((goes_on, was_waiting), (Ok(true), true));
+            waits.join().expect("no panic");
+        });
+    }
 }
 
 /// A provider that changes its key without another name, or that moves the address of its tokens: the second try is right, and nobody
