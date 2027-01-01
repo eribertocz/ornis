@@ -20,6 +20,14 @@ export function taskAt(kind, done, over = {}) {
 export const finishedBackup = () =>
   taskAt("backup", 5, { state: "finished", seconds_left: null, ended: at("23T10:44"), backup: { bytes: 5900000000, folder: { label: "Copias", place: "E:" } } });
 
+/** The last backup before uninstalling, and the step that is left on a computer of `system` (ADM-8.1). */
+const readyToUninstall = (system) => ({
+  ...taskAt("backup", 5, { state: "finished", seconds_left: null, ended: at("23T10:44") }),
+  kind: "uninstall",
+  steps: [{ step: "backup", state: "done", parameters: {} }],
+  last_step: { folder: { label: "Copias", place: "E:" }, system },
+});
+
 /** The way to other devices, finished, with the recommendation of the sketch. */
 export function finishedDevices() {
   const task = taskAt("devices", 4, { state: "finished", seconds_left: null, ended: at("23T10:44") });
@@ -67,6 +75,8 @@ export const STORIES = {
   diagnostic: ["/other-tasks/report", () => undefined],
   task: [`/tasks/${TASK}`, () => undefined],
   "task-finished": [`/tasks/${TASK}`, (server) => server.answer("getTask", finishedBackup())],
+  "uninstall-last-step": [`/tasks/${TASK}`, (server) => server.answer("getTask", readyToUninstall("windows"))],
+  "uninstall-last-step-linux": [`/tasks/${TASK}`, (server) => server.answer("getTask", readyToUninstall("linux"))],
   "loading-failed": ["/", (server) => server.refuse("getInstallation", "Failed")],
   "session-ended": ["/", (server) => server.refuse("getSession", "SignInRequired")],
   "not-administrator": ["/", (server) =>
