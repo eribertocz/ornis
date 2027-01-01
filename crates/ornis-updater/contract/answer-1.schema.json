@@ -41,6 +41,7 @@
         "folder-not-mounted-at-start",
         "folder-refused",
         "folder-taken",
+        "folder-without-backups",
         "invalid",
         "kept",
         "name-taken",

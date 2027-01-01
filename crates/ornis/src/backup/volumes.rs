@@ -3,7 +3,7 @@
 use ornis_durable::{
     Disk, DiskError, FileName, Room, RoomSource, SimulatedDisk, SimulatedRoom, SystemDisk, SystemRoom,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -83,25 +83,39 @@ type Simulated = (SimulatedDisk, SimulatedRoom);
 
 /// Those of a computer in memory, for tests. Its copies are the same.
 #[derive(Clone, Default)]
-pub struct SimulatedVolumes(Arc<Mutex<BTreeMap<PathBuf, Simulated>>>);
+pub struct SimulatedVolumes(Arc<Mutex<Connected>>);
+
+/// The folders that are there, and every path that was looked at.
+#[derive(Default)]
+struct Connected {
+    folders: BTreeMap<PathBuf, Simulated>,
+    seen: BTreeSet<PathBuf>,
+}
 
 impl SimulatedVolumes {
-    fn known(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Simulated>> {
+    fn known(&self) -> MutexGuard<'_, Connected> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Connect a disk with the folder of the backups of `chosen`, which takes the place of any other.
     pub fn connect(&self, chosen: impl Into<PathBuf>, disk: SimulatedDisk, room: SimulatedRoom) {
-        self.known().insert(chosen.into(), (disk, room));
+        self.known().folders.insert(chosen.into(), (disk, room));
     }
 
     /// Take the disk of `chosen` out.
     pub fn take_out(&self, chosen: &Path) {
-        self.known().remove(chosen);
+        self.known().folders.remove(chosen);
+    }
+
+    /// Every path that was looked at until now.
+    pub fn seen(&self) -> BTreeSet<PathBuf> {
+        self.known().seen.clone()
     }
 
     fn of(&self, chosen: &Path) -> Result<Simulated, DiskError> {
-        self.known().get(chosen).cloned().ok_or(DiskError::Missing)
+        let mut known = self.known();
+        known.seen.insert(chosen.to_owned());
+        known.folders.get(chosen).cloned().ok_or(DiskError::Missing)
     }
 }
 

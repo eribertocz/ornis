@@ -81,6 +81,12 @@ impl Behind {
         })
     }
 
+    /// Whether the text of `folder`, which a browser sent, is that of a folder of a person: it is asked before anything looks at it.
+    pub(super) fn check_path(&self, folder: &Path) -> Result<(), Refusal> {
+        let doors = &self.own_backups()?.doors;
+        doors.check_path(folder).map_err(|error| not_allowed(&error))
+    }
+
     /// The disks that are there, but `others`, and those of the system only when `with_system`.
     pub(super) fn choices(&self, others: Option<&Path>, with_system: bool) -> Vec<Value> {
         let disks = self.disks.connected().into_iter();
@@ -233,12 +239,17 @@ pub(super) fn count(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Res
 /// Whether `changeBackupSettings` is confirmed: for another folder, or for fewer.
 pub(super) fn confirms(behind: &Arc<Behind>, call: &Call) -> Result<bool, Refusal> {
     let changed = behind.changed(body(call)?)?;
+    if let Some(folder) = &changed.folder {
+        behind.check_path(folder)?;
+    }
     Ok(changed.folder.is_some() || changed.is_fewer)
 }
 
 /// `changeBackupSettings`.
 pub(super) fn change(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
     let changed = behind.changed(body(call)?)?;
+    // No task that writes the configuration too is between the reading and the writing of it, and no permission moves beside one.
+    let _alone = behind.alone()?;
     let needed = [
         (changed.folder.is_some(), ConfirmedAction::ChangeBackupFolder),
         (changed.is_fewer, ConfirmedAction::KeepFewerBackups),
@@ -258,7 +269,11 @@ pub(super) fn change(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -
         })?,
         None => None,
     };
-    write(behind, call, &changed)?;
+    write(behind, call, &changed).inspect_err(|_| {
+        if changed.folder.is_some() {
+            backups.doors.allow_again();
+        }
+    })?;
     let (now, maker) = (backups.keep.now(), behind.maker.as_ref());
     backups.keep.set(Kept {
         daily: changed.daily.map_or(now.daily, |daily| kept_of(daily, 0).daily),
@@ -283,10 +298,8 @@ pub(super) fn note_of(key: Key) -> Value {
     json!({ "text": key.identifier(), "parameters": {} })
 }
 
-/// Write `changed` in the configuration, with an entry for each key.
+/// Write `changed` in the configuration, with an entry for each key. Whoever calls it holds the lock of the tasks.
 fn write(behind: &Behind, call: &Call, changed: &Changed) -> Result<(), Refusal> {
-    // No task that writes the configuration too is between the reading and the writing of it.
-    let _alone = behind.alone()?;
     let keys = [
         (changed.folder.is_some(), BACKUP_FOLDER),
         (changed.daily.is_some(), BACKUP_DAILY),

@@ -98,6 +98,8 @@ pub enum Usage {
     Backups,
     /// The copy outside of the seals.
     Seals,
+    /// The backups of another folder, which are only read (BKP-5.1).
+    ReadBackups,
 }
 
 /// A secret that the updater makes or receives. `ornis` keeps no copy (PRC-5.7).

@@ -190,4 +190,13 @@ impl Ground for LinuxGround {
     ) -> Result<bool, SystemError> {
         crate::linux_chosen::make_inside(chosen, inside)
     }
+
+    fn let_read_inside(
+        &self,
+        chosen: &Path,
+        inside: &Inside<'_>,
+        is_one: &dyn Fn(&str) -> bool,
+    ) -> Result<bool, SystemError> {
+        crate::linux_reading::let_read(chosen, inside, is_one)
+    }
 }

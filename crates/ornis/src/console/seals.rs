@@ -77,6 +77,15 @@ impl Behind {
         self.seals.as_ref().ok_or(Refusal::failed())
     }
 
+    /// What `change` chooses, when its folder is one of a person by its text.
+    fn chosen_by(&self, change: Change) -> Result<Chosen, Refusal> {
+        let chosen = chosen_of(change, &self.configuration()?)?;
+        if let Chosen::Copy(Kind::Folder(folder)) = &chosen {
+            self.check_path(folder)?;
+        }
+        Ok(chosen)
+    }
+
     /// The installed modules that seal, by their names, which have no copy in the folder of a person (BKP-4.5).
     fn without_copy(&self) -> Vec<String> {
         // The updater gives a module its folder from the version whose sheet asks for it: in this one none has it.
@@ -123,7 +132,7 @@ pub(super) fn read(behind: &Arc<Behind>, _: &Call, _: Option<&Fresh>) -> Result<
 /// Whether `chooseSeals` is confirmed: always, when it can be done.
 pub(super) fn confirms(behind: &Arc<Behind>, call: &Call) -> Result<bool, Refusal> {
     behind.sealing()?;
-    chosen_of(body(call)?, &behind.configuration()?).map(|_| true)
+    behind.chosen_by(body(call)?).map(|_| true)
 }
 
 /// `chooseSeals`: it is tried first, and only then written and followed.
@@ -132,7 +141,7 @@ pub(super) fn choose(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -
     let seals = behind.sealing()?;
     let change: Change = body(call)?;
     let choice = change.choice.clone();
-    let chosen = chosen_of(change, &behind.configuration()?)?;
+    let chosen = behind.chosen_by(change)?;
     let action = ConfirmedAction::ChangeOutsideCopy;
     let authorized = behind.entrance.authorize(action, &call.person, fresh)?;
     // No task that writes the configuration too is between the reading and the writing of it.

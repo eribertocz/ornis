@@ -118,3 +118,65 @@ fn prc_5_2_cases_22l_and_22m_only_a_disk_with_owners_that_is_there_at_every_star
     assert!(disk.place.join("ornis-backups").exists());
     drop(disk);
 }
+
+/// Run `program` as the account of `ornis`: whether it ended well.
+fn as_ornis(program: &str, path: &Path) -> bool {
+    let mut command = std::process::Command::new("setpriv");
+    let account = ["--reuid=ornis", "--regid=ornis", "--clear-groups", program];
+    command.args(account).arg(path);
+    command
+        .stdout(std::process::Stdio::null())
+        .status()
+        .expect("ran")
+        .success()
+}
+
+#[test]
+#[ignore = "it mounts disks in this computer: `just system` runs it"]
+fn prc_5_2_case_29d_only_the_backups_of_another_folder_are_read_and_nothing_else_changes() {
+    let layout = Layout::linux(Path::new("/"));
+    let services = support::installation_in(layout.clone()).services();
+    let installed = Installed(Systemd::new(layout), services);
+    let Installed(manager, services) = &installed;
+    manager.install(services).expect("installed");
+    let let_read = |chosen: &Path| {
+        let inside = Inside {
+            name: "ornis-backups",
+            services,
+            may_be_chosen: &|_| true,
+        };
+        LinuxGround.let_read_inside(chosen, &inside, &|name| name.starts_with("ornis-backup-"))
+    };
+    // A disk that is there only now serves to read.
+    let disk = Disk::new("read", "mkfs.ext4");
+    disk.mount();
+    assert_eq!(let_read(&disk.place), Ok(false));
+    assert!(!disk.place.join("ornis-backups").exists(), "nothing is made");
+    let folder = disk.place.join("ornis-backups");
+    let closed = |mode| std::fs::Permissions::from_mode(mode);
+    std::fs::create_dir(&folder).expect("made");
+    let names = ["ornis-backup-1", "other", "ornis-backup-2", "ornis-backup-3"];
+    let [backup, other, link, twice] = names.map(|name| folder.join(name));
+    let outside = disk.place.join("outside");
+    for file in [&backup, &other, &outside] {
+        std::fs::write(file, "x").expect("written");
+        std::fs::set_permissions(file, closed(0o600)).expect("closed");
+    }
+    std::os::unix::fs::symlink(&outside, &link).expect("linked");
+    std::fs::hard_link(&other, &twice).expect("linked");
+    std::fs::set_permissions(&folder, closed(0o700)).expect("closed");
+    assert!(!as_ornis("cat", &backup));
+    assert_eq!(let_read(&disk.place), Ok(true));
+    assert_eq!(let_read(&disk.place), Ok(true), "again");
+    assert!(as_ornis("cat", &backup) && as_ornis("ls", &folder));
+    for closed in [&other, &link, &twice, &outside] {
+        assert!(!as_ornis("cat", closed), "{}", closed.display());
+    }
+    assert!(!as_ornis("rm", &backup), "only to read");
+    for (path, mode) in [(&other, 0o600), (&outside, 0o600)] {
+        let found = std::fs::metadata(path).expect("there");
+        assert_eq!((found.uid(), found.mode() & 0o777), (0, mode));
+    }
+    assert_eq!(std::fs::metadata(&backup).expect("there").uid(), 0, "its owner stays");
+    drop(disk);
+}

@@ -447,7 +447,8 @@
             "usage": {
               "enum": [
                 "backups",
-                "seals"
+                "seals",
+                "read-backups"
               ]
             }
           }

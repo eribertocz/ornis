@@ -3443,7 +3443,7 @@
     "/api/1/restore/files": {
       "get": {
         "operationId": "getRestoreFiles",
-        "summary": "The backups and the archives of a folder of the computer of Ornis that may be restored (BKP-5.1); without `folder`, that of the backups. The folder is allowed as that of the backups (PRC-5.2), and only the files of its `ornis-backups` with a name of BKP-2.1 are listed: no other name of a disk is ever in the answer. A folder that is not allowed is answered as one without files.",
+        "summary": "The backups and the archives of a folder of the computer of Ornis that may be restored (BKP-5.1); without `folder`, that of the backups. The folder is allowed only to be read (PRC-5.2), and only the files of its `ornis-backups` with a name of BKP-2.1 are listed: no other name of a disk is ever in the answer. A folder that is not allowed is answered as one without files.",
         "x-permission": {
           "roles": [
             "administrator"

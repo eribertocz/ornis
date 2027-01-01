@@ -130,6 +130,61 @@ fn bkp_5_1_only_the_backups_of_a_folder_are_listed_and_a_wrong_key_is_told() {
 }
 
 #[test]
+fn bkp_5_1_and_prc_5_2_case_29d_another_folder_is_only_read_and_a_wrong_path_opens_nothing() {
+    let bench = Bench::new("restore-other-folder");
+    let eva = bench.enter("eva");
+    let (in_use, _) = back_up(&bench, &eva);
+    let computer = &bench.world.rotating.computer;
+    computer.done();
+    let other = if cfg!(windows) { r"E:\copies" } else { "/mnt/other" };
+    let (disk, room) = (computer.disk.clone(), computer.room.clone());
+    computer.volumes.connect(other, disk.clone(), room.clone());
+    let look = |folder: &str| {
+        let folder: String = folder.bytes().map(|byte| format!("%{byte:02X}")).collect();
+        bench.read(&eva, &format!("/api/1/restore/files?folder={folder}"))["files"].clone()
+    };
+    assert_eq!(look(other).as_array().map(Vec::len), Some(1));
+    assert_eq!(computer.done(), [format!("let read {other:?}")], "and nothing else");
+    assert_eq!(bench.read(&eva, "/api/1/backups/settings")["in_use"], in_use.as_str());
+    let (seen, wrong) = (
+        computer.volumes.seen(),
+        [
+            r"\\host\share",
+            r"\\?\C:\x",
+            r"\\.\pipe\x",
+            "mnt/other",
+            "/mnt/../mnt/other",
+            "//host/../share",
+        ],
+    );
+    for wrong in wrong {
+        computer.volumes.connect(wrong, disk.clone(), room.clone());
+        assert_eq!(look(wrong), json!([]), "{wrong}");
+        let content = json!({ "folder": wrong, "file": "x", "recovery": "a", "check_code": "b" });
+        assert_eq!(
+            bench.give(&eva, ("POST", "/api/1/restore/check"), Some(content)).status,
+            404
+        );
+        for (path, content) in [
+            (
+                "/api/1/backups/settings",
+                json!({ "folder": wrong, "daily": 7, "weekly": 4 }),
+            ),
+            ("/api/1/backups/seals", json!({ "choice": "folder", "folder": wrong })),
+        ] {
+            let refused = bench.give(&eva, ("PUT", path), Some(content));
+            assert_eq!(
+                (refused.status, &body(&refused)["code"]),
+                (409, &json!("ORN_PRC_FOLDER_REFUSED")),
+                "{wrong}"
+            );
+        }
+    }
+    assert_eq!(computer.volumes.seen(), seen, "nothing was opened");
+    assert_eq!(computer.done(), Vec::<String>::new(), "nor asked of the updater");
+}
+
+#[test]
 fn bkp_5_2_and_bkp_5_5_case_16_a_restore_and_its_undo_are_ordered_from_the_console() {
     let bench = Bench::new("restore-undo");
     let mut eva = bench.enter("eva");

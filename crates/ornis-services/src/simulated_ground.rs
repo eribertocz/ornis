@@ -15,6 +15,9 @@ struct State {
     foreign: Vec<PathBuf>,
     secrets: BTreeMap<PathBuf, (Owner, Vec<u8>)>,
     inside: Vec<PathBuf>,
+    /// The folders with backups of a person, and those that `ornis` was let read.
+    with_backups: BTreeSet<PathBuf>,
+    readable: BTreeSet<PathBuf>,
     filled: Vec<PathBuf>,
     held: BTreeMap<PathBuf, String>,
     spellings: BTreeMap<PathBuf, PathBuf>,
@@ -97,6 +100,24 @@ impl SimulatedGround {
     /// The secret files that another service reads too.
     pub fn opened(&self) -> BTreeSet<(PathBuf, ServiceName)> {
         self.state().opened.clone()
+    }
+
+    /// Let the folder `path` of a person have another one with backups.
+    pub fn put_backups(&self, path: impl Into<PathBuf>) {
+        self.state().with_backups.insert(path.into());
+    }
+
+    /// The folders that `ornis` was let read.
+    pub fn readable(&self) -> BTreeSet<PathBuf> {
+        self.state().readable.clone()
+    }
+
+    /// Whether `chosen` may not be chosen, by the path that the system gives for it.
+    fn is_closed(&self, chosen: &Path, inside: &Inside<'_>) -> bool {
+        let state = self.state();
+        let real = state.spellings.get(chosen).cloned().unwrap_or(chosen.to_owned());
+        let is_of_ornis = state.inside.iter().any(|made| real.starts_with(made));
+        is_of_ornis || !(inside.may_be_chosen)(&real)
     }
 
     /// The folders made inside those of a person.
@@ -234,18 +255,35 @@ impl Ground for SimulatedGround {
     ) -> Result<bool, SystemError> {
         self.power.change(|| {
             self.refuse_taken(chosen)?;
-            let mut state = self.state();
-            let real = state.spellings.get(chosen).cloned().unwrap_or(chosen.to_owned());
-            let is_of_ornis = state.inside.iter().any(|made| real.starts_with(made));
-            if is_of_ornis || !(inside.may_be_chosen)(&real) {
+            if self.is_closed(chosen, inside) {
                 return Err(SystemError::Taken(chosen.to_owned()));
             }
+            let mut state = self.state();
             let unfit = state.unfit.get(chosen).copied();
             if let Some(unfit) = unfit.filter(|unfit| *unfit != Unfit::NoOwners || !may_lack_owners) {
                 return Err(SystemError::Unfit(unfit));
             }
             state.inside.push(chosen.join(inside.name));
             Ok(unfit.is_none())
+        })
+    }
+    fn let_read_inside(
+        &self,
+        chosen: &Path,
+        inside: &Inside<'_>,
+        _is_one: &dyn Fn(&str) -> bool,
+    ) -> Result<bool, SystemError> {
+        self.power.change(|| {
+            self.refuse_taken(chosen)?;
+            if self.is_closed(chosen, inside) {
+                return Err(SystemError::Taken(chosen.to_owned()));
+            }
+            let (mut state, folder) = (self.state(), chosen.join(inside.name));
+            let is_there = state.with_backups.contains(chosen) || state.inside.contains(&folder);
+            if is_there {
+                state.readable.insert(folder);
+            }
+            Ok(is_there)
         })
     }
 }

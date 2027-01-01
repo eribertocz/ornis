@@ -214,14 +214,9 @@ impl Behind {
         Ok((source, bytes))
     }
 
-    /// The files of the folder of the backups in `folder`. One that `ornis` cannot read yet is allowed first, as that of the
-    /// backups (PRC-5.2); one that is not allowed has none.
+    /// The files of the folder of the backups in `folder`, which is allowed only to be read (PRC-5.2); one that is not allowed has none.
     pub(super) fn files_of(&self, folder: &Path) -> Vec<(FileName, u64)> {
-        let Some(doors) = self.backups.as_ref().map(|backups| &backups.doors) else {
-            return Vec::new();
-        };
-        let read = || doors.volumes.folder(folder).and_then(|disk| disk.files()).ok();
-        let allowed = || doors.allow(folder).ok().and_then(|_| read());
-        read().or_else(allowed).unwrap_or_default()
+        let backups = self.backups.as_ref();
+        backups.map_or_else(Vec::new, |backups| backups.doors.files_to_read(folder))
     }
 }

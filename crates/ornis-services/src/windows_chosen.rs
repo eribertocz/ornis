@@ -5,10 +5,10 @@ use crate::error::{SystemError, Unfit};
 use crate::ground::Inside;
 use crate::windows_ground::SYSTEM;
 use crate::windows_services::account;
-use ornis_module::ServiceName;
+use ornis_module::{Service, ServiceName};
 use ornis_windows::{Allowed, PinnedFolder, is_in_a_local_disk, own_sid, sid_of_account};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Every service of the computer.
 const ALL_SERVICES: &str = "S-1-5-80-0";
@@ -52,26 +52,50 @@ fn check_disk(folder: &PinnedFolder, may_lack_owners: bool) -> Result<bool, Syst
     }
 }
 
-/// Make the folder `inside` in `chosen`: see [`Ground::make_inside_a_disk`](crate::Ground::make_inside_a_disk).
-pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>, may_lack_owners: bool) -> Result<bool, SystemError> {
+/// The accounts of `services`, and that of every service.
+fn accounts_of(services: &[Service]) -> Result<Vec<String>, SystemError> {
+    let mut accounts = vec![ALL_SERVICES.to_owned()];
+    for service in services.iter().filter(|service| !service.role.is_of_the_system()) {
+        accounts.push(sid_of_account(&account(&service.name))?);
+    }
+    Ok(accounts)
+}
+
+/// Hold open every folder of `chosen`, when it may be chosen by the path that the system gives for it, which comes with them.
+fn pin_checked(chosen: &Path, inside: &Inside<'_>) -> Result<(Vec<PinnedFolder>, PathBuf), SystemError> {
     let refused = || SystemError::Taken(chosen.to_owned());
     if !is_in_a_local_disk(chosen) {
         return Err(refused());
     }
-    let mut accounts = vec![ALL_SERVICES.to_owned()];
-    for service in inside
-        .services
-        .iter()
-        .filter(|service| !service.role.is_of_the_system())
-    {
-        accounts.push(sid_of_account(&account(&service.name))?);
+    let pinned = pin(chosen, &accounts_of(inside.services)?).ok_or_else(refused)?;
+    let real = pinned.last().ok_or_else(refused)?.path()?;
+    if (inside.may_be_chosen)(&real) {
+        Ok((pinned, real))
+    } else {
+        Err(refused())
     }
-    let pinned = pin(chosen, &accounts).ok_or_else(refused)?;
+}
+
+/// Let `ornis` read the folder `inside` of `chosen`: see [`Ground::let_read_inside`](crate::Ground::let_read_inside).
+pub(crate) fn let_read(
+    chosen: &Path,
+    inside: &Inside<'_>,
+    _is_one: &dyn Fn(&str) -> bool,
+) -> Result<bool, SystemError> {
+    let (_pinned, real) = pin_checked(chosen, inside)?;
+    let found = match PinnedFolder::open(&chosen.join(inside.name), false) {
+        Ok(found) => found,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::InvalidData) => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    Ok(found.path()? == real.join(inside.name))
+}
+
+/// Make the folder `inside` in `chosen`: see [`Ground::make_inside_a_disk`](crate::Ground::make_inside_a_disk).
+pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>, may_lack_owners: bool) -> Result<bool, SystemError> {
+    let refused = || SystemError::Taken(chosen.to_owned());
+    let (pinned, real) = pin_checked(chosen, inside)?;
     let last = pinned.last().ok_or_else(refused)?;
-    let real = last.path()?;
-    if !(inside.may_be_chosen)(&real) {
-        return Err(refused());
-    }
     let keeps_owners = check_disk(last, may_lack_owners)?;
     let is_new = match std::fs::create_dir(chosen.join(inside.name)) {
         Ok(()) => true,

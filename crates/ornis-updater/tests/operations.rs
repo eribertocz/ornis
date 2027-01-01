@@ -294,6 +294,46 @@ fn prc_5_2_case_22e_the_folder_of_the_backups_is_a_plain_one_of_a_disk() {
     assert_eq!(world.manager.allowed().len(), 1);
 }
 
+/// Operation 8 only to read, for a restore (BKP-5.1).
+#[test]
+fn prc_5_2_case_29d_another_folder_is_only_read_and_the_one_in_use_keeps_its_permission() {
+    let world = World::installed("only-read");
+    let disk = if cfg!(windows) { "C:" } else { "" };
+    let ask = |folder: &str, usage: &str| {
+        let operation = json!({ "kind": "allow-folder", "folder": format!("{disk}{folder}"), "usage": usage });
+        told(&world, &operation)
+    };
+    assert_eq!(ask("/mnt/disk", "backups"), done());
+    let (in_use, made) = (world.manager.allowed(), world.ground.inside());
+    assert_eq!(ask("/mnt/other", "read-backups"), refused("folder-without-backups"));
+    assert!(world.ground.readable().is_empty());
+    // A disk where nobody would make a backup serves to read one.
+    for (folder, unfit) in [
+        ("/mnt/other", None),
+        ("/mnt/exfat", Some(Unfit::NoOwners)),
+        ("/mnt/desktop", Some(Unfit::NotMountedAtStart)),
+    ] {
+        let folder_there = format!("{disk}{folder}");
+        world.ground.put_backups(&folder_there);
+        if let Some(unfit) = unfit {
+            world.ground.unfit(&folder_there, unfit);
+        }
+        assert_eq!(ask(folder, "read-backups"), done(), "{folder}");
+        assert!(
+            world
+                .ground
+                .readable()
+                .contains(&PathBuf::from(folder_there).join("ornis-backups"))
+        );
+    }
+    let own = world.layout().secrets(ACCIPITER).display().to_string();
+    for wrong in ["/etc", "/mnt/../etc", "mnt", &own] {
+        let operation = json!({ "kind": "allow-folder", "folder": wrong, "usage": "read-backups" });
+        assert_eq!(told(&world, &operation), refused("folder-refused"), "{wrong}");
+    }
+    assert_eq!((world.manager.allowed(), world.ground.inside()), (in_use, made));
+}
+
 /// The rule alone, against the ground in memory: the real disks are in `ornis-services`.
 #[test]
 fn prc_5_2_cases_22k_22l_and_22m_the_answer_says_which_disk_does_not_serve() {

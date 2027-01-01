@@ -180,7 +180,8 @@ impl Caller for Updater {
             }
             "open-for-ornis" => self.0.say(format!("open {}", operation["services"])),
             "allow-folder" => {
-                self.0.say(format!("allow {}", operation["folder"]));
+                let verb = ["allow", "let read"][usize::from(operation["usage"] == "read-backups")];
+                self.0.say(format!("{verb} {}", operation["folder"]));
                 if let Some(folder) = &locked(&self.0.computer).folder {
                     for (key, value) in folder.as_object().expect("an object") {
                         answer[key] = value.clone();

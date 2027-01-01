@@ -123,6 +123,8 @@ pub enum Usage {
     Backups,
     /// The copy outside of the seals.
     Seals,
+    /// The backups of another folder, which are only read: nothing is made, and no other permission changes (BKP-5.1).
+    ReadBackups,
 }
 
 impl Usage {
@@ -131,13 +133,14 @@ impl Usage {
         match self {
             Self::Backups => "backups",
             Self::Seals => "seals",
+            Self::ReadBackups => "read-backups",
         }
     }
 
     /// The folder that it makes inside the one chosen.
     pub const fn folder(self) -> &'static str {
         match self {
-            Self::Backups => "ornis-backups",
+            Self::Backups | Self::ReadBackups => "ornis-backups",
             Self::Seals => "ornis-seals",
         }
     }

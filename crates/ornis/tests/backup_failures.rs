@@ -11,7 +11,7 @@ mod support;
 use ornis::backup::{NotMade, RunningBackups, UNFINISHED};
 use ornis::state::State;
 use ornis_clock::{Clock, FixedClock, HourOfDay, Zone};
-use ornis_durable::{Disk, FileName, Room, SimulatedDisk, SimulatedRoom};
+use ornis_durable::{Disk, Fault, FileName, Room, SimulatedDisk, SimulatedRoom};
 use ornis_module::ServiceName;
 use ornis_notices::{Cause, Person, Role, Viewer};
 use ornis_record::{Action, Actor, NewEntry, Outcome, Record, Target};
@@ -394,6 +394,33 @@ fn bkp_1_7_case_6m_ornis_starts_again_at_the_quiet_hour_and_never_by_day() {
     assert_eq!(ornis.done_of("start ornis"), 0);
     ornis.world.clock.advance(Duration::from_secs(14 * 3600));
     ornis.until("the start", |ornis| ornis.done_of("start ornis") == 1);
+}
+
+/// A cut may leave the permission with a folder that was not used in the end.
+#[test]
+fn bkp_1_8_the_folder_in_use_is_allowed_again_at_a_start_and_only_once() {
+    let world = without_a_pause("again");
+    let allowed = format!("allow {CHOSEN:?}");
+    let mut ornis = Running::start(world, CHOSEN);
+    assert_eq!(ornis.done_of(&allowed), 0, "it can be written");
+    ornis.until("a backup", |ornis| ornis.backups.make_now(Actor::ORNIS));
+    ornis.until("it is made", |ornis| ornis.world.files().len() == 1);
+    let Running {
+        world, backups, state, ..
+    } = ornis;
+    backups.end();
+    drop(state);
+    world.disk.fault_at(0, Fault::RefuseAfter(0));
+    let mut ornis = Running::start(world, CHOSEN);
+    assert_eq!(ornis.done_of(&allowed), 1);
+    ornis.until("a look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+    ornis.until("it ends", |ornis| {
+        ornis.world.kept()["backups"]
+            .as_array()
+            .is_some_and(|all| all.len() == 2)
+    });
+    ornis.until("another look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+    assert_eq!(ornis.done_of(&allowed), 1, "no backup asks for it");
 }
 
 /// Each refusal of the updater leaves a line in its log: it is asked less and less.
