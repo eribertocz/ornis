@@ -7,15 +7,18 @@
 #[path = "support/console.rs"]
 mod support;
 
+use ornis::backup::{NotChosen, SimulatedVolumes, Unfinished, Volumes};
 use ornis::disks::{Disks, SimulatedDisks, SystemDisks, Where};
-use ornis::seals::RunningSeals;
-use ornis_clock::{HourOfDay, Zone};
+use ornis::seals::{Copies, Kind, RunningSeals};
+use ornis_clock::{HourOfDay, ManualClock, Zone};
 use ornis_configuration::{Configuration, OutsideCopy};
-use ornis_durable::{Room, SimulatedDisk, SimulatedRoom};
+use ornis_durable::{Disk, DiskError, Fault, FileName, Room, SimulatedDisk, SimulatedRoom};
 use ornis_module::Layout;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use support::{Bench, body};
 
 /// A folder of another disk, of the system where the test runs.
@@ -316,4 +319,174 @@ fn bkp_4_2_and_bkp_4_7_case_16c_the_recommended_choice_has_two_services_and_the_
     assert_eq!(again.in_use().last(), None);
     again.follow(&mut state, bench.now(), &zone.expect("a zone"));
     assert!(again.in_use().last().is_some());
+}
+
+/// A change of the settings, confirmed up to its last step.
+fn asks_for(bench: &Bench, folder: &str) -> support::Browser {
+    let eva = bench.enter("eva");
+    let asked = bench.give(&eva, SETTINGS, change(folder, 7, 4));
+    assert_eq!(asked.status, 403, "{}", body(&asked));
+    bench.world.rotating.computer.done();
+    eva
+}
+
+/// The folders that were given the permission since the last time, in their order.
+fn allowed(bench: &Bench) -> Vec<String> {
+    let done = bench.world.rotating.computer.done().into_iter();
+    done.filter_map(|done| done.strip_prefix("allow ").map(str::to_owned))
+        .collect()
+}
+
+fn quoted(folder: &str) -> String {
+    json!(folder).to_string()
+}
+
+/// The folders of a disk whose room is seen only once its folder is allowed.
+struct SeenLater(SimulatedVolumes, AtomicBool);
+
+impl Volumes for SeenLater {
+    fn folder(&self, chosen: &Path) -> Result<Arc<dyn Disk>, DiskError> {
+        self.0.folder(chosen)
+    }
+
+    fn room(&self, chosen: &Path) -> Result<Room, DiskError> {
+        if chosen == Path::new(OTHER) && !self.1.swap(true, Ordering::SeqCst) {
+            return Err(DiskError::Missing);
+        }
+        self.0.room(chosen)
+    }
+
+    fn create(&self, chosen: &Path, name: &FileName) -> Result<Box<dyn Unfinished>, DiskError> {
+        self.0.create(chosen, name)
+    }
+}
+
+#[test]
+fn bkp_1_8_a_folder_that_is_not_used_in_the_end_gives_the_permission_back() {
+    let bench = Bench::new("gives-back");
+    let computer = &bench.world.rotating.computer;
+    computer
+        .volumes
+        .connect(OTHER, SimulatedDisk::new(), room(u64::MAX / 4));
+    let in_use = bench.read(&bench.enter("eva"), "/api/1/backups/settings")["in_use"].clone();
+    let both = [quoted(OTHER), in_use.to_string()];
+    // The configuration is not written.
+    let mut eva = asks_for(&bench, OTHER);
+    bench.world.configuration.fault_at(0, Fault::Fail);
+    let refused = bench.confirm(&mut eva, "eva").expect("no task");
+    assert_eq!(refused["state"], "refused", "{refused}");
+    assert_eq!(allowed(&bench), both);
+    // Its room is seen only once it is allowed, and is too small.
+    let backup = body(&bench.give(&eva, ("POST", "/api/1/backups"), None));
+    bench.ended(&eva, backup["task"].as_str().expect("a task"));
+    computer.volumes.connect(OTHER, SimulatedDisk::new(), room(1));
+    let mut doors = bench.behind.backups.as_ref().expect("the backups").doors.clone();
+    doors.volumes = Arc::new(SeenLater(computer.volumes.clone(), AtomicBool::new(false)));
+    computer.done();
+    assert!(matches!(doors.try_folder(Path::new(OTHER)), Err(NotChosen::NoRoom(_))));
+    assert_eq!(allowed(&bench), both);
+    // Where its room is seen before, no permission moves at all.
+    assert!(doors.try_folder(Path::new(OTHER)).is_err());
+    assert_eq!(allowed(&bench), Vec::<String>::new());
+}
+
+#[test]
+fn adm_7_1_no_permission_of_a_folder_moves_while_a_task_runs() {
+    let bench = Bench::new("moves-nothing");
+    let computer = &bench.world.rotating.computer;
+    computer
+        .volumes
+        .connect(OTHER, SimulatedDisk::new(), room(u64::MAX / 4));
+    bench.folders.connect(OTHER, SimulatedDisk::new());
+    let seals = (
+        ("PUT", "/api/1/backups/seals"),
+        json!({ "choice": "folder", "folder": OTHER }),
+    );
+    for (order, content) in [(SETTINGS, change(OTHER, 7, 4).expect("a change")), seals] {
+        let mut eva = bench.enter("eva");
+        assert_eq!(bench.give(&eva, order, Some(content)).status, 403);
+        computer.done();
+        let lock = FileName::new("lock").expect("a name");
+        let held = bench.behind.engine.disk.lock(&lock).expect("the disk").expect("free");
+        let refused = bench.confirm(&mut eva, "eva").expect("no task");
+        assert_eq!(refused["problem"]["code"], "ORN_ADM_BUSY", "{refused}");
+        assert_eq!(allowed(&bench), Vec::<String>::new(), "{order:?}");
+        drop(held);
+    }
+}
+
+#[test]
+fn bkp_4_4_a_folder_of_the_seals_that_is_written_only_after_a_start_waits_for_it_and_another_gives_the_permission_back()
+{
+    let first = if cfg!(windows) { r"E:\first" } else { "/mnt/first" };
+    let bench = Bench::new("seals-permission");
+    let order = ("PUT", "/api/1/backups/seals");
+    let choose = |folder: &str| {
+        let mut eva = bench.enter("eva");
+        bench.world.rotating.computer.done();
+        let content = Some(json!({ "choice": "folder", "folder": folder }));
+        bench
+            .give_confirmed((&mut eva, "eva"), order, content)
+            .expect("no task")
+    };
+    // A unit of Linux sees it and may not write in it yet.
+    bench.folders.connect(first, SimulatedDisk::new());
+    bench.folders.close(first, true);
+    let done = choose(first);
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(allowed(&bench), [quoted(first)]);
+    let eva = bench.enter("eva");
+    let seals = bench.read(&eva, "/api/1/backups/seals");
+    assert_eq!((&seals["path"], &seals["last"]), (&json!(first), &Value::Null));
+    bench.folders.close(first, false);
+    // Another one whose disk fails, and then a configuration that is not written: the folder in use has the last permission.
+    let broken = SimulatedDisk::new();
+    broken.fault_at(0, Fault::RefuseAfter(0));
+    bench.folders.connect(OTHER, broken);
+    assert_eq!(choose(OTHER)["state"], "refused");
+    assert_eq!(allowed(&bench), [quoted(OTHER), quoted(first)]);
+    bench.folders.connect(OTHER, SimulatedDisk::new());
+    let mut eva = bench.enter("eva");
+    let content = Some(json!({ "choice": "folder", "folder": OTHER }));
+    assert_eq!(bench.give(&eva, order, content).status, 403);
+    bench.world.rotating.computer.done();
+    bench.world.configuration.fault_at(0, Fault::Fail);
+    assert_eq!(bench.confirm(&mut eva, "eva").expect("no task")["state"], "refused");
+    assert_eq!(allowed(&bench), [quoted(OTHER), quoted(first)]);
+    assert_eq!(bench.read(&eva, "/api/1/backups/seals")["path"], first);
+}
+
+/// A cut left the permission with another folder.
+#[test]
+fn bkp_4_4_a_start_gives_the_folder_of_the_seals_its_permission_again_only_once() {
+    let bench = Bench::new("seals-repaired");
+    bench.folders.connect(OTHER, SimulatedDisk::new());
+    bench.folders.close(OTHER, true);
+    let copies = Some(Copies {
+        doors: bench.behind.seals.as_ref().expect("the seals").doors.clone(),
+        kind: Kind::Folder(OTHER.into()),
+    });
+    let (hour, zone) = (
+        HourOfDay::parse("02:00").expect("an hour"),
+        Zone::named("America/Bogota").expect("a zone"),
+    );
+    // A clock and a state of its own: the program of the bench has none of it.
+    let clock = ManualClock::at(bench.now());
+    let mut again = RunningSeals::new(Some(OutsideCopy::Folder), copies, hour, Arc::new(clock.clone()));
+    let disk: Arc<dyn Disk> = Arc::new(SimulatedDisk::new());
+    let mut state = ornis::state::State::open(disk, &bench.clock).expect("the state");
+    let end = Instant::now() + Duration::from_secs(20);
+    while !again.waits_for_a_start() {
+        assert!(Instant::now() < end, "never allowed");
+        again.follow(&mut state, bench.now(), &zone);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(2 * 60 * 60));
+        for _ in 0..10 {
+            again.follow(&mut state, bench.now(), &zone);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    assert_eq!(allowed(&bench), [quoted(OTHER)]);
 }

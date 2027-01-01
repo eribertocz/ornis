@@ -265,6 +265,9 @@ impl People {
     fn look_beside(&mut self, state: &mut State, now: SystemTime, zone: &Zone) {
         if let Some((seals, _)) = &mut self.seals {
             seals.follow(state, now, zone);
+            if let Some(backups) = &self.backups {
+                backups.start_for_the_seals(seals.waits_for_a_start());
+            }
         }
         if let Some(change) = self.of_company.as_ref().and_then(|company| company.look(now)) {
             change.apply(&mut state.board, now);

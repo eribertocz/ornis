@@ -1,6 +1,6 @@
 //! The outside copy while the program runs (BKP-4.7): when it is made, and what the notices say of it.
 
-use super::copying::{Copies, NotCopied};
+use super::copying::{Copies, Kind, NotCopied};
 use super::wishes::Unwanted;
 use crate::state::State;
 use ornis_clock::{HourOfDay, Monotonic, Zone};
@@ -9,7 +9,8 @@ use ornis_durable::{Disk, DiskError, FileName};
 use ornis_notices::Cause;
 use ornis_record::{Action, Entry, Outcome};
 use ornis_schedule::{Decision, QuietTime, Work, decide};
-use ornis_task::JOURNAL_FILE;
+use ornis_task::{JOURNAL_FILE, LOCK_FILE};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -44,6 +45,8 @@ struct InUse {
     last: Option<SystemTime>,
     /// Whether a person has just chosen it, and that instant is not in the file yet.
     is_new: bool,
+    /// Whether `ornis` writes in its folder only once it starts again.
+    waits_for_a_start: bool,
 }
 
 impl CopyInUse {
@@ -63,10 +66,12 @@ impl CopyInUse {
 
     /// Follow `copies` from now on, or none. `first` is the instant of the one that was made to try them.
     pub fn set(&self, copies: Option<Copies>, first: Option<SystemTime>) {
+        let is_folder = matches!(&copies, Some(copies) if matches!(copies.kind, Kind::Folder(_)));
         *self.in_use() = InUse {
             copies,
             last: first,
             is_new: true,
+            waits_for_a_start: is_folder && first.is_none(),
         };
     }
 
@@ -76,6 +81,22 @@ impl CopyInUse {
         if !in_use.is_new {
             in_use.last = last;
         }
+    }
+
+    /// Whether `ornis` has to start again to write in its folder.
+    fn waits_for_a_start(&self) -> bool {
+        self.in_use().waits_for_a_start
+    }
+
+    /// Its folder took no copy: give it the permission again, which a cut may have left with another one. Not beside a task, such as the
+    /// choice of another folder, which gives it too. The copy that was made then; `None` when it was not tried.
+    fn repair(&self, copies: &Copies) -> Option<Copied> {
+        let _alone = copies.doors.state.lock(&FileName::new(LOCK_FILE)?).ok()??;
+        self.now().filter(|now| now.kind == copies.kind)?;
+        let is_allowed = copies.doors.allow_again(Some(&copies.kind));
+        let copied = copies.copy();
+        self.in_use().waits_for_a_start = is_allowed && copied.is_err();
+        Some(copied)
     }
 
     /// Take the choice that a person has just made: the instant of its first copy.
@@ -97,6 +118,8 @@ pub struct RunningSeals {
     seen: u64,
     /// When it is tried again after a failure, on the clock of the waits.
     again: Option<Duration>,
+    /// Whether its folder was given the permission again since this program started: never twice.
+    is_repaired: Arc<AtomicBool>,
 }
 
 /// Whether the copy does not wait for the night after `entry` (BKP-4.7).
@@ -122,10 +145,13 @@ impl RunningSeals {
         monotonic: Arc<dyn Monotonic + Send + Sync>,
     ) -> Self {
         let last = copies.as_ref().and_then(Copies::last);
+        // A folder that has not the last head is tried at the start: a cut may have left its permission with another one.
+        let is_behind = |copies: &Copies| matches!(copies.kind, Kind::Folder(_)) && last != Some(copies.head());
+        let is_tried = last.is_none() || copies.as_ref().is_some_and(is_behind);
         Self {
             unwanted: Unwanted::of(chosen),
             // One that never was is made now, as when a person turns it on.
-            again: last.is_none().then_some(Duration::ZERO),
+            again: is_tried.then_some(Duration::ZERO),
             seen: last.unwrap_or(0),
             copies: CopyInUse(Arc::new(Mutex::new(InUse {
                 copies,
@@ -135,7 +161,13 @@ impl RunningSeals {
             monotonic,
             results: channel(),
             is_busy: false,
+            is_repaired: Arc::default(),
         }
+    }
+
+    /// Whether `ornis` has to start again to write in the folder that was chosen.
+    pub fn waits_for_a_start(&self) -> bool {
+        self.copies.waits_for_a_start()
     }
 
     /// What says whether nobody wants it, for whoever changes that.
@@ -237,8 +269,19 @@ impl RunningSeals {
 
     /// Copy in a thread, because a service may take long to answer.
     fn begin(&mut self, copies: Copies) {
-        let results = self.results.0.clone();
-        let copying = move || drop(results.send(copies.copy()));
+        let (results, in_use, is_repaired) = (self.results.0.clone(), self.copies.clone(), self.is_repaired.clone());
+        let copying = move || {
+            let mut copied = copies.copy();
+            let is_refused = matches!(copied, Err(NotCopied::Disk(_))) && matches!(copies.kind, Kind::Folder(_));
+            if is_refused
+                && !is_repaired.load(Ordering::SeqCst)
+                && let Some(again) = in_use.repair(&copies)
+            {
+                is_repaired.store(true, Ordering::SeqCst);
+                copied = again;
+            }
+            drop(results.send(copied));
+        };
         let started = std::thread::Builder::new().name("seals".to_owned()).spawn(copying);
         self.is_busy = started.is_ok();
         if !self.is_busy {

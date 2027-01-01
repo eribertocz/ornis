@@ -146,15 +146,23 @@ pub(super) fn choose(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -
     let authorized = behind.entrance.authorize(action, &call.person, fresh)?;
     // No task that writes the configuration too is between the reading and the writing of it.
     let _alone = behind.alone()?;
+    let in_use = seals.in_use.now().map(|copies| copies.kind);
+    // The permission may be with the other folder by now.
+    let stays = || {
+        if matches!(chosen, Chosen::Copy(Kind::Folder(_))) {
+            seals.doors.allow_again(in_use.as_ref());
+        }
+    };
     let turned_on = seals
         .doors
         .choose(authorized, chosen.clone(), behind.doors.clock.as_ref())
+        .inspect_err(|_| stays())
         .map_err(|error| refusal_of(&error))?;
     let actor = Behind::actor(&call.person);
     let kept = behind
         .settings
         .write(&actor, Vec::new(), |before| written(before, &chosen));
-    kept.map_err(|_| Refusal::failed())?;
+    kept.inspect_err(|_| stays()).map_err(|_| Refusal::failed())?;
     // One that the service does not see yet is kept once `ornis` starts again.
     let first = (!turned_on.waits_for_a_start).then(|| behind.doors.clock.now());
     follow(seals, chosen, first);

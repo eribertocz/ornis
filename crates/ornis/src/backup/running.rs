@@ -45,6 +45,8 @@ pub struct RunningBackups {
     is_busy: Arc<AtomicBool>,
     doing: Doing,
     waits_for_a_start: Arc<AtomicBool>,
+    /// The same for the folder of the seals, which has no work of its own that starts `ornis` again.
+    seals_wait: AtomicBool,
     /// Whether it ends.
     is_ending: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -139,6 +141,7 @@ impl RunningBackups {
             is_busy: is_busy.clone(),
             doing: doing.clone(),
             waits_for_a_start: waits_for_a_start.clone(),
+            seals_wait: AtomicBool::new(false),
             is_ending: is_ending.clone(),
             thread: None,
         };
@@ -191,6 +194,11 @@ impl RunningBackups {
     /// Make a backup now (BKP-1.2), for `actor`. Whether it begins: not while another one, or a test, goes on.
     pub fn make_now(&self, actor: Actor) -> bool {
         self.order(Order::Backup(actor, None))
+    }
+
+    /// Whether the folder of the seals waits until `ornis` starts again.
+    pub fn start_for_the_seals(&self, waits: bool) {
+        self.seals_wait.store(waits, Ordering::SeqCst);
     }
 
     /// End its thread, and wait for the backup or the test that goes on. One that waits for another task is not begun.
@@ -265,7 +273,8 @@ impl RunningBackups {
             let is_hidden = in_use.is_some_and(|folder| doors.sees_a_disk_at_its_start(&folder.path));
             is_hidden && Self::due(&self.work(), state, now, quiet).is_some() && doors.folder().is_err()
         };
-        let is_needed = self.waits_for_a_start.load(Ordering::SeqCst) || is_hidden();
+        let for_the_seals = self.seals_wait.load(Ordering::SeqCst) && doors.sees_folders_at_its_start();
+        let is_needed = self.waits_for_a_start.load(Ordering::SeqCst) || for_the_seals || is_hidden();
         is_needed && self.start_again(state, now, quiet)
     }
 
