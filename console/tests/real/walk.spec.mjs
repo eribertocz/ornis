@@ -25,6 +25,10 @@ const WALKS = {
 
 /** The walk `name` of Eva, who signs in first; at its end it did each operation that is its own. */
 async function walk(name, { page, network }, steps) {
+  // The page after a sign-in goes on at once and cancels the typefaces that it was asking for. The network of this WebKit then ends at
+  // times with every connection that it has, also those of other names, and no page loads any more. `server.spec.mjs` asks the real
+  // server for them in the three engines, and here the other two do.
+  if (page.context().browser().browserType().name() === "webkit") await page.route("**/*.woff2", (route) => route.abort());
   await enter(page, network);
   const walked = new Walk(page, network);
   await steps(walked);
