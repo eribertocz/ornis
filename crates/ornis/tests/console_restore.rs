@@ -314,6 +314,12 @@ fn bkp_5_6_who_takes_every_administrator_off_names_one_or_creates_it_before_a_se
             provider.add_passkey(&noa.subject).expect("a passkey");
             assert!(bench.log.lines().iter().all(|line| !format!("{line:?}").contains(code)));
         });
+        // Each answer is an entry of the record (ADM-1.4).
+        let answer = if creates { "person.invited" } else { "role.changed" };
+        for action in ["person.deactivated", answer] {
+            let said = bench.actions(0).iter().filter(|one| *one == action).count();
+            assert_eq!(said, 1, "{action}");
+        }
         let people = bench.behind.entrance.people().expect("the people").people();
         assert!(people.person(&subject("eva")).expect("known").is_deactivated);
         assert_eq!(people.active_administrators(), 1, "{creates}");

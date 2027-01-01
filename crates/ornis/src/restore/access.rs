@@ -71,7 +71,7 @@ impl Restoring {
             // What the record takes is taken once somebody else is there.
             return Err(self.wait_for(WaitsFor::Administrator(left_people)));
         }
-        self.record_taken_off(task, &people_before)?;
+        self.record_answers(task, &people_before)?;
         shared.file.change(left)?;
         let restored = shared.file.now();
         self.known().not_given = after.not_given(&restored);
@@ -79,23 +79,38 @@ impl Restoring {
         unsettled.try_for_each(|person| shared.tell(&person.subject).map_err(failed))
     }
 
-    /// Say in the record whom a person took off the list, before anything of it is done (BKP-5.6). One that is deactivated already
-    /// has its entry, also after a cut.
-    fn record_taken_off(&self, task: TaskIdentifier, people: &People) -> Result<(), Failure> {
-        for subject in self.waits.taken_off() {
-            let Some(person) = people
-                .person(&subject)
-                .filter(|person| !person.is_deactivated && !person.is_removed)
-            else {
-                continue;
-            };
-            let target = Target::new()
+    /// Say in the record what the session that drives this answered, before anything of it is done (ADM-1.4, BKP-5.6): whom it took
+    /// off the list, and whom it named an administrator. What is so already has its entry, also after a cut.
+    fn record_answers(&self, task: TaskIdentifier, people: &People) -> Result<(), Failure> {
+        let target = |subject: &Subject| {
+            Target::new()
                 .with(TargetMember::Issuer, people.issuer())
                 .with(TargetMember::Subject, subject.as_str())
-                .with(TargetMember::Role, person.role.key());
+        };
+        let taken_off = self.waits.taken_off();
+        let deactivated = taken_off.iter().filter_map(|subject| {
+            let person = people.person(subject)?;
+            let is_open = !person.is_deactivated && !person.is_removed;
+            is_open.then(|| {
+                (
+                    Action::PersonDeactivated,
+                    target(subject).with(TargetMember::Role, person.role.key()),
+                )
+            })
+        });
+        let named = self.waits.named().and_then(|subject| {
+            let mut changed = people.clone();
+            changed.name_after_restore(&subject).then_some(())?;
+            let (old, new) = (people.person(&subject)?.role, changed.person(&subject)?.role);
+            let of_role = target(&subject)
+                .with(TargetMember::Old, old.key())
+                .with(TargetMember::New, new.key());
+            (old != new).then_some((Action::RoleChanged, of_role))
+        });
+        for (action, target) in deactivated.chain(named) {
             let entry = NewEntry {
                 actor: self.actor.clone(),
-                action: Action::PersonDeactivated,
+                action,
                 target,
                 task,
             };
