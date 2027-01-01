@@ -187,6 +187,8 @@ ACS-5 applies instead.
   required, its mail address optional. With the local authority, what is copied or sent has first the
   address of the guide that prepares a device, its fingerprint (NET-2.4) and then the link: a device that does not
   trust the certificate cannot open the link without a warning.
+  *The mail* is `mail.invitation`, or `mail.registration` for the link of ACS-6.5, each with its subject. With the local authority, `mail.link.guide` is a paragraph of its own before it. It goes to the address of
+  that person only, never to an administrator, and no log, notice nor record holds its content. When the mail cannot be sent, the link is given on the screen all the same, and the page does not say that it was sent.
 - **ACS-6.3.** Removing a person keeps every record that names it: audit, receipts and history are
   never rewritten.
 - **ACS-6.4.** **A lost device.** "People and roles" removes one passkey of a person, ends its
@@ -262,6 +264,7 @@ ACS-5 applies instead.
 | 17e | Two persons with the same name; a name in another alphabet | Two user names, both accepted | ACS-6.6 |
 | 17f | A pending invitation opened again; a new one created; the first link then used | The link is shown nowhere; the first answers `ORN_IDP_LINK_EXPIRED` | ACS-6.2 |
 | 17g | Every QR code in the four themes, read by a program from an image of the screen | Each one is read; never two on one page | ACS-6.2 |
+| 17h | An invitation and a new registration sent by mail, with the local authority and with an own domain; the mail server refuses it | The guide and its fingerprint first, then the link; only the link; the link on the screen, and nothing says that it was sent | ACS-6.2, ACS-6.5 |
 | 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
 | 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
 | 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |
