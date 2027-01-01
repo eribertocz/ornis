@@ -1,0 +1,8 @@
+/mnt/copieslanguage = "es" # mine
+
+[backup]
+folder = "/mnt/a"
+daily_kept = 7
+
+[seals]
+outside_copy = "not_wanted"
