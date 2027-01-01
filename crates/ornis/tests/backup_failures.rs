@@ -271,8 +271,7 @@ fn bkp_1_7_and_bkp_1_8_a_folder_of_the_configuration_that_is_not_there_is_told_a
     const OTHER: &str = "/mnt/other";
     let absent = Cause::BackupFolderAbsent { folder: OTHER.into() };
     let world = without_a_pause("not-there");
-    world.computer().folder =
-        Some(json!({ "outcome": "refused", "reason": "folder-refused", "code": "ORN_PRC_FOLDER_REFUSED" }));
+    world.computer().folder = Some(refused());
     let mut ornis = Running::start(world, OTHER);
     ornis.until("it is told", |ornis| ornis.causes() == [absent.clone()]);
     // Meanwhile the backups go on to the earlier one.
@@ -377,6 +376,27 @@ fn prc_4_2_the_missed_days_count_once_while_something_else_runs() {
     drop(lock);
 }
 
+/// What the updater answers for the folder of a disk that is not there.
+fn refused() -> Value {
+    json!({ "outcome": "refused", "reason": "folder-refused", "code": "ORN_PRC_FOLDER_REFUSED" })
+}
+
+/// The unit of Linux hides the folders of persons: one in use that lost its permission is not there at all.
+#[test]
+fn bkp_1_8_a_hidden_folder_in_use_that_lost_its_permission_gets_it_again_once_and_ornis_starts() {
+    const HOME: &str = "/home/ana/disk";
+    let world = without_a_pause("hidden");
+    world.choose(HOME, "00112233445566778899aabbccddeeff");
+    world.volumes.take_out(Path::new(CHOSEN));
+    let allowed = format!("allow {HOME:?}");
+    let mut ornis = Running::start(world, HOME);
+    ornis.until("the start", |ornis| ornis.done_of("start ornis") == 1);
+    assert_eq!(ornis.done_of(&allowed), 1);
+    ornis.until("a look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+    ornis.until("another look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+    assert_eq!((ornis.done_of("start ornis"), ornis.done_of(&allowed)), (1, 1));
+}
+
 /// A backup that pauses nobody runs late, by day: the start that would show its folder waits for the quiet hour.
 #[test]
 fn bkp_1_7_case_6m_ornis_starts_again_at_the_quiet_hour_and_never_by_day() {
@@ -384,6 +404,7 @@ fn bkp_1_7_case_6m_ornis_starts_again_at_the_quiet_hour_and_never_by_day() {
     let world = without_a_pause("by-day");
     world.choose(HOME, "00112233445566778899aabbccddeeff");
     world.volumes.take_out(Path::new(CHOSEN));
+    world.computer().folder = Some(refused());
     let mut ornis = Running::start(world, HOME);
     // The computer was off at night: the first look is at midday.
     ornis.world.clock.advance(DAY + Duration::from_secs(10 * 3600));
@@ -427,8 +448,7 @@ fn bkp_1_8_the_folder_in_use_is_allowed_again_at_a_start_and_only_once() {
 #[test]
 fn bkp_1_7_a_folder_that_the_updater_refuses_is_asked_for_after_longer_and_longer_waits() {
     let world = without_a_pause("refused");
-    world.computer().folder =
-        Some(json!({ "outcome": "refused", "reason": "folder-refused", "code": "ORN_PRC_FOLDER_REFUSED" }));
+    world.computer().folder = Some(refused());
     let mut ornis = Running::start(world, "/mnt/other");
     // A look comes after each backup that a person asks for, here every minute.
     for _ in 0..120 {
@@ -447,6 +467,7 @@ fn bkp_1_7_ornis_does_not_start_again_while_a_task_runs() {
     let world = without_a_pause("task-runs");
     world.choose("/home/ana/disk", "00112233445566778899aabbccddeeff");
     world.volumes.take_out(Path::new(CHOSEN));
+    world.computer().folder = Some(refused());
     let mut ornis = Running::start(world, "/home/ana/disk");
     let state = ornis.world.state.clone();
     let lock = state.lock(&FileName::new("lock").expect("a name"));

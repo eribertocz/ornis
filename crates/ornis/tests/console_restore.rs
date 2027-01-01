@@ -154,6 +154,40 @@ fn bkp_5_1_and_prc_5_2_case_29d_another_folder_is_only_read_and_a_wrong_path_ope
     }
     assert_eq!(computer.volumes.seen(), seen, "nothing was opened");
     assert_eq!(computer.done(), Vec::<String>::new(), "nor asked of the updater");
+    // `ornis` starts again: the next backup is made in the folder in use.
+    bench.clock.advance(Duration::from_secs(60));
+    let bench = bench.again();
+    let eva = bench.enter("eva");
+    let (folder, _) = back_up(&bench, &eva);
+    assert_eq!(folder, in_use);
+}
+
+/// Without the help of the updater `ornis` reads what it may read already; what the updater refuses may be a closed folder, or one of
+/// another computer, and nobody opens it.
+#[test]
+fn bkp_5_1_another_folder_is_read_without_the_updater_unless_it_is_refused() {
+    let bench = Bench::new("restore-without-updater");
+    let eva = bench.enter("eva");
+    back_up(&bench, &eva);
+    let computer = &bench.world.rotating.computer;
+    let other = if cfg!(windows) { r"E:\copies" } else { "/mnt/other" };
+    computer
+        .volumes
+        .connect(other, computer.disk.clone(), computer.room.clone());
+    let path = format!(
+        "/api/1/restore/files?folder={}",
+        other.replace('\\', "%5C").replace(':', "%3A")
+    );
+    for (outcome, code, expected) in [
+        ("failed", Value::Null, 1),
+        ("refused", json!("ORN_PRC_FOLDER_REFUSED"), 0),
+    ] {
+        computer.computer().folder = Some(json!({ "outcome": outcome, "reason": "folder-refused", "code": code }));
+        let seen = computer.volumes.seen();
+        let files = bench.read(&eva, &path)["files"].as_array().map(Vec::len);
+        assert_eq!(files, Some(expected), "{outcome}");
+        assert_eq!(computer.volumes.seen() == seen, expected == 0, "{outcome}");
+    }
 }
 
 #[test]

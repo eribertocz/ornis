@@ -203,6 +203,8 @@ fn bkp_1_7_case_6m_a_disk_that_was_not_there_at_the_start_is_used_when_it_comes(
         let world = pausing("absent");
         world.choose(folder, "00112233445566778899aabbccddeeff");
         world.volumes.take_out(Path::new(CHOSEN));
+        let refused = json!({ "outcome": "refused", "reason": "folder-refused", "code": "ORN_PRC_FOLDER_REFUSED" });
+        world.computer().folder = Some(refused);
         let mut ornis = Running::start(world, folder);
         ornis.world.clock.advance(DAY);
         ornis.follow();

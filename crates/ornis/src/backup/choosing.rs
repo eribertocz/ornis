@@ -151,8 +151,12 @@ impl BackupDoors {
             return Vec::new();
         }
         let asked = (chosen, Usage::ReadBackups);
-        let allowed = allow_folder(self.office.updater.as_ref(), self.randomness.as_ref(), asked);
-        allowed.ok().and_then(|_| read()).unwrap_or_default()
+        match allow_folder(self.office.updater.as_ref(), self.randomness.as_ref(), asked) {
+            // What the folder really is may be a closed one or another computer: nobody opens it.
+            Err(NotAllowed::Refused(..)) => Vec::new(),
+            // Whatever else did not work, it may be read already.
+            _ => read().unwrap_or_default(),
+        }
     }
 
     /// Let the updater make the folder of the backups in `chosen`, which has the permission from then on, and no other.
@@ -230,7 +234,13 @@ impl BackupDoors {
     /// The folder in use is the `chosen` one: when it is there and `ornis` may not write in it any more, because a cut left the
     /// permission with another one, it is allowed again, once.
     fn keep_using(&self, chosen: &mut Chosen) -> Followed {
-        let may_write = || !matches!(self.write_in_use(), Err(DiskError::Refused | DiskError::Failed(_)));
+        // Where the unit hides the folders of persons, one without its permission is not there at all.
+        let is_hidden = self.sees_a_disk_at_its_start(&chosen.folder);
+        let may_write = || match self.write_in_use() {
+            Err(DiskError::Refused | DiskError::Failed(_)) => false,
+            Err(DiskError::Missing) => !is_hidden || self.volumes.folder(&chosen.folder).is_ok(),
+            _ => true,
+        };
         if may_write() {
             return Followed::InUse;
         }
