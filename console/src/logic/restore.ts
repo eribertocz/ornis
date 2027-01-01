@@ -49,6 +49,9 @@ export function fileView({ folder, file, kind, at, bytes }: RestoreFile, zone: s
 export const offered = (files: readonly RestoreFile[]): readonly (readonly RestoreFile[])[] =>
   (["backup", "archive"] as const).map((kind) => files.filter((file) => file.kind === kind)).filter((group) => group.length > 0);
 
+/** A folder where `ornis` always sees the backups, as the computer of the folder `known` writes it: always the same, whatever was typed. */
+export const copiesFolder = (known: string): string => (known.startsWith("/") ? "/srv/ornis-copies" : "C:\\ornis-copies");
+
 /** The one that is already chosen: the latest backup, and without one the latest archive. */
 export const latest = (files: readonly RestoreFile[]): RestoreFile | null => offered(files)[0]?.[0] ?? null;
 

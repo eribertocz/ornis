@@ -85,6 +85,7 @@ test("bkp_5_1 another folder of the computer of Ornis is looked at, and a file o
   await field(page, "restore.other-folder").fill("D:\\Copias");
   await button(page, "restore.look-in-folder").click();
   await expect(page.getByText(say("restore.none-in-folder", { folder: "D:\\Copias" }))).toBeVisible();
+  await expect(page.getByText(say("restore.none-in-folder-hint", { example: "C:\\ornis-copies" }))).toBeVisible();
   await expect(button(page, "app.next")).toHaveAttribute("aria-disabled", "true");
   expect(server.requests("getRestoreFiles").at(-1).query).toEqual({ folder: "D:\\Copias" });
 });

@@ -637,6 +637,7 @@
   "restore.other-folder-hint": "Escríbala como la nombra esa computadora. Por ejemplo: {example}",
   "restore.look-in-folder": "Buscar copias allí",
   "restore.none-in-folder": "No hay ninguna copia de Ornis en {folder}.",
+  "restore.none-in-folder-hint": "Escriba la carpeta que contiene ornis-backups. Si está en la carpeta personal de alguien, o en un disco que solo se abre mientras alguien tiene la sesión iniciada, copie ornis-backups a una carpeta como {example} y escriba esa.",
   "restore.none-kept": "No hay ninguna copia en la carpeta de copias. Elija otra carpeta.",
   "restore.file-of-archive": "{size}. Guardado antes de una restauración, {moment}",
   "restore.continue": "Comprobar la copia",
