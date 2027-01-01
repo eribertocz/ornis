@@ -6,7 +6,7 @@ use crate::backup::keeping::{delete, forget_archives, is_whole};
 use crate::backup::{KeptBackup, Kind};
 use crate::identity::Authorized;
 use ornis_access::{ConfirmationRequired, ConfirmedAction};
-use ornis_record::{Action, NewEntry, Target, TargetMember};
+use ornis_record::{Action, Entry, NewEntry, Outcome, Target, TargetMember};
 use ornis_task::Failure;
 use std::sync::PoisonError;
 
@@ -22,16 +22,29 @@ pub enum NotDeleted {
 }
 
 impl Restores {
-    /// The archive that undoes the last restore: the last one of the folder in use whose file is there, as the list says it.
+    /// The archive that the last restore or undo made, in the folder in use, as the list says it. `None` once it was deleted, and when
+    /// that one is partial: an earlier archive is a backup to restore, and never the undo of what came after (BKP-5.5, BKP-5.13).
+    fn of_the_last(&self) -> Option<KeptBackup> {
+        let kept = self.doors.backups.kept.now();
+        let last = kept.archives().next_back().filter(|last| last.kind == Kind::Archive)?;
+        let record = self.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
+        let entries = record.read(1, usize::MAX).ok()?;
+        drop(record);
+        // One that did not end well took its own archive away.
+        let is_a_good_restore = |entry: &Entry| {
+            let outcome = entry.target.known.outcome();
+            entry.action.known() == Some(Action::Restore) && matches!(outcome, Some(Outcome::Done | Outcome::Finished))
+        };
+        let mut later = entries.iter().rev().take_while(|entry| !is_a_good_restore(entry));
+        let is_deleted = later.any(|entry| entry.action.known() == Some(Action::ArchiveRemoved));
+        (!is_deleted).then(|| last.clone())
+    }
+
+    /// The archive that undoes the last restore, whose file is whole.
     pub fn archive(&self) -> Option<Source> {
         let (folder, disk) = self.doors.backups.folder().ok()?;
-        let kept = self.doors.backups.kept.now();
-        let is_there = |archive: &&KeptBackup| is_whole(disk.as_ref(), archive).unwrap_or(false);
-        // Nothing is undone from a partial one, nor from an older one than that (BKP-5.13).
-        let last = kept
-            .archives()
-            .rfind(is_there)
-            .filter(|last| last.kind == Kind::Archive)?;
+        let last = self.of_the_last()?;
+        is_whole(disk.as_ref(), &last).unwrap_or(false).then_some(())?;
         Some(Source {
             folder: folder.path,
             file: last.file().ok()?,
@@ -42,24 +55,17 @@ impl Restores {
     /// The same by its name and its size alone, for a page that asks often: whoever undoes reads the whole of it.
     pub fn offered(&self) -> Option<(KeptBackup, Source)> {
         let (folder, disk) = self.doors.backups.folder().ok()?;
+        let last = self.of_the_last()?;
+        let file = last.file().ok()?;
         let files = disk.files().ok()?;
-        let is_there = |archive: &&KeptBackup| {
-            let name = archive.file().ok();
-            files
-                .iter()
-                .any(|(file, bytes)| Some(file) == name.as_ref() && *bytes == archive.bytes)
-        };
-        let kept = self.doors.backups.kept.now();
-        let last = kept
-            .archives()
-            .rfind(is_there)
-            .filter(|last| last.kind == Kind::Archive)?;
-        let source = Source {
-            folder: folder.path,
-            file: last.file().ok()?,
-            kind: Kind::Archive,
-        };
-        Some((last.clone(), source))
+        files.contains(&(file.clone(), last.bytes)).then(|| {
+            let source = Source {
+                folder: folder.path,
+                file,
+                kind: Kind::Archive,
+            };
+            (last, source)
+        })
     }
 
     /// The name of the last archive, when it is a partial one.

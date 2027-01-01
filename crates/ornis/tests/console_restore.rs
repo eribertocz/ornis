@@ -180,6 +180,12 @@ fn bkp_5_2_and_bkp_5_5_case_16_a_restore_and_its_undo_are_ordered_from_the_conso
     let order = ("DELETE", "/api/1/restore/archive");
     let deleted = bench.give_confirmed((&mut eva, "eva"), order, None).expect("no task");
     assert_eq!(deleted["state"], "done", "{deleted}");
+    // The archive of the first restore is a backup to restore, and no undo of the second one (BKP-5.5, case 29b).
+    assert_eq!(bench.read(&eva, "/api/1/restore")["undo"], Value::Null);
+    let files = bench.read(&eva, "/api/1/restore/files");
+    let kinds = files["files"].as_array().expect("files").iter().map(|one| &one["kind"]);
+    assert_eq!(kinds.filter(|kind| *kind == "archive").count(), 1, "{files}");
+    assert_eq!(bench.give(&eva, order, None).status, 404);
 }
 
 /// A backup without any entry of the record: nobody knows what was done after it.
