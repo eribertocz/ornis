@@ -234,10 +234,9 @@ impl Operation {
     /// Whether `caller` may ask for it (PRC-5.2): the whole list, so that a new operation is not there without a decision.
     pub const fn is_open_to(&self, caller: CallerKind) -> bool {
         match self {
-            // Whoever controls `ornis` would delete the installation and its evidence with one message.
-            Self::Uninstall {} => matches!(caller, CallerKind::Administrator),
-            // The backup helper makes the keys: `ornis` would let a backup of anybody in.
-            Self::RecordSigningKey { .. } => matches!(caller, CallerKind::Administrator),
+            // Whoever controls `ornis` would delete the installation and its evidence with one message; and the backup helper makes
+            // the keys: `ornis` would let a backup of anybody in.
+            Self::Uninstall {} | Self::RecordSigningKey { .. } => matches!(caller, CallerKind::Administrator),
             // `ornis` restores, and an administrator rescues.
             Self::RestoreRow(_) => true,
             Self::ApplyRow { .. }

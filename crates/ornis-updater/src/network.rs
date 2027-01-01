@@ -143,12 +143,9 @@ impl Updater {
     /// or a cut stopped it. Without ports nor root, everything of an address is removed.
     pub(crate) fn prepare(&self, task: TaskIdentifier, address: &Address) -> Result<(), Refusal> {
         let installation = InstallationName::parse(&address.installation).map_err(|_| Refusal::Unknown)?;
-        let root = match &address.root {
-            Some(pem) => Some(
-                Certificate::checked_root(pem, &installation, self.clock.now()).map_err(|_| Refusal::RootRefused)?,
-            ),
-            None => None,
-        };
+        let checked = |pem: &String| Certificate::checked_root(pem, &installation, self.clock.now());
+        let root = address.root.as_ref().map(checked).transpose();
+        let root = root.map_err(|_| Refusal::RootRefused)?;
         // `ornis` may have been taken over: the root is the one that the issuing helper says it has.
         if let Some(root) = &root {
             let own = Certificate::from_pem(&self.issuer.root(task)?).map_err(|_| Refusal::RootRefused)?;
@@ -273,21 +270,16 @@ impl Updater {
         self.clear_address(record)
     }
 
-    /// Refuse every other computer on the port of the module `service`. One without a port has nothing to
-    /// close.
-    pub(crate) fn close(&self, service: &str) -> Result<(), Refusal> {
+    /// Refuse every other computer on the port of the module `service`, or let the devices of the installation arrive again when it
+    /// `is_open`. One without a port has nothing to close.
+    pub(crate) fn let_arrive(&self, service: &str, is_open: bool) -> Result<(), Refusal> {
         let mut record = self.address()?;
-        if Service::of_owner(service).is_some() && record.closed.insert(service.to_owned()) {
-            let asked = record.asked();
-            self.put_rules(&mut record, &asked)?;
-        }
-        Ok(())
-    }
-
-    /// Let the devices of the installation arrive again at the module `service`.
-    pub(crate) fn open(&self, service: &str) -> Result<(), Refusal> {
-        let mut record = self.address()?;
-        if record.closed.remove(service) {
+        let has_changed = if is_open {
+            record.closed.remove(service)
+        } else {
+            Service::of_owner(service).is_some() && record.closed.insert(service.to_owned())
+        };
+        if has_changed {
             let asked = record.asked();
             self.put_rules(&mut record, &asked)?;
         }

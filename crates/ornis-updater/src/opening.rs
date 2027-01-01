@@ -31,7 +31,7 @@ impl Updater {
         }
         // Those of an earlier permission are closed too, and stay so until no hold names them.
         for service in services {
-            self.close(service)?;
+            self.let_arrive(service, false)?;
         }
         let services = services.iter().cloned().collect();
         Ok(self.kept.write_permission(&Hold::new(task.to_string(), services))?)
@@ -54,7 +54,7 @@ impl Updater {
     pub(crate) fn open_what_no_hold_names(&self) -> Result<(), Refusal> {
         for service in self.address()?.closed {
             if !self.is_held(&service) {
-                self.open(&service)?;
+                self.let_arrive(&service, true)?;
             }
         }
         Ok(())
