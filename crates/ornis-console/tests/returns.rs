@@ -71,8 +71,40 @@ fn adm_1_4_a_return_without_a_place_waits_for_one_and_then_leaves_its_sign_in_as
     assert_eq!(bench.program.state().finished, 7);
 }
 
-/// A browser that loads the page of the return twice, as one does that gives up a slow load and begins it again: one of them opens the
-/// session, and the other one never waits for it, says what happened and offers to sign in again.
+/// The page of a return that was used, whose only way is to the console: nobody signs in again, and no cookie changes.
+fn goes_on(answer: &Answer) {
+    let page = String::from_utf8(answer.body().to_vec()).expect("text");
+    assert!(page.contains(r#"href="/""#) && page.contains(">Continue<"), "{page}");
+    assert!(!page.contains("/sign-in") && !page.contains("<h1>"), "{page}");
+    assert!(answer.headers.iter().all(|(name, _)| *name != "set-cookie"));
+    assert_eq!(answer.status, 400);
+}
+
+/// The page that says what happened and offers to sign in again.
+fn offers_again(answer: &Answer) {
+    let page = String::from_utf8(answer.body().to_vec()).expect("text");
+    assert!(page.contains("<h1>") && page.contains(r#"href="/sign-in""#), "{page}");
+    assert!(!page.contains("http-equiv"), "it goes nowhere by itself: {page}");
+    assert_eq!((answer.status, ends_the_sign_in(answer)), (400, false));
+}
+
+/// Load `returned` twice at once while the provider does not answer: the first answer, which waits for nobody, and then the other.
+fn load_twice(bench: &Bench, returned: &Asked, first: impl FnOnce(&Answer)) -> Answer {
+    let slow = bench.program.state().slow.clone();
+    let waits = slow.write().expect("no panic");
+    let (tell, told) = channel();
+    std::thread::scope(|scope| {
+        for _ in 0..2 {
+            let tell = tell.clone();
+            scope.spawn(move || tell.send(bench.console.answer(returned)).expect("the test listens"));
+        }
+        first(&told.recv_timeout(Duration::from_secs(20)).expect("an answer"));
+        drop(waits);
+        told.recv().expect("an answer")
+    })
+}
+
+/// A browser that gives up a slow load and begins it again: one of them opens the session, and the other one never waits for it.
 #[test]
 fn adm_1_4_a_return_that_is_loaded_twice_leaves_nobody_waiting() {
     let bench = Bench::new();
@@ -81,35 +113,39 @@ fn adm_1_4_a_return_that_is_loaded_twice_leaves_nobody_waiting() {
     let begun = bench.console.answer(&browser.asks("GET", "/sign-in"));
     browser.take(&begun);
     let returned = bench.returns(&browser, &begun, "x");
-    let offers_again = |answer: &Answer| {
-        let page = String::from_utf8(answer.body().to_vec()).expect("text");
-        assert!(page.contains("<h1>") && page.contains(r#"href="/sign-in""#), "{page}");
-        assert!(!page.contains("http-equiv"), "it goes nowhere by itself: {page}");
-        assert_eq!((answer.status, ends_the_sign_in(answer)), (400, false));
-    };
-    let slow = bench.program.state().slow.clone();
-    let waits = slow.write().expect("no panic");
-    let (tell, told) = channel();
-    std::thread::scope(|scope| {
-        for _ in 0..2 {
-            let (tell, bench, returned) = (tell.clone(), &bench, &returned);
-            scope.spawn(move || tell.send(bench.console.answer(returned)).expect("the test listens"));
-        }
-        // The provider still answers the other one.
-        offers_again(&told.recv_timeout(Duration::from_secs(20)).expect("an answer"));
-        drop(waits);
-        let opened = told.recv().expect("an answer");
-        assert_eq!(opened.status, 200);
-        let page = String::from_utf8(opened.body().to_vec()).expect("text");
-        assert!(
-            page.contains(r#"<a href="/">"#),
-            "and by hand, when the browser does not go on: {page}"
-        );
-    });
+    // No session is open yet.
+    let opened = load_twice(&bench, &returned, offers_again);
+    assert_eq!(opened.status, 200);
     assert_eq!(bench.program.state().finished, 1);
-    // Once more, after it ended; and a person who never had the answer signs in again.
+    browser.take(&opened);
+    // Once more, while its session lasts and after it.
+    goes_on(&bench.console.answer(&returned));
+    browser.token = bench.session(&browser)["token"].as_str().expect("a token").to_owned();
+    assert_eq!(
+        bench.console.answer(&browser.asks("DELETE", "/api/1/session")).status,
+        204
+    );
     offers_again(&bench.console.answer(&returned));
-    bench.enter(person("elena", &[Reader]));
+}
+
+/// The answer of a confirmed order is given once to its session: the page that is loaded again never offers to end that one.
+#[test]
+fn adm_1_8_the_return_of_a_confirmation_that_is_loaded_twice_keeps_the_session_and_its_answer() {
+    let bench = Bench::new();
+    let mut browser = bench.administrator();
+    let returned = confirms(&bench, &mut browser);
+    // The order is not done yet.
+    let confirmed = load_twice(&bench, &returned, goes_on);
+    assert_eq!(confirmed.status, 200);
+    goes_on(&bench.console.answer(&returned));
+    assert_eq!((bench.done().len(), bench.program.state().finished), (1, 2));
+    assert_eq!(bench.session(&browser)["confirmed"], json!(true));
+    // A state that nobody knows says nothing of it, and another browser has nothing of this one.
+    let mut other = returned.clone();
+    other.query = "code=x&state=another".to_owned();
+    offers_again(&bench.console.answer(&other));
+    bench.clock.advance(Duration::from_secs(9 * 60 * 60));
+    offers_again(&bench.console.answer(&returned));
 }
 
 /// An administrator with an order that waits, in the page of its provider.

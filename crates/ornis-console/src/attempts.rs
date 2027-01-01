@@ -51,6 +51,8 @@ pub(crate) struct Attempts<T> {
     clock: Arc<dyn Monotonic + Send + Sync>,
     randomness: Arc<dyn Randomness + Send + Sync>,
     known: Mutex<HashMap<Key, Known<T>>>,
+    /// The sign-ins that were used, by their state: when, and the session that they are of.
+    used: Mutex<HashMap<Key, (Duration, SessionKey)>>,
 }
 
 impl<T> Attempts<T> {
@@ -59,6 +61,7 @@ impl<T> Attempts<T> {
             clock,
             randomness,
             known: Mutex::default(),
+            used: Mutex::default(),
         }
     }
 
@@ -107,7 +110,35 @@ impl<T> Attempts<T> {
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         known.get(&key).filter(|one| one.state == Key::of(state))?;
         let one = known.remove(&key)?;
+        if let Purpose::Confirm { session, .. } | Purpose::Passkey { session, .. } = one.purpose {
+            // Before its order is done: who loads the return again meanwhile finds it.
+            self.was_of(state, session);
+        }
         (now.saturating_sub(one.at) < LASTS).then_some((one.purpose, one.attempt))
+    }
+}
+
+impl<T> Attempts<T> {
+    /// The sign-in whose return says `state` was used for `session`.
+    pub fn was_of(&self, state: &str, session: SessionKey) {
+        let now = self.clock.elapsed();
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        used.retain(|_, (at, _)| now.saturating_sub(*at) < LASTS);
+        if used.len() >= MOST
+            && let Some(oldest) = used.iter().min_by_key(|(_, (at, _))| *at).map(|(key, _)| *key)
+        {
+            used.remove(&oldest);
+        }
+        used.insert(Key::of(state), (now, session));
+    }
+
+    /// The session of the sign-in whose return says `state`, when it was used: a browser may load that page again. The state is only
+    /// in the address of that browser, and nothing is given for it but the way to the console.
+    pub fn session_of(&self, state: &str) -> Option<SessionKey> {
+        let now = self.clock.elapsed();
+        let used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        let (at, session) = used.get(&Key::of(state))?;
+        (now.saturating_sub(*at) < LASTS).then_some(*session)
     }
 }
 

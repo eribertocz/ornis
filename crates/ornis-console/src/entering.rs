@@ -95,6 +95,7 @@ impl<P: Program> Console<P> {
                 answer.with("set-cookie", cookie)
             }),
             Err(NotSignedIn::Unavailable) => pages.not_signed_in(500, identifier),
+            Err(NotSignedIn::OtherReturn) if self.is_loaded_again(&state) => pages.used_before(HOME),
             Err(NotSignedIn::OtherReturn | NotSignedIn::Refused) => pages.not_signed_in(400, identifier),
         };
         let ended = is_over.then(|| no_cookie(IN_PROGRESS, "Lax"));
@@ -126,15 +127,22 @@ impl<P: Program> Console<P> {
         };
         let finish = |code: String| program.finish(attempt, &Returned { state, code: &code });
         let signed_in = code.ok_or(NotSignedIn::Refused).and_then(finish);
-        (self.came_back(purpose, signed_in), true)
+        (self.came_back((purpose, state), signed_in), true)
+    }
+
+    /// Whether the return that says `state` was used for a session that lasts: its browser loads the page again, as one does that gave
+    /// up a slow one. Its order may be done, and the answer is given once to that session, so nothing may end it.
+    fn is_loaded_again(&self, state: &str) -> bool {
+        let session = self.attempts.session_of(state);
+        session.is_some_and(|session| self.sessions.lasts(session))
     }
 
     /// Where the browser goes on after `signed_in`, and the cookie of the session that opened.
-    fn came_back(&self, purpose: Purpose, signed_in: Result<SignedIn, NotSignedIn>) -> GoesOn {
+    fn came_back(&self, (purpose, state): (Purpose, &str), signed_in: Result<SignedIn, NotSignedIn>) -> GoesOn {
         match (purpose, signed_in) {
             // Whoever sends the browser here with the state of another sign-in says nothing about the order that waits.
             (_, Err(NotSignedIn::OtherReturn)) => Err(NotSignedIn::OtherReturn),
-            (Purpose::Enter(earlier), signed_in) => self.enter(earlier, signed_in?),
+            (Purpose::Enter(earlier), signed_in) => self.enter((earlier, state), signed_in?),
             (Purpose::Confirm { session, order }, signed_in) => {
                 let address = self.confirmed((session, &order), signed_in.ok());
                 Ok((address.ok_or(NotSignedIn::OtherReturn)?, None))
@@ -147,11 +155,12 @@ impl<P: Program> Console<P> {
     }
 
     /// Open the session of who signed in, always a new one; the one that this browser had ends.
-    fn enter(&self, earlier: Option<SessionKey>, signed_in: SignedIn) -> GoesOn {
+    fn enter(&self, (earlier, state): (Option<SessionKey>, &str), signed_in: SignedIn) -> GoesOn {
         // A token that does not say when the person signed in says when it was given, by the same clock (ADM-1.8).
         let since = signed_in.sign_in.instant.unwrap_or(signed_in.issued);
         let session = self.sessions.open(signed_in.person, since);
         let session = session.map_err(|_| NotSignedIn::Unavailable)?;
+        self.attempts.was_of(state, SessionKey(session.key()));
         if let Some(earlier) = earlier {
             self.sessions.end(earlier, Gone::Absent);
         }
