@@ -90,16 +90,15 @@ impl SealDoors {
     fn try_copy(&self, kind: Kind) -> Result<TurnedOn, NotTurnedOn> {
         let to_read = match &kind {
             Kind::Stamps(_) => None,
-            Kind::Folder(folder) => self.allow(folder)?,
+            Kind::Folder(folder) => self.allow(folder, Usage::Seals)?,
         };
-        let is_folder = matches!(kind, Kind::Folder(_));
         let copies = Copies {
             doors: self.clone(),
             kind,
         };
         let (silent, waits_for_a_start) = match copies.copy() {
             // The updater gave the folder, and the service of Linux sees it, or writes in it, once it starts again.
-            Err(NotCopied::Disk(DiskError::Missing | DiskError::Refused)) if is_folder => (Vec::new(), true),
+            Err(error) if copies.waits_for_a_start(error) => (Vec::new(), true),
             copied => (copied?, false),
         };
         Ok(TurnedOn {
@@ -109,16 +108,16 @@ impl SealDoors {
         })
     }
 
-    fn allow(&self, folder: &Path) -> Result<Option<Key>, NotTurnedOn> {
-        let asked = (folder, Usage::Seals);
+    fn allow(&self, folder: &Path, usage: Usage) -> Result<Option<Key>, NotTurnedOn> {
+        let asked = (folder, usage);
         allow_folder(self.updater.as_ref(), self.randomness.as_ref(), asked).map_err(NotTurnedOn::Folder)
     }
 
-    /// Give the permission to the folder of `in_use` again, after another one that is not used had it: only one has it at a time.
-    /// Whether it has it now.
+    /// Give the permission to the folder of `in_use` again, after another one that is not used had it: only one has it at a time, and
+    /// nothing is made where it is not there any more. Whether it has it now.
     pub(crate) fn allow_again(&self, in_use: Option<&Kind>) -> bool {
         // What fails here is told when its next copy cannot be written.
-        matches!(in_use, Some(Kind::Folder(folder)) if self.allow(folder).is_ok())
+        matches!(in_use, Some(Kind::Folder(folder)) if self.allow(folder, Usage::SealsAgain).is_ok())
     }
 
     fn record(&self, actor: Actor, (action, target): (Action, Target), clock: &dyn Clock) -> Result<(), NotTurnedOn> {

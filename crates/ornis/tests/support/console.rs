@@ -9,12 +9,15 @@
 
 #[path = "configured.rs"]
 pub mod configured;
+#[path = "meeting.rs"]
+pub mod meeting;
 #[path = "restores.rs"]
 pub mod restores;
 #[path = "signing.rs"]
 pub mod signing;
 
 use configured::{entrance_of, has_mail, host_services};
+use meeting::Meeting;
 use ornis::backup::RunningBackups;
 use ornis::console::{
     BegunTasks, Behind, Desk, NewKey, Pieces, Reached, Sealing, Shown, SimulatedProbe, Surroundings, Tasks, Told,
@@ -84,6 +87,8 @@ pub struct Bench {
     pub stamping: SimulatedTimeStamping,
     /// What was sent, when the configuration names a mail server.
     pub mail: MemoryMail,
+    /// Where the orders meet.
+    pub meeting: Meeting,
     /// Its name on the network.
     host: String,
     program: Program,
@@ -234,7 +239,7 @@ impl Bench {
             randomness: Arc::new(SystemRandomness),
             clock: Arc::new(clock.clone()),
         };
-        let mail = MemoryMail::default();
+        let (mail, meeting) = (MemoryMail::default(), Meeting::default());
         let (folders, disks) = (SimulatedSealFolders::default(), SimulatedDisks::default());
         // No service answers here: the right answers are in the tests of the seals themselves.
         let stamping = SimulatedTimeStamping::new(|_, _| Err(NoAnswer::Silent));
@@ -252,7 +257,7 @@ impl Bench {
             doors: Surroundings {
                 clock: Arc::new(clock.clone()),
                 zone: Arc::new(FixedZone(zone)),
-                randomness: Arc::new(SystemRandomness),
+                randomness: Arc::new(meeting.clone()),
             },
             facts: Told {
                 organization: "tejidos".to_owned(),
@@ -315,6 +320,7 @@ impl Bench {
             host: host.to_owned(),
             mail,
             stamping,
+            meeting,
         }
     }
 

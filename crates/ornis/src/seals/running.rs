@@ -1,6 +1,6 @@
 //! The outside copy while the program runs (BKP-4.7): when it is made, and what the notices say of it.
 
-use super::copying::{Copies, Kind, NotCopied};
+use super::copying::{Copies, Kind};
 use super::wishes::Unwanted;
 use crate::state::State;
 use ornis_clock::{HourOfDay, Monotonic, Zone};
@@ -10,7 +10,6 @@ use ornis_notices::Cause;
 use ornis_record::{Action, Entry, Outcome};
 use ornis_schedule::{Decision, QuietTime, Work, decide};
 use ornis_task::{JOURNAL_FILE, LOCK_FILE};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -27,12 +26,23 @@ const WORKED: Work = Work {
     pauses: false,
     every_days: 1,
 };
+/// When its folder was given the permission again without a good copy since, which is no work of its own either.
+const REPAIRED: Work = Work {
+    identifier: "outside-copy-repaired",
+    pauses: false,
+    every_days: 1,
+};
 /// How long without any before a notice [Default].
 const LONGEST_WITHOUT: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 /// How long after a failure it is tried again.
 const AGAIN: Duration = Duration::from_secs(60 * 60);
 
-type Copied = Result<Vec<String>, NotCopied>;
+/// What the thread did.
+struct Copied {
+    is_good: bool,
+    /// When its folder was given the permission again: whether `ornis` has to start again to write in it.
+    repaired: Option<bool>,
+}
 
 /// The outside copy of now, which a person may change while the program runs. Its copies are the same.
 #[derive(Clone, Default)]
@@ -89,14 +99,18 @@ impl CopyInUse {
     }
 
     /// Its folder took no copy: give it the permission again, which a cut may have left with another one. Not beside a task, such as the
-    /// choice of another folder, which gives it too. The copy that was made then; `None` when it was not tried.
+    /// choice of another folder, which gives it too. What came of it; `None` when it was not tried.
     fn repair(&self, copies: &Copies) -> Option<Copied> {
         let _alone = copies.doors.state.lock(&FileName::new(LOCK_FILE)?).ok()??;
         self.now().filter(|now| now.kind == copies.kind)?;
         let is_allowed = copies.doors.allow_again(Some(&copies.kind));
         let copied = copies.copy();
-        self.in_use().waits_for_a_start = is_allowed && copied.is_err();
-        Some(copied)
+        let waits = copied.as_ref().is_err_and(|error| copies.waits_for_a_start(*error));
+        Some(Copied {
+            is_good: copied.is_ok(),
+            // One that the updater did not give is no repair: its disk may be out, and nothing starts again for it.
+            repaired: is_allowed.then_some(waits),
+        })
     }
 
     /// Take the choice that a person has just made: the instant of its first copy.
@@ -118,8 +132,6 @@ pub struct RunningSeals {
     seen: u64,
     /// When it is tried again after a failure, on the clock of the waits.
     again: Option<Duration>,
-    /// Whether its folder was given the permission again since this program started: never twice.
-    is_repaired: Arc<AtomicBool>,
 }
 
 /// Whether the copy does not wait for the night after `entry` (BKP-4.7).
@@ -161,7 +173,6 @@ impl RunningSeals {
             monotonic,
             results: channel(),
             is_busy: false,
-            is_repaired: Arc::default(),
         }
     }
 
@@ -194,6 +205,7 @@ impl RunningSeals {
         if let Some(first) = self.copies.take_new() {
             // What the earlier choice kept is not of this one.
             state.memory.forget(&WORKED);
+            state.memory.forget(&REPAIRED);
             if let Some(first) = first {
                 state.memory.ran(&WORKED, first, quiet);
             }
@@ -207,6 +219,7 @@ impl RunningSeals {
         } else {
             state.memory.forget(&DAILY);
             state.memory.forget(&WORKED);
+            state.memory.forget(&REPAIRED);
             state.board.solved(&Cause::OutsideCopyStopped { since: now });
         }
         if state.memory != before {
@@ -219,9 +232,16 @@ impl RunningSeals {
     fn take_results(&mut self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) {
         for copied in self.results.1.try_iter() {
             self.is_busy = false;
-            match copied {
-                Ok(_) => state.memory.ran(&WORKED, now, quiet),
-                Err(_) => self.again = Some(self.monotonic.elapsed() + AGAIN),
+            // It is kept before `ornis` starts again for it, and then it is not tried a second time.
+            if let Some(waits) = copied.repaired {
+                state.memory.ran(&REPAIRED, now, quiet);
+                self.copies.in_use().waits_for_a_start = waits;
+            }
+            if copied.is_good {
+                state.memory.ran(&WORKED, now, quiet);
+                state.memory.forget(&REPAIRED);
+            } else {
+                self.again = Some(self.monotonic.elapsed() + AGAIN);
             }
         }
     }
@@ -264,22 +284,20 @@ impl RunningSeals {
             return;
         }
         self.again = None;
-        self.begin(copies.clone());
+        self.begin(copies.clone(), !state.memory.knows(&REPAIRED));
     }
 
-    /// Copy in a thread, because a service may take long to answer.
-    fn begin(&mut self, copies: Copies) {
-        let (results, in_use, is_repaired) = (self.results.0.clone(), self.copies.clone(), self.is_repaired.clone());
+    /// Copy in a thread, because a service may take long to answer. Its folder is given the permission again when it `may_repair`.
+    fn begin(&mut self, copies: Copies, may_repair: bool) {
+        let (results, in_use) = (self.results.0.clone(), self.copies.clone());
         let copying = move || {
-            let mut copied = copies.copy();
-            let is_refused = matches!(copied, Err(NotCopied::Disk(_))) && matches!(copies.kind, Kind::Folder(_));
-            if is_refused
-                && !is_repaired.load(Ordering::SeqCst)
-                && let Some(again) = in_use.repair(&copies)
-            {
-                is_repaired.store(true, Ordering::SeqCst);
-                copied = again;
-            }
+            let copied = copies.copy();
+            let is_lost = may_repair && copied.as_ref().is_err_and(|error| copies.has_no_permission(*error));
+            let repaired = is_lost.then(|| in_use.repair(&copies)).flatten();
+            let copied = repaired.unwrap_or(Copied {
+                is_good: copied.is_ok(),
+                repaired: None,
+            });
             drop(results.send(copied));
         };
         let started = std::thread::Builder::new().name("seals".to_owned()).spawn(copying);

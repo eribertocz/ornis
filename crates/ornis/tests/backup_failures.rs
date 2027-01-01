@@ -219,6 +219,13 @@ struct Running {
 }
 
 impl Running {
+    /// End it: what is left is the computer.
+    fn end(self) -> World {
+        self.backups.end();
+        drop(self.state);
+        self.world
+    }
+
     fn start(world: World, chosen: &str) -> Self {
         let mut state = State::open(Arc::new(world.state.clone()), &world.clock).expect("open");
         let zone = Zone::named("America/Bogota").expect("a zone");
@@ -388,13 +395,44 @@ fn bkp_1_8_a_hidden_folder_in_use_that_lost_its_permission_gets_it_again_once_an
     let world = without_a_pause("hidden");
     world.choose(HOME, "00112233445566778899aabbccddeeff");
     world.volumes.take_out(Path::new(CHOSEN));
-    let allowed = format!("allow {HOME:?}");
+    let allowed = format!("allow again {HOME:?}");
     let mut ornis = Running::start(world, HOME);
     ornis.until("the start", |ornis| ornis.done_of("start ornis") == 1);
     assert_eq!(ornis.done_of(&allowed), 1);
     ornis.until("a look", |ornis| ornis.backups.make_now(Actor::ORNIS));
     ornis.until("another look", |ornis| ornis.backups.make_now(Actor::ORNIS));
     assert_eq!((ornis.done_of("start ornis"), ornis.done_of(&allowed)), (1, 1));
+    // The start did not help: nothing is tried again at the next ones, whatever the day.
+    let mut world = ornis.end();
+    for _ in 0..2 {
+        world.clock.advance(DAY);
+        world.computer().done.clear();
+        let mut ornis = Running::start(world, HOME);
+        ornis.until("a look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+        ornis.until("another look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+        assert_eq!(ornis.done_of(&allowed), 0);
+        world = ornis.end();
+    }
+}
+
+/// In the place of a disk that is out the updater finds no folder that was used, and nothing starts again by day.
+#[test]
+fn bkp_1_7_the_empty_place_of_a_disk_that_is_out_is_never_given() {
+    const HOME: &str = "/home/ana/disk";
+    let world = without_a_pause("empty-place");
+    world.choose(HOME, "00112233445566778899aabbccddeeff");
+    world.volumes.take_out(Path::new(CHOSEN));
+    world.computer().folder = Some(refused());
+    world.clock.advance(Duration::from_secs(10 * 3600));
+    let mut ornis = Running::start(world, HOME);
+    ornis.until("a look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+    ornis.until("another look", |ornis| ornis.backups.make_now(Actor::ORNIS));
+    assert_eq!(
+        ornis.done_of(&format!("allow {HOME:?}")),
+        0,
+        "only what was used, and never made"
+    );
+    assert_eq!(ornis.done_of("start ornis"), 0);
 }
 
 /// A backup that pauses nobody runs late, by day: the start that would show its folder waits for the quiet hour.
@@ -421,16 +459,12 @@ fn bkp_1_7_case_6m_ornis_starts_again_at_the_quiet_hour_and_never_by_day() {
 #[test]
 fn bkp_1_8_the_folder_in_use_is_allowed_again_at_a_start_and_only_once() {
     let world = without_a_pause("again");
-    let allowed = format!("allow {CHOSEN:?}");
+    let allowed = format!("allow again {CHOSEN:?}");
     let mut ornis = Running::start(world, CHOSEN);
     assert_eq!(ornis.done_of(&allowed), 0, "it can be written");
     ornis.until("a backup", |ornis| ornis.backups.make_now(Actor::ORNIS));
     ornis.until("it is made", |ornis| ornis.world.files().len() == 1);
-    let Running {
-        world, backups, state, ..
-    } = ornis;
-    backups.end();
-    drop(state);
+    let world = ornis.end();
     world.disk.fault_at(0, Fault::RefuseAfter(0));
     let mut ornis = Running::start(world, CHOSEN);
     assert_eq!(ornis.done_of(&allowed), 1);

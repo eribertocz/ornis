@@ -30,6 +30,12 @@ const START_AGAIN: Due = Due {
     pauses: true,
     every_days: 1,
 };
+/// The start of `ornis` after the folder in use was allowed again, which is no work of its own.
+const REPAIRED: Due = Due {
+    identifier: "folder-repaired",
+    pauses: false,
+    every_days: 1,
+};
 
 /// The backups in their thread. When this is dropped the thread ends, without a wait for a backup that goes on: the next
 /// start undoes it.
@@ -146,9 +152,11 @@ impl RunningBackups {
             thread: None,
         };
         let now = running.backups.doors.clock.now();
+        running.remember_repair(state, chosen.as_mut());
         let followed = chosen.as_mut().map(|chosen| backups.doors.follow_configuration(chosen));
         if followed == Some(Followed::SeenAtTheNextStart) {
-            // A person has just chosen it.
+            // A person has just chosen it, or a cut left it without its permission.
+            running.waits_for_a_start.store(true, Ordering::SeqCst);
             running.start_again(state, now, QuietTime { hour, zone });
         }
         let worker = Worker {
@@ -176,6 +184,23 @@ impl RunningBackups {
         }
     }
 
+    /// Whether the folder in use is that of the configuration.
+    fn is_wanted_in_use(&self) -> bool {
+        let in_use = self.backups.doors.kept.now().folder.map(|folder| folder.path);
+        in_use.is_some() && in_use == self.chosen.now()
+    }
+
+    /// Say in `chosen` whether `ornis` started again for it before. What was tried is forgotten once `ornis` may write in the folder in
+    /// use, or another one is wanted.
+    fn remember_repair(&self, state: &mut State, chosen: Option<&mut Chosen>) {
+        if !self.is_wanted_in_use() || self.backups.doors.write_in_use().is_ok() {
+            state.memory.forget(&REPAIRED);
+        }
+        if let Some(chosen) = chosen {
+            chosen.was_repaired = state.memory.knows(&REPAIRED);
+        }
+    }
+
     /// Start `ornis` again to see a folder, when it did not today and no task runs. Whether it does.
     fn start_again(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> bool {
         let last = state.memory.of(&START_AGAIN, now, quiet).last_run;
@@ -183,6 +208,9 @@ impl RunningBackups {
             return false;
         }
         state.memory.ran(&START_AGAIN, now, quiet);
+        if self.waits_for_a_start.load(Ordering::SeqCst) && self.is_wanted_in_use() {
+            state.memory.ran(&REPAIRED, now, quiet);
+        }
         // Without this on the disk it could start again for ever.
         let is_kept = state.memory.keep(state.disk.as_ref()).is_ok();
         if is_kept {

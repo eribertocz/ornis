@@ -11,7 +11,6 @@ mod support;
 
 use orders::{RESTORE, back_up, check, order};
 use serde_json::{Value, json};
-use std::sync::Barrier;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 use support::{Bench, Browser};
@@ -22,21 +21,24 @@ const DEVICES: (&str, &str) = ("POST", "/api/1/address/devices");
 
 type Order = ((&'static str, &'static str), Option<Value>);
 
-/// Confirm `first` and `second`, each in its browser, at the same moment: one of them begins, and no other task does.
+/// Confirm `first` and `second`, each in its browser. The one that has the lock waits before it begins its task, until the other one has
+/// the lock too or was answered: one of them begins, and no other task does.
 fn only_one_begins(bench: &Bench, (mut eva, first): (Browser, Order), (mut other, second): (Browser, Order)) {
     for (browser, (order, content)) in [(&eva, first), (&other, second)] {
         assert_eq!(bench.give(browser, order, content).status, 403, "{order:?}");
     }
-    let together = Barrier::new(2);
+    bench.meeting.of(2);
     let confirm = |browser: &mut Browser| {
-        together.wait();
-        bench.confirm(browser, "eva")
+        let answer = bench.confirm(browser, "eva");
+        bench.meeting.one_came();
+        answer
     };
     let answers = std::thread::scope(|threads| {
         let first = threads.spawn(|| confirm(&mut eva));
         let second = threads.spawn(|| confirm(&mut other));
         [first, second].map(|one| one.join().expect("it ended"))
     });
+    bench.meeting.of(0);
     let begun = answers.iter().filter(|answer| answer.is_err()).count();
     let refused = answers.iter().filter_map(|answer| answer.as_ref().ok());
     let codes: Vec<&Value> = refused.map(|refused| &refused["problem"]["code"]).collect();

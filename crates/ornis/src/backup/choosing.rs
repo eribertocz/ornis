@@ -64,6 +64,8 @@ pub(super) struct Chosen {
     pub folder: PathBuf,
     /// Whether the updater made the folder of the backups in it.
     is_allowed: bool,
+    /// Whether it is in use, and `ornis` started again because of it and could not write in it all the same.
+    pub was_repaired: bool,
     /// When the updater is asked next, on the clock of the waits, and how long after that again: each refusal leaves a line
     /// in its log.
     next: Duration,
@@ -76,6 +78,7 @@ impl Chosen {
         Self {
             folder,
             is_allowed: false,
+            was_repaired: false,
             next: Duration::ZERO,
             wait: ASK_AGAIN,
         }
@@ -151,12 +154,10 @@ impl BackupDoors {
             return Vec::new();
         }
         let asked = (chosen, Usage::ReadBackups);
-        match allow_folder(self.office.updater.as_ref(), self.randomness.as_ref(), asked) {
-            // What the folder really is may be a closed one or another computer: nobody opens it.
-            Err(NotAllowed::Refused(..)) => Vec::new(),
-            // Whatever else did not work, it may be read already.
-            _ => read().unwrap_or_default(),
-        }
+        let allowed = allow_folder(self.office.updater.as_ref(), self.randomness.as_ref(), asked);
+        // A file, or a disk, that takes no right is no failure of the updater: then `ornis` reads what it may. Whatever else failed,
+        // nobody looked at what the folder really is, which may be a closed one or another computer, and nobody opens it.
+        allowed.ok().and_then(|_| read()).unwrap_or_default()
     }
 
     /// Let the updater make the folder of the backups in `chosen`, which has the permission from then on, and no other.
@@ -185,8 +186,14 @@ impl BackupDoors {
     pub(crate) fn allow_again(&self) {
         if let Some(folder) = self.kept.now().folder {
             // What fails here is told when its next backup cannot be written.
-            let _allowed = self.allow(&folder.path);
+            let _allowed = self.allow_used(&folder.path);
         }
+    }
+
+    /// Give the permission to the folder of the backups in `chosen`, which was in use before. It is never made (BKP-1.7).
+    fn allow_used(&self, chosen: &Path) -> bool {
+        let asked = (chosen, Usage::BackupsAgain);
+        allow_folder(self.office.updater.as_ref(), self.randomness.as_ref(), asked).is_ok()
     }
 
     fn check_room(&self, chosen: &Path) -> Result<(), NotChosen> {
@@ -232,7 +239,7 @@ impl BackupDoors {
     }
 
     /// The folder in use is the `chosen` one: when it is there and `ornis` may not write in it any more, because a cut left the
-    /// permission with another one, it is allowed again, once.
+    /// permission with another one, it is allowed again, once: not again at the next start when that was not the cause.
     fn keep_using(&self, chosen: &mut Chosen) -> Followed {
         // Where the unit hides the folders of persons, one without its permission is not there at all.
         let is_hidden = self.sees_a_disk_at_its_start(&chosen.folder);
@@ -241,11 +248,11 @@ impl BackupDoors {
             Err(DiskError::Missing) => !is_hidden || self.volumes.folder(&chosen.folder).is_ok(),
             _ => true,
         };
-        if may_write() {
+        if chosen.was_repaired || may_write() {
             return Followed::InUse;
         }
         if !chosen.is_allowed {
-            chosen.is_allowed = self.allow(&chosen.folder).is_ok();
+            chosen.is_allowed = self.allow_used(&chosen.folder);
             if !chosen.is_allowed || may_write() {
                 return Followed::InUse;
             }

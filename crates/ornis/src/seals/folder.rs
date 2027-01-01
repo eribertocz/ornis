@@ -2,7 +2,9 @@
 
 use ornis_durable::{Disk, DiskError, FileName, SystemDisk, replace};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The folder of the seals inside the one that a person chose (PRC-5.2, operation 8).
@@ -13,8 +15,12 @@ const OF_ORNIS: &str = "ornis";
 /// The folders that a person chose for the seals.
 pub trait SealFolders: Send + Sync {
     /// Keep the new file `name` with `content` in the folder of `ornis` of `chosen`. The same file again is no error, and one
-    /// with another content is never replaced: [`DiskError::Refused`].
+    /// with another content is never replaced: it is a [`DiskError::Failed`], which no permission changes. [`DiskError::Missing`] and
+    /// [`DiskError::Refused`] say that the folder is not there, or that `ornis` may not write in it.
     fn keep(&self, chosen: &Path, name: &FileName, content: &[u8]) -> Result<(), DiskError>;
+
+    /// Whether `ornis` uses a folder that it was just given only once it starts again, as its unit on Linux.
+    fn are_given_at_a_start(&self) -> bool;
 
     /// The names that it has.
     fn names(&self, chosen: &Path) -> Result<Vec<FileName>, DiskError>;
@@ -24,7 +30,7 @@ pub trait SealFolders: Send + Sync {
 fn keep_new(disk: &dyn Disk, name: &FileName, content: &[u8]) -> Result<(), DiskError> {
     match disk.read(name)? {
         Some(known) if known == content => Ok(()),
-        Some(_) => Err(DiskError::Refused),
+        Some(_) => Err(DiskError::Failed(ErrorKind::AlreadyExists)),
         None => replace(disk, name, content),
     }
 }
@@ -57,7 +63,7 @@ impl SystemSealFolders {
         is_folder(&given)?.then_some(()).ok_or(DiskError::Missing)?;
         let own = given.join(OF_ORNIS);
         match make_closed(&own) {
-            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error.into()),
+            Err(error) if error.kind() != ErrorKind::AlreadyExists => return Err(error.into()),
             _ => {}
         }
         is_folder(&own)?.then_some(()).ok_or(DiskError::Refused)?;
@@ -70,6 +76,10 @@ impl SealFolders for SystemSealFolders {
         keep_new(&Self::folder(chosen)?, name, content)
     }
 
+    fn are_given_at_a_start(&self) -> bool {
+        cfg!(target_os = "linux")
+    }
+
     fn names(&self, chosen: &Path) -> Result<Vec<FileName>, DiskError> {
         names_of(&Self::folder(chosen)?)
     }
@@ -80,6 +90,7 @@ impl SealFolders for SystemSealFolders {
 pub struct SimulatedSealFolders {
     known: Arc<Mutex<BTreeMap<PathBuf, ornis_durable::SimulatedDisk>>>,
     closed: Arc<Mutex<BTreeSet<PathBuf>>>,
+    at_once: Arc<AtomicBool>,
 }
 
 impl SimulatedSealFolders {
@@ -102,6 +113,11 @@ impl SimulatedSealFolders {
         }
     }
 
+    /// Give each folder at once, as Windows does.
+    pub fn give_at_once(&self) {
+        self.at_once.store(true, Ordering::SeqCst);
+    }
+
     /// Take the disk of `chosen` out.
     pub fn take_out(&self, chosen: &Path) {
         self.known.lock().unwrap_or_else(PoisonError::into_inner).remove(chosen);
@@ -120,6 +136,11 @@ impl SealFolders for SimulatedSealFolders {
             return Err(DiskError::Refused);
         }
         keep_new(&self.of(chosen)?, name, content)
+    }
+
+    /// As on Linux, whatever the computer of the test is, unless [`give_at_once`](Self::give_at_once).
+    fn are_given_at_a_start(&self) -> bool {
+        !self.at_once.load(Ordering::SeqCst)
     }
 
     fn names(&self, chosen: &Path) -> Result<Vec<FileName>, DiskError> {

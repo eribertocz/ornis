@@ -98,6 +98,10 @@ pub enum Usage {
     Backups,
     /// The copy outside of the seals.
     Seals,
+    /// The backups, where `ornis` used the folder before and only needs its permission again: nothing is made (BKP-1.7).
+    BackupsAgain,
+    /// The same for the copy outside of the seals.
+    SealsAgain,
     /// The backups of another folder, which are only read (BKP-5.1).
     ReadBackups,
 }

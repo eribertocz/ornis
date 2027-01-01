@@ -162,10 +162,9 @@ fn bkp_5_1_and_prc_5_2_case_29d_another_folder_is_only_read_and_a_wrong_path_ope
     assert_eq!(folder, in_use);
 }
 
-/// Without the help of the updater `ornis` reads what it may read already; what the updater refuses may be a closed folder, or one of
-/// another computer, and nobody opens it.
+/// What the updater did not look at may be a closed folder, or one of another computer, and nobody opens it, whatever failed.
 #[test]
-fn bkp_5_1_another_folder_is_read_without_the_updater_unless_it_is_refused() {
+fn bkp_5_1_another_folder_is_opened_only_after_the_updater_looked_at_it() {
     let bench = Bench::new("restore-without-updater");
     let eva = bench.enter("eva");
     back_up(&bench, &eva);
@@ -179,8 +178,9 @@ fn bkp_5_1_another_folder_is_read_without_the_updater_unless_it_is_refused() {
         other.replace('\\', "%5C").replace(':', "%3A")
     );
     for (outcome, code, expected) in [
-        ("failed", Value::Null, 1),
+        ("failed", Value::Null, 0),
         ("refused", json!("ORN_PRC_FOLDER_REFUSED"), 0),
+        ("done", Value::Null, 1),
     ] {
         computer.computer().folder = Some(json!({ "outcome": outcome, "reason": "folder-refused", "code": code }));
         let seen = computer.volumes.seen();

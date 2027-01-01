@@ -8,6 +8,7 @@ use ornis_local_call::Caller;
 use ornis_random::Randomness;
 use ornis_record::{EntryDigest, HEAD_FILE, Record};
 use ornis_seals::{Question, TimeStamping, TrustedRoots, answered};
+use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -98,12 +99,26 @@ impl Copies {
         self.doors.record.lock().unwrap_or_else(PoisonError::into_inner).head()
     }
 
+    /// Whether `error` says that its folder is not there, or only reads: on a full disk, and where a file of the head has another
+    /// content, no permission helps.
+    pub(super) fn has_no_permission(&self, error: NotCopied) -> bool {
+        let is_of_the_folder = matches!(error, NotCopied::Disk(DiskError::Missing | DiskError::Refused));
+        is_of_the_folder && matches!(self.kind, Kind::Folder(_))
+    }
+
+    /// Whether `ornis` may do what gave `error` once it starts again: its unit began before the folder was given.
+    pub(super) fn waits_for_a_start(&self, error: NotCopied) -> bool {
+        self.has_no_permission(error) && self.doors.folders.are_given_at_a_start()
+    }
+
     /// Copy the head of the record as it is now: the addresses of the services that gave no right answer, while another one did.
     pub fn copy(&self) -> Result<Vec<String>, NotCopied> {
         match &self.kind {
             Kind::Stamps(services) => self.stamp(services),
             Kind::Folder(folder) => {
-                let (entry, content) = self.file_of_the_head()?;
+                // What the state folder lacks says nothing of the folder of the person.
+                let of_the_state = |_| DiskError::Failed(ErrorKind::Other);
+                let (entry, content) = self.file_of_the_head().map_err(of_the_state)?;
                 let name = FileName::new(&format!("{BEFORE}{entry}{AFTER}")).ok_or(DiskError::Refused)?;
                 self.doors.folders.keep(folder, &name, &content)?;
                 Ok(Vec::new())
