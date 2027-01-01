@@ -71,6 +71,8 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `error.recovery-key-group.next` | | "Look at the sheet and type the group again." | "Mire la hoja y escriba el grupo de nuevo." |
 | `error.recovery-key-other.happened` | `ORN_BKP_KEY_WRONG` | "That is not the recovery key in use. Nothing changed." | "Esa no es la clave de recuperación en uso. Nada cambió." |
 | `error.recovery-key-other.next` | | "Look for the latest sheet and scan or type its key. If you do not have it, choose \"I have lost the key\"." | "Busque la hoja más reciente y escanee o escriba su clave. Si no la tiene, elija \"Perdí la clave\"." |
+| `error.recovery-key-not-allowed.happened` | | "Nobody allowed a new recovery key on the computer of Ornis, or the 15 minutes ended. Nothing changed." | "Nadie permitió una clave de recuperación nueva en la computadora de Ornis, o ya pasaron los 15 minutos. Nada cambió." |
+| `error.recovery-key-not-allowed.next` | | "Do that step on the computer of Ornis again, and then create the key here." | "Repita ese paso en la computadora de Ornis y después cree la clave aquí." |
 | `error.last-administrator.happened` | `ORN_ACS_LAST_ADMINISTRATOR` | "Only {name} manages Ornis and can sign in. Nothing changed." | "Solo {name} administra Ornis y puede entrar. Nada cambió." |
 | `error.last-administrator.next` | | "Name another administrator first, and try again." | "Nombre antes a otra persona como administradora e inténtelo de nuevo." |
 | `error.confirmation-required.happened` | `ORN_ACS_CONFIRMATION_REQUIRED` | "This change needs you to sign in again. Nothing changed." | "Para este cambio tiene que volver a entrar. Nada cambió." |
@@ -123,6 +125,10 @@ invalid keys give one text for each, in the order of CFG-1.1.
 | `mail.action.person` | | "{action}: {person}. Who: {actor}. When: {time}. If you did not expect it, ask {actor} in person or by phone." | "{action}: {person}. Quién: {actor}. Cuándo: {time}. Si no lo esperaba, pregunte a {actor} en persona o por teléfono." |
 | `mail.passkey-added` | | "A new passkey was added to your account of Ornis. When: {time}. If it was not you, tell whoever manages Ornis at once." | "Se agregó una llave de acceso nueva a su cuenta de Ornis. Cuándo: {time}. Si no fue usted, avise enseguida a quien administra Ornis." |
 | `mail.invitation.subject` | | "Your invitation to Ornis" | "Su invitación a Ornis" |
+| `mail.invitation` | | "{actor} invites you to Ornis. Open this link on the device where you will work. It works once, until {time}: {link}" | "{actor} le invita a Ornis. Abra este enlace en el dispositivo donde va a trabajar. Funciona una sola vez, hasta {time}: {link}" |
+| `mail.registration.subject` | | "Your new access to Ornis" | "Su nuevo acceso a Ornis" |
+| `mail.registration` | | "{actor} gave you a link to sign in again to Ornis. Open it on the device where you will work. It works once, until {time}: {link} If you did not ask for it, do not open it and tell {actor} in person or by phone." | "{actor} le dio un enlace para volver a entrar en Ornis. Ábralo en el dispositivo donde va a trabajar. Funciona una sola vez, hasta {time}: {link} Si usted no lo pidió, no lo abra y avise a {actor} en persona o por teléfono." |
+| `mail.link.guide` | | "First prepare that device: open {guide} on it and check that it shows this fingerprint: {fingerprint}" | "Antes prepare ese dispositivo: abra en él {guide} y compruebe que muestra esta huella: {fingerprint}" |
 | `state.works` | | "Works" | "Funciona" |
 | `state.attention` | | "Needs attention" | "Requiere atención" |
 | `state.down` | | "Does not answer" | "No responde" |
