@@ -7,9 +7,10 @@ import { EVERY, Walk } from "./walk.mjs";
 const WALKS = {
   first: [
     "getInstallation", "answerNotice", "reopenNotice", "getServices", "startService", "getBackups", "startBackup", "getAddress", "getRecord", "reviewRecord",
-    "getVersions", "getDiagnosticReport", "getTask", "watchTask", "getOrder", "getOwnPasskeys", "openOwnPasskey", "pauseOrnis", "resumeOrnis", "reviewAdministrators",
+    "getVersions", "getDiagnosticReport", "getTask", "watchTask", "getOrder", "pauseOrnis", "resumeOrnis", "reviewAdministrators",
     "setLanguage", "getSession", "signOut", "leaveProvider", "signIn", "signedIn",
   ],
+  passkey: ["getOwnPasskeys", "openOwnPasskey"],
   people: [
     "getPeople", "invitePerson", "getLinkState", "inviteAgain", "cancelInvitation", "changeRole", "giveRegistrationLink", "confirmAdministrator", "deactivatePerson",
     "activatePerson", "removePasskey", "removePerson", "confirm", "takeConfirmed",
@@ -56,6 +57,18 @@ test("arc_3_2 adm_1_4 the services, the record, the pause and the session reach 
     await walked.give("pauseOrnis");
     await walked.give("resumeOrnis");
 
+    await walked.give("setLanguage", { body: { language: "en" } });
+    await walked.give("signOut");
+    await page.goto(`${network.origin}/sign-out`);
+    await enter(page, network);
+    for (const name of ["leaveProvider", "signIn", "signedIn"]) walked.done.add(name);
+  });
+});
+
+// Apart from the walk that signs out and in again: in a page that already showed one of the provider, the driver of WebKit ends with an
+// error of its own (`assert` in `wkPage`) when the sign-in goes to the provider and back.
+test("arc_3_2 adm_5_1 a person makes its own second passkey at the provider", async ({ page, network }) => {
+  await walk("passkey", { page, network }, async (walked) => {
     await walked.read("getOwnPasskeys");
     await walked.ask("advance", { seconds: 2 });
     await page.goto(`${network.origin}/account/passkey/new`);
@@ -64,12 +77,7 @@ test("arc_3_2 adm_1_4 the services, the record, the pause and the session reach 
     await walked.ask("passkey", { person: "eva" });
     await page.goto(`${network.origin}/account/passkey`);
     expect((await walked.read("getOwnPasskeys")).passkeys).toHaveLength(2);
-
-    await walked.give("setLanguage", { body: { language: "en" } });
-    await walked.give("signOut");
-    await page.goto(`${network.origin}/sign-out`);
-    await enter(page, network);
-    for (const name of ["openOwnPasskey", "leaveProvider", "signIn", "signedIn"]) walked.done.add(name);
+    walked.done.add("openOwnPasskey");
   });
 });
 
