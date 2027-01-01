@@ -80,6 +80,8 @@ pub struct Bench {
     /// The disks that a person may choose, and what its folder for the seals has.
     pub disks: SimulatedDisks,
     pub folders: SimulatedSealFolders,
+    /// The time-stamping services that were asked.
+    pub stamping: SimulatedTimeStamping,
     /// What was sent, when the configuration names a mail server.
     pub mail: MemoryMail,
     /// Its name on the network.
@@ -234,9 +236,10 @@ impl Bench {
         };
         let mail = MemoryMail::default();
         let (folders, disks) = (SimulatedSealFolders::default(), SimulatedDisks::default());
+        // No service answers here: the right answers are in the tests of the seals themselves.
+        let stamping = SimulatedTimeStamping::new(|_, _| Err(NoAnswer::Silent));
         let doors = SealDoors {
-            // No service answers here: the right answers are in the tests of the seals themselves.
-            stamping: Arc::new(SimulatedTimeStamping::new(|_, _| Err(NoAnswer::Silent))),
+            stamping: Arc::new(stamping.clone()),
             roots: Arc::new(StoredRoots),
             folders: Arc::new(folders.clone()),
             stamps: StampsFile::new(engine.disk.clone()),
@@ -311,6 +314,7 @@ impl Bench {
             kept: outlives,
             host: host.to_owned(),
             mail,
+            stamping,
         }
     }
 

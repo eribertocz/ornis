@@ -8,11 +8,14 @@
 mod support;
 
 use ornis::disks::{Disks, SimulatedDisks, SystemDisks, Where};
-use ornis_configuration::Configuration;
+use ornis::seals::RunningSeals;
+use ornis_clock::{HourOfDay, Zone};
+use ornis_configuration::{Configuration, OutsideCopy};
 use ornis_durable::{Room, SimulatedDisk, SimulatedRoom};
 use ornis_module::Layout;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use support::{Bench, body};
 
 /// A folder of another disk, of the system where the test runs.
@@ -169,6 +172,10 @@ fn bkp_4_4_and_bkp_4_7_the_outside_copy_goes_to_a_folder_and_is_turned_off() {
         (&json!("done"), &json!("folder")),
         "{done}"
     );
+    // Its first copy is of now, as the file has it, also after `ornis` starts again (BKP-4.7, case 16c).
+    let kept = bench.read(&eva, "/api/1/backups/seals")["last"].clone();
+    assert!(kept.is_string(), "{kept}");
+    bench.settle();
     let seals = bench.read(&eva, "/api/1/backups/seals");
     assert_eq!((&seals["choice"], &seals["path"]), (&json!("folder"), &json!(OTHER)));
     assert_eq!(bench.read(&eva, "/api/1/backups")["seals"]["state"], "on");
@@ -273,4 +280,40 @@ fn prc_5_2_cases_22k_to_22m_a_refused_folder_says_its_own_step() {
             );
         }
     }
+}
+
+#[test]
+fn bkp_4_2_and_bkp_4_7_case_16c_the_recommended_choice_has_two_services_and_the_last_copy_is_remembered() {
+    let bench = Bench::new("seals-default");
+    let mut eva = bench.enter("eva");
+    let services = Some(json!({ "choice": "services", "folder": null }));
+    let order = ("PUT", "/api/1/backups/seals");
+    assert!(bench.stamping.asked().is_empty(), "nobody chose it");
+    let refused = bench
+        .give_confirmed((&mut eva, "eva"), order, services)
+        .expect("no task");
+    // Nobody answers in this test: both were asked, and nothing was turned on.
+    assert_eq!(refused["problem"]["code"], "ORN_BKP_SEALS_UNREACHABLE", "{refused}");
+    assert_eq!(
+        bench.stamping.asked(),
+        ["http://timestamp.digicert.com", "http://timestamp.sectigo.com"]
+    );
+    assert_eq!(bench.read(&eva, "/api/1/backups/seals")["last"], Value::Null);
+    bench.disks.connect(OTHER, Where::Disk, MEGA);
+    bench.folders.connect(OTHER, SimulatedDisk::new());
+    let folder = Some(json!({ "choice": "folder", "folder": OTHER }));
+    bench.give_confirmed((&mut eva, "eva"), order, folder).expect("no task");
+    let kept = bench.read(&eva, "/api/1/backups/seals")["last"].clone();
+    assert!(kept.is_string());
+    bench.settle();
+    assert_eq!(bench.read(&eva, "/api/1/backups/seals")["last"], kept);
+    // Another start reads it again: it is in `schedule.json`.
+    let mut state = bench.state.lock().expect("no panic");
+    let (zone, hour) = (Zone::named("America/Bogota"), HourOfDay::parse("02:00"));
+    let copies = bench.behind.seals.as_ref().expect("the seals").in_use.now();
+    let clock = Arc::new(bench.clock.clone());
+    let mut again = RunningSeals::new(Some(OutsideCopy::Folder), copies, hour.expect("an hour"), clock);
+    assert_eq!(again.in_use().last(), None);
+    again.follow(&mut state, bench.now(), &zone.expect("a zone"));
+    assert!(again.in_use().last().is_some());
 }

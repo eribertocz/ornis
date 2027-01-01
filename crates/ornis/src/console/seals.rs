@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 /// The text of a service that did not answer, which only the browser has.
 const ONE_SILENT: &str = "seals.one-silent";
@@ -44,7 +45,7 @@ fn chosen_of(change: Change, configuration: &Configuration) -> Result<Chosen, Re
         ("folder", Some(folder)) => Ok(Chosen::Copy(Kind::Folder(folder))),
         ("services", None) => {
             let services = configuration.seals.timestamp_services.clone();
-            Ok(Chosen::Copy(Kind::Stamps(services.ok_or(Refusal::failed())?)))
+            Ok(Chosen::Copy(Kind::Stamps(services)))
         }
         _ => Err(Refusal::malformed()),
     }
@@ -103,14 +104,11 @@ impl Behind {
 pub(super) fn read(behind: &Arc<Behind>, _: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let (zone, now) = (behind.doors.zone.zone(), behind.doors.clock.now());
     let seals = behind.sealing()?;
-    let (choice, folder, last) = match seals.in_use.now().map(|copies| copies.kind) {
-        Some(Kind::Stamps(_)) => {
-            let stamps = seals.doors.stamps.all().map_err(|_| Refusal::failed())?;
-            ("services", None, stamps.iter().map(|stamp| stamp.instant).max())
-        }
-        // A file of a folder does not say when it was made.
-        Some(Kind::Folder(folder)) => ("folder", Some(folder), None),
-        None => ("off", None, None),
+    let last = seals.in_use.last();
+    let (choice, folder) = match seals.in_use.now().map(|copies| copies.kind) {
+        Some(Kind::Stamps(_)) => ("services", None),
+        Some(Kind::Folder(folder)) => ("folder", Some(folder)),
+        None => ("off", None),
     };
     Ok(Given::read(json!({
         "clock": clock(now, &zone),
@@ -148,7 +146,9 @@ pub(super) fn choose(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -
         .settings
         .write(&actor, Vec::new(), |before| written(before, &chosen));
     kept.map_err(|_| Refusal::failed())?;
-    follow(seals, chosen);
+    // One that the service does not see yet is kept once `ornis` starts again.
+    let first = (!turned_on.waits_for_a_start).then(|| behind.doors.clock.now());
+    follow(seals, chosen, first);
     Ok(Given {
         parameters: BTreeMap::from([("choice".to_owned(), choice)]),
         notes: notes_of(turned_on),
@@ -157,7 +157,7 @@ pub(super) fn choose(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -
 }
 
 /// Let the running copy follow what was `chosen`.
-fn follow(seals: &Sealing, chosen: Chosen) {
+fn follow(seals: &Sealing, chosen: Chosen, first: Option<SystemTime>) {
     let copies = match chosen {
         Chosen::Copy(kind) => Some(Copies {
             doors: seals.doors.clone(),
@@ -166,7 +166,8 @@ fn follow(seals: &Sealing, chosen: Chosen) {
         Chosen::NotWanted => None,
     };
     seals.wishes.unwanted.set(copies.is_none());
-    seals.in_use.set(copies);
+    let first = first.filter(|_| copies.is_some());
+    seals.in_use.set(copies, first);
 }
 
 /// What the person has to read of a copy that works.

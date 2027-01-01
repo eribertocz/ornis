@@ -11,7 +11,7 @@ use ornis_record::{Action, Entry, Outcome};
 use ornis_schedule::{Decision, QuietTime, Work, decide};
 use ornis_task::JOURNAL_FILE;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 /// The copy of every day.
@@ -35,17 +35,53 @@ type Copied = Result<Vec<String>, NotCopied>;
 
 /// The outside copy of now, which a person may change while the program runs. Its copies are the same.
 #[derive(Clone, Default)]
-pub struct CopyInUse(Arc<Mutex<Option<Copies>>>);
+pub struct CopyInUse(Arc<Mutex<InUse>>);
+
+#[derive(Default)]
+struct InUse {
+    copies: Option<Copies>,
+    /// When the last one was kept outside, as `schedule.json` has it.
+    last: Option<SystemTime>,
+    /// Whether a person has just chosen it, and that instant is not in the file yet.
+    is_new: bool,
+}
 
 impl CopyInUse {
-    /// The one of now.
-    pub fn now(&self) -> Option<Copies> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    fn in_use(&self) -> MutexGuard<'_, InUse> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Follow `copies` from now on, or none.
-    pub fn set(&self, copies: Option<Copies>) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = copies;
+    /// The one of now.
+    pub fn now(&self) -> Option<Copies> {
+        self.in_use().copies.clone()
+    }
+
+    /// When the last one was kept outside; `None` for a choice that has kept none (BKP-4.7).
+    pub fn last(&self) -> Option<SystemTime> {
+        self.in_use().last
+    }
+
+    /// Follow `copies` from now on, or none. `first` is the instant of the one that was made to try them.
+    pub fn set(&self, copies: Option<Copies>, first: Option<SystemTime>) {
+        *self.in_use() = InUse {
+            copies,
+            last: first,
+            is_new: true,
+        };
+    }
+
+    /// What the file has of the last one, unless a person has just chosen another.
+    fn follow(&self, last: Option<SystemTime>) {
+        let mut in_use = self.in_use();
+        if !in_use.is_new {
+            in_use.last = last;
+        }
+    }
+
+    /// Take the choice that a person has just made: the instant of its first copy.
+    fn take_new(&self) -> Option<Option<SystemTime>> {
+        let mut in_use = self.in_use();
+        std::mem::take(&mut in_use.is_new).then_some(in_use.last)
     }
 }
 
@@ -91,7 +127,10 @@ impl RunningSeals {
             // One that never was is made now, as when a person turns it on.
             again: last.is_none().then_some(Duration::ZERO),
             seen: last.unwrap_or(0),
-            copies: CopyInUse(Arc::new(Mutex::new(copies))),
+            copies: CopyInUse(Arc::new(Mutex::new(InUse {
+                copies,
+                ..InUse::default()
+            }))),
             hour,
             monotonic,
             results: channel(),
@@ -120,10 +159,19 @@ impl RunningSeals {
             state.board.solved(&Cause::OutsideCopy);
         }
         let quiet = QuietTime { hour: self.hour, zone };
+        if let Some(first) = self.copies.take_new() {
+            // What the earlier choice kept is not of this one.
+            state.memory.forget(&WORKED);
+            if let Some(first) = first {
+                state.memory.ran(&WORKED, first, quiet);
+            }
+        }
         if let Some(copies) = copies {
             self.take_results(state, now, quiet);
             self.begin_what_is_due(&copies, state, now, quiet);
             Self::tell(state, now, quiet);
+            let last = state.memory.of(&WORKED, now, quiet).last_run;
+            self.copies.follow(last.map(|last| last.instant));
         } else {
             state.memory.forget(&DAILY);
             state.memory.forget(&WORKED);

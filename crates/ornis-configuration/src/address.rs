@@ -137,6 +137,17 @@ pub struct StampAddress {
 }
 
 impl StampAddress {
+    /// The two of the default, of different companies (BKP-4.2).
+    pub(crate) fn of_two_companies() -> [Self; 2] {
+        ["timestamp.digicert.com", "timestamp.sectigo.com"].map(|host| Self {
+            is_secure: false,
+            host: Host::Name(host.to_owned()),
+            port: 80,
+            path: String::new(),
+            written: format!("http://{host}"),
+        })
+    }
+
     /// The address `text`.
     pub fn parse(text: &str) -> Option<Self> {
         let (scheme, rest) = text.split_once("://")?;
