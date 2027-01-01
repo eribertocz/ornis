@@ -19,6 +19,7 @@ use ornis::console::{
 };
 use ornis::disks::SimulatedDisks;
 use ornis::identity::PeopleWatch;
+use ornis::restore::Desk as Restores;
 use ornis::seals::{RunningSeals, SealDoors, SealWishes, SimulatedSealFolders, StampsFile, StoredRoots};
 use ornis::settings::Settings;
 use ornis::state::State;
@@ -72,6 +73,8 @@ pub struct Bench {
     pub running: Running,
     pub state: Arc<Mutex<State>>,
     pub log: MemoryLog,
+    /// What outlives one run of the program.
+    kept: (BegunTasks, Arc<Shown>, Restores),
     /// The disks that a person may choose, and what its folder for the seals has.
     pub disks: SimulatedDisks,
     pub folders: SimulatedSealFolders,
@@ -187,7 +190,8 @@ impl Bench {
     }
 
     /// The same, that remembers what `kept` says of the run before.
-    pub fn with(world: World, (host, files): (&str, Files), kept: (BegunTasks, Arc<Shown>)) -> Self {
+    pub fn with(world: World, (host, files): (&str, Files), kept: (BegunTasks, Arc<Shown>, Restores)) -> Self {
+        let outlives = kept.clone();
         host_services(&world);
         let running = world.start();
         let origin = format!("https://{host}:7443");
@@ -278,7 +282,7 @@ impl Bench {
             settings,
             issuing: Some(Arc::new(Root::new(&clock))),
             disks: Arc::new(disks.clone()),
-            assistance: running.assistance(),
+            assistance: running.assistance(kept.2),
             new_key: NewKey::default(),
             monotonic: Arc::new(clock.clone()),
             patience: PATIENCE,
@@ -302,6 +306,7 @@ impl Bench {
             log,
             disks,
             folders,
+            kept: outlives,
         }
     }
 
@@ -313,6 +318,43 @@ impl Bench {
     /// The program does a task that nothing may follow.
     pub fn meanwhile(&self) {
         self.console.put(Some(Arc::new(self.reached().meanwhile())));
+    }
+
+    /// Do the restore that was ordered, as the program does between two starts, while `meanwhile` happens: then another program
+    /// starts on the same computer, with the sessions of before.
+    pub fn restore_meanwhile(self, meanwhile: impl FnOnce(&Self)) -> Self {
+        let desk = self.behind.assistance.restores.clone();
+        let end = Instant::now() + Duration::from_secs(30);
+        let order = loop {
+            if let Some(order) = desk.take_order() {
+                break order;
+            }
+            assert!(Instant::now() < end, "nobody asked for a restore");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        self.meanwhile();
+        let restores = desk.take_up(self.running.restores.clone(), Some(&order));
+        let driving = std::thread::spawn(move || restores.drive(Some(order)));
+        meanwhile(&self);
+        driving.join().expect("it ended");
+        // What follows is read again from the disk, as at a start.
+        let Self {
+            console,
+            world,
+            kept,
+            behind,
+            running,
+            state,
+            program,
+            ..
+        } = self;
+        // Nothing of the program before has the state folder any more.
+        drop(program);
+        drop((behind, running, state));
+        let mut next = Self::with(world, ("tejidos-admin.local", Files::default()), kept);
+        console.put(Some(Arc::new(next.reached())));
+        next.console = console;
+        next
     }
 
     /// The program as the console asks it.

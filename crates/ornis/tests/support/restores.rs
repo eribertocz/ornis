@@ -345,12 +345,12 @@ impl Assistants for OwnTasks {
 }
 
 impl Running {
-    /// What the console reaches of these tasks.
-    pub fn assistance(&self) -> Assistance {
+    /// What the console reaches of these tasks, with the `restores` of the program, which outlives each start.
+    pub fn assistance(&self, restores: Desk) -> Assistance {
         let pauses = Pauses {
             doors: self.backups.doors.clone(),
         };
-        let restores = Desk::default();
+        restores.put(Some(self.restores.clone()));
         Assistance {
             all: Arc::new(OwnTasks {
                 restores: self.restores.clone(),
@@ -412,6 +412,7 @@ impl Running {
         without: &[&str],
     ) -> Result<Restored, NotRestored> {
         let order = Order {
+            told: None,
             allowed,
             found: found.clone(),
             typed,
@@ -425,7 +426,7 @@ impl Running {
     }
 
     pub fn confirm_people(&self) -> Option<Result<Restored, NotRestored>> {
-        self.restores.confirm_people(&Tasks(self))
+        self.restores.confirm_people(&Tasks(self), Vec::new())
     }
 
     pub fn name(&self, name: &str) -> Option<Result<Restored, NotRestored>> {

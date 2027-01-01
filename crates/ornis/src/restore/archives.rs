@@ -39,6 +39,29 @@ impl Restores {
         })
     }
 
+    /// The same by its name and its size alone, for a page that asks often: whoever undoes reads the whole of it.
+    pub fn offered(&self) -> Option<(KeptBackup, Source)> {
+        let (folder, disk) = self.doors.backups.folder().ok()?;
+        let files = disk.files().ok()?;
+        let is_there = |archive: &&KeptBackup| {
+            let name = archive.file().ok();
+            files
+                .iter()
+                .any(|(file, bytes)| Some(file) == name.as_ref() && *bytes == archive.bytes)
+        };
+        let kept = self.doors.backups.kept.now();
+        let last = kept
+            .archives()
+            .rfind(is_there)
+            .filter(|last| last.kind == Kind::Archive)?;
+        let source = Source {
+            folder: folder.path,
+            file: last.file().ok()?,
+            kind: Kind::Archive,
+        };
+        Some((last.clone(), source))
+    }
+
     /// The name of the last archive, when it is a partial one.
     pub(super) fn partial_archive(&self) -> Option<String> {
         let kept = self.doors.backups.kept.now();

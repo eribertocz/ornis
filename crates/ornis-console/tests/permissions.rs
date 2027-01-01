@@ -81,11 +81,13 @@ fn arc_3_2_and_adm_1_1_each_operation_answers_only_the_roles_that_the_document_g
             } else if operation.form != Form::Address {
                 assert!(!is_a_refusal(&answer), "{name}: {}", answer.status);
             }
-            assert_eq!(
-                reached,
-                usize::from(is_allowed && !OWN.contains(&operation.name.as_str())),
-                "{name}"
-            );
+            // The page of a passkey is asked for only at the return of a fresh sign-in, where the browser goes first (ADM-5.1).
+            let is_after_a_sign_in = operation.name == "openOwnPasskey";
+            if is_allowed && is_after_a_sign_in {
+                assert_ne!(answer.header("location"), Some("/"), "{name}");
+            }
+            let is_own = is_after_a_sign_in || OWN.contains(&operation.name.as_str());
+            assert_eq!(reached, usize::from(is_allowed && !is_own), "{name}");
         }
     }
 }

@@ -4,8 +4,8 @@
 
 use super::behind::Behind;
 use super::{
-    address, backing, copies, home, invitations, keys, notices, own_passkeys, people, recorded, report, seals,
-    starting, stopping, versions,
+    address, backing, copies, home, invitations, keys, notices, own_passkeys, people, recorded, report, restoring,
+    seals, starting, stopping, versions,
 };
 use ornis_console::{Call, Fresh, Given, Refusal};
 use serde::de::DeserializeOwned;
@@ -19,7 +19,7 @@ type Does = fn(&Arc<Behind>, &Call, Option<&Fresh>) -> Result<Given, Refusal>;
 type Confirms = fn(&Arc<Behind>, &Call) -> Result<bool, Refusal>;
 
 /// Those that only read, and those that no person confirms.
-const DONE: [(&str, Does); 28] = [
+const DONE: [(&str, Does); 36] = [
     ("getInstallation", home::installation),
     ("answerNotice", notices::answer),
     ("reopenNotice", notices::reopen),
@@ -46,12 +46,20 @@ const DONE: [(&str, Does); 28] = [
     ("keepCheckCode", keys::keep_code),
     ("forgetRecoveryKey", keys::forget),
     ("confirmRecoveryKey", keys::confirm),
+    ("getRestore", restoring::read),
+    ("getRestoreFiles", restoring::files),
+    ("checkBackupFile", restoring::check),
+    ("forgetBackupFile", restoring::forget),
+    ("confirmRestoredPeople", restoring::waits),
+    ("nameRestoredAdministrator", restoring::waits),
+    ("createRestoredAdministrator", restoring::waits),
+    ("openRestoredAdministrator", restoring::waits),
     ("pauseOrnis", stopping::pause),
     ("resumeOrnis", stopping::resume),
 ];
 
 /// Those that a person confirms with a fresh sign-in, always or in some cases.
-const CONFIRMED: [(&str, Does, Confirms); 14] = [
+const CONFIRMED: [(&str, Does, Confirms); 17] = [
     ("openToDevices", address::open, address::can_open),
     ("uninstall", backing::uninstall, backing::confirms_uninstall),
     ("inviteAgain", invitations::again, invitations::confirms_again),
@@ -68,6 +76,9 @@ const CONFIRMED: [(&str, Does, Confirms); 14] = [
     ("removePasskey", people::remove_passkey, people::is_of_administrator),
     ("changeBackupSettings", copies::change, copies::confirms),
     ("chooseSeals", seals::choose, seals::confirms),
+    ("startRestore", restoring::start, restoring::confirms),
+    ("undoRestore", restoring::undo, restoring::confirms_undo),
+    ("deleteArchive", restoring::delete, restoring::confirms_deletion),
     ("rotateKeys", keys::rotate, keys::confirms_rotation),
     ("makeRecoveryKey", keys::make, keys::confirms_new_key),
 ];

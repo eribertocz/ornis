@@ -184,6 +184,7 @@ keys! {
     RESTORE_KEY = "error.restore-key";
     RESTORE_CHECK_CODE = "error.restore-check-code";
     RESTORE_DAMAGED = "error.restore-damaged";
+    RESTORE_UNREADABLE = "error.restore-unreadable";
     LAST_ADMINISTRATOR = "error.last-administrator";
     CONFIRMATION_REQUIRED = "error.confirmation-required";
     ROLE_UNKNOWN = "error.role-unknown";

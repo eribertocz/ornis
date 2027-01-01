@@ -64,11 +64,8 @@ impl<P: Program> Console<P> {
         }
         let found = self.sessions.find(asked.cookie(COOKIE));
         let (key, session) = found.map_err(|gone| Refusal::signed_out(gone.reason()))?;
-        if operation.is_order()
-            && !asked
-                .header("ornis-session")
-                .is_some_and(|token| session.token.is(token))
-        {
+        let has_token = |token: &str| session.token.is(token);
+        if operation.is_order() && !asked.header("ornis-session").is_some_and(has_token) {
             return Err(Refusal::of_another_origin());
         }
         // A stream is asked by the page alone, and its request cannot say it.
@@ -91,11 +88,10 @@ impl<P: Program> Console<P> {
         let person = self.look(self.program()?.as_ref(), (key, &session), operation)?;
         let call = Call { person, ..call };
         match operation.name.as_str() {
-            "confirm" => return self.confirm(asked, key, &call),
-            "openOwnPasskey" => return self.open_passkey(asked, &call),
-            _ => {}
+            "confirm" => self.confirm(asked, key, &call),
+            "openOwnPasskey" => self.open_passkey(asked, &call),
+            _ => self.read(operation, (key, &session), call),
         }
-        self.read(operation, (key, &session), call)
     }
 
     /// The person of a session as it is now, when it may ask for `operation` (ADM-1.1).
@@ -122,6 +118,8 @@ impl<P: Program> Console<P> {
         (key, session): (SessionKey, &Seen),
         (operation, why): (&Operation, Look),
     ) -> Result<Person, Refusal> {
+        let is_answer = program.is_answer(&operation.name, key);
+        let why = if is_answer { Look::Reading } else { why };
         // Before anybody is asked about the role: it could not be read now.
         if let Some(busy) = program.busy().filter(|_| why == Look::Changing) {
             return Err(busy);

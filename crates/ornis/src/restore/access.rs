@@ -12,7 +12,9 @@ use ornis_durable::{FileName, replace};
 use ornis_key_rotation::{Changed, Finished};
 use ornis_one_time_link::LINKS_FILE;
 use ornis_random::TaskIdentifier;
+use ornis_record::{Action, NewEntry, Target, TargetMember};
 use ornis_task::Failure;
+use std::sync::PoisonError;
 
 impl Restoring {
     /// Take away what a restore never returns, and ask a person what nobody else knows. The same again brings the same end.
@@ -33,7 +35,7 @@ impl Restoring {
             self.carry_link()?;
             self.known().has_ended = true;
         }
-        self.take_from_people(&reopened, &after)?;
+        self.take_from_people(task, &reopened, &after)?;
         EndSessions(reopened.keys.clone()).finish(task).map_err(failed)?;
         if after.has_rotated() && !self.known().has_rotated {
             self.rotate_again(task, &reopened)?;
@@ -43,17 +45,18 @@ impl Restoring {
     }
 
     /// Take again what the record says that was taken from each person, once a person said what is missing.
-    fn take_from_people(&self, reopened: &Reopened, after: &After) -> Result<(), Failure> {
+    fn take_from_people(&self, task: TaskIdentifier, reopened: &Reopened, after: &After) -> Result<(), Failure> {
         let shared = reopened.people.shared();
         let people = shared.file.now();
         let after = match after {
             After::Known(entries) => OfPeople::of(entries, people.issuer()),
-            After::Unknown if self.waits.has_confirmed_people() => OfPeople::of(&[], people.issuer()),
+            After::Unknown if self.waits.has_confirmed_people() => OfPeople::off_the_list(self.waits.taken_off()),
             After::Unknown => return Err(self.wait_for(WaitsFor::People(people))),
         };
         let taken = after.taken();
         let named = self.waits.named();
         let left = |people: &mut People| take(people, &taken, named.as_ref());
+        let people_before = people.clone();
         let mut left_people = people;
         left(&mut left_people);
         if left_people.active_administrators() == 0
@@ -68,11 +71,39 @@ impl Restoring {
             // What the record takes is taken once somebody else is there.
             return Err(self.wait_for(WaitsFor::Administrator(left_people)));
         }
+        self.record_taken_off(task, &people_before)?;
         shared.file.change(left)?;
         let restored = shared.file.now();
         self.known().not_given = after.not_given(&restored);
         let mut unsettled = restored.unsettled();
         unsettled.try_for_each(|person| shared.tell(&person.subject).map_err(failed))
+    }
+
+    /// Say in the record whom a person took off the list, before anything of it is done (BKP-5.6). One that is deactivated already
+    /// has its entry, also after a cut.
+    fn record_taken_off(&self, task: TaskIdentifier, people: &People) -> Result<(), Failure> {
+        for subject in self.waits.taken_off() {
+            let Some(person) = people
+                .person(&subject)
+                .filter(|person| !person.is_deactivated && !person.is_removed)
+            else {
+                continue;
+            };
+            let target = Target::new()
+                .with(TargetMember::Issuer, people.issuer())
+                .with(TargetMember::Subject, subject.as_str())
+                .with(TargetMember::Role, person.role.key());
+            let entry = NewEntry {
+                actor: self.actor.clone(),
+                action: Action::PersonDeactivated,
+                target,
+                task,
+            };
+            let mut record = self.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
+            let written = record.append(self.engine.clock.as_ref(), entry);
+            written.map_err(|error| error.0)?;
+        }
+        Ok(())
     }
 
     /// Every link of the backup is void: the one with which a person drives this restore goes on (BKP-5.6).

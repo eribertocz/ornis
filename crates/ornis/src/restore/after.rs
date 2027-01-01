@@ -132,6 +132,15 @@ impl OfPeople {
         Self(people)
     }
 
+    /// What a person says of a list whose entries nobody has: those `taken_off` it do not sign in any more.
+    pub fn off_the_list(taken_off: Vec<Subject>) -> Self {
+        let off = || AtTheEnd {
+            is_deactivated: true,
+            ..AtTheEnd::default()
+        };
+        Self(taken_off.into_iter().map(|subject| (subject, off())).collect())
+    }
+
     /// What was taken from each.
     pub fn taken(&self) -> Vec<(Subject, Taken)> {
         let people = self.0.iter();

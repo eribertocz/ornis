@@ -1,6 +1,8 @@
 //! What is behind the console while the program follows the installation: the doors of its assistants, and what it knows.
 
+use super::checked::CheckedFile;
 use super::desk::Desk;
+use super::driving::{Driver, Restoring};
 use super::entering::{Entrance, refusal_of};
 use super::keys::NewKey;
 use super::meanwhile::Meanwhile;
@@ -29,7 +31,7 @@ use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::Actor;
 use ornis_task::{Assistants, Engine, LOCK_FILE};
 use serde_json::Value;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// How long a service may take to be ready (PRC-2.6).
@@ -129,6 +131,10 @@ pub struct Behind {
 pub struct Shown {
     pub(super) names: Names,
     pub(super) heads: Heads,
+    /// The file that a session gave to be restored, also while that goes on.
+    pub(super) checked: CheckedFile,
+    /// Who drives the restore that goes on.
+    pub(super) driver: Mutex<Driver>,
 }
 
 /// The program that the console asks. Its copies are the same.
@@ -160,6 +166,18 @@ impl Reached {
 }
 
 impl Behind {
+    /// The restore, as far as it is.
+    pub(super) fn restoring(&self) -> Restoring<'_> {
+        Restoring {
+            doors: &self.doors,
+            facts: &self.facts,
+            tasks: &self.tasks,
+            desk: &self.assistance.restores,
+            shown: &self.shown,
+            elapsed: self.monotonic.elapsed(),
+        }
+    }
+
     /// `person` as who does something, in the record.
     pub(super) fn actor(person: &Person) -> Actor {
         Actor::Person {

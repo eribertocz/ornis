@@ -27,7 +27,7 @@ fn named(ended: Result<ornis::restore::Restored, NotRestored>) -> String {
     let Err(NotRestored::Task(TaskError::Undone(Failure::Error(error)))) = ended else {
         unreachable!("{ended:?}")
     };
-    assert_eq!(error.key(), ErrorKey::BACKUP_INCOMPLETE);
+    assert_eq!(error.key(), ErrorKey::RESTORE_UNREADABLE);
     error.value("item").expect("a part").to_owned()
 }
 

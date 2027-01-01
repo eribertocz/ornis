@@ -2,6 +2,7 @@
 
 use crate::arguments::Folders;
 use crate::backup::{BACKUPS_FILE, RunningBackups};
+use crate::between::between_starts;
 use crate::console::{Assistance, ConsolePart, Sealing, Started as OfConsole};
 use crate::identity::{CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, Places};
 use crate::language;
@@ -11,7 +12,7 @@ use crate::office::{Office, is_unsettled};
 use crate::opening;
 use crate::output::Output;
 use crate::own_assistants::OwnAssistants;
-use crate::restore::{Desk, Driven, Order, drive, restores_of};
+use crate::restore::{Desk, Driven, Order, restores_of};
 use crate::seals::{RunningSeals, SealDoors, SealWishes, doors_of, seals_of};
 use crate::service_watch::ServiceWatch;
 use crate::settings::Settings;
@@ -77,19 +78,6 @@ const fn told(error: IdentityError) -> StateError {
     }
 }
 
-/// Do what comes between two starts, while nothing of before stays in the memory: the restore that `order` asks for, or that a cut
-/// left (BKP-5.7), and then the opening to other devices (NET-1.6).
-async fn between_starts(
-    (folders, parts, output): (&Folders, &Parts, &Output<'_>),
-    order: Option<Order>,
-    mut stop: Pin<&mut impl Future<Output = ()>>,
-) -> Result<Driven, StateError> {
-    match drive((folders, parts, output.log.clone()), order, stop.as_mut()).await? {
-        Driven::Ended => opening::drive((folders, parts, output.log.clone()), stop).await,
-        Driven::Stopped => Ok(Driven::Stopped),
-    }
-}
-
 /// Start, go on until `stop` ends, and give the exit code. What a person asked for that nothing may follow comes between two
 /// starts.
 pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop: impl Future<Output = ()>) -> u8 {
@@ -137,7 +125,7 @@ async fn begin(
     let people = Opened::open(places(configuration, parts, &state)).map_err(unknown)?;
     let assistants = OwnAssistants::of(configuration, parts, &state, &people);
     let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
-    if !is_free(&engine, stop).await {
+    if !is_free(engine.disk.as_ref(), stop).await {
         return Ok(None);
     }
     settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;

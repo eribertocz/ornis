@@ -17,6 +17,10 @@ pub enum WaitsFor {
 struct Known {
     asked: Option<WaitsFor>,
     has_confirmed_people: bool,
+    /// Whom a person took off the list.
+    taken_off: Vec<Subject>,
+    /// Whether a person answered since who drives the restore looked the last time.
+    was_answered: bool,
     named: Option<Subject>,
     created: Option<Subject>,
 }
@@ -39,9 +43,19 @@ impl Waits {
         self.known().asked = asked;
     }
 
-    /// The people of the list are those that have to be there.
-    pub(super) fn confirm_people(&self) {
-        self.known().has_confirmed_people = true;
+    /// The people of the list are those that have to be there, but for those `taken_off`.
+    pub(super) fn confirm_people(&self, taken_off: Vec<Subject>) {
+        let mut known = self.known();
+        (known.has_confirmed_people, known.was_answered, known.taken_off) = (true, true, taken_off);
+    }
+
+    pub(super) fn taken_off(&self) -> Vec<Subject> {
+        self.known().taken_off.clone()
+    }
+
+    /// Whether a person answered since the last time that this was asked.
+    pub(super) fn take_answered(&self) -> bool {
+        std::mem::take(&mut self.known().was_answered)
     }
 
     pub(super) fn has_confirmed_people(&self) -> bool {
@@ -50,7 +64,8 @@ impl Waits {
 
     /// Name `subject` an administrator.
     pub(super) fn name(&self, subject: Subject) {
-        self.known().named = Some(subject);
+        let mut known = self.known();
+        (known.named, known.was_answered) = (Some(subject), true);
     }
 
     pub(super) fn named(&self) -> Option<Subject> {

@@ -245,6 +245,12 @@ pub trait Program: Send + Sync + 'static {
         None
     }
 
+    /// Whether the task that nothing may follow waits for `operation`, and `session` is the one that answers it (BKP-5.6). Nobody can
+    /// be asked for the role of its person then: it is the one of its last request (ADM-1.4).
+    fn is_answer(&self, _operation: &str, _session: SessionKey) -> bool {
+        false
+    }
+
     /// End the session of the provider of `person`, who signed out. The address where its browser has to go for that, when
     /// `ornis` cannot do it alone (ADM-2.6).
     fn leave(&self, person: &Person) -> Option<String>;

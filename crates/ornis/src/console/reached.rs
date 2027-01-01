@@ -6,7 +6,8 @@ use super::operations;
 use ornis_catalog::{Language, LogKey, log_message};
 use ornis_clock::instant;
 use ornis_console::{
-    Begun, Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Refusal, Returned, SignedIn, Unavailable,
+    Begun, Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Refusal, Returned, SessionKey, SignedIn,
+    Unavailable,
 };
 use ornis_durable::{Level, LogLine};
 use ornis_identity::Attempt;
@@ -84,8 +85,17 @@ impl Program for Reached {
     }
 
     fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
-        let behind = self.asked().map_err(|_| Refusal::failed())?;
-        operations::answer(behind, call, fresh)
+        match self {
+            Self::Whole(behind) => operations::answer(behind, call, fresh),
+            Self::Meanwhile(meanwhile) => meanwhile.answer(call),
+        }
+    }
+
+    fn is_answer(&self, operation: &str, session: SessionKey) -> bool {
+        match self {
+            Self::Whole(_) => false,
+            Self::Meanwhile(meanwhile) => meanwhile.is_answer(operation, session),
+        }
     }
 
     fn task(&self, task: &str, person: &Person) -> Option<Value> {

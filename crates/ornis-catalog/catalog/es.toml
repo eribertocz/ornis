@@ -182,6 +182,8 @@
 "error.restore-check-code.next" = "Escanee o escriba el código de comprobación de la hoja de ese momento. Si es el correcto, no use esta copia: puede haberla hecho otra persona."
 "error.restore-damaged.happened" = "Esta copia de seguridad está dañada. Nada cambió."
 "error.restore-damaged.next" = "Elija otra copia de seguridad."
+"error.restore-unreadable.happened" = "No se puede leer una parte de esta instalación: {item}. Nada cambió."
+"error.restore-unreadable.next" = "Continúe sin esa parte, o cree el informe de diagnóstico antes de decidir."
 "restore.partial-question" = "Ornis no puede leer {item}, así que no puede guardarlo. Todo lo demás se guarda en un archivo. Esta restauración no se puede deshacer."
 "restore.partial-kept" = "Lo que se pudo leer se guardó en {file}. Esta restauración no se puede deshacer."
 "notice.recovery-key-test" = "Compruebe que su clave de recuperación todavía abre las copias de seguridad. Tenga a mano la hoja de recuperación."

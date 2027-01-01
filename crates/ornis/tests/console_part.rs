@@ -107,7 +107,12 @@ fn arc_3_3_the_console_goes_on_through_a_restore_with_what_it_remembers() {
     run(async {
         let mut bench = Bench::new("part");
         let part = Part::new(&bench);
-        bench = Bench::with(bench.leave(), (NAME, Files::default()), part.part.remembered());
+        let (tasks, shown) = part.part.remembered();
+        bench = Bench::with(
+            bench.leave(),
+            (NAME, Files::default()),
+            (tasks, shown, Default::default()),
+        );
         part.put(&mut bench);
         bench.found(Cause::RecordAltered { entry: 1 });
         let eva = bench.enter("eva");
@@ -132,7 +137,9 @@ fn arc_3_3_the_console_goes_on_through_a_restore_with_what_it_remembers() {
         let refused = bench.give(&eva, ("POST", "/api/1/backups"), None);
         assert_eq!((refused.status, &body(&refused)["code"]), (409, &json!("ORN_ADM_BUSY")));
         // The program follows the installation again.
-        let mut bench = Bench::with(bench.leave(), (NAME, Files::default()), part.part.remembered());
+        let (tasks, shown) = part.part.remembered();
+        let kept = (tasks, shown, Default::default());
+        let mut bench = Bench::with(bench.leave(), (NAME, Files::default()), kept);
         part.put(&mut bench);
         bench.found(Cause::RecordAltered { entry: 1 });
         assert_eq!(body(&bench.ask(&eva, "/api/1/session"))["name"], "eva");

@@ -4,11 +4,11 @@ use super::assistant::RESTORE_TASK;
 use super::desk::Order;
 use super::doors::RestoreDoors;
 use super::driving::Left;
-use super::file::{Found, NotRead, Source, Typed};
+use super::file::{Found, HowFar, NotRead, Source, Typed};
 use super::putting::{Before, Known, Restoring};
 use super::waits::{Waits, WaitsFor};
 use crate::backup::{Backups, Kind};
-use crate::identity::{Authorized, PeopleError, ProviderPage};
+use crate::identity::Authorized;
 use ornis_access::{ConfirmationRequired, ConfirmedAction, Subject};
 use ornis_backup::BackupInstant;
 
@@ -81,7 +81,7 @@ pub struct Restores {
     pub doors: RestoreDoors,
     /// The tasks, one of which is the restore.
     pub engine: Engine,
-    waits: Waits,
+    pub(super) waits: Waits,
     /// The restore that this program began or goes on with: what it knows is lost with a cut alone.
     current: Arc<Mutex<Option<Arc<Restoring>>>>,
     memory: Arc<Mutex<Memory>>,
@@ -123,7 +123,7 @@ impl Restores {
         }
     }
 
-    fn current(&self) -> MutexGuard<'_, Option<Arc<Restoring>>> {
+    pub(super) fn current(&self) -> MutexGuard<'_, Option<Arc<Restoring>>> {
         self.current.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -144,6 +144,11 @@ impl Restores {
     /// changes. Without what is typed only the keys of this computer open it, as for an undo (BKP-5.5).
     pub fn look(&self, source: &Source, typed: Option<&Typed>) -> Result<Found, NotRead> {
         self.doors.check(self.draw()?, source, typed)
+    }
+
+    /// The same, and `seen` hears how far the reading is.
+    pub fn look_seen(&self, source: &Source, typed: Option<&Typed>, seen: &HowFar) -> Result<Found, NotRead> {
+        self.doors.check_seen(self.draw()?, (source, Some(seen)), typed)
     }
 
     /// Do what `order` asks. Nothing else of `ornis` may follow the installation meanwhile.
@@ -268,9 +273,9 @@ impl Restores {
         ended
     }
 
-    /// What the restore waits for a person to say.
-    pub fn waits_for(&self) -> Option<WaitsFor> {
-        self.waits.now()
+    /// The part of now that stopped the last try, because nobody can read it (BKP-5.13).
+    pub fn unreadable(&self) -> Option<String> {
+        self.memory().unreadable.first().cloned()
     }
 
     /// How the last restore ended, since this program started.
@@ -306,37 +311,6 @@ impl Restores {
             Ok(Some(_)) => Some(self.end(Err(TaskError::Undone(super::doors::FAILED)))),
             Err(error) => Some(self.end(Err(error))),
         }
-    }
-
-    /// The people of the list are those that have to be there: the session that drives the restore said it.
-    pub fn confirm_people(&self, assistants: &dyn Assistants) -> Option<Result<Restored, NotRestored>> {
-        matches!(self.waits.now()?, WaitsFor::People(_)).then_some(())?;
-        self.waits.confirm_people();
-        self.go_on(assistants)
-    }
-
-    /// Name `subject` an administrator, because nobody else would be left.
-    pub fn name_administrator(
-        &self,
-        assistants: &dyn Assistants,
-        subject: &Subject,
-    ) -> Option<Result<Restored, NotRestored>> {
-        matches!(self.waits.now()?, WaitsFor::Administrator(_)).then_some(())?;
-        self.waits.name(subject.clone());
-        self.go_on(assistants)
-    }
-
-    /// Create the administrator `name`, because nobody else would be left: the page of the provider where it makes its
-    /// passkey. Once it exists the restore goes on.
-    pub fn create_administrator(&self, name: &str) -> Option<Result<ProviderPage, PeopleError>> {
-        matches!(self.waits.now()?, WaitsFor::Administrator(_)).then_some(())?;
-        let restoring = self.current().clone()?;
-        let reopened = restoring.reopened().ok()??;
-        let created = reopened.people.create_administrator(restoring.actor.clone(), name);
-        Some(created.map(|(subject, page)| {
-            self.waits.create(subject);
-            page
-        }))
     }
 }
 

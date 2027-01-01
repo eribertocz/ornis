@@ -170,6 +170,19 @@ impl Tasks {
         self.begun().iter().any(|begun| begun.ended.is_none())
     }
 
+    /// The task of one of `kinds` that goes on now.
+    pub(crate) fn running_of(&self, kinds: &[&str]) -> Option<String> {
+        let begun = self.begun().iter().rev().find(|begun| begun.ended.is_none()).cloned();
+        let of_console = begun.map(|begun| (begun.task, begun.kind));
+        let of_journal = || {
+            let journal = self.journal()?;
+            let kind = kind_of(&journal.assistant);
+            Some((journal.task, kind))
+        };
+        let running = of_console.or_else(of_journal).filter(|(_, kind)| kinds.contains(kind));
+        running.map(|(task, _)| task)
+    }
+
     /// The task that goes on now: the one that has the journal, or one that the console began and that has none yet.
     pub(crate) fn running(&self) -> Option<String> {
         let of_console = || {

@@ -344,8 +344,8 @@ fn bkp_5_6_case_18_the_services_are_held_until_an_administrator_is_named_and_the
         assert!(!running.everybody().person(&subject("eva")).expect("known").is_removed);
     };
     is_held();
-    // Nobody who was removed is named, and time alone changes nothing.
-    assert!(matches!(running.name("eva"), Some(Err(NotRestored::Waits(_)))));
+    // Nobody who was removed is named: that is no answer, and time alone changes nothing.
+    assert!(running.name("eva").is_none());
     assert!(matches!(running.go_on(), Some(Err(NotRestored::Waits(_)))));
     is_held();
     running.name("leo").expect("asked").expect("restored");
