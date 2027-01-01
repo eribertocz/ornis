@@ -33,7 +33,7 @@ fn written(
     (kind, link, guide): (&str, &Link, Option<Value>),
 ) -> Result<Value, Refusal> {
     let zone = behind.doors.zone.zone();
-    let (role, auditor) = role_of(person.role);
+    let (role, _) = role_of(person.role);
     let address = link.address(&behind.facts.console);
     let kept = behind
         .own_people()?
@@ -43,7 +43,6 @@ fn written(
         "person": person.subject.as_str(),
         "name": person.name,
         "role": role,
-        "auditor": auditor,
         "kind": kind,
         "link": address.as_str(),
         "code": code(&address)?,

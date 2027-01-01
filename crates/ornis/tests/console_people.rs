@@ -8,7 +8,6 @@
 mod support;
 
 use ornis_access::{Assignment, ProductRole};
-use ornis_durable::SimulatedDisk;
 use serde_json::{Value, json};
 use support::restores::{World, subject};
 use support::{Bench, Browser, body};
@@ -18,17 +17,8 @@ fn office(test: &str) -> Bench {
     let world = World::new(&format!("people-{test}"));
     world.add("leo", Assignment::Administrator);
     world.add("lucia", Assignment::Reader);
-    open_to_others(&world.configuration);
+    support::open_to_others(&world);
     Bench::of(world)
-}
-
-fn open_to_others(configuration: &SimulatedDisk) {
-    let file = ornis_durable::FileName::new("ornis.toml").expect("a name");
-    let before = ornis_durable::Disk::read(configuration, &file)
-        .expect("read")
-        .expect("there");
-    let after = ornis_configuration::with_devices(&before, Some(ornis_configuration::Devices::OtherDevices));
-    support::restores::rotating::backups::put(configuration, "ornis.toml", &after.expect("valid"));
 }
 
 fn person(bench: &Bench, browser: &Browser, name: &str) -> Value {
@@ -74,8 +64,8 @@ fn acs_6_2_a_link_is_in_one_answer_and_an_order_sent_again_gives_none() {
     let link = invitation["link"].as_str().expect("a link").to_owned();
     assert!(link.starts_with("https://tejidos-admin.local:7443/link#"), "{link}");
     assert_eq!(
-        (&invitation["role"], &invitation["auditor"], &invitation["kind"]),
-        (&json!("author"), &json!(true), &json!("invitation"))
+        (&invitation["role"], &invitation["kind"]),
+        (&json!("author"), &json!("invitation"))
     );
     let rows = invitation["code"].as_array().expect("rows");
     assert!(

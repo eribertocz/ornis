@@ -78,6 +78,8 @@ pub struct Bench {
     /// The disks that a person may choose, and what its folder for the seals has.
     pub disks: SimulatedDisks,
     pub folders: SimulatedSealFolders,
+    /// Its name on the network.
+    host: String,
     program: Program,
 }
 
@@ -307,6 +309,7 @@ impl Bench {
             disks,
             folders,
             kept: outlives,
+            host: host.to_owned(),
         }
     }
 
@@ -346,12 +349,13 @@ impl Bench {
             running,
             state,
             program,
+            host,
             ..
         } = self;
         // Nothing of the program before has the state folder any more.
         drop(program);
         drop((behind, running, state));
-        let mut next = Self::with(world, ("tejidos-admin.local", Files::default()), kept);
+        let mut next = Self::with(world, (&host, Files::default()), kept);
         console.put(Some(Arc::new(next.reached())));
         next.console = console;
         next
@@ -517,6 +521,22 @@ impl Bench {
     pub fn write(&self, name: &str, bytes: &[u8]) {
         put(&self.world.rotating.computer.state, name, bytes);
     }
+}
+
+/// Say in the configuration that other devices open `ornis` too.
+pub fn open_to_others(world: &World) {
+    let file = FileName::new("ornis.toml").expect("a name");
+    let before = world.configuration.read(&file).expect("read").expect("there");
+    let after = ornis_configuration::with_devices(&before, Some(ornis_configuration::Devices::OtherDevices));
+    put(&world.configuration, "ornis.toml", &after.expect("valid"));
+}
+
+/// Put a certificate where the console has its own.
+pub fn certify(bench: &Bench) {
+    let secrets = bench.behind.office.layout().secrets(ornis_module::Owner::Ornis);
+    std::fs::create_dir_all(&secrets).expect("made");
+    let made = rcgen::generate_simple_self_signed([bench.host.clone()]).expect("a certificate");
+    std::fs::write(secrets.join("console.tls.certificate"), made.cert.pem()).expect("written");
 }
 
 /// Follow the notices as `ornis run` does, but more often.

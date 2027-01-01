@@ -10,7 +10,7 @@ mod support;
 use ornis::disks::{Disks, SimulatedDisks, SystemDisks, Where};
 use ornis_configuration::Configuration;
 use ornis_durable::{Room, SimulatedDisk, SimulatedRoom};
-use ornis_module::{Layout, Owner};
+use ornis_module::Layout;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use support::{Bench, body};
@@ -204,18 +204,10 @@ fn arc_2_2_the_disks_of_this_computer_and_those_of_the_tests_conform() {
     conforms(&SystemDisks(layout));
 }
 
-/// Put a certificate where the console has its own.
-fn certificate(bench: &Bench) {
-    let secrets = bench.behind.office.layout().secrets(Owner::Ornis);
-    std::fs::create_dir_all(&secrets).expect("made");
-    let made = rcgen::generate_simple_self_signed(["tejidos-admin.local".to_owned()]).expect("a certificate");
-    std::fs::write(secrets.join("console.tls.certificate"), made.cert.pem()).expect("written");
-}
-
 #[test]
 fn net_2_4_and_net_1_6_the_address_says_who_opens_it_and_the_opening_is_asked_of_the_program() {
     let bench = Bench::new("address");
-    certificate(&bench);
+    support::certify(&bench);
     let mut eva = bench.enter("eva");
     let address = bench.read(&eva, "/api/1/address");
     assert_eq!(

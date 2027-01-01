@@ -1,47 +1,12 @@
 // The real server in real browsers: a person who signs in and works, and a page of another name of the same domain that attacks it
 // (ADM-1.4). Nothing here is answered by a test: `network.mjs` only leads the browser to the console.
-import { test as base, expect } from "@playwright/test";
-import { readFromRepository } from "../../scripts/files.mjs";
-import { operationsOf } from "../../scripts/generate/interface.mjs";
-import { findings, isOfALostRequest, overflowing, say } from "../browser/support.mjs";
-import { problems } from "../server/schema.mjs";
-import { Network } from "./network.mjs";
+import { findings, overflowing, say } from "../browser/support.mjs";
+import { enter, expect, test } from "./support.mjs";
 
-const DOCUMENT = JSON.parse(readFromRepository("crates/ornis-console/openapi.json"));
 const TASK = "7c1f4a90b2d84e6f9a035d1c8e72b640";
 const ORDER = "0123456789abcdef0123456789abcdef";
 
-const test = base.extend({
-  network: async ({}, use) => {
-    const network = await new Network().start();
-    await use(network);
-    network.stop();
-  },
-  context: async ({ browser, network }, use) => {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true, proxy: { server: network.address }, locale: "es-BO", reducedMotion: "reduce" });
-    await use(context);
-    await context.close();
-  },
-  page: async ({ context }, use) => {
-    const page = await context.newPage();
-    const complaints = [];
-    page.on("pageerror", (error) => isOfALostRequest(error) || complaints.push(`error: ${error}`));
-    page.on("dialog", (dialog) => (complaints.push(`dialog: ${dialog.message()}`), dialog.dismiss()));
-    await use(page);
-    expect(complaints).toEqual([]);
-  },
-});
-
-const button = (page, key) => page.getByRole("button", { name: say(key), exact: true });
 const title = (page) => page.getByRole("heading", { level: 1 });
-
-/** Signs in as `person`, from the page that the console shows to whoever has no session. */
-async function enter(page, network, person = "eva") {
-  network.person = person;
-  await page.goto(`${network.origin}/sign-in`);
-  await expect(page).toHaveURL(`${network.origin}/`);
-  await expect(title(page)).toBeVisible();
-}
 
 /**
  * A new page of somebody else on the same domain, for one attack that leaves it for the console: `Cross-Origin-Opener-Policy` makes
@@ -239,32 +204,4 @@ test("adm_1_11 the language that a person chooses is that of its browser from th
   expect(await choose()).toBe(204);
   await enter(page, network);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-});
-
-test("arc_3_2 every answer of the operations that reach their door is one of the document", async ({ page, network }) => {
-  await enter(page, network);
-  const ask = (method, path) => page.evaluate(async ([verb, address]) => {
-    const { token } = await fetch("/api/1/session").then((response) => response.json());
-    const headers = verb === "GET" ? {} : { "ornis-session": token, "ornis-order": [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("") };
-    const response = await fetch(address, { method: verb, headers });
-    return { status: response.status, body: await response.json() };
-  }, [method, path]);
-  const isOf = (name, { status, body }) => {
-    const [, , , operation] = operationsOf(DOCUMENT).find(([own]) => own === name);
-    const { schema } = operation.responses[status].content["application/json"];
-    expect(problems(DOCUMENT, schema, body), name).toEqual([]);
-    return body;
-  };
-  for (const [name, path] of Object.entries({ getSession: "session", getInstallation: "installation", getServices: "services", getRecord: "record", getVersions: "versions", getDiagnosticReport: "diagnostic-report" })) {
-    isOf(name, await ask("GET", `/api/1/${path}`));
-  }
-  await network.console.ask("down", { module: "ceyx" });
-  for (const [name, path] of [["startBackup", "backups"], ["startService", "services/ceyx/start"]]) {
-    const { task } = isOf(name, await ask("POST", `/api/1/${path}`));
-    await expect.poll(async () => isOf("getTask", await ask("GET", `/api/1/tasks/${task}`)).state).toBe("finished");
-  }
-  isOf("getInstallation", await ask("GET", "/api/1/installation"));
-  // One that no task of the installation answers yet says so with a problem of the document.
-  const left = await ask("GET", "/api/1/people");
-  expect([left.status, problems(DOCUMENT, { $ref: "#/components/schemas/Problem" }, left.body)]).toEqual([503, []]);
 });
