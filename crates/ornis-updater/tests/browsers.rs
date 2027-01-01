@@ -177,10 +177,12 @@ fn send_to(mut connection: TcpStream, address: &str) -> std::io::Result<()> {
     connection.write_all(answer.as_bytes())
 }
 
-/// Start it, without a word.
-fn open(program: &str, profile: &Path, address: &str) -> Running {
+/// Start it, with what it writes in the file `said`.
+fn open(program: &str, profile: &Path, address: &str, said: &Path) -> Running {
     let mut command = command(program, profile, address);
-    let quiet = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let output = std::fs::File::create(said).expect("a file");
+    let errors = output.try_clone().expect("a file");
+    let quiet = command.stdin(Stdio::null()).stdout(output).stderr(errors);
     Running(quiet.spawn().expect("started"))
 }
 
@@ -190,9 +192,11 @@ fn trusts(program: &str, (pages, folder): (&Pages, &Path), host: &str, number: u
     std::fs::create_dir_all(&profile).expect("a folder");
     let start = Start::towards(format!("https://{host}:{PORT}/{page}"));
     let opened = Instant::now();
-    let _browser = open(program, &profile, &start.address());
+    let said = folder.join(format!("said-{number}.txt"));
+    let _browser = open(program, &profile, &start.address(), &said);
     let started = start.wait();
-    assert!(started.is_some(), "{program} did not start in {STARTING:?}");
+    let read = || end_of(&String::from_utf8_lossy(&std::fs::read(&said).unwrap_or_default()));
+    assert!(started.is_some(), "{program} did not start in {STARTING:?}: {}", read());
     let started = started.expect("started");
     pages.note(&format!("{program} started in {} ms", (started - opened).as_millis()));
     let longest = if number.is_multiple_of(2) { REFUSING } else { LONGEST };
