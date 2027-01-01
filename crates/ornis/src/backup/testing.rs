@@ -2,7 +2,7 @@
 //! and changes nothing of the installation, so it is no task of the record.
 
 use super::call::{Ask, HelperError, ask};
-use super::doors::{BackupDoors, OWN_PART, incomplete};
+use super::doors::{BackupDoors, OWN_PART, absent, incomplete};
 use super::kept::{Ended, KeptBackup, Tested};
 use super::making::Backups;
 use super::stream::Reading;
@@ -28,6 +28,17 @@ pub enum NotTested {
     NoFolder(PathBuf),
     /// It failed: why.
     Failed(Failure),
+}
+
+impl NotTested {
+    /// The same as the failure of its task.
+    pub(super) fn into_failure(self) -> Failure {
+        match self {
+            Self::NoBackup | Self::WrongKey => failed(),
+            Self::NoFolder(folder) => absent(&folder),
+            Self::Failed(failure) => failure,
+        }
+    }
 }
 
 impl From<Failure> for NotTested {

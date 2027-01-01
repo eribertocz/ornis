@@ -218,3 +218,8 @@
 "icon.pause" = "Pausar Ornis"
 "icon.resume" = "Reanudar"
 "icon.launcher" = "Pausar o reanudar Ornis"
+"error.sign-in-failed.happened" = "Ornis no pudo completar el inicio de sesión."
+"error.sign-in-failed.next" = "Inténtelo de nuevo. Si vuelve a pasar, avise a un administrador o compruebe, en la computadora de Ornis, que el inicio de sesión funciona."
+"sign-in.again" = "Entrar de nuevo"
+"sign-in.go-on" = "Continuar"
+"sign-in.identifier" = "Identificador"

@@ -171,3 +171,20 @@ fn exp_4_3_the_language_is_that_of_the_system() {
     assert_eq!(Language::of_windows_identifier(0x0C0A).code(), "es");
     assert_eq!(Language::of_windows_identifier(0x0409).code(), "en");
 }
+
+#[test]
+fn adm_1_9_the_language_of_a_browser_is_the_first_of_the_catalog_that_it_prefers() {
+    for (accept, code) in [
+        ("es-CO,es;q=0.9,en;q=0.8", "es"),
+        ("fr, en;q=0.5, es;q=0.7", "es"),
+        ("en-GB,es;q=0.9", "en"),
+        ("ES", "es"),
+        ("es;q=0, en;q=0.1", "en"),
+        ("es;q=0", "en"),
+        ("fr", "en"),
+        ("", "en"),
+        (";;q=,,-", "en"),
+    ] {
+        assert_eq!(Language::of_browser(accept).code(), code, "{accept}");
+    }
+}

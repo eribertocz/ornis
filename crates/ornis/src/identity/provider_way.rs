@@ -1,5 +1,6 @@
 //! The way to the bundled provider of this computer, through the one door of the outbound connections.
 
+use super::waiting::Waiting;
 use crate::network::issuing_call::{self, Ask};
 use ornis_authority::Certificate;
 use ornis_configuration::Host;
@@ -11,7 +12,6 @@ use rustls::ClientConfig;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-use tokio::runtime::Runtime;
 
 /// What one call may take and send. The largest answer is a page of a hundred persons.
 const LIMITS: Limits = Limits {
@@ -25,7 +25,7 @@ pub struct ProviderOfThisComputer {
     at: Endpoint,
     server: Endpoint,
     tls: Arc<ClientConfig>,
-    runtime: Mutex<Runtime>,
+    waiting: Waiting,
 }
 
 impl ProviderOfThisComputer {
@@ -36,13 +36,12 @@ impl ProviderOfThisComputer {
         server: Endpoint,
         tls: Arc<ClientConfig>,
     ) -> std::io::Result<Self> {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         Ok(Self {
             outbound,
             at,
             server,
             tls,
-            runtime: Mutex::new(runtime),
+            waiting: Waiting::new()?,
         })
     }
 }
@@ -67,8 +66,10 @@ impl LocalProvider for ProviderOfThisComputer {
             headers: request.headers.clone(),
             body: request.body.clone(),
         };
-        let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
-        let answered = runtime.block_on(self.outbound.exchange(asked, &sent));
+        let answered = self
+            .waiting
+            .wait(self.outbound.exchange(asked, &sent))
+            .ok_or(NoAnswer::Silent)?;
         answered.map(answer).map_err(no_answer)
     }
 }

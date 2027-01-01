@@ -39,6 +39,15 @@ pub struct Authorized {
 }
 
 impl Authorized {
+    /// `action` by the person (`issuer`, `subject`) of a company, whose fresh sign-in the console has just looked at.
+    pub(crate) fn of_company(action: ConfirmedAction, (issuer, subject): (&str, &str)) -> Self {
+        let actor = Actor::Person {
+            issuer: issuer.to_owned(),
+            subject: subject.to_owned(),
+        };
+        Self { action, actor }
+    }
+
     /// Who does it, when it is `action`.
     pub fn actor_of(self, action: ConfirmedAction) -> Result<Actor, ConfirmationRequired> {
         (self.action == action)

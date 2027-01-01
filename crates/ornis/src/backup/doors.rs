@@ -73,6 +73,32 @@ pub struct BackupDoors {
     pub zone: Arc<dyn ZoneSource + Send + Sync>,
     /// The source of the identifiers.
     pub randomness: Arc<dyn Randomness + Send + Sync>,
+    /// How long the last backup of this program stopped the services.
+    pub stopped: Stopped,
+}
+
+/// How long the services were stopped by the last backup, on the clock of the waits. Its copies are the same.
+#[derive(Clone, Debug, Default)]
+pub struct Stopped(Arc<Mutex<(Option<Duration>, Option<Duration>)>>);
+
+impl Stopped {
+    /// The services stop at `now`.
+    pub(super) fn begin(&self, now: Duration) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).0 = Some(now);
+    }
+
+    /// They start again at `now`.
+    pub(super) fn end(&self, now: Duration) {
+        let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(began) = known.0.take() {
+            known.1 = Some(now.saturating_sub(began));
+        }
+    }
+
+    /// For how long, once a backup ended its pause.
+    pub fn last(&self) -> Option<Duration> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).1
+    }
 }
 
 /// The failure of a backup, for `item`: a file, a part or a module.
@@ -154,6 +180,11 @@ impl BackupDoors {
                 identifier,
             });
         })
+    }
+
+    /// Whether the folder in use can be reached now.
+    pub(crate) fn is_there(&self) -> bool {
+        self.folder().is_ok()
     }
 
     /// Ask the helper for `operation`, which has no stream.

@@ -2,14 +2,14 @@
 //! connections.
 
 use super::provider_way::{answer, no_answer};
+use super::waiting::Waiting;
 use ornis_configuration::HttpsAddress;
 use ornis_identity::exchange::{Answer, AnyProvider, NoAnswer, Request};
 use ornis_outbound::{Destination, Endpoint, Exchange, Limits, OtherHosts, Outbound, http};
 use rustls::ClientConfig;
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::runtime::Runtime;
 
 /// The limits of IDP-2.1.
 const LIMITS: Limits = Limits {
@@ -24,17 +24,16 @@ pub type MakeDoor = Box<dyn Fn(OtherHosts) -> Outbound + Send + Sync>;
 pub struct ProviderElsewhere {
     door: MakeDoor,
     tls: Arc<ClientConfig>,
-    runtime: Mutex<Runtime>,
+    waiting: Waiting,
 }
 
 impl ProviderElsewhere {
     /// Any provider that proves its name with `tls`, through the doors that `door` makes.
     pub fn new(door: MakeDoor, tls: Arc<ClientConfig>) -> std::io::Result<Self> {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         Ok(Self {
             door,
             tls,
-            runtime: Mutex::new(runtime),
+            waiting: Waiting::new()?,
         })
     }
 }
@@ -69,8 +68,7 @@ impl AnyProvider for ProviderElsewhere {
             headers: request.headers.clone(),
             body: request.body.clone(),
         };
-        let runtime = self.runtime.lock().unwrap_or_else(PoisonError::into_inner);
-        let answered = runtime.block_on(door.exchange(asked, &sent));
+        let answered = self.waiting.wait(door.exchange(asked, &sent)).ok_or(NoAnswer::Silent)?;
         answered.map(answer).map_err(no_answer)
     }
 }

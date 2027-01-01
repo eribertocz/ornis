@@ -68,9 +68,13 @@ impl Catalog {
 
     /// The text of `message`, every placeholder filled.
     pub fn render(&self, message: &Message) -> String {
+        fill(self.text(message.key.identifier()), &self.values(message))
+    }
+
+    /// Every placeholder of `message` with its value, for who fills the text somewhere else.
+    pub fn values(&self, message: &Message) -> Vec<(&'static str, String)> {
         let texts = message.texts.iter().map(|(name, text)| (*name, self.render(text)));
-        let values: Vec<(&str, String)> = message.values.iter().cloned().chain(texts).collect();
-        fill(self.text(message.key.identifier()), &values)
+        message.values.iter().cloned().chain(texts).collect()
     }
 
     /// The two texts of `error`, every placeholder filled, and its code.

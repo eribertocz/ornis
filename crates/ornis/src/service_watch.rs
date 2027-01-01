@@ -116,7 +116,7 @@ fn is_ready(hosted: &Hosted, status: Status) -> bool {
     status.phase == Phase::Running && (hosted.probe.is_none() || hosted.ready_mark().exists())
 }
 
-fn cause_of(hosted: &Hosted, status: Status) -> DownCause {
+pub(crate) fn cause_of(hosted: &Hosted, status: Status) -> DownCause {
     match (status.phase, status.exit) {
         (Phase::Running, _) => DownCause::Silent,
         (_, Some(code)) if code != 0 => {

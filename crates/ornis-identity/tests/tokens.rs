@@ -204,26 +204,31 @@ fn idp_7_1_the_sign_in_has_a_state_a_nonce_and_pkce_and_asks_again_to_confirm() 
         said(200, &json!({ "id_token": token, "access_token": "unused" }))
     };
     let state = attempt.state.expose().to_owned();
-    let identity = party.finish(&attempt, (&state, "c"), &send, now()).expect("signed in");
+    let identity = party
+        .finish(&attempt, (&state, Some("c")), &send, now())
+        .expect("signed in")
+        .identity;
     assert_eq!(identity.sign_in.subject, "person-7");
     // Case 14 of `console.md`: the return of another browser asks nothing.
     let never = |_: &HttpsAddress, _: &Request| -> Result<Answer, NoAnswer> { unreachable!("nothing is asked") };
     assert_eq!(
         party
-            .finish(&attempt, ("other", "c"), &never, now())
+            .finish(&attempt, ("other", Some("c")), &never, now())
             .expect_err("refused"),
         SignInError::OtherState
     );
     let silent = |_: &HttpsAddress, _: &Request| Err(NoAnswer::Silent);
     assert_eq!(
         party
-            .finish(&attempt, (&state, "c"), &silent, now())
+            .finish(&attempt, (&state, Some("c")), &silent, now())
             .expect_err("silent"),
         SignInError::Unreachable
     );
     let no = |_: &HttpsAddress, _: &Request| said(400, &json!({ "error": "invalid_grant" }));
     assert_eq!(
-        party.finish(&attempt, (&state, "c"), &no, now()).expect_err("refused"),
+        party
+            .finish(&attempt, (&state, Some("c")), &no, now())
+            .expect_err("refused"),
         SignInError::Refused
     );
 }
@@ -248,7 +253,7 @@ fn idp_2_2_the_keys_are_read_again_when_the_provider_changed_them() {
         )
     };
     let state = attempt.state.expose().to_owned();
-    assert!(party.finish(&attempt, (&state, "c"), &send, now()).is_ok());
+    assert!(party.finish(&attempt, (&state, Some("c")), &send, now()).is_ok());
 }
 
 #[test]
@@ -264,5 +269,58 @@ fn sec_5_3_the_digest_of_the_keys_changes_only_with_a_key() {
     assert_eq!(
         (digest(json!([])), digest_of_keys(b"{}"), digest_of_keys(b"no")),
         (None, None, None)
+    );
+}
+
+/// Case 15b of `console.md`: what a renewal asks, and whose token it takes.
+#[test]
+fn adm_1_4_a_sign_in_is_renewed_with_its_refresh_token_and_lasts_as_the_provider_says() {
+    let signer = Signer::new();
+    let mut party = party(&signer);
+    let attempt = Attempt::draw(&CountingRandomness::starting_at(0)).expect("randomness");
+    let (state, nonce) = (attempt.state.expose().to_owned(), attempt.nonce.expose().to_owned());
+    let token = |change: &dyn Fn(&mut Value)| signer.token("one", &claims(|claims| change(claims)));
+    let mine = token(&|claims| claims["nonce"] = json!(nonce));
+    let mut signed_in = |more: Value| {
+        let mut answer = json!({ "id_token": mine });
+        answer
+            .as_object_mut()
+            .expect("an object")
+            .extend(more.as_object().expect("an object").clone());
+        let send = |_: &HttpsAddress, _: &Request| said(200, &answer);
+        party
+            .finish(&attempt, (&state, Some("c")), &send, now())
+            .expect("signed in")
+    };
+    assert_eq!(signed_in(json!({ "expires_in": 77 })).lasts.as_secs(), 77);
+    let without = signed_in(json!({}));
+    let ends = without.identity.ends.duration_since(now()).expect("later");
+    assert_eq!((without.lasts, without.renewal.is_none()), (ends, true));
+    let renewal = signed_in(json!({ "refresh_token": "r1" })).renewal.expect("one");
+    assert!(!format!("{renewal:?}").contains("r1"));
+
+    let mut renew = |answer: Value| {
+        let send = |_: &HttpsAddress, request: &Request| {
+            let body = String::from_utf8(request.body.clone()).expect("a form");
+            let value = |name: &str| query_value(&body, name);
+            assert_eq!(
+                (value("grant_type").as_deref(), value("refresh_token").as_deref()),
+                (Some("refresh_token"), Some("r1"))
+            );
+            assert!(value("scope").is_none() && value("client_secret").is_some());
+            said(200, &answer)
+        };
+        party.renew(&renewal, &send, now())
+    };
+    // The renewed token may say no nonce, and never another one.
+    let plain = token(&|claims| claims["nonce"] = Value::Null);
+    assert!(renew(json!({ "id_token": plain })).expect("renewed").renewal.is_some());
+    assert!(renew(json!({ "id_token": mine, "refresh_token": "r2" })).is_ok());
+    let other = token(&|claims| claims["nonce"] = json!("another"));
+    assert!(renew(json!({ "id_token": other })).is_err());
+    // Without an ID token nobody knows whose roles they are.
+    assert_eq!(
+        renew(json!({ "access_token": "a" })).expect_err("refused"),
+        SignInError::Refused
     );
 }

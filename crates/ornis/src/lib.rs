@@ -7,6 +7,7 @@
 
 pub mod arguments;
 pub mod backup;
+pub mod console;
 pub mod domain;
 pub mod identity;
 pub mod language;
@@ -14,6 +15,7 @@ pub mod mail_way;
 pub mod memory_watch;
 pub mod network;
 pub mod new_recovery_key;
+pub mod not_wanted;
 pub mod office;
 pub mod opening;
 pub mod output;
@@ -24,6 +26,7 @@ pub mod rotation;
 pub mod run;
 pub mod seals;
 pub mod service_watch;
+mod settling;
 pub mod state;
 pub mod stop;
 pub mod updater_call;

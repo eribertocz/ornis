@@ -11,7 +11,7 @@ mod support;
 use ornis::backup::{OWN_FOLDER, RunningBackups, SimulatedVolumes, SystemVolumes, Volumes};
 use ornis::state::State;
 use ornis_clock::{Clock, HourOfDay, Zone};
-use ornis_durable::{DiskError, FileName, SimulatedDisk, SimulatedRoom};
+use ornis_durable::{Disk, DiskError, FileName, SimulatedDisk, SimulatedRoom};
 use ornis_notices::{Cause, Person, Role, Viewer};
 use ornis_record::Actor;
 use serde_json::json;
@@ -287,4 +287,21 @@ fn arc_2_2_case_4_every_folder_of_a_person_passes_the_same_suite() {
     let file = SystemVolumes.create(&chosen, &name).expect("made");
     file.finish().expect("whole");
     assert_eq!(std::fs::read(chosen.join("victim")).expect("there"), b"whole");
+}
+
+/// A person starts a service again at the quiet hour: the backup of the night waits for it, however long it takes.
+#[test]
+fn adm_7_1_the_backup_of_the_night_waits_for_a_lock_without_a_journal() {
+    let mut ornis = Running::start(pausing("held"), CHOSEN);
+    let name = FileName::new(ornis_task::LOCK_FILE).expect("a name");
+    let held = ornis.world.state.lock(&name).expect("no failure").expect("free");
+    ornis.world.clock.advance(DAY);
+    ornis.follow();
+    // More than the two seconds for which a task looks for a name.
+    std::thread::sleep(Duration::from_secs(4));
+    ornis.follow();
+    assert_eq!((ornis.count(), ornis.causes()), (0, vec![]));
+    drop(held);
+    ornis.until("the backup", |ornis| ornis.count() == 1);
+    assert!(!ornis.causes().contains(&Cause::BackupFailed), "{:?}", ornis.causes());
 }

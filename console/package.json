@@ -16,6 +16,7 @@
     "size": "node scripts/size.mjs",
     "reproducible": "node scripts/reproducible.mjs",
     "browser": "playwright test --trace off",
+    "server": "playwright test --config playwright.real.config.mjs --trace off",
     "check": "node scripts/check.mjs",
     "build:sketch": "npm run --silent generate && vite build --mode sketch --logLevel warn",
     "images": "playwright test images --update-snapshots all",

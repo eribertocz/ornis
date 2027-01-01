@@ -69,8 +69,8 @@ pub struct Places {
     pub state: Arc<dyn Disk>,
 }
 
-/// What the people and their tasks share, the provider as a service, and the provider in a preparation.
-type Provided = (Shared, Arc<ProviderRun>, MakePreparation);
+/// What the people and their tasks share, the provider as a service and in a preparation, and the way to it.
+type Provided = (Shared, Arc<ProviderRun>, MakePreparation, Arc<dyn LocalProvider>);
 
 /// The mails of the people, when a mail server is configured.
 type Mails = Option<Sender<Vec<(Person, Letter)>>>;
@@ -83,6 +83,8 @@ pub struct Installed {
     pub run: Arc<ProviderRun>,
     /// The provider in a preparation, with the key of the run.
     preparation: MakePreparation,
+    /// The way to the provider, through which the console signs persons in.
+    way: Arc<dyn LocalProvider>,
     /// Whether its page of the first administrator still has to be closed.
     must_close: bool,
     watch: PeopleWatch,
@@ -112,6 +114,12 @@ fn of_document(file: &'static str) -> impl Fn(DocumentError) -> IdentityError {
 }
 
 impl Places {
+    /// A new way to the bundled provider `host`, which answers one question at a time.
+    fn way(&self, outbound: Arc<Outbound>, host: Host, port: u16) -> Arc<dyn LocalProvider> {
+        let (issuing, randomness) = (self.issuing.clone(), self.randomness.clone());
+        Arc::new(Reached::new(outbound, Endpoint { host, port }, issuing, randomness))
+    }
+
     /// What the people and their tasks share, with the service of the provider; `None` when this installation
     /// does not use the bundled one (IDP-1.1), or has no name yet.
     fn shared(&self) -> Result<Option<Provided>, IdentityError> {
@@ -124,12 +132,8 @@ impl Places {
         let (Some(host), Some(outbound)) = (Host::parse(&name), outbound(&self.configuration, Some(port))) else {
             return Ok(None);
         };
-        let way: Arc<dyn LocalProvider> = Arc::new(Reached::new(
-            outbound,
-            Endpoint { host, port },
-            self.issuing.clone(),
-            self.randomness.clone(),
-        ));
+        // Those who sign in have a way of their own: whoever does it slowly holds no question about a role.
+        let [way, of_sign_ins] = [(); 2].map(|()| self.way(outbound.clone(), host.clone(), port));
         let layout = self.office.layout();
         let updater = self.office.updater.clone();
         let secrets = OwnSecrets::new(&layout.secrets(Owner::Ornis), updater, self.randomness.clone());
@@ -156,11 +160,11 @@ impl Places {
         };
         let host = Arc::new(OfficeProvider::new(self.office.clone()));
         let (issuer, prepared) = (address.issuer.clone(), way.clone());
-        let run = ProviderRun::new(host, way, self.randomness.clone(), layout.clone(), address);
+        let run = ProviderRun::new(host, way.clone(), self.randomness.clone(), layout.clone(), address);
         let preparation = Arc::new(move |key| {
             Box::new(PocketIdPreparation::new(Way::new(prepared.clone(), &issuer), key)) as Box<dyn Preparation>
         });
-        Ok(Some((shared, Arc::new(run), preparation)))
+        Ok(Some((shared, Arc::new(run), preparation, of_sign_ins)))
     }
 
     /// What `read` says of the installed row.
@@ -179,7 +183,7 @@ impl Places {
     }
 
     /// The keys of the provider, for a rotation.
-    fn keys(&self, (shared, run, preparation): &Provided) -> ProviderKeys {
+    fn keys(&self, (shared, run, preparation, _): &Provided) -> ProviderKeys {
         let updater = self.office.updater.clone();
         let folder = self.office.layout().secrets(Owner::Ornis);
         ProviderKeys {
@@ -215,7 +219,7 @@ impl Places {
     }
 
     /// The same, whose tasks `engine` runs.
-    fn installed(&self, engine: Engine, (shared, run, preparation): Provided) -> Result<Installed, IdentityError> {
+    fn installed(&self, engine: Engine, (shared, run, preparation, way): Provided) -> Result<Installed, IdentityError> {
         let randomness = self.randomness.clone();
         let people = self.service(engine, shared)?;
         let watch = PeopleWatch::new(people.clone(), self.monotonic.clone());
@@ -226,6 +230,7 @@ impl Places {
             must_close: run.is_in_preparation(),
             run,
             preparation,
+            way,
             watch,
             mails,
             randomness,
@@ -327,7 +332,7 @@ impl Installed {
     pub fn start(mut self) -> std::io::Result<Following> {
         let (changes, received) = channel();
         let (alive, ended) = channel::<()>();
-        let (people, mails) = (self.people.clone(), self.mails.take());
+        let (people, mails, way) = (self.people.clone(), self.mails.take(), self.way.clone());
         let go_on = move || {
             while changes.send(self.look()).is_ok() {
                 if ended.recv_timeout(self.watch.next_look()) != Err(RecvTimeoutError::Timeout) {
@@ -338,6 +343,7 @@ impl Installed {
         let thread = std::thread::Builder::new().name("people".to_owned()).spawn(go_on)?;
         Ok(Following {
             people,
+            way,
             mails,
             changes: received,
             alive,
@@ -350,6 +356,8 @@ impl Installed {
 pub struct Following {
     /// The people.
     pub people: Arc<PeopleService>,
+    /// The way to their provider.
+    pub way: Arc<dyn LocalProvider>,
     mails: Mails,
     changes: Receiver<Vec<Change>>,
     alive: Sender<()>,

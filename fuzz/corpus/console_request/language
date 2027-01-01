@@ -1,0 +1,9 @@
+PUT /api/1/session/language
+host: a.example:7443
+cookie: __Host-ornis={session}
+origin: https://a.example:7443
+ornis-session: {token}
+ornis-order: 0123456789abcdef0123456789abcdef
+content-type: application/json
+
+{"language":"en"}

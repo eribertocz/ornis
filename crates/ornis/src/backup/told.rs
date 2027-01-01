@@ -13,7 +13,7 @@ pub fn told_of(backups: &Backups, made: &Result<KeptBackup, NotMade>) -> Vec<Cha
     let known = backups.doors.kept.now();
     let folder = known.folder.map(|folder| folder.path.display().to_string());
     match made {
-        Err(NotMade::NotReady | NotMade::Busy) => Vec::new(),
+        Err(NotMade::NotReady | NotMade::Busy | NotMade::Held) => Vec::new(),
         Err(NotMade::Failed(failure)) => {
             let is_absent = failure.key() == Some(ornis_catalog::ErrorKey::BACKUP_FOLDER_ABSENT);
             let cause = folder.filter(|_| is_absent).map_or(Cause::BackupFailed, absent);

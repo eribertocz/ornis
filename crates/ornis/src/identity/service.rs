@@ -4,6 +4,7 @@
 use crate::identity::codes::{Codes, OpenCode};
 use crate::identity::people_file::PeopleFile;
 use crate::identity::telling::{NotTold, Telling};
+use crate::not_wanted::WithoutSecondPasskey;
 use ornis_access::{Clients, ConfirmationRequired, People, Person, Refused, Subject};
 use ornis_clock::Clock;
 use ornis_durable::DiskError;
@@ -45,7 +46,7 @@ impl PeopleError {
             Self::Refused(refused) => refused.code(),
             Self::Confirmation(required) => Some(required.code()),
             Self::Link(error) => error.code(),
-            Self::Task(TaskError::Busy(_)) => Some(Code::TaskRunning),
+            Self::Task(TaskError::Busy(_) | TaskError::Held) => Some(Code::TaskRunning),
             Self::NotAllowed | Self::Task(_) | Self::Provider(_) | Self::Disk(_) | Self::Randomness => None,
         }
     }
@@ -161,6 +162,8 @@ pub struct PeopleService {
     pub(super) links: Mutex<Links>,
     pub(super) engine: Engine,
     pub(super) randomness: Arc<dyn Randomness + Send + Sync>,
+    /// Who does not want a second passkey.
+    pub(super) without_second_passkey: Mutex<WithoutSecondPasskey>,
     /// One change at a time, also of those that are no task.
     turn: Mutex<()>,
     /// The mail addresses of the persons who were removed since the start: each is told of it (ACS-3.7).
@@ -175,6 +178,7 @@ impl PeopleService {
             links: Mutex::new(links),
             engine,
             randomness,
+            without_second_passkey: Mutex::default(),
             turn: Mutex::new(()),
             departed: Mutex::default(),
         }
@@ -256,6 +260,15 @@ impl PeopleService {
         };
         let written = record.append(self.shared.clock.as_ref(), entry);
         written.map_err(|error| PeopleError::Disk(error.0))
+    }
+
+    /// Whether `subject` is an administrator at this instant, by the record and by what the provider says of it now (ADM-1.4).
+    pub fn is_administrator_now(&self, subject: &Subject) -> Result<bool, PeopleError> {
+        match self.require_administrator(subject) {
+            Ok(()) => Ok(true),
+            Err(PeopleError::NotAllowed) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// Refuse who is not an administrator at this instant (ADM-1.4): by the record, and by what the

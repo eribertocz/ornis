@@ -2,6 +2,7 @@
 
 use crate::arguments::Folders;
 use crate::backup::{BACKUPS_FILE, RunningBackups};
+use crate::console::{ConsolePart, Started as OfConsole};
 use crate::identity::{CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, Places};
 use crate::language;
 use crate::memory_watch::MemoryWatch;
@@ -11,21 +12,20 @@ use crate::opening;
 use crate::output::Output;
 use crate::own_assistants::OwnAssistants;
 use crate::restore::{Desk, Driven, Order, drive, restores_of};
-use crate::seals::{RunningSeals, seals_of};
+use crate::seals::{RunningSeals, SealWishes, seals_of};
 use crate::service_watch::ServiceWatch;
+use crate::settling::{is_free, settle};
 use crate::state::{State, StateError};
-use crate::waiting::{Next, next};
+use crate::waiting::{Next, follow_console};
 use crate::watch::{Watch, WatchedFolder};
-use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
+use ornis_catalog::{ErrorKey, ErrorMessage, Language, LogKey};
 use ornis_clock::{Clock, Monotonic, Zone, ZoneSource};
 use ornis_configuration::{CONFIGURATION_FILE, Configuration, IdentityPath};
 use ornis_durable::{Disk, DocumentError, Level, SystemDisk};
-use ornis_findings::Code;
 use ornis_local_call::Caller;
 use ornis_module::ServiceName;
-use ornis_notices::Board;
 use ornis_random::Randomness;
-use ornis_task::{Engine, TaskError, Waiting};
+use ornis_task::{Engine, Waiting};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -61,6 +61,8 @@ pub struct Parts {
     pub restores: Desk,
     /// Where a person asks to open the installation to other devices.
     pub openings: opening::Desk,
+    /// The console, which lasts from the start of the program to its end.
+    pub console: ConsolePart,
 }
 
 /// How far behind a clock is wrong (PRC-4.4).
@@ -119,12 +121,14 @@ enum Ended {
 /// What one run of the program has, once it started.
 type Started = (State, Engine, People);
 
-/// Read everything that `folders` have, settle what the last run left, and follow the installation from now on.
-fn begin(
+/// Read everything that `folders` have, settle what the last run left, and follow the installation from now on; `None` when `stop`
+/// ends before.
+async fn begin(
     (folders, configuration): (&Folders, &Configuration),
     parts: &Parts,
     output: &mut Output<'_>,
-) -> Result<Started, ErrorMessage> {
+    stop: Pin<&mut impl Future<Output = ()>>,
+) -> Result<Option<Started>, ErrorMessage> {
     let state = State::open(parts.state.clone(), parts.clock.as_ref());
     let mut state = state.map_err(|error| error.message(&folders.state))?;
     let engine = engine(&state, parts, output);
@@ -132,6 +136,9 @@ fn begin(
     let people = Opened::open(places(configuration, parts, &state)).map_err(unknown)?;
     let assistants = OwnAssistants::of(configuration, parts, &state, &people);
     let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
+    if !is_free(&engine, stop).await {
+        return Ok(None);
+    }
     settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
     assistants.look_at_keys(&engine, &mut state.board, parts.clock.now());
     let following = people.start(&engine).map_err(unknown)?;
@@ -144,7 +151,7 @@ fn begin(
         backups,
         seals: seals_of(configuration, parts, &state),
     };
-    Ok((state, engine, people))
+    Ok(Some((state, engine, people)))
 }
 
 /// Start, and go on until `stop` ends or something is asked for that nothing may follow.
@@ -152,7 +159,7 @@ async fn run_once(
     folders: &Folders,
     parts: &Parts,
     output: &mut Output<'_>,
-    stop: Pin<&mut impl Future<Output = ()>>,
+    mut stop: Pin<&mut impl Future<Output = ()>>,
 ) -> Ended {
     let configuration = match Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration)) {
         Ok(configuration) => configuration,
@@ -165,8 +172,9 @@ async fn run_once(
         }
     };
     output.language = configuration.language.unwrap_or_else(language::of_system);
-    let (mut state, engine, mut people) = match begin((folders, &configuration), parts, output) {
-        Ok(started) => started,
+    let (mut state, engine, mut people) = match begin((folders, &configuration), parts, output, stop.as_mut()).await {
+        Ok(Some(started)) => started,
+        Ok(None) => return Ended::With(STOPPED),
         Err(message) => {
             output.error(&message);
             return Ended::With(FAILED);
@@ -178,9 +186,17 @@ async fn run_once(
     parts.restores.put(restores_of(folders, parts, &engine).ok().flatten());
     let openings = opening::openings_of(folders, parts, &engine).ok().flatten();
     parts.openings.put(openings);
+    parts.console.desk.begin(&mut state, parts.clock.now());
+    // Without its address or its provider there is nobody to sign in: the first start comes before it.
+    let _is_open = people
+        .of_console((&engine, folders), output.language)
+        .open(&configuration, parts);
     let running = (network.as_ref(), &mut people);
     let next = go_on(&mut state, &engine, parts, running, output, stop).await;
     output.log(Level::Info, LogKey::STOPPED);
+    parts.console.leave(next != Next::Stop);
+    // What the console told until now, which nobody would hear later.
+    parts.console.desk.follow(&mut state, parts.clock.now());
     if next == Next::Stop {
         return Ended::With(STOPPED);
     }
@@ -202,6 +218,25 @@ struct People {
 }
 
 impl People {
+    /// What the console reaches of them.
+    fn of_console<'a>(&'a self, (engine, folders): (&'a Engine, &Folders), language: Language) -> OfConsole<'a> {
+        let seals = self.seals.as_ref().map(|seals| SealWishes {
+            configuration: Arc::new(SystemDisk::of_a_person(&folders.configuration)),
+            record: engine.record.clone(),
+            randomness: engine.randomness.clone(),
+            clock: engine.clock.clone(),
+            unwanted: seals.unwanted(),
+        });
+        OfConsole {
+            engine,
+            following: self.following.as_ref(),
+            of_company: self.of_company.as_ref(),
+            backups: self.assistants.backups.as_ref().zip(self.backups.as_ref()),
+            language,
+            seals,
+        }
+    }
+
     /// End everything that follows the installation, and wait for it: what it has in its memory is of before the restore.
     fn end(self) {
         self.following.into_iter().for_each(Following::end);
@@ -276,37 +311,6 @@ fn engine(state: &State, parts: &Parts, output: &Output<'_>) -> Engine {
     }
 }
 
-/// Finish or undo the task that the last run left, before any held service (PRC-7.2). One that
-/// cannot be settled is told, and the program goes on with its services held.
-fn settle(
-    engine: &Engine,
-    assistants: &OwnAssistants,
-    (folders, parts): (&Folders, &Parts),
-    output: &mut Output<'_>,
-    board: &mut Board,
-) -> Result<(), ErrorMessage> {
-    match engine.recover(assistants) {
-        Ok(settled) => {
-            let settled = settled.iter();
-            settled.for_each(|settled| assistants.tell_settled(settled, board, parts.clock.now()));
-            Ok(())
-        }
-        Err(TaskError::Unsettled { assistant }) => {
-            output.error(&ErrorMessage::new(ErrorKey::TASK_UNSETTLED, None).with("task", assistant));
-            Ok(())
-        }
-        Err(TaskError::Unfinished { assistant }) => {
-            output.error(&ErrorMessage::new(ErrorKey::TASK_UNFINISHED, None).with("task", assistant));
-            Ok(())
-        }
-        Err(TaskError::Unknown(file)) => Err(StateError::Unknown(file).message(&folders.state)),
-        Err(TaskError::Busy(running)) => Err(ErrorMessage::new(ErrorKey::BUSY, Some(Code::TaskRunning.as_str()))
-            .with("task", running.assistant)
-            .with("time", parts.zone.zone().written(running.expected_end))),
-        Err(_) => Err(StateError::Unusable.message(&folders.state)),
-    }
-}
-
 /// Tell that the updater could not settle its operation: no service of a module starts until it does
 /// (PRC-5.5).
 fn tell_unsettled(parts: &Parts, output: &mut Output<'_>) {
@@ -363,7 +367,7 @@ async fn go_on(
             }
         }
         people.assistants.go_on(engine, &mut state.board, parts.clock.now());
-        if let Some(next) = next(parts, stop.as_mut()).await {
+        if let Some(next) = follow_console(state, parts, stop.as_mut()).await {
             return next;
         }
     }

@@ -348,7 +348,10 @@ fn bkp_4_4_case_17_a_skipped_copy_is_a_lasting_notice_until_it_is_on_or_not_want
         world.choose(&following.state, Chosen::NotWanted),
         Ok(TurnedOn::default())
     );
-    assert_eq!(recorded(&following.state), [setting(Action::ChoiceNotWanted)]);
+    assert_eq!(
+        recorded(&following.state),
+        [(Action::ChoiceNotWanted, Some("outside-copy".to_owned()))]
+    );
     drop(following);
     let mut following = Following::start(&world, Some(OutsideCopy::NotWanted), None);
     following.follow();

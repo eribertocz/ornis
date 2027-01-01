@@ -20,7 +20,7 @@ fuzz_target!(|data: &[u8]| {
     };
     let keys = Keys::read(KEYS.as_bytes()).expect("the key of the RFC");
     // Its payload is not a set of claims, so not even the token of the RFC is one.
-    assert!(keys.verify(token, expected).is_err());
+    assert!(keys.verify(token, expected).is_err() && keys.verify_renewed(token, expected).is_err());
     // The same token with keys that the bytes themselves bring.
     if let Some((keys, token)) = token.split_once('\n')
         && let Some(keys) = Keys::read(keys.as_bytes())

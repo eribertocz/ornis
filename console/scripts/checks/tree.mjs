@@ -3,7 +3,7 @@
 
 /** What `console/` holds, besides what `.gitignore` names. */
 const PLACES = new Set([
-  ".gitignore", ".npmrc", "catalog", "index.html", "package-lock.json", "package.json", "playwright.config.mjs",
+  ".gitignore", ".npmrc", "catalog", "index.html", "package-lock.json", "package.json", "playwright.config.mjs", "playwright.real.config.mjs",
   "scripts", "security-headers.json", "src", "tests", "tokens", "tsconfig.json", "vite.config.mjs",
 ]);
 const REFERENCES = "tests/browser/references/";

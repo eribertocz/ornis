@@ -1,0 +1,5 @@
+GET /people/lucia
+host: a.example:7443
+if-none-match: "x"
+accept-encoding: gzip
+

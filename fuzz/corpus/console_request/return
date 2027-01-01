@@ -1,0 +1,4 @@
+GET /signed-in?code=code&state=state-1&error=x
+host: a.example:7443
+accept-language: es-CO,es;q=0.9
+

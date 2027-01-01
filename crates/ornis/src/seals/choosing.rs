@@ -3,6 +3,7 @@
 use super::copying::{Copies, Kind, NotCopied, SealDoors};
 use crate::backup::{NotAllowed, allow_folder};
 use crate::identity::Authorized;
+use crate::not_wanted::{Item, Wish};
 use crate::updater_call::Usage;
 use ornis_access::ConfirmedAction;
 use ornis_catalog::{ErrorKey, ErrorMessage, Key};
@@ -73,11 +74,16 @@ impl SealDoors {
         let actor = authorized.actor_of(ConfirmedAction::ChangeOutsideCopy);
         let actor = actor.map_err(|_| NotTurnedOn::Unconfirmed)?;
         let Chosen::Copy(kind) = chosen else {
-            self.record(actor, Action::ChoiceNotWanted, clock)?;
+            self.record(
+                actor,
+                (Action::ChoiceNotWanted, Wish::NotWanted.target(Item::OutsideCopy)),
+                clock,
+            )?;
             return Ok(TurnedOn::default());
         };
         let turned_on = self.try_copy(kind)?;
-        self.record(actor, Action::SettingChanged, clock)?;
+        let setting = Target::new().with(TargetMember::Item, SEALS_SETTING);
+        self.record(actor, (Action::SettingChanged, setting), clock)?;
         Ok(turned_on)
     }
 
@@ -108,12 +114,12 @@ impl SealDoors {
         allow_folder(self.updater.as_ref(), self.randomness.as_ref(), asked).map_err(NotTurnedOn::Folder)
     }
 
-    fn record(&self, actor: Actor, action: Action, clock: &dyn Clock) -> Result<(), NotTurnedOn> {
+    fn record(&self, actor: Actor, (action, target): (Action, Target), clock: &dyn Clock) -> Result<(), NotTurnedOn> {
         let task = TaskIdentifier::draw(self.randomness.as_ref()).map_err(|_| DiskError::Refused)?;
         let entry = NewEntry {
             actor,
             action,
-            target: Target::new().with(TargetMember::Item, SEALS_SETTING),
+            target,
             task,
         };
         let mut record = self.record.lock().unwrap_or_else(PoisonError::into_inner);

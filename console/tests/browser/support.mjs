@@ -30,13 +30,17 @@ export const say = (key, values = {}, language = "es") =>
 /** A date as the console writes it: no line ends after its hyphens. */
 export const whole = (text) => text.replaceAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$1-\u2060$2-\u2060$3");
 
+/**
+ * WebKit says so of a request that was on its way when the test went to another page, and of one whose connection the test cut. An
+ * error of the console has other words.
+ */
+export const isOfALostRequest = (error) => /(?:EventSource|Fetch API) cannot load \S.* due to access control checks/.test(String(error));
+
 /** Everything that the browser complains about. A lost connection is part of the tests. */
 function watchPage(page) {
   const complaints = [];
   page.on("pageerror", (error) => {
-    // WebKit says so of a request that was on its way when the test went to another page, and of one
-    // whose connection the test cut. An error of the console has other words.
-    if (!/(?:EventSource|Fetch API) cannot load \S.* due to access control checks/.test(String(error))) complaints.push(`error: ${error}`);
+    if (!isOfALostRequest(error)) complaints.push(`error: ${error}`);
   });
   page.on("console", (message) => {
     const text = message.text();
@@ -106,6 +110,8 @@ export async function ready(page) {
 
 /** Every finding of axe-core for WCAG 2.2 AA and its good practices. */
 export async function findings(page) {
+  // A color on its way to another is none of the design: what moves ends first. What turns for ever, as a wait, does not count.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((one) => Number.isFinite(one.effect?.getComputedTiming().endTime)).map((one) => one.finished)));
   await page.evaluate(AXE);
   const results = await page.evaluate(() =>
     globalThis.axe.run(document, { resultTypes: ["violations"], runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"] }),

@@ -55,6 +55,7 @@ allow = [
     "ornis-clock",
     "ornis-compatibility",
     "ornis-configuration",
+    "ornis-console",
     "ornis-delivery",
     "ornis-delivery-check",
     "ornis-durable",

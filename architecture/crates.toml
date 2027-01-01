@@ -187,6 +187,11 @@ depends_on = ["ornis-clock", "ornis-names", "ornis-windows"]
 layer = "doors"
 depends_on = ["ornis-clock", "ornis-findings", "ornis-random", "ornis-release-files"]
 
+# The server of the console (ARC-3.2, ADM-1.4): the one door that a browser reaches.
+[crates.ornis-console]
+layer = "doors"
+depends_on = ["ornis-access", "ornis-catalog", "ornis-clock", "ornis-random"]
+
 # The program `ornis` (PRC-1.2).
 [crates.ornis]
 layer = "programs"
@@ -200,6 +205,7 @@ depends_on = [
     "ornis-clock",
     "ornis-compatibility",
     "ornis-configuration",
+    "ornis-console",
     "ornis-durable",
     "ornis-findings",
     "ornis-firewall",

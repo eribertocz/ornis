@@ -130,7 +130,8 @@ function figures(installation: Installation, known: boolean, present: Present, t
   return [
     lastBackup(backups, present, texts, texts.say("home.last-backup")),
     nextBackup(backups, present, texts, texts.say("home.next-backup")),
-    { name: texts.say("home.people"), value: String(people.active), detail: texts.say("home.administrators", { count: people.administrators }), tone: "plain" },
+    // Only the provider of a company knows its persons.
+    ...(people === null ? [] : [{ name: texts.say("home.people"), value: String(people.active), detail: texts.say("home.administrators", { count: people.administrators }), tone: "plain" as const }]),
     known
       ? { name: texts.say("home.services"), value: texts.say("home.services-count", { works, all: services.length }), detail, tone: "plain" }
       : { name: texts.say("home.services"), value: "—", detail: "", tone: "plain" },

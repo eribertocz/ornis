@@ -53,6 +53,7 @@ pub fn doors_of(
         monotonic: parts.monotonic.clone(),
         zone: parts.zone.clone(),
         randomness: parts.randomness.clone(),
+        stopped: Default::default(),
         office,
     }))
 }

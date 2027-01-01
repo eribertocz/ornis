@@ -135,6 +135,7 @@ impl Shared {
             self.manager.fail(&service, fails);
         }
         self.manager.start(&service)?;
+        marks::renew(&self.manager.installed(), &service);
         self.say(format!("start {name}"));
         let mut computer = locked(&self.computer);
         let written = name
@@ -496,6 +497,7 @@ impl World {
                 monotonic: Arc::new(self.clock.clone()),
                 zone: Arc::new(FixedZone(Zone::named("America/Bogota").expect("a zone"))),
                 randomness: Arc::new(CountingRandomness::starting_at(0)),
+                stopped: Default::default(),
             },
         }
     }
@@ -564,13 +566,8 @@ impl World {
         let services = self.manager.installed().into_iter();
         let services = services.filter(|service| !service.role.is_on_demand());
         let stopped = services.filter(|service| {
-            !matches!(
-                self.manager.status(&service.name),
-                Ok(Status {
-                    phase: Phase::Running,
-                    ..
-                })
-            )
+            let status = self.manager.status(&service.name);
+            !status.is_ok_and(|status| status.phase == Phase::Running)
         });
         stopped.map(|service| service.name.to_string()).collect()
     }
@@ -586,7 +583,9 @@ pub fn put(disk: &SimulatedDisk, name: &str, bytes: &[u8]) {
         .expect("written");
 }
 
-/// The name of the first backup of the tests.
+#[path = "marks.rs"]
+mod marks;
+
 pub const FIRST: &str = "ornis-backup-20261226T073000Z.age";
 
 /// A module of each form that needs a pause, and one that works while it runs.

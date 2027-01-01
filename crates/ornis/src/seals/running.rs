@@ -1,6 +1,7 @@
 //! The outside copy while the program runs (BKP-4.7): when it is made, and what the notices say of it.
 
 use super::copying::{Copies, NotCopied};
+use super::wishes::Unwanted;
 use crate::state::State;
 use ornis_clock::{HourOfDay, Monotonic, Zone};
 use ornis_configuration::OutsideCopy;
@@ -34,8 +35,7 @@ type Copied = Result<Vec<String>, NotCopied>;
 
 /// The outside copy, followed by the program.
 pub struct RunningSeals {
-    /// What was chosen, `None` while nobody did.
-    chosen: Option<OutsideCopy>,
+    unwanted: Unwanted,
     copies: Option<Copies>,
     hour: HourOfDay,
     monotonic: Arc<dyn Monotonic + Send + Sync>,
@@ -71,7 +71,7 @@ impl RunningSeals {
     ) -> Self {
         let last = copies.as_ref().and_then(Copies::last);
         Self {
-            chosen,
+            unwanted: Unwanted::of(chosen),
             // One that never was is made now, as when a person turns it on.
             again: last.is_none().then_some(Duration::ZERO),
             seen: last.unwrap_or(0),
@@ -83,10 +83,15 @@ impl RunningSeals {
         }
     }
 
+    /// What says whether nobody wants it, for whoever changes that.
+    pub fn unwanted(&self) -> Unwanted {
+        self.unwanted.clone()
+    }
+
     /// Change the notices of `state` with what was done, and begin what is due at `now`.
     pub fn follow(&mut self, state: &mut State, now: SystemTime, zone: &Zone) {
         let before = state.memory.clone();
-        let is_missing = self.copies.is_none() && self.chosen != Some(OutsideCopy::NotWanted);
+        let is_missing = self.copies.is_none() && !self.unwanted.is_so();
         if is_missing {
             state.board.found(Cause::OutsideCopy, now);
         } else {

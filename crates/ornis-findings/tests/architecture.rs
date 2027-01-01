@@ -282,6 +282,20 @@ const NETWORK_LIBRARIES: [&str; 14] = [
 /// has its own rule (DLV-14.15).
 const OUTBOUND_CRATES: [&str; 2] = ["ornis-delivery", "ornis-outbound"];
 
+/// The door that listens for the browsers (ADM-1.4), with the libraries that it may use for that and the one name that they give
+/// it. It opens no connection: its `hyper` has no feature `client`, and its code no word of [`OPENS`].
+const LISTENING_CRATE: &str = "ornis-console";
+const LISTENS_WITH: [&str; 4] = ["hyper", "hyper-util", "tokio", "tokio-rustls"];
+/// The words of those libraries that open a connection.
+const OPENS: [&str; 6] = [
+    "TcpSocket",
+    "TlsConnector",
+    "client",
+    "connect",
+    "legacy",
+    "lookup_host",
+];
+
 /// The one name of a socket that a door of the local network uses, which opens no connection of CFG-3:
 /// `ornis-names` asks the network for its own names with a multicast question that no router forwards
 /// (NET-2.1), and `ornis-ports` only looks whether a port of this computer is free (INS-5.1), with the
@@ -290,7 +304,8 @@ const LOCAL_SOCKETS: [(&str, &str); 2] = [("ornis-names", "UdpSocket"), ("ornis-
 
 /// Whether `name` in the crate `package` is the socket of a door of the local network.
 fn is_local_socket(package: &str, name: &str) -> bool {
-    LOCAL_SOCKETS.contains(&(package, name)) || (package, name) == ("ornis-ports", "tokio")
+    let listens = package == LISTENING_CRATE && (LISTENS_WITH.contains(&name) || name == "hyper_util");
+    listens || LOCAL_SOCKETS.contains(&(package, name)) || (package, name) == ("ornis-ports", "tokio")
 }
 
 /// The Rust files of the program of `package`, with their contents: every one of its folder but
@@ -368,6 +383,32 @@ fn cfg_3_1_and_exp_6_1_only_the_door_opens_outbound_connections() {
     }
     let door = sources(&root().join("crates/ornis-outbound/src"));
     assert!(door.iter().any(|(_, text)| !outbound_names(text).is_empty()));
+}
+
+#[test]
+fn cfg_3_1_the_door_of_the_browsers_opens_no_connection() {
+    let packages = packages();
+    let package = packages.iter().find(|package| package["name"] == LISTENING_CRATE);
+    let package = package.expect("the crate of the console");
+    for dependency in package["dependencies"].as_array().expect("dependencies is a list") {
+        let features = dependency["features"].as_array().expect("features is a list");
+        let opens = |feature: &Value| {
+            feature
+                .as_str()
+                .is_some_and(|feature| feature.starts_with("client") || feature == "full")
+        };
+        assert!(
+            dependency["kind"] == "dev" || !features.iter().any(opens),
+            "{}",
+            dependency["name"]
+        );
+    }
+    for (path, text) in code_of(package) {
+        let code = text.lines().filter(|line| !line.trim_start().starts_with("//"));
+        for word in code.flat_map(|line| line.split(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_')) {
+            assert!(!OPENS.contains(&word), "{}: {word}", path.display());
+        }
+    }
 }
 
 #[test]

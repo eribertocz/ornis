@@ -217,3 +217,8 @@
 "icon.pause" = "Pause Ornis"
 "icon.resume" = "Resume"
 "icon.launcher" = "Pause or resume Ornis"
+"error.sign-in-failed.happened" = "Ornis could not complete the sign-in."
+"error.sign-in-failed.next" = "Try again. If it happens again, tell an administrator or check, on the computer of Ornis, that the sign-in works."
+"sign-in.again" = "Sign in again"
+"sign-in.go-on" = "Continue"
+"sign-in.identifier" = "Identifier"

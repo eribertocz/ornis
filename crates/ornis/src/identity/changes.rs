@@ -4,6 +4,7 @@ use crate::identity::assistant::{PERSON_TASK, PersonChange};
 use crate::identity::confirming::Asker;
 use crate::identity::news::RECOVERY_KEY;
 use crate::identity::service::{PeopleError, PeopleService, Shared};
+use crate::not_wanted::{Item, Wish};
 use ornis_access::{
     Assignment, ConfirmedAction, Invited, People, Person, ProductRole, Refused, Standing, Subject, user_name,
 };
@@ -12,6 +13,7 @@ use ornis_random::Randomness;
 use ornis_record::{Action, Actor, Target, TargetMember};
 use ornis_task::{Assistant, Assistants, Parameters};
 use std::fmt::Write;
+use std::sync::PoisonError;
 
 /// An invitation that was just made. Its link is shown now and never again.
 #[derive(Debug)]
@@ -276,13 +278,35 @@ impl PeopleService {
         Ok(self.shared.file.change(|people| people.review(now))?)
     }
 
-    /// A second administrator is not wanted (ACS-3.3).
-    pub fn want_one_administrator(&self, asker: &Asker) -> Result<(), PeopleError> {
+    /// A second administrator is not wanted (ACS-3.3), or it is again (ADM-1.12).
+    pub fn wish_for_administrators(&self, asker: &Asker, wish: Wish) -> Result<(), PeopleError> {
         let _turn = self.turn();
         self.require_administrator(asker.subject())?;
-        let target = Target::new().with(TargetMember::Item, "second-administrator");
+        let target = wish.target(Item::SecondAdministrator);
         self.record(self.actor(asker.subject()), Action::ChoiceNotWanted, target)?;
-        Ok(self.shared.file.change(People::want_one_administrator)?)
+        Ok(self.shared.file.change(match wish {
+            Wish::NotWanted => People::want_one_administrator,
+            Wish::Undone => People::want_second_administrator,
+        })?)
+    }
+
+    /// `asker` does not want a second passkey for itself, or wants it again: the record alone keeps it (ADM-1.12).
+    pub fn wish_for_passkeys(&self, asker: &Asker, wish: Wish) -> Result<(), PeopleError> {
+        let _turn = self.turn();
+        self.person(asker.subject())?;
+        let target = wish.target(Item::SecondPasskey);
+        self.record(self.actor(asker.subject()), Action::ChoiceNotWanted, target)
+    }
+
+    /// Whether `subject` does not want a second passkey. When the record cannot be read, nobody said it.
+    pub fn is_content_with_one_passkey(&self, subject: &Subject) -> bool {
+        let mut content = self
+            .without_second_passkey
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let record = self.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
+        let _read = content.follow(&record);
+        content.has(self.people().issuer(), subject.as_str())
     }
 
     /// The notice of a passkey that was not made from Ornis was read, and `asker` found out whose it was (IDP-4.11).

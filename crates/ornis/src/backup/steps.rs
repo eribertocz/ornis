@@ -128,6 +128,7 @@ fn remember(making: &Making, _: TaskIdentifier) -> Result<(), Failure> {
 }
 
 pub(crate) fn pause(making: &Making, task: TaskIdentifier) -> Result<(), Failure> {
+    making.doors.stopped.begin(making.doors.monotonic.elapsed());
     making.doors.pause(task, &making.plan.services)
 }
 
@@ -213,6 +214,7 @@ pub(crate) fn forget_copies(making: &Making, task: TaskIdentifier) -> Result<(),
 /// start is asked for again later, and stops no backup.
 fn resume(making: &Making, _: TaskIdentifier) -> Result<(), Failure> {
     making.doors.start_paused();
+    making.doors.stopped.end(making.doors.monotonic.elapsed());
     Ok(())
 }
 

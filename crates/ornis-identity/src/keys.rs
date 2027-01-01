@@ -65,6 +65,10 @@ pub struct Expected<'a> {
 pub struct Identity {
     /// Who, when and how: what a confirmation looks at (ACS-3.5).
     pub sign_in: FreshSignIn,
+    /// When the token was given, by the clock of its provider.
+    pub issued: SystemTime,
+    /// When the token ends.
+    pub ends: SystemTime,
     /// The session of the provider, when the token names it.
     pub session: Option<String>,
     /// The groups; `None` when the token has no such claim (ACS-2.3).
@@ -156,8 +160,27 @@ impl Keys {
         (!keys.is_empty()).then_some(Self(keys))
     }
 
+    /// The person of `token`, which a renewal gave (OpenID Connect Core, 12.2): it may say no nonce, and one that it says is that of
+    /// the sign-in.
+    pub fn verify_renewed(&self, token: &str, expected: Expected<'_>) -> Result<Identity, TokenRefused> {
+        let claims = self.claims_of(token)?;
+        let nonce = claims.nonce.clone().unwrap_or_else(|| expected.nonce.to_owned());
+        identity(
+            Claims {
+                nonce: Some(nonce),
+                ..claims
+            },
+            expected,
+        )
+    }
+
     /// Who signed in with `token`, when one of these keys signed it and it says what is `expected`.
     pub fn verify(&self, token: &str, expected: Expected<'_>) -> Result<Identity, TokenRefused> {
+        identity(self.claims_of(token)?, expected)
+    }
+
+    /// What `token` says, when one of these keys signed it.
+    fn claims_of(&self, token: &str) -> Result<Claims, TokenRefused> {
         let header = decode_header(token).map_err(|_| TokenRefused::Wrong)?;
         let is_named = |key: &&Jwk| match (&header.kid, &key.common.key_id) {
             (Some(token), Some(key)) => token == key,
@@ -176,8 +199,8 @@ impl Keys {
         // Every claim is looked at below, with the clock of `ornis` (ENG-1.7).
         (validation.validate_exp, validation.validate_aud) = (false, false);
         validation.required_spec_claims.clear();
-        let decoded = decode::<Claims>(token, &public, &validation).map_err(|_| TokenRefused::Wrong)?;
-        identity(decoded.claims, expected)
+        let decoded = decode::<Claims>(token, &public, &validation);
+        decoded.map(|decoded| decoded.claims).map_err(|_| TokenRefused::Wrong)
     }
 }
 
@@ -217,6 +240,8 @@ fn identity(claims: Claims, expected: Expected<'_>) -> Result<Identity, TokenRef
             instant: auth_time.transpose()?,
             methods: claims.amr,
         },
+        issued,
+        ends,
         session: claims.sid,
         groups: claims.others.get(expected.groups_claim).and_then(texts),
         name: claims.name,

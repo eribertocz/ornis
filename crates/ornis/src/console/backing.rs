@@ -1,0 +1,80 @@
+//! "Back up now" (BKP-1.2): the order begins the backup and answers at once with its task (ARC-3.3).
+
+use super::behind::Behind;
+use super::home::folder_of;
+use super::tasks::Ended;
+use crate::backup::NotMade;
+use ornis_catalog::{ErrorKey, ErrorMessage};
+use ornis_console::{Call, Fresh, Given, Refusal};
+use ornis_random::TaskIdentifier;
+use ornis_task::Failure;
+use serde_json::json;
+use std::sync::Arc;
+
+const FAILED: u16 = 500;
+
+/// `bytes` as a person reads them: a whole number of megabytes, or gigabytes, which are what a disk is sold with.
+fn size(bytes: u64) -> String {
+    const MEGA: u64 = 1_000_000;
+    const GIGA: u64 = 1_000 * MEGA;
+    if bytes >= GIGA {
+        format!("{} GB", bytes.div_ceil(GIGA))
+    } else {
+        format!("{} MB", bytes.div_ceil(MEGA))
+    }
+}
+
+/// `error` as a person reads it.
+pub(super) fn told_of(error: &ErrorMessage) -> Refusal {
+    let refusal = Refusal::new(FAILED).with_text(error.key().identifier());
+    let refusal = error.code().map_or(refusal.clone(), |code| refusal.with_code(code));
+    error
+        .values()
+        .fold(refusal, |refusal, (name, value)| refusal.with(name, value))
+}
+
+/// What a person reads of `failure`.
+pub(super) fn told(failure: &Failure) -> Refusal {
+    match failure {
+        Failure::Error(error) => told_of(error),
+        Failure::NoRoom { code, needed, free } => {
+            let refusal = Refusal::new(FAILED).with_text(ErrorKey::TASK_NO_ROOM.identifier());
+            let refusal = code.map_or(refusal.clone(), |code| refusal.with_code(code));
+            refusal.with("needed", size(*needed)).with("free", size(*free))
+        }
+        Failure::Disk(_) => failure.key().map_or(Refusal::failed(), |key| {
+            Refusal::new(FAILED).with_text(key.identifier())
+        }),
+    }
+}
+
+/// `startBackup`.
+pub(super) fn start(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+    let maker = behind.maker.as_ref().ok_or(Refusal::failed())?;
+    // Also one that has no journal holds the lock (ADM-7.1). The backup takes it when it begins.
+    drop(behind.alone()?);
+    let kept = behind.backups.as_ref().ok_or(Refusal::failed())?.doors.kept.clone();
+    if kept.now().folder.is_none() {
+        // The first start does not end without one.
+        return Err(Refusal::failed());
+    }
+    let task = TaskIdentifier::draw(behind.doors.randomness.as_ref()).map_err(|_| Refusal::failed())?;
+    let (actor, tasks, own) = (Behind::actor(&call.person), behind.tasks.clone(), behind.clone());
+    tasks.begin((task, "backup"), actor.clone(), None);
+    let end = move |made: &Result<crate::backup::KeptBackup, NotMade>| {
+        let ended = match made {
+            Ok(made) => Ended::Finished {
+                backup: Some(json!({ "bytes": made.bytes, "folder": folder_of(&kept.now()) })),
+            },
+            Err(NotMade::Failed(failure)) => Ended::Failed(Box::new(told(failure))),
+            Err(NotMade::Busy | NotMade::Held) => Ended::Failed(Box::new(own.busy_beside(task))),
+            Err(NotMade::NotReady) => Ended::Failed(Box::new(Refusal::failed())),
+        };
+        tasks.end(task, ended);
+    };
+    if !maker.make(actor, task, Box::new(end)) {
+        behind.tasks.forget(task);
+        return Err(behind.busy());
+    }
+    behind.begun(task, call)
+}

@@ -9,6 +9,7 @@ mod running;
 mod stamps;
 mod system_roots;
 mod way;
+mod wishes;
 
 pub use choosing::{Chosen, NotTurnedOn, SEALS_SETTING, TurnedOn};
 pub use copying::{Copies, Kind, NotCopied, SealDoors};
@@ -18,3 +19,4 @@ pub use running::RunningSeals;
 pub use stamps::{KeptStamp, STAMPS_FILE, StampsFile, altered_by_a_stamp};
 pub use system_roots::StoredRoots;
 pub use way::StampsElsewhere;
+pub use wishes::{SealWishes, Unwanted};

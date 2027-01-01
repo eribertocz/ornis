@@ -532,6 +532,8 @@ impl Folders {
                 keys.prove(&instant, places.map(Some));
                 Ok(json!({ "bytes": 5000, "instant": instant, "modules": [] }))
             }
+            // Its copy of no module is of no program.
+            "open" => all(pieces).map(|_| json!({})),
             "check-restore" => {
                 let bytes = all(pieces)?;
                 let mut told = self.check(helper, (task, operation), &bytes)?;

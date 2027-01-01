@@ -253,8 +253,8 @@ impl Office {
         let value = |name| query_value(&query, name);
         let (state, code) = (value("state")?, value("code")?);
         let send = |_: &_, request: &Request| way.exchange(request);
-        let identity = party.finish(&attempt, (&state, &code), &send, SystemTime::now());
-        Some(identity.expect("a right token"))
+        let identity = party.finish(&attempt, (&state, Some(&code)), &send, SystemTime::now());
+        Some(identity.expect("a right token").identity)
     }
 
     /// The tokens that the module `client` receives for the person of `device`, when it asks for `scopes`; `None` when the

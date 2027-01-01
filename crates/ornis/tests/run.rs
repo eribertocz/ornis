@@ -424,6 +424,39 @@ fn adm_7_1_a_task_that_runs_in_another_process_is_named_with_its_end() {
     });
 }
 
+/// The console of the run before may still start a service, which has no journal: the program waits, and a stop is heard meanwhile.
+#[test]
+fn adm_7_1_a_start_waits_for_a_lock_without_a_journal() {
+    block_on(async {
+        for is_given_back in [true, false] {
+            let folders = folders("held", Some(""));
+            let lock = FileName::new("lock").expect("a name");
+            let held = SystemDisk::new(&folders.state).lock(&lock).expect("no failure");
+            let held = held.expect("the lock");
+            // The folder is of `ornis`, that ran before.
+            write_state(&folders, "record.jsonl", RECORD);
+            write_state(&folders, "record-head.json", HEAD);
+            let program = Program::new();
+            let stop = async {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                assert_eq!(program.messages(), Vec::<String>::new());
+                if is_given_back {
+                    drop(held);
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+            };
+            let (code, shown) = program.run(&folders, "en", stop).await;
+            assert_eq!((code, shown.as_str()), (STOPPED, ""));
+            let expected: &[&str] = if is_given_back {
+                &["ornis started", "ornis stopped"]
+            } else {
+                &[]
+            };
+            assert_eq!(program.messages(), expected);
+        }
+    });
+}
+
 #[test]
 fn prc_8_2_and_prc_4_4_the_disk_and_the_clock_are_watched_every_minute() {
     block_on_paused(async {

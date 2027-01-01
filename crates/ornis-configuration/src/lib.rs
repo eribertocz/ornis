@@ -8,14 +8,17 @@
 mod address;
 mod devices;
 mod keys;
+mod outside_copy;
 mod problem;
 mod ranges;
 mod restored;
 mod schema;
 mod values;
+mod written;
 
 pub use address::{DnsName, DnsServer, Host, HttpsAddress, MailServer, SecretReference, StampAddress};
 pub use devices::{devices_written, with_devices};
+pub use outside_copy::with_outside_copy;
 pub use problem::{ConfigurationError, Problem};
 pub use ranges::NetworkRange;
 pub use restored::{OF_THIS_COMPUTER, restored};
