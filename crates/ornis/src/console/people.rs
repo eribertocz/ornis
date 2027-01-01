@@ -168,8 +168,7 @@ pub(super) fn read(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Resu
         "clock": clock(now, &zone),
         "people": others.map(|person| written_person(person, &call.person.subject)).collect::<Vec<_>>(),
         "invitations": invited.map(|person| written_invitation(person, people, &zone)).collect::<Vec<_>>(),
-        // No mail of this version has a link in it.
-        "mail": false,
+        "mail": behind.mail.is_some(),
         "devices": behind.devices()?,
         "review": all.asked(now).contains(&Asked::Review),
     })))

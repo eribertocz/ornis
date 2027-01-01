@@ -3,6 +3,7 @@
 
 use ornis_notices::{Letter, Mail, Person};
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -18,13 +19,13 @@ type Addressed = (Person, Letter);
 
 /// The mails that wait.
 pub struct Outbox {
-    mail: Box<dyn Mail>,
+    mail: Arc<dyn Mail>,
     waiting: VecDeque<(Addressed, u8)>,
 }
 
 impl Outbox {
     /// The mails that `mail` sends.
-    pub fn new(mail: Box<dyn Mail>) -> Self {
+    pub fn new(mail: Arc<dyn Mail>) -> Self {
         Self {
             mail,
             waiting: VecDeque::new(),

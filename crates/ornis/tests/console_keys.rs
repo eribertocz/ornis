@@ -117,9 +117,18 @@ fn bkp_2_11_case_15c_a_new_recovery_key_is_shown_once_and_is_in_force_with_its_g
     let mut eva = bench.enter("eva");
     let order = ("POST", "/api/1/keys/recovery");
     let refused = bench.give_confirmed((&mut eva, "eva"), order, Some(json!({ "recovery": null })));
+    let refused = refused.expect("no task");
     assert_eq!(
-        refused.expect("no task")["state"],
-        "refused",
+        (
+            &refused["state"],
+            &refused["problem"]["code"],
+            &refused["problem"]["text"]
+        ),
+        (
+            &json!("refused"),
+            &Value::Null,
+            &json!("error.recovery-key-not-allowed")
+        ),
         "nobody allowed it on the computer"
     );
     let content = Some(json!({ "recovery": typed(&bench) }));

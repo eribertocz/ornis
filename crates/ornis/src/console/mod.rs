@@ -15,6 +15,7 @@ mod home;
 mod installed;
 mod invitations;
 mod keys;
+mod mailing;
 mod meanwhile;
 mod moment;
 mod notices;

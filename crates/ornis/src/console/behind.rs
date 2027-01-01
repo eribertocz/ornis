@@ -26,7 +26,7 @@ use ornis_clock::{Clock, HourOfDay, Monotonic, ZoneSource};
 use ornis_console::{Call, Given, Person, Refusal};
 use ornis_durable::{FileName, Lock};
 use ornis_local_call::Caller;
-use ornis_notices::{Role, Viewer};
+use ornis_notices::{Mail, Role, Viewer};
 use ornis_random::{Randomness, TaskIdentifier};
 use ornis_record::Actor;
 use ornis_task::{Assistants, Engine, LOCK_FILE};
@@ -116,6 +116,8 @@ pub struct Behind {
     pub disks: Arc<dyn Disks>,
     /// The assistants that an order runs.
     pub assistance: Assistance,
+    /// What sends a one-time link to its person, when a mail server is configured.
+    pub mail: Option<Arc<dyn Mail>>,
     /// The new recovery key that waits for its group.
     pub new_key: NewKey,
     /// The clock of the waits.

@@ -238,3 +238,39 @@ fn net_2_4_and_net_1_6_the_address_says_who_opens_it_and_the_opening_is_asked_of
     let refused = bench.give(&eva, ("POST", "/api/1/backups"), None);
     assert_eq!((refused.status, &body(&refused)["task"]["task"]), (409, &json!(task)));
 }
+
+#[test]
+fn prc_5_2_cases_22k_to_22m_a_refused_folder_says_its_own_step() {
+    let bench = Bench::new("refused-folder");
+    let mut eva = bench.enter("eva");
+    bench.disks.connect(OTHER, Where::Disk, MEGA);
+    bench.folders.connect(OTHER, SimulatedDisk::new());
+    let seals = Some(json!({ "choice": "folder", "folder": OTHER }));
+    for (reason, step) in [
+        ("folder-refused", Value::Null),
+        ("folder-no-owners", json!("error.folder-refused.next.no-owners")),
+        ("folder-fat32", json!("error.folder-refused.next.fat32")),
+        (
+            "folder-not-mounted-at-start",
+            json!("error.folder-refused.next.not-mounted-at-start"),
+        ),
+    ] {
+        bench.world.rotating.computer.computer().folder =
+            Some(json!({ "outcome": "refused", "reason": reason, "code": "ORN_PRC_FOLDER_REFUSED" }));
+        let orders = [
+            (SETTINGS, change(OTHER, 7, 4)),
+            (("PUT", "/api/1/backups/seals"), seals.clone()),
+        ];
+        for (order, content) in orders {
+            let refused = bench
+                .give_confirmed((&mut eva, "eva"), order, content)
+                .expect("no task");
+            let problem = &refused["problem"];
+            assert_eq!(
+                (&problem["code"], &problem["text"], &problem["next"]),
+                (&json!("ORN_PRC_FOLDER_REFUSED"), &json!("error.folder-refused"), &step),
+                "{reason}: {refused}"
+            );
+        }
+    }
+}

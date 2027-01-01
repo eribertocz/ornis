@@ -387,3 +387,46 @@ fn bkp_5_13_case_35_the_part_that_cannot_be_read_is_named_and_then_left_out_by_i
     let files = bench.read(&eva, "/api/1/restore/files").to_string();
     assert!(!files.contains(restore["outcome"]["archive"].as_str().expect("a name")));
 }
+
+#[test]
+fn adm_1_4_cases_15l_and_15m_a_session_goes_on_during_a_restore_and_nobody_else_answers_it() {
+    let bench = without_a_record("restore-nobody-else");
+    let mut eva = bench.enter("eva");
+    let file = back_up(&bench, &eva);
+    let other = bench.enter("eva");
+    // An order that was accepted before, and is sent again during the restore.
+    let accepted = eva.asks("POST", "/api/1/people/review");
+    assert_eq!(bench.console.answer(&accepted).status, 204);
+    assert_eq!(check(&bench, &eva, &file, None)["state"], "ready");
+    let task = bench
+        .give_confirmed((&mut eva, "eva"), RESTORE, order(&file.1))
+        .expect_err("a task");
+    let desk = bench.behind.assistance.restores.clone();
+    let bench = bench.restore_meanwhile(|bench| {
+        let asks = || desk.restores().and_then(|restores| restores.waits_for()).map(|_| ());
+        until("it asks", asks);
+        let speak = ("PUT", "/api/1/session/language");
+        assert_eq!(bench.give(&other, speak, Some(json!({ "language": "en" }))).status, 204);
+        assert_eq!(bench.console.answer(&accepted).status, 204, "its outcome");
+        let list = || Some(json!({ "deactivated": [] }));
+        let refused = |browser: &Browser| {
+            let refused = bench.give(browser, ("POST", "/api/1/restore/people"), list());
+            (refused.status, body(&refused)["code"].clone())
+        };
+        let busy = (409, json!("ORN_ADM_BUSY"));
+        assert_eq!(refused(&other), busy, "another session of the same person");
+        // Its own session ends: nobody else has the answer, and the services are held.
+        assert_eq!(bench.give(&eva, ("DELETE", "/api/1/session"), None).status, 204);
+        assert_eq!(refused(&eva).0, 401);
+        assert_eq!(refused(&other), busy);
+        assert_eq!(
+            bench.read(&other, &format!("/api/1/tasks/{task}"))["question"],
+            "people"
+        );
+        assert!(asks().is_some() && !bench.world.rotating.computer.stopped().is_empty());
+        // Whoever comes with a new link answers at the door itself.
+        let restores = desk.restores().expect("the restores");
+        assert_eq!(restores.answer_people(Vec::new()), Some(()));
+    });
+    assert_eq!(bench.read(&other, &format!("/api/1/tasks/{task}"))["state"], "finished");
+}

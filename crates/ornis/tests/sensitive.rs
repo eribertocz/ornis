@@ -17,6 +17,7 @@ use ornis_notices::{Board, Letter, MemoryMail, Person, Role, Viewer};
 use ornis_one_time_link::LinkError;
 use ornis_record::Action;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use support::{ISSUER, Running, World, subject};
 
 fn person(name: &str) -> Person {
@@ -51,7 +52,7 @@ fn tell(world: &World, running: &mut Running, mail: &MemoryMail) {
     let people = running.people.people();
     let done = news(&mut running.board, &running.engine.record, &people, world.clock.now());
     let zone = Zone::named("America/Bogota").expect("a zone");
-    let mut outbox = Outbox::new(Box::new(mail.clone()));
+    let mut outbox = Outbox::new(Arc::new(mail.clone()));
     outbox.add(done.iter().flat_map(|done| letters(done, &people, &english(), &zone)));
     outbox.send();
 }
@@ -239,7 +240,7 @@ fn acs_3_7_a_cut_neither_loses_nor_repeats_the_notice() {
 #[test]
 fn acs_3_7_a_mail_that_fails_is_tried_again_and_stops_nothing() {
     let mail = MemoryMail::default();
-    let mut outbox = Outbox::new(Box::new(mail.clone()));
+    let mut outbox = Outbox::new(Arc::new(mail.clone()));
     let letter = Letter {
         subject: "a".to_owned(),
         text: "b".to_owned(),

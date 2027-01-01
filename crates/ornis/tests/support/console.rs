@@ -30,7 +30,7 @@ use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
 use ornis_durable::{Disk, FileName, MemoryLog};
 use ornis_local_call::{CallError, Caller};
-use ornis_notices::{Cause, Person, Role, Viewer};
+use ornis_notices::{Cause, MemoryMail, Person, Role, Viewer};
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_seals::{NoAnswer, SimulatedTimeStamping};
 use restores::rotating::backups::put;
@@ -78,6 +78,8 @@ pub struct Bench {
     /// The disks that a person may choose, and what its folder for the seals has.
     pub disks: SimulatedDisks,
     pub folders: SimulatedSealFolders,
+    /// What was sent, when the configuration names a mail server.
+    pub mail: MemoryMail,
     /// Its name on the network.
     host: String,
     program: Program,
@@ -234,6 +236,7 @@ impl Bench {
             randomness: Arc::new(SystemRandomness),
             clock: Arc::new(clock.clone()),
         };
+        let mail = MemoryMail::default();
         let (folders, disks) = (SimulatedSealFolders::default(), SimulatedDisks::default());
         let doors = SealDoors {
             // No service answers here: the right answers are in the tests of the seals themselves.
@@ -285,6 +288,7 @@ impl Bench {
             issuing: Some(Arc::new(Root::new(&clock))),
             disks: Arc::new(disks.clone()),
             assistance: running.assistance(kept.2),
+            mail: has_mail(&world).then(|| Arc::new(mail.clone()) as _),
             new_key: NewKey::default(),
             monotonic: Arc::new(clock.clone()),
             patience: PATIENCE,
@@ -310,6 +314,7 @@ impl Bench {
             folders,
             kept: outlives,
             host: host.to_owned(),
+            mail,
         }
     }
 
@@ -511,6 +516,20 @@ impl Bench {
         self.clock.now()
     }
 
+    /// `person`, whom `link` is for, opens it and makes a passkey.
+    pub fn arrive(&self, link: &str, person: &str) {
+        let people = self.behind.entrance.people().expect("the people");
+        let secret = link.split_once('#').expect("a link").1;
+        let source = std::net::IpAddr::from([192, 0, 2, 7]);
+        let registering = people.use_link(secret, source).expect("used");
+        let page = registering.page.expect("a page").expect("a page");
+        let code = page.expose().rsplit('/').next().expect("a code").to_owned();
+        let provider = &self.world.rotating.provider;
+        assert!(provider.use_code(&ornis_identity::Secret::new(code)));
+        provider.add_passkey(&restores::subject(person)).expect("a passkey");
+        people.progress(registering.cookie.expose()).expect("seen");
+    }
+
     /// Take the file `name` of the state folder away.
     pub fn forget(&self, name: &str) {
         let state = &self.world.rotating.computer.state;
@@ -529,6 +548,36 @@ pub fn open_to_others(world: &World) {
     let before = world.configuration.read(&file).expect("read").expect("there");
     let after = ornis_configuration::with_devices(&before, Some(ornis_configuration::Devices::OtherDevices));
     put(&world.configuration, "ornis.toml", &after.expect("valid"));
+}
+
+/// Add `text` at the end of the configuration.
+fn configure(world: &World, text: &str) {
+    let file = FileName::new("ornis.toml").expect("a name");
+    let mut content = world.configuration.read(&file).expect("read").expect("there");
+    content.extend_from_slice(text.as_bytes());
+    put(&world.configuration, "ornis.toml", &content);
+}
+
+/// Name a mail server in the configuration.
+pub fn send_mail(world: &World) {
+    configure(
+        world,
+        "\n[mail]\nserver = \"mail.example.com\"\nsender = \"ornis@example.com\"\n",
+    );
+}
+
+/// Give the installation an own domain, whose certificate every device trusts.
+pub fn with_domain(world: &World) {
+    configure(
+        world,
+        "\n[address]\nkind = \"domain\"\ndomain = \"ornis.example.com\"\n",
+    );
+}
+
+/// Whether the configuration of `world` names a mail server.
+fn has_mail(world: &World) -> bool {
+    let configuration = Configuration::of_folder(&world.configuration).expect("a configuration");
+    configuration.mail.server.is_some()
 }
 
 /// Put a certificate where the console has its own.

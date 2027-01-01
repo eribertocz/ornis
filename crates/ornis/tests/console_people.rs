@@ -8,6 +8,7 @@
 mod support;
 
 use ornis_access::{Assignment, ProductRole};
+use ornis_identity::IdentityProvider;
 use serde_json::{Value, json};
 use support::restores::{World, subject};
 use support::{Bench, Browser, body};
@@ -381,4 +382,89 @@ fn adm_5_1_another_person_opens_no_page_and_a_link_of_another_page_neither() {
     let mut asked = lucia.asks("GET", "/account/passkey/new");
     support::set(&mut asked, "sec-fetch-site", "same-site");
     assert_eq!(bench.console.answer(&asked).header("location"), Some("/"));
+}
+
+/// A console that sends mail, where Elena is invited with her address: what was answered.
+fn mailed(bench: &Bench, browser: &Browser) -> Value {
+    let new = json!({ "name": "Elena", "mail": "elena@example.com", "role": "reader", "auditor": false });
+    let given = bench.give(browser, ("POST", "/api/1/people"), Some(new));
+    assert_eq!(given.status, 201, "{}", body(&given));
+    body(&given)
+}
+
+#[test]
+fn acs_6_2_and_acs_6_5_case_17h_a_link_goes_by_mail_to_its_person_and_is_on_the_screen_all_the_same() {
+    let world = World::new("console-mailed");
+    support::open_to_others(&world);
+    support::send_mail(&world);
+    let bench = Bench::of(world);
+    let mut eva = bench.enter("eva");
+    assert_eq!(bench.read(&eva, "/api/1/people")["mail"], true);
+    let first = mailed(&bench, &eva);
+    let link = |answer: &Value| answer["link"].as_str().expect("a link").to_owned();
+    let who = first["person"].as_str().expect("a person").to_owned();
+    assert_eq!(first["mail"], "elena@example.com");
+    let sent = bench.mail.sent();
+    let [(receiver, letter)] = &sent[..] else {
+        panic!("one mail, to nobody else: {}", sent.len())
+    };
+    assert_eq!(
+        (receiver.subject.as_str(), letter.subject.as_str()),
+        (who.as_str(), "Su invitación a Ornis")
+    );
+    let guide = first["guide"].clone();
+    let word = |name: &str| guide[name].as_str().expect(name).to_owned();
+    let paragraphs: Vec<&str> = letter.text.split("\n\n").collect();
+    let [prepares, invites] = paragraphs[..] else {
+        panic!("the guide, and then the link: {}", paragraphs.len())
+    };
+    assert!(prepares.contains(&word("address")) && prepares.contains(&word("fingerprint")));
+    assert!(!prepares.contains(&link(&first)) && invites.contains(&link(&first)) && invites.starts_with("eva "));
+    // The mail server refuses it: the link is there, and nothing says that it was sent.
+    bench.mail.fail(true);
+    let again = body(&bench.give(&eva, ("POST", &format!("/api/1/people/{who}/invitation")), None));
+    assert_eq!((again["mail"].clone(), link(&again).is_empty()), (Value::Null, false));
+    assert_ne!(link(&again), link(&first));
+    bench.mail.fail(false);
+    // A registration has its own words.
+    let noted = bench.last_entry();
+    let accounts = &bench.world.rotating.provider;
+    bench.arrive(&link(&again), &who);
+    assert_eq!(accounts.passkeys(&subject(&who)).expect("passkeys").len(), 1);
+    let order = ("POST", format!("/api/1/people/{who}/registration"));
+    let given = bench.give_confirmed((&mut eva, "eva"), (order.0, &order.1), None);
+    let given = given.expect("no task");
+    assert_eq!(given["link"]["mail"], "elena@example.com", "{}", given["state"]);
+    let sent = bench.mail.sent();
+    let (_, letter) = sent.last().expect("a mail");
+    assert_eq!((sent.len(), letter.subject.as_str()), (2, "Su nuevo acceso a Ornis"));
+    assert!(letter.text.contains(&link(&given["link"])));
+    // No address and no link of it is in the record, nor in what the console writes of itself.
+    let secret = link(&given["link"]).rsplit('#').next().expect("a secret").to_owned();
+    let entries = bench
+        .behind
+        .engine
+        .record
+        .lock()
+        .expect("no panic")
+        .read(noted + 1, 1_000);
+    let written = format!("{:?}{:?}", entries.expect("read"), bench.log.lines());
+    assert!(!written.contains(&secret) && !written.contains("elena@example.com"));
+}
+
+#[test]
+fn acs_6_2_case_17h_with_an_own_domain_the_mail_has_only_the_link() {
+    let world = World::new("console-mailed-domain");
+    support::open_to_others(&world);
+    support::send_mail(&world);
+    support::with_domain(&world);
+    let bench = Bench::of(world);
+    let eva = bench.enter("eva");
+    let invitation = mailed(&bench, &eva);
+    assert_eq!(invitation["guide"], Value::Null);
+    let text = bench.mail.sent()[0].1.text.clone();
+    assert!(
+        !text.contains("\n\n") && text.contains(invitation["link"].as_str().expect("a link")),
+        "one paragraph"
+    );
 }

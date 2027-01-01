@@ -137,11 +137,12 @@ impl Behind {
 
 /// Why a folder is refused, as a person reads it.
 pub(super) fn not_allowed(error: &NotAllowed) -> Refusal {
-    let NotAllowed::Refused(error, _) = error else {
+    let NotAllowed::Refused(error, next) = error else {
         return Refusal::failed();
     };
     Refusal {
         status: 409,
+        next: next.map(Key::identifier),
         ..told_of(error)
     }
 }

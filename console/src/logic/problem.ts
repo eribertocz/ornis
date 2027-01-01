@@ -71,6 +71,11 @@ export function noteView({ text, parameters }: Note, texts: Texts): ProblemView 
   return { tone: "warning", icon: "circle-alert", happened: asTitle(happened), why: why.join(" "), steps: [], actions: [], code: "", identifier: "" };
 }
 
+/** The steps that a failure may have of its own, in the place of that of its text. */
+const STEPS: readonly TextKey[] = [
+  "error.folder-refused.next.no-owners", "error.folder-refused.next.fat32", "error.folder-refused.next.not-mounted-at-start",
+];
+
 /** An error of the server. A key without a text here gives the general one, never an empty page. */
 export function problemView(problem: Problem | null, repeat: Command | null, texts: Texts): ProblemView {
   const busy = problem?.code === "ORN_ADM_BUSY" ? busyView(problem, repeat, texts) : null;
@@ -78,13 +83,14 @@ export function problemView(problem: Problem | null, repeat: Command | null, tex
   const key = problem?.text ?? "";
   const [happened, next] = [`${key}.happened`, `${key}.next`];
   const known = isTextKey(happened) && isTextKey(next);
+  const own = STEPS.find((step) => step === problem?.next);
   const values = problem?.parameters ?? {};
   return {
     tone: "negative",
     icon: "circle-alert",
     happened: asTitle(known ? texts.say(happened, values) : texts.say("console.error.unknown.happened")),
     why: "",
-    steps: [known ? texts.runs(next, values) : plain(texts.say("console.error.unknown.next"))],
+    steps: [known ? texts.runs(own ?? next, values) : plain(texts.say("console.error.unknown.next"))],
     actions: waysOut(problem, repeat, texts),
     code: problem?.code ?? "",
     identifier: problem?.identifier ?? "",

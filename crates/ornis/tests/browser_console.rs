@@ -20,7 +20,7 @@ use ornis_notices::Cause;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde_json::{Value, json};
 use std::io::BufRead;
-use std::net::{IpAddr, TcpListener};
+use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -142,18 +142,6 @@ fn add_passkey(bench: &Bench, person: &str) {
     added.expect("a passkey");
 }
 
-/// `person`, whom `link` is for, opens it and makes another passkey.
-fn arrive(bench: &Bench, link: &str, person: &str) {
-    let people = bench.behind.entrance.people().expect("the people");
-    let secret = link.rsplit(['/', '#']).next().expect("a link");
-    let source = IpAddr::from([192, 0, 2, 7]);
-    let registering = people.use_link(secret, source).expect("used");
-    let page = registering.page.expect("a page").expect("a page");
-    register(bench, page.expose());
-    add_passkey(bench, person);
-    people.progress(registering.cookie.expose()).expect("seen");
-}
-
 /// Do what `asked` says, and what it gives.
 fn answer(bench: &Bench, asked: &Value) -> Value {
     let text = |name: &str| asked[name].as_str();
@@ -186,7 +174,7 @@ fn answer(bench: &Bench, asked: &Value) -> Value {
         }
         "connect" => connect(bench),
         "arrive" => {
-            arrive(bench, text("link").expect("a link"), text("person").expect("a person"));
+            bench.arrive(text("link").expect("a link"), text("person").expect("a person"));
             Value::Null
         }
         "register" => {

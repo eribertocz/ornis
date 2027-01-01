@@ -25,7 +25,7 @@ use ornis_local_call::Caller;
 use ornis_mail::Addresses;
 use ornis_module::{Installation, Owner};
 use ornis_names::{Service, ServiceName};
-use ornis_notices::{Board, Letter, Person};
+use ornis_notices::{Board, Letter, Mail, Person};
 use ornis_one_time_link::Links;
 use ornis_outbound::{Endpoint, List, OtherHosts, Outbound, system_tls};
 use ornis_random::{Randomness, TaskIdentifier};
@@ -72,8 +72,12 @@ pub struct Places {
 /// What the people and their tasks share, the provider as a service and in a preparation, and the way to it.
 type Provided = (Shared, Arc<ProviderRun>, MakePreparation, Arc<dyn LocalProvider>);
 
-/// The mails of the people, when a mail server is configured.
-type Mails = Option<Sender<Vec<(Person, Letter)>>>;
+/// The mails of the people that wait, and the way of each one, when a mail server is configured.
+#[derive(Clone)]
+struct Mails {
+    waiting: Sender<Vec<(Person, Letter)>>,
+    way: Arc<dyn Mail>,
+}
 
 /// The people and the provider of one installation.
 pub struct Installed {
@@ -88,7 +92,7 @@ pub struct Installed {
     /// Whether its page of the first administrator still has to be closed.
     must_close: bool,
     watch: PeopleWatch,
-    mails: Mails,
+    mails: Option<Mails>,
     randomness: Arc<dyn Randomness + Send + Sync>,
 }
 
@@ -199,7 +203,7 @@ impl Places {
     }
 
     /// The mails to `people`. Without a server nobody receives one, and the console shows the last entries (NTC-1.1).
-    fn mails(&self, people: &Arc<PeopleService>) -> Mails {
+    fn mails(&self, people: &Arc<PeopleService>) -> Option<Mails> {
         let people = people.clone();
         let addresses: Addresses = Arc::new(move |person| people.address_of(&person.subject));
         let folder = self.office.layout().secrets(Owner::Ornis);
@@ -207,7 +211,9 @@ impl Places {
         let way = |server: &_| Arc::new(MailWay::new(outbound, server, tls)) as Arc<dyn ornis_mail::Way>;
         let secrets = SystemDisk::new(&folder);
         let mail = mail_of(&self.configuration, &secrets, way, addresses, self.clock.clone())?;
-        Outbox::new(Box::new(mail)).start().ok()
+        let way: Arc<dyn Mail> = Arc::new(mail);
+        let waiting = Outbox::new(way.clone()).start().ok()?;
+        Some(Mails { waiting, way })
     }
 
     /// The people of `shared`, whose tasks `engine` runs.
@@ -358,7 +364,7 @@ pub struct Following {
     pub people: Arc<PeopleService>,
     /// The way to their provider.
     pub way: Arc<dyn LocalProvider>,
-    mails: Mails,
+    mails: Option<Mails>,
     changes: Receiver<Vec<Change>>,
     alive: Sender<()>,
     thread: JoinHandle<()>,
@@ -379,8 +385,13 @@ impl Following {
         if let Some(mails) = &self.mails {
             let letters = done.iter().flat_map(|done| letters(done, &people, catalog, zone));
             // Its thread goes on for as long as this one.
-            let _received = mails.send(letters.collect());
+            let _received = mails.waiting.send(letters.collect());
         }
+    }
+
+    /// What sends a mail to one of them now, when a mail server is configured.
+    pub fn mail(&self) -> Option<Arc<dyn Mail>> {
+        self.mails.as_ref().map(|mails| mails.way.clone())
     }
 
     /// The changes of the notices since the last time.

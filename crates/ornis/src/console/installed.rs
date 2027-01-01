@@ -141,6 +141,7 @@ impl Started<'_> {
             disks: Arc::new(SystemDisks(office.layout().clone())),
             settings: self.settings.clone(),
             assistance: self.assistance.clone(),
+            mail: self.following.and_then(Following::mail),
             new_key: NewKey::default(),
             monotonic: parts.monotonic.clone(),
             office,

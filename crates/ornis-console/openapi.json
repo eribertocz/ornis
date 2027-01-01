@@ -4868,6 +4868,10 @@
             ],
             "description": "The key of the catalog without `.happened` and `.next`. A key that the browser does not know gives its general text."
           },
+          "next": {
+            "type": "string",
+            "description": "The key of the step, when this failure has one of its own. Without it, or when the browser does not know it, the step is that of `text`."
+          },
           "parameters": {
             "$ref": "#/components/schemas/Parameters"
           },

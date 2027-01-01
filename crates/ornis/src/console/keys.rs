@@ -10,7 +10,7 @@ use super::operations::body;
 use super::tasks::{Ended, engine_of};
 use crate::rotation::{Allowed, NewRecoveryKey, NotAllowed, NotRotated, Order, Rotated, Rotations};
 use ornis_access::ConfirmedAction;
-use ornis_catalog::ErrorMessage;
+use ornis_catalog::{ErrorKey, ErrorMessage};
 
 use ornis_console::{Call, Fresh, Given, Refusal, SessionKey, WITHOUT_USE};
 use ornis_module::{Layout, Owner, System};
@@ -230,7 +230,7 @@ pub(super) fn make(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) -> 
     let new = new.map_err(|error| match error {
         NotAllowed::Unconfirmed => Refusal::unconfirmed(),
         NotAllowed::WrongKey(error) => conflict(&error),
-        NotAllowed::NotNow => Refusal::new(409),
+        NotAllowed::NotNow => Refusal::new(409).with_text(ErrorKey::RECOVERY_KEY_NOT_ALLOWED.identifier()),
         NotAllowed::Failed => Refusal::failed(),
     })?;
     let answer = written(behind, &new)?;

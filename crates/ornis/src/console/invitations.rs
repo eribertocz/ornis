@@ -3,6 +3,7 @@
 use super::behind::Behind;
 use super::drawn::code;
 use super::entering::asker_of;
+use super::mailing::Says;
 use super::moment::{clock, moment};
 use super::operations::body;
 use super::people::role_of;
@@ -26,9 +27,10 @@ struct NewPerson {
     auditor: bool,
 }
 
-/// `Invitation` of the document, with the `link` of `kind` for `person`.
+/// `Invitation` of the document, with the `link` of `kind` that `call` asked for `person`. It goes to the mail address of that person
+/// too, when it has one and it can be sent.
 fn written(
-    behind: &Behind,
+    (behind, call): (&Behind, &Call),
     person: &Person,
     (kind, link, guide): (&str, &Link, Option<Value>),
 ) -> Result<Value, Refusal> {
@@ -39,15 +41,25 @@ fn written(
         .own_people()?
         .last_link(&person.subject)
         .ok_or(Refusal::failed())?;
+    // Before the mail, which nobody takes back.
+    let code = code(&address)?;
+    let says = Says {
+        kind,
+        actor: &call.person.name,
+        until: &zone.written(kept.expires),
+        link: &address,
+        guide: guide.as_ref(),
+    };
+    let mail = behind.mail_link(person, &call.person.issuer, &says);
     Ok(json!({
         "person": person.subject.as_str(),
         "name": person.name,
         "role": role,
         "kind": kind,
         "link": address.as_str(),
-        "code": code(&address)?,
+        "code": code,
         "expires": moment(kept.expires, &zone),
-        "mail": null,
+        "mail": mail,
         "guide": guide,
     }))
 }
@@ -65,7 +77,8 @@ pub(super) fn invite(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Re
     let new: NewPerson = body(call)?;
     let role = ProductRole::of_key(&new.role).map_err(|_| Refusal::malformed())?;
     // An administrator is named once it signed in (ACS-2.2), and no address is asked while no mail leaves.
-    if !matches!(role, ProductRole::Reader | ProductRole::Author) || new.mail.is_some() {
+    let has_way = behind.mail.is_some() || new.mail.is_none();
+    if !matches!(role, ProductRole::Reader | ProductRole::Author) || !has_way {
         return Err(Refusal::malformed());
     }
     if behind.configuration()?.installation.devices == Devices::ThisComputer {
@@ -76,14 +89,18 @@ pub(super) fn invite(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Re
     let role = Assignment::new(role, new.auditor);
     // Before the link, which nobody reads again: what fails here changes nothing.
     let guide = behind.guide()?;
-    let invited = people.invite(&asker_of(&call.person)?, new.name.trim(), None, role);
+    let invited = people.invite(&asker_of(&call.person)?, new.name.trim(), new.mail, role);
     let invited = invited.map_err(|error| match &error {
         PeopleError::Refused(refused) if refused.code().is_none() => Refusal::malformed(),
         error => behind.refusal_of(error),
     })?;
     let person = people.people().person(&invited.subject).cloned();
     let person = person.ok_or(Refusal::failed())?;
-    Ok(once(written(behind, &person, ("invitation", &invited.link, guide))?))
+    Ok(once(written(
+        (behind, call),
+        &person,
+        ("invitation", &invited.link, guide),
+    )?))
 }
 
 /// `inviteAgain`.
@@ -95,7 +112,11 @@ pub(super) fn again(behind: &Arc<Behind>, call: &Call, fresh: Option<&Fresh>) ->
     let guide = behind.guide()?;
     let invited = behind.own_people()?.invite_again(&asker, &person.subject);
     let invited = invited.map_err(|error| behind.refused(&error, &person))?;
-    Ok(once(written(behind, &person, ("invitation", &invited.link, guide))?))
+    Ok(once(written(
+        (behind, call),
+        &person,
+        ("invitation", &invited.link, guide),
+    )?))
 }
 
 /// Whether `inviteAgain` is confirmed; what nobody can invite again is not.
@@ -124,7 +145,7 @@ pub(super) fn register_again(behind: &Arc<Behind>, call: &Call, fresh: Option<&F
     let guide = behind.guide()?;
     let link = behind.own_people()?.registration_link(&asker, &person.subject);
     let link = link.map_err(|error| behind.refused(&error, &person))?;
-    Ok(once(written(behind, &person, ("registration", &link, guide))?))
+    Ok(once(written((behind, call), &person, ("registration", &link, guide))?))
 }
 
 /// Whether `giveRegistrationLink` is confirmed: always, for who can have one.

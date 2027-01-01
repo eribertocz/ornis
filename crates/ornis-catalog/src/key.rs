@@ -78,6 +78,10 @@ keys! {
     MAIL_ACTION = "mail.action";
     MAIL_ACTION_PERSON = "mail.action.person";
     MAIL_INVITATION_SUBJECT = "mail.invitation.subject";
+    MAIL_INVITATION = "mail.invitation";
+    MAIL_REGISTRATION_SUBJECT = "mail.registration.subject";
+    MAIL_REGISTRATION = "mail.registration";
+    MAIL_LINK_GUIDE = "mail.link.guide";
     NOTICE_MANY_ADMINISTRATORS = "notice.many-administrators";
     NOTICE_ADMINISTRATOR_ABSENT = "notice.administrator-absent";
     NOTICE_ADMINISTRATOR_WAITS = "notice.administrator-waits";
@@ -161,6 +165,7 @@ keys! {
     SEALS_UNREACHABLE = "error.seals-unreachable";
     TASK_NO_ROOM = "task.no-room";
     RECOVERY_KEY_OTHER = "error.recovery-key-other";
+    RECOVERY_KEY_NOT_ALLOWED = "error.recovery-key-not-allowed";
     RECOVERY_KEY_GROUP = "error.recovery-key-group";
     STATE_UNUSABLE = "error.state.unusable";
     STATE_UNKNOWN = "error.state.unknown";

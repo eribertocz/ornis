@@ -424,6 +424,13 @@ describe("errors, the record and the versions", () => {
     expect(problemView(null, null, EN).steps).toHaveLength(1);
   });
 
+  test("prc_5_2 a failure has its own step, and one that the browser does not know has that of its text", () => {
+    const refused = { status: 409, code: "ORN_PRC_FOLDER_REFUSED", text: "error.folder-refused", parameters: { folder: "E:\\" }, identifier: "0".repeat(32) };
+    const step = (next?: string) => problemView({ ...refused, ...(next === undefined ? {} : { next }) }, null, EN).steps[0]?.map((run) => run.text).join("");
+    expect(step("error.folder-refused.next.fat32")).toBe(EN.say("error.folder-refused.next.fat32"));
+    for (const unknown of [undefined, "error.folder-refused.next.unheard-of", "app.retry"]) expect(step(unknown)).toBe(EN.say("error.folder-refused.next"));
+  });
+
   test("adm_2_2 the record by days, with the words of each action, and the key of an unknown one", () => {
     const page = example<Mutable<RecordPage>>("getRecord");
     page.entries.push({ entry: 1, at: "2026-12-21T01:00:00-04:00", action: "later.action", actor: "rescue", name: null, target: { odd: "1" } });
