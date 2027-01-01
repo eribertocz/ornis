@@ -8,6 +8,7 @@
 #[path = "support/console.rs"]
 mod support;
 
+use ornis::restore::NotRestored;
 use ornis_access::Assignment;
 use ornis_durable::{Disk, FileName};
 use ornis_identity::IdentityProvider;
@@ -528,6 +529,47 @@ fn adm_1_4_cases_15l_and_15m_a_session_goes_on_during_a_restore_and_nobody_else_
         assert_eq!(restores.answer_people(Vec::new()), Some(()));
     });
     assert_eq!(bench.read(&other, &format!("/api/1/tasks/{task}"))["state"], "finished");
+    // The list was kept as it is, in the record with the task of the restore.
+    let entries = bench.running.entries();
+    let of_restore = entries.iter().filter(|entry| entry.task.to_string() == task);
+    let actions: Vec<String> = of_restore.map(|entry| entry.action.to_string()).collect();
+    assert_eq!(
+        actions,
+        ["restore", "administrators.reviewed", "restore"],
+        "its beginning and its end"
+    );
+}
+
+/// The second half of case 15m: `ornis` starts again while the restore waits, and whoever signs in then drives nothing.
+#[test]
+fn adm_1_4_case_15m_a_restore_that_waits_goes_on_waiting_after_ornis_starts_again() {
+    let world = World::new("console-restore-starts-again");
+    for file in ["record.jsonl", "record-head.json"] {
+        let name = FileName::new(file).expect("a name");
+        world.rotating.computer.state.remove(&name).expect("removed");
+    }
+    let running = world.start();
+    let backup = running.back_up();
+    let waits = running.restore(&backup, world.sheet());
+    assert!(matches!(waits, Err(NotRestored::Waits(_))), "{waits:?}");
+    drop(running);
+    let bench = Bench::of(world);
+    let eva = bench.enter("eva");
+    let restores = bench.behind.assistance.restores.restores().expect("the restores");
+    let again = restores.settle();
+    assert!(matches!(again, Err(NotRestored::Waits(_))), "{again:?}");
+    bench.meanwhile();
+    assert_eq!(bench.ask(&eva, "/api/1/restore").status, 500, "it is of no session");
+    let list = Some(json!({ "deactivated": [] }));
+    let refused = bench.give(&eva, ("POST", "/api/1/restore/people"), list);
+    assert_eq!((refused.status, &body(&refused)["code"]), (409, &json!("ORN_ADM_BUSY")));
+    assert!(restores.waits_for().is_some() && !bench.world.rotating.computer.stopped().is_empty());
+    // A new link goes on from there.
+    restores
+        .confirm_people(&restores, Vec::new())
+        .expect("asked")
+        .expect("restored");
+    assert_eq!(bench.world.rotating.computer.stopped(), Vec::<String>::new());
 }
 
 const UNDO: (&str, &str) = ("POST", "/api/1/restore/undo");

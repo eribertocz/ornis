@@ -12,7 +12,7 @@ use ornis_durable::{FileName, replace};
 use ornis_key_rotation::{Changed, Finished};
 use ornis_one_time_link::LINKS_FILE;
 use ornis_random::TaskIdentifier;
-use ornis_record::{Action, NewEntry, Target, TargetMember};
+use ornis_record::{Action, Entry, NewEntry, Target, TargetMember};
 use ornis_task::Failure;
 use std::sync::PoisonError;
 
@@ -80,7 +80,8 @@ impl Restoring {
     }
 
     /// Say in the record what the session that drives this answered, before anything of it is done (ADM-1.4, BKP-5.6): whom it took
-    /// off the list, and whom it named an administrator. What is so already has its entry, also after a cut.
+    /// off the list or that it kept the list as it is, and whom it named an administrator. What is so already has its entry, also after
+    /// a cut.
     fn record_answers(&self, task: TaskIdentifier, people: &People) -> Result<(), Failure> {
         let target = |subject: &Subject| {
             Target::new()
@@ -107,7 +108,9 @@ impl Restoring {
                 .with(TargetMember::New, new.key());
             (old != new).then_some((Action::RoleChanged, of_role))
         });
-        for (action, target) in deactivated.chain(named) {
+        let is_kept = self.waits.has_confirmed_people() && taken_off.is_empty() && !self.has_reviewed(task)?;
+        let reviewed = is_kept.then(|| (Action::AdministratorsReviewed, Target::new()));
+        for (action, target) in reviewed.into_iter().chain(deactivated).chain(named) {
             let entry = NewEntry {
                 actor: self.actor.clone(),
                 action,
@@ -119,6 +122,14 @@ impl Restoring {
             written.map_err(|error| error.0)?;
         }
         Ok(())
+    }
+
+    /// Whether the record says already that the list was kept in `task`.
+    fn has_reviewed(&self, task: TaskIdentifier) -> Result<bool, Failure> {
+        let record = self.engine.record.lock().unwrap_or_else(PoisonError::into_inner);
+        let entries = record.read(1, usize::MAX).map_err(|error| error.0)?;
+        let is_it = |entry: &Entry| entry.task == task && entry.action.known() == Some(Action::AdministratorsReviewed);
+        Ok(entries.iter().any(is_it))
     }
 
     /// Every link of the backup is void: the one with which a person drives this restore goes on (BKP-5.6).
