@@ -1,4 +1,5 @@
 // What the tests of the real server share: a browser that reaches an installation of its own, and a person who signs in.
+import process from "node:process";
 import { test as base, expect } from "@playwright/test";
 import { isOfALostRequest } from "../browser/support.mjs";
 import { Network } from "./network.mjs";
@@ -18,12 +19,21 @@ export const test = base.extend({
     await use(context);
     await context.close();
   },
-  page: async ({ context }, use) => {
+  page: async ({ context, network }, use, testInfo) => {
     const page = await context.newPage();
+    // An address without what comes after `?`: what ties a sign-in is in no line, also when it is invented.
+    const note = (what, address, more = "") => network.note(`${what} ${address.split(/[?#]/)[0]} ${more}`);
+    page.on("request", (one) => one.isNavigationRequest() && note("asks", one.url()));
+    page.on("response", (one) => one.request().isNavigationRequest() && note("answered", one.url(), one.status()));
+    page.on("requestfailed", (one) => note("failed", one.url(), one.failure()?.errorText));
+    page.on("framenavigated", (frame) => note("is at", frame.url()));
+    page.on("crash", () => network.note("the page crashed"));
     const complaints = [];
     page.on("pageerror", (error) => isOfALostRequest(error) || complaints.push(`error: ${error}`));
     page.on("dialog", (dialog) => (complaints.push(`dialog: ${dialog.message()}`), dialog.dismiss()));
     await use(page);
+    // What the browser and the network did, for who reads why it failed in an engine that is not at hand.
+    if (testInfo.status !== testInfo.expectedStatus) process.stdout.write(`${testInfo.title}\n${network.notes.join("\n")}\n`);
     expect(complaints).toEqual([]);
   },
 });

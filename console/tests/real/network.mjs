@@ -51,8 +51,16 @@ export class Network {
   visited = [];
   /** The page of somebody else at `https://other.acme.example`. */
   hostile = "<!doctype html><title>other</title>";
+  /** What happened, each with the milliseconds since the beginning. */
+  notes = [];
+  #began = performance.now();
+  #connections = 0;
   #sockets = new Set();
   #isCut = false;
+
+  note(what) {
+    this.notes.push(`${Math.round(performance.now() - this.#began)} ms: ${what.trim()}`);
+  }
 
   async start(installation) {
     this.console = await new RealConsole().start(installation);
@@ -69,6 +77,8 @@ export class Network {
 
   #lead(name, socket, head) {
     const port = this.ports[name];
+    const own = (this.#connections += 1);
+    this.note(`connection ${own} to ${name}`);
     if (port === undefined || (this.#isCut && port === this.console.port)) return socket.destroy();
     const there = connect(port, "127.0.0.1", () => {
       socket.write("HTTP/1.1 200 Connection established\r\n\r\n");
@@ -77,7 +87,10 @@ export class Network {
     });
     for (const [one, another] of [[socket, there], [there, socket]]) {
       if (port === this.console.port) this.#sockets.add(one);
-      one.on("error", () => another.destroy()).on("close", () => (this.#sockets.delete(one), another.destroy()));
+      const side = one === socket ? "the browser" : "the server";
+      one.on("error", (error) => (this.note(`connection ${own}: ${side}: ${error.code}`), another.destroy()));
+      one.on("end", () => this.note(`connection ${own}: ${side} ended it`));
+      one.on("close", () => (this.#sockets.delete(one), another.destroy()));
     }
   }
 
