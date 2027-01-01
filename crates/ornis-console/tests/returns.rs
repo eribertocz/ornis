@@ -130,7 +130,7 @@ fn adm_1_4_a_return_that_is_loaded_twice_leaves_nobody_waiting() {
 
 /// The answer of a confirmed order is given once to its session: the page that is loaded again never offers to end that one.
 #[test]
-fn adm_1_8_the_return_of_a_confirmation_that_is_loaded_twice_keeps_the_session_and_its_answer() {
+fn adm_1_8_case_15n_the_return_of_a_confirmation_that_is_loaded_twice_keeps_the_session_and_its_answer() {
     let bench = Bench::new();
     let mut browser = bench.administrator();
     let returned = confirms(&bench, &mut browser);
