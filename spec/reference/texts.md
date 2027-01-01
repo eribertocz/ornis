@@ -384,6 +384,9 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.record.key-reviewed` | "Change of the recovery key reviewed" | "Cambio de la clave de recuperación revisado" |
 | `console.record.administrators-reviewed` | "Administrators reviewed" | "Administradores revisados" |
 | `console.record.setting-changed` | "Setting changed: {item}" | "Ajuste cambiado: {item}" |
+| `console.item.backup-folder` | "folder of the backups" | "carpeta de las copias de seguridad" |
+| `console.item.backups-kept` | "number of backups that are kept" | "cantidad de copias que se conservan" |
+| `console.item.outside-copy` | "outside copy of the seals" | "copia externa de los sellos" |
 | `console.record.archive-removed` | "Archive of a restore deleted" | "Archivo de una restauración eliminado" |
 | `console.record.uninstall-requested` | "Uninstalling Ornis was asked for" | "Se pidió desinstalar Ornis" |
 | `console.record.uninstall` | "Ornis was uninstalled" | "Ornis se desinstaló" |
