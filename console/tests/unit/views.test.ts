@@ -511,6 +511,14 @@ describe("errors, the record and the versions", () => {
     expect([days.map((day) => day.day), new Set(days.map((day) => day.key)).size]).toEqual([[whole("2026-12-21"), whole("2026-12-20"), whole("2026-12-21")], 3]);
   });
 
+  test("acs_3_7 a setting has the name that a person knows, and one without words stays as it is", () => {
+    const page = pageOfEntries([4, 3, 2, 1], false);
+    const items = [["setting.changed", "backup.folder"], ["setting.changed", "backup.weekly_kept"], ["choice.not_wanted", "outside-copy"], ["setting.changed", "other.key"]] as const;
+    const entries = page.entries.map((one, index) => ({ ...one, action: items[index]?.[0] ?? "", target: { item: items[index]?.[1] ?? "" } }));
+    const said = recordView(page, entries, EN).days.flatMap((day) => day.entries.map((entry) => entry.what));
+    expect(said).toEqual(["Setting changed: folder of the backups", "Setting changed: number of backups that are kept", "Marked as not wanted: outside copy of the seals", "Setting changed: other.key"]);
+  });
+
   test("adm_2_2 an altered record says the first entry that fails, and nothing is repaired", () => {
     const page = { ...example<RecordPage>("getRecord"), altered: 57 };
     expect(recordView(page, page.entries, EN).altered?.why).toBe("The first entry that fails is 57.");

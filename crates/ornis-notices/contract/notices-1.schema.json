@@ -46,7 +46,8 @@
               "since": { "$ref": "#/$defs/instant" },
               "entry": { "type": "integer", "minimum": 1 },
               "count": { "type": "integer", "minimum": 1 },
-              "action": { "type": "string", "pattern": "^console\\.record\\.[a-z-]+$" }
+              "action": { "type": "string", "pattern": "^console\\.record\\.[a-z-]+$" },
+              "item": { "type": ["string", "null"] }
             }
           },
           "addressee": {

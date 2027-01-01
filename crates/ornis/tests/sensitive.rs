@@ -154,33 +154,53 @@ fn acs_3_7_case_17a_the_backups_the_seals_and_an_uninstall_tell_the_others() {
     let (world, mut running) = World::with(&["ana", "leo"], &[]);
     let mail = MemoryMail::default();
     tell(&world, &mut running, &mail);
-    let write = |action: Action, item: Option<&str>, outcome: Option<Outcome>, task: TaskIdentifier| {
-        let target = item.map_or(Target::new(), |item| Target::new().with(TargetMember::Item, item));
-        let entry = NewEntry {
-            actor: Actor::Person {
-                issuer: ISSUER.to_owned(),
-                subject: "ana".to_owned(),
-            },
-            action,
-            target: outcome.map_or(target.clone(), |outcome| target.with_outcome(outcome)),
-            task,
+    let write =
+        |running: &Running, action: Action, item: Option<&str>, outcome: Option<Outcome>, task: TaskIdentifier| {
+            let target = item.map_or(Target::new(), |item| Target::new().with(TargetMember::Item, item));
+            let entry = NewEntry {
+                actor: Actor::Person {
+                    issuer: ISSUER.to_owned(),
+                    subject: "ana".to_owned(),
+                },
+                action,
+                target: outcome.map_or(target.clone(), |outcome| target.with_outcome(outcome)),
+                task,
+            };
+            let mut record = running.engine.record.lock().expect("no panic");
+            record.append(&world.clock, entry).expect("written");
         };
-        let mut record = running.engine.record.lock().expect("no panic");
-        record.append(&world.clock, entry).expect("written");
-    };
     let task = || TaskIdentifier::draw(&SystemRandomness).expect("random");
     // One order that changes three settings is one action.
     let of_backups = task();
     for item in ["backup.folder", "backup.daily_kept", "backup.weekly_kept"] {
-        write(Action::SettingChanged, Some(item), None, of_backups);
+        write(&running, Action::SettingChanged, Some(item), None, of_backups);
     }
-    write(Action::SettingChanged, Some("seals.outside_copy"), None, task());
-    write(Action::ChoiceNotWanted, Some("outside-copy"), None, task());
-    write(Action::UninstallRequested, None, None, task());
-    // These tell nobody.
-    write(Action::SettingChanged, Some("installation.language"), None, task());
-    write(Action::ChoiceNotWanted, Some("second-administrator"), None, task());
     write(
+        &running,
+        Action::SettingChanged,
+        Some("seals.outside_copy"),
+        None,
+        task(),
+    );
+    write(&running, Action::ChoiceNotWanted, Some("outside-copy"), None, task());
+    write(&running, Action::UninstallRequested, None, None, task());
+    // These tell nobody.
+    write(
+        &running,
+        Action::SettingChanged,
+        Some("installation.language"),
+        None,
+        task(),
+    );
+    write(
+        &running,
+        Action::ChoiceNotWanted,
+        Some("second-administrator"),
+        None,
+        task(),
+    );
+    write(
+        &running,
         Action::ChoiceNotWanted,
         Some("outside-copy"),
         Some(Outcome::Undone),
@@ -191,17 +211,28 @@ fn acs_3_7_case_17a_the_backups_the_seals_and_an_uninstall_tell_the_others() {
     let first = |(_, letter): &(Person, Letter)| letter.text.split(". ").next().unwrap_or_default().to_owned();
     let texts: Vec<String> = sent.iter().map(first).collect();
     let expected = [
-        "Setting changed: backup.folder",
-        "Setting changed: seals.outside_copy",
-        "Marked as not wanted: outside-copy",
+        "Setting changed: folder of the backups",
+        "Setting changed: outside copy of the seals",
+        "Marked as not wanted: outside copy of the seals",
         "Uninstalling Ornis was asked for",
     ];
     assert_eq!(texts, expected.map(|text| [text, text]).concat());
     assert_eq!(receivers(&mail, 0), ["ana", "leo"].repeat(4));
-    assert_eq!(
-        (told(&running.board, "ana").len(), told(&running.board, "leo")[0].0),
-        (0, 4)
+    assert!(told(&running.board, "ana").is_empty());
+    let last = "ana made an important change: Uninstalling Ornis was asked for. Check that it was expected.";
+    assert_eq!(told(&running.board, "leo"), [(4, last.to_owned())]);
+    // The notice says which one too, in the words of a person.
+    write(
+        &running,
+        Action::SettingChanged,
+        Some("backup.weekly_kept"),
+        None,
+        task(),
     );
+    tell(&world, &mut running, &mail);
+    let last =
+        "ana made an important change: Setting changed: number of backups that are kept. Check that it was expected.";
+    assert_eq!(told(&running.board, "leo"), [(5, last.to_owned())]);
 }
 
 /// Case 6b: one row with its count, closed and opened again; and nobody to tell.

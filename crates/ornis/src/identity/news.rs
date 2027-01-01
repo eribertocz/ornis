@@ -7,7 +7,7 @@ use ornis_access::{Assignment, People, ProductRole, Subject};
 use ornis_catalog::{Catalog, Key, Message};
 use ornis_clock::Zone;
 use ornis_configuration::{BACKUP_DAILY, BACKUP_FOLDER, BACKUP_WEEKLY};
-use ornis_notices::{Board, Cause, Letter, Person};
+use ornis_notices::{Board, Cause, Letter, Person, action_on};
 use ornis_record::{Action, Actor, Entry, Outcome, Record, TargetMember};
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
@@ -171,6 +171,7 @@ impl News {
                     person: done.actor.clone(),
                     name: name_of(people, &done.actor),
                     action: done.action,
+                    item: done.item.clone(),
                 };
                 board.happened(cause, 1, now);
             }
@@ -282,11 +283,7 @@ fn of_sensitive(sensitive: &Sensitive, people: &People, catalog: &Catalog, zone:
         Some(person) => Message::new(Key::MAIL_ACTION_PERSON).with("person", name_of(people, person)),
         None => Message::new(Key::MAIL_ACTION),
     };
-    let action = Message::new(sensitive.action);
-    let action = match &sensitive.item {
-        Some(item) => action.with("item", item),
-        None => action,
-    };
+    let action = action_on(sensitive.action, sensitive.item.as_deref());
     let message = message
         .with_text("action", action)
         .with("actor", name_of(people, &sensitive.actor))

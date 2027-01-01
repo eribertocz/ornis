@@ -91,9 +91,10 @@ export class Walk {
     // A token tells the second: this sign-in is later than the one before.
     await this.ask("advance", { seconds: 2 });
     const taken = this.page.waitForResponse((response) => response.url().endsWith("/api/1/confirmed")).then((response) => response.json());
-    const begun = this.page.waitForURL(/\/tasks\/[0-9a-f]{32}$/, { waitUntil: "commit" }).then(() => null);
+    // Where the page goes, and nothing of the navigations before: the one of the fresh sign-in ends with another one at once.
+    const begun = new Promise((resolve) => this.page.on("framenavigated", (frame) => /\/tasks\/[0-9a-f]{32}$/.test(frame.url()) && resolve(null)));
     // The one that does not come ends with the page.
-    for (const one of [taken, begun]) one.catch(() => undefined);
+    taken.catch(() => undefined);
     await this.page.goto(`${this.network.origin}/confirmation`);
     const confirmed = await Promise.race([taken, begun]);
     await expect(this.page.getByRole("heading", { level: 1 })).toBeVisible();

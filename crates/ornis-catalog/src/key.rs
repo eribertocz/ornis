@@ -101,6 +101,9 @@ keys! {
     RECORD_PASSKEY_REVIEWED = "console.record.passkey-reviewed";
     RECORD_ADMINISTRATORS_REVIEWED = "console.record.administrators-reviewed";
     RECORD_SETTING_CHANGED = "console.record.setting-changed";
+    ITEM_BACKUP_FOLDER = "console.item.backup-folder";
+    ITEM_BACKUPS_KEPT = "console.item.backups-kept";
+    ITEM_OUTSIDE_COPY = "console.item.outside-copy";
     RECORD_ARCHIVE_REMOVED = "console.record.archive-removed";
     RECORD_UNINSTALL_REQUESTED = "console.record.uninstall-requested";
     RECORD_UNINSTALL = "console.record.uninstall";
