@@ -204,6 +204,13 @@ fn adm_8_1_uninstalling_makes_the_last_backup_and_removes_nothing() {
     let task = bench
         .give_confirmed((&mut eva, "eva"), ("POST", "/api/1/uninstall"), None)
         .expect_err("a task");
+    // The others are told before anything is removed (ACS-3.7, case 17a).
+    let asked = bench.read(&eva, "/api/1/record");
+    let is_asked = |entry: &Value| (&entry["action"], &entry["name"]) == (&json!("uninstall.requested"), &json!("eva"));
+    assert!(
+        asked["entries"].as_array().expect("entries").iter().any(is_asked),
+        "{asked}"
+    );
     let ended = bench.ended(&eva, &task);
     assert_eq!(
         (&ended["state"], &ended["kind"], &ended["backup"]),

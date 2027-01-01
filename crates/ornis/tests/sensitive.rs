@@ -15,7 +15,8 @@ use ornis_clock::{Clock, Zone};
 use ornis_identity::{ClientFailed, NotRecognized};
 use ornis_notices::{Board, Letter, MemoryMail, Person, Role, Viewer};
 use ornis_one_time_link::LinkError;
-use ornis_record::Action;
+use ornis_random::{SystemRandomness, TaskIdentifier};
+use ornis_record::{Action, Actor, NewEntry, Outcome, Target, TargetMember};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use support::{ISSUER, Running, World, subject};
@@ -145,6 +146,62 @@ fn acs_3_7_case_6_case_17_the_others_have_a_notice_and_everybody_a_mail() {
             .collect::<Vec<_>>()
     );
     assert!(!texts.contains("http") && !texts.contains(ISSUER));
+}
+
+/// Case 17a: what an administrator changes of the backups, of the seals, and an uninstall.
+#[test]
+fn acs_3_7_case_17a_the_backups_the_seals_and_an_uninstall_tell_the_others() {
+    let (world, mut running) = World::with(&["ana", "leo"], &[]);
+    let mail = MemoryMail::default();
+    tell(&world, &mut running, &mail);
+    let write = |action: Action, item: Option<&str>, outcome: Option<Outcome>, task: TaskIdentifier| {
+        let target = item.map_or(Target::new(), |item| Target::new().with(TargetMember::Item, item));
+        let entry = NewEntry {
+            actor: Actor::Person {
+                issuer: ISSUER.to_owned(),
+                subject: "ana".to_owned(),
+            },
+            action,
+            target: outcome.map_or(target.clone(), |outcome| target.with_outcome(outcome)),
+            task,
+        };
+        let mut record = running.engine.record.lock().expect("no panic");
+        record.append(&world.clock, entry).expect("written");
+    };
+    let task = || TaskIdentifier::draw(&SystemRandomness).expect("random");
+    // One order that changes three settings is one action.
+    let of_backups = task();
+    for item in ["backup.folder", "backup.daily_kept", "backup.weekly_kept"] {
+        write(Action::SettingChanged, Some(item), None, of_backups);
+    }
+    write(Action::SettingChanged, Some("seals.outside_copy"), None, task());
+    write(Action::ChoiceNotWanted, Some("outside-copy"), None, task());
+    write(Action::UninstallRequested, None, None, task());
+    // These tell nobody.
+    write(Action::SettingChanged, Some("installation.language"), None, task());
+    write(Action::ChoiceNotWanted, Some("second-administrator"), None, task());
+    write(
+        Action::ChoiceNotWanted,
+        Some("outside-copy"),
+        Some(Outcome::Undone),
+        task(),
+    );
+    tell(&world, &mut running, &mail);
+    let sent = mail.sent();
+    let first = |(_, letter): &(Person, Letter)| letter.text.split(". ").next().unwrap_or_default().to_owned();
+    let texts: Vec<String> = sent.iter().map(first).collect();
+    let expected = [
+        "Setting changed: backup.folder",
+        "Setting changed: seals.outside_copy",
+        "Marked as not wanted: outside-copy",
+        "Uninstalling Ornis was asked for",
+    ];
+    assert_eq!(texts, expected.map(|text| [text, text]).concat());
+    assert_eq!(receivers(&mail, 0), ["ana", "leo"].repeat(4));
+    assert_eq!(
+        (told(&running.board, "ana").len(), told(&running.board, "leo")[0].0),
+        (0, 4)
+    );
 }
 
 /// Case 6b: one row with its count, closed and opened again; and nobody to tell.

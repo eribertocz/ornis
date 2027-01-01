@@ -107,6 +107,7 @@
 "console.record.administrators-reviewed" = "Administradores revisados"
 "console.record.setting-changed" = "Ajuste cambiado: {item}"
 "console.record.archive-removed" = "Archivo de una restauración eliminado"
+"console.record.uninstall-requested" = "Se pidió desinstalar Ornis"
 "console.record.uninstall" = "Ornis se desinstaló"
 "console.record.upgrade" = "Ornis se actualizó de {old} a {new}"
 "console.record.restore" = "Copia de seguridad restaurada"

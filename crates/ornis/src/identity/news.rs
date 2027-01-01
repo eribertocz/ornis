@@ -1,11 +1,15 @@
 //! What somebody did and others have to know (ACS-3.7, IDP-4.11): read from the record, which has it before anything
 //! else happens, so that neither a cut nor a stop hides it.
 
+use crate::not_wanted::Item;
+use crate::seals::SEALS_SETTING;
 use ornis_access::{Assignment, People, ProductRole, Subject};
 use ornis_catalog::{Catalog, Key, Message};
 use ornis_clock::Zone;
+use ornis_configuration::{BACKUP_DAILY, BACKUP_FOLDER, BACKUP_WEEKLY};
 use ornis_notices::{Board, Cause, Letter, Person};
 use ornis_record::{Action, Actor, Entry, Outcome, Record, TargetMember};
+use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
@@ -30,6 +34,7 @@ pub const fn text_of(action: Action) -> Option<Key> {
         Action::AdministratorsReviewed => Key::RECORD_ADMINISTRATORS_REVIEWED,
         Action::SettingChanged => Key::RECORD_SETTING_CHANGED,
         Action::ArchiveRemoved => Key::RECORD_ARCHIVE_REMOVED,
+        Action::UninstallRequested => Key::RECORD_UNINSTALL_REQUESTED,
         Action::Uninstall => Key::RECORD_UNINSTALL,
         Action::Upgrade => Key::RECORD_UPGRADE,
         Action::Restore => Key::RECORD_RESTORE,
@@ -54,6 +59,8 @@ pub struct Sensitive {
     pub actor: Person,
     /// The text of what it did.
     pub action: Key,
+    /// Which setting or choice, by its identifier and never by its value.
+    pub item: Option<String>,
     /// The person whom it concerns.
     pub concerned: Option<Person>,
     /// When.
@@ -66,6 +73,12 @@ fn is_of_administrator(entry: &Entry) -> bool {
     let roles = members.into_iter().filter_map(|member| entry.target.known.get(member));
     let mut roles = roles.filter_map(|role| Assignment::of_key(role).ok());
     roles.any(|role| role.holds(ProductRole::Administrator))
+}
+
+/// Whether the item of `entry` is one of `items`.
+fn is_any_of(entry: &Entry, items: &[&str]) -> bool {
+    let item = entry.target.known.get(TargetMember::Item);
+    item.is_some_and(|item| items.contains(&item))
 }
 
 impl Sensitive {
@@ -82,7 +95,9 @@ impl Sensitive {
             | Action::ArchiveRemoved
             | Action::ExposureChanged
             | Action::KeyRotated
-            | Action::Uninstall => true,
+            | Action::UninstallRequested => true,
+            Action::SettingChanged => is_any_of(entry, &[BACKUP_FOLDER, BACKUP_DAILY, BACKUP_WEEKLY, SEALS_SETTING]),
+            Action::ChoiceNotWanted => is_any_of(entry, &[Item::OutsideCopy.as_str()]),
             Action::RoleChanged
             | Action::PersonInvited
             | Action::PersonDeactivated
@@ -101,6 +116,7 @@ impl Sensitive {
                 subject: subject.clone(),
             },
             action: text_of(action)?,
+            item: target.get(TargetMember::Item).map(ToOwned::to_owned),
             concerned: concerned(entry),
             instant: entry.instant,
         })
@@ -226,7 +242,11 @@ pub fn tell(board: &mut Board, record: &Mutex<Record>, people: &People, now: Sys
     };
     drop(record);
     entries.iter().for_each(|entry| tell_of_recovery_key(entry, board, now));
-    let news: Vec<News> = entries.iter().filter_map(News::of).collect();
+    let mut orders = BTreeSet::new();
+    // One order that changes several settings is one action.
+    let is_another = |entry: &&Entry| entry.action.known() != Some(Action::SettingChanged) || orders.insert(entry.task);
+    let sensitive = entries.iter().filter(|entry| News::of(entry).is_some());
+    let news: Vec<News> = sensitive.filter(is_another).filter_map(News::of).collect();
     news.iter().for_each(|one| one.apply(board, people, now));
     board.tell_up_to(last);
     news
@@ -262,8 +282,13 @@ fn of_sensitive(sensitive: &Sensitive, people: &People, catalog: &Catalog, zone:
         Some(person) => Message::new(Key::MAIL_ACTION_PERSON).with("person", name_of(people, person)),
         None => Message::new(Key::MAIL_ACTION),
     };
+    let action = Message::new(sensitive.action);
+    let action = match &sensitive.item {
+        Some(item) => action.with("item", item),
+        None => action,
+    };
     let message = message
-        .with_text("action", Message::new(sensitive.action))
+        .with_text("action", action)
         .with("actor", name_of(people, &sensitive.actor))
         .with("time", zone.written(sensitive.instant));
     let letter = letter(catalog, &message);

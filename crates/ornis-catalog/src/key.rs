@@ -102,6 +102,7 @@ keys! {
     RECORD_ADMINISTRATORS_REVIEWED = "console.record.administrators-reviewed";
     RECORD_SETTING_CHANGED = "console.record.setting-changed";
     RECORD_ARCHIVE_REMOVED = "console.record.archive-removed";
+    RECORD_UNINSTALL_REQUESTED = "console.record.uninstall-requested";
     RECORD_UNINSTALL = "console.record.uninstall";
     RECORD_UPGRADE = "console.record.upgrade";
     RECORD_RESTORE = "console.record.restore";
