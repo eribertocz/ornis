@@ -38,6 +38,8 @@ Published contract: the host contract of Ceyx (CON-20 to CON-23) and its design 
   The requests that a page makes by itself say so, and do not count as use.
   *The renewal of a company provider.* The end is that of the access token (ACS-4.2), or of the ID token when the answer does not say it. With a refresh token, `ornis` renews at the first request after that end, takes the new token only when its issuer and subject are the same, and
   reads the role again from it. The session ends when there is no refresh token, and when the provider refuses or does not answer; the person signs in again. `ornis` asks for no `offline_access`, and keeps these tokens in memory only.
+  When a token of the provider has no `auth_time`, its `iat`, of the same clock, takes its place as the moment of the sign-in that a later confirmation has to follow (ADM-1.8); a confirmation itself always needs its `auth_time` (ACS-3.5).
+  *During a restore or an opening* nobody can be asked for the role: it is the one of the last request, only the progress of the task is read, and every order is refused with `ORN_ADM_BUSY`.
 - **ADM-1.9.** **A sign-in that fails.** The browser itself opens `/sign-in`, `/signed-in`, `/confirmation` and `/sign-out`, so none of them answers a person with JSON. When one cannot go on, because the provider does not answer, the
   person cancelled, the attempt ended or its `state` is of another browser, it answers a small page of the server, without a script: `error.sign-in-failed` (the sketch `sign-in-failed`), the identifier of the request (ARC-4.1) and one link to begin again.
   It is in the language of the browser, shows nothing of its address nor of what the provider said, and never tries again by itself; the log has the reason. The status is `400` for a return that is refused and `500` for the rest.
@@ -234,6 +236,7 @@ with these fields and no other; the first entry has 64 zeros in `previous`.
 | 15f | A Reader chooses English and signs in again tomorrow; the same person in another browser; the cookie with another value | English; the language of the installation; the same, and no module changes | ADM-1.11 |
 | 15g | "Not wanted" for each of the three notices, `ornis` started again, and its undo; the second passkey of another person | Hidden; shown again; not affected | ADM-1.12 |
 | 15h | "Start again" for a service that starts, for one that never answers, and during a pause | Ends well; `ORN_PRC_SERVICE_DOWN`; not started | ADM-2.8 |
+| 15k | An order from another page during a restore; a person lowered just before it, who reads the progress | `ORN_ADM_BUSY` with the restore and its end; the progress alone | ADM-1.4, ADM-7.1 |
 | 16 | The browser that began an upgrade, and another, while `ornis` is replaced; the same cookie on any other page | Progress and outcome; asks to sign in; refused | ADM-1.6 |
 | 17 | "Back up now" sent twice with one identifier, the answer of the first cut; the identifier with another order, and from another session | One backup; the outcome of the first; `ORN_ADM_ORDER_REFUSED` twice | ADM-1.7 |
 | 17b | An order that `ornis` takes 30 seconds to accept; one refused with `ORN_ADM_BUSY` whose answer was cut | "Pending" until then, never "nothing changed", and one order; the same code with its way to the task | ADM-1.7 |

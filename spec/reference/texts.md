@@ -349,6 +349,9 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `console.task.title.failed` | "The task failed: {task}" | "La tarea falló: {task}" |
 | `console.task.started-by-person` | "{name} started it at {moment}." | "La empezó {name}: {moment}." |
 | `console.task.started-by-ornis` | "Ornis started it at {moment}." | "La empezó Ornis: {moment}." |
+| `console.task.begun-by-you` | "You started it." | "La empezó usted." |
+| `console.task.begun-by-person` | "{name} started it." | "La empezó {name}." |
+| `console.task.begun-by-ornis` | "Ornis started it." | "La empezó Ornis." |
 | `console.task.close-page` | "You can close this page: the task goes on by itself." | "Puede cerrar esta página: la tarea sigue sola." |
 | `console.task.goes-on` | "The task does not stop because of this." | "La tarea no se detiene por esto." |
 | `console.network.unnamed` | "your network" | "su red" |
