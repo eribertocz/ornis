@@ -113,6 +113,13 @@ fn command(program: &str, profile: &Path, address: &str) -> Command {
             "--no-first-run",
             "--no-proxy-server",
         ]);
+        // What a browser does by itself beside the page is off: this computer has no way out, and while that failed, the process
+        // of Edge for the network ended at times and the first page was lost. It rules nothing of the certificates.
+        command.args([
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-sync",
+        ]);
         command
             .arg(format!("--user-data-dir={}", profile.display()))
             .arg(address);
@@ -196,7 +203,16 @@ fn trusts(program: &str, (pages, folder): (&Pages, &Path), host: &str, number: u
     let _browser = open(program, &profile, &start.address(), &said);
     let started = start.wait();
     let read = || end_of(&String::from_utf8_lossy(&std::fs::read(&said).unwrap_or_default()));
-    assert!(started.is_some(), "{program} did not start in {STARTING:?}: {}", read());
+    // One that started writes in its profile, which was empty.
+    let has_written = || std::fs::read_dir(&profile).is_ok_and(|mut files| files.next().is_some());
+    let what = || {
+        if has_written() {
+            "started and never asked for the first page"
+        } else {
+            "did not start"
+        }
+    };
+    assert!(started.is_some(), "{program} {} in {STARTING:?}: {}", what(), read());
     let started = started.expect("started");
     pages.note(&format!("{program} started in {} ms", (started - opened).as_millis()));
     let longest = if number.is_multiple_of(2) { REFUSING } else { LONGEST };
