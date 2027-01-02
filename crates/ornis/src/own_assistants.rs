@@ -1,12 +1,13 @@
 //! The tasks of the program while it runs: what builds each one again after a cut, and what one that ended says.
 
-use crate::backup::{Backups, backups_of};
+use crate::backup::{BACKUPS_FILE, Backups, backups_of};
 use crate::domain::OwnDomain;
 use crate::identity::{Opened, PeopleAssistants};
+use crate::network::{NAMES_FILE, NamesAssistant};
 use crate::pause::Pauses;
 use crate::rotation::{Rotations, rotations_of};
 use crate::run::Parts;
-use crate::state::State;
+use crate::state::{State, StateError, of_document};
 use ornis_configuration::Configuration;
 use ornis_durable::DocumentError;
 use ornis_notices::Board;
@@ -20,6 +21,17 @@ pub(crate) struct OwnAssistants {
     pub backups: Option<Backups>,
     pub pauses: Option<Pauses>,
     pub rotations: Option<Rotations>,
+    /// What the assistant of names knows (NET-2.6), which is no task.
+    pub names: Option<NamesAssistant>,
+}
+
+/// What the assistant of names knows, when the computer has the doors of its network.
+fn names_of(parts: &Parts, state: &State) -> Result<Option<NamesAssistant>, DocumentError> {
+    let Some(network) = &parts.network else {
+        return Ok(None);
+    };
+    let clocks = (parts.clock.clone(), parts.monotonic.clone());
+    NamesAssistant::open(state.disk.clone(), network.interfaces.clone(), clocks).map(Some)
 }
 
 impl Assistants for OwnAssistants {
@@ -46,9 +58,9 @@ impl OwnAssistants {
         parts: &Parts,
         state: &State,
         people: &Opened,
-    ) -> Result<Self, DocumentError> {
+    ) -> Result<Self, StateError> {
         let domain = OwnDomain::new(configuration, parts, state);
-        let backups = backups_of(configuration, parts, state)?;
+        let backups = backups_of(configuration, parts, state).map_err(of_document(BACKUPS_FILE))?;
         let doors = (backups.as_ref(), domain.as_ref());
         Ok(Self {
             rotations: rotations_of(configuration, parts, doors, people.provider_keys()),
@@ -58,6 +70,7 @@ impl OwnAssistants {
             }),
             domain,
             backups,
+            names: names_of(parts, state).map_err(of_document(NAMES_FILE))?,
         })
     }
 

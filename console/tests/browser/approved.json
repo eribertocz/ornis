@@ -75,5 +75,17 @@
       "device-windows",
       "second-passkey"
     ]
+  },
+  {
+    "date": "2027-01-02",
+    "commit": "2ae23205c17bda35174b5a2d87bd9bdf344dd571",
+    "review": "https://github.com/eribertocz/ornis/pull/439#pullrequestreview-6590609010",
+    "images": "every",
+    "screens": [
+      "names",
+      "names-computer",
+      "names-router",
+      "names-arrived"
+    ]
   }
 ]

@@ -25,7 +25,7 @@ mod simulated;
 
 pub use dns_message::{address_question, answered_addresses};
 pub use hosts::{
-    HostsError, HostsFile, HostsGate, SimulatedHosts, SystemHosts, hosts_lines, with_names, without_lines,
+    BY_HAND, HostsError, HostsFile, HostsGate, SimulatedHosts, SystemHosts, hosts_lines, with_names, without_lines,
 };
 pub use installation::{InstallationName, InstallationNameError, MAXIMUM_LENGTH, MINIMUM_LENGTH};
 pub use interfaces::{

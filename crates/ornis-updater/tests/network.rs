@@ -230,6 +230,17 @@ fn net_2_10_case_2i_a_name_of_another_line_stops_the_whole_operation() {
 }
 
 #[test]
+fn net_2_10_case_2p_the_line_of_the_assistant_goes_at_the_next_start() {
+    let world = prepared("hosts-by-hand");
+    let whole = world.network.hosts_text();
+    let others = "10.0.0.9 other.local # Ornis\n";
+    let text = format!("{whole}{others}192.168.1.20 office.local office-id.local # Ornis\n");
+    ornis_names::HostsFile::write(&world.network.hosts, text.as_bytes()).expect("written");
+    assert_eq!(world.ask(&address(Some(root()), &ALL))["outcome"], "done");
+    assert_eq!(world.network.hosts_text(), format!("{whole}{others}"));
+}
+
+#[test]
 fn net_5_1_case_16_and_adm_8_1_an_uninstallation_leaves_no_rule_no_root_and_no_name() {
     let world = prepared("uninstall-network");
     world.hold(&["accipiter"]);

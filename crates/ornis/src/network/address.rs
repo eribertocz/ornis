@@ -121,10 +121,12 @@ impl Address {
         own.unwrap_or_else(|| ServiceName::new(&self.installation, service).host())
     }
 
-    /// The names of the installation, each with the address `own` of this computer: what the assistant of
-    /// NET-2.6 writes in a router, or in a device that does not resolve them.
-    pub fn lines(&self, own: Ipv4Addr) -> [String; 5] {
-        ServiceName::all(&self.installation).map(|name| format!("{own} {}", name.host()))
+    /// The names of NET-4.1 that an installation with the services of `owners` uses: what the assistant of NET-2.6 writes
+    /// in a router, or in a device that does not resolve them.
+    pub fn names(&self, owners: &[String]) -> Vec<String> {
+        let is_used = |service: &Service| owners.iter().any(|owner| owner == service.owner());
+        let used = Service::ALL.into_iter().filter(is_used);
+        used.map(|service| self.host_of(service)).collect()
     }
 }
 

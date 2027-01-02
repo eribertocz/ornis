@@ -1,6 +1,6 @@
 // The network of the tests with the real server: a proxy that leads each name to a port of this computer, so that every engine sees
 // the names and the addresses of an installation; the page of the provider; and a page of somebody else on the same domain.
-import { createServer } from "node:http";
+import { createServer, request as ask } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { connect } from "node:net";
 import { once } from "node:events";
@@ -69,7 +69,15 @@ export class Network {
     this.provider = createSecureServer({ cert, key }, (request, response) => void this.#signIn(request, response));
     this.other = createSecureServer({ cert, key }, (_, response) => response.writeHead(200, { "content-type": "text/html" }).end(this.hostile));
     this.ports = { [`${this.console.host}:7443`]: this.console.port, [new URL(this.console.issuer).host]: await portOf(this.provider), "other.acme.example:443": await portOf(this.other) };
-    this.proxy = createServer((_, response) => response.writeHead(403).end());
+    // Without TLS there is only port 80 of Ceyx's name (NET-4.5).
+    this.proxy = createServer((asked, response) => {
+      const { host, pathname } = new URL(asked.url);
+      if (host !== "acme.example") return void response.writeHead(403).end();
+      ask({ port: this.console.guide, path: pathname, method: asked.method, headers: asked.headers }, (answer) => {
+        response.writeHead(answer.statusCode, answer.headers);
+        answer.pipe(response);
+      }).end();
+    });
     this.proxy.on("connect", (request, socket, head) => this.#lead(request.url, socket, head));
     this.address = `http://127.0.0.1:${await portOf(this.proxy)}`;
     return this;

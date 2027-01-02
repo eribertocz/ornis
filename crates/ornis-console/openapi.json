@@ -1069,6 +1069,133 @@
         }
       }
     },
+    "/api/1/address/names": {
+      "get": {
+        "operationId": "getNames",
+        "summary": "What the assistant says to a person whose device does not find Ornis (NET-2.6). `404` while only this computer uses the installation, and with a public or company certificate: there the assistant does not exist.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Background"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Names"
+                },
+                "example": {
+                  "clock": {
+                    "now": "2026-12-23T10:43:12-04:00",
+                    "zone": "America/La_Paz"
+                  },
+                  "network": "Oficina",
+                  "address": "192.168.1.20",
+                  "names": [
+                    "cooperativa-andina.local",
+                    "cooperativa-andina-id.local",
+                    "cooperativa-andina-data.local",
+                    "cooperativa-andina-ai.local",
+                    "cooperativa-andina-admin.local"
+                  ],
+                  "root": "http://cooperativa-andina.local/root",
+                  "lines": {
+                    "windows": "& {$ErrorActionPreference=\"Stop\"; $h=\"$env:windir\\System32\\drivers\\etc\\hosts\"; $e=[Text.Encoding]::GetEncoding(28591); $k=$e.GetString([IO.File]::ReadAllBytes($h)) -creplace \"(?m)^.*# Ornis\\r?(\\n|\\z)\"; if($k -match \"[^\\n]\\z\"){$k+=\"`r`n\"}; [IO.File]::WriteAllBytes($h,$e.GetBytes($k+\"192.168.1.20 cooperativa-andina.local cooperativa-andina-id.local cooperativa-andina-data.local cooperativa-andina-ai.local cooperativa-andina-admin.local # Ornis`r`n\"))}",
+                    "unix": "sudo sh -c 'k=$(LC_ALL=C awk \"/# Ornis$/{next}1\" /etc/hosts && echo x) && printf \"%s%s\\n\" \"${k%x}\" \"192.168.1.20 cooperativa-andina.local cooperativa-andina-id.local cooperativa-andina-data.local cooperativa-andina-ai.local cooperativa-andina-admin.local # Ornis\" > /etc/hosts'"
+                  },
+                  "last_arrival": null
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
+          }
+        }
+      }
+    },
+    "/api/1/address/names/shown": {
+      "put": {
+        "operationId": "showNames",
+        "summary": "A page of steps of the assistant showed this address (NET-2.6): `ornis` keeps it, and says with a notice when the computer has another. `400` when it is not the address of now: nothing is kept, and the page reads again.",
+        "x-permission": {
+          "roles": [
+            "administrator"
+          ],
+          "confirmation": false
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Session"
+          },
+          {
+            "$ref": "#/components/parameters/Order"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShownNames"
+              },
+              "example": {
+                "address": "192.168.1.20"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "$ref": "#/components/responses/Malformed"
+          },
+          "401": {
+            "$ref": "#/components/responses/SignInRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/NotAllowed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Absent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          },
+          "500": {
+            "$ref": "#/components/responses/Failed"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotYet"
+          }
+        }
+      }
+    },
     "/api/1/record": {
       "get": {
         "operationId": "getRecord",
@@ -5749,6 +5876,110 @@
               "description": "One row of the QR code: `1` is dark.",
               "pattern": "^[01]{21,177}$"
             }
+          }
+        }
+      },
+      "Names": {
+        "type": "object",
+        "description": "The names of the installation, for a device that does not resolve them (NET-2.6).",
+        "additionalProperties": false,
+        "required": [
+          "clock",
+          "network",
+          "address",
+          "names",
+          "root",
+          "lines",
+          "last_arrival"
+        ],
+        "properties": {
+          "clock": {
+            "$ref": "#/components/schemas/Clock"
+          },
+          "network": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the network of the computer, when the system gives one."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The IPv4 address of the computer that reaches the other devices (NET-2.8); null while it has none.",
+            "pattern": "^(\\d{1,3}\\.){3}\\d{1,3}$"
+          },
+          "names": {
+            "type": "array",
+            "description": "The names of NET-4.1 that the installation uses.",
+            "items": {
+              "type": "string",
+              "description": "One name.",
+              "pattern": "^[a-z0-9-]+\\.local$"
+            }
+          },
+          "root": {
+            "type": "string",
+            "description": "What the device opens to prove it: the address of `Root`.",
+            "pattern": "^http://[a-z0-9.-]+/root$"
+          },
+          "lines": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NameLines"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The line that a person runs on a computer; null without an address."
+          },
+          "last_arrival": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Moment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When another device last reached port 80 (INS-5.5), since `ornis` started. Nothing says which one."
+          }
+        }
+      },
+      "NameLines": {
+        "type": "object",
+        "description": "The line of the terminal of each system, which writes the names in its `hosts` file. It has no secret and downloads nothing.",
+        "additionalProperties": false,
+        "required": [
+          "windows",
+          "unix"
+        ],
+        "properties": {
+          "windows": {
+            "type": "string",
+            "description": "For PowerShell, as an administrator."
+          },
+          "unix": {
+            "type": "string",
+            "description": "For macOS and Linux."
+          }
+        }
+      },
+      "ShownNames": {
+        "type": "object",
+        "description": "The address that a page of steps showed.",
+        "additionalProperties": false,
+        "required": [
+          "address"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "An IPv4 address.",
+            "pattern": "^(\\d{1,3}\\.){3}\\d{1,3}$"
           }
         }
       },

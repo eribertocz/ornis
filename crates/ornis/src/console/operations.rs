@@ -4,11 +4,12 @@
 
 use super::behind::Behind;
 use super::{
-    address, backing, copies, home, invitations, keys, notices, own_passkeys, people, recorded, report, restoring,
-    seals, starting, stopping, versions,
+    address, backing, copies, home, invitations, keys, names, notices, own_passkeys, people, recorded, report,
+    restoring, seals, starting, stopping, versions,
 };
 use ornis_console::{Call, Fresh, Given, Refusal};
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use std::sync::Arc;
 
 /// Does one operation. Who asks for one that needs a fresh sign-in comes with it.
@@ -19,7 +20,7 @@ type Does = fn(&Arc<Behind>, &Call, Option<&Fresh>) -> Result<Given, Refusal>;
 type Confirms = fn(&Arc<Behind>, &Call) -> Result<bool, Refusal>;
 
 /// Those that only read, and those that no person confirms.
-const DONE: [(&str, Does); 36] = [
+const DONE: [(&str, Does); 38] = [
     ("getInstallation", home::installation),
     ("answerNotice", notices::answer),
     ("reopenNotice", notices::reopen),
@@ -35,6 +36,8 @@ const DONE: [(&str, Does); 36] = [
     ("countDeletedBackups", copies::count),
     ("getSeals", seals::read),
     ("getAddress", address::read),
+    ("getNames", names::read),
+    ("showNames", names::show),
     ("getPeople", people::read),
     ("reviewAdministrators", people::review),
     ("invitePerson", invitations::invite),
@@ -91,7 +94,9 @@ pub fn done() -> impl Iterator<Item = &'static str> {
 
 /// The body of `call` as `T` writes it; what is not of the document is refused.
 pub(super) fn body<T: DeserializeOwned>(call: &Call) -> Result<T, Refusal> {
-    let body = call.body.clone().ok_or(Refusal::malformed())?;
+    // Every body of the document is an object; a list would fill the members of `T` by their order.
+    let body = call.body.clone().filter(Value::is_object);
+    let body = body.ok_or(Refusal::malformed())?;
     serde_json::from_value(body).map_err(|_| Refusal::malformed())
 }
 

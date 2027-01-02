@@ -8,9 +8,14 @@
 mod support;
 
 use ornis::backup::Kind;
+use ornis::network::{Change, NAMES_FILE, NamesAssistant};
 use ornis::restore::{NotRestored, WaitsFor};
 use ornis_access::{Assignment, Taken};
+use ornis_names::{Interface, InterfaceKind, SimulatedInterfaces};
+use ornis_notices::Cause;
 use ornis_record::{Action, Outcome};
+use std::sync::Arc;
+use std::time::Duration;
 use support::restoring::locked;
 use support::rotating::backups::{DAY, put, read};
 use support::{Running, World, subject};
@@ -86,6 +91,42 @@ fn bkp_5_4_and_bkp_5_7_case_9_case_12_case_20_and_case_32_a_new_computer_opens_n
     );
     // The address is the same one, without a question.
     assert_eq!(read(&world.configuration, "ornis.toml"), Some(configuration));
+}
+
+#[test]
+fn net_2_6_4_the_address_that_was_shown_moves_with_the_backup_and_the_notice_comes_on_the_new_computer() {
+    let world = World::new("new-address");
+    let shown = br#"{"version":1,"address":"192.168.1.20"}"#;
+    put(&world.rotating.computer.state, NAMES_FILE, shown);
+    let monday = world.start().back_up();
+    let sheet = world.sheet();
+    empty(&world);
+    assert_eq!(world.state(NAMES_FILE), None);
+    let running = world.start();
+    let waits = running.restore(&monday, sheet);
+    assert!(matches!(waits, Err(NotRestored::Waits(_))), "{waits:?}");
+    running.confirm_people().expect("asked").expect("restored");
+    assert_eq!(world.state(NAMES_FILE).as_deref(), Some(shown.as_slice()));
+    // The program that starts after the restore, on a computer with another address.
+    let interfaces = SimulatedInterfaces::default();
+    interfaces.set(vec![Interface {
+        name: "eth0".into(),
+        index: 2,
+        kind: InterfaceKind::Physical,
+        addresses: vec![std::net::Ipv4Addr::new(192, 168, 1, 77).into()],
+        way_out: Some(100),
+    }]);
+    let computer = &world.rotating.computer;
+    let clocks = (Arc::new(computer.clock.clone()), Arc::new(computer.clock.clone()));
+    let state = Arc::new(computer.state.clone());
+    let assistant = NamesAssistant::open(state, Arc::new(interfaces), (clocks.0, clocks.1)).expect("read");
+    assert_eq!(assistant.look(), None, "not before the ten minutes");
+    computer.clock.advance(Duration::from_secs(600));
+    let address = "192.168.1.77".to_owned();
+    assert_eq!(
+        assistant.look(),
+        Some(Change::Found(Cause::NamesAddressChanged { address }))
+    );
 }
 
 #[test]

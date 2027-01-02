@@ -11,6 +11,7 @@ use super::tasks::Tasks;
 use crate::backup::{Backups, RunningBackups};
 use crate::disks::SystemDisks;
 use crate::identity::{CompanyAdministrators, Following, ProviderElsewhere};
+use crate::network::NamesAssistant;
 use crate::network::address::Address;
 use crate::office::Office;
 use crate::run::Parts;
@@ -85,6 +86,8 @@ pub(crate) struct Started<'a> {
     pub settings: Settings,
     /// The assistants that an order runs.
     pub assistance: Assistance,
+    /// What the assistant of names knows.
+    pub names: Option<NamesAssistant>,
 }
 
 /// The name of the organization as a person wrote it, or that of the installation (CFG-2).
@@ -138,6 +141,7 @@ impl Started<'_> {
             entrance,
             pieces: Pieces::new(office.services.clone(), parts.console.probe.clone(), clock.clone()),
             issuing: parts.network.as_ref().map(|network| network.issuing.clone()),
+            names: self.names.clone(),
             disks: Arc::new(SystemDisks(office.layout().clone())),
             settings: self.settings.clone(),
             assistance: self.assistance.clone(),

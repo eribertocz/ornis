@@ -60,8 +60,15 @@ export const UNDO = { file: OUTCOME.archive, at: at("23T10:45"), version: "0.3.0
 const asking = (about) => (server) =>
   server.answer("getTask", restoreAt(5, { question: about })).change("getRestore", (restore) => Object.assign(restore, { task: TASK, question: question(about) }));
 
+const nobodyArrives = () => undefined;
+/** Another device reaches port 80, a minute after the page opened. */
+export const arrives = (server) => server.change("getNames", (names) => (names.last_arrival = names.clock.now.replace("T10:43", "T10:44")));
+
 /** Each state: its address and what the server answers. */
 export const TASK_STORIES = {
+  names: ["/address/names", nobodyArrives],
+  "names-computer": ["/address/names/computer", nobodyArrives],
+  "names-router": ["/address/names/router", nobodyArrives],
   "device-android": ["/address/guide", () => undefined],
   "second-passkey": ["/account/passkey", (server) => server.change("getInstallation", ({ notices }) => notices.push({
     notice: "1".repeat(32), text: "notice.second-passkey", parameters: {}, severity: "attention", place: "account", count: 1, refusable: true, reviewable: false,
@@ -102,6 +109,11 @@ const refusedSave = (operation, problem) => (server) => server.answer(operation,
 
 /** The states that need something to happen after the page opens. */
 export const MOVING_TASKS = {
+  "names-arrived": { path: "/address/names/computer", prepare: nothing, then: async (page, server) => {
+    await page.locator(".command").waitFor();
+    arrives(server);
+    await page.locator(".arrived").waitFor({ timeout: 10_000 });
+  } },
   "device-windows": { path: "/address/guide", prepare: nothing, then: press(".option:nth-child(2) input", ".numbers li:nth-child(6)") },
   "rotate-recovery-confirm": { path: "/keys/recovery", prepare: TASK_STORIES["rotate-recovery-key"][1], then: inOrder(press(".sheet ~ div .primary", ".key:not(.covered)"), press(".sheet ~ div .primary", ".slot")) },
   "invitation-enter": { path: TASK_STORIES.invitation[0], prepare: TASK_STORIES.invitation[1], then: press(".split .primary", ".arrival") },
@@ -118,6 +130,7 @@ export const MOVING_TASKS = {
 
 /** The states that the sketch does not draw. */
 export const OTHER_TASKS = {
+  "names-away": { path: "/address/names/router", prepare: (server) => server.change("getNames", (names) => Object.assign(names, { address: null, lines: null })), then: async (page) => page.locator("main .message").waitFor() },
   "recovery-lost": { path: "/keys/recovery", prepare: nothing, then: press("button.link", ".arrival") },
   "recovery-allowed": { path: "/keys/recovery", prepare: (server) => server.change("getKeys", ({ lost }) => (lost.allowed = true)), then: async (page) => page.locator(".arrival.arrived").waitFor() },
   "recovery-dialog": { path: "/keys/recovery", prepare: nothing, then: inOrder(typeKey, press("form .primary", "dialog[open]")) },

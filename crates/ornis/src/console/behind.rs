@@ -17,6 +17,7 @@ use super::tasks::Tasks;
 use crate::backup::{Backups, Maker};
 use crate::disks::Disks;
 use crate::identity::PeopleError;
+use crate::network::NamesAssistant;
 use crate::office::Office;
 use crate::opening;
 use crate::pause::{Pauses, paused};
@@ -115,6 +116,8 @@ pub struct Behind {
     pub settings: Settings,
     /// The way to the issuing helper, which has the root of the local authority.
     pub issuing: Option<Arc<dyn Caller>>,
+    /// What the assistant of names knows, on a computer with the doors of its network.
+    pub names: Option<NamesAssistant>,
     /// The disks that a person may choose.
     pub disks: Arc<dyn Disks>,
     /// The assistants that an order runs.

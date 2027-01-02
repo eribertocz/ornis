@@ -418,7 +418,7 @@ test("adm_2_5 in the product, every link leads to a page that exists, and an unk
   const persons = [...people.people, ...people.invitations].map(({ person }) => `/people/${person}`);
   // The devices are already allowed, and the account has the way to its passkeys.
   expect([...seen].sort()).toEqual([
-    "/", "/address", "/address/guide", "/backups", "/backups/check-code", "/backups/seals", "/backups/settings", "/keys", "/keys/recovery", "/other-tasks",
+    "/", "/address", "/address/guide", "/address/names", "/address/names/computer", "/address/names/router", "/backups", "/backups/check-code", "/backups/seals", "/backups/settings", "/keys", "/keys/recovery", "/other-tasks",
     "/other-tasks/report", "/pause", "/people", "/people/invite", "/record", "/restore", "/services", "/versions", ...persons,
   ].sort());
   await page.goto(`${server.address}/nowhere`);
@@ -427,7 +427,7 @@ test("adm_2_5 in the product, every link leads to a page that exists, and an unk
 });
 
 const PRESSED = [
-  "/", "/address", "/address/devices", "/address/guide", "/backups", "/backups/settings", "/backups/seals", "/backups/check-code", "/other-tasks", "/other-tasks/report",
+  "/", "/address", "/address/devices", "/address/guide", "/address/names", "/address/names/computer", "/address/names/router", "/backups", "/backups/settings", "/backups/seals", "/backups/check-code", "/other-tasks", "/other-tasks/report",
   "/record", "/restore", "/services", "/versions", "/keys", "/keys/recovery", "/pause", "/people", "/people/invite", `/people/${LUCIA}`, `/people/${ELENA}`,
   `/people/${ELENA}/invitation`, "/account/passkey", "/nowhere",
 ];
@@ -479,6 +479,8 @@ const TASKS = {
   "see the versions": [["versions.title"], ({ page, main }) => expect(main).toContainText(say("versions.how"))],
   "save the diagnostic report": [["other.title", "other.report", "report.save"], ({ page, main }) => expect(main).toContainText(say("report.saved"))],
   "guide a device": [["address.title", "address.add"], ({ page, main }) => expect(main).toContainText(say("guide.compare"))],
+  "help a computer that does not find Ornis": [["address.title", "names.title", "names.a-computer"], ({ page, main }) => expect(main).toContainText(say("names.line"))],
+  "help a phone that does not find Ornis": [["address.title", "names.title", "names.a-phone"], ({ page, main }) => expect(main).toContainText(say("names.all"))],
   "change the folder or the number of backups": [["backups.title", "backups.folder"], ({ page, main }) => expect(main).toContainText(say("keep.title"))],
   "see the check code": [["backups.title", "backups.folder", "keep.code"], ({ page, main }) => expect(page.locator(".paper")).toBeVisible()],
   "change the outside copy of the seals": [["backups.title", "backups.seals"], ({ page, main }) => expect(main).toContainText(say("seals.where"))],

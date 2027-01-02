@@ -3,7 +3,7 @@
 
 use ornis_clock::Monotonic;
 use ornis_names::{Interfaces, Publication, Publisher, own_address, public_address};
-use std::net::Ipv6Addr;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -15,6 +15,12 @@ pub const LOOK: Duration = Duration::from_secs(5);
 const CHECK: Duration = Duration::from_secs(60);
 /// A look that comes this late says that the computer slept.
 const SLEPT: Duration = Duration::from_secs(15);
+
+/// The address that the names give, on the computer that has `interfaces` (NET-2.8); `None` when it has none that reaches
+/// the other devices.
+pub fn own(interfaces: &dyn Interfaces) -> std::io::Result<Option<Ipv4Addr>> {
+    Ok(own_address(&interfaces.list()?).map(|own| own.address))
+}
 
 /// How the names and the addresses of the computer are.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

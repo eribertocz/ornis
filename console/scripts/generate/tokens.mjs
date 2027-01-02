@@ -1,10 +1,19 @@
 // The stylesheet of the design tokens of Ceyx (EXP-7.1, EXP-7.2): each token is one custom
 // property, or one for each part of a typography. The groups that are the same in every theme go
 // on `:root`, and those of a theme on `[data-theme="<theme>"]`. The chart palette and the maps are
-// left out, because the console never uses them.
+// left out, because the console never uses them. A page without its script has no `data-theme`: there
+// the device chooses the theme by itself.
 import { createHash } from "node:crypto";
 
 export const THEMES = ["light", "dark", "high-contrast-light", "high-contrast-dark"];
+
+/** What the device asks for each theme. Paper is always light, as in `theme.ts`. */
+const ASKED = {
+  light: "",
+  dark: "screen and (prefers-color-scheme: dark)",
+  "high-contrast-light": "(prefers-contrast: more)",
+  "high-contrast-dark": "screen and (prefers-contrast: more) and (prefers-color-scheme: dark)",
+};
 
 const LEFT_OUT = [/^color-chart-/, /^map-/];
 
@@ -69,6 +78,10 @@ export function stylesheet(document) {
   const rules = [rule(":root", shared.flatMap(([key, node]) => declarations(node, [key])))];
   for (const theme of THEMES) {
     rules.push(rule(`[data-theme="${theme}"]`, declarations(document[theme], [theme])));
+  }
+  for (const [theme, asked] of Object.entries(ASKED)) {
+    const own = rule(":root:not([data-theme])", declarations(document[theme], [theme]));
+    rules.push(asked === "" ? own : `@media ${asked} {\n${own}}\n`);
   }
   return rules.join("\n");
 }

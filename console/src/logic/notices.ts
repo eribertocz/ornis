@@ -62,6 +62,7 @@ function solve(notice: Notice, pages: Pages, texts: Texts): Action | null {
     [PATHS.backups]: "backups.title",
     [PATHS.people]: "people.title",
     [PATHS.address]: "address.title",
+    [PATHS.names]: "names.title",
     [PATHS.versions]: "versions.title",
     [PATHS.record]: "record.title",
     [PATHS.seals]: "backups.seals",

@@ -1,8 +1,11 @@
-//! The root certificate on port 80 of the name of Ceyx (NET-4.5): `/root` gives it, every other path answers
-//! `404`, and no other request of HTTP is served. Whoever asks is not known: the request is small, read once
-//! and within a limit, and nothing of it is kept or answered back.
+//! Port 80 of the name of Ceyx (NET-4.5): `/root` gives the root certificate and `/guide` the page that says how to install
+//! it, every other path answers `404`, and no other request of HTTP is served. Whoever asks is not known: each connection
+//! has its limits.
 
-use ornis_authority::{CERTIFICATE_TYPE, ROOT_PATH};
+use crate::network::guide::Guide;
+use crate::network::root_request::head;
+pub use crate::network::root_request::{GUIDE_PATH, LONGEST_REQUEST, Reply, reply_to};
+use ornis_authority::CERTIFICATE_TYPE;
 use ornis_clock::Deadline;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener};
@@ -11,9 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, JoinHandle};
 use std::time::Duration;
 
-/// The most bytes of a request, whose head is all of it.
-pub const LONGEST_REQUEST: usize = 8 * 1024;
-/// The longest time that one device may take.
+/// The longest time that one device may take to ask, and then to receive the whole answer.
 const LIMIT: Duration = Duration::from_secs(5);
 /// How many devices are answered at the same time.
 const DEVICES: usize = 32;
@@ -22,98 +23,142 @@ const EACH: usize = 4;
 /// How often a new connection is looked for.
 const PAUSE: Duration = Duration::from_millis(50);
 
-/// An answer: its status, and the certificate when it holds it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reply {
-    /// The certificate; without its bytes for `HEAD`.
-    Root {
-        /// Whether only the head was asked.
-        is_head: bool,
-    },
-    /// There is nothing at that path.
-    NotFound,
-    /// Only reading is possible.
-    NotAllowed,
-    /// It is no request of HTTP/1.
-    Malformed,
+/// What is answered: a status, a type, the headers of its own, and a body whose bytes `HEAD` does not receive.
+struct Written<'a> {
+    status: &'static str,
+    kind: &'static str,
+    headers: &'a str,
+    body: &'a [u8],
+    is_head: bool,
 }
 
-/// What the request with the head `head` is answered.
-pub fn reply_to(head: &[u8]) -> Reply {
-    let line = head.split(|byte| *byte == b'\n').next().unwrap_or_default();
-    let line = std::str::from_utf8(line.strip_suffix(b"\r").unwrap_or(line)).unwrap_or_default();
-    let mut words = line.split(' ');
-    let (method, target, version) = (words.next(), words.next(), words.next());
-    let (Some(method), Some(target), Some("HTTP/1.1" | "HTTP/1.0"), None) = (method, target, version, words.next())
-    else {
-        return Reply::Malformed;
-    };
-    let path = target.split_once('?').map_or(target, |(path, _)| path);
-    match method {
-        "GET" | "HEAD" if path == ROOT_PATH => Reply::Root {
-            is_head: method == "HEAD",
-        },
-        "GET" | "HEAD" => Reply::NotFound,
-        _ => Reply::NotAllowed,
-    }
-}
-
-/// The bytes of `reply`, where the certificate is `root` in DER.
-fn written(reply: Reply, root: &[u8]) -> Vec<u8> {
-    let reply = match reply {
-        // There is no root to give yet.
-        Reply::Root { .. } if root.is_empty() => Reply::NotFound,
-        reply => reply,
-    };
-    let (status, length) = match reply {
-        Reply::Root { .. } => ("200 OK", root.len()),
-        Reply::NotFound => ("404 Not Found", 0),
-        Reply::NotAllowed => ("405 Method Not Allowed\r\nAllow: GET, HEAD", 0),
-        Reply::Malformed => ("400 Bad Request", 0),
-    };
-    let kind = if length == 0 { "text/plain" } else { CERTIFICATE_TYPE };
-    let mut bytes = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {length}\r\nCache-Control: no-store\r\n\
-         X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
-    )
-    .into_bytes();
-    if reply == (Reply::Root { is_head: false }) {
-        bytes.extend_from_slice(root);
-    }
-    bytes
-}
-
-/// Read a request to the end of its head, with `read`; none when it is too long, or it ends before.
-fn head(mut read: impl FnMut(&mut [u8]) -> io::Result<usize>) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    let mut part = [0u8; 1024];
-    while bytes.len() < LONGEST_REQUEST {
-        let length = read(&mut part).ok()?;
-        bytes.extend_from_slice(part.get(..length).filter(|part| !part.is_empty())?);
-        if bytes.windows(4).any(|end| end == b"\r\n\r\n") {
-            return Some(bytes);
+impl Written<'_> {
+    /// An answer without a body.
+    const fn empty(status: &'static str) -> Self {
+        Self {
+            status,
+            kind: "text/plain",
+            headers: "",
+            body: &[],
+            is_head: false,
         }
     }
-    None
+
+    fn bytes(&self) -> Vec<u8> {
+        let Self {
+            status,
+            kind,
+            headers,
+            body,
+            is_head,
+        } = self;
+        let mut bytes = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{headers}Cache-Control: no-store\r\n\
+             X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
+        if !is_head {
+            bytes.extend_from_slice(body);
+        }
+        bytes
+    }
 }
 
-/// The root certificate that is served, in DER, and whether another device received it.
-#[derive(Clone, Debug, Default)]
-pub struct ServedRoot(Arc<Mutex<Vec<u8>>>, Arc<AtomicBool>);
+/// The bytes of `reply`, where the certificate is `root` in DER, and whether a device receives one of the two files with them. There is none
+/// of them while there is no root.
+fn written(reply: Reply, root: &[u8], guide: Option<&Guide>) -> (Vec<u8>, bool) {
+    let found = match reply {
+        Reply::Root { is_head } => Some(Written {
+            status: "200 OK",
+            kind: CERTIFICATE_TYPE,
+            headers: "",
+            body: root,
+            is_head,
+        }),
+        Reply::Guide { is_head, language } => guide.map(|guide| Written {
+            status: "200 OK",
+            kind: "text/html; charset=utf-8",
+            headers: guide.headers(),
+            body: guide.page(language),
+            is_head,
+        }),
+        Reply::NotAllowed => {
+            return (
+                Written::empty("405 Method Not Allowed\r\nAllow: GET, HEAD").bytes(),
+                false,
+            );
+        }
+        Reply::Malformed => return (Written::empty("400 Bad Request").bytes(), false),
+        Reply::NotFound => None,
+    };
+    let found = found.filter(|_| !root.is_empty());
+    let is_file = found.as_ref().is_some_and(|found| !found.is_head);
+    (found.unwrap_or(Written::empty("404 Not Found")).bytes(), is_file)
+}
+
+/// Give all of `answer` to `write`, which takes a part of it in the time that is left until `end`: a device that reads slowly
+/// holds its place no longer than that.
+fn give(answer: &[u8], end: &Deadline, mut write: impl FnMut(&[u8], Duration) -> io::Result<usize>) -> io::Result<()> {
+    let mut rest = answer;
+    while !rest.is_empty() {
+        let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
+        let taken = write(rest, left)?;
+        rest = rest
+            .get(taken..)
+            .filter(|_| taken > 0)
+            .ok_or(io::ErrorKind::WriteZero)?;
+    }
+    Ok(())
+}
+
+/// What is told when another device arrives.
+type Told = Arc<dyn Fn() + Send + Sync>;
+
+/// The root certificate that is served, in DER, its guide, and whether another device received one of them.
+#[derive(Clone, Default)]
+pub struct ServedRoot {
+    root: Arc<Mutex<Vec<u8>>>,
+    has_arrived: Arc<AtomicBool>,
+    told: Option<Told>,
+    guide: Option<Arc<Guide>>,
+}
 
 impl ServedRoot {
+    /// The same, where `told` is told each time that another device arrives.
+    #[must_use]
+    pub fn telling(mut self, told: impl Fn() + Send + Sync + 'static) -> Self {
+        self.told = Some(Arc::new(told));
+        self
+    }
+
+    /// The same, with its guide.
+    #[must_use]
+    pub fn guided_by(mut self, guide: Arc<Guide>) -> Self {
+        self.guide = Some(guide);
+        self
+    }
+
+    /// Another device arrived.
+    fn arrive(&self) {
+        self.has_arrived.store(true, Ordering::SeqCst);
+        if let Some(told) = &self.told {
+            told();
+        }
+    }
+
     /// Serve `der` from now on.
     pub fn set(&self, der: &[u8]) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = der.to_vec();
+        *self.root.lock().unwrap_or_else(PoisonError::into_inner) = der.to_vec();
     }
 
     fn get(&self) -> Vec<u8> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.root.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    /// Whether another device received it since the last question (INS-5.5).
+    /// Whether another device received one of both since the last question (INS-5.5).
     pub fn has_arrived(&self) -> bool {
-        self.1.swap(false, Ordering::SeqCst)
+        self.has_arrived.swap(false, Ordering::SeqCst)
     }
 }
 
@@ -161,7 +206,22 @@ impl Drop for Place {
     }
 }
 
-/// The server of the root, which closes its port when it is dropped.
+/// Take a request from `read` and give its answer, from `root`, to `write`, each with the time that is left for it; whether one of
+/// the two files was given whole.
+fn answer_to(
+    root: &ServedRoot,
+    mut read: impl FnMut(&mut [u8], Duration) -> io::Result<usize>,
+    write: impl FnMut(&[u8], Duration) -> io::Result<usize>,
+) -> bool {
+    let end = Deadline::after(LIMIT);
+    let asked = head(|part| read(part, end.remaining().ok_or(io::ErrorKind::TimedOut)?));
+    let Some(asked) = asked else { return false };
+    let (answer, is_file) = written(reply_to(&asked), &root.get(), root.guide.as_deref());
+    // A device that went away needs no answer.
+    give(&answer, &Deadline::after(LIMIT), write).is_ok() && is_file
+}
+
+/// The server of both files, which closes its port when it is dropped.
 pub struct RootServer {
     address: SocketAddr,
     is_ended: Arc<AtomicBool>,
@@ -169,7 +229,7 @@ pub struct RootServer {
 }
 
 impl RootServer {
-    /// Serve `root` at `address`.
+    /// Serve `root`, with its guide, at `address`.
     pub fn start(address: SocketAddr, root: ServedRoot) -> io::Result<Self> {
         let listener = TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
@@ -179,7 +239,7 @@ impl RootServer {
         let accept = move || {
             let devices = Devices::default();
             while !ended.load(Ordering::Acquire) {
-                let Ok((mut connection, device)) = listener.accept() else {
+                let Ok((connection, device)) = listener.accept() else {
                     std::thread::sleep(PAUSE);
                     continue;
                 };
@@ -191,22 +251,18 @@ impl RootServer {
                 let root = root.clone();
                 // A thread that the system does not give closes the connection and frees its place.
                 let _started = Builder::new().name("root-answer".to_owned()).spawn(move || {
-                    let end = Deadline::after(LIMIT);
-                    let asked = head(|part| {
-                        let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
+                    let read = |part: &mut [u8], left| {
                         connection.set_read_timeout(Some(left))?;
-                        connection.read(part)
-                    });
-                    if let Some(asked) = asked {
-                        let _limited = connection.set_write_timeout(Some(LIMIT));
-                        let (reply, certificate) = (reply_to(&asked), root.get());
-                        // A device that went away needs no answer.
-                        let is_sent = connection.write_all(&written(reply, &certificate)).is_ok();
-                        let own = connection.local_addr();
-                        let is_another = own.is_ok_and(|own| is_another(device.ip(), own.ip()));
-                        if is_sent && is_another && !certificate.is_empty() && matches!(reply, Reply::Root { .. }) {
-                            root.1.store(true, Ordering::SeqCst);
-                        }
+                        (&connection).read(part)
+                    };
+                    let write = |part: &[u8], left| {
+                        connection.set_write_timeout(Some(left))?;
+                        (&connection).write(part)
+                    };
+                    let own = connection.local_addr();
+                    let is_given = answer_to(&root, read, write);
+                    if is_given && own.is_ok_and(|own| is_another(device.ip(), own.ip())) {
+                        root.arrive();
                     }
                     drop(place);
                 });
@@ -252,30 +308,35 @@ mod tests {
     }
 
     #[test]
+    fn net_4_5_a_device_that_reads_slowly_has_one_limit_for_the_whole_answer() {
+        let answer = vec![b'a'; 10_000];
+        let (mut given, mut lefts) = (Vec::new(), Vec::new());
+        let whole = give(&answer, &Deadline::after(LIMIT), |part, _| {
+            let taken = part.len().min(3_000);
+            given.extend_from_slice(&part[..taken]);
+            Ok(taken)
+        });
+        assert!(whole.is_ok() && given == answer);
+        // One byte each time, always inside the limit of one write.
+        let slow = give(&answer, &Deadline::after(Duration::from_millis(50)), |_, left| {
+            lefts.push(left);
+            std::thread::sleep(Duration::from_millis(5));
+            Ok(1)
+        });
+        assert_eq!(slow.map_err(|error| error.kind()), Err(io::ErrorKind::TimedOut));
+        assert!(
+            lefts.len() <= 11 && lefts.is_sorted_by(|one, next| one >= next),
+            "{lefts:?}"
+        );
+        let gone = give(&answer, &Deadline::after(LIMIT), |_, _| Ok(0));
+        assert_eq!(gone.map_err(|error| error.kind()), Err(io::ErrorKind::WriteZero));
+    }
+
+    #[test]
     fn net_1_6_and_ins_5_5_only_a_request_from_another_address_is_a_device_that_arrived() {
         let at = |address: [u8; 4]| IpAddr::from(address);
         assert!(is_another(at([192, 168, 1, 7]), at([192, 168, 1, 2])));
         assert!(!is_another(at([192, 168, 1, 2]), at([192, 168, 1, 2])));
         assert!(!is_another(at([127, 0, 0, 1]), at([127, 0, 0, 1])));
-    }
-
-    #[test]
-    fn net_4_5_a_request_that_never_ends_or_is_too_long_has_no_answer() {
-        let endless = head(|part| {
-            part.fill(b'a');
-            Ok(part.len())
-        });
-        assert_eq!(endless, None);
-        let mut parts = [b"GET /ro".as_slice(), b"ot HTTP/1.1\r\n\r", b"\n"].into_iter();
-        let mut read = |part: &mut [u8]| {
-            let next = parts.next().unwrap_or_default();
-            part[..next.len()].copy_from_slice(next);
-            Ok(next.len())
-        };
-        assert_eq!(
-            head(&mut read).as_deref(),
-            Some(b"GET /root HTTP/1.1\r\n\r\n".as_slice())
-        );
-        assert_eq!(head(&mut read), None, "it ended before its head");
     }
 }

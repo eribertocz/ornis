@@ -34,7 +34,7 @@ export interface GuideCode {
 /** The page of the address. */
 export interface AddressView {
   readonly address: string;
-  readonly devices: { readonly title: string; readonly hint: string; readonly action: Action; readonly adds: boolean } | null;
+  readonly devices: { readonly title: string; readonly hint: string; readonly action: Action; readonly adds: boolean; readonly help: string | null } | null;
   readonly facts: readonly Fact[];
   /** The fingerprint in groups of four pairs, which is how a person compares it. */
   readonly fingerprint: readonly string[] | null;
@@ -63,11 +63,12 @@ function facts(address: Address, texts: Texts): readonly Fact[] {
 function devicesPart(address: Address, pages: Pages, texts: Texts): AddressView["devices"] {
   if (address.devices === "only_this_computer") {
     const action = lead(texts.say("address.allow"), PATHS.devices, "primary");
-    return { title: texts.say("address.only"), hint: texts.say("address.only-hint"), action, adds: false };
+    return { title: texts.say("address.only"), hint: texts.say("address.only-hint"), action, adds: false, help: null };
   }
   if (address.root === null || !pages.has(PATHS.guide)) return null;
   const action = lead(texts.say("address.add"), PATHS.guide, "primary");
-  return { title: texts.say("address.devices"), hint: texts.say("address.devices-hint"), action, adds: true };
+  const help = pages.has(PATHS.names) ? texts.say("names.title") : null;
+  return { title: texts.say("address.devices"), hint: texts.say("address.devices-hint"), action, adds: true, help };
 }
 
 /** What the page of the address says. */
@@ -101,6 +102,8 @@ export function openView(address: Address, texts: Texts): OpenView {
 export interface CauseView {
   readonly title: string;
   readonly step: readonly Run[];
+  /** The page that solves it. */
+  readonly action: Action | null;
 }
 
 /** The proof with a real device. */
@@ -113,22 +116,23 @@ export interface FirstDeviceView {
   readonly install: Action | null;
 }
 
-/** The causes of a device that does not arrive, in the order of INS-5.5. */
-function causes(network: string | null, texts: Texts): readonly CauseView[] {
+/** The causes of a device that does not arrive, in the order of INS-5.5. The assistant of names exists only with the local authority. */
+function causes({ network, root }: Address, pages: Pages, texts: Texts): readonly CauseView[] {
   const wifi = network === null ? texts.runs("devices.cause-wifi-next-unnamed") : texts.runs("devices.cause-wifi-next", { network });
   return [
-    { title: texts.say("devices.cause-wifi"), step: wifi },
-    { title: texts.say("devices.cause-vpn"), step: texts.runs("devices.cause-vpn-next") },
-    { title: texts.say("devices.cause-apart"), step: texts.runs("devices.cause-apart-next") },
+    { title: texts.say("devices.cause-wifi"), step: wifi, action: null },
+    { title: texts.say("devices.cause-vpn"), step: texts.runs("devices.cause-vpn-next"), action: null },
+    { title: texts.say("devices.cause-apart"), step: texts.runs("devices.cause-apart-next"), action: null },
+    ...(root !== null && pages.has(PATHS.names) ? [{ title: texts.say("devices.cause-name"), step: texts.runs("devices.cause-name-next"), action: lead(texts.say("devices.assistant"), PATHS.names) }] : []),
   ];
 }
 
 /** What the page says once the others may enter; `waited`, the seconds since then. */
 export function firstDeviceView(address: Address, waited: number, pages: Pages, texts: Texts): FirstDeviceView {
-  const { root, arrived, network } = address;
+  const { root, arrived } = address;
   const code = root === null ? null : { rows: root.code, address: root.address, label: texts.say("devices.qr", { address: root.address }) };
   const install = code !== null && pages.has(PATHS.guide) ? lead(texts.say("devices.install"), PATHS.guide, "primary") : null;
-  return { code, arrived, install, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(network, texts) };
+  return { code, arrived, install, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(address, pages, texts) };
 }
 
 /** Why the way could not be opened, and whether the person changes it in a page of Windows. */

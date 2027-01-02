@@ -14,6 +14,8 @@ const OWN: &str = "127.0.0.1";
 const BEGIN: &str = "# Ornis: begin";
 /// The last of them.
 const END: &str = "# Ornis: end";
+/// The end of the line that a person adds by hand with the assistant of names (NET-2.6), by which it is found again.
+pub const BY_HAND: &str = "# Ornis";
 /// What some editors write at the start of a text.
 const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
 
@@ -62,8 +64,8 @@ fn without_end(line: &[u8]) -> &[u8] {
     line.strip_suffix(b"\r").unwrap_or(line)
 }
 
-/// The address that `line` gives to one of `names`, when it is not this computer itself.
-fn other_address(line: &[u8], names: &[ServiceName]) -> Option<IpAddr> {
+/// The address that `line` gives to one of `names`.
+fn address_in(line: &[u8], names: &[ServiceName]) -> Option<IpAddr> {
     let text = String::from_utf8_lossy(line);
     let mut words = text
         .split('#')
@@ -75,7 +77,17 @@ fn other_address(line: &[u8], names: &[ServiceName]) -> Option<IpAddr> {
         let word = word.trim_end_matches('.');
         names.iter().any(|name| name.host().eq_ignore_ascii_case(word))
     };
-    (words.any(is_ours) && address != IpAddr::from([127, 0, 0, 1])).then_some(address)
+    words.any(is_ours).then_some(address)
+}
+
+/// The same, when it is not this computer itself.
+fn other_address(line: &[u8], names: &[ServiceName]) -> Option<IpAddr> {
+    address_in(line, names).filter(|address| *address != IpAddr::from([127, 0, 0, 1]))
+}
+
+/// Whether `line` is the one that the assistant of NET-2.6 writes for one of `names`.
+fn is_by_hand(line: &[u8], names: &[ServiceName]) -> bool {
+    without_end(line).ends_with(BY_HAND.as_bytes()) && address_in(line, names).is_some()
 }
 
 /// `text` without the lines `recorded`, each once, whatever else was changed since: also when only some of
@@ -98,10 +110,15 @@ pub fn without_lines(text: &[u8], recorded: &[String]) -> Vec<u8> {
 }
 
 /// `text` with the names of `installation`, in the place of the lines `recorded`. They go first, so that
-/// removing them gives back exactly what was there, whatever its last line is.
+/// removing them gives back exactly what was there, whatever its last line is. Only the lines that the assistant of NET-2.6
+/// wrote for these names go: run here, or before the installation moved here, they would give another address.
 pub fn with_names(text: &[u8], installation: &InstallationName, recorded: &[String]) -> Result<Vec<u8>, HostsError> {
-    let others = without_lines(text, recorded);
     let names = ServiceName::all(installation);
+    let others = without_lines(text, recorded);
+    let others: Vec<u8> = lines_of(&others)
+        .filter(|line| !is_by_hand(line, &names))
+        .collect::<Vec<_>>()
+        .concat();
     if let Some(address) = lines_of(&others).find_map(|line| other_address(line, &names)) {
         return Err(HostsError::Taken(address));
     }

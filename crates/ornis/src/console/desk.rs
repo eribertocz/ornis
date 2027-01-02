@@ -50,6 +50,11 @@ impl Desk {
         self.on_desk().board.clone()
     }
 
+    /// Whether the program has a notice of `cause`, whoever sees it, also when a person closed it.
+    pub(crate) fn has(&self, cause: &Cause) -> bool {
+        self.on_desk().board.has(cause)
+    }
+
     /// Leave `ask` on the desk: its number, and where its end is heard.
     fn put(&self, ask: Ask) -> (u64, Receiver<bool>) {
         let (done, is_done) = sync_channel(1);

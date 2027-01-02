@@ -3,6 +3,7 @@
 use crate::answer::Answer;
 use crate::asked::{Asked, Site};
 use crate::attempts::Attempts;
+use crate::choice::read_in;
 use crate::document::{Document, Form, Operation};
 use crate::files::Files;
 use crate::gate::COOKIE;
@@ -14,7 +15,7 @@ use crate::problem::Refusal;
 use crate::program::Program;
 use crate::sessions::{SessionKey, Sessions};
 use crate::turns::{Turn, Turns};
-use ornis_catalog::Catalogs;
+use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, Monotonic};
 use ornis_random::{Randomness, TaskIdentifier};
 use serde_json::Value;
@@ -55,6 +56,9 @@ impl<P: Program> Console<P> {
     ) -> Option<Self> {
         let headers: Value = serde_json::from_str(HEADERS).ok()?;
         let headers = headers.as_object()?.iter();
+        let catalogs = Catalogs::read().ok()?;
+        let opening = |files: &Files, language| Some(Pages::new((&catalogs, files), language)?.opening());
+        let files = files.with_opening(opening);
         Some(Self {
             document: Document::read()?,
             sessions: Sessions::new(monotonic.clone(), randomness.clone()),
@@ -67,7 +71,7 @@ impl<P: Program> Console<P> {
             unheard: Unheard::default(),
             turns: Turns::default(),
             files,
-            catalogs: Catalogs::read().ok()?,
+            catalogs,
             headers: headers
                 .map(|(name, value)| Some((name.to_ascii_lowercase(), value.as_str()?.to_owned())))
                 .collect::<Option<_>>()?,
@@ -83,7 +87,8 @@ impl<P: Program> Console<P> {
 
     /// The pages of the server in the language of the browser of `asked`.
     pub(crate) fn pages(&self, asked: &Asked) -> Result<Pages<'_>, Refusal> {
-        Pages::new((&self.catalogs, &self.files), asked.header("accept-language")).ok_or(Refusal::failed())
+        let language = Language::of_browser(asked.header("accept-language").unwrap_or_default());
+        Pages::new((&self.catalogs, &self.files), language).ok_or(Refusal::failed())
     }
 
     pub(crate) fn program(&self) -> Result<Arc<P>, Refusal> {
@@ -116,7 +121,7 @@ impl<P: Program> Console<P> {
         let is_read = asked.method == "GET" || asked.method == "HEAD";
         let is_one = is_read && !asked.path.starts_with("/api/") && asked.is_to(&self.site);
         let is_file = is_one && self.document.find(&asked.method, &asked.path).is_none();
-        is_file.then(|| self.files.answer(asked)).flatten()
+        is_file.then(|| self.files.answer(asked, read_in(asked))).flatten()
     }
 
     /// The session of `asked`, when it still is.

@@ -1,4 +1,5 @@
-//! The two small pages that the server itself writes, around a sign-in (ADM-1.9). They have no script: only the stylesheet and
+//! What the server itself writes for a person: the small pages around a sign-in (ADM-1.9), and the text of a console whose
+//! program has not arrived. They have no script: only the stylesheet and
 //! the drawings of the console, when this program has its pages. Nothing of what came with the request is ever in them.
 
 use crate::answer::Answer;
@@ -8,6 +9,8 @@ use ornis_random::TaskIdentifier;
 
 const HTML: &str = "text/html; charset=utf-8";
 const TITLE: &str = "Ornis";
+/// The mark in one ink, for high contrast and for paper, which takes the color of the text and so is no file.
+const INK: &str = include_str!("../../../spec/behavior/brand/ornis-mark-ink.svg");
 
 /// Writes them in the language of the browser that asked.
 pub(crate) struct Pages<'a> {
@@ -17,9 +20,8 @@ pub(crate) struct Pages<'a> {
 }
 
 impl<'a> Pages<'a> {
-    /// Those for a browser whose header `Accept-Language` is `accept`.
-    pub fn new((catalogs, files): (&'a Catalogs, &'a Files), accept: Option<&str>) -> Option<Self> {
-        let language = Language::of_browser(accept.unwrap_or_default());
+    /// Those in `language`.
+    pub fn new((catalogs, files): (&'a Catalogs, &'a Files), language: Language) -> Option<Self> {
         let catalog = catalogs.of(language)?;
         Some(Self {
             catalog,
@@ -48,6 +50,16 @@ impl<'a> Pages<'a> {
         self.page(400, "", &format!(r#"<div class="buttons">{way}</div>"#))
     }
 
+    /// What the page of the console has until its program arrives, which takes its place: a short text, and the way to open it
+    /// again. It waits a moment to be seen, so that nothing blinks where the program arrives at once.
+    pub fn opening(&self) -> String {
+        let (opening, again) = (self.text(Key::OPENING_TEXT), self.text(Key::OPENING_AGAIN));
+        let brand = self.brand();
+        format!(
+            r#"<main class="still opening"><div class="stack-24">{brand}<p>{opening}</p><div class="buttons"><a class="button primary" href="/"><span class="words">{again}</span></a></div></div></main>"#
+        )
+    }
+
     /// The page of a sign-in that did not end well, in the request `identifier`.
     pub fn not_signed_in(&self, status: u16, identifier: TaskIdentifier) -> Answer {
         let error = self
@@ -70,7 +82,8 @@ impl<'a> Pages<'a> {
         };
         let grounds = [("on-light", "ornis-mark"), ("on-dark", "ornis-mark-dark")];
         let drawings: Option<String> = grounds.into_iter().map(drawing).collect();
-        let logo = drawings.map(|both| format!(r#"<span class="logo large" aria-hidden="true">{both}</span>"#));
+        let ink = INK.trim().replacen("<svg ", r#"<svg class="ink" "#, 1);
+        let logo = drawings.map(|both| format!(r#"<span class="logo large" aria-hidden="true">{both}{ink}</span>"#));
         format!(
             r#"<p class="brand" translate="no">{}{TITLE}</p>"#,
             logo.unwrap_or_default()

@@ -124,6 +124,11 @@ impl Board {
         self.notices.retain(|notice| !notice.cause.is_same(cause));
     }
 
+    /// Whether the cause is not solved, also when a person closed its notice.
+    pub fn has(&self, cause: &Cause) -> bool {
+        self.notices.iter().any(|notice| notice.cause.is_same(cause))
+    }
+
     /// The roles that differ from the record are only those of `causes` (ACS-1.10): the notices of any
     /// other person are solved.
     pub fn keep_only_roles_of(&mut self, causes: &[Cause]) {

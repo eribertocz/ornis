@@ -31,6 +31,7 @@
               <li>
                 <p class="strong">{cause.title}</p>
                 <p class="muted"><Runs runs={cause.step} /></p>
+                {#if cause.action}<div class="buttons"><ActionButton action={cause.action} /></div>{/if}
               </li>
             {/each}
           </ol>

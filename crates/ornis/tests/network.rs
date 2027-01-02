@@ -7,30 +7,25 @@
 
 #[path = "support/callers.rs"]
 mod callers;
+#[path = "support/invented.rs"]
+mod invented;
 mod support;
 
-use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, address_of, helper, installation, now, root_of, task, updater};
-use ornis::network::names::{Follower, LOOK};
-use ornis::network::root_file::{LONGEST_REQUEST, Reply, RootServer, ServedRoot, reply_to};
-use ornis::network::{Change, NetworkDoors, NetworkWatch};
-use ornis::office::Office;
-use ornis::service_watch::Services;
+use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, installation, now, task, updater};
+use invented::{Invented, adapter, all_at};
+use ornis::network::guide::Guide;
+use ornis::network::names::LOOK;
+use ornis::network::{Change, NamesAssistant, NetworkWatch};
 use ornis_authority::Certificate;
-use ornis_clock::ManualClock;
+use ornis_catalog::Catalogs;
+use ornis_durable::SimulatedDisk;
 use ornis_local_call::{CallError, Caller};
-use ornis_module::Layout;
-use ornis_names::{
-    InstallationName, Interface, InterfaceKind, Publication, Publisher, Service, ServiceName, SimulatedInterfaces,
-    SimulatedNetwork,
-};
+use ornis_names::{Service, ServiceName};
 use ornis_notices::{Board, Cause, CertificateLevel, Severity};
-use ornis_ports::{Holder, SimulatedPorts};
-use ornis_random::CountingRandomness;
-use ornis_services::SimulatedServices;
+use ornis_ports::Holder;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
-use std::path::Path;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use support::{Program, folders, notices};
@@ -42,190 +37,6 @@ fn answer(address: SocketAddr, request: &[u8]) -> Vec<u8> {
     let mut answer = Vec::new();
     let _until_the_end = connection.read_to_end(&mut answer);
     answer
-}
-
-#[test]
-fn net_4_5_only_the_root_is_served_and_no_other_path() {
-    let root = root_of(&installation());
-    let served = ServedRoot::default();
-    let server = RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served.clone()).expect("served");
-    let address = server.address();
-    let get = |path: &str| {
-        answer(
-            address,
-            format!("GET {path} HTTP/1.1\r\nHost: tejidos.local\r\n\r\n").as_bytes(),
-        )
-    };
-    let status = |answer: &[u8]| String::from_utf8_lossy(answer).split(' ').nth(1).map(str::to_owned);
-    assert_eq!(status(&get("/root")).as_deref(), Some("404"), "before there is a root");
-    served.set(root.der());
-    let answered = get("/root");
-    let text = String::from_utf8_lossy(&answered).into_owned();
-    assert!(text.starts_with("HTTP/1.1 200 OK\r\n"), "{text}");
-    assert!(text.contains("Content-Type: application/x-x509-ca-cert\r\n"));
-    assert!(answered.ends_with(root.der()));
-    for path in [
-        "/",
-        "/guide",
-        "/root/",
-        "/ROOT",
-        "/root/../key",
-        "//root",
-        "http://tejidos.local/root",
-        "*",
-    ] {
-        let answered = get(path);
-        assert_eq!(status(&answered).as_deref(), Some("404"), "{path}");
-        assert!(
-            !String::from_utf8_lossy(&answered).contains("Location"),
-            "no redirection"
-        );
-    }
-    let posted = answer(address, b"POST /root HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc");
-    assert_eq!(status(&posted).as_deref(), Some("405"));
-    // The first bytes of TLS, and a head without an end.
-    assert_eq!(
-        answer(address, b"\x16\x03\x01\x02\x00\x01\x00\r\n\r\n")[..13],
-        b"HTTP/1.1 400 "[..]
-    );
-    assert!(answer(address, &vec![b'a'; LONGEST_REQUEST]).is_empty());
-}
-
-#[test]
-fn net_4_5_many_connections_leave_the_server_whole_and_it_closes_its_port() {
-    let served = ServedRoot::default();
-    served.set(root_of(&installation()).der());
-    let server = RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served).expect("served");
-    let address = server.address();
-    let held: Vec<TcpStream> = (0..40)
-        .map(|_| TcpStream::connect(address).expect("connected"))
-        .collect();
-    std::thread::sleep(Duration::from_millis(500));
-    drop(held);
-    std::thread::sleep(Duration::from_millis(500));
-    assert!(answer(address, b"GET /root HTTP/1.1\r\n\r\n").starts_with(b"HTTP/1.1 200 "));
-    drop(server);
-    assert!(TcpStream::connect(address).is_err(), "its port is closed");
-}
-
-#[test]
-fn net_4_5_what_each_request_is_answered() {
-    let root = |is_head| Reply::Root { is_head };
-    for (line, reply) in [
-        ("GET /root HTTP/1.1\r\n", root(false)),
-        ("GET /root?a=1 HTTP/1.0\r\n", root(false)),
-        ("HEAD /root HTTP/1.1\r\n", root(true)),
-        ("GET /root", Reply::Malformed),
-        ("GET  /root HTTP/1.1\r\n", Reply::Malformed),
-        ("GET /root HTTP/2\r\n", Reply::Malformed),
-        ("GET /root HTTP/1.1 x\r\n", Reply::Malformed),
-        ("get /root HTTP/1.1\r\n", Reply::NotAllowed),
-        ("OPTIONS * HTTP/1.1\r\n", Reply::NotAllowed),
-        ("CONNECT example.com:443 HTTP/1.1\r\n", Reply::NotAllowed),
-        ("", Reply::Malformed),
-    ] {
-        assert_eq!(reply_to(line.as_bytes()), reply, "{line}");
-    }
-}
-
-/// An invented computer with an installation that other devices use.
-struct Invented {
-    clock: ManualClock,
-    network: SimulatedNetwork,
-    interfaces: SimulatedInterfaces,
-    ports: SimulatedPorts,
-    updater: Arc<Heard>,
-    helper: Arc<Heard>,
-}
-
-/// The five names on the network with `address`.
-const fn all_at(address: Ipv4Addr) -> Publication {
-    Publication::On {
-        address,
-        published: 5,
-        taken: Vec::new(),
-    }
-}
-
-fn adapter(address: IpAddr) -> Interface {
-    Interface {
-        name: "eth0".into(),
-        index: 2,
-        kind: InterfaceKind::Physical,
-        addresses: vec![address],
-        way_out: Some(100),
-    }
-}
-
-impl Invented {
-    fn new() -> Self {
-        let clock = ManualClock::at(now());
-        let interfaces = SimulatedInterfaces::default();
-        interfaces.set(vec![adapter(OWN.into())]);
-        Self {
-            network: SimulatedNetwork::default(),
-            ports: SimulatedPorts::default(),
-            updater: updater(&clock),
-            helper: helper(&root_of(&installation())),
-            interfaces,
-            clock,
-        }
-    }
-
-    fn doors(&self) -> NetworkDoors {
-        let network = self.network.clone();
-        let publisher = move |installation: &InstallationName| {
-            Publisher::new(installation, Box::new(network.clone()), Box::new(network.clone()))
-        };
-        NetworkDoors {
-            issuing: self.helper.clone(),
-            interfaces: Arc::new(self.interfaces.clone()),
-            publisher: Arc::new(publisher),
-            has_own_responder: Arc::new(|| true),
-            ports: Arc::new(self.ports.clone()),
-            trusted: Arc::new(ornis_certificates::KnownRoots::default()),
-            root: (Ipv4Addr::LOCALHOST, 0).into(),
-        }
-    }
-
-    fn office(&self) -> Office {
-        let services = Services {
-            layout: Layout::linux(Path::new("/absent")),
-            manager: Arc::new(SimulatedServices::default()),
-        };
-        Office {
-            services,
-            updater: self.updater.clone(),
-        }
-    }
-
-    fn watch(&self, configuration: &str) -> NetworkWatch {
-        NetworkWatch::new(
-            address_of(configuration).expect("an address"),
-            self.office(),
-            self.doors(),
-            Arc::new(self.clock.clone()),
-            Arc::new(self.clock.clone()),
-            Arc::new(CountingRandomness::starting_at(0)),
-        )
-    }
-
-    fn follower(&self) -> Follower {
-        Follower::new(
-            Arc::new(self.interfaces.clone()),
-            (self.doors().publisher)(&installation()),
-            Arc::new(self.clock.clone()),
-        )
-    }
-
-    fn heard(&self) -> Vec<IpAddr> {
-        let mut heard: Vec<IpAddr> = ServiceName::all(&installation())
-            .iter()
-            .flat_map(|name| self.network.heard(&name.host()))
-            .collect();
-        heard.dedup();
-        heard
-    }
 }
 
 /// Look until `is_there` accepts the changes: the names are published by another thread.
@@ -441,6 +252,71 @@ fn net_4_5_the_root_that_is_served_is_that_of_the_authority() {
     let text: Value = serde_json::from_slice(&text).expect("JSON");
     let root = Certificate::from_pem(text["authority"]["root"].as_str().expect("a root")).expect("a root");
     assert_eq!(&answered[found + 4..], root.der());
+}
+
+/// The guide beside the root, without the stylesheet of the console.
+fn guide() -> Guide {
+    Guide::new(&Catalogs::read().expect("the catalogs"), "")
+}
+
+/// A port of this computer that nobody has now.
+fn free_port() -> SocketAddr {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    listener.local_addr().expect("an address")
+}
+
+#[test]
+fn net_4_5_the_program_serves_the_guide_beside_the_root() {
+    let invented = Invented::new();
+    let folders = folders("network-guide", Some(FOR_OTHERS));
+    let mut doors = invented.doors();
+    doors.root = free_port();
+    let root = doors.root;
+    let program = Program {
+        office: Some(invented.office()),
+        network: Some(doors),
+        ..Program::new()
+    };
+    let asks = async move {
+        for _ in 0..200 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            if TcpStream::connect(root).is_ok() {
+                break;
+            }
+        }
+        for path in ["/root", "/guide"] {
+            let answered = answer(root, format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes());
+            assert!(answered.starts_with(b"HTTP/1.1 200 "), "{path}");
+        }
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+    let (code, _) = runtime.expect("a runtime").block_on(program.run(&folders, "en", asks));
+    assert_eq!(code, 0);
+}
+
+#[test]
+fn net_2_6_4_the_watch_says_that_the_address_changed_only_while_other_devices_use_it() {
+    let invented = Invented::new();
+    let clocks = (Arc::new(invented.clock.clone()), Arc::new(invented.clock.clone()));
+    let interfaces = Arc::new(invented.interfaces.clone());
+    let assistant = NamesAssistant::open(Arc::new(SimulatedDisk::new()), interfaces, (clocks.0, clocks.1));
+    let assistant = assistant.expect("read");
+    assert!(assistant.show(OWN).expect("kept"));
+    invented
+        .interfaces
+        .set(vec![adapter(Ipv4Addr::new(192, 168, 1, 77).into())]);
+    let (others, itself) = (FOR_OTHERS, FOR_ITSELF);
+    let [mut for_others, mut for_itself] =
+        [others, itself].map(|configuration| invented.watch(configuration).helping(assistant.clone(), guide()));
+    for_others.look();
+    invented.clock.advance(Duration::from_secs(600));
+    let cause = Cause::NamesAddressChanged {
+        address: "192.168.1.77".into(),
+    };
+    assert!(for_others.look().contains(&Change::Found(cause.clone())));
+    let changes = for_itself.look();
+    let is_same = |change: &Change| matches!(change, Change::Solved(other) if other.is_same(&cause));
+    assert!(changes.iter().any(is_same) && !changes.contains(&Change::Found(cause.clone())));
 }
 
 #[test]

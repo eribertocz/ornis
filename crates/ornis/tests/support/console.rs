@@ -24,6 +24,7 @@ use ornis::console::{
 };
 use ornis::disks::SimulatedDisks;
 use ornis::identity::PeopleWatch;
+use ornis::network::NamesAssistant;
 use ornis::restore::Desk as Restores;
 use ornis::seals::{RunningSeals, SealDoors, SealWishes, SimulatedSealFolders, StampsFile, StoredRoots};
 use ornis::settings::Settings;
@@ -35,6 +36,7 @@ use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
 use ornis_durable::{Disk, FileName, MemoryLog};
 use ornis_local_call::{CallError, Caller};
+use ornis_names::SimulatedInterfaces;
 use ornis_notices::{Cause, MemoryMail, Person, Role, Viewer};
 use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_seals::{NoAnswer, SimulatedTimeStamping};
@@ -82,6 +84,8 @@ pub struct Bench {
     kept: (BegunTasks, Arc<Shown>, Restores),
     /// The disks that a person may choose, and what its folder for the seals has.
     pub disks: SimulatedDisks,
+    /// The adapters of the computer, whose address the names give.
+    pub interfaces: SimulatedInterfaces,
     pub folders: SimulatedSealFolders,
     /// The time-stamping services that were asked.
     pub stamping: SimulatedTimeStamping,
@@ -253,6 +257,9 @@ impl Bench {
             randomness: Arc::new(SystemRandomness),
             updater: office.updater.clone(),
         };
+        let interfaces = SimulatedInterfaces::default();
+        let clocks = (Arc::new(clock.clone()) as _, Arc::new(clock.clone()) as _);
+        let names = NamesAssistant::open(engine.disk.clone(), Arc::new(interfaces.clone()), clocks).expect("read");
         let behind = Behind {
             doors: Surroundings {
                 clock: Arc::new(clock.clone()),
@@ -290,6 +297,7 @@ impl Bench {
             }),
             settings,
             issuing: Some(Arc::new(Root::new(&clock))),
+            names: Some(names),
             disks: Arc::new(disks.clone()),
             assistance: running.assistance(kept.2),
             mail: has_mail(&world).then(|| Arc::new(mail.clone()) as _),
@@ -315,6 +323,7 @@ impl Bench {
             state,
             log,
             disks,
+            interfaces,
             folders,
             kept: outlives,
             host: host.to_owned(),

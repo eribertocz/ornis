@@ -6,6 +6,8 @@
 
 /** The longest value shown inside a sentence. */
 export const LONGEST_VALUE = 200;
+/** The longest line of a terminal: with names of the longest installation it has fewer than 1000. */
+export const LONGEST_LINE = 1000;
 
 const LINE_ENDS = /\r\n?|\n/g;
 const CONTROLS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g;
