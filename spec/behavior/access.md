@@ -131,6 +131,8 @@ ACS-5 applies instead.
   2. where a mail server is configured, every administrator, the one who acted included, and the person whom it concerns receive a mail (`mail.action`). It holds no link. A change of the mail server is sent
      through the old one first.
   It is sent after the action is done, and a mail that fails never stops nor undoes one.
+  Of the settings, `setting.changed` of `backup.folder`, `backup.daily_kept`, `backup.weekly_kept` and `seals.outside_copy` tells it, and so does `choice.not_wanted` of the outside copy of the seals, whichever page it came from. Keeping more backups tells it too: who reads it loses nothing. One order that changes two settings tells both. The notice, the mail and the page of the record say `{item}` with the words of `console.item.*`, never with the key of the configuration.
+  An uninstall tells it when it is asked for (`uninstall.requested`), because afterwards nobody can be told.
 - **ACS-3.8.** **Review.** Every 182 days [Default] the console shows every administrator the list
   of administrators with "Change" for each and "Keep them all" for the list; the notice stays until one administrator
   answers. An administrator who has not signed in for 90 days [Default] gives a lasting notice to
@@ -187,6 +189,8 @@ ACS-5 applies instead.
   required, its mail address optional. With the local authority, what is copied or sent has first the
   address of the guide that prepares a device, its fingerprint (NET-2.4) and then the link: a device that does not
   trust the certificate cannot open the link without a warning.
+  *The mail* is `mail.invitation`, or `mail.registration` for the link of ACS-6.5, each with its subject. With the local authority, `mail.link.guide` is a paragraph of its own before it. It goes to the address of
+  that person only, never to an administrator, and no log, notice nor record holds its content. When the mail cannot be sent, the link is given on the screen all the same, and the page does not say that it was sent.
 - **ACS-6.3.** Removing a person keeps every record that names it: audit, receipts and history are
   never rewritten.
 - **ACS-6.4.** **A lost device.** "People and roles" removes one passkey of a person, ends its
@@ -256,12 +260,14 @@ ACS-5 applies instead.
 | 15 | Token without a groups claim | No role | ACS-2.3 |
 | 16 | Removed person re-invited | New subject; old records untouched | ACS-1.3, ACS-6.3 |
 | 17 | Each action of ACS-3.5, two administrators, mail configured | Mail to both; notice to the one who did not act; one entry of the record | ACS-3.7 |
+| 17a | The folder of the backups changed, the outside copy of the seals turned off and an uninstall asked for, two administrators, mail configured | As in 17, each one | ACS-3.7 |
 | 17b | The QR code of an invitation read with a phone, and read again after its use | The person registers its passkey; `ORN_IDP_LINK_USED` | ACS-6.2 |
 | 17c | A person who is not technical invites another, on a computer and a phone, without help | The actions of ACS-6.6 are counted, none more; both end inside Ornis | ACS-6.6 |
 | 17d | The provider's page closed, or "skip" pressed, before the passkey is made | "Try again" works in the same browser | ACS-6.6, IDP-8.5 |
 | 17e | Two persons with the same name; a name in another alphabet | Two user names, both accepted | ACS-6.6 |
 | 17f | A pending invitation opened again; a new one created; the first link then used | The link is shown nowhere; the first answers `ORN_IDP_LINK_EXPIRED` | ACS-6.2 |
 | 17g | Every QR code in the four themes, read by a program from an image of the screen | Each one is read; never two on one page | ACS-6.2 |
+| 17h | An invitation and a new registration sent by mail, with the local authority and with an own domain; the mail server refuses it | The guide and its fingerprint first, then the link; only the link; the link on the screen, and nothing says that it was sent | ACS-6.2, ACS-6.5 |
 | 18 | One passkey of two removed | The other works; sessions ended | ACS-6.4 |
 | 19 | An administrator registers with a link another administrator asked for | No administrator role until confirmed; both told; record names who asked | ACS-6.5 |
 | 20 | Two administrators after a change of address | The one who confirmed it keeps the role and confirms the other | ACS-6.5 |
