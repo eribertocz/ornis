@@ -30,7 +30,7 @@
       <section class="stack-8">
         <h2>{$texts.say("names.still")}</h2>
         <p>{$texts.say("names.choose")}</p>
-        <ul>
+        <ul class="rows">
           <NavigationRow icon="laptop" title={$texts.say("names.a-computer")} hint={$texts.say("names.a-computer-hint")} to={PATHS.namesComputer} />
           <NavigationRow icon="smartphone" title={$texts.say("names.a-phone")} hint={$texts.say("names.a-phone-hint")} to={PATHS.namesRouter} />
         </ul>
