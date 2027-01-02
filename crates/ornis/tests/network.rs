@@ -7,30 +7,25 @@
 
 #[path = "support/callers.rs"]
 mod callers;
+#[path = "support/invented.rs"]
+mod invented;
 mod support;
 
-use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, address_of, helper, installation, now, root_of, task, updater};
-use ornis::network::names::{Follower, LOOK};
-use ornis::network::{Change, NamesAssistant, NetworkDoors, NetworkWatch};
-use ornis::office::Office;
-use ornis::service_watch::Services;
+use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, installation, now, task, updater};
+use invented::{Invented, adapter, all_at};
+use ornis::network::guide::Guide;
+use ornis::network::names::LOOK;
+use ornis::network::{Change, NamesAssistant, NetworkWatch};
 use ornis_authority::Certificate;
-use ornis_clock::ManualClock;
+use ornis_catalog::Catalogs;
 use ornis_durable::SimulatedDisk;
 use ornis_local_call::{CallError, Caller};
-use ornis_module::Layout;
-use ornis_names::{
-    InstallationName, Interface, InterfaceKind, Publication, Publisher, Service, ServiceName, SimulatedInterfaces,
-    SimulatedNetwork,
-};
+use ornis_names::{Service, ServiceName};
 use ornis_notices::{Board, Cause, CertificateLevel, Severity};
-use ornis_ports::{Holder, SimulatedPorts};
-use ornis_random::CountingRandomness;
-use ornis_services::SimulatedServices;
+use ornis_ports::Holder;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
-use std::path::Path;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use support::{Program, folders, notices};
@@ -42,106 +37,6 @@ fn answer(address: SocketAddr, request: &[u8]) -> Vec<u8> {
     let mut answer = Vec::new();
     let _until_the_end = connection.read_to_end(&mut answer);
     answer
-}
-
-/// An invented computer with an installation that other devices use.
-struct Invented {
-    clock: ManualClock,
-    network: SimulatedNetwork,
-    interfaces: SimulatedInterfaces,
-    ports: SimulatedPorts,
-    updater: Arc<Heard>,
-    helper: Arc<Heard>,
-}
-
-/// The five names on the network with `address`.
-const fn all_at(address: Ipv4Addr) -> Publication {
-    Publication::On {
-        address,
-        published: 5,
-        taken: Vec::new(),
-    }
-}
-
-fn adapter(address: IpAddr) -> Interface {
-    Interface {
-        name: "eth0".into(),
-        index: 2,
-        kind: InterfaceKind::Physical,
-        addresses: vec![address],
-        way_out: Some(100),
-    }
-}
-
-impl Invented {
-    fn new() -> Self {
-        let clock = ManualClock::at(now());
-        let interfaces = SimulatedInterfaces::default();
-        interfaces.set(vec![adapter(OWN.into())]);
-        Self {
-            network: SimulatedNetwork::default(),
-            ports: SimulatedPorts::default(),
-            updater: updater(&clock),
-            helper: helper(&root_of(&installation())),
-            interfaces,
-            clock,
-        }
-    }
-
-    fn doors(&self) -> NetworkDoors {
-        let network = self.network.clone();
-        let publisher = move |installation: &InstallationName| {
-            Publisher::new(installation, Box::new(network.clone()), Box::new(network.clone()))
-        };
-        NetworkDoors {
-            issuing: self.helper.clone(),
-            interfaces: Arc::new(self.interfaces.clone()),
-            publisher: Arc::new(publisher),
-            has_own_responder: Arc::new(|| true),
-            ports: Arc::new(self.ports.clone()),
-            trusted: Arc::new(ornis_certificates::KnownRoots::default()),
-            root: (Ipv4Addr::LOCALHOST, 0).into(),
-        }
-    }
-
-    fn office(&self) -> Office {
-        let services = Services {
-            layout: Layout::linux(Path::new("/absent")),
-            manager: Arc::new(SimulatedServices::default()),
-        };
-        Office {
-            services,
-            updater: self.updater.clone(),
-        }
-    }
-
-    fn watch(&self, configuration: &str) -> NetworkWatch {
-        NetworkWatch::new(
-            address_of(configuration).expect("an address"),
-            self.office(),
-            self.doors(),
-            Arc::new(self.clock.clone()),
-            Arc::new(self.clock.clone()),
-            Arc::new(CountingRandomness::starting_at(0)),
-        )
-    }
-
-    fn follower(&self) -> Follower {
-        Follower::new(
-            Arc::new(self.interfaces.clone()),
-            (self.doors().publisher)(&installation()),
-            Arc::new(self.clock.clone()),
-        )
-    }
-
-    fn heard(&self) -> Vec<IpAddr> {
-        let mut heard: Vec<IpAddr> = ServiceName::all(&installation())
-            .iter()
-            .flat_map(|name| self.network.heard(&name.host()))
-            .collect();
-        heard.dedup();
-        heard
-    }
 }
 
 /// Look until `is_there` accepts the changes: the names are published by another thread.
@@ -359,6 +254,46 @@ fn net_4_5_the_root_that_is_served_is_that_of_the_authority() {
     assert_eq!(&answered[found + 4..], root.der());
 }
 
+/// The guide beside the root, without the stylesheet of the console.
+fn guide() -> Guide {
+    Guide::new(&Catalogs::read().expect("the catalogs"), "")
+}
+
+/// A port of this computer that nobody has now.
+fn free_port() -> SocketAddr {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    listener.local_addr().expect("an address")
+}
+
+#[test]
+fn net_4_5_the_program_serves_the_guide_beside_the_root() {
+    let invented = Invented::new();
+    let folders = folders("network-guide", Some(FOR_OTHERS));
+    let mut doors = invented.doors();
+    doors.root = free_port();
+    let root = doors.root;
+    let program = Program {
+        office: Some(invented.office()),
+        network: Some(doors),
+        ..Program::new()
+    };
+    let asks = async move {
+        for _ in 0..200 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            if TcpStream::connect(root).is_ok() {
+                break;
+            }
+        }
+        for path in ["/root", "/guide"] {
+            let answered = answer(root, format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes());
+            assert!(answered.starts_with(b"HTTP/1.1 200 "), "{path}");
+        }
+    };
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+    let (code, _) = runtime.expect("a runtime").block_on(program.run(&folders, "en", asks));
+    assert_eq!(code, 0);
+}
+
 #[test]
 fn net_2_6_4_the_watch_says_that_the_address_changed_only_while_other_devices_use_it() {
     let invented = Invented::new();
@@ -372,7 +307,7 @@ fn net_2_6_4_the_watch_says_that_the_address_changed_only_while_other_devices_us
         .set(vec![adapter(Ipv4Addr::new(192, 168, 1, 77).into())]);
     let (others, itself) = (FOR_OTHERS, FOR_ITSELF);
     let [mut for_others, mut for_itself] =
-        [others, itself].map(|configuration| invented.watch(configuration).with(assistant.clone()));
+        [others, itself].map(|configuration| invented.watch(configuration).helping(assistant.clone(), guide()));
     for_others.look();
     invented.clock.advance(Duration::from_secs(600));
     let cause = Cause::NamesAddressChanged {

@@ -7,6 +7,7 @@ use crate::console::{Assistance, ConsolePart, Sealing, Started as OfConsole};
 use crate::identity::{CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, Places};
 use crate::language;
 use crate::memory_watch::MemoryWatch;
+use crate::network::guide::Guide;
 use crate::network::{NetworkDoors, RunningNetwork};
 use crate::office::{Office, is_unsettled};
 use crate::opening;
@@ -177,8 +178,9 @@ async fn run_once(
     };
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
+    let guide = Guide::new(&output.catalogs, &parts.console.files.stylesheet());
     let (domain, names) = (&people.assistants.domain, people.assistants.names.clone());
-    let network = RunningNetwork::start(&configuration, parts, domain.as_ref(), names);
+    let network = RunningNetwork::start(&configuration, parts, domain.as_ref(), names.zip(Some(guide)));
     parts.restores.put(restores_of(folders, parts, &engine).ok().flatten());
     let openings = opening::openings_of(folders, parts, &engine).ok().flatten();
     parts.openings.put(openings);

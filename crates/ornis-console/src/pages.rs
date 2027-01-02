@@ -9,6 +9,8 @@ use ornis_random::TaskIdentifier;
 
 const HTML: &str = "text/html; charset=utf-8";
 const TITLE: &str = "Ornis";
+/// The mark in one ink, for high contrast and for paper, which takes the color of the text and so is no file.
+const INK: &str = include_str!("../../../spec/behavior/brand/ornis-mark-ink.svg");
 
 /// Writes them in the language of the browser that asked.
 pub(crate) struct Pages<'a> {
@@ -80,7 +82,8 @@ impl<'a> Pages<'a> {
         };
         let grounds = [("on-light", "ornis-mark"), ("on-dark", "ornis-mark-dark")];
         let drawings: Option<String> = grounds.into_iter().map(drawing).collect();
-        let logo = drawings.map(|both| format!(r#"<span class="logo large" aria-hidden="true">{both}</span>"#));
+        let ink = INK.trim().replacen("<svg ", r#"<svg class="ink" "#, 1);
+        let logo = drawings.map(|both| format!(r#"<span class="logo large" aria-hidden="true">{both}{ink}</span>"#));
         format!(
             r#"<p class="brand" translate="no">{}{TITLE}</p>"#,
             logo.unwrap_or_default()

@@ -85,3 +85,20 @@ test("net_4_5 the guide is accessible and fits every width", async ({ browser, n
   }
   await context.close();
 });
+
+test("exp_7_7 a page without the script has one logo, in one ink with high contrast, with the colors of the system and on paper", async ({ browser, network }) => {
+  const looks = [[{}, "on-light"], [{ colorScheme: "dark" }, "on-dark"], [{ contrast: "more" }, "ink"], [{ contrast: "more", colorScheme: "dark" }, "ink"],
+    [{ forcedColors: "active", colorScheme: "dark" }, "ink"], [{ media: "print" }, "ink"], [{ media: "print", colorScheme: "dark" }, "ink"]];
+  const context = await browser.newContext({ proxy: { server: network.address }, ignoreHTTPSErrors: true });
+  const page = await context.newPage();
+  await page.route(PROGRAM, (route) => route.abort());
+  for (const address of ["http://acme.example/guide", `${network.origin}/`, `${network.origin}/signed-in?state=x&code=y`]) {
+    await page.goto(address);
+    for (const [asked, drawing] of looks) {
+      await page.emulateMedia({ media: null, colorScheme: null, contrast: null, forcedColors: null, ...asked });
+      const shown = await page.locator(".logo > *").evaluateAll((all) => all.filter((one) => one.checkVisibility()).map((one) => one.getAttribute("class")));
+      expect(shown, `${address} ${JSON.stringify(asked)}`).toEqual([drawing]);
+    }
+  }
+  await context.close();
+});

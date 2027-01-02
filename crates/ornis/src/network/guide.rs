@@ -4,7 +4,7 @@
 
 use aws_lc_rs::digest::{SHA256, digest};
 use ornis_authority::ROOT_PATH;
-use ornis_catalog::{Catalog, CatalogError, Catalogs, Key, Language, Message};
+use ornis_catalog::{Catalog, Catalogs, Key, Language, Message};
 use ornis_identity::encoding::base64;
 use std::collections::BTreeMap;
 
@@ -19,6 +19,10 @@ const MARK: [(&str, &str); 2] = [
         include_str!("../../../../spec/behavior/brand/ornis-mark-dark.svg"),
     ),
 ];
+/// The same in one ink, for high contrast and for paper.
+const INK: &str = include_str!("../../../../spec/behavior/brand/ornis-mark-ink.svg");
+/// The icon of the button that downloads, as the console draws it.
+const DOWNLOAD: &str = r#"<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>"#;
 /// What the folded steps of Windows show beside its words, as the console draws it.
 const ARROW: &str = r#"<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>"#;
 
@@ -60,7 +64,7 @@ fn list(catalog: &Catalog, steps: &[Step]) -> String {
     let say = |key| text(catalog, key);
     let paragraph = |key| format!("<p>{}</p>", say(key));
     let download = format!(
-        r#"<div><a class="button primary" href="{ROOT_PATH}"><span class="words">{}</span></a></div>"#,
+        r#"<div><a class="button primary" href="{ROOT_PATH}">{DOWNLOAD}<span class="words">{}</span></a></div>"#,
         say(Key::GUIDE_DOWNLOAD_BUTTON)
     );
     let mut list = step(&say(Key::GUIDE_DOWNLOAD), &download);
@@ -83,26 +87,25 @@ fn page(catalog: &Catalog, language: Language, styles: &str) -> String {
     );
     format!(
         r#"<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>{title} · Ornis</title><style>{styles}</style></head><body><main class="still"><div class="stack-24"><p class="brand" translate="no"><span class="logo large" aria-hidden="true">{}</span>Ornis</p><div class="stack-4"><h1>{title}</h1><p class="muted">{lead}</p></div>{systems}</div></main></body></html>"#,
-        marks.concat()
+        marks.concat() + &INK.trim().replacen("<svg ", r#"<svg class="ink" "#, 1)
     )
 }
 
 impl Guide {
-    /// The guide with `styles`, the stylesheet of the console.
-    pub fn new(styles: &str) -> Result<Self, CatalogError> {
-        let catalogs = Catalogs::read()?;
+    /// The guide in the languages of `catalogs` with `styles`, the stylesheet of the console.
+    pub fn new(catalogs: &Catalogs, styles: &str) -> Self {
         let pages = Language::all().filter_map(|language| {
             let catalog = catalogs.of(language)?;
             Some((language, page(catalog, language, styles).into_bytes()))
         });
         let style = base64(digest(&SHA256, styles.as_bytes()).as_ref());
-        Ok(Self {
+        Self {
             pages: pages.collect(),
             headers: format!(
                 "Content-Security-Policy: default-src 'none'; style-src 'sha256-{style}'; base-uri 'none'; \
                  form-action 'none'; frame-ancestors 'none'\r\nReferrer-Policy: no-referrer\r\nVary: Accept-Language\r\n"
             ),
-        })
+        }
     }
 
     /// The headers of its own.

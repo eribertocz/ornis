@@ -9,8 +9,10 @@ use crate::state::State;
 use ornis_clock::{HourOfDay, Zone};
 use ornis_configuration::Configuration;
 use ornis_schedule::QuietTime;
-use std::sync::Arc;
 use std::time::SystemTime;
+
+/// What helps a device: the assistant of names and the guide.
+pub type Help = (NamesAssistant, Guide);
 
 /// The watch of the address in its thread, and what follows it.
 pub struct RunningNetwork {
@@ -22,16 +24,16 @@ pub struct RunningNetwork {
 impl RunningNetwork {
     /// The network of `configuration`, when it has an address and the office door.
     ///
-    /// The names that a person adds by hand are watched with `assistant`.
+    /// A device that does not find Ornis, or that trusts nothing yet, has `help`.
     pub fn start(
         configuration: &Configuration,
         parts: &Parts,
         domain: Option<&OwnDomain>,
-        assistant: Option<NamesAssistant>,
+        help: Option<Help>,
     ) -> Option<Self> {
         let office = parts.office.clone()?;
         Some(Self {
-            watch: watch(configuration, parts, domain, assistant)?,
+            watch: watch(configuration, parts, domain, help)?,
             restarts: Restarts::new(office, parts.randomness.clone()),
             hour: configuration.quiet_hour,
         })
@@ -55,7 +57,7 @@ fn watch(
     configuration: &Configuration,
     parts: &Parts,
     own: Option<&OwnDomain>,
-    assistant: Option<NamesAssistant>,
+    help: Option<Help>,
 ) -> Option<Background> {
     let (office, doors) = (parts.office.clone()?, parts.network.clone()?);
     let (clock, randomness) = (parts.clock.clone(), parts.randomness.clone());
@@ -72,13 +74,9 @@ fn watch(
     let address = Address::of(configuration)?;
     let monotonic = parts.monotonic.clone();
     let watch = NetworkWatch::new(address, office, doors, clock, monotonic, randomness);
-    let watch = match assistant {
-        Some(assistant) => watch.with(assistant),
+    let watch = match help {
+        Some((assistant, guide)) => watch.helping(assistant, guide),
         None => watch,
-    };
-    let watch = match Guide::new(&parts.console.files.stylesheet()) {
-        Ok(guide) => watch.guided_by(Arc::new(guide)),
-        Err(_) => watch,
     };
     start(watch).ok()
 }

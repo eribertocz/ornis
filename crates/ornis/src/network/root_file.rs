@@ -8,13 +8,13 @@ pub use crate::network::root_request::{GUIDE_PATH, LONGEST_REQUEST, Reply, reply
 use ornis_authority::CERTIFICATE_TYPE;
 use ornis_clock::Deadline;
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpListener};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, JoinHandle};
 use std::time::Duration;
 
-/// The longest time that one device may take.
+/// The longest time that one device may take to ask, and then to receive the whole answer.
 const LIMIT: Duration = Duration::from_secs(5);
 /// How many devices are answered at the same time.
 const DEVICES: usize = 32;
@@ -95,6 +95,21 @@ fn written(reply: Reply, root: &[u8], guide: Option<&Guide>) -> (Vec<u8>, bool) 
     let found = found.filter(|_| !root.is_empty());
     let is_file = found.as_ref().is_some_and(|found| !found.is_head);
     (found.unwrap_or(Written::empty("404 Not Found")).bytes(), is_file)
+}
+
+/// Give all of `answer` to `write`, which takes a part of it in the time that is left until `end`: a device that reads slowly
+/// holds its place no longer than that.
+fn give(answer: &[u8], end: &Deadline, mut write: impl FnMut(&[u8], Duration) -> io::Result<usize>) -> io::Result<()> {
+    let mut rest = answer;
+    while !rest.is_empty() {
+        let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
+        let taken = write(rest, left)?;
+        rest = rest
+            .get(taken..)
+            .filter(|_| taken > 0)
+            .ok_or(io::ErrorKind::WriteZero)?;
+    }
+    Ok(())
 }
 
 /// What is told when another device arrives.
@@ -191,6 +206,27 @@ impl Drop for Place {
     }
 }
 
+/// Read what `device` asks through `connection`, and answer it from `root`.
+fn answer_to((mut connection, device): (TcpStream, IpAddr), root: &ServedRoot) {
+    let end = Deadline::after(LIMIT);
+    let asked = head(|part| {
+        let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
+        connection.set_read_timeout(Some(left))?;
+        connection.read(part)
+    });
+    let Some(asked) = asked else { return };
+    let (answer, is_file) = written(reply_to(&asked), &root.get(), root.guide.as_deref());
+    // A device that went away needs no answer.
+    let given = give(&answer, &Deadline::after(LIMIT), |part, left| {
+        connection.set_write_timeout(Some(left))?;
+        connection.write(part)
+    });
+    let own = connection.local_addr();
+    if given.is_ok() && is_file && own.is_ok_and(|own| is_another(device, own.ip())) {
+        root.arrive();
+    }
+}
+
 /// The server of both files, which closes its port when it is dropped.
 pub struct RootServer {
     address: SocketAddr,
@@ -209,7 +245,7 @@ impl RootServer {
         let accept = move || {
             let devices = Devices::default();
             while !ended.load(Ordering::Acquire) {
-                let Ok((mut connection, device)) = listener.accept() else {
+                let Ok((connection, device)) = listener.accept() else {
                     std::thread::sleep(PAUSE);
                     continue;
                 };
@@ -221,23 +257,7 @@ impl RootServer {
                 let root = root.clone();
                 // A thread that the system does not give closes the connection and frees its place.
                 let _started = Builder::new().name("root-answer".to_owned()).spawn(move || {
-                    let end = Deadline::after(LIMIT);
-                    let asked = head(|part| {
-                        let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
-                        connection.set_read_timeout(Some(left))?;
-                        connection.read(part)
-                    });
-                    if let Some(asked) = asked {
-                        let _limited = connection.set_write_timeout(Some(LIMIT));
-                        let (answer, is_file) = written(reply_to(&asked), &root.get(), root.guide.as_deref());
-                        // A device that went away needs no answer.
-                        let is_sent = connection.write_all(&answer).is_ok();
-                        let own = connection.local_addr();
-                        let is_another = own.is_ok_and(|own| is_another(device.ip(), own.ip()));
-                        if is_sent && is_another && is_file {
-                            root.arrive();
-                        }
-                    }
+                    answer_to((connection, device.ip()), &root);
                     drop(place);
                 });
             }
@@ -279,6 +299,31 @@ mod tests {
         assert_eq!(held.len(), DEVICES);
         drop(held);
         assert!(devices.list().is_empty() && devices.place(at(1)).is_some());
+    }
+
+    #[test]
+    fn net_4_5_a_device_that_reads_slowly_has_one_limit_for_the_whole_answer() {
+        let answer = vec![b'a'; 10_000];
+        let (mut given, mut lefts) = (Vec::new(), Vec::new());
+        let whole = give(&answer, &Deadline::after(LIMIT), |part, _| {
+            let taken = part.len().min(3_000);
+            given.extend_from_slice(&part[..taken]);
+            Ok(taken)
+        });
+        assert!(whole.is_ok() && given == answer);
+        // One byte each time, always inside the limit of one write.
+        let slow = give(&answer, &Deadline::after(Duration::from_millis(50)), |_, left| {
+            lefts.push(left);
+            std::thread::sleep(Duration::from_millis(5));
+            Ok(1)
+        });
+        assert_eq!(slow.map_err(|error| error.kind()), Err(io::ErrorKind::TimedOut));
+        assert!(
+            lefts.len() <= 11 && lefts.is_sorted_by(|one, next| one >= next),
+            "{lefts:?}"
+        );
+        let gone = give(&answer, &Deadline::after(LIMIT), |_, _| Ok(0));
+        assert_eq!(gone.map_err(|error| error.kind()), Err(io::ErrorKind::WriteZero));
     }
 
     #[test]

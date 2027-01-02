@@ -11,7 +11,7 @@ use callers::{installation, root_of};
 use ornis::network::guide::Guide;
 use ornis::network::root_file::{LONGEST_REQUEST, Reply, RootServer, ServedRoot, reply_to};
 use ornis_authority::{fingerprint_text, sha256_fingerprint};
-use ornis_catalog::Language;
+use ornis_catalog::{Catalogs, Language};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::Arc;
@@ -126,7 +126,7 @@ fn net_4_5_what_each_request_is_answered() {
 
 /// A server with the root of an invented installation and its guide.
 fn guided(styles: &str) -> (RootServer, ServedRoot) {
-    let guide = Guide::new(styles).expect("the catalogs");
+    let guide = Guide::new(&Catalogs::read().expect("the catalogs"), styles);
     let served = ServedRoot::default().guided_by(Arc::new(guide));
     let server = RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served.clone()).expect("served");
     (server, served)
@@ -219,7 +219,7 @@ fn net_4_5_and_net_2_4_the_guide_has_no_script_no_fingerprint_and_nothing_of_ano
 
 #[test]
 fn net_2_4_case_15_the_guide_says_to_compare_the_code_of_elsewhere_and_to_stop() {
-    let guide = Guide::new("").expect("the catalogs");
+    let guide = Guide::new(&Catalogs::read().expect("the catalogs"), "");
     for (code, stop, elsewhere) in [
         (
             "en",

@@ -13,10 +13,13 @@ mod computers;
 
 use callers::{FOR_ITSELF, FOR_OTHERS, Heard, address_of, helper, installation, now, root_of, updater};
 use computers::{ADAPTER, Computers, OTHER, OTHER_PUBLIC, OWN, OWN_PUBLIC, alone, ip};
-use ornis::network::{Change, NetworkDoors, NetworkWatch};
+use ornis::network::guide::Guide;
+use ornis::network::{Change, NamesAssistant, NetworkDoors, NetworkWatch};
 use ornis::office::Office;
 use ornis::service_watch::Services;
+use ornis_catalog::Catalogs;
 use ornis_clock::{ManualClock, SystemMonotonic};
+use ornis_durable::SimulatedDisk;
 use ornis_firewall::{HostFirewall, LinuxFirewall, Made, Policy, Port, Ranges, Reach, Transport};
 use ornis_local_call::Caller;
 use ornis_module::Layout;
@@ -113,8 +116,13 @@ impl SecondComputer {
 
     /// What the second computer receives from `/root` of `address`.
     fn received(&self, address: &str) -> Vec<u8> {
+        self.asks(address, "GET /root")
+    }
+
+    /// What it receives from `address` when it asks for `what`.
+    fn asks(&self, address: &str, what: &str) -> Vec<u8> {
         let script = format!(
-            "exec 3<>/dev/tcp/{address}/80; printf 'GET /root HTTP/1.1\\r\\nHost: tejidos.local\\r\\n\\r\\n' >&3; cat <&3"
+            "exec 3<>/dev/tcp/{address}/80; printf '{what} HTTP/1.1\\r\\nHost: tejidos.local\\r\\n\\r\\n' >&3; cat <&3"
         );
         let output = self
             .computers
@@ -130,7 +138,7 @@ fn publisher(installation: &InstallationName) -> Publisher {
 }
 
 /// The watch of `ornis` for `configuration` with every door of the network real, and the two calls invented.
-fn watch(configuration: &str, updater: Arc<dyn Caller>) -> NetworkWatch {
+fn watch(configuration: &str, updater: Arc<dyn Caller>) -> (NetworkWatch, NamesAssistant) {
     let clock = ManualClock::at(now());
     let services = Services {
         layout: Layout::linux(Path::new("/absent")),
@@ -149,7 +157,16 @@ fn watch(configuration: &str, updater: Arc<dyn Caller>) -> NetworkWatch {
     let address = address_of(configuration).expect("an address");
     let monotonic = Arc::new(SystemMonotonic::new());
     let randomness = Arc::new(CountingRandomness::starting_at(0));
-    NetworkWatch::new(address, office, doors, Arc::new(clock), monotonic, randomness)
+    let clocks = (Arc::new(clock.clone()), monotonic.clone());
+    let assistant = NamesAssistant::open(
+        Arc::new(SimulatedDisk::new()),
+        doors.interfaces.clone(),
+        (clocks.0, clocks.1),
+    );
+    let assistant = assistant.expect("read");
+    let guide = Guide::new(&Catalogs::read().expect("the catalogs"), "");
+    let watch = NetworkWatch::new(address, office, doors, Arc::new(clock), monotonic, randomness);
+    (watch.helping(assistant.clone(), guide), assistant)
 }
 
 /// An updater that only does what operation 4 does with the firewall of this computer.
@@ -194,7 +211,7 @@ fn policy(ports: Vec<u16>) -> Policy {
 /// everything else.
 fn arrives_through(office: &SecondComputer, others: &dyn Fn()) {
     let host = ServiceName::all(&installation()).last().expect("a name").host();
-    let mut watch = watch(FOR_OTHERS, updater(&ManualClock::at(now())));
+    let (mut watch, assistant) = watch(FOR_OTHERS, updater(&ManualClock::at(now())));
     let started = Instant::now();
     let own: IpAddr = OWN.parse().expect("an address");
     let is_there = || MulticastQuestion::SOON.prove(&host, own) == Proof::Answered;
@@ -222,6 +239,19 @@ fn arrives_through(office: &SecondComputer, others: &dyn Fn()) {
     std::thread::sleep(Duration::from_millis(500));
     let arrived = |watch: &mut NetworkWatch| watch.look().contains(&Change::Solved(Cause::NoDevice));
     assert!(!arrived(&mut watch), "only this computer asked until now");
+    assert_eq!(assistant.arrived(), None);
+    let head = office.asks(OWN, "HEAD /guide");
+    assert!(
+        head.starts_with(b"HTTP/1.1 200 OK\r\n") && !arrived(&mut watch),
+        "it received nothing"
+    );
+    assert_eq!(assistant.arrived(), None);
+    let guide = office.asks(OWN, "GET /guide");
+    assert!(guide.starts_with(b"HTTP/1.1 200 OK\r\n") && guide.ends_with(b"</html>"));
+    assert!(
+        arrived(&mut watch) && assistant.arrived() == Some(now()),
+        "the guide is an arrival (NET-4.5)"
+    );
     let received = office.received(OWN);
     drop(held);
     assert!(
@@ -323,7 +353,7 @@ fn net_5_1_and_net_2_2_case_2l_the_names_of_avahi_through_a_zone_that_closes_the
     let [first, others @ ..] = &names;
     let _other = office.answers(&first.host());
     let updater = updater_of_the_firewall();
-    let mut of_others = watch(FOR_OTHERS, updater.clone());
+    let (mut of_others, _) = watch(FOR_OTHERS, updater.clone());
     let taken = Change::Found(Cause::NameTaken {
         name: first.host(),
         address: Some(OTHER.into()),
@@ -340,7 +370,7 @@ fn net_5_1_and_net_2_2_case_2l_the_names_of_avahi_through_a_zone_that_closes_the
 
     // The installation goes back to only this computer.
     drop(of_others);
-    watch(FOR_ITSELF, updater).look();
+    watch(FOR_ITSELF, updater).0.look();
     assert_eq!(zone(), before, "UDP 5353 is closed as before");
     assert_eq!(done("nft", &["list", "tables"]).matches("inet ornis").count(), 0);
 }

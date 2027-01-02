@@ -157,19 +157,13 @@ impl NetworkWatch {
         }
     }
 
-    /// The same, which tells `assistant` each device that arrives, and watches the address that it showed (NET-2.6).
+    /// The same, with `guide` beside the root (NET-4.5), which tells `assistant` each device that arrives and watches the
+    /// address that it showed (NET-2.6).
     #[must_use]
-    pub fn with(mut self, assistant: NamesAssistant) -> Self {
+    pub fn helping(mut self, assistant: NamesAssistant, guide: Guide) -> Self {
         let told = assistant.clone();
-        self.root = self.root.telling(move || told.arrive());
+        self.root = self.root.guided_by(Arc::new(guide)).telling(move || told.arrive());
         self.assistant = Some(assistant);
-        self
-    }
-
-    /// The same, with `guide` beside the root (NET-4.5).
-    #[must_use]
-    pub fn guided_by(mut self, guide: Arc<Guide>) -> Self {
-        self.root = self.root.guided_by(guide);
         self
     }
 

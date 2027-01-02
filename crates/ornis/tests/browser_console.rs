@@ -15,6 +15,7 @@ use ornis::disks::Where;
 use ornis::network::guide::Guide;
 use ornis::network::root_file::{RootServer, ServedRoot};
 use ornis_access::Assignment;
+use ornis_catalog::Catalogs;
 use ornis_console::{Files, Limits, serve};
 use ornis_durable::{Disk, FileName, Room, SimulatedDisk, SimulatedRoom};
 use ornis_identity::{IdentityProvider, Secret};
@@ -75,7 +76,7 @@ fn listen(bench: &Bench, tls: Arc<rustls::ServerConfig>) -> u16 {
 
 /// Serve port 80, with the guide that the pages of `files` draw and an invented root, which no device of a test installs.
 fn serve_the_guide(files: &Files) -> RootServer {
-    let guide = Guide::new(&files.stylesheet()).expect("the catalogs");
+    let guide = Guide::new(&Catalogs::read().expect("the catalogs"), &files.stylesheet());
     let served = ServedRoot::default().guided_by(Arc::new(guide));
     served.set(b"an invented root");
     RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served).expect("served")
