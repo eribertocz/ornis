@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Address, Backups, Notice, RecordPage, RestoreFiles, Services, Task, Versions } from "../../generated/interface";
+import type { Address, Backups, Names, Notice, RecordPage, RestoreFiles, Services, Task, Versions } from "../../generated/interface";
 import { whole } from "../../src/logic/shown";
 import { addressView, fingerprintGroups, firstDeviceView, NO_DEVICE_AFTER, openProblem, openView } from "../../src/logic/address";
 import { AVAILABLE } from "../../src/logic/available";
@@ -7,6 +7,7 @@ import { backupsView } from "../../src/logic/backups";
 import type { Action } from "../../src/logic/command";
 import { questionOf } from "../../src/logic/dialogs";
 import { homeView } from "../../src/logic/home";
+import { computerSteps, firstSteps, hasArrived, routerSteps, wayBack } from "../../src/logic/names";
 import { pageOf, Pages, PATHS } from "../../src/logic/pages";
 import { problemView } from "../../src/logic/problem";
 import { qrPath } from "../../src/logic/qr";
@@ -350,13 +351,49 @@ describe("the address", () => {
     const waiting = address({ arrived: false });
     expect(firstDeviceView(waiting, NO_DEVICE_AFTER - 1, EVERY, EN).causes).toEqual([]);
     expect(firstDeviceView(waiting, NO_DEVICE_AFTER, EVERY, EN).causes.map((cause) => cause.title)).toEqual([
-      "It is on another Wi-Fi network", "It uses a VPN", "The network keeps devices apart",
+      "It is on another Wi-Fi network", "It uses a VPN", "The network keeps devices apart", "It does not find the name",
     ]);
+    // No button leads to the assistant where it has no page (ADM-2.5).
+    expect(firstDeviceView(waiting, NO_DEVICE_AFTER, new Pages([PATHS.guide]), EN).causes).toHaveLength(3);
     expect(firstDeviceView(address(), NO_DEVICE_AFTER, EVERY, EN).causes).toEqual([]);
   });
 
   test("adm_2_2 the code is drawn from its rows, with the margin that a camera needs", () => {
     expect(qrPath(["101", "010", "111"])).toEqual({ box: "-4 -4 11 11", path: "M0 0h1v1h-1zM2 0h1v1h-1zM1 1h1v1h-1zM0 2h3v1h-3z" });
+  });
+});
+
+describe("the assistant of names", () => {
+  const names = (over: Partial<Names> = {}): Names => ({ ...example<Names>("getNames"), ...over });
+
+  test("net_2_6 each system has its own line, and nothing is shown without an address", () => {
+    const { lines } = names();
+    const line = (system: "windows" | "macos" | "linux"): string | undefined => computerSteps(names(), system, EN)[0]?.line;
+    expect([line("windows"), line("macos"), line("linux")]).toEqual([lines?.windows, lines?.unix, lines?.unix]);
+    const away = names({ address: null, lines: null });
+    expect([computerSteps(away, "linux", EN), routerSteps(away, EN)]).toEqual([[], []]);
+  });
+
+  test("net_2_6 a network without a name is said without one", () => {
+    const first = (network: string | null): string => firstSteps(names({ network }), ES).map(({ how }) => words(how)).join(" ");
+    expect(first("Oficina")).toContain("Conéctelo a la red Oficina, sin datos móviles.");
+    expect(first(null)).toContain("Conéctelo a la misma red que esta computadora, sin datos móviles.");
+  });
+
+  test("net_2_6 case 2n only a device that arrives while the page is open counts", () => {
+    const opened = names().clock.now;
+    expect(hasArrived(names(), opened)).toBe(false);
+    expect(hasArrived(names({ last_arrival: opened }), opened)).toBe(false);
+    expect(hasArrived(names({ last_arrival: "2026-12-23T10:43:12-05:00" }), "2026-12-23T10:43:12-04:00")).toBe(true);
+    expect(hasArrived(names({ last_arrival: "2026-12-23T10:44:00-04:00" }), opened)).toBe(true);
+  });
+
+  test("net_2_6 back returns to where the person came from", () => {
+    const back = (page: Parameters<typeof wayBack>[0]): string => wayBack(page, EN).to;
+    const task = "a".repeat(32);
+    expect([back({ name: "address" }), back({ name: "devices" }), back({ name: "task", task }), back({ name: "home" }), back({ name: "absent" })]).toEqual([
+      "/address", "/address/devices", `/tasks/${task}`, "/", "/address",
+    ]);
   });
 });
 

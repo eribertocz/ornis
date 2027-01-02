@@ -7,9 +7,10 @@ import { ELENA, LUCIA } from "../server/story-tasks.mjs";
 const MARKUP = '"><img src=x onerror=alert(1)><script>alert(2)</script><svg onload=alert(3)>';
 const HOSTILE = { markup: MARKUP, long: "W".repeat(10_000), "right to left": `\u202e\u2067${"\u05d0\u05d1 ".repeat(30)}`, controls: "\u0000\u0007\u001b[2J\u200b\u2028\r\n\t" };
 /** The members whose form the document fixes: anything else there is not an answer of the document. */
-const FIXED = new Set(["now", "checked", "last", "next", "since", "until", "renews", "at", "installed", "started", "ended", "expected_end", "last_backup", "state", "kind", "severity", "text", "task", "notice", "service", "step", "code", "address", "fingerprint", "download", "dashboards", "token", "language", "roles", "actor", "action", "cause", "certificate", "devices", "internet", "place", "identifier", "head", "person", "passkey", "role", "device", "expires", "last_used", "since", "file", "choice", "system", "guide"]);
+const FIXED = new Set(["now", "checked", "last", "next", "since", "until", "renews", "at", "installed", "started", "ended", "expected_end", "last_backup", "state", "kind", "severity", "text", "task", "notice", "service", "step", "code", "address", "fingerprint", "download", "dashboards", "token", "language", "roles", "actor", "action", "cause", "certificate", "devices", "internet", "place", "identifier", "head", "person", "passkey", "role", "device", "expires", "last_used", "since", "file", "choice", "system", "guide", "names", "root", "last_arrival"]);
 const READS = { "/": "getInstallation", "/services": "getServices", "/backups": "getBackups", "/address": "getAddress", "/record": "getRecord", "/versions": "getVersions", "/other-tasks/report": "getDiagnosticReport",
   "/people": "getPeople", "/people/{lucia}": "getPeople", "/people/{elena}": "getPeople", "/account/passkey": "getOwnPasskeys", "/address/guide": "getAddress",
+  "/address/names": "getNames", "/address/names/computer": "getNames", "/address/names/router": "getNames",
   "/backups/settings": "getBackupSettings", "/backups/seals": "getSeals", "/restore": "getRestoreFiles", "/keys": "getKeys", "/keys/recovery": "getKeys", "/pause": "getInstallation" };
 const PERSONS = { "{lucia}": LUCIA, "{elena}": ELENA };
 const addressOf = (path) => path.replace(/\{\w+\}/, (name) => PERSONS[name]);

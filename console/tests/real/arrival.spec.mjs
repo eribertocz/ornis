@@ -1,10 +1,16 @@
 // What a person sees before the console runs: a page whose program does not arrive, and the guide of a device that trusts
 // nothing yet (NET-4.5), from the real server.
+import { readFromRepository } from "../../scripts/files.mjs";
+import { parseCatalog } from "../../scripts/generate/texts.mjs";
 import { findings, overflowing } from "../browser/support.mjs";
 import { enter, expect, test } from "./support.mjs";
 
-const SPANISH = { opening: "Ornis se está abriendo.", again: "Abrir Ornis de nuevo", guide: "Prepare este dispositivo", download: "Descargar" };
-const ENGLISH = { opening: "Ornis is opening.", again: "Open Ornis again", guide: "Prepare this device", download: "Download" };
+/** What the server itself says, from the catalog of the programs. */
+const wordsOf = (code) => {
+  const texts = parseCatalog(readFromRepository(`crates/ornis-catalog/catalog/${code}.toml`));
+  return { opening: texts["page.opening.text"], again: texts["page.opening.again"], guide: texts["page.guide.title"], download: texts["page.guide.download-button"] };
+};
+const [SPANISH, ENGLISH] = ["es", "en"].map(wordsOf);
 const WIDTHS = [320, 390, 1280];
 const PROGRAM = /\/assets\/[^/]+\.js$/;
 

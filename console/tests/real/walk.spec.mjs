@@ -21,6 +21,7 @@ const WALKS = {
   answers: ["confirmRestoredPeople", "nameRestoredAdministrator"],
   creation: ["createRestoredAdministrator", "openRestoredAdministrator"],
   opening: ["openToDevices"],
+  names: ["getNames", "showNames"],
 };
 
 /** The walk `name` of Eva, who signs in first; at its end it did each operation that is its own. */
@@ -119,6 +120,24 @@ test.describe("an office", () => {
       await page.reload();
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(await page.content()).not.toContain(link.link.split("#").at(-1));
+    });
+  });
+});
+
+test.describe("an office whose names a device does not find", () => {
+  test.use({ installation: "office" });
+  test("arc_3_2 net_2_6 the assistant of names reaches its doors, and its pages see a device arrive", async ({ page, network }) => {
+    await walk("names", { page, network }, async (walked) => {
+      const { address, names, lines } = await walked.read("getNames");
+      expect(address).toBe("192.168.1.20");
+      await walked.give("showNames", { body: { address } });
+      await page.goto(`${network.origin}/address/names/router`);
+      for (const name of names) await expect(page.getByText(name, { exact: true })).toBeVisible();
+      await page.goto(`${network.origin}/address/names/computer`);
+      await expect(page.locator(".command")).toHaveText(lines.windows);
+      await walked.ask("advance", { seconds: 5 });
+      await walked.ask("device");
+      await expect(page.getByText(say("devices.arrived"))).toBeVisible({ timeout: 10_000 });
     });
   });
 });

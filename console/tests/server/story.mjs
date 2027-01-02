@@ -58,6 +58,7 @@ export const STORIES = {
     server.change("getServices", ({ services }) =>
       Object.assign(services[0], { state: "down", since: at("23T10:12"), cause: { kind: "ended", parameters: { code: "3", meaning: "a data file cannot be read" } } }))],
   address: ["/address", () => undefined],
+  "address-names": ["/address", () => undefined],
   "address-only": ["/address", (server) => server.change("getAddress", onlyThisComputer)],
   "open-to-devices": ["/address/devices", (server) => server.change("getAddress", onlyThisComputer)],
   "open-to-devices-done": [`/tasks/${TASK}`, (server) =>

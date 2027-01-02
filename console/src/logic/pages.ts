@@ -12,6 +12,9 @@ export type Page =
   | { readonly name: "other" }
   | { readonly name: "report" }
   | { readonly name: "guide" }
+  | { readonly name: "names" }
+  | { readonly name: "namesComputer" }
+  | { readonly name: "namesRouter" }
   | { readonly name: "backupSettings" }
   | { readonly name: "checkCode" }
   | { readonly name: "seals" }
@@ -37,6 +40,9 @@ export const PATHS = {
   address: "/address",
   devices: "/address/devices",
   guide: "/address/guide",
+  names: "/address/names",
+  namesComputer: "/address/names/computer",
+  namesRouter: "/address/names/router",
   backups: "/backups",
   backupSettings: "/backups/settings",
   checkCode: "/backups/check-code",
@@ -58,7 +64,7 @@ export const PATHS = {
 export type Path = (typeof PATHS)[keyof typeof PATHS] | `/tasks/${string}` | `/people/${string}`;
 
 const DRAWN = [
-  "home", "services", "address", "devices", "guide", "backups", "backupSettings", "checkCode", "seals", "restore", "record",
+  "home", "services", "address", "devices", "guide", "names", "namesComputer", "namesRouter", "backups", "backupSettings", "checkCode", "seals", "restore", "record",
   "versions", "other", "report", "keys", "recoveryKey", "pause", "people", "invite", "passkey",
 ] as const;
 const TASK = /^\/tasks\/([0-9a-f]{32})$/;
@@ -102,6 +108,7 @@ export function pathOfPlace(place: string): Path {
     case "backups":
     case "people":
     case "address":
+    case "names":
     case "versions":
     case "record":
     case "seals":

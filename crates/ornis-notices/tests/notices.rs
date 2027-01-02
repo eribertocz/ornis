@@ -150,12 +150,8 @@ fn every_cause() -> Vec<Cause> {
         },
         Cause::NoAddress,
         Cause::NamesNotPublished,
-        Cause::NamesAddressChanged {
-            address: "192.168.1.77".into(),
-        },
-        Cause::PublicAddress {
-            address: "2001:db8::7".into(),
-        },
+        Cause::NamesAddressChanged { address: name() },
+        Cause::PublicAddress { address: name() },
         disk(DiskLevel::AlmostFull),
         Cause::ClockMoved,
         Cause::SecondPasskey {

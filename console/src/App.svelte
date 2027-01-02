@@ -16,6 +16,9 @@
   import Keys from "./screens/Keys.svelte";
   import Passkey from "./screens/Passkey.svelte";
   import Pause from "./screens/Pause.svelte";
+  import Names from "./screens/Names.svelte";
+  import NamesComputer from "./screens/NamesComputer.svelte";
+  import NamesRouter from "./screens/NamesRouter.svelte";
   import People from "./screens/People.svelte";
   import Person from "./screens/Person.svelte";
   import RecoveryKey from "./screens/RecoveryKey.svelte";
@@ -74,6 +77,12 @@
     <Report />
   {:else if page.name === "guide"}
     <Guide />
+  {:else if page.name === "names"}
+    <Names />
+  {:else if page.name === "namesComputer"}
+    <NamesComputer />
+  {:else if page.name === "namesRouter"}
+    <NamesRouter />
   {:else if page.name === "backupSettings"}
     <BackupSettings />
   {:else if page.name === "checkCode"}

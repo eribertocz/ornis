@@ -8,6 +8,7 @@
   import Loaded from "../components/Loaded.svelte";
   import Shell from "../components/Shell.svelte";
   import { addressView } from "../logic/address";
+  import { PATHS } from "../logic/pages";
   import { around } from "../page/context";
 
   /** The address, its certificate and the way to add a device (NET-2.4). */
@@ -34,6 +35,7 @@
             <div class="buttons">
               {#if view.devices.adds}<ActionButton action={view.devices.action} icon="plus" />{:else}<ActionButton action={view.devices.action} />{/if}
             </div>
+            {#if view.devices.help}<a class="link" href={PATHS.names}>{view.devices.help}</a>{/if}
           </section>
         {/if}
         <section class="stack-16">

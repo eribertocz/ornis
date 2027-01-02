@@ -18,6 +18,7 @@ use ornis_access::Assignment;
 use ornis_console::{Files, Limits, serve};
 use ornis_durable::{Disk, FileName, Room, SimulatedDisk, SimulatedRoom};
 use ornis_identity::{IdentityProvider, Secret};
+use ornis_names::{Interface, InterfaceKind};
 use ornis_notices::Cause;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde_json::{Value, json};
@@ -133,6 +134,17 @@ fn connect(bench: &Bench) -> Value {
     json!(OTHER)
 }
 
+/// Join the computer of `bench` to the network of the tests, where its address is always the same.
+fn join_the_network(bench: &Bench) {
+    bench.interfaces.set(vec![Interface {
+        name: "eth0".to_owned(),
+        index: 2,
+        kind: InterfaceKind::Physical,
+        addresses: vec![Ipv4Addr::new(192, 168, 1, 20).into()],
+        way_out: Some(100),
+    }]);
+}
+
 /// Somebody uses the code of `page`, which the provider has, and who has no passkey yet makes its first one.
 fn register(bench: &Bench, page: &str) {
     let provider = &bench.world.rotating.provider;
@@ -183,6 +195,11 @@ fn answer(bench: &Bench, asked: &Value) -> Value {
             json!({ "recovery": *sheet.recovery, "check_code": sheet.check_code })
         }
         "connect" => connect(bench),
+        // Another device reaches port 80.
+        "device" => {
+            bench.behind.names.as_ref().expect("an assistant").arrive();
+            Value::Null
+        }
         "arrive" => {
             bench.arrive(text("link").expect("a link"), text("person").expect("a person"));
             Value::Null
@@ -218,6 +235,7 @@ fn main() {
     let kind = std::env::args().nth(2);
     let mut bench = Bench::at(world(kind.as_deref()), HOST, files.clone());
     support::certify(&bench);
+    join_the_network(&bench);
     bench.behind.pieces.look();
     let (tls, text) = certificate();
     let port = listen(&bench, tls.clone());

@@ -63,6 +63,8 @@ const CONFIRMATION = "/confirmation";
 const NOTHING: Handed = { link: null, key: null };
 /** The pages of what is handed. */
 const KEEPS: readonly Page["name"][] = ["invitation", "recoveryKey"];
+/** The pages of the assistant of names, and that of the certificate, to which it leads. */
+const ASSISTANT: readonly Page["name"][] = ["names", "namesComputer", "namesRouter", "guide"];
 /** The orders that give a link. */
 const LINKS: readonly string[] = ["invitePerson", "inviteAgain", "giveRegistrationLink"];
 const ORDER_REFUSED = "ORN_ADM_ORDER_REFUSED";
@@ -88,6 +90,9 @@ export class Console {
 
   /** The pages that this version has (ADM-2.5). */
   readonly pages: Pages;
+
+  /** The page that led to the assistant of names, where its "Back" returns (NET-2.6). */
+  cameFrom: Page = { name: "address" };
 
   private readonly client: Client;
   private forgetToast: () => void = () => undefined;
@@ -160,6 +165,7 @@ export class Console {
     this.trouble.set(null);
     this.question.set(null);
     const page = pageOf(path);
+    if (page.name === "names" && !ASSISTANT.includes(this.page.get().name)) this.cameFrom = this.page.get();
     // Its own link, pressed again, is the way back to its beginning.
     if (!KEEPS.includes(page.name) || page.name === this.page.get().name) this.handed.set(NOTHING);
     this.page.set(page);

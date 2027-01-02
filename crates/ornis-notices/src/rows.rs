@@ -32,10 +32,8 @@ impl Cause {
             Self::RowWithdrawn => (Key::NOTICE_ROW_WITHDRAWN, Severe, "versions"),
             Self::NameTaken { address, .. } => Self::row_of_a_name(address.is_some()),
             Self::PortTaken { program, .. } => Self::row_of_a_port(program.is_some()),
-            Self::NoAddress => (Key::NOTICE_NO_ADDRESS, Attention, "address"),
-            Self::NamesNotPublished => (Key::NOTICE_NAMES_NOT_PUBLISHED, Attention, "address"),
-            Self::NamesAddressChanged { .. } => (Key::NOTICE_NAMES_ADDRESS_CHANGED, Attention, "names"),
-            Self::PublicAddress { .. } => (Key::NOTICE_PUBLIC_ADDRESS, Attention, "address"),
+            Self::NoAddress | Self::NamesNotPublished | Self::NamesAddressChanged { .. } => self.row_of_the_network(),
+            Self::PublicAddress { .. } => self.row_of_the_network(),
             Self::DiskRoom { level, .. } => match level {
                 DiskLevel::AlmostFull => (Key::NOTICE_DISK_ALMOST_FULL, Severe, "disk"),
                 DiskLevel::Low => (Key::NOTICE_DISK_LOW, Attention, "disk"),
@@ -78,6 +76,17 @@ impl Cause {
             Key::NOTICE_PORT_TAKEN
         };
         (key, Severity::Severe, "address")
+    }
+
+    /// The row of a cause of the addresses and of the names; the last one is that of any other, which never asks for it.
+    const fn row_of_the_network(&self) -> Row {
+        let (key, place) = match self {
+            Self::NoAddress => (Key::NOTICE_NO_ADDRESS, "address"),
+            Self::NamesNotPublished => (Key::NOTICE_NAMES_NOT_PUBLISHED, "address"),
+            Self::NamesAddressChanged { .. } => (Key::NOTICE_NAMES_ADDRESS_CHANGED, "names"),
+            _ => (Key::NOTICE_PUBLIC_ADDRESS, "address"),
+        };
+        (key, Severity::Attention, place)
     }
 
     /// The row of a cause of the outside copy of the seals.
