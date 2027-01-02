@@ -16,7 +16,7 @@ other behavior file.
 - **EXP-1.1.** Every task of an administrator MUST be reachable in at most 3 clicks from the
   first screen of the console.
 - **EXP-1.2.** A task MUST NOT need a terminal, except: starting the trial door (INS-2), the
-  server door (INS-4), the rescue (ADM-5.3), and a lost recovery key (BKP-2.11), whose audience has one.
+  server door (INS-4), the rescue (ADM-5.3), a lost recovery key (BKP-2.11), and the names added to another computer by hand (NET-2.6), whose audience has one.
   On Windows the command of BKP-2.11 needs no terminal open.
 - **EXP-1.3.** Every assistant MUST check its preconditions by itself before it changes
   anything, and MUST state each unmet one with the exact step that fixes it.
