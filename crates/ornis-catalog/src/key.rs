@@ -51,6 +51,7 @@ keys! {
     NOTICE_PORT_TAKEN = "notice.port-taken";
     NOTICE_PORT_TAKEN_BY = "notice.port-taken-by";
     NOTICE_NO_ADDRESS = "notice.no-address";
+    NOTICE_NAMES_ADDRESS_CHANGED = "notice.names-address-changed";
     NOTICE_NAMES_NOT_PUBLISHED = "notice.names-not-published";
     NOTICE_PUBLIC_ADDRESS = "notice.public-address";
     NOTICE_DISK_ALMOST_FULL = "notice.disk-almost-full";

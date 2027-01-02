@@ -12,11 +12,12 @@ mod support;
 use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, address_of, helper, installation, now, root_of, task, updater};
 use ornis::network::names::{Follower, LOOK};
 use ornis::network::root_file::{LONGEST_REQUEST, Reply, RootServer, ServedRoot, reply_to};
-use ornis::network::{Change, NetworkDoors, NetworkWatch};
+use ornis::network::{Change, NamesAssistant, NetworkDoors, NetworkWatch};
 use ornis::office::Office;
 use ornis::service_watch::Services;
 use ornis_authority::Certificate;
 use ornis_clock::ManualClock;
+use ornis_durable::SimulatedDisk;
 use ornis_local_call::{CallError, Caller};
 use ornis_module::Layout;
 use ornis_names::{
@@ -441,6 +442,31 @@ fn net_4_5_the_root_that_is_served_is_that_of_the_authority() {
     let text: Value = serde_json::from_slice(&text).expect("JSON");
     let root = Certificate::from_pem(text["authority"]["root"].as_str().expect("a root")).expect("a root");
     assert_eq!(&answered[found + 4..], root.der());
+}
+
+#[test]
+fn net_2_6_4_the_watch_says_that_the_address_changed_only_while_other_devices_use_it() {
+    let invented = Invented::new();
+    let clocks = (Arc::new(invented.clock.clone()), Arc::new(invented.clock.clone()));
+    let interfaces = Arc::new(invented.interfaces.clone());
+    let assistant = NamesAssistant::open(Arc::new(SimulatedDisk::new()), interfaces, (clocks.0, clocks.1));
+    let assistant = assistant.expect("read");
+    assert!(assistant.show(OWN).expect("kept"));
+    invented
+        .interfaces
+        .set(vec![adapter(Ipv4Addr::new(192, 168, 1, 77).into())]);
+    let (others, itself) = (FOR_OTHERS, FOR_ITSELF);
+    let [mut for_others, mut for_itself] =
+        [others, itself].map(|configuration| invented.watch(configuration).with(assistant.clone()));
+    for_others.look();
+    invented.clock.advance(Duration::from_secs(600));
+    let cause = Cause::NamesAddressChanged {
+        address: "192.168.1.77".into(),
+    };
+    assert!(for_others.look().contains(&Change::Found(cause.clone())));
+    let changes = for_itself.look();
+    let is_same = |change: &Change| matches!(change, Change::Solved(other) if other.is_same(&cause));
+    assert!(changes.iter().any(is_same) && !changes.contains(&Change::Found(cause.clone())));
 }
 
 #[test]

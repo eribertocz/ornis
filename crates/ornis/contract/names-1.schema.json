@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The address that the assistant of names showed last, version 1 (NET-2.6)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "address"],
+  "properties": {
+    "version": { "const": 1 },
+    "address": {
+      "description": "An IPv4 address of this computer, in its four decimal numbers, which a person added by hand in a router or in a device.",
+      "type": "string",
+      "minLength": 7,
+      "maxLength": 15
+    }
+  }
+}

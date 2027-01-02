@@ -75,9 +75,14 @@ fn net_5_3_only_other_devices_open_the_installation() {
 
 #[test]
 fn net_2_6_the_names_for_a_router_or_a_device() {
-    let lines = address_of(FOR_OTHERS).expect("an address").lines(OWN);
+    let address = address_of(FOR_OTHERS).expect("an address");
+    let owners = |owners: &[&str]| owners.iter().map(|owner| (*owner).to_owned()).collect::<Vec<_>>();
+    let all = address.names(&owners(&["ornis", "ceyx", "accipiter", "provider", "nucifraga"]));
     let expected = ["tejidos", "tejidos-id", "tejidos-data", "tejidos-ai", "tejidos-admin"];
-    assert_eq!(lines, expected.map(|name| format!("192.168.1.20 {name}.local")));
+    assert_eq!(all, expected.map(|name| format!("{name}.local")));
+    // Only those that the installation uses: one without Nucifraga, with the provider of a company.
+    let fewer = address.names(&owners(&["accipiter", "ceyx", "mergus", "ornis"]));
+    assert_eq!(fewer, ["tejidos.local", "tejidos-data.local", "tejidos-admin.local"]);
 }
 
 #[test]

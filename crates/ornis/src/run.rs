@@ -1,7 +1,7 @@
 //! `ornis run` (PRC-7.5): from the configuration to the stop signal.
 
 use crate::arguments::Folders;
-use crate::backup::{BACKUPS_FILE, RunningBackups};
+use crate::backup::RunningBackups;
 use crate::between::between_starts;
 use crate::console::{Assistance, ConsolePart, Sealing, Started as OfConsole};
 use crate::identity::{CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, Places};
@@ -124,7 +124,7 @@ async fn begin(
     let unknown = |error| told(error).message(&folders.state);
     let people = Opened::open(places(configuration, parts, &state)).map_err(unknown)?;
     let assistants = OwnAssistants::of(configuration, parts, &state, &people);
-    let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
+    let assistants = assistants.map_err(|error| error.message(&folders.state))?;
     if !is_free(engine.disk.as_ref(), output, stop).await {
         return Ok(None);
     }
@@ -177,7 +177,8 @@ async fn run_once(
     };
     output.log(Level::Info, LogKey::STARTED);
     tell_unsettled(parts, output);
-    let network = RunningNetwork::start(&configuration, parts, people.assistants.domain.as_ref());
+    let (domain, names) = (&people.assistants.domain, people.assistants.names.clone());
+    let network = RunningNetwork::start(&configuration, parts, domain.as_ref(), names);
     parts.restores.put(restores_of(folders, parts, &engine).ok().flatten());
     let openings = opening::openings_of(folders, parts, &engine).ok().flatten();
     parts.openings.put(openings);
@@ -285,14 +286,6 @@ fn follow_backups(
     let backups = assistants.backups.clone()?;
     let chosen = (configuration.quiet_hour, configuration.backup.folder.clone());
     RunningBackups::start(backups, engine.clone(), chosen, state, &parts.zone.zone()).ok()
-}
-
-/// The error of the state folder when what is known of the backups cannot be read.
-const fn of_backups(error: DocumentError) -> StateError {
-    match error {
-        DocumentError::Disk(_) => StateError::Unusable,
-        DocumentError::Format => StateError::Unknown(BACKUPS_FILE),
-    }
 }
 
 /// The administrators of a company, when the persons are those of its provider (IDP-1.1).

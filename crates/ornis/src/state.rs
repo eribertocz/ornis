@@ -3,6 +3,7 @@
 use crate::backup::BACKUPS_FILE;
 use crate::domain::{ORDERS_FILE, Orders};
 use crate::identity::LAST_ADMINISTRATOR_FILE;
+use crate::network::NAMES_FILE;
 use crate::pause::{PAUSE_FILE, paused};
 use crate::seals::{STAMPS_FILE, altered_by_a_stamp};
 use ornis_access::PEOPLE_FILE;
@@ -23,7 +24,7 @@ use std::time::SystemTime;
 pub const RUN_LOCK_FILE: &str = "run.lock";
 
 /// Every file of the state folder (PRC-7.4).
-const FILES: [&str; 16] = [
+const FILES: [&str; 17] = [
     BACKUPS_FILE,
     HEAD_FILE,
     HOLD_FILE,
@@ -31,6 +32,7 @@ const FILES: [&str; 16] = [
     LAST_ADMINISTRATOR_FILE,
     LINKS_FILE,
     LOCK_FILE,
+    NAMES_FILE,
     NOTICES_FILE,
     ORDERS_FILE,
     PAUSE_FILE,
@@ -70,7 +72,7 @@ impl StateError {
 }
 
 /// The error of the document `file`.
-fn of_document(file: &'static str) -> impl Fn(DocumentError) -> StateError {
+pub(crate) fn of_document(file: &'static str) -> impl Fn(DocumentError) -> StateError {
     move |error| match error {
         DocumentError::Disk(_) => StateError::Unusable,
         DocumentError::Format => StateError::Unknown(file),

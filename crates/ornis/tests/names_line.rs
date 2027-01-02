@@ -7,7 +7,7 @@
 
 use ornis::network::address::Address;
 use ornis::network::names_line::{UNIX_FILE, WINDOWS_FILE, unix, windows};
-use ornis_names::InstallationName;
+use ornis_configuration::Configuration;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -15,15 +15,12 @@ use std::process::{Command, Output};
 const FIRST: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 20);
 const SECOND: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 77);
 
-fn address() -> Address {
-    Address {
-        installation: InstallationName::parse("cooperativa-andina").expect("a name"),
-        is_for_others: true,
-        ranges: Vec::new(),
-        is_exposed: false,
-        has_domain: false,
-        domain: None,
-    }
+/// The names of an invented installation.
+fn names() -> Vec<String> {
+    let text = "installation.name = \"cooperativa-andina\"\ninstallation.devices = \"other_devices\"\n";
+    let configuration = Configuration::parse(text.as_bytes()).expect("a configuration");
+    let owners = ["ceyx", "provider", "accipiter", "nucifraga", "ornis"].map(str::to_owned);
+    Address::of(&configuration).expect("an address").names(&owners)
 }
 
 /// What the file keeps for `own`.
@@ -47,9 +44,9 @@ fn terminals() -> Vec<&'static str> {
 fn line(own: Ipv4Addr, file: &Path) -> String {
     let file = file.to_str().expect("a path");
     let (whole, real) = if cfg!(windows) {
-        (windows(&address(), own), WINDOWS_FILE)
+        (windows(&names(), own), WINDOWS_FILE)
     } else {
-        (unix(&address(), own), UNIX_FILE)
+        (unix(&names(), own), UNIX_FILE)
     };
     assert!(whole.contains(real));
     let of_test = whole.replace(real, file);
@@ -158,7 +155,7 @@ fn net_2_6_case_2m_without_the_rights_nothing_is_written() {
 
 #[test]
 fn net_2_6_1_the_line_holds_the_address_and_the_names_and_downloads_nothing() {
-    for whole in [unix(&address(), FIRST), windows(&address(), FIRST)] {
+    for whole in [unix(&names(), FIRST), windows(&names(), FIRST)] {
         assert!(whole.contains(kept(FIRST).trim_end()) && !whole.contains('\n'));
         assert!(!whole.contains("http") && !whole.contains("curl") && !whole.contains("Invoke"));
     }

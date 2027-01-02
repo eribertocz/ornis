@@ -34,6 +34,7 @@ impl Cause {
             Self::PortTaken { program, .. } => Self::row_of_a_port(program.is_some()),
             Self::NoAddress => (Key::NOTICE_NO_ADDRESS, Attention, "address"),
             Self::NamesNotPublished => (Key::NOTICE_NAMES_NOT_PUBLISHED, Attention, "address"),
+            Self::NamesAddressChanged { .. } => (Key::NOTICE_NAMES_ADDRESS_CHANGED, Attention, "names"),
             Self::PublicAddress { .. } => (Key::NOTICE_PUBLIC_ADDRESS, Attention, "address"),
             Self::DiskRoom { level, .. } => match level {
                 DiskLevel::AlmostFull => (Key::NOTICE_DISK_ALMOST_FULL, Severe, "disk"),

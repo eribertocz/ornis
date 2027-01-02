@@ -2,7 +2,7 @@
 
 use crate::domain::{DomainWatch, OwnDomain, Restarts};
 use crate::network::address::Address;
-use crate::network::{Background, NetworkWatch, start};
+use crate::network::{Background, NamesAssistant, NetworkWatch, start};
 use crate::run::Parts;
 use crate::state::State;
 use ornis_clock::{HourOfDay, Zone};
@@ -19,10 +19,17 @@ pub struct RunningNetwork {
 
 impl RunningNetwork {
     /// The network of `configuration`, when it has an address and the office door.
-    pub fn start(configuration: &Configuration, parts: &Parts, domain: Option<&OwnDomain>) -> Option<Self> {
+    ///
+    /// The names that a person adds by hand are watched with `assistant`.
+    pub fn start(
+        configuration: &Configuration,
+        parts: &Parts,
+        domain: Option<&OwnDomain>,
+        assistant: Option<NamesAssistant>,
+    ) -> Option<Self> {
         let office = parts.office.clone()?;
         Some(Self {
-            watch: watch(configuration, parts, domain)?,
+            watch: watch(configuration, parts, domain, assistant)?,
             restarts: Restarts::new(office, parts.randomness.clone()),
             hour: configuration.quiet_hour,
         })
@@ -42,7 +49,12 @@ impl RunningNetwork {
 }
 
 /// The watch of the address of `configuration`, with a domain or without one.
-fn watch(configuration: &Configuration, parts: &Parts, own: Option<&OwnDomain>) -> Option<Background> {
+fn watch(
+    configuration: &Configuration,
+    parts: &Parts,
+    own: Option<&OwnDomain>,
+    assistant: Option<NamesAssistant>,
+) -> Option<Background> {
     let (office, doors) = (parts.office.clone()?, parts.network.clone()?);
     let (clock, randomness) = (parts.clock.clone(), parts.randomness.clone());
     // Without a thread nothing of the network is watched; the services go on.
@@ -57,5 +69,10 @@ fn watch(configuration: &Configuration, parts: &Parts, own: Option<&OwnDomain>) 
     }
     let address = Address::of(configuration)?;
     let monotonic = parts.monotonic.clone();
-    start(NetworkWatch::new(address, office, doors, clock, monotonic, randomness)).ok()
+    let watch = NetworkWatch::new(address, office, doors, clock, monotonic, randomness);
+    let watch = match assistant {
+        Some(assistant) => watch.with(assistant),
+        None => watch,
+    };
+    start(watch).ok()
 }

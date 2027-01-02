@@ -94,6 +94,11 @@ pub enum Cause {
     NoAddress,
     /// No name could be published for a while (NET-2.1).
     NamesNotPublished,
+    /// The names that a person added by hand give an address that this computer no longer has (NET-2.6).
+    NamesAddressChanged {
+        /// The address that it has now.
+        address: String,
+    },
     /// An interface of this computer has a public address of IPv6 (NET-5.1).
     PublicAddress {
         /// The address, only to be shown.
@@ -270,6 +275,7 @@ impl Cause {
             | (Self::CompanyCertificate { .. }, Self::CompanyCertificate { .. })
             | (Self::BackupMissed { .. }, Self::BackupMissed { .. })
             | (Self::PublicAddress { .. }, Self::PublicAddress { .. })
+            | (Self::NamesAddressChanged { .. }, Self::NamesAddressChanged { .. })
             | (Self::OutsideCopyStopped { .. }, Self::OutsideCopyStopped { .. })
             | (Self::RecordAltered { .. }, Self::RecordAltered { .. }) => true,
             _ => self == other,
@@ -301,7 +307,7 @@ impl Cause {
                     .iter()
                     .fold(message, |message, program| message.with("program", program))
             }
-            Self::PublicAddress { address } => message.with("address", address),
+            Self::PublicAddress { address } | Self::NamesAddressChanged { address } => message.with("address", address),
             Self::DiskRoom { folder, .. }
             | Self::BackupFolderAbsent { folder }
             | Self::BackupNoneInFolder { folder } => message.with("folder", folder),

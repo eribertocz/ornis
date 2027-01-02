@@ -2,6 +2,7 @@
 //! looks at the ports.
 
 use crate::network::address::{self, Address, AddressError};
+use crate::network::assistant::{self, NamesAssistant};
 use crate::network::issuing_call;
 use crate::network::leaves::Leaves;
 use crate::network::names::{Follower, Names, NamesThread};
@@ -122,6 +123,8 @@ pub struct NetworkWatch {
     /// Since when no name is on the network.
     unpublished: Option<Duration>,
     is_undone: bool,
+    /// What the assistant of names knows, when somebody may open it.
+    assistant: Option<NamesAssistant>,
 }
 
 impl NetworkWatch {
@@ -149,7 +152,26 @@ impl NetworkWatch {
             names: None,
             unpublished: None,
             is_undone: false,
+            assistant: None,
         }
+    }
+
+    /// The same, which tells `assistant` each device that arrives, and watches the address that it showed (NET-2.6).
+    #[must_use]
+    pub fn with(mut self, assistant: NamesAssistant) -> Self {
+        let told = assistant.clone();
+        self.root = ServedRoot::telling(move || told.arrive());
+        self.assistant = Some(assistant);
+        self
+    }
+
+    /// The change of the notice that the assistant asks for. Without other devices there is no assistant, nor its notice.
+    fn of_the_assistant(&self) -> Option<Change> {
+        let assistant = self.assistant.as_ref()?;
+        if self.address.is_for_others {
+            return assistant.look();
+        }
+        Some(Change::Solved(assistant::cause(Ipv4Addr::UNSPECIFIED)))
     }
 
     /// Where the root certificate is served now, if it is.
@@ -275,6 +297,7 @@ impl NetworkWatch {
                 .look(updater.as_ref(), &mut task, installation, &owners, now),
         );
         changes.extend(self.of_publication());
+        changes.extend(self.of_the_assistant());
         // The proof of INS-5.5: once a device arrived, nobody waits for it any more.
         changes.extend(self.root.has_arrived().then_some(Change::Solved(Cause::NoDevice)));
         changes

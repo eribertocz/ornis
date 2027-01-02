@@ -97,23 +97,46 @@ fn head(mut read: impl FnMut(&mut [u8]) -> io::Result<usize>) -> Option<Vec<u8>>
     None
 }
 
+/// What is told when another device arrives.
+type Told = Arc<dyn Fn() + Send + Sync>;
+
 /// The root certificate that is served, in DER, and whether another device received it.
-#[derive(Clone, Debug, Default)]
-pub struct ServedRoot(Arc<Mutex<Vec<u8>>>, Arc<AtomicBool>);
+#[derive(Clone, Default)]
+pub struct ServedRoot {
+    root: Arc<Mutex<Vec<u8>>>,
+    has_arrived: Arc<AtomicBool>,
+    told: Option<Told>,
+}
 
 impl ServedRoot {
+    /// None yet, and `told` is told each time that another device arrives.
+    pub fn telling(told: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            told: Some(Arc::new(told)),
+            ..Self::default()
+        }
+    }
+
+    /// Another device arrived.
+    fn arrive(&self) {
+        self.has_arrived.store(true, Ordering::SeqCst);
+        if let Some(told) = &self.told {
+            told();
+        }
+    }
+
     /// Serve `der` from now on.
     pub fn set(&self, der: &[u8]) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = der.to_vec();
+        *self.root.lock().unwrap_or_else(PoisonError::into_inner) = der.to_vec();
     }
 
     fn get(&self) -> Vec<u8> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.root.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Whether another device received it since the last question (INS-5.5).
     pub fn has_arrived(&self) -> bool {
-        self.1.swap(false, Ordering::SeqCst)
+        self.has_arrived.swap(false, Ordering::SeqCst)
     }
 }
 
@@ -205,7 +228,7 @@ impl RootServer {
                         let own = connection.local_addr();
                         let is_another = own.is_ok_and(|own| is_another(device.ip(), own.ip()));
                         if is_sent && is_another && !certificate.is_empty() && matches!(reply, Reply::Root { .. }) {
-                            root.1.store(true, Ordering::SeqCst);
+                            root.arrive();
                         }
                     }
                     drop(place);

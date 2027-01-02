@@ -2,6 +2,7 @@
 //! port 80, the leaves of the services and their ports.
 
 pub mod address;
+mod assistant;
 mod background;
 pub mod checks;
 pub mod issuing_call;
@@ -14,6 +15,7 @@ pub mod root_file;
 mod running;
 mod watch;
 
+pub use assistant::{NAMES_FILE, NamesAssistant};
 pub use background::{Background, Change, Look, Renewed, Waker, start};
 pub use running::RunningNetwork;
 pub use watch::{MakePublisher, NetworkDoors, NetworkWatch};

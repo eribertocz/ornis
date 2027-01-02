@@ -150,6 +150,9 @@ fn every_cause() -> Vec<Cause> {
         },
         Cause::NoAddress,
         Cause::NamesNotPublished,
+        Cause::NamesAddressChanged {
+            address: "192.168.1.77".into(),
+        },
         Cause::PublicAddress {
             address: "2001:db8::7".into(),
         },
@@ -228,7 +231,7 @@ fn ntc_2_1_ntc_2_2_and_ntc_2_3_every_cause_is_a_row_of_the_specification() {
             (cause.key().identifier().to_owned(), (severity.to_owned(), place))
         })
         .collect();
-    assert_eq!(written.len(), 44);
+    assert_eq!(written.len(), 45);
     for (key, row) in written {
         assert_eq!(specified.get(&key), Some(&row), "{key}");
     }
