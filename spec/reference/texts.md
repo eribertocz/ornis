@@ -415,6 +415,28 @@ will do (`.waiting`) until it ends, and what it did (`.done`) only then.
 | `recovery-key.on-computer.close` | "Press Enter to close this window." | "Pulse Intro para cerrar esta ventana." |
 | `page.paused.manage` | "Do you manage this installation?" | "¿Administra esta instalación?" |
 | `page.paused.console` | "Open the console" | "Abrir la consola" |
+| `page.guide.title` | "Prepare this device" | "Prepare este dispositivo" |
+| `page.guide.lead` | "It takes about 5 minutes, only once." | "Son unos 5 minutos, una sola vez." |
+| `page.guide.android` | "On an Android phone or tablet" | "En un teléfono o una tableta Android" |
+| `page.guide.windows` | "On a Windows computer" | "En una computadora con Windows" |
+| `page.guide.download` | "Download the certificate" | "Descargue el certificado" |
+| `page.guide.download-button` | "Download" | "Descargar" |
+| `page.guide.android.install` | "Install it" | "Instálelo" |
+| `page.guide.android.install-how` | "Open Settings, touch the magnifying glass and type <b>CA certificate</b>. Touch <b>Install anyway</b> and choose the file <b>root</b>." | "Abra Ajustes, toque la lupa y escriba <b>certificado CA</b>. Toque <b>Instalar de todos modos</b> y elija el archivo <b>root</b>." |
+| `page.guide.compare` | "Compare the code" | "Compare el código" |
+| `page.guide.android.compare-how` | "In Settings, search for <b>trusted credentials</b>, tab <b>User</b>, and touch the certificate of Ornis. Its SHA-256 fingerprint must be the same as the code of your invitation, or of the screen of Ornis. If it is not, <b>stop</b>, remove it and tell whoever invited you." | "En Ajustes, busque <b>credenciales de confianza</b>, pestaña <b>Usuario</b>, y toque el certificado de Ornis. Su huella SHA-256 debe ser igual al código de su invitación, o al de la pantalla de Ornis. Si no lo es, <b>no siga</b>, quítelo y avise a quien le invitó." |
+| `page.guide.windows.open` | "Open it" | "Ábralo" |
+| `page.guide.windows.open-how` | "Open the file <b>root</b> in the Downloads folder and press <b>Install Certificate</b>." | "Abra el archivo <b>root</b> de la carpeta Descargas y pulse <b>Instalar certificado</b>." |
+| `page.guide.windows.place` | "Choose where to keep it" | "Elija dónde guardarlo" |
+| `page.guide.windows.place-how` | "Leave <b>Current User</b> and press Next. Choose <b>Place all certificates in the following store</b>, press Browse and choose <b>Trusted Root Certification Authorities</b>." | "Deje <b>Usuario actual</b> y pulse Siguiente. Elija <b>Colocar todos los certificados en el siguiente almacén</b>, pulse Examinar y elija <b>Entidades de certificación raíz de confianza</b>." |
+| `page.guide.windows.compare-how` | "Before you accept, check that the SHA-256 fingerprint of the certificate is the same as the code of your invitation, or of the screen of Ornis. If it is not, <b>stop</b> and tell whoever invited you." | "Antes de aceptar, compruebe que la huella SHA-256 del certificado sea igual al código de su invitación, o al de la pantalla de Ornis. Si no lo es, <b>no siga</b> y avise a quien le invitó." |
+| `page.guide.windows.accept` | "Accept" | "Acepte" |
+| `page.guide.windows.accept-how` | "Press Finish. Windows asks you to confirm: press <b>Yes</b>." | "Pulse Finalizar. Windows pide confirmar: pulse <b>Sí</b>." |
+| `page.guide.invitation` | "Open your invitation" | "Abra su invitación" |
+| `page.guide.invitation-how` | "Scan the second code, or touch the link you received. Without an invitation, open the address of Ornis." | "Escanee el segundo código, o toque el enlace que recibió. Sin una invitación, abra la dirección de Ornis." |
+| `page.guide.warning` | "It must open without warnings. If the browser says the connection is not secure, stop: something is wrong." | "Debe abrirse sin avisos. Si el navegador dice que la conexión no es segura, no siga: algo no está bien." |
+| `page.opening.text` | "Ornis is opening. If nothing changes in a few seconds, open it again." | "Ornis se está abriendo. Si en unos segundos no cambia nada, ábralo de nuevo." |
+| `page.opening.again` | "Open Ornis again" | "Abrir Ornis de nuevo" |
 | `page.maintenance.title` | "Under maintenance until {time}" | "En mantenimiento hasta las {time}" |
 | `page.maintenance.zone` | "Time of {zone}" | "Hora de {zone}" |
 | `page.maintenance.next` | "The dashboards come back by themselves when it ends. Open this page again after that time." | "Los tableros vuelven solos cuando termine. Abra esta página de nuevo después de esa hora." |
