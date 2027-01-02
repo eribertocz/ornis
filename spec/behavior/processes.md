@@ -320,7 +320,7 @@ DLV-8).
 - **PRC-7.1.** Every assistant writes a durable journal entry before each step.
 - **PRC-7.4.** **Files of the state folder**, contracts of ARC-2.5: `record.jsonl`,
   `record-head.json` (ADM-6.4), `task.json` (the journal), `hold.json`, `pause.json`, `schedule.json`,
-  `notices.json`, `backups.json` (BKP-1.9), `stamps.jsonl` (BKP-4.7), `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
+  `notices.json`, `names.json` (NET-2.6), `backups.json` (BKP-1.9), `stamps.jsonl` (BKP-4.7), `lock` and `run.lock`, both always empty, and `reserve` (PRC-8.4). From 0.4.0 also `versions.json` (UPG-2.2), `compatibility.json`, the
   highest table verified with its exact bytes, and `progress.json` (ADM-1.6). Each JSON file but the table is one object with `version`, `1`. The hold
   is `{"version":1,"task":"<identifier>","services":["<service>"]}`, and the pause `{"version":1,"since":"<instant>","services":["<service>"]}`; who paused is only in the record.
   The journal names a step by its identifier, never by its position: a step that this version does not know keeps the hold (PRC-7.2). On Linux and
