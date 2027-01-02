@@ -117,7 +117,8 @@ constraints (RFC 5280), mDNS (RFC 6762).
 - **NET-2.10.** **This computer resolves its own names.** In the office door, operation 4 of the updater (PRC-5.2) writes the internal names of NET-4.1
   in the `hosts` file of the system, each with `127.0.0.1`, between two lines that mark them as of Ornis, so that every program of the computer finds them
   with no network and no name server, and nothing changes there when the network does. The rest of the file stays byte for byte. When another line of the file
-  gives one of those names another address, nothing is written: `ORN_NET_NAME_TAKEN`, with that address. Uninstalling removes only the lines that the updater
+  gives one of those names another address, nothing is written: `ORN_NET_NAME_TAKEN`, with that address. A line that ends in `# Ornis` and gives one of those
+  names is that of NET-2.6, run here or before the installation moved here: the updater removes it in the same write, and it is never a name taken. Uninstalling removes only the lines that the updater
   recorded, also when the marks are gone. Other devices never receive `127.0.0.1`: what is published follows NET-2.8.
 
 ## NET-3 Public authority
@@ -294,6 +295,7 @@ constraints (RFC 5280), mDNS (RFC 6762).
 | 2g | A computer with a virtual adapter and a VPN | Every name gives only the address of the local network | NET-2.8 |
 | 2h | This computer without a network, a Linux server without a program of mDNS, and a network whose address changes: every name asked on this computer | `127.0.0.1` | NET-2.10 |
 | 2i | A `hosts` file with other lines, without a last line end, with one of the names already there, and with the marks deleted before uninstalling | The other lines byte for byte; `ORN_NET_NAME_TAKEN` and nothing written; only the recorded lines removed | NET-2.10 |
+| 2p | The line of NET-2.6 run on this computer, before and after its own names were written; one with the same end and only names of others | It goes at the next start, and port 80 and the names are there; the other line stays byte for byte | NET-2.10 |
 | 2m | The line of the assistant on Windows, macOS and Linux: run twice, the second time with another address; with other lines in the file and without a last line end; with a file that cannot be read; without the rights of an administrator | One line of Ornis with the last address, and every other line as it was; nothing written and an error of the system in the last two | NET-2.6 |
 | 2n | The assistant open while a device arrives; in an installation of only this computer, with an own domain and with a company certificate | The arrival and the way to the certificate; no way to the assistant and its pages absent in the other three | NET-2.6 |
 | 2o | The address of this computer changes after a page of steps was opened; comes back; changes, and the page is opened again; changes and nobody ever opened it | The notice after 10 minutes; gone; gone; no notice | NET-2.6 |
