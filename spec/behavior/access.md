@@ -210,7 +210,7 @@ ACS-5 applies instead.
   2. The invited person, on a device that trusts the certificate, opens the link and presses at most four buttons besides
      the finger, the face or the PIN: that of `ornis` (IDP-8.6), and three of the provider, which cannot be taken out. The guide shows the four. It writes nothing: no user name, address, password or code. `ornis` makes the user name from the name.
   3. It ends inside Ornis, signed in, never on a page of the provider: the page of the link stays open beside that of the provider, sees through
-     `ornis` that the passkey exists, closes the other page and goes on [To verify on a real phone and computer, before its implementation]. When
+     `ornis` that the passkey exists, closes the other page and goes on [To verify on a real phone and computer, before the release that brings it]. When
      the passkey was not made, it says so and offers "Try again" (IDP-8.5).
   4. From then on, to sign in is one button and the finger, the face or the PIN.
   5. No screen, mail or guide for persons names the provider, a client, a scope, a group or a token.

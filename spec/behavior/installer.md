@@ -268,7 +268,7 @@ start up to the first sign-in of the first administrator. One program serves the
 - **INS-6.6.** The summary of step 10 recommends a second passkey, with a
   lasting notice until done or marked "Not wanted". It is registered on another device that already trusts the
   certificate (NET-2.4) or, from this computer, on a phone through the code that the browser itself shows
-  [To verify on a real phone, before its implementation].
+  [To verify on a real phone, before the release that brings it]. Where it does not work, the page offers the first way alone.
 - **INS-6.7.** **Before the certificate exists**, `ornis` serves the first start on loopback only,
   over HTTP on the console's port of the trial (NET-4.2); no other computer can reach it. After step
   4 it opens the console's HTTPS name by itself, handing over the session with a one-time link
