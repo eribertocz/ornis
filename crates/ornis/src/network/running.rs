@@ -2,12 +2,14 @@
 
 use crate::domain::{DomainWatch, OwnDomain, Restarts};
 use crate::network::address::Address;
+use crate::network::guide::Guide;
 use crate::network::{Background, NamesAssistant, NetworkWatch, start};
 use crate::run::Parts;
 use crate::state::State;
 use ornis_clock::{HourOfDay, Zone};
 use ornis_configuration::Configuration;
 use ornis_schedule::QuietTime;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 /// The watch of the address in its thread, and what follows it.
@@ -73,6 +75,10 @@ fn watch(
     let watch = match assistant {
         Some(assistant) => watch.with(assistant),
         None => watch,
+    };
+    let watch = match Guide::new(&parts.console.files.stylesheet()) {
+        Ok(guide) => watch.guided_by(Arc::new(guide)),
+        Err(_) => watch,
     };
     start(watch).ok()
 }

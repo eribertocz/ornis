@@ -205,8 +205,10 @@
   padding: var(--space-24) var(--space-16);
 }
 
-/* While it loads: the same page, with its words covered. Nothing moves when they arrive. */
-.waiting {
+/* While it loads: the same page, with its words covered. Nothing moves when they arrive. Before the program of the
+   console arrives, the words of the server, seen only when it takes long. */
+.waiting,
+.opening {
   animation: appear var(--duration-touch) linear var(--delay-feedback) backwards;
 }
 @keyframes appear {

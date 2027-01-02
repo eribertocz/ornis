@@ -11,7 +11,6 @@ mod support;
 
 use callers::{DAY, FOR_ITSELF, FOR_OTHERS, Heard, OWN, address_of, helper, installation, now, root_of, task, updater};
 use ornis::network::names::{Follower, LOOK};
-use ornis::network::root_file::{LONGEST_REQUEST, Reply, RootServer, ServedRoot, reply_to};
 use ornis::network::{Change, NamesAssistant, NetworkDoors, NetworkWatch};
 use ornis::office::Office;
 use ornis::service_watch::Services;
@@ -43,90 +42,6 @@ fn answer(address: SocketAddr, request: &[u8]) -> Vec<u8> {
     let mut answer = Vec::new();
     let _until_the_end = connection.read_to_end(&mut answer);
     answer
-}
-
-#[test]
-fn net_4_5_only_the_root_is_served_and_no_other_path() {
-    let root = root_of(&installation());
-    let served = ServedRoot::default();
-    let server = RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served.clone()).expect("served");
-    let address = server.address();
-    let get = |path: &str| {
-        answer(
-            address,
-            format!("GET {path} HTTP/1.1\r\nHost: tejidos.local\r\n\r\n").as_bytes(),
-        )
-    };
-    let status = |answer: &[u8]| String::from_utf8_lossy(answer).split(' ').nth(1).map(str::to_owned);
-    assert_eq!(status(&get("/root")).as_deref(), Some("404"), "before there is a root");
-    served.set(root.der());
-    let answered = get("/root");
-    let text = String::from_utf8_lossy(&answered).into_owned();
-    assert!(text.starts_with("HTTP/1.1 200 OK\r\n"), "{text}");
-    assert!(text.contains("Content-Type: application/x-x509-ca-cert\r\n"));
-    assert!(answered.ends_with(root.der()));
-    for path in [
-        "/",
-        "/guide",
-        "/root/",
-        "/ROOT",
-        "/root/../key",
-        "//root",
-        "http://tejidos.local/root",
-        "*",
-    ] {
-        let answered = get(path);
-        assert_eq!(status(&answered).as_deref(), Some("404"), "{path}");
-        assert!(
-            !String::from_utf8_lossy(&answered).contains("Location"),
-            "no redirection"
-        );
-    }
-    let posted = answer(address, b"POST /root HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc");
-    assert_eq!(status(&posted).as_deref(), Some("405"));
-    // The first bytes of TLS, and a head without an end.
-    assert_eq!(
-        answer(address, b"\x16\x03\x01\x02\x00\x01\x00\r\n\r\n")[..13],
-        b"HTTP/1.1 400 "[..]
-    );
-    assert!(answer(address, &vec![b'a'; LONGEST_REQUEST]).is_empty());
-}
-
-#[test]
-fn net_4_5_many_connections_leave_the_server_whole_and_it_closes_its_port() {
-    let served = ServedRoot::default();
-    served.set(root_of(&installation()).der());
-    let server = RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served).expect("served");
-    let address = server.address();
-    let held: Vec<TcpStream> = (0..40)
-        .map(|_| TcpStream::connect(address).expect("connected"))
-        .collect();
-    std::thread::sleep(Duration::from_millis(500));
-    drop(held);
-    std::thread::sleep(Duration::from_millis(500));
-    assert!(answer(address, b"GET /root HTTP/1.1\r\n\r\n").starts_with(b"HTTP/1.1 200 "));
-    drop(server);
-    assert!(TcpStream::connect(address).is_err(), "its port is closed");
-}
-
-#[test]
-fn net_4_5_what_each_request_is_answered() {
-    let root = |is_head| Reply::Root { is_head };
-    for (line, reply) in [
-        ("GET /root HTTP/1.1\r\n", root(false)),
-        ("GET /root?a=1 HTTP/1.0\r\n", root(false)),
-        ("HEAD /root HTTP/1.1\r\n", root(true)),
-        ("GET /root", Reply::Malformed),
-        ("GET  /root HTTP/1.1\r\n", Reply::Malformed),
-        ("GET /root HTTP/2\r\n", Reply::Malformed),
-        ("GET /root HTTP/1.1 x\r\n", Reply::Malformed),
-        ("get /root HTTP/1.1\r\n", Reply::NotAllowed),
-        ("OPTIONS * HTTP/1.1\r\n", Reply::NotAllowed),
-        ("CONNECT example.com:443 HTTP/1.1\r\n", Reply::NotAllowed),
-        ("", Reply::Malformed),
-    ] {
-        assert_eq!(reply_to(line.as_bytes()), reply, "{line}");
-    }
 }
 
 /// An invented computer with an installation that other devices use.

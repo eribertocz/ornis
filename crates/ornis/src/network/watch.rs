@@ -3,6 +3,7 @@
 
 use crate::network::address::{self, Address, AddressError};
 use crate::network::assistant::{self, NamesAssistant};
+use crate::network::guide::Guide;
 use crate::network::issuing_call;
 use crate::network::leaves::Leaves;
 use crate::network::names::{Follower, Names, NamesThread};
@@ -160,8 +161,15 @@ impl NetworkWatch {
     #[must_use]
     pub fn with(mut self, assistant: NamesAssistant) -> Self {
         let told = assistant.clone();
-        self.root = ServedRoot::telling(move || told.arrive());
+        self.root = self.root.telling(move || told.arrive());
         self.assistant = Some(assistant);
+        self
+    }
+
+    /// The same, with `guide` beside the root (NET-4.5).
+    #[must_use]
+    pub fn guided_by(mut self, guide: Arc<Guide>) -> Self {
+        self.root = self.root.guided_by(guide);
         self
     }
 

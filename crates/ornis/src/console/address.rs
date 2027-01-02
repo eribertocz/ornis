@@ -7,6 +7,7 @@ use super::ended::{Ended, Made};
 use super::moment::{clock, moment};
 use crate::network::address::Address;
 use crate::network::issuing_call::{self, Ask};
+use crate::network::root_file::GUIDE_PATH;
 use crate::opening::NotOpened;
 use ornis_access::ConfirmedAction;
 use ornis_authority::{Certificate, fingerprint_text, renewal_due, root_address, sha256_fingerprint};
@@ -22,8 +23,6 @@ use std::sync::Arc;
 
 /// The file of the certificate of the console, which is one of those of the address.
 const CERTIFICATE: &str = "console.tls.certificate";
-/// Where the guide of a device is (NET-4.5).
-const GUIDE: &str = "/guide";
 
 impl Behind {
     /// The configuration as its file has it now.
@@ -62,7 +61,7 @@ impl Behind {
         let Some((address, root)) = self.root()? else {
             return Ok(None);
         };
-        let guide = format!("http://{}{GUIDE}", address.host_of(Service::Ceyx));
+        let guide = format!("http://{}{GUIDE_PATH}", address.host_of(Service::Ceyx));
         Ok(Some(json!({
             "address": guide,
             "code": code(&guide)?,

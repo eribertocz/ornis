@@ -242,3 +242,41 @@ fn adm_1_4_many_sign_ins_at_a_time_with_a_slow_provider_leave_room_for_who_works
         303
     );
 }
+
+#[test]
+fn eng_1_9_and_adm_1_11_a_console_whose_program_has_not_arrived_says_it_in_the_language_of_who_opens_it() {
+    let bench = Bench::new();
+    let browser = Browser::default();
+    let open = |path: &str, accept: &str, cookie: &str| {
+        let mut asked = browser.asks("GET", path);
+        set(&mut asked, "accept-language", accept);
+        set(&mut asked, "cookie", cookie);
+        text(&bench.console.answer(&asked))
+    };
+    let (spanish, english) = ("Ornis se est\u{e1} abriendo.", "Ornis is opening.");
+    for (path, accept, cookie, said, code) in [
+        ("/", "es-BO,en;q=0.5", "", spanish, "es"),
+        ("/record", "fr", "", english, "en"),
+        ("/people/eva", "es", "__Host-ornis-language=en", english, "en"),
+        ("/", "en", "__Host-ornis-language=es", spanish, "es"),
+        ("/", "es", "__Host-ornis-language=\"><script>", spanish, "es"),
+    ] {
+        let page = open(path, accept, cookie);
+        assert!(
+            page.contains(said) && page.contains(&format!("<html lang=\"{code}\">")),
+            "{path} {accept} {cookie}: {page}"
+        );
+        // One way out, to the first page, and nothing of what came.
+        assert_eq!(
+            (page.matches("<a ").count(), page.matches("href=\"/\"").count()),
+            (1, 1),
+            "{page}"
+        );
+        assert!(
+            !page.contains("<script")
+                && !page.contains("style=")
+                && !page.contains(path.trim_start_matches('/').get(..1).map_or("\0", |_| path)),
+            "{page}"
+        );
+    }
+}

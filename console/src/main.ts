@@ -26,6 +26,8 @@ if (target !== null) {
   const router = new Router();
   const console = new Console(BROWSER, router, location.pathname, navigator.languages, AVAILABLE);
   router.serve(console);
+  // What the server wrote for whoever waited until now.
+  target.replaceChildren();
   mount(App, { target, props: { console } });
   void console.enter();
 }

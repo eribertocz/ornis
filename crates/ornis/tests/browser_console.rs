@@ -12,6 +12,8 @@
 mod support;
 
 use ornis::disks::Where;
+use ornis::network::guide::Guide;
+use ornis::network::root_file::{RootServer, ServedRoot};
 use ornis_access::Assignment;
 use ornis_console::{Files, Limits, serve};
 use ornis_durable::{Disk, FileName, Room, SimulatedDisk, SimulatedRoom};
@@ -20,7 +22,7 @@ use ornis_notices::Cause;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde_json::{Value, json};
 use std::io::BufRead;
-use std::net::TcpListener;
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -68,6 +70,14 @@ fn listen(bench: &Bench, tls: Arc<rustls::ServerConfig>) -> u16 {
         });
     });
     port
+}
+
+/// Serve port 80, with the guide that the pages of `files` draw and an invented root, which no device of a test installs.
+fn serve_the_guide(files: &Files) -> RootServer {
+    let guide = Guide::new(&files.stylesheet()).expect("the catalogs");
+    let served = ServedRoot::default().guided_by(Arc::new(guide));
+    served.set(b"an invented root");
+    RootServer::start((Ipv4Addr::LOCALHOST, 0).into(), served).expect("served")
 }
 
 /// Let a backup be at `step`, as its journal says it; without one, no task runs.
@@ -211,9 +221,10 @@ fn main() {
     bench.behind.pieces.look();
     let (tls, text) = certificate();
     let port = listen(&bench, tls.clone());
+    let guide = serve_the_guide(&files);
     println!(
         "{}",
-        json!({ "port": port, "host": HOST, "issuer": ISSUER, "tls": text })
+        json!({ "port": port, "guide": guide.address().port(), "host": HOST, "issuer": ISSUER, "tls": text })
     );
     let mut lines = std::io::stdin().lock().lines().map_while(Result::ok);
     while let Some(asked) = next(&mut lines) {

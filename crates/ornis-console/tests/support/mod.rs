@@ -155,7 +155,7 @@ impl Bench {
         let program = SimulatedProgram::new(answers);
         let clock = ManualClock::at(FixedClock::at_unix_seconds(1_800_000_000).now());
         let site = Site::new("admin.acme.example", 7443);
-        let page = b"<!doctype html><title>Ornis</title>".to_vec();
+        let page = b"<!doctype html><html lang=\"en\"><title>Ornis</title><div id=\"console\"></div></html>".to_vec();
         let files = Files::of([
             ("index.html".to_owned(), page),
             ("assets/index-1.js".to_owned(), vec![b'a'; 4096]),

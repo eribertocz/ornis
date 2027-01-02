@@ -170,7 +170,7 @@ fn arc_4_4_a_fault_while_the_address_is_kept_leaves_the_one_of_before_or_the_new
             let assistant = computer.start().expect("read");
             assistant.show(FIRST).expect("kept");
             computer.has(Some(SECOND));
-            computer.disk.fault_at(computer.disk.calls() + call, fault.clone());
+            computer.disk.fault_at(computer.disk.calls() + call, fault);
             let shown = assistant.show(SECOND);
             computer.disk.make_room();
             computer.disk.start_again();

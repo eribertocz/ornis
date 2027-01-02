@@ -1,0 +1,4 @@
+GET /guide HTTP/1.1
+Host: tejidos.local
+Accept-Language: es-BO,es;q=0.9,en;q=0.8
+

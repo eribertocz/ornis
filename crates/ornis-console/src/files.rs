@@ -6,6 +6,7 @@ use crate::asked::Asked;
 use bytes::Bytes;
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use ornis_catalog::Language;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::Path;
@@ -18,6 +19,10 @@ const PAGE: &str = "index.html";
 const NAMED_BY_CONTENT: &str = "assets/";
 /// The letters of that digest.
 const DIGEST: usize = 8;
+/// Where the program of the console draws it, which is empty in the build.
+const EMPTY: &str = r#"<div id="console"></div>"#;
+/// How the build begins the page, in the language that it has before anybody reads it.
+const IN_ENGLISH: &str = r#"<html lang="en">"#;
 const COMPRESSED: [&str; 4] = ["html", "js", "css", "svg"];
 
 #[derive(Clone)]
@@ -28,9 +33,23 @@ struct File {
     compressed: Option<Bytes>,
 }
 
+impl File {
+    fn new(extension: &str, bytes: Vec<u8>) -> Self {
+        Self {
+            kind: kind_of(extension),
+            compressed: COMPRESSED.contains(&extension).then(|| compressed(&bytes)).flatten(),
+            whole: bytes.into(),
+        }
+    }
+}
+
 /// Every file. Its copies are the same.
 #[derive(Clone, Default)]
-pub struct Files(BTreeMap<String, File>);
+pub struct Files {
+    all: BTreeMap<String, File>,
+    /// The page of the console in each language, with what a person reads until its program arrives.
+    pages: BTreeMap<Language, File>,
+}
 
 fn kind_of(extension: &str) -> &'static str {
     match extension {
@@ -79,8 +98,19 @@ impl Files {
 
     /// The addresses of the stylesheets.
     pub(crate) fn styles(&self) -> impl Iterator<Item = String> {
-        let styles = self.0.keys().filter(|name| name.ends_with(".css"));
+        let styles = self.all.keys().filter(|name| name.ends_with(".css"));
         styles.map(|name| format!("/{name}"))
+    }
+
+    /// The text of the stylesheets, one after the other, for a page that no browser can ask for a file: without the letters
+    /// that they bring, which are files of their own.
+    pub fn stylesheet(&self) -> String {
+        let styles = self.all.iter().filter(|(name, _)| name.ends_with(".css"));
+        let text: String = styles.map(|(_, file)| String::from_utf8_lossy(&file.whole)).collect();
+        let mut parts = text.split("@font-face");
+        let first = parts.next().unwrap_or_default().to_owned();
+        let after = parts.filter_map(|part| part.split_once('}').map(|(_, rest)| rest));
+        after.fold(first, |styles, rest| styles + rest)
     }
 
     /// The address of the drawing `name`, whose file has the digest of its content after its name.
@@ -93,34 +123,57 @@ impl Files {
                 .and_then(|digest| digest.strip_suffix(".svg"))
                 .is_some_and(|digest| digest.len() == DIGEST)
         };
-        self.0.keys().find(is_it).map(|file| format!("/{file}"))
+        self.all.keys().find(is_it).map(|file| format!("/{file}"))
     }
 
     /// `files`, each with its name inside the build.
     pub fn of(files: impl IntoIterator<Item = (String, Vec<u8>)>) -> Self {
         let file = |(name, bytes): (String, Vec<u8>)| {
             let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
-            let file = File {
-                kind: kind_of(extension),
-                compressed: COMPRESSED.contains(&extension).then(|| compressed(&bytes)).flatten(),
-                whole: bytes.into(),
-            };
+            let file = File::new(extension, bytes);
             (name, file)
         };
-        Self(files.into_iter().map(file).collect())
+        Self {
+            all: files.into_iter().map(file).collect(),
+            pages: BTreeMap::new(),
+        }
+    }
+
+    /// The same, where the page of the console is never blank: until its program arrives, or when it never does, it has in each
+    /// language what `opening` says.
+    #[must_use]
+    pub(crate) fn with_opening(mut self, opening: impl Fn(&Self, Language) -> Option<String>) -> Self {
+        let Some(page) = self.all.get(PAGE) else {
+            return self;
+        };
+        let page = String::from_utf8_lossy(&page.whole).into_owned();
+        let of = |language: Language| {
+            let (start, end) = EMPTY.split_at(EMPTY.len() - "</div>".len());
+            let filled = format!("{start}{}{end}", opening(&self, language)?);
+            let own = format!(r#"<html lang="{language}">"#);
+            let page = page.replacen(IN_ENGLISH, &own, 1).replacen(EMPTY, &filled, 1);
+            Some((language, File::new("html", page.into_bytes())))
+        };
+        self.pages = Language::all().filter_map(of).collect();
+        self
     }
 
     /// Whether there is a page to show.
     pub fn has_a_page(&self) -> bool {
-        self.0.contains_key(PAGE)
+        self.all.contains_key(PAGE)
     }
 
-    /// The file that `asked` names, or the page of the console, which has its own addresses.
-    pub(crate) fn answer(&self, asked: &Asked) -> Option<Answer> {
+    /// The file that `asked` names, or the page of the console, which has its own addresses, in `language`.
+    pub(crate) fn answer(&self, asked: &Asked, language: Language) -> Option<Answer> {
         let name = asked.path.strip_prefix('/').unwrap_or_default();
         let is_named_by_content = name.starts_with(NAMED_BY_CONTENT);
-        let own = self.0.get(name).filter(|_| name != PAGE);
-        let page = || self.0.get(PAGE).filter(|_| !is_named_by_content);
+        let own = self.all.get(name).filter(|_| name != PAGE);
+        let page = || {
+            self.pages
+                .get(&language)
+                .or_else(|| self.all.get(PAGE))
+                .filter(|_| !is_named_by_content)
+        };
         let file = own.or_else(page)?;
         let takes = |encoding: &str| encoding.trim().split(';').next() == Some("gzip");
         let takes_gzip = asked
