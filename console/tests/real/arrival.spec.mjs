@@ -16,7 +16,9 @@ const PROGRAM = /\/assets\/[^/]+\.js$/;
 
 for (const [how, cut] of [["never arrives", () => undefined], ["is cut", (route) => route.abort("connectionreset")]]) {
   test(`exp_2_2 a console whose program ${how} says so, with a way to open it again`, async ({ page, network }) => {
-    await page.route(PROGRAM, cut);
+    // Only the first request of the program: the next page has its own.
+    let asked = 0;
+    await page.route(PROGRAM, (route) => ((asked += 1) === 1 ? cut(route) : route.continue()));
     await page.goto(`${network.origin}/record`, { waitUntil: "commit" });
     await expect(page.getByText(SPANISH.opening)).toBeVisible();
     const again = page.getByRole("link", { name: SPANISH.again });
@@ -25,7 +27,6 @@ for (const [how, cut] of [["never arrives", () => undefined], ["is cut", (route)
       await page.setViewportSize({ width, height: 800 });
       expect(await overflowing(page), `${width}`).toEqual([]);
     }
-    await page.unroute(PROGRAM);
     await again.click();
     await expect(page).toHaveURL(`${network.origin}/`);
     // The console took the place of the text.

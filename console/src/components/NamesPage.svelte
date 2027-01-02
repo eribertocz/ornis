@@ -26,7 +26,9 @@
   const { console } = around();
   const { texts } = console;
   const EVERY = 5000;
-  let opened = $state("");
+  let opened = "";
+  /** Once a device arrived the page goes on with it, whatever a later answer says. */
+  let arrived = $state(false);
   /** The address that `ornis` knows that this page showed, or that is on its way. */
   let told = "";
   let isOpen = true;
@@ -34,8 +36,10 @@
   const back = $derived(steps ? { title: $texts.say("names.back"), to: PATHS.names } : wayBack(console.cameFrom, $texts));
   const away = $derived($texts.sentences("notice.no-address"));
 
-  async function keep({ clock, address }: Names): Promise<void> {
+  async function keep(names: Names): Promise<void> {
+    const { clock, address } = names;
     if (opened === "") opened = clock.now;
+    arrived ||= hasArrived(names, opened);
     if (!steps || address === null || address === told) return;
     told = address;
     const outcome = await console.carry(shown(address));
@@ -44,10 +48,10 @@
   }
 </script>
 
-<Shell {title} {lead} {back}>
+<Shell title={arrived ? $texts.say("names.title") : title} lead={arrived ? "" : lead} {back}>
   <Loaded name="getNames" every={EVERY} ontold={(names) => void keep(names)}>
     {#snippet children(names)}
-      {#if opened !== "" && hasArrived(names, opened)}
+      {#if arrived}
         <div class="stack-24 half arrives">
           <Arrival here words={$texts.say("devices.arrived")} />
           <p>{$texts.say("names.arrived")}</p>

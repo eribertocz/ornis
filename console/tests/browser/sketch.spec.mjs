@@ -40,6 +40,8 @@ const DIFFERENT = {
   "backup-settings": [/^(Ocuparán unos|They will take about) /],
   // The name of a file is that of BKP-2.1.
   "restore-1": [/^ornis-backup-/],
+  // The line keeps every other line of the file byte for byte, which that of the sketch does not (#438).
+  "names-computer": [/^\$h="\$env:windir/],
   // Both roles are joined as in "People and roles".
   "restore-3": [/, Auditor$/],
 };
