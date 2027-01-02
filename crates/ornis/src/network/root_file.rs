@@ -8,7 +8,7 @@ pub use crate::network::root_request::{GUIDE_PATH, LONGEST_REQUEST, Reply, reply
 use ornis_authority::CERTIFICATE_TYPE;
 use ornis_clock::Deadline;
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, JoinHandle};
@@ -206,25 +206,19 @@ impl Drop for Place {
     }
 }
 
-/// Read what `device` asks through `connection`, and answer it from `root`.
-fn answer_to((mut connection, device): (TcpStream, IpAddr), root: &ServedRoot) {
+/// Take a request from `read` and give its answer, from `root`, to `write`, each with the time that is left for it; whether one of
+/// the two files was given whole.
+fn answer_to(
+    root: &ServedRoot,
+    mut read: impl FnMut(&mut [u8], Duration) -> io::Result<usize>,
+    write: impl FnMut(&[u8], Duration) -> io::Result<usize>,
+) -> bool {
     let end = Deadline::after(LIMIT);
-    let asked = head(|part| {
-        let left = end.remaining().ok_or(io::ErrorKind::TimedOut)?;
-        connection.set_read_timeout(Some(left))?;
-        connection.read(part)
-    });
-    let Some(asked) = asked else { return };
+    let asked = head(|part| read(part, end.remaining().ok_or(io::ErrorKind::TimedOut)?));
+    let Some(asked) = asked else { return false };
     let (answer, is_file) = written(reply_to(&asked), &root.get(), root.guide.as_deref());
     // A device that went away needs no answer.
-    let given = give(&answer, &Deadline::after(LIMIT), |part, left| {
-        connection.set_write_timeout(Some(left))?;
-        connection.write(part)
-    });
-    let own = connection.local_addr();
-    if given.is_ok() && is_file && own.is_ok_and(|own| is_another(device, own.ip())) {
-        root.arrive();
-    }
+    give(&answer, &Deadline::after(LIMIT), write).is_ok() && is_file
 }
 
 /// The server of both files, which closes its port when it is dropped.
@@ -257,7 +251,19 @@ impl RootServer {
                 let root = root.clone();
                 // A thread that the system does not give closes the connection and frees its place.
                 let _started = Builder::new().name("root-answer".to_owned()).spawn(move || {
-                    answer_to((connection, device.ip()), &root);
+                    let read = |part: &mut [u8], left| {
+                        connection.set_read_timeout(Some(left))?;
+                        (&connection).read(part)
+                    };
+                    let write = |part: &[u8], left| {
+                        connection.set_write_timeout(Some(left))?;
+                        (&connection).write(part)
+                    };
+                    let own = connection.local_addr();
+                    let is_given = answer_to(&root, read, write);
+                    if is_given && own.is_ok_and(|own| is_another(device.ip(), own.ip())) {
+                        root.arrive();
+                    }
                     drop(place);
                 });
             }
