@@ -8,6 +8,7 @@
 use ornis::network::address::Address;
 use ornis::network::names_line::{UNIX_FILE, WINDOWS_FILE, unix, windows};
 use ornis_configuration::Configuration;
+use ornis_names::{InstallationName, with_names};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -78,8 +79,12 @@ fn new_file(test: &str) -> PathBuf {
 fn others() -> Vec<(Vec<u8>, Vec<u8>)> {
     let end = if cfg!(windows) { "\r\n" } else { "\n" };
     let same = |text: &[u8]| (text.to_vec(), text.to_vec());
+    // The computer of Ornis itself, whose marks and lines of NET-2.10 stay.
+    let installation = InstallationName::parse("cooperativa-andina").expect("a name");
+    let of_ornis = with_names(b"# of a person\n", &installation, &[]).expect("free names");
     vec![
         same(b""),
+        same(&of_ornis),
         same(format!("127.0.0.1 localhost{end}::1 localhost{end}").as_bytes()),
         // Empty lines at the end, tabs, and a comment that only looks like the mark.
         same(format!("# Ornis is a bird{end}10.0.0.1\tprinter{end}{end}{end}").as_bytes()),

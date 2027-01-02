@@ -19,7 +19,7 @@ const MARK: [(&str, &str); 2] = [
         include_str!("../../../../spec/behavior/brand/ornis-mark-dark.svg"),
     ),
 ];
-/// What the summary of each system shows beside its words, as the console draws it.
+/// What the folded steps of Windows show beside its words, as the console draws it.
 const ARROW: &str = r#"<svg class="icon small" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>"#;
 
 /// A step: its title, and what to do.
@@ -56,7 +56,7 @@ fn step(title: &str, how: &str) -> String {
 }
 
 /// The steps of a system, from the download to the invitation.
-fn system(catalog: &Catalog, (name, steps): (Key, &[Step]), is_open: bool) -> String {
+fn list(catalog: &Catalog, steps: &[Step]) -> String {
     let say = |key| text(catalog, key);
     let paragraph = |key| format!("<p>{}</p>", say(key));
     let download = format!(
@@ -69,20 +69,20 @@ fn system(catalog: &Catalog, (name, steps): (Key, &[Step]), is_open: bool) -> St
     }
     let last = paragraph(Key::GUIDE_INVITATION_HOW) + &paragraph(Key::GUIDE_WARNING);
     list += &step(&say(Key::GUIDE_INVITATION), &last);
-    let (open, name) = (if is_open { " open" } else { "" }, say(name));
-    format!(
-        r#"<details{open}><summary class="link">{ARROW}<span>{name}</span></summary><ol class="numbers">{list}</ol></details>"#
-    )
+    format!(r#"<ol class="numbers">{list}</ol>"#)
 }
 
 /// The page in the language of `catalog`.
 fn page(catalog: &Catalog, language: Language, styles: &str) -> String {
     let (title, lead) = (text(catalog, Key::GUIDE_TITLE), text(catalog, Key::GUIDE_LEAD));
     let marks = MARK.map(|(ground, mark)| format!(r#"<span class="{ground}">{}</span>"#, mark.trim()));
-    let android = system(catalog, (Key::GUIDE_ANDROID, &ANDROID), true);
-    let windows = system(catalog, (Key::GUIDE_WINDOWS, &WINDOWS), false);
+    let (android, windows) = (text(catalog, Key::GUIDE_ANDROID), text(catalog, Key::GUIDE_WINDOWS));
+    let (phone, computer) = (list(catalog, &ANDROID), list(catalog, &WINDOWS));
+    let systems = format!(
+        r#"<section class="stack-16"><h2>{android}</h2>{phone}</section><details><summary class="link">{ARROW}<span>{windows}</span></summary>{computer}</details>"#
+    );
     format!(
-        r#"<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>{title} · Ornis</title><style>{styles}</style></head><body><main class="still"><div class="stack-24"><p class="brand" translate="no"><span class="logo large" aria-hidden="true">{}</span>Ornis</p><div class="stack-4"><h1>{title}</h1><p class="muted">{lead}</p></div>{android}{windows}</div></main></body></html>"#,
+        r#"<!doctype html><html lang="{language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>{title} · Ornis</title><style>{styles}</style></head><body><main class="still"><div class="stack-24"><p class="brand" translate="no"><span class="logo large" aria-hidden="true">{}</span>Ornis</p><div class="stack-4"><h1>{title}</h1><p class="muted">{lead}</p></div>{systems}</div></main></body></html>"#,
         marks.concat()
     )
 }

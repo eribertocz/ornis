@@ -65,7 +65,7 @@ impl Written<'_> {
     }
 }
 
-/// The bytes of `reply`, where the certificate is `root` in DER, and whether they have one of the two files. There is none
+/// The bytes of `reply`, where the certificate is `root` in DER, and whether a device receives one of the two files with them. There is none
 /// of them while there is no root.
 fn written(reply: Reply, root: &[u8], guide: Option<&Guide>) -> (Vec<u8>, bool) {
     let found = match reply {
@@ -93,7 +93,7 @@ fn written(reply: Reply, root: &[u8], guide: Option<&Guide>) -> (Vec<u8>, bool) 
         Reply::NotFound => None,
     };
     let found = found.filter(|_| !root.is_empty());
-    let is_file = found.is_some();
+    let is_file = found.as_ref().is_some_and(|found| !found.is_head);
     (found.unwrap_or(Written::empty("404 Not Found")).bytes(), is_file)
 }
 
