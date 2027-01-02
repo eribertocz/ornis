@@ -253,6 +253,7 @@ impl People {
             seals,
             settings,
             assistance,
+            names: self.assistants.names.clone(),
         }
     }
 
