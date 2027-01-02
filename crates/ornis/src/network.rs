@@ -9,6 +9,7 @@ pub mod leaves;
 #[cfg(target_os = "linux")]
 mod linux_disks;
 pub mod names;
+pub mod names_line;
 pub mod root_file;
 mod running;
 mod watch;
