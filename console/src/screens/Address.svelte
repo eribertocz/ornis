@@ -1,27 +1,18 @@
 <script lang="ts">
   import ActionButton from "../components/ActionButton.svelte";
   import Breakable from "../components/Breakable.svelte";
+  import CopyButton from "../components/CopyButton.svelte";
   import Facts from "../components/Facts.svelte";
   import Fingerprint from "../components/Fingerprint.svelte";
   import Icon from "../components/Icon.svelte";
   import Loaded from "../components/Loaded.svelte";
-  import PlainButton from "../components/PlainButton.svelte";
   import Shell from "../components/Shell.svelte";
   import { addressView } from "../logic/address";
   import { around } from "../page/context";
-  import { copy } from "../page/hand";
 
   /** The address, its certificate and the way to add a device (NET-2.4). */
   const { console } = around();
   const { texts } = console;
-  let copied = $state(false);
-  const WORD_STAYS = 2000;
-
-  async function copyAddress(address: string): Promise<void> {
-    copied = await copy(address);
-    if (!copied) console.tell($texts.say("address.copy-refused"));
-    else setTimeout(() => (copied = false), WORD_STAYS);
-  }
 </script>
 
 <Shell title={$texts.say("address.title")} section={{ icon: "globe", key: "address" }}>
@@ -32,7 +23,7 @@
         <p class="small muted">{$texts.say("address.of-ornis")}</p>
         <p class="address"><Breakable text={view.address} /></p>
         <div class="buttons">
-          <PlainButton label={$texts.say("address.copy")} icon="copy" done={copied ? $texts.say("address.copied") : ""} onpress={() => void copyAddress(view.address)} />
+          <CopyButton label={$texts.say("address.copy")} done={$texts.say("address.copied")} text={view.address} />
         </div>
       </section>
       <div class="split">
