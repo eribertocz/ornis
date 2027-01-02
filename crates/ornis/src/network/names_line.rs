@@ -4,15 +4,13 @@
 //!
 //! [`Address::names`]: crate::network::address::Address::names
 
+use ornis_names::BY_HAND as MARK;
 use std::net::Ipv4Addr;
 
 /// The `hosts` file of Linux and macOS, as the line names it.
 pub const UNIX_FILE: &str = "/etc/hosts";
 /// That of Windows.
 pub const WINDOWS_FILE: &str = "$env:windir\\System32\\drivers\\etc\\hosts";
-
-/// The end of the line that the `hosts` file keeps, by which the next time finds it.
-const MARK: &str = "# Ornis";
 
 /// The line of the `hosts` file: `own`, `names` and the mark.
 fn kept(names: &[String], own: Ipv4Addr) -> String {
@@ -30,12 +28,12 @@ pub fn unix(names: &[String], own: Ipv4Addr) -> String {
 }
 
 /// The line for the terminal of Windows. It reads and writes each byte as one letter, so that no encoding changes another
-/// line, and the first error ends it.
+/// line, with `-creplace` because the mark of a person may differ only in the case of a letter, and the first error ends it.
 pub fn windows(names: &[String], own: Ipv4Addr) -> String {
     let kept = kept(names, own);
     format!(
         "& {{$ErrorActionPreference=\"Stop\"; $h=\"{WINDOWS_FILE}\"; $e=[Text.Encoding]::GetEncoding(28591); \
-         $k=$e.GetString([IO.File]::ReadAllBytes($h)) -replace \"(?m)^.*{MARK}\\r?(\\n|\\z)\"; \
+         $k=$e.GetString([IO.File]::ReadAllBytes($h)) -creplace \"(?m)^.*{MARK}\\r?(\\n|\\z)\"; \
          if($k -match \"[^\\n]\\z\"){{$k+=\"`r`n\"}}; [IO.File]::WriteAllBytes($h,$e.GetBytes($k+\"{kept}`r`n\"))}}"
     )
 }

@@ -1108,7 +1108,7 @@
                   ],
                   "root": "http://cooperativa-andina.local/root",
                   "lines": {
-                    "windows": "& {$ErrorActionPreference=\"Stop\"; $h=\"$env:windir\\System32\\drivers\\etc\\hosts\"; $e=[Text.Encoding]::GetEncoding(28591); $k=$e.GetString([IO.File]::ReadAllBytes($h)) -replace \"(?m)^.*# Ornis\\r?(\\n|\\z)\"; if($k -match \"[^\\n]\\z\"){$k+=\"`r`n\"}; [IO.File]::WriteAllBytes($h,$e.GetBytes($k+\"192.168.1.20 cooperativa-andina.local cooperativa-andina-id.local cooperativa-andina-data.local cooperativa-andina-ai.local cooperativa-andina-admin.local # Ornis`r`n\"))}",
+                    "windows": "& {$ErrorActionPreference=\"Stop\"; $h=\"$env:windir\\System32\\drivers\\etc\\hosts\"; $e=[Text.Encoding]::GetEncoding(28591); $k=$e.GetString([IO.File]::ReadAllBytes($h)) -creplace \"(?m)^.*# Ornis\\r?(\\n|\\z)\"; if($k -match \"[^\\n]\\z\"){$k+=\"`r`n\"}; [IO.File]::WriteAllBytes($h,$e.GetBytes($k+\"192.168.1.20 cooperativa-andina.local cooperativa-andina-id.local cooperativa-andina-data.local cooperativa-andina-ai.local cooperativa-andina-admin.local # Ornis`r`n\"))}",
                     "unix": "sudo sh -c 'k=$(LC_ALL=C awk \"/# Ornis$/{next}1\" /etc/hosts && echo x) && printf \"%s%s\\n\" \"${k%x}\" \"192.168.1.20 cooperativa-andina.local cooperativa-andina-id.local cooperativa-andina-data.local cooperativa-andina-ai.local cooperativa-andina-admin.local # Ornis\" > /etc/hosts'"
                   },
                   "last_arrival": null

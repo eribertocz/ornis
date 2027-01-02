@@ -86,6 +86,31 @@ fn net_2_10_case_2i_a_name_with_another_address_stops_everything() {
 }
 
 #[test]
+fn net_2_10_case_2p_the_line_of_the_assistant_run_here_goes_and_that_of_others_stays() {
+    let recorded = hosts_lines(&office());
+    let clean = b"127.0.0.1 localhost\n10.0.0.9 other.local other-id.local # Ornis\n10.0.0.8 x # ornis\n";
+    let by_hand = b"192.168.1.20 office.local office-id.local office-admin.local # Ornis";
+    let whole = with_names(clean, &office(), &[]).expect("written");
+    for end in [&b"\n"[..], b"\r\n"] {
+        // Before its own names were written, after it, and both in the last place, without an end.
+        let line = [by_hand, end].concat();
+        let before = [&line, &clean[..]].concat();
+        assert_eq!(with_names(&before, &office(), &[]).as_ref(), Ok(&whole));
+        let after = [&whole, &line[..]].concat();
+        assert_eq!(with_names(&after, &office(), &recorded).as_ref(), Ok(&whole));
+    }
+    let last = [&whole, &by_hand[..]].concat();
+    assert_eq!(with_names(&last, &office(), &recorded).as_ref(), Ok(&whole));
+    // One of a person that only looks like it is still a name taken.
+    for taken in [
+        "192.168.1.20 office.local # ornis",
+        "192.168.1.20 office.local # Ornis of mine",
+    ] {
+        assert!(with_names(taken.as_bytes(), &office(), &[]).is_err(), "{taken}");
+    }
+}
+
+#[test]
 fn net_2_10_case_2i_only_the_recorded_lines_go_also_without_the_marks() {
     let recorded = hosts_lines(&office());
     let written = with_names(b"127.0.0.1 localhost\n", &office(), &[]).expect("written");

@@ -54,6 +54,13 @@ fn line(own: Ipv4Addr, file: &Path) -> String {
     of_test.strip_prefix("sudo ").unwrap_or(&of_test).to_owned()
 }
 
+/// Say that this computer cannot prove a row, because of `why`. In the CI, where everything is there, that is a failure.
+#[allow(clippy::print_stderr, reason = "who runs the tests reads it")]
+fn cannot_prove(why: &str) {
+    assert!(std::env::var_os("CI").is_none(), "{why}");
+    eprintln!("not proved here: {why}");
+}
+
 fn run(terminal: &str, own: Ipv4Addr, file: &Path) -> Option<Output> {
     let mut command = Command::new(terminal);
     if cfg!(windows) {
@@ -62,8 +69,9 @@ fn run(terminal: &str, own: Ipv4Addr, file: &Path) -> Option<Output> {
         command.arg("-c");
     }
     let ran = command.arg(line(own, file)).output();
-    // Only the second version of PowerShell may be absent.
-    assert!(ran.is_ok() || terminal == "pwsh", "{terminal}: {ran:?}");
+    if ran.is_err() {
+        cannot_prove(&format!("{terminal} is absent"));
+    }
     ran.ok()
 }
 
@@ -91,6 +99,8 @@ fn others() -> Vec<(Vec<u8>, Vec<u8>)> {
         // Letters of an old encoding, which are not UTF-8, and of a new one.
         same(format!("# caf{end}").replace("caf", "caf\u{e9} ").as_bytes()),
         same(&[b"# caf\xe9 \xff".as_slice(), end.as_bytes()].concat()),
+        // A mark of a person that only looks like that of Ornis.
+        same(format!("10.0.0.9 friend # ornis{end}").as_bytes()),
         // No end of the last line: it gets one, and nothing else of it changes.
         (
             b"127.0.0.1 localhost".to_vec(),
@@ -135,6 +145,49 @@ fn net_2_6_case_2m_a_file_that_cannot_be_read_is_an_error_of_the_system_and_noth
     }
 }
 
+/// Another program has `file` open for itself alone.
+#[cfg(windows)]
+fn refuse_reading(file: &Path) -> Option<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().read(true).share_mode(0).open(file).ok()
+}
+
+/// `file` lets nobody read it, but for an administrator of the computer.
+#[cfg(unix)]
+fn refuse_reading(file: &Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o200)).ok()?;
+    let open = std::fs::OpenOptions::new().append(true).open(file).ok();
+    open.filter(|_| std::fs::read(file).is_err())
+}
+
+#[test]
+fn net_2_6_case_2m_a_file_that_refuses_reading_stays_as_it_was() {
+    for terminal in terminals() {
+        let file = new_file("names-line-refused");
+        std::fs::write(&file, b"127.0.0.1 localhost\n").expect("written");
+        let refused = refuse_reading(&file);
+        if refused.is_none() {
+            return cannot_prove("an administrator reads every file");
+        }
+        let Some(ran) = run(terminal, FIRST, &file) else {
+            continue;
+        };
+        drop(refused);
+        assert!(!ran.status.success() && !ran.stderr.is_empty(), "{terminal}: {ran:?}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("as it was");
+        }
+        assert_eq!(
+            std::fs::read(&file).expect("read"),
+            b"127.0.0.1 localhost\n",
+            "{terminal}"
+        );
+    }
+}
+
 #[test]
 fn net_2_6_case_2m_without_the_rights_nothing_is_written() {
     for terminal in terminals() {
@@ -146,7 +199,7 @@ fn net_2_6_case_2m_without_the_rights_nothing_is_written() {
         std::fs::set_permissions(&file, permissions).expect("read only");
         // An administrator of the computer may write it all the same.
         if std::fs::OpenOptions::new().append(true).open(&file).is_ok() {
-            return;
+            return cannot_prove("an administrator writes every file");
         }
         let Some(ran) = run(terminal, FIRST, &file) else {
             continue;
