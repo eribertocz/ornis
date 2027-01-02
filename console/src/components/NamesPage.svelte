@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import type { Names } from "../../generated/interface";
   import { lead as leadTo } from "../logic/command";
   import { hasArrived, shown, wayBack } from "../logic/names";
@@ -26,25 +26,34 @@
   const { console } = around();
   const { texts } = console;
   const EVERY = 5000;
-  let opened = "";
   /** Once a device arrived the page goes on with it, whatever a later answer says. */
   let arrived = $state(false);
   /** The address that `ornis` knows that this page showed, or that is on its way. */
   let told = "";
-  let isOpen = true;
-  onDestroy(() => (isOpen = false));
+  /** The last answer that was looked at: the page is told of it again each second. */
+  let seen: Names | null = null;
+  /** How many times the address was not kept. Orders count as use, so a page that nobody uses stops giving them. */
+  let failures = 0;
+  const MOST_FAILURES = 3;
   const back = $derived(steps ? { title: $texts.say("names.back"), to: PATHS.names } : wayBack(console.cameFrom, $texts));
   const away = $derived($texts.sentences("notice.no-address"));
 
   async function keep(names: Names): Promise<void> {
+    if (names === seen) return;
+    seen = names;
     const { clock, address } = names;
-    if (opened === "") opened = clock.now;
-    arrived ||= hasArrived(names, opened);
-    if (!steps || address === null || address === told) return;
+    if (console.helpedSince === "") console.helpedSince = clock.now;
+    arrived ||= hasArrived(names, console.helpedSince);
+    if (!steps || address === null || address === told || failures === MOST_FAILURES) return;
     told = address;
     const outcome = await console.carry(shown(address));
+    if (outcome.kind === "done") {
+      failures = 0;
+      return;
+    }
     // The next answer tries again.
-    if (outcome.kind !== "done" && isOpen) told = "";
+    failures += 1;
+    told = "";
   }
 </script>
 

@@ -93,6 +93,8 @@ export class Console {
 
   /** The page that led to the assistant of names, where its "Back" returns (NET-2.6). */
   cameFrom: Page = { name: "address" };
+  /** Since when a person is in the assistant, by the clock of `ornis`; empty until its first answer. */
+  helpedSince = "";
 
   private readonly client: Client;
   private forgetToast: () => void = () => undefined;
@@ -166,6 +168,7 @@ export class Console {
     this.question.set(null);
     const page = pageOf(path);
     if (page.name === "names" && !ASSISTANT.includes(this.page.get().name)) this.cameFrom = this.page.get();
+    if (!ASSISTANT.includes(page.name)) this.helpedSince = "";
     // Its own link, pressed again, is the way back to its beginning.
     if (!KEEPS.includes(page.name) || page.name === this.page.get().name) this.handed.set(NOTHING);
     this.page.set(page);

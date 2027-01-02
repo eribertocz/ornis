@@ -55,9 +55,9 @@ export function routerSteps({ address, root }: Names, texts: Texts): readonly Na
   ];
 }
 
-/** Whether a device arrived after `opened`, the instant of the first answer of the page (INS-5.5). */
+/** Whether a device arrived since `opened`, the instant of the first answer of the assistant (INS-5.5), which has whole seconds. */
 export const hasArrived = ({ last_arrival: arrived }: Names, opened: string): boolean =>
-  arrived !== null && Date.parse(arrived) > Date.parse(opened);
+  arrived !== null && Date.parse(arrived) >= Date.parse(opened);
 
 /** The order that tells `ornis` which address a page of steps showed, so that it says when that one changes. */
 export const shown = (address: string): Give => ({ do: "give", order: "showNames", body: { address } });

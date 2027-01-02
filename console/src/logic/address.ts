@@ -116,23 +116,23 @@ export interface FirstDeviceView {
   readonly install: Action | null;
 }
 
-/** The causes of a device that does not arrive, in the order of INS-5.5. */
-function causes(network: string | null, pages: Pages, texts: Texts): readonly CauseView[] {
+/** The causes of a device that does not arrive, in the order of INS-5.5. The assistant of names exists only with the local authority. */
+function causes({ network, root }: Address, pages: Pages, texts: Texts): readonly CauseView[] {
   const wifi = network === null ? texts.runs("devices.cause-wifi-next-unnamed") : texts.runs("devices.cause-wifi-next", { network });
   return [
     { title: texts.say("devices.cause-wifi"), step: wifi, action: null },
     { title: texts.say("devices.cause-vpn"), step: texts.runs("devices.cause-vpn-next"), action: null },
     { title: texts.say("devices.cause-apart"), step: texts.runs("devices.cause-apart-next"), action: null },
-    ...(pages.has(PATHS.names) ? [{ title: texts.say("devices.cause-name"), step: texts.runs("devices.cause-name-next"), action: lead(texts.say("devices.assistant"), PATHS.names) }] : []),
+    ...(root !== null && pages.has(PATHS.names) ? [{ title: texts.say("devices.cause-name"), step: texts.runs("devices.cause-name-next"), action: lead(texts.say("devices.assistant"), PATHS.names) }] : []),
   ];
 }
 
 /** What the page says once the others may enter; `waited`, the seconds since then. */
 export function firstDeviceView(address: Address, waited: number, pages: Pages, texts: Texts): FirstDeviceView {
-  const { root, arrived, network } = address;
+  const { root, arrived } = address;
   const code = root === null ? null : { rows: root.code, address: root.address, label: texts.say("devices.qr", { address: root.address }) };
   const install = code !== null && pages.has(PATHS.guide) ? lead(texts.say("devices.install"), PATHS.guide, "primary") : null;
-  return { code, arrived, install, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(network, pages, texts) };
+  return { code, arrived, install, causes: arrived || waited < NO_DEVICE_AFTER ? [] : causes(address, pages, texts) };
 }
 
 /** Why the way could not be opened, and whether the person changes it in a page of Windows. */

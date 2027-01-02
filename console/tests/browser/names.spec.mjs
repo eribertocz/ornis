@@ -50,9 +50,19 @@ test("net_2_6 case 2o the page of steps shows the new address and says it once m
   await expect.poll(() => shown(server), SOON).toEqual([{ address: "192.168.1.20" }, { address: "192.168.1.77" }]);
 });
 
-test("net_2_6 an address that was not kept is said again", async ({ page, open }) => {
+test("net_2_6 adm_1_4 an address that was not kept is said again with the next answer, and only a few times", async ({ page, open }) => {
+  await page.clock.install();
   const server = await start(open, "/address/names/router", (one) => one.refuse("showNames", "Failed"));
-  await expect.poll(() => shown(server).length, SOON).toBeGreaterThan(1);
+  await expect.poll(() => shown(server).length).toBe(1);
+  // The page counts each second, and it reads each five.
+  await page.clock.runFor(4000);
+  expect(shown(server)).toHaveLength(1);
+  for (let read = 0; read < 12; read += 1) {
+    const before = server.requests("getNames").length;
+    await page.clock.runFor(5000);
+    await expect.poll(() => server.requests("getNames").length).toBeGreaterThan(before);
+  }
+  expect(shown(server)).toHaveLength(3);
   // The person is not told of it: the steps are right.
   await expect(page.getByText(say("names.router.add"), { exact: true })).toBeVisible();
   await expect(page.locator(".trouble")).toHaveCount(0);
@@ -69,6 +79,30 @@ test("net_2_6 case 2n a device that arrives is told in every page, and leads to 
     await link(page, "devices.install").click();
     await expect(title(page)).toHaveText(say("guide.title"));
   }
+});
+
+test("net_2_6 case 2n a device that arrives while the person goes from one page to another is not lost", async ({ page, open }) => {
+  const server = await start(open, "/address/names");
+  await expect(page.getByText(say("devices.waiting"))).toBeVisible();
+  arrives(server);
+  // By the clock of `ornis` the next page opens after it.
+  server.change("getNames", (names) => (names.clock.now = names.clock.now.replace("T10:43", "T10:45")));
+  await link(page, "names.a-phone").click();
+  await expect(page.getByText(say("devices.arrived"))).toBeVisible(SOON);
+  // Who leaves and comes back waits for another one.
+  await link(page, "names.has-it").click();
+  await link(page, "names.title").click();
+  await expect(page.getByText(say("devices.waiting"))).toBeVisible();
+});
+
+test("net_2_6 case 2n with an own domain the first device that does not arrive has no way to the assistant", async ({ page, open }) => {
+  await page.clock.install();
+  await start(open, "/address/devices", (one) => one.change("getAddress", (address) => Object.assign(address, { root: null, arrived: false })));
+  await expect(page.getByText(say("devices.waiting"))).toBeVisible();
+  await page.clock.runFor(125_000);
+  await expect(page.getByText(say("devices.cause-apart"), { exact: true })).toBeVisible();
+  await expect(page.getByText(say("devices.cause-name"), { exact: true })).toHaveCount(0);
+  await expect(link(page, "devices.assistant")).toHaveCount(0);
 });
 
 test("net_2_6 case 2n without the local authority or other devices there is no way to the assistant, and its pages are absent", async ({ page, open }) => {

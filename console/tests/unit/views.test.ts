@@ -353,6 +353,8 @@ describe("the address", () => {
     expect(firstDeviceView(waiting, NO_DEVICE_AFTER, EVERY, EN).causes.map((cause) => cause.title)).toEqual([
       "It is on another Wi-Fi network", "It uses a VPN", "The network keeps devices apart", "It does not find the name",
     ]);
+    // Nor with a domain or the certificate of a company, where nothing is installed on a device (NET-2.6).
+    expect(firstDeviceView(address({ arrived: false, root: null }), NO_DEVICE_AFTER, EVERY, EN).causes).toHaveLength(3);
     // No button leads to the assistant where it has no page (ADM-2.5).
     expect(firstDeviceView(waiting, NO_DEVICE_AFTER, new Pages([PATHS.guide]), EN).causes).toHaveLength(3);
     expect(firstDeviceView(address(), NO_DEVICE_AFTER, EVERY, EN).causes).toEqual([]);
@@ -383,7 +385,8 @@ describe("the assistant of names", () => {
   test("net_2_6 case 2n only a device that arrives while the page is open counts", () => {
     const opened = names().clock.now;
     expect(hasArrived(names(), opened)).toBe(false);
-    expect(hasArrived(names({ last_arrival: opened }), opened)).toBe(false);
+    expect(hasArrived(names({ last_arrival: opened }), opened)).toBe(true);
+    expect(hasArrived(names({ last_arrival: "2026-12-23T10:43:11-04:00" }), opened)).toBe(false);
     expect(hasArrived(names({ last_arrival: "2026-12-23T10:43:12-05:00" }), "2026-12-23T10:43:12-04:00")).toBe(true);
     expect(hasArrived(names({ last_arrival: "2026-12-23T10:44:00-04:00" }), opened)).toBe(true);
   });
