@@ -8,7 +8,10 @@ use crate::giving::Arrived;
 use crate::problem::{Problem, Refusal};
 use crate::program::{Call, Fresh, Given, Look, Person, Program, SignedIn};
 use crate::sessions::{SessionKey, Waiting};
+use ornis_random::TaskIdentifier;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::time::SystemTime;
 
 impl<P: Program> Console<P> {
     /// Send the browser to the fresh sign-in of the order that waits.
@@ -21,6 +24,46 @@ impl<P: Program> Console<P> {
             order: waiting.order,
         };
         self.begin(asked, purpose, Some(&call.person))
+    }
+
+    /// Send the browser to the fresh sign-in after which the person of `call` makes another passkey (ADM-5.1). It is no order: by
+    /// itself it changes nothing, and what waits in the session stays there.
+    pub(crate) fn open_passkey(&self, asked: &Asked, call: &Call) -> Result<Answer, Refusal> {
+        self.program()?.needs_confirmation(call)?;
+        let purpose = Purpose::Passkey {
+            session: call.session,
+            asked: self.clock.now(),
+        };
+        self.begin(asked, purpose, Some(&call.person))
+    }
+
+    /// The return of that sign-in: the page of the provider where that person, and no other, makes it.
+    pub(crate) fn passkey_page(
+        &self,
+        (session, asked): (SessionKey, SystemTime),
+        signed_in: SignedIn,
+    ) -> Option<String> {
+        let person = self.sessions.get(session).ok()?.person;
+        let program = self.program().ok()?;
+        let call = Call {
+            operation: "openOwnPasskey".to_owned(),
+            path: BTreeMap::new(),
+            query: BTreeMap::new(),
+            body: None,
+            person: person.clone(),
+            session,
+            language: program.language().code().to_owned(),
+            identifier: TaskIdentifier::draw(self.randomness.as_ref()).ok()?,
+        };
+        let waiting = Waiting {
+            order: String::new(),
+            call,
+            asked,
+        };
+        let given = self
+            .carry_out_confirmed(session, &waiting, &person, Some(signed_in))
+            .ok()?;
+        given.body?.as_str().map(str::to_owned)
     }
 
     /// The return of that sign-in: the page of the order. `None` when nothing waits for it any more.

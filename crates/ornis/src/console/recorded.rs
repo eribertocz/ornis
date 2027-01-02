@@ -13,6 +13,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io::Read;
+use std::sync::Arc;
 use std::sync::{Mutex, PoisonError};
 
 /// The entries of one page.
@@ -157,7 +158,7 @@ impl Behind {
 }
 
 /// `getRecord`.
-pub(super) fn page(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn page(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let before = call
         .query
         .get("before")
@@ -205,7 +206,7 @@ struct Review {
 }
 
 /// `reviewRecord` (ADM-6.6): only of the record that the person saw, but for whole entries that `ornis` added after it.
-pub(super) fn review(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn review(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let review: Review = super::operations::body(call)?;
     let shown = behind.shown.heads.of(&review.head).ok_or(Refusal::order_refused())?;
     let disk = &behind.engine.disk;

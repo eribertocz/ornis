@@ -6,6 +6,7 @@
 //! (ARC-2.2). No module and no rule knows which provider it is (PRI-4).
 #![forbid(unsafe_code)]
 
+mod brand;
 mod clients;
 mod discovery;
 mod door;
@@ -19,6 +20,7 @@ mod settings;
 mod sign_in;
 mod simulated;
 
+pub use brand::{IMAGES, Image};
 pub use clients::{ClientFailed, Required, checklist, test_client};
 pub use discovery::{Discovered, Document, NotRecognized, OtherWay, bundled, is_allowed, recognize};
 pub use door::{

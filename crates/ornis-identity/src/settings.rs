@@ -1,14 +1,13 @@
 //! The settings of the bundled provider, which are its whole configuration (IDP-4.7): what `ornis` does not
 //! use is off, and no screen or call can turn it on.
 
+use crate::brand::{BRAND, IMAGES, settings_of};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 use std::path::Path;
 
 /// The release whose settings these are.
 pub const RELEASE: &str = "3.3.0";
-/// The brand of its screens (IDP-3.2): the name, and the color of an action of the design tokens.
-const BRAND: [(&str, &str); 2] = [("APP_NAME", "Ornis"), ("APPEARANCE", r##"{"primary":"#1463c9"}"##)];
 /// The settings that every installation has.
 const FIXED: [(&str, &str); 28] = [
     ("UI_CONFIG_DISABLED", "true"),
@@ -57,7 +56,7 @@ const OF_THE_INSTALLATION: [&str; 11] = [
 /// The one that is there only in a preparation (IDP-4.4).
 const OF_A_PREPARATION: &str = "STATIC_API_KEY";
 /// The settings that are never set: what each one brings is not used, or its value of the release is right.
-const NEVER_SET: [&str; 84] = [
+const NEVER_SET: [&str; 80] = [
     "ALLOWED_FRAME_ANCESTORS",
     "ALLOW_DOWNGRADE",
     "APP_ENV",
@@ -67,14 +66,12 @@ const NEVER_SET: [&str; 84] = [
     "AUDIT_LOG_STREAM_KEY",
     "AUDIT_LOG_STREAM_URL",
     "AUTO_CREATE_CLIENT_SECRET",
-    "BACKGROUND_IMAGE_PATH",
     "CLOUDFLARE_LOCATION_HEADERS",
     "CLUSTER_ADDRESS",
     "DEFAULT_PROFILE_PICTURE_PATH",
     "DISMISS_SQLITE_STORAGE_WARNING",
     "EMAIL_LOGO_PATH",
     "EMAIL_VERIFICATION",
-    "FAVICON_PATH",
     "FILE_BACKEND",
     "FONT_PATH",
     "FRANCIS_CA",
@@ -108,8 +105,6 @@ const NEVER_SET: [&str; 84] = [
     "LDAP_USER_GROUP_SEARCH_FILTER",
     "LDAP_USER_SEARCH_FILTER",
     "LOCAL_IPV6_RANGES",
-    "LOGO_DARK_PATH",
-    "LOGO_LIGHT_PATH",
     "LOG_JSON",
     "LOG_LEVEL",
     "LOG_QUERY_ARGS",
@@ -180,6 +175,8 @@ pub struct Settings<'a> {
     pub roots: Option<&'a Path>,
     /// The file of the administration key, only in a preparation.
     pub preparation_key: Option<&'a Path>,
+    /// The folder of the images of its pages ([`IMAGES`](crate::IMAGES)). It does not start when one of them is not there.
+    pub images: Option<&'a Path>,
 }
 
 impl Settings<'_> {
@@ -211,7 +208,10 @@ impl Settings<'_> {
         let roots = self.roots.map(|roots| ("SSL_CERT_FILE", path(roots)));
         let key = self.preparation_key.map(|key| ("STATIC_API_KEY_FILE", path(key)));
         let all = fixed.chain(own).chain(roots).chain(key);
-        all.map(|(name, value)| (name.to_owned(), value)).collect()
+        let images = self.images.map(settings_of).unwrap_or_default();
+        all.map(|(name, value)| (name.to_owned(), value))
+            .chain(images)
+            .collect()
     }
 }
 
@@ -224,6 +224,7 @@ pub fn undecided(program: &[u8]) -> BTreeSet<String> {
         .map(|(name, _)| *name)
         .chain(OF_THE_INSTALLATION)
         .chain([OF_A_PREPARATION])
+        .chain(IMAGES.iter().map(|image| image.setting))
         .chain(NEVER_SET)
         .collect();
     let settings = tagged(program, b"env:\"", b"\"");

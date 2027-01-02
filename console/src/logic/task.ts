@@ -90,6 +90,8 @@ function ownHead(task: Task, texts: Texts): { readonly title: string; readonly l
   if (task.state === "running" && task.question !== null) {
     return { title: texts.say(`restore.${task.question}.title`), lead: texts.say(`restore.${task.question}.lead`) };
   }
+  const last = task.last_step;
+  if (last !== undefined) return { title: texts.say("uninstall.last-step.title"), lead: texts.say("uninstall.last-step.body", { folder: folderName(last.folder, texts) }) };
   if (task.kind === "keys" && task.state === "finished") return { title: texts.say("keys.done"), lead: texts.say("keys.done-lead") };
   return null;
 }
@@ -165,6 +167,7 @@ export function originOf(kind: string, texts: Texts): { readonly title: string; 
   if (kind === "devices") return { title: texts.say("address.title"), to: PATHS.address };
   if (kind === "restore" || kind === "restore_undo") return { title: texts.say("restore.title"), to: PATHS.restore };
   if (kind === "keys") return { title: texts.say("other.keys"), to: PATHS.keys };
+  if (kind === "uninstall") return { title: texts.say("other.title"), to: PATHS.other };
   if (kind === "service_start") return { title: texts.say("services.title"), to: PATHS.services };
   return { title: texts.say("home.title"), to: PATHS.home };
 }
@@ -184,6 +187,9 @@ export interface TaskView {
   readonly back: Action;
   readonly origin: { readonly title: string; readonly to: Path };
 }
+
+/** The step that is left on the computer of Ornis after the last backup (ADM-8.1). Its command, on Linux, goes under it. */
+export const lastStep = (system: "windows" | "linux", texts: Texts): string => texts.say(`uninstall.last-step.${system}`, { command: "" }).trim();
 
 /** What the page says. */
 export function taskView(task: Task, present: Present, texts: Texts): TaskView {

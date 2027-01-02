@@ -1,17 +1,20 @@
 //! The console of this computer, made from its configuration and its doors.
 
-use super::behind::{Behind, READY_WITHIN, Surroundings, Told};
+use super::behind::{Assistance, Behind, READY_WITHIN, Surroundings, Told};
 use super::entering::{Bundled, Entrance};
+use super::keys::NewKey;
 use super::of_company::OfCompany;
 use super::pieces::Pieces;
+use super::seals::Sealing;
 use super::serving::Place;
 use super::tasks::Tasks;
 use crate::backup::{Backups, RunningBackups};
+use crate::disks::SystemDisks;
 use crate::identity::{CompanyAdministrators, Following, ProviderElsewhere};
 use crate::network::address::Address;
 use crate::office::Office;
 use crate::run::Parts;
-use crate::seals::SealWishes;
+use crate::settings::Settings;
 use ornis_access::{Mapping, ProductRole};
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::HourOfDay;
@@ -76,8 +79,12 @@ pub(crate) struct Started<'a> {
     /// The backups, and what makes them.
     pub backups: Option<(&'a Backups, &'a RunningBackups)>,
     pub language: Language,
-    /// Where it is kept that nobody wants an outside copy.
-    pub seals: Option<SealWishes>,
+    /// The outside copy of the seals.
+    pub seals: Option<Sealing>,
+    /// The configuration, and where a change of it is recorded.
+    pub settings: Settings,
+    /// The assistants that an order runs.
+    pub assistance: Assistance,
 }
 
 /// The name of the organization as a person wrote it, or that of the installation (CFG-2).
@@ -97,6 +104,7 @@ impl Started<'_> {
         let facts = Told {
             organization: organization_of(configuration, &address),
             dashboards: at(Service::Ceyx).origin,
+            console: site.origin.clone(),
             language: self.language,
         };
         let place = Place {
@@ -129,6 +137,13 @@ impl Started<'_> {
             facts,
             entrance,
             pieces: Pieces::new(office.services.clone(), parts.console.probe.clone(), clock.clone()),
+            issuing: parts.network.as_ref().map(|network| network.issuing.clone()),
+            disks: Arc::new(SystemDisks(office.layout().clone())),
+            settings: self.settings.clone(),
+            assistance: self.assistance.clone(),
+            mail: self.following.and_then(Following::mail),
+            new_key: NewKey::default(),
+            monotonic: parts.monotonic.clone(),
             office,
             tasks: Tasks::new(engine.disk.clone(), clock, parts.console.remembered().0),
             engine,

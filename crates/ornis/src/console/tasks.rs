@@ -2,11 +2,11 @@
 //! program remembers of them and by the record.
 
 use super::backing::told;
+use super::ended::{Ended, Made};
 use super::moment::{clock, moment};
 use super::steps::{Along, kind_of, steps_of};
 use crate::backup::Work;
 use ornis_clock::{Clock, Zone};
-use ornis_console::Refusal;
 use ornis_durable::{Disk, FileName};
 use ornis_random::{Randomness, RandomnessError, TaskIdentifier};
 use ornis_record::{Actor, Entry, Outcome, RECORD_FILE};
@@ -37,15 +37,6 @@ struct Journal {
 struct Progress {
     phase: String,
     step: Option<String>,
-}
-
-/// How a task ended.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Ended {
-    /// Well; `backup` is what a backup made.
-    Finished { backup: Option<Value> },
-    /// A step failed: why. Everything is as it was.
-    Failed(Box<Refusal>),
 }
 
 /// A task that the console began.
@@ -89,7 +80,7 @@ struct Shown<'a> {
     along: Along<'a>,
     left: Option<SystemTime>,
     ended: Option<SystemTime>,
-    backup: Option<Value>,
+    made: Made,
     problem: Option<Value>,
 }
 
@@ -165,6 +156,24 @@ impl Tasks {
         }
     }
 
+    /// Whether one that the console began goes on, also before it has the lock or its journal.
+    pub(crate) fn has_begun(&self) -> bool {
+        self.begun().iter().any(|begun| begun.ended.is_none())
+    }
+
+    /// The task of one of `kinds` that goes on now.
+    pub(crate) fn running_of(&self, kinds: &[&str]) -> Option<String> {
+        let begun = self.begun().iter().rev().find(|begun| begun.ended.is_none()).cloned();
+        let of_console = begun.map(|begun| (begun.task, begun.kind));
+        let of_journal = || {
+            let journal = self.journal()?;
+            let kind = kind_of(&journal.assistant);
+            Some((journal.task, kind))
+        };
+        let running = of_console.or_else(of_journal).filter(|(_, kind)| kinds.contains(kind));
+        running.map(|(task, _)| task)
+    }
+
     /// The task that goes on now: the one that has the journal, or one that the console began and that has none yet.
     pub(crate) fn running(&self) -> Option<String> {
         let of_console = || {
@@ -180,7 +189,10 @@ impl Tasks {
         let own = own.map(|own| own.to_string());
         if let Some(journal) = self.journal() {
             let end = Some(journal.expected_end);
-            return Some(self.held(&journal.task, kind_of(&journal.assistant), end, zone));
+            let begun = self.begun();
+            let begun = begun.iter().find(|begun| begun.task == journal.task);
+            let kind = begun.map_or_else(|| kind_of(&journal.assistant), |begun| begun.kind);
+            return Some(self.held(&journal.task, kind, end, zone));
         }
         let begun = self.begun();
         let mut running = begun.iter().rev().filter(|begun| begun.ended.is_none());
@@ -221,7 +233,7 @@ impl Tasks {
     /// The same for `work`, which the thread of the backups does or did the last, and has no journal: the test of the week.
     pub(crate) fn state_of_work(&self, work: &Work, zone: &Zone, named: Named<'_>) -> Value {
         let ended = work.ended.as_ref().map(|(at, failure)| {
-            let ended = failure.as_ref().map_or(Ended::Finished { backup: None }, |failure| {
+            let ended = failure.as_ref().map_or(Ended::Finished(Made::default()), |failure| {
                 Ended::Failed(Box::new(told(failure)))
             });
             (*at, ended)
@@ -258,7 +270,8 @@ impl Tasks {
         };
         let shown = Shown {
             task: &journal.task,
-            kind: kind_of(&journal.assistant),
+            // The console knows what its person calls it: an uninstalling begins as a backup.
+            kind: begun.map_or_else(|| kind_of(&journal.assistant), |begun| begun.kind),
             state: "running",
             is_interrupted: journal.interrupted,
             // The journal does not say when it began: only the console knows it, of its own.
@@ -267,21 +280,21 @@ impl Tasks {
             along,
             left: Some(journal.expected_end),
             ended: None,
-            backup: None,
+            made: Made::default(),
             problem: None,
         };
         written(&shown, now, zone, named)
     }
 
     fn of_console(&self, begun: &Begun, zone: &Zone, named: Named<'_>) -> Value {
-        let (state, backup, problem) = match &begun.ended {
-            None => ("running", None, None),
-            Some((_, Ended::Finished { backup })) => ("finished", backup.clone(), None),
+        let (state, made, problem) = match &begun.ended {
+            None => ("running", Made::default(), None),
+            Some((_, Ended::Finished(made))) => ("finished", made.clone(), None),
             Some((_, Ended::Failed(refusal))) => {
                 let identifier = TaskIdentifier::parse(&begun.task);
                 let refusal = refusal.as_ref().clone();
                 let problem = identifier.map(|identifier| ornis_console::Problem { refusal, identifier }.written());
-                ("failed", None, problem)
+                ("failed", Made::default(), problem)
             }
         };
         let along = match (state, &begun.step) {
@@ -301,7 +314,7 @@ impl Tasks {
             along,
             left: None,
             ended: begun.ended.as_ref().map(|(at, _)| *at),
-            backup,
+            made,
             problem,
         };
         written(&shown, self.clock.now(), zone, named)
@@ -323,7 +336,7 @@ impl Tasks {
             along: if is_undone { Along::Failed } else { Along::Done },
             left: None,
             ended: Some(entry.instant),
-            backup: None,
+            made: Made::default(),
             problem: None,
         };
         written(&shown, self.clock.now(), zone, named)
@@ -349,7 +362,7 @@ fn written(shown: &Shown<'_>, now: SystemTime, zone: &Zone, named: Named<'_>) ->
         .left
         .and_then(|end| end.duration_since(now).ok())
         .filter(|_| is_running);
-    json!({
+    let mut task = json!({
         "task": shown.task,
         "kind": shown.kind,
         "clock": clock(now, zone),
@@ -361,9 +374,13 @@ fn written(shown: &Shown<'_>, now: SystemTime, zone: &Zone, named: Named<'_>) ->
         "seconds_left": left.map(|left| left.as_secs()),
         "pauses": is_running && shown.along.pauses(shown.kind),
         "ended": shown.ended.map(|ended| moment(ended, zone)),
-        "backup": shown.backup,
+        "backup": shown.made.backup,
         "problem": shown.problem,
         "wait": is_running && shown.along.waits(shown.kind),
         "question": null,
-    })
+    });
+    if let Some(last_step) = &shown.made.last_step {
+        task["last_step"] = last_step.clone();
+    }
+    task
 }

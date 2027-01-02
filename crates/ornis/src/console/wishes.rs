@@ -66,7 +66,7 @@ impl Behind {
                 .zip(subject.ok())
                 .is_some_and(|(people, subject)| people.is_content_with_one_passkey(&subject)),
             Item::SecondAdministrator => people.is_some_and(|people| people.people().wants_one_administrator()),
-            Item::OutsideCopy => self.seals.as_ref().is_some_and(|seals| seals.unwanted.is_so()),
+            Item::OutsideCopy => self.seals.as_ref().is_some_and(|seals| seals.wishes.unwanted.is_so()),
         }
     }
 
@@ -89,7 +89,7 @@ impl Behind {
             let seals = self.seals.as_ref().ok_or(Refusal::absent())?;
             // No task that writes the configuration too is between the reading and the writing of it.
             let _alone = self.alone()?;
-            let kept = seals.keep(Self::actor(&call.person), wish);
+            let kept = seals.wishes.keep(&Self::actor(&call.person), wish);
             return kept.map_err(|_| Refusal::failed());
         }
         let (people, asker) = (

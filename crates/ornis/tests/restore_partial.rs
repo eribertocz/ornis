@@ -27,7 +27,7 @@ fn named(ended: Result<ornis::restore::Restored, NotRestored>) -> String {
     let Err(NotRestored::Task(TaskError::Undone(Failure::Error(error)))) = ended else {
         unreachable!("{ended:?}")
     };
-    assert_eq!(error.key(), ErrorKey::BACKUP_INCOMPLETE);
+    assert_eq!(error.key(), ErrorKey::RESTORE_UNREADABLE);
     error.value("item").expect("a part").to_owned()
 }
 
@@ -46,7 +46,7 @@ fn damaged(test: &str) -> (World, Running, Found) {
 }
 
 #[test]
-fn bkp_5_13_case_35_what_cannot_be_read_is_named_and_left_out_only_when_a_person_says_it() {
+fn bkp_5_13_case_29b_and_case_35_what_cannot_be_read_is_named_and_left_out_only_when_a_person_says_it() {
     let (world, running, found) = damaged("partial");
     // Nobody may leave a part out before a restore stopped because of it.
     let too_soon = running.restore_without(confirmed(), (&found, Some(world.sheet())), &["provider"]);
@@ -75,8 +75,17 @@ fn bkp_5_13_case_35_what_cannot_be_read_is_named_and_left_out_only_when_a_person
     let file = last.file().expect("a name");
     assert_eq!(ended.partial_archive.as_deref(), Some(file.as_str()));
     assert!(world.rotating.computer.files().contains(&file.as_str().to_owned()));
-    // Neither it nor the older one undoes this restore.
+    // Neither it nor the older one undoes this restore (case 29b), and the older one may be restored as any backup.
     assert_eq!(running.restores.archive(), None);
+    let earlier = kept
+        .archives()
+        .find(|known| known.kind == Kind::Archive)
+        .expect("there");
+    let source = Source {
+        kind: Kind::Archive,
+        ..Running::source(earlier)
+    };
+    assert!(running.restores.look(&source, None).is_ok());
     // The next one, once everything can be read again, has its own whole archive.
     world.rotating.computer.computer().failing.clear();
     world.rotating.computer.clock.advance(DAY);

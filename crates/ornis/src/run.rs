@@ -2,7 +2,8 @@
 
 use crate::arguments::Folders;
 use crate::backup::{BACKUPS_FILE, RunningBackups};
-use crate::console::{ConsolePart, Started as OfConsole};
+use crate::between::between_starts;
+use crate::console::{Assistance, ConsolePart, Sealing, Started as OfConsole};
 use crate::identity::{CompanyAdministrators, Following, IdentityError, LAST_ADMINISTRATOR_FILE, Opened, Places};
 use crate::language;
 use crate::memory_watch::MemoryWatch;
@@ -11,12 +12,13 @@ use crate::office::{Office, is_unsettled};
 use crate::opening;
 use crate::output::Output;
 use crate::own_assistants::OwnAssistants;
-use crate::restore::{Desk, Driven, Order, drive, restores_of};
-use crate::seals::{RunningSeals, SealWishes, seals_of};
+use crate::restore::{Desk, Driven, Order, restores_of};
+use crate::seals::{RunningSeals, SealDoors, SealWishes, doors_of, seals_of};
 use crate::service_watch::ServiceWatch;
+use crate::settings::Settings;
 use crate::settling::{is_free, settle};
 use crate::state::{State, StateError};
-use crate::waiting::{Next, follow_console};
+use crate::waiting::{Next, follow_console, orders_end};
 use crate::watch::{Watch, WatchedFolder};
 use ornis_catalog::{ErrorKey, ErrorMessage, Language, LogKey};
 use ornis_clock::{Clock, Monotonic, Zone, ZoneSource};
@@ -76,19 +78,6 @@ const fn told(error: IdentityError) -> StateError {
     }
 }
 
-/// Do what comes between two starts, while nothing of before stays in the memory: the restore that `order` asks for, or that a cut
-/// left (BKP-5.7), and then the opening to other devices (NET-1.6).
-async fn between_starts(
-    (folders, parts, output): (&Folders, &Parts, &Output<'_>),
-    order: Option<Order>,
-    mut stop: Pin<&mut impl Future<Output = ()>>,
-) -> Result<Driven, StateError> {
-    match drive((folders, parts, output.log.clone()), order, stop.as_mut()).await? {
-        Driven::Ended => opening::drive((folders, parts, output.log.clone()), stop).await,
-        Driven::Stopped => Ok(Driven::Stopped),
-    }
-}
-
 /// Start, go on until `stop` ends, and give the exit code. What a person asked for that nothing may follow comes between two
 /// starts.
 pub async fn run(folders: &Folders, parts: &Parts, output: &mut Output<'_>, stop: impl Future<Output = ()>) -> u8 {
@@ -136,7 +125,7 @@ async fn begin(
     let people = Opened::open(places(configuration, parts, &state)).map_err(unknown)?;
     let assistants = OwnAssistants::of(configuration, parts, &state, &people);
     let assistants = assistants.map_err(|error| of_backups(error).message(&folders.state))?;
-    if !is_free(&engine, stop).await {
+    if !is_free(engine.disk.as_ref(), output, stop).await {
         return Ok(None);
     }
     settle(&engine, &assistants, (folders, parts), output, &mut state.board)?;
@@ -144,14 +133,27 @@ async fn begin(
     let following = people.start(&engine).map_err(unknown)?;
     let of_company = company(configuration, &state).map_err(unknown)?;
     let backups = follow_backups(&assistants, configuration, parts, (&engine, &mut state));
+    let seal_doors = doors_of(configuration, parts, &state);
     let people = People {
-        assistants,
+        seals: seals_of(configuration, parts, &state).zip(seal_doors),
+        assistants: Arc::new(assistants),
         following,
         of_company,
         backups,
-        seals: seals_of(configuration, parts, &state),
     };
     Ok(Some((state, engine, people)))
+}
+
+/// The configuration of `folders`; what is wrong in it is told.
+fn configuration_of(folders: &Folders, output: &mut Output<'_>) -> Option<Configuration> {
+    let read = Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration));
+    read.inspect_err(|error| {
+        let file = folders.configuration.join(CONFIGURATION_FILE);
+        for message in error.messages(&file.display().to_string()) {
+            output.error(&message);
+        }
+    })
+    .ok()
 }
 
 /// Start, and go on until `stop` ends or something is asked for that nothing may follow.
@@ -161,15 +163,8 @@ async fn run_once(
     output: &mut Output<'_>,
     mut stop: Pin<&mut impl Future<Output = ()>>,
 ) -> Ended {
-    let configuration = match Configuration::of_folder(&SystemDisk::of_a_person(&folders.configuration)) {
-        Ok(configuration) => configuration,
-        Err(error) => {
-            let file = folders.configuration.join(CONFIGURATION_FILE);
-            for message in error.messages(&file.display().to_string()) {
-                output.error(&message);
-            }
-            return Ended::With(FAILED);
-        }
+    let Some(configuration) = configuration_of(folders, output) else {
+        return Ended::With(FAILED);
     };
     output.language = configuration.language.unwrap_or_else(language::of_system);
     let (mut state, engine, mut people) = match begin((folders, &configuration), parts, output, stop.as_mut()).await {
@@ -189,12 +184,15 @@ async fn run_once(
     parts.console.desk.begin(&mut state, parts.clock.now());
     // Without its address or its provider there is nobody to sign in: the first start comes before it.
     let _is_open = people
-        .of_console((&engine, folders), output.language)
+        .of_console((&engine, folders), &parts.restores, output.language)
         .open(&configuration, parts);
     let running = (network.as_ref(), &mut people);
-    let next = go_on(&mut state, &engine, parts, running, output, stop).await;
+    let mut next = go_on(&mut state, &engine, parts, running, output, stop.as_mut()).await;
     output.log(Level::Info, LogKey::STOPPED);
     parts.console.leave(next != Next::Stop);
+    if next != Next::Stop && !orders_end(&mut state, parts, stop).await {
+        next = Next::Stop;
+    }
     // What the console told until now, which nobody would hear later.
     parts.console.desk.follow(&mut state, parts.clock.now());
     if next == Next::Stop {
@@ -208,25 +206,43 @@ async fn run_once(
 
 /// The people while the program runs.
 struct People {
-    assistants: OwnAssistants,
+    assistants: Arc<OwnAssistants>,
     following: Option<Following>,
     of_company: Option<CompanyAdministrators>,
     /// The backups, which are followed beside them.
     backups: Option<RunningBackups>,
-    /// The outside copy of the record.
-    seals: Option<RunningSeals>,
+    /// The outside copy of the record, and what a copy takes from the computer.
+    seals: Option<(RunningSeals, SealDoors)>,
 }
 
 impl People {
     /// What the console reaches of them.
-    fn of_console<'a>(&'a self, (engine, folders): (&'a Engine, &Folders), language: Language) -> OfConsole<'a> {
-        let seals = self.seals.as_ref().map(|seals| SealWishes {
+    fn of_console<'a>(
+        &'a self,
+        (engine, folders): (&'a Engine, &Folders),
+        restores: &Desk,
+        language: Language,
+    ) -> OfConsole<'a> {
+        let settings = Settings {
             configuration: Arc::new(SystemDisk::of_a_person(&folders.configuration)),
             record: engine.record.clone(),
             randomness: engine.randomness.clone(),
             clock: engine.clock.clone(),
-            unwanted: seals.unwanted(),
+        };
+        let seals = self.seals.as_ref().map(|(seals, doors)| Sealing {
+            wishes: SealWishes {
+                settings: settings.clone(),
+                unwanted: seals.unwanted(),
+            },
+            in_use: seals.in_use(),
+            doors: doors.clone(),
         });
+        let assistance = Assistance {
+            pauses: self.assistants.pauses.clone(),
+            rotations: self.assistants.rotations.clone(),
+            restores: restores.clone(),
+            all: self.assistants.clone(),
+        };
         OfConsole {
             engine,
             following: self.following.as_ref(),
@@ -234,6 +250,8 @@ impl People {
             backups: self.assistants.backups.as_ref().zip(self.backups.as_ref()),
             language,
             seals,
+            settings,
+            assistance,
         }
     }
 
@@ -245,8 +263,11 @@ impl People {
 
     /// Follow the outside copy, and look whether an administrator of the company still signs in (ACS-5.3).
     fn look_beside(&mut self, state: &mut State, now: SystemTime, zone: &Zone) {
-        if let Some(seals) = &mut self.seals {
+        if let Some((seals, _)) = &mut self.seals {
             seals.follow(state, now, zone);
+            if let Some(backups) = &self.backups {
+                backups.start_for_the_seals(seals.waits_for_a_start());
+            }
         }
         if let Some(change) = self.of_company.as_ref().and_then(|company| company.look(now)) {
             change.apply(&mut state.board, now);

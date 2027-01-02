@@ -11,6 +11,7 @@ use ornis_services::read_foreign;
 use serde::Deserialize;
 use serde_json::json;
 use std::path::Path;
+use std::sync::Arc;
 
 /// The last lines of each piece.
 const LINES: usize = 1_000;
@@ -137,7 +138,7 @@ impl Behind {
 }
 
 /// `getDiagnosticReport`.
-pub(super) fn report(behind: &Behind, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
+pub(super) fn report(behind: &Arc<Behind>, call: &Call, _: Option<&Fresh>) -> Result<Given, Refusal> {
     let (zone, now) = (behind.doors.zone.zone(), behind.doors.clock.now());
     let cleaner = Cleaner::new(behind.own_names());
     let parts = behind

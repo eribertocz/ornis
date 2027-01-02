@@ -4,7 +4,7 @@
 use crate::office::{Office, OfficeError, replace_shared};
 use crate::updater_call::{Action, Operation, Secret as Given, ask};
 use ornis_durable::Version;
-use ornis_identity::Secret;
+use ornis_identity::{IMAGES, Image, Secret};
 use ornis_module::{Hosted, Owner, ProviderSettings, ROTATE_KEY, provider_secret};
 use ornis_random::TaskIdentifier;
 use ornis_services::{Phase, SystemError};
@@ -50,6 +50,12 @@ pub trait ProviderHost: Send + Sync {
 
     /// Write its settings, for its next start.
     fn configure(&self, settings: BTreeMap<String, String>) -> Result<(), OfficeError>;
+
+    /// Write the images of its pages that it does not have as this release has them (IDP-3.2). Whether it has them all.
+    fn give_images(&self) -> bool;
+
+    /// Whether it has them all.
+    fn has_images(&self) -> bool;
 
     /// Ask for its start, without waiting.
     fn start(&self, task: TaskIdentifier) -> Result<(), OfficeError>;
@@ -116,6 +122,11 @@ impl OfficeProvider {
     }
 }
 
+/// Whether `file` has `image`.
+fn is_it(file: &Path, image: &Image) -> bool {
+    std::fs::read(file).is_ok_and(|content| content == image.content)
+}
+
 /// The last [`TAIL`] bytes of the file `path`.
 fn end_of(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
@@ -155,6 +166,21 @@ impl ProviderHost for OfficeProvider {
         };
         let bytes = serde_json::to_vec(&document).map_err(|_| SystemError::Failed(ErrorKind::InvalidData, None))?;
         Ok(replace_shared(&self.file(), &bytes)?)
+    }
+
+    fn give_images(&self) -> bool {
+        // The provider reads them where it reads its settings.
+        let give = |image: &Image| {
+            let file = self.file().with_file_name(image.file);
+            is_it(&file, image) || replace_shared(&file, image.content).is_ok()
+        };
+        IMAGES.iter().all(give)
+    }
+
+    fn has_images(&self) -> bool {
+        IMAGES
+            .iter()
+            .all(|image| is_it(&self.file().with_file_name(image.file), image))
     }
 
     fn start(&self, task: TaskIdentifier) -> Result<(), OfficeError> {

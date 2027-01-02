@@ -145,6 +145,18 @@ fn identifier_of(disk: &dyn Disk) -> Option<String> {
     folder_identifier(&bytes)
 }
 
+/// Write in `disk` which folder it is.
+fn write_identifier(disk: &dyn Disk, identifier: String) -> Result<(), DiskError> {
+    let file = FolderFile {
+        version: Version,
+        identifier,
+    };
+    replace_document(disk, &folder_file()?, &file).map_err(|error| match error {
+        DocumentError::Disk(error) => error,
+        DocumentError::Format => DiskError::Refused,
+    })
+}
+
 impl BackupDoors {
     /// The folder in use, when it is there and is the one that was chosen: another disk may have its place (BKP-1.10).
     pub(crate) fn folder(&self) -> Result<(KeptFolder, Arc<dyn Disk>), Failure> {
@@ -157,21 +169,14 @@ impl BackupDoors {
 
     /// Use the folder of the backups inside of `chosen` from now on. One that already says which it is keeps its
     /// identifier: another installation may use it too, and each deletes only what it knows.
-    pub(super) fn adopt(&self, chosen: &Path) -> Result<(), DiskError> {
+    pub fn adopt(&self, chosen: &Path) -> Result<(), DiskError> {
         let disk = self.volumes.folder(chosen)?;
         let identifier = match identifier_of(disk.as_ref()) {
             Some(identifier) => identifier,
             None => {
                 let drawn = TaskIdentifier::draw(self.randomness.as_ref()).map_err(|_| DiskError::Refused)?;
-                let file = FolderFile {
-                    version: Version,
-                    identifier: drawn.to_string(),
-                };
-                replace_document(disk.as_ref(), &folder_file()?, &file).map_err(|error| match error {
-                    DocumentError::Disk(error) => error,
-                    DocumentError::Format => DiskError::Refused,
-                })?;
-                file.identifier
+                write_identifier(disk.as_ref(), drawn.to_string())?;
+                drawn.to_string()
             }
         };
         self.kept.change(|kept| {
@@ -180,6 +185,17 @@ impl BackupDoors {
                 identifier,
             });
         })
+    }
+
+    /// Write the file that names the folder in use again, as it is: whether `ornis` may write there.
+    pub(super) fn write_in_use(&self) -> Result<(), DiskError> {
+        let folder = self.kept.now().folder.ok_or(DiskError::Missing)?;
+        let disk = self.volumes.folder(&folder.path)?;
+        // One that cannot be read says it, and is not another disk in its place.
+        let _readable = disk.reader(&folder_file()?)?;
+        let is_it = identifier_of(disk.as_ref()).is_some_and(|found| found == folder.identifier);
+        is_it.then_some(()).ok_or(DiskError::Missing)?;
+        write_identifier(disk.as_ref(), folder.identifier)
     }
 
     /// Whether the folder in use can be reached now.

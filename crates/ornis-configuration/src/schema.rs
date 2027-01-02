@@ -168,8 +168,8 @@ pub struct Seals {
     pub outside_copy: Option<OutsideCopy>,
     /// `seals.folder`.
     pub folder: Option<PathBuf>,
-    /// `seals.timestamp_services`: two, on two hosts.
-    pub timestamp_services: Option<[StampAddress; 2]>,
+    /// `seals.timestamp_services`: two, on two hosts. Nothing is asked of them before a person chose it (BKP-4.2).
+    pub timestamp_services: [StampAddress; 2],
 }
 
 /// A valid configuration, with the defaults of CFG-2 where the file has no key.
@@ -262,11 +262,13 @@ impl Configuration {
             seals: Seals {
                 outside_copy: keys.word("seals.outside_copy", OutsideCopy::WORDS, OutsideCopy::parse),
                 folder: keys.text("seals.folder", FOLDER, folder),
-                timestamp_services: keys.take(
-                    "seals.timestamp_services",
-                    r#"["http://one.example", "http://two.example"]"#,
-                    timestamp_services,
-                ),
+                timestamp_services: keys
+                    .take(
+                        "seals.timestamp_services",
+                        r#"["http://one.example", "http://two.example"]"#,
+                        timestamp_services,
+                    )
+                    .unwrap_or_else(StampAddress::of_two_companies),
             },
             security_at_night: keys.flag("upgrades.security_at_night", true),
             token_lifetime_seconds: keys

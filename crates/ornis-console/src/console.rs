@@ -40,7 +40,7 @@ pub struct Console<P: Program> {
     files: Files,
     catalogs: Catalogs,
     headers: Vec<(String, String)>,
-    randomness: Arc<dyn Randomness + Send + Sync>,
+    pub(crate) randomness: Arc<dyn Randomness + Send + Sync>,
     program: RwLock<Option<Arc<P>>>,
 }
 
@@ -156,6 +156,11 @@ impl<P: Program> Console<P> {
         self.turns.take(person.map(|person| (person.issuer, person.subject)))
     }
 
+    /// Whether the session `session` still is: what is kept for one that ended is of nobody. It is no use of it.
+    pub fn lasts(&self, session: SessionKey) -> bool {
+        self.sessions.lasts(session)
+    }
+
     /// The task `task` as the person of `session` sees it now; `None` when nobody may see it any more (ARC-3.3). It is no use of
     /// the session.
     pub(crate) fn progress(&self, task: &str, session: SessionKey) -> Option<Value> {
@@ -163,6 +168,6 @@ impl<P: Program> Console<P> {
         let operation = self.document.operations().iter().find(|one| one.name == "watchTask")?;
         let program = self.program().ok()?;
         let person = self.look(&program, (session, &known), operation).ok()?;
-        program.task(task, &person)
+        program.task(task, (&person, session))
     }
 }

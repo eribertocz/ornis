@@ -8,7 +8,7 @@ mod host;
 mod prepared;
 
 use host::{SimulatedHost, address, run};
-use ornis::identity::{Preparing, ProviderPhase, ProviderRun, RunError, client_secret};
+use ornis::identity::{Preparing, ProviderHost, ProviderPhase, ProviderRun, RunError, client_secret};
 use ornis_catalog::{ErrorKey, ErrorMessage};
 use ornis_clock::ManualClock;
 use ornis_durable::{Disk, FileName, MemoryLog, SimulatedDisk};
@@ -134,18 +134,14 @@ fn idp_4_10_case_5g_an_open_page_is_closed_at_once_or_the_provider_stays_stopped
         host.fail(Some(fails));
         assert!(run.close(task(), &close).is_err(), "{fails}");
         host.fail(None);
-        assert_eq!(
-            ornis::identity::ProviderHost::phase(&host),
-            ProviderPhase::Stopped,
-            "{fails}"
-        );
+        assert_eq!(host.phase(), ProviderPhase::Stopped, "{fails}");
     }
     let refuses = |_: Secret| Err(ProviderError::Refused(500));
     assert_eq!(
         run.close(task(), &refuses),
         Err(RunError::Provider(ProviderError::Refused(500)))
     );
-    assert_eq!(ornis::identity::ProviderHost::phase(&host), ProviderPhase::Stopped);
+    assert_eq!(host.phase(), ProviderPhase::Stopped);
     assert!(run.is_in_preparation(), "the next look, or the next start, closes it");
     assert_eq!(run.look(task()), Ok(false), "and nothing else opens it");
 }
@@ -166,6 +162,32 @@ fn idp_3_2_idp_4_2_it_follows_the_release_and_one_that_is_off_is_left_alone() {
     host.becomes(ProviderPhase::Starting);
     assert_eq!(same.look(task()), Ok(false));
     assert!(host.asked().is_empty(), "it only waits");
+}
+
+/// The drawings of another release are changed with a start, once; and people enter although it cannot read them.
+#[test]
+fn idp_3_2_exp_7_7_its_pages_have_the_logo_and_it_starts_without_one() {
+    let host = SimulatedHost::default();
+    let run = started(&host);
+    assert!(
+        host.setting("LOGO_DARK_PATH")
+            .is_some_and(|path| path.ends_with("ornis-mark-dark.svg"))
+    );
+    host.has_old_images();
+    assert_eq!(run.look(task()), Ok(true));
+    assert_eq!(host.asked(), ["stop", "configure", "start"]);
+    assert_eq!(run.look(task()), Ok(true));
+    assert!(host.asked().is_empty());
+    host.reads_no_image();
+    host.becomes(ProviderPhase::Stopped);
+    assert_eq!(run.look(task()), Ok(true));
+    assert_eq!(
+        (host.setting("LOGO_DARK_PATH"), host.phase()),
+        (None, ProviderPhase::Ready)
+    );
+    host.asked();
+    assert_eq!(run.look(task()), Ok(true));
+    assert!(host.asked().is_empty(), "it is not started again each minute");
 }
 
 struct World {

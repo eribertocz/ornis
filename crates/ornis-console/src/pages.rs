@@ -40,6 +40,14 @@ impl<'a> Pages<'a> {
         self.page(200, &refresh, &format!(r#"<p><a href="{address}">{go_on}</a></p>"#))
     }
 
+    /// The page of a return that was used already for a session that lasts: the way to `address`, one of the console, and to no new
+    /// sign-in, which would end that session.
+    pub fn used_before(&self, address: &str) -> Answer {
+        let go_on = self.text(Key::SIGN_IN_GO_ON);
+        let way = format!(r#"<a class="button primary" href="{address}"><span class="words">{go_on}</span></a>"#);
+        self.page(400, "", &format!(r#"<div class="buttons">{way}</div>"#))
+    }
+
     /// The page of a sign-in that did not end well, in the request `identifier`.
     pub fn not_signed_in(&self, status: u16, identifier: TaskIdentifier) -> Answer {
         let error = self

@@ -9,6 +9,6 @@ mod files;
 mod openings;
 mod steps;
 
-pub use desk::Desk;
+pub use desk::{Desk, Tell};
 pub(crate) use driving::{drive, openings_of};
 pub use openings::{NotOpened, OPENING_TASK, OpeningDoors, Openings};

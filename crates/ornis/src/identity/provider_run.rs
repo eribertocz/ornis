@@ -103,6 +103,8 @@ pub struct ProviderRun {
     again: Duration,
     /// Whether its folder was renewed since this program started: it is, at most once.
     was_renewed: AtomicBool,
+    /// Whether it only started without the images of its pages: they are not tried again until this program starts again.
+    goes_without_images: AtomicBool,
 }
 
 impl ProviderRun {
@@ -124,6 +126,7 @@ impl ProviderRun {
             again: AGAIN,
             turn: Mutex::new(()),
             was_renewed: AtomicBool::new(false),
+            goes_without_images: AtomicBool::new(false),
         }
     }
 
@@ -142,13 +145,14 @@ impl ProviderRun {
 
     /// The settings of a start (IDP-4.7): in a preparation it answers only this computer, and has its
     /// administration key (IDP-4.4).
-    fn settings(&self, in_preparation: bool, own_port: u16) -> BTreeMap<String, String> {
+    fn settings(&self, (in_preparation, has_images): (bool, bool), own_port: u16) -> BTreeMap<String, String> {
         let secret = |name| self.layout.provider_secret(name);
         let (state, key) = (
             self.layout.provider_place(ProviderPlace::Current),
             secret(provider_secret::PREPARATION_KEY),
         );
         let authorities = secret(provider_secret::AUTHORITIES);
+        let file = self.layout.provider_settings();
         let listens_on = if in_preparation {
             Ipv4Addr::LOCALHOST
         } else {
@@ -166,6 +170,7 @@ impl ProviderRun {
             certificate_key: &secret(provider_secret::CERTIFICATE_KEY),
             roots: self.address.has_own_authority.then_some(authorities.as_path()),
             preparation_key: in_preparation.then_some(key.as_path()),
+            images: file.parent().filter(|_| has_images),
         };
         let mut settings = settings.environment();
         // The updater gives the others, whatever is written here.
@@ -188,13 +193,18 @@ impl ProviderRun {
 
     fn start_again(&self, task: TaskIdentifier, in_preparation: bool) -> Result<(), RunError> {
         let end = Deadline::after(LONGEST_START);
-        for _ in 0..TRIES {
+        for number in 1..=TRIES {
             // Another program may have the port of its own: each try has another (IDP-4.7, case 5p).
             let own_port = self.draw_port()?;
             self.host.stop(task)?;
-            self.host.configure(self.settings(in_preparation, own_port))?;
+            // It does not start when it cannot read one of its images, and people enter without them: the last try has none.
+            let may_have_them = number < TRIES && !self.goes_without_images.load(Ordering::SeqCst);
+            let has_images = may_have_them && self.host.give_images();
+            self.host
+                .configure(self.settings((in_preparation, has_images), own_port))?;
             self.host.start(task)?;
             if self.wait(task, &end)? {
+                self.goes_without_images.store(!has_images, Ordering::SeqCst);
                 return Ok(());
             }
         }
@@ -334,6 +344,8 @@ impl ProviderRun {
             return false;
         };
         let own_port = found.get(OWN_PORT).and_then(|port| port.parse().ok());
-        own_port.is_some_and(|own_port| found == self.settings(false, own_port))
+        let has_images = !self.goes_without_images.load(Ordering::SeqCst);
+        let is_it = own_port.is_some_and(|own_port| found == self.settings((false, has_images), own_port));
+        is_it && (!has_images || self.host.has_images())
     }
 }

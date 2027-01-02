@@ -3,12 +3,24 @@
 use super::openings::{NotOpened, Openings};
 use crate::identity::Authorized;
 use ornis_access::{ConfirmationRequired, ConfirmedAction};
+use ornis_random::TaskIdentifier;
 use ornis_record::Actor;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+/// Tells how an opening ended.
+pub type Tell = Box<dyn FnOnce(&Result<(), NotOpened>) + Send>;
+
+/// An opening that a person asked for.
+pub(super) struct Order {
+    pub actor: Actor,
+    /// The identifier that its person already knows.
+    pub task: TaskIdentifier,
+    pub tell: Tell,
+}
+
 #[derive(Default)]
 struct OnDesk {
-    order: Option<Actor>,
+    order: Option<Order>,
     openings: Option<Openings>,
     last: Option<Result<(), NotOpened>>,
 }
@@ -28,11 +40,11 @@ impl Desk {
     }
 
     /// Ask to open the installation to other devices, for the administrator who confirmed this very action (ACS-3.5): it begins
-    /// once the program ended what it does.
-    pub fn order(&self, authorized: Authorized) -> Result<(), ConfirmationRequired> {
+    /// once the program ended what it does, as the task `task`, and `tell` hears its end.
+    pub fn order(&self, authorized: Authorized, task: TaskIdentifier, tell: Tell) -> Result<(), ConfirmationRequired> {
         let actor = authorized.actor_of(ConfirmedAction::OpenToDevices)?;
         let mut on_desk = self.on_desk();
-        (on_desk.order, on_desk.last) = (Some(actor), None);
+        (on_desk.order, on_desk.last) = (Some(Order { actor, task, tell }), None);
         Ok(())
     }
 
@@ -49,7 +61,7 @@ impl Desk {
         self.on_desk().last = Some(ended);
     }
 
-    pub(super) fn take_order(&self) -> Option<Actor> {
+    pub(super) fn take_order(&self) -> Option<Order> {
         self.on_desk().order.take()
     }
 

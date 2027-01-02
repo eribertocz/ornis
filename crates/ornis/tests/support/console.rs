@@ -7,25 +7,37 @@
     reason = "test support, not used whole by every test program; ENG-1.2 forbids `expect` outside tests"
 )]
 
+#[path = "configured.rs"]
+pub mod configured;
+#[path = "meeting.rs"]
+pub mod meeting;
 #[path = "restores.rs"]
 pub mod restores;
 #[path = "signing.rs"]
 pub mod signing;
 
+use configured::{entrance_of, has_mail, host_services};
+use meeting::Meeting;
 use ornis::backup::RunningBackups;
 use ornis::console::{
-    BegunTasks, Behind, Bundled, Desk, Pieces, Reached, Shown, SimulatedProbe, Surroundings, Tasks, Told,
+    BegunTasks, Behind, Desk, NewKey, Pieces, Reached, Sealing, Shown, SimulatedProbe, Surroundings, Tasks, Told,
 };
+use ornis::disks::SimulatedDisks;
 use ornis::identity::PeopleWatch;
-use ornis::seals::{RunningSeals, SealWishes};
+use ornis::restore::Desk as Restores;
+use ornis::seals::{RunningSeals, SealDoors, SealWishes, SimulatedSealFolders, StampsFile, StoredRoots};
+use ornis::settings::Settings;
 use ornis::state::State;
+use ornis_authority::{AuthorityLifetimes, create_authority};
 use ornis_catalog::{Catalogs, Language};
 use ornis_clock::{Clock, FixedZone, HourOfDay, ManualClock, Zone};
 use ornis_configuration::Configuration;
 use ornis_console::{Answer, Asked, Console, Files, Site};
 use ornis_durable::{Disk, FileName, MemoryLog};
-use ornis_notices::{Cause, Person, Role, Viewer};
+use ornis_local_call::{CallError, Caller};
+use ornis_notices::{Cause, MemoryMail, Person, Role, Viewer};
 use ornis_random::{SystemRandomness, TaskIdentifier};
+use ornis_seals::{NoAnswer, SimulatedTimeStamping};
 use restores::rotating::backups::put;
 use restores::{ISSUER, Running, World};
 use serde_json::Value;
@@ -66,6 +78,19 @@ pub struct Bench {
     pub running: Running,
     pub state: Arc<Mutex<State>>,
     pub log: MemoryLog,
+    /// What outlives one run of the program.
+    kept: (BegunTasks, Arc<Shown>, Restores),
+    /// The disks that a person may choose, and what its folder for the seals has.
+    pub disks: SimulatedDisks,
+    pub folders: SimulatedSealFolders,
+    /// The time-stamping services that were asked.
+    pub stamping: SimulatedTimeStamping,
+    /// What was sent, when the configuration names a mail server.
+    pub mail: MemoryMail,
+    /// Where the orders meet.
+    pub meeting: Meeting,
+    /// Its name on the network.
+    host: String,
     program: Program,
 }
 
@@ -142,6 +167,25 @@ pub fn viewer(subject: &str) -> Viewer {
     }
 }
 
+/// The issuing helper, for who asks only which root there is.
+struct Root(String);
+
+impl Root {
+    fn new(clock: &ManualClock) -> Self {
+        let installation = ornis_names::InstallationName::parse("tejidos").expect("a name");
+        let made = create_authority(&installation, AuthorityLifetimes::INSTALLATION, clock);
+        Self(made.expect("an authority").root.pem().to_owned())
+    }
+}
+
+impl Caller for Root {
+    fn call(&self, _: &[u8]) -> Result<Vec<u8>, CallError> {
+        let authority = serde_json::json!({ "installation": "tejidos", "root": self.0, "sealed": null });
+        let answer = serde_json::json!({ "version": 1, "outcome": "done", "reason": null, "authority": authority, "chain": null });
+        Ok(answer.to_string().into_bytes())
+    }
+}
+
 impl Bench {
     /// One whose administrator is Eva.
     pub fn new(test: &str) -> Self {
@@ -159,7 +203,8 @@ impl Bench {
     }
 
     /// The same, that remembers what `kept` says of the run before.
-    pub fn with(world: World, (host, files): (&str, Files), kept: (BegunTasks, Arc<Shown>)) -> Self {
+    pub fn with(world: World, (host, files): (&str, Files), kept: (BegunTasks, Arc<Shown>, Restores)) -> Self {
+        let outlives = kept.clone();
         host_services(&world);
         let running = world.start();
         let origin = format!("https://{host}:7443");
@@ -183,29 +228,44 @@ impl Bench {
             started.expect("a thread")
         };
         let maker = backups.maker();
-        let provider = Provider::new(ISSUER, ornis_identity::CONSOLE_CLIENT, Arc::new(clock.clone()));
-        let entrance = Bundled::new(
-            running.people(),
-            Arc::new(provider.clone()),
-            &origin,
-            Arc::new(clock.clone()),
-        );
+        let (entrance, provider) = entrance_of(&world, &running, &origin);
         let (probe, desk) = (SimulatedProbe::default(), Desk::default());
         let office = running.backups.doors.office.clone();
         let configuration = Configuration::of_folder(&world.configuration).expect("a configuration");
         let seals = RunningSeals::new(configuration.seals.outside_copy, None, hour, Arc::new(clock.clone()));
+        let settings = Settings {
+            configuration: Arc::new(world.configuration.clone()),
+            record: running.engine.record.clone(),
+            randomness: Arc::new(SystemRandomness),
+            clock: Arc::new(clock.clone()),
+        };
+        let (mail, meeting) = (MemoryMail::default(), Meeting::default());
+        let (folders, disks) = (SimulatedSealFolders::default(), SimulatedDisks::default());
+        // No service answers here: the right answers are in the tests of the seals themselves.
+        let stamping = SimulatedTimeStamping::new(|_, _| Err(NoAnswer::Silent));
+        let doors = SealDoors {
+            stamping: Arc::new(stamping.clone()),
+            roots: Arc::new(StoredRoots),
+            folders: Arc::new(folders.clone()),
+            stamps: StampsFile::new(engine.disk.clone()),
+            state: engine.disk.clone(),
+            record: engine.record.clone(),
+            randomness: Arc::new(SystemRandomness),
+            updater: office.updater.clone(),
+        };
         let behind = Behind {
             doors: Surroundings {
                 clock: Arc::new(clock.clone()),
                 zone: Arc::new(FixedZone(zone)),
-                randomness: Arc::new(SystemRandomness),
+                randomness: Arc::new(meeting.clone()),
             },
             facts: Told {
                 organization: "tejidos".to_owned(),
                 dashboards: "https://tejidos.local".to_owned(),
+                console: origin.clone(),
                 language: Language::of_code("es").expect("a language"),
             },
-            entrance: Box::new(entrance),
+            entrance,
             pieces: Pieces::new(
                 office.services.clone(),
                 Arc::new(probe.clone()),
@@ -220,13 +280,21 @@ impl Bench {
             desk: desk.clone(),
             openings: ornis::opening::Desk::default(),
             catalogs: Catalogs::read().expect("the catalogs"),
-            seals: Some(SealWishes {
-                configuration: Arc::new(world.configuration.clone()),
-                record: running.engine.record.clone(),
-                randomness: Arc::new(SystemRandomness),
-                clock: Arc::new(clock.clone()),
-                unwanted: seals.unwanted(),
+            seals: Some(Sealing {
+                wishes: SealWishes {
+                    settings: settings.clone(),
+                    unwanted: seals.unwanted(),
+                },
+                in_use: seals.in_use(),
+                doors,
             }),
+            settings,
+            issuing: Some(Arc::new(Root::new(&clock))),
+            disks: Arc::new(disks.clone()),
+            assistance: running.assistance(kept.2),
+            mail: has_mail(&world).then(|| Arc::new(mail.clone()) as _),
+            new_key: NewKey::default(),
+            monotonic: Arc::new(clock.clone()),
             patience: PATIENCE,
             shown: kept.1,
         };
@@ -246,6 +314,13 @@ impl Bench {
             running,
             state,
             log,
+            disks,
+            folders,
+            kept: outlives,
+            host: host.to_owned(),
+            mail,
+            stamping,
+            meeting,
         }
     }
 
@@ -257,6 +332,44 @@ impl Bench {
     /// The program does a task that nothing may follow.
     pub fn meanwhile(&self) {
         self.console.put(Some(Arc::new(self.reached().meanwhile())));
+    }
+
+    /// Do the restore that was ordered, as the program does between two starts, while `meanwhile` happens: then another program
+    /// starts on the same computer, with the sessions of before.
+    pub fn restore_meanwhile(self, meanwhile: impl FnOnce(&Self)) -> Self {
+        let desk = self.behind.assistance.restores.clone();
+        let end = Instant::now() + Duration::from_secs(30);
+        let order = loop {
+            if let Some(order) = desk.take_order() {
+                break order;
+            }
+            assert!(Instant::now() < end, "nobody asked for a restore");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        self.meanwhile();
+        let restores = desk.take_up(self.running.restores.clone(), Some(&order));
+        let driving = std::thread::spawn(move || restores.drive(Some(order)));
+        meanwhile(&self);
+        driving.join().expect("it ended");
+        // What follows is read again from the disk, as at a start.
+        let Self {
+            console,
+            world,
+            kept,
+            behind,
+            running,
+            state,
+            program,
+            host,
+            ..
+        } = self;
+        // Nothing of the program before has the state folder any more.
+        drop(program);
+        drop((behind, running, state));
+        let mut next = Self::with(world, (&host, Files::default()), kept);
+        console.put(Some(Arc::new(next.reached())));
+        next.console = console;
+        next
     }
 
     /// The program as the console asks it.
@@ -310,6 +423,55 @@ impl Bench {
         self.console.answer(&asked)
     }
 
+    /// Confirm the order that waits in `browser` with a fresh sign-in of `name`: what its page takes, or the address of its task.
+    pub fn confirm(&self, browser: &mut Browser, name: &str) -> Result<Value, String> {
+        // A token tells the second: this sign-in is later than the one before.
+        self.clock.advance(Duration::from_secs(2));
+        let address = self.sign_in(browser, "/confirmation", name);
+        if let Some(task) = address.strip_prefix("/tasks/") {
+            return Err(task.to_owned());
+        }
+        let taken = self.give(browser, ("POST", "/api/1/confirmed"), None);
+        assert_eq!(taken.status, 200, "{address}");
+        Ok(body(&taken))
+    }
+
+    /// Give an order that is confirmed, and confirm it as `name`.
+    pub fn give_confirmed(
+        &self,
+        (browser, name): (&mut Browser, &str),
+        order: (&str, &str),
+        content: Option<Value>,
+    ) -> Result<Value, String> {
+        let asked = self.give(browser, order, content);
+        let code = body(&asked)["code"].clone();
+        assert_eq!(
+            (asked.status, code.as_str()),
+            (403, Some("ORN_ACS_CONFIRMATION_REQUIRED")),
+            "{order:?}"
+        );
+        self.confirm(browser, name)
+    }
+
+    /// Read `path`, that answers.
+    pub fn read(&self, browser: &Browser, path: &str) -> Value {
+        let answer = self.ask(browser, path);
+        assert_eq!(answer.status, 200, "{path}: {}", body(&answer));
+        body(&answer)
+    }
+
+    /// What the record has of each action since the entry `since`.
+    pub fn actions(&self, since: u64) -> Vec<String> {
+        let record = self.behind.engine.record.lock().expect("no panic");
+        let entries = record.read(since + 1, 10_000).expect("read");
+        entries.iter().map(|entry| entry.action.to_string()).collect()
+    }
+
+    /// The number of the last entry of the record.
+    pub fn last_entry(&self) -> u64 {
+        self.behind.engine.record.lock().expect("no panic").head().0
+    }
+
     /// The task `task` once it ended.
     pub fn ended(&self, browser: &Browser, task: &str) -> Value {
         for _ in 0..600 {
@@ -360,6 +522,20 @@ impl Bench {
         self.clock.now()
     }
 
+    /// `person`, whom `link` is for, opens it and makes a passkey.
+    pub fn arrive(&self, link: &str, person: &str) {
+        let people = self.behind.entrance.people().expect("the people");
+        let secret = link.split_once('#').expect("a link").1;
+        let source = std::net::IpAddr::from([192, 0, 2, 7]);
+        let registering = people.use_link(secret, source).expect("used");
+        let page = registering.page.expect("a page").expect("a page");
+        let code = page.expose().rsplit('/').next().expect("a code").to_owned();
+        let provider = &self.world.rotating.provider;
+        assert!(provider.use_code(&ornis_identity::Secret::new(code)));
+        provider.add_passkey(&restores::subject(person)).expect("a passkey");
+        people.progress(registering.cookie.expose()).expect("seen");
+    }
+
     /// Take the file `name` of the state folder away.
     pub fn forget(&self, name: &str) {
         let state = &self.world.rotating.computer.state;
@@ -370,6 +546,14 @@ impl Bench {
     pub fn write(&self, name: &str, bytes: &[u8]) {
         put(&self.world.rotating.computer.state, name, bytes);
     }
+}
+
+/// Put a certificate where the console has its own.
+pub fn certify(bench: &Bench) {
+    let secrets = bench.behind.office.layout().secrets(ornis_module::Owner::Ornis);
+    std::fs::create_dir_all(&secrets).expect("made");
+    let made = rcgen::generate_simple_self_signed([bench.host.clone()]).expect("a certificate");
+    std::fs::write(secrets.join("console.tls.certificate"), made.cert.pem()).expect("written");
 }
 
 /// Follow the notices as `ornis run` does, but more often.
@@ -398,25 +582,5 @@ fn follow(
         has_ended,
         looks,
         thread: Some(std::thread::spawn(go_on)),
-    }
-}
-
-/// Write what the updater leaves of each service, and that every one is ready.
-fn host_services(world: &World) {
-    let computer = &world.rotating.computer;
-    for service in computer.installation.services() {
-        let file = computer.installation.layout().hosted(&service.name);
-        let made = std::fs::create_dir_all(file.parent().expect("a folder"));
-        let hosted = serde_json::to_vec(&service.hosted).expect("JSON");
-        made.and_then(|()| std::fs::write(file, hosted)).expect("written");
-        if let Some(settings) = &service.hosted.settings {
-            let made = std::fs::create_dir_all(settings.file.parent().expect("a folder"));
-            let written = br#"{"version":1,"settings":{}}"#;
-            made.and_then(|()| std::fs::write(&settings.file, written))
-                .expect("written");
-        }
-        let mark = service.hosted.ready_mark();
-        let made = std::fs::create_dir_all(mark.parent().expect("a folder"));
-        made.and_then(|()| std::fs::write(mark, b"")).expect("written");
     }
 }

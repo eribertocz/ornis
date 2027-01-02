@@ -360,3 +360,24 @@ path = "fuzz_targets/console_report.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "backup_name"
+path = "fuzz_targets/backup_name.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "disk_table"
+path = "fuzz_targets/disk_table.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "chosen_configuration"
+path = "fuzz_targets/chosen_configuration.rs"
+test = false
+doc = false
+bench = false

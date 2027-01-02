@@ -10,6 +10,9 @@ import { decodeQR } from "qr/decode.js";
 const LONGEST = 1280;
 /** The wait between two readings, in milliseconds. */
 const BETWEEN = 100;
+/** How many seconds a camera may give no new picture before its picture is asked for again, and before the page says that it has none. */
+const ASKED_AGAIN = 2;
+const WITHOUT_PICTURE = 8;
 const PIXEL = 4;
 
 /** Why there is no camera: the device has none that this page can use, or the person refused it. */
@@ -31,6 +34,13 @@ function read(picture: ImageData): string | null {
   }
 }
 
+/** Shows `stream` in `video`. Nobody waits for `play`: a browser may never say that it began, also while the picture comes. */
+function show(video: HTMLVideoElement, stream: MediaStream | null): void {
+  video.srcObject = null;
+  video.srcObject = stream;
+  video.play().catch(() => undefined);
+}
+
 /** The camera of the device, only while the person asks for it. No picture leaves the page nor is kept. */
 export class SheetCamera {
   private stream: MediaStream | null = null;
@@ -38,11 +48,17 @@ export class SheetCamera {
 
   /**
    * `accept` is told each text that is read, and says whether it is the one: then the camera stops. A
-   * code with any other text is ignored.
+   * code with any other text is ignored. `seconds` is the clock of the console.
    */
-  constructor(private readonly accept: (text: string) => boolean) {}
+  constructor(
+    private readonly accept: (text: string) => boolean,
+    private readonly seconds: () => number,
+  ) {}
 
-  /** Opens the camera and shows it in `video`; why not, when it cannot. */
+  /**
+   * Opens the camera, shows it in `video` and reads it until the one that is accepted comes: null then, and when the person stops
+   * it; why not, when the camera cannot open or gives no picture. It never waits for one without an end.
+   */
   async start(video: HTMLVideoElement): Promise<CameraFailure | null> {
     // Without a secure address the browser has no such member.
     const devices = navigator.mediaDevices as MediaDevices | undefined;
@@ -50,14 +66,12 @@ export class SheetCamera {
     try {
       this.stream = await devices.getUserMedia({ audio: false, video: { facingMode: "environment", width: { ideal: LONGEST } } });
       if (!this.open) this.stop();
-      video.srcObject = this.stream;
-      await video.play();
     } catch (error) {
       this.stop();
       return error instanceof DOMException && error.name === "NotAllowedError" ? "refused" : "absent";
     }
-    this.look(video, document.createElement("canvas"));
-    return null;
+    show(video, this.stream);
+    return await this.look(video, document.createElement("canvas"));
   }
 
   /** Closes the camera: its light goes off. */
@@ -67,14 +81,24 @@ export class SheetCamera {
     this.stream = null;
   }
 
-  private look(video: HTMLVideoElement, canvas: HTMLCanvasElement): void {
-    if (!this.open) return;
-    const text = this.picture(video, canvas);
-    if (text !== null && this.accept(text)) {
-      this.stop();
-      return;
+  private async look(video: HTMLVideoElement, canvas: HTMLCanvasElement): Promise<CameraFailure | null> {
+    let [at, since, isAskedAgain] = [-1, this.seconds(), false];
+    while (this.open) {
+      const waited = this.seconds() - since;
+      if (video.currentTime !== at && video.videoWidth > 0) {
+        [at, since, isAskedAgain] = [video.currentTime, this.seconds(), false];
+        const text = this.picture(video, canvas);
+        if (text !== null && this.accept(text)) this.stop();
+      } else if (waited > WITHOUT_PICTURE) {
+        this.stop();
+        return "absent";
+      } else if (waited > ASKED_AGAIN && !isAskedAgain) {
+        isAskedAgain = true;
+        show(video, this.stream);
+      }
+      await new Promise((resolve) => setTimeout(resolve, BETWEEN));
     }
-    setTimeout(() => this.look(video, canvas), BETWEEN);
+    return null;
   }
 
   private picture(video: HTMLVideoElement, canvas: HTMLCanvasElement): string | null {

@@ -15,7 +15,7 @@ import { recordView } from "../../src/logic/record";
 import { RecordLog } from "../../src/logic/record-log";
 import { latest, offered } from "../../src/logic/restore";
 import { servicesView } from "../../src/logic/services";
-import { lostView, stepViews, taskView } from "../../src/logic/task";
+import { lastStep, lostView, stepViews, taskView } from "../../src/logic/task";
 import { themeOf } from "../../src/logic/theme";
 import { versionsView } from "../../src/logic/versions";
 import { EN, ES, EVERY, example, installation, PRESENT, settle, task, type Mutable } from "./support";
@@ -408,6 +408,27 @@ describe("the task", () => {
   });
 });
 
+describe("the last step of uninstalling", () => {
+  const over = { kind: "uninstall", steps: [], backup: null, question: null } as const;
+  const folder = { label: "Copias", place: "E:" };
+
+  test("adm_8_1 once the last backup is ready, the page says the step that is left and where", () => {
+    const ended = task({ ...over, state: "finished", last_step: { folder, system: "windows" } });
+    const view = taskView(ended, PRESENT, EN);
+    expect(view.title).toBe(EN.say("uninstall.last-step.title"));
+    expect(view.lead).toContain("Copias");
+    expect(view.origin.to).toBe("/other-tasks");
+    expect(lastStep("windows", EN)).toContain("Installed apps");
+    expect(lastStep("linux", EN)).toBe("On that computer, open a terminal and type:");
+  });
+
+  test("adm_8_1 a last backup that failed says so, and no step", () => {
+    const view = taskView(task({ ...over, state: "failed", problem: null }), PRESENT, EN);
+    expect(view.title).not.toBe(EN.say("uninstall.last-step.title"));
+    expect(view.problem).not.toBeNull();
+  });
+});
+
 describe("errors, the record and the versions", () => {
   const busy = { status: 409, code: "ORN_ADM_BUSY", text: "error.busy", parameters: {}, identifier: "a".repeat(32), task: { task: "b".repeat(32), kind: "backup", expected_end: "2026-12-23T10:44:00-04:00", zone: "America/La_Paz" } };
 
@@ -422,6 +443,13 @@ describe("errors, the record and the versions", () => {
     const view = problemView({ ...busy, code: "ORN_ADM_ORDER_REFUSED", text: "error.unheard-of" }, null, EN);
     expect([view.happened, view.code, view.identifier]).toEqual(["Ornis could not complete this action", "ORN_ADM_ORDER_REFUSED", busy.identifier]);
     expect(problemView(null, null, EN).steps).toHaveLength(1);
+  });
+
+  test("prc_5_2 a failure has its own step, and one that the browser does not know has that of its text", () => {
+    const refused = { status: 409, code: "ORN_PRC_FOLDER_REFUSED", text: "error.folder-refused", parameters: { folder: "E:\\" }, identifier: "0".repeat(32) };
+    const step = (next?: string) => problemView({ ...refused, ...(next === undefined ? {} : { next }) }, null, EN).steps[0]?.map((run) => run.text).join("");
+    expect(step("error.folder-refused.next.fat32")).toBe(EN.say("error.folder-refused.next.fat32"));
+    for (const unknown of [undefined, "error.folder-refused.next.unheard-of", "app.retry"]) expect(step(unknown)).toBe(EN.say("error.folder-refused.next"));
   });
 
   test("adm_2_2 the record by days, with the words of each action, and the key of an unknown one", () => {
@@ -481,6 +509,14 @@ describe("errors, the record and the versions", () => {
     const entries = page.entries.map((one, index) => (index === 1 ? { ...one, at: "2026-12-20T01:00:00-04:00" } : one));
     const { days } = recordView(page, entries, EN);
     expect([days.map((day) => day.day), new Set(days.map((day) => day.key)).size]).toEqual([[whole("2026-12-21"), whole("2026-12-20"), whole("2026-12-21")], 3]);
+  });
+
+  test("acs_3_7 a setting has the name that a person knows, and one without words stays as it is", () => {
+    const page = pageOfEntries([4, 3, 2, 1], false);
+    const items = [["setting.changed", "backup.folder"], ["setting.changed", "backup.weekly_kept"], ["choice.not_wanted", "outside-copy"], ["setting.changed", "other.key"]] as const;
+    const entries = page.entries.map((one, index) => ({ ...one, action: items[index]?.[0] ?? "", target: { item: items[index]?.[1] ?? "" } }));
+    const said = recordView(page, entries, EN).days.flatMap((day) => day.entries.map((entry) => entry.what));
+    expect(said).toEqual(["Setting changed: folder of the backups", "Setting changed: number of backups that are kept", "Marked as not wanted: outside copy of the seals", "Setting changed: other.key"]);
   });
 
   test("adm_2_2 an altered record says the first entry that fails, and nothing is repaired", () => {

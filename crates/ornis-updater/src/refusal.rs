@@ -47,6 +47,8 @@ pub enum Refusal {
     FolderTaken(PathBuf),
     /// The folder chosen cannot be used (PRC-5.2, operation 8), when it is so because of its disk.
     FolderRefused(Option<Unfit>),
+    /// The folder chosen has none with backups (BKP-5.1).
+    FolderWithoutBackups,
     /// This range is not a private one (NET-5.1).
     RangePublic(String),
     /// No address was prepared yet, so nothing has a name.
@@ -134,6 +136,7 @@ impl Refusal {
             Self::FolderRefused(Some(Unfit::NoOwners)) => (Refused, "folder-no-owners"),
             Self::FolderRefused(Some(Unfit::Fat32)) => (Refused, "folder-fat32"),
             Self::FolderRefused(Some(Unfit::NotMountedAtStart)) => (Refused, "folder-not-mounted-at-start"),
+            Self::FolderWithoutBackups => (Refused, "folder-without-backups"),
             Self::RangePublic(_) => (Refused, "range-public"),
             Self::NoAddress => (Refused, "no-address"),
             Self::RootRefused => (Refused, "root-refused"),

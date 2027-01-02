@@ -1,6 +1,6 @@
 //! The backups while the program runs: when each piece of their work is due (PRC-4).
 
-use super::choosing::{Chosen, Followed};
+use super::choosing::{Chosen, Followed, WantedFolder};
 use super::making::Backups;
 use super::worker::{Limit, Order, Tell, Worker};
 use crate::network::Change;
@@ -30,6 +30,12 @@ const START_AGAIN: Due = Due {
     pauses: true,
     every_days: 1,
 };
+/// The start of `ornis` after the folder in use was allowed again, which is no work of its own.
+const REPAIRED: Due = Due {
+    identifier: "folder-repaired",
+    pauses: false,
+    every_days: 1,
+};
 
 /// The backups in their thread. When this is dropped the thread ends, without a wait for a backup that goes on: the next
 /// start undoes it.
@@ -39,18 +45,24 @@ pub struct RunningBackups {
     hour: HourOfDay,
     pauses: bool,
     /// The folder of the configuration.
-    chosen: Option<String>,
+    chosen: WantedFolder,
     orders: Arc<Sender<Order>>,
     changes: Receiver<Vec<Change>>,
     is_busy: Arc<AtomicBool>,
     doing: Doing,
     waits_for_a_start: Arc<AtomicBool>,
+    /// The same for the folder of the seals, which has no work of its own that starts `ornis` again.
+    seals_wait: AtomicBool,
+    /// Whether it ends.
+    is_ending: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 /// Makes a backup when the console asks. It keeps nothing alive: once the backups are followed no more, it makes none.
 #[derive(Clone)]
 pub struct Maker {
+    /// The folder that the configuration says.
+    pub wanted: WantedFolder,
     orders: Weak<Sender<Order>>,
     is_busy: Arc<AtomicBool>,
     doing: Doing,
@@ -103,6 +115,7 @@ impl RunningBackups {
     /// What makes a backup for the console.
     pub fn maker(&self) -> Maker {
         Maker {
+            wanted: self.chosen.clone(),
             orders: Arc::downgrade(&self.orders),
             is_busy: self.is_busy.clone(),
             doing: self.doing.clone(),
@@ -118,13 +131,15 @@ impl RunningBackups {
         state: &mut State,
         zone: &Zone,
     ) -> std::io::Result<Self> {
-        let (is_busy, waits_for_a_start) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let flag = || Arc::new(AtomicBool::new(false));
+        let (is_busy, waits_for_a_start, is_ending) = (flag(), flag(), flag());
         let doing = Doing::default();
         let ((orders, ordered), (changes, changed)) = (channel(), channel());
+        let wanted = WantedFolder::new(chosen.clone());
         let mut chosen = chosen.map(Chosen::new);
         let mut running = Self {
             pauses: backups.doors.plan().is_some_and(|plan| plan.pauses()),
-            chosen: chosen.as_ref().map(|chosen| chosen.folder.display().to_string()),
+            chosen: wanted.clone(),
             backups: backups.clone(),
             hour,
             orders: Arc::new(orders),
@@ -132,12 +147,16 @@ impl RunningBackups {
             is_busy: is_busy.clone(),
             doing: doing.clone(),
             waits_for_a_start: waits_for_a_start.clone(),
+            seals_wait: AtomicBool::new(false),
+            is_ending: is_ending.clone(),
             thread: None,
         };
         let now = running.backups.doors.clock.now();
+        running.remember_repair(state, chosen.as_mut());
         let followed = chosen.as_mut().map(|chosen| backups.doors.follow_configuration(chosen));
         if followed == Some(Followed::SeenAtTheNextStart) {
-            // A person has just chosen it.
+            // A person has just chosen it, or a cut left it without its permission.
+            running.waits_for_a_start.store(true, Ordering::SeqCst);
             running.start_again(state, now, QuietTime { hour, zone });
         }
         let worker = Worker {
@@ -145,8 +164,11 @@ impl RunningBackups {
             engine,
             is_busy,
             doing,
+            seen: wanted.now(),
+            wanted,
             chosen,
             waits_for_a_start,
+            is_ending,
         };
         let go_on = move || worker.go_on(&ordered, &changes);
         running.thread = Some(std::thread::Builder::new().name("backups".to_owned()).spawn(go_on)?);
@@ -162,6 +184,23 @@ impl RunningBackups {
         }
     }
 
+    /// Whether the folder in use is that of the configuration.
+    fn is_wanted_in_use(&self) -> bool {
+        let in_use = self.backups.doors.kept.now().folder.map(|folder| folder.path);
+        in_use.is_some() && in_use == self.chosen.now()
+    }
+
+    /// Say in `chosen` whether `ornis` started again for it before. What was tried is forgotten once `ornis` may write in the folder in
+    /// use, or another one is wanted.
+    fn remember_repair(&self, state: &mut State, chosen: Option<&mut Chosen>) {
+        if !self.is_wanted_in_use() || self.backups.doors.write_in_use().is_ok() {
+            state.memory.forget(&REPAIRED);
+        }
+        if let Some(chosen) = chosen {
+            chosen.was_repaired = state.memory.knows(&REPAIRED);
+        }
+    }
+
     /// Start `ornis` again to see a folder, when it did not today and no task runs. Whether it does.
     fn start_again(&self, state: &mut State, now: SystemTime, quiet: QuietTime<'_>) -> bool {
         let last = state.memory.of(&START_AGAIN, now, quiet).last_run;
@@ -169,6 +208,9 @@ impl RunningBackups {
             return false;
         }
         state.memory.ran(&START_AGAIN, now, quiet);
+        if self.waits_for_a_start.load(Ordering::SeqCst) && self.is_wanted_in_use() {
+            state.memory.ran(&REPAIRED, now, quiet);
+        }
         // Without this on the disk it could start again for ever.
         let is_kept = state.memory.keep(state.disk.as_ref()).is_ok();
         if is_kept {
@@ -182,8 +224,14 @@ impl RunningBackups {
         self.order(Order::Backup(actor, None))
     }
 
-    /// End its thread, and wait for the backup or the test that goes on.
+    /// Whether the folder of the seals waits until `ornis` starts again.
+    pub fn start_for_the_seals(&self, waits: bool) {
+        self.seals_wait.store(waits, Ordering::SeqCst);
+    }
+
+    /// End its thread, and wait for the backup or the test that goes on. One that waits for another task is not begun.
     pub fn end(self) {
+        self.is_ending.store(true, Ordering::SeqCst);
         drop((self.orders, self.changes));
         let _ended = self.thread.map(JoinHandle::join);
     }
@@ -220,7 +268,8 @@ impl RunningBackups {
         }
         let in_use = self.backups.doors.kept.now().folder;
         let in_use = in_use.map(|folder| folder.path.display().to_string());
-        let folders: Vec<String> = in_use.iter().chain(&self.chosen).cloned().collect();
+        let wanted = self.chosen.now().map(|folder| folder.display().to_string());
+        let folders: Vec<String> = in_use.iter().chain(&wanted).cloned().collect();
         state.board.keep_only_backup_folders(&folders);
         let quiet = QuietTime { hour: self.hour, zone };
         let before = state.memory.clone();
@@ -252,7 +301,8 @@ impl RunningBackups {
             let is_hidden = in_use.is_some_and(|folder| doors.sees_a_disk_at_its_start(&folder.path));
             is_hidden && Self::due(&self.work(), state, now, quiet).is_some() && doors.folder().is_err()
         };
-        let is_needed = self.waits_for_a_start.load(Ordering::SeqCst) || is_hidden();
+        let for_the_seals = self.seals_wait.load(Ordering::SeqCst) && doors.sees_folders_at_its_start();
+        let is_needed = self.waits_for_a_start.load(Ordering::SeqCst) || for_the_seals || is_hidden();
         is_needed && self.start_again(state, now, quiet)
     }
 

@@ -39,6 +39,9 @@ struct State {
     /// Whether it does not start any more once that command ran.
     is_dead: bool,
     faults: Faults,
+    /// Whether the images of its pages are those of an earlier release, and whether it reads any.
+    has_old_images: bool,
+    reads_no_image: bool,
 }
 
 /// A service in memory. Its copies are the same.
@@ -63,6 +66,16 @@ impl SimulatedHost {
     /// Let every call `name` fail, or none.
     pub fn fail(&self, name: Option<&'static str>) {
         self.state().fails = name;
+    }
+
+    /// Let the images of its pages be those of an earlier release.
+    pub fn has_old_images(&self) {
+        self.state().has_old_images = true;
+    }
+
+    /// Let it not read any image from now on: it does not start with one.
+    pub fn reads_no_image(&self) {
+        self.state().reads_no_image = true;
     }
 
     /// What it was asked since the last time.
@@ -164,10 +177,23 @@ impl ProviderHost for SimulatedHost {
         self.call("configure", |state| state.settings = Some(settings))
     }
 
+    fn give_images(&self) -> bool {
+        self.state().has_old_images = false;
+        true
+    }
+
+    fn has_images(&self) -> bool {
+        !self.state().has_old_images
+    }
+
     fn start(&self, _: TaskIdentifier) -> Result<(), OfficeError> {
         self.call("start", |state| {
             let is_dead = state.is_dead && state.signing_key > 0;
-            let usual = if is_dead {
+            let has_image = state
+                .settings
+                .as_ref()
+                .is_some_and(|settings| settings.contains_key("LOGO_LIGHT_PATH"));
+            let usual = if is_dead || (has_image && state.reads_no_image) {
                 ProviderPhase::Stopped
             } else {
                 ProviderPhase::Ready

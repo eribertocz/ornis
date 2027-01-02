@@ -180,7 +180,8 @@ impl Caller for Updater {
             }
             "open-for-ornis" => self.0.say(format!("open {}", operation["services"])),
             "allow-folder" => {
-                self.0.say(format!("allow {}", operation["folder"]));
+                let verb = marks::verb_of(&operation["usage"]);
+                self.0.say(format!("{verb} {}", operation["folder"]));
                 if let Some(folder) = &locked(&self.0.computer).folder {
                     for (key, value) in folder.as_object().expect("an object") {
                         answer[key] = value.clone();
@@ -478,7 +479,7 @@ impl World {
         let (layout, installation) = (self.installation.layout().clone(), self.installation.clone());
         let manager = Arc::new(self.manager.clone());
         Backups {
-            keep: Kept { daily, weekly },
+            keep: Kept { daily, weekly }.into(),
             doors: BackupDoors {
                 office: Office {
                     services: Services { layout, manager },

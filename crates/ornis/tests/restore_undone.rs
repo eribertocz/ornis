@@ -7,12 +7,17 @@
 #[path = "support/restores.rs"]
 mod support;
 
+use ornis::backup::Kind;
 use ornis::identity::Asker;
 use ornis::restore::NotRead;
 use ornis::rotation::Order;
 use ornis_access::{Assignment, ConfirmedAction};
-use support::rotating::backups::DAY;
-use support::{World, rotations, subject};
+use ornis_durable::SimulatedDisk;
+use ornis_random::{SystemRandomness, TaskIdentifier};
+use ornis_record::{Action, Actor, NewEntry, Outcome, Target, TargetMember};
+use std::path::Path;
+use support::rotating::backups::{CHOSEN, DAY};
+use support::{World, next_day, restored, rotations, subject};
 
 #[test]
 fn bkp_5_5_case_29_the_undo_keeps_who_was_removed_and_asks_for_the_sheet_once_the_keys_changed() {
@@ -62,4 +67,69 @@ fn bkp_5_5_case_29_the_undo_keeps_who_was_removed_and_asks_for_the_sheet_once_th
         running.restores.delete_archive(authorized, &archive).expect("deleted");
     }
     assert_eq!(running.restores.archive(), None);
+}
+
+#[test]
+fn bkp_5_5_case_29c_the_archive_of_an_earlier_restore_is_never_the_undo_of_a_later_one() {
+    const OTHER: &str = "/mnt/other";
+    let world = World::new("other-folder");
+    let computer = &world.rotating.computer;
+    computer
+        .volumes
+        .connect(OTHER, SimulatedDisk::new(), computer.room.clone());
+    let running = world.start();
+    let monday = running.back_up();
+    next_day(&world, "of the second day");
+    restored(&world, &running, &monday, world.sheet());
+    assert!(running.restores.archive().is_some());
+    running.backups.doors.adopt(Path::new(OTHER)).expect("the folder B");
+    assert_eq!(running.restores.archive(), None, "its archive is in the folder A");
+    next_day(&world, "of the third day");
+    let wednesday = running.back_up();
+    next_day(&world, "of the fourth day");
+    restored(&world, &running, &wednesday, world.sheet());
+    assert!(running.restores.archive().is_some(), "that of the second restore");
+    running.backups.doors.adopt(Path::new(CHOSEN)).expect("the folder A");
+    let known = running.backups.doors.kept.now();
+    assert!(known.archives().any(|known| known.kind == Kind::Archive), "it is there");
+    assert_eq!(running.restores.archive(), None, "and undoes nothing of now");
+    assert!(running.restores.offered().is_none());
+}
+
+#[test]
+fn bkp_5_12_what_a_restore_that_was_undone_says_of_the_people_does_not_count() {
+    let world = World::new("undone-entries");
+    world.add("leo", Assignment::Author);
+    world.add("mia", Assignment::Author);
+    let running = world.start();
+    let monday = running.back_up();
+    let (undone, done) = (
+        TaskIdentifier::draw(&SystemRandomness).expect("random"),
+        TaskIdentifier::draw(&SystemRandomness).expect("random"),
+    );
+    let of = |name: &str| {
+        Target::new()
+            .with(TargetMember::Issuer, support::ISSUER)
+            .with(TargetMember::Subject, name)
+    };
+    // The session of a restore took Leo off the list, and then that restore failed; Mia was deactivated by an administrator.
+    for (action, target, task) in [
+        (Action::PersonDeactivated, of("leo"), undone),
+        (Action::Restore, Target::new().with_outcome(Outcome::Undone), undone),
+        (Action::PersonDeactivated, of("mia"), done),
+    ] {
+        let entry = NewEntry {
+            actor: Actor::ORNIS,
+            action,
+            target,
+            task,
+        };
+        let mut record = running.engine.record.lock().expect("no panic");
+        record.append(&world.rotating.computer.clock, entry).expect("written");
+    }
+    next_day(&world, "of the second day");
+    restored(&world, &running, &monday, world.sheet());
+    let people = running.everybody();
+    let is_off = |name: &str| people.person(&subject(name)).expect("known").is_deactivated;
+    assert_eq!((is_off("leo"), is_off("mia")), (false, true));
 }

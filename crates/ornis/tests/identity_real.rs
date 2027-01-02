@@ -131,3 +131,27 @@ fn idp_4_7_case_5d_every_setting_of_the_pinned_release_is_known() {
         Vec::<String>::new()
     );
 }
+
+/// The images are those of the brand, of the program itself (IDP-3.2, EXP-7.7).
+#[test]
+#[ignore = "downloads and starts the real provider: `just system` and the job identity run it"]
+fn idp_3_2_exp_7_7_the_real_provider_shows_the_logo_of_ornis() {
+    let mut provider = RealProvider::new("identity-brand");
+    provider.start(false);
+    for (setting, address) in [
+        ("LOGO_LIGHT_PATH", "logo?light=true"),
+        ("LOGO_DARK_PATH", "logo?light=false"),
+        ("FAVICON_PATH", "favicon"),
+        ("BACKGROUND_IMAGE_PATH", "background"),
+    ] {
+        let answer = provider.send("GET", &format!("/api/application-assets/{address}"), None);
+        let image = ornis_identity::IMAGES
+            .into_iter()
+            .find(|image| image.setting == setting);
+        assert_eq!(
+            (answer.status, answer.body.as_slice()),
+            (200, image.expect("an image").content),
+            "{address}"
+        );
+    }
+}

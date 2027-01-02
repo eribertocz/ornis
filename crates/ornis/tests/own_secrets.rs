@@ -107,6 +107,15 @@ fn idp_4_7_the_service_of_the_provider_says_what_it_is_doing() {
     let settings = BTreeMap::from([("PORT".to_owned(), "8443".to_owned())]);
     host.configure(settings.clone()).expect("written");
     assert_eq!(host.settings(), Some(settings));
+    // The images of its pages are beside them, as the brand has them (IDP-3.2).
+    assert!(!host.has_images() && host.give_images() && host.has_images());
+    let beside = layout.provider_settings();
+    for image in ornis_identity::IMAGES {
+        let file = beside.with_file_name(image.file);
+        assert_eq!(std::fs::read(&file).expect("there"), image.content);
+        std::fs::write(&file, "of an earlier release").expect("written");
+        assert!(!host.has_images() && host.give_images() && host.has_images());
+    }
     let service = Owner::Provider.service();
     let becomes = |phase| manager.becomes(&service, Status { phase, exit: None });
     for (phase, expected) in [

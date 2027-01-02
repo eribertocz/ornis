@@ -255,6 +255,7 @@ fn settings(notified: &[&str], key: Option<&Path>) -> BTreeMap<String, String> {
         certificate_key: Path::new("secrets/certificate-key"),
         roots: Some(Path::new("secrets/root")),
         preparation_key: key,
+        images: Some(Path::new("configuration")),
     };
     settings.environment()
 }
@@ -337,6 +338,27 @@ fn idp_3_2_the_brand_is_that_of_ornis() {
         .expect("a color");
     let appearance: serde_json::Value = serde_json::from_str(&settings(&[], None)["APPEARANCE"]).expect("JSON");
     assert_eq!(appearance["primary"], color);
+    // The ground is that of the page, in both themes, and the form is a card on it.
+    for theme in ["light", "dark"] {
+        let token = |name: &str| tokens[theme]["color"][name]["$value"]["hex"].clone();
+        let surfaces = &appearance["surfaces"][theme];
+        let ground = token("surface-sunken");
+        assert_eq!((&surfaces["background"], &surfaces["sidebar"]), (&ground, &ground));
+        assert_eq!(surfaces["surface"], token("surface"));
+    }
+    let environment = settings(&[], None);
+    for image in ornis_identity::IMAGES {
+        let expected = Path::new("configuration").join(image.file).display().to_string();
+        assert_eq!(environment[image.setting], expected);
+        let drawn = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../spec/behavior/brand")
+            .join(image.file);
+        if image.setting == "BACKGROUND_IMAGE_PATH" {
+            assert!(!drawn.exists(), "no picture of the brand");
+        } else {
+            assert_eq!(std::fs::read(drawn).expect("the brand"), image.content);
+        }
+    }
 }
 
 /// Case 5d: a setting or an optional part that nobody decided about is named.

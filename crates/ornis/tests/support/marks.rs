@@ -12,3 +12,13 @@ pub fn renew(installed: &[Service], name: &ServiceName) {
         let _none = std::fs::write(service.hosted.ready_mark(), number.to_string());
     }
 }
+
+/// What a test reads of operation 8 for `usage`: one that gives, one that gives again what was used, and one that only lets read.
+pub fn verb_of(usage: &serde_json::Value) -> &'static str {
+    match usage.as_str() {
+        Some("backups" | "seals") => "allow",
+        Some("backups-again" | "seals-again") => "allow again",
+        Some("read-backups") => "let read",
+        other => unreachable!("{other:?}"),
+    }
+}

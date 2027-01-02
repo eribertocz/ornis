@@ -22,20 +22,18 @@ async function portOf(server) {
 class RealConsole {
   #waiting = [];
 
-  async start() {
+  async start(installation) {
     const program = env.ORNIS_BROWSER_CONSOLE;
     if (!program) throw new Error("ORNIS_BROWSER_CONSOLE is not the program `browser_console` of `crates/ornis`");
-    this.process = spawn(program, [PAGES], { stdio: ["pipe", "pipe", "inherit"] });
-    createInterface({ input: this.process.stdout }).on("line", (line) => this.#waiting.shift()?.(JSON.parse(line)));
+    this.process = spawn(program, [PAGES, installation], { stdio: ["pipe", "pipe", "inherit"] });
+    createInterface({ input: this.process.stdout }).on("line", (line) => this.#waiting.shift()?.resolve(JSON.parse(line)));
+    this.process.once("exit", () => this.#waiting.forEach(({ reject }) => reject(new Error("the console ended"))));
     Object.assign(this, await this.#next());
     return this;
   }
 
   #next() {
-    return new Promise((resolve, reject) => {
-      this.#waiting.push(resolve);
-      this.process.once("exit", () => reject(new Error("the console ended")));
-    });
+    return new Promise((resolve, reject) => this.#waiting.push({ resolve, reject }));
   }
 
   async ask(what, details = {}) {
@@ -49,13 +47,23 @@ class RealConsole {
 export class Network {
   /** Who signs in at the provider; null for a person who presses "Cancel". */
   person = "eva";
+  /** The pages of the provider that the browser was sent to, but for that of a sign-in. */
+  visited = [];
   /** The page of somebody else at `https://other.acme.example`. */
   hostile = "<!doctype html><title>other</title>";
+  /** What happened, each with the milliseconds since the beginning. */
+  notes = [];
+  #began = performance.now();
+  #connections = 0;
   #sockets = new Set();
   #isCut = false;
 
-  async start() {
-    this.console = await new RealConsole().start();
+  note(what) {
+    this.notes.push(`${Math.round(performance.now() - this.#began)} ms: ${what.trim()}`);
+  }
+
+  async start(installation) {
+    this.console = await new RealConsole().start(installation);
     this.origin = `https://${this.console.host}:7443`;
     const { certificate: cert, key } = this.console.tls;
     this.provider = createSecureServer({ cert, key }, (request, response) => void this.#signIn(request, response));
@@ -69,6 +77,8 @@ export class Network {
 
   #lead(name, socket, head) {
     const port = this.ports[name];
+    const own = (this.#connections += 1);
+    this.note(`connection ${own} to ${name}`);
     if (port === undefined || (this.#isCut && port === this.console.port)) return socket.destroy();
     const there = connect(port, "127.0.0.1", () => {
       socket.write("HTTP/1.1 200 Connection established\r\n\r\n");
@@ -77,8 +87,17 @@ export class Network {
     });
     for (const [one, another] of [[socket, there], [there, socket]]) {
       if (port === this.console.port) this.#sockets.add(one);
-      one.on("error", () => another.destroy()).on("close", () => (this.#sockets.delete(one), another.destroy()));
+      const side = one === socket ? "the browser" : "the server";
+      one.on("error", (error) => (this.note(`connection ${own}: ${side}: ${error.code}`), another.destroy()));
+      one.on("end", () => this.note(`connection ${own}: ${side} ended it`));
+      one.on("close", () => (this.#sockets.delete(one), another.destroy()));
     }
+  }
+
+  /** `ornis` ends and starts again, on the same computer. */
+  async startAgain() {
+    const port = await this.console.ask("start-again");
+    this.ports[`${this.console.host}:7443`] = this.console.port = port;
   }
 
   /** Cut the way to the console, or open it again. */
@@ -89,7 +108,10 @@ export class Network {
 
   async #signIn(request, response) {
     const address = new URL(request.url, this.console.issuer);
-    if (address.pathname !== "/authorize") return response.writeHead(204).end();
+    if (address.pathname !== "/authorize") {
+      if (!address.pathname.endsWith(".ico")) this.visited.push(address.href);
+      return response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>provider</title>");
+    }
     const back = new URL(address.searchParams.get("redirect_uri"));
     if (this.person === null) {
       back.search = new URLSearchParams({ error: "access_denied", error_description: "<img src=x onerror=alert(1)>", state: address.searchParams.get("state") });

@@ -63,6 +63,7 @@ fn change_by(name: &str, action: Key) -> Cause {
         person: person(name),
         name: name.to_owned(),
         action,
+        item: None,
     }
 }
 

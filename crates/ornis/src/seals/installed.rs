@@ -67,7 +67,7 @@ fn doors_with(
 fn kind_of(configuration: &Configuration) -> Option<Kind> {
     let seals = &configuration.seals;
     match seals.outside_copy? {
-        OutsideCopy::Timestamp => seals.timestamp_services.clone().map(Kind::Stamps),
+        OutsideCopy::Timestamp => Some(Kind::Stamps(seals.timestamp_services.clone())),
         OutsideCopy::Folder => seals.folder.clone().map(Kind::Folder),
         OutsideCopy::NotWanted => None,
     }

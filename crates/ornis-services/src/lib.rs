@@ -27,6 +27,8 @@ mod linux_mounts;
 #[cfg(target_os = "linux")]
 mod linux_open_folder;
 #[cfg(target_os = "linux")]
+mod linux_reading;
+#[cfg(target_os = "linux")]
 mod linux_removal;
 mod manager;
 #[cfg(any(target_os = "linux", windows))]

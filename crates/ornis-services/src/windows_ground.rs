@@ -234,4 +234,12 @@ impl Ground for WindowsGround {
     ) -> Result<bool, SystemError> {
         crate::windows_chosen::make_inside(chosen, inside, may_lack_owners)
     }
+
+    fn was_used(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+        crate::windows_chosen::was_used(chosen, inside)
+    }
+
+    fn let_read_backups(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+        crate::windows_chosen::let_read(chosen, inside)
+    }
 }

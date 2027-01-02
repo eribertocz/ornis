@@ -1,15 +1,15 @@
 //! An opening in a thread of its own, while nothing else follows the installation.
 
-use super::desk::Desk;
+use super::desk::{Desk, Order};
 use super::openings::{NotOpened, OPENING_TASK, OpeningDoors, Openings};
 use crate::arguments::Folders;
 use crate::backup::doors_of;
+use crate::console::engine_of;
 use crate::network::checks::ThisComputer;
 use crate::restore::{Driven, Left, alone, in_a_thread};
 use crate::run::Parts;
 use crate::state::StateError;
 use ornis_durable::{DocumentError, Log, SystemDisk};
-use ornis_record::Actor;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::Engine;
 use std::pin::Pin;
@@ -51,23 +51,30 @@ pub(crate) async fn drive(
     };
     let openings = openings_of(folders, parts, &engine).map_err(|_| StateError::Unusable)?;
     let Some(openings) = openings else {
-        desk.end(Err(NotOpened::Unreadable));
+        let ended = Err(NotOpened::Unreadable);
+        if let Some(Order { tell, .. }) = order {
+            tell(&ended);
+        }
+        desk.end(ended);
         return Ok(Driven::Ended);
     };
     in_a_thread("opening", move || go_on(&openings, &engine, order, &desk), stop).await
 }
 
 /// Do every step, and try again each minute what a fault left, with the services held.
-fn go_on(openings: &Openings, engine: &Engine, order: Option<Actor>, desk: &Desk) {
-    let mut ended = match order {
-        Some(actor) => openings.open(engine, actor),
-        None => openings.settle(engine),
+fn go_on(openings: &Openings, engine: &Engine, order: Option<Order>, desk: &Desk) {
+    let (mut ended, tell) = match order {
+        Some(Order { actor, task, tell }) => (openings.open(&engine_of(engine, task), actor), Some(tell)),
+        None => (openings.settle(engine), None),
     };
     while Left::of_task(engine.disk.as_ref(), OPENING_TASK).is_some() {
         std::thread::sleep(ASK_AGAIN);
         let settled = openings.settle(engine);
         // What a person reads is why it was not opened, once it is known.
         ended = ended.and(settled);
+    }
+    if let Some(tell) = tell {
+        tell(&ended);
     }
     desk.end(ended);
 }

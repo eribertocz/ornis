@@ -123,22 +123,20 @@ pub enum Usage {
     Backups,
     /// The copy outside of the seals.
     Seals,
+    /// The backups, where `ornis` used the folder before and only needs its permission again: nothing is made (BKP-1.7).
+    BackupsAgain,
+    /// The same for the copy outside of the seals.
+    SealsAgain,
+    /// The backups of another folder, which are only read: nothing is made, and no other permission changes (BKP-5.1).
+    ReadBackups,
 }
 
 impl Usage {
-    /// The name of the usage.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Backups => "backups",
-            Self::Seals => "seals",
-        }
-    }
-
     /// The folder that it makes inside the one chosen.
     pub const fn folder(self) -> &'static str {
         match self {
-            Self::Backups => "ornis-backups",
-            Self::Seals => "ornis-seals",
+            Self::Backups | Self::BackupsAgain | Self::ReadBackups => "ornis-backups",
+            Self::Seals | Self::SealsAgain => "ornis-seals",
         }
     }
 }
@@ -231,10 +229,9 @@ impl Operation {
     /// Whether `caller` may ask for it (PRC-5.2): the whole list, so that a new operation is not there without a decision.
     pub const fn is_open_to(&self, caller: CallerKind) -> bool {
         match self {
-            // Whoever controls `ornis` would delete the installation and its evidence with one message.
-            Self::Uninstall {} => matches!(caller, CallerKind::Administrator),
-            // The backup helper makes the keys: `ornis` would let a backup of anybody in.
-            Self::RecordSigningKey { .. } => matches!(caller, CallerKind::Administrator),
+            // Whoever controls `ornis` would delete the installation and its evidence with one message; and the backup helper makes
+            // the keys: `ornis` would let a backup of anybody in.
+            Self::Uninstall {} | Self::RecordSigningKey { .. } => matches!(caller, CallerKind::Administrator),
             // `ornis` restores, and an administrator rescues.
             Self::RestoreRow(_) => true,
             Self::ApplyRow { .. }

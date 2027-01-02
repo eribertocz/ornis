@@ -8,57 +8,51 @@
 #[path = "support/console.rs"]
 mod support;
 
-use ornis::console::{LEFT, done};
+use ornis::console::done;
 use ornis_access::Assignment;
 use ornis_console::{Allowed, Document, Form, OWN};
 use ornis_durable::Disk;
 use ornis_notices::Cause;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
+use std::time::Duration;
 use support::restores::World;
 use support::{Bench, body};
 
 #[test]
-fn arc_3_2_the_operations_done_and_those_left_are_together_the_whole_document() {
+fn arc_3_2_the_operations_of_the_program_and_of_the_console_are_the_whole_document() {
     let document = Document::read().expect("a document");
     let whole: BTreeSet<&str> = document.operations().iter().map(|one| one.name.as_str()).collect();
-    let lists: Vec<&str> = OWN.into_iter().chain(done()).chain(LEFT).collect();
+    let lists: Vec<&str> = OWN.into_iter().chain(done()).collect();
     let known: BTreeSet<&str> = lists.iter().copied().collect();
     assert_eq!((known.len(), &known), (lists.len(), &whole));
 }
 
 #[test]
-fn arc_3_2_an_operation_that_is_left_answers_503_after_its_permission_and_changes_nothing() {
-    let bench = Bench::new("left");
+fn adm_1_1_no_operation_of_an_administrator_answers_a_reader_and_none_is_done() {
+    let bench = Bench::new("reader");
     bench.world.add("lucia", Assignment::Reader);
     let bench = bench.again();
-    let (eva, lucia) = (bench.enter("eva"), bench.enter("lucia"));
+    let lucia = bench.enter("lucia");
     let before = bench.behind.engine.record.lock().expect("no panic").head();
     let document = Document::read().expect("a document");
-    for operation in document
-        .operations()
-        .iter()
-        .filter(|one| LEFT.contains(&one.name.as_str()))
-    {
-        let path = operation
-            .path
-            .replace("{person}", "lucia")
-            .replace("{passkey}", "key-1");
+    let own = [Allowed::Anyone, Allowed::SignedIn];
+    let all = document.operations().iter().filter(|one| !own.contains(&one.allowed));
+    for operation in all {
+        let zeros = "0".repeat(32);
+        let path = operation.path.replace("{person}", "eva").replace("{passkey}", "key-1");
+        let path = path
+            .replace("{service}", "ceyx")
+            .replace("{task}", &zeros)
+            .replace("{notice}", &zeros);
         let content = operation.has_body.then(|| json!({}));
-        let ask = |browser| match operation.method {
-            "GET" => bench.ask(browser, &path),
-            method => bench.give(browser, (method, &path), content.clone()),
+        let answer = match operation.method {
+            "GET" => bench.ask(&lucia, &path),
+            method => bench.give(&lucia, (method, &path), content),
         };
-        // One that the browser itself opens leads back to the console, and says it nowhere else.
-        let opens = operation.form == Form::Address;
-        let expected = |is_allowed: bool| match (opens, is_allowed) {
-            (true, _) => 303,
-            (false, true) => 503,
-            (false, false) => 403,
-        };
-        assert_eq!(ask(&eva).status, expected(true), "{}", operation.name);
-        let is_of_everybody = operation.allowed == Allowed::SignedIn;
-        assert_eq!(ask(&lucia).status, expected(is_of_everybody), "{}", operation.name);
+        // One that the browser itself opens leads back to the console.
+        let expected = if operation.form == Form::Address { 303 } else { 403 };
+        assert_eq!(answer.status, expected, "{}", operation.name);
     }
     assert_eq!(bench.behind.engine.record.lock().expect("no panic").head(), before);
 }
@@ -448,4 +442,42 @@ fn eng_1_15_no_secret_is_in_a_line_nor_in_a_file_of_the_state() {
     {
         assert!(!text.contains(secret.as_str()), "{secret} in {text}");
     }
+}
+
+/// With the real entrance of a company, whose clock is 2 minutes behind.
+#[test]
+fn adm_1_8_case_18c_a_company_confirms_with_a_sign_in_that_is_later_than_the_one_that_opened_the_session() {
+    let world = World::new("console-company");
+    support::configured::of_a_company(&world);
+    let bench = Bench::of(world);
+    let seconds = || {
+        let now = bench.now() - Duration::from_secs(120);
+        json!(now.duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_secs())
+    };
+    let signs_in_at = |instant: &Value| {
+        bench
+            .provider
+            .known()
+            .claims
+            .insert("auth_time".to_owned(), instant.clone());
+    };
+    let first = seconds();
+    signs_in_at(&first);
+    let mut eva = bench.enter("eva");
+    bench.clock.advance(Duration::from_secs(120));
+    let order = ("POST", "/api/1/uninstall");
+    let refused = bench.give_confirmed((&mut eva, "eva"), order, None).expect("no task");
+    assert_eq!(
+        (&refused["state"], &refused["problem"]["code"]),
+        (&json!("refused"), &json!("ORN_ACS_CONFIRMATION_REQUIRED")),
+        "the sign-in that opened the session: {refused}"
+    );
+    assert_eq!(bench.actions(0).iter().filter(|action| *action == "backup").count(), 0);
+    // `confirm` takes two seconds more: the clock of the company goes on with that of `ornis`.
+    bench.clock.advance(Duration::from_secs(1));
+    signs_in_at(&seconds());
+    let task = bench
+        .give_confirmed((&mut eva, "eva"), order, None)
+        .expect_err("a task");
+    assert_eq!(bench.ended(&eva, &task)["state"], "finished");
 }

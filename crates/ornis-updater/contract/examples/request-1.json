@@ -226,6 +226,32 @@
       "folder": "/mnt/disk",
       "usage": "backups"
     }
+  },  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "allow-folder",
+      "folder": "/mnt/disk",
+      "usage": "read-backups"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "allow-folder",
+      "folder": "/mnt/disk",
+      "usage": "backups-again"
+    }
+  },
+  {
+    "version": 1,
+    "task": "000102030405060708090a0b0c0d0e0f",
+    "operation": {
+      "kind": "allow-folder",
+      "folder": "/mnt/disk",
+      "usage": "seals-again"
+    }
   },
   {
     "version": 1,

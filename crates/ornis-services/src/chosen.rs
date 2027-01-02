@@ -81,6 +81,23 @@ pub fn may_be_chosen(folder: &Path, layout: &Layout, system: &[PathBuf]) -> bool
     })
 }
 
+/// Whether `name` is that of a backup or of an archive (BKP-2.1, BKP-5.2), such as `ornis-backup-20261226T023000Z.age`.
+#[cfg(any(target_os = "linux", windows, test))]
+pub(crate) fn is_a_backup(name: &str) -> bool {
+    let rest = ["ornis-backup-", "ornis-archive-"]
+        .iter()
+        .find_map(|start| name.strip_prefix(start));
+    let Some(instant) = rest.and_then(|rest| rest.strip_suffix(".age")) else {
+        return false;
+    };
+    let is_right = |(place, letter): (usize, u8)| match place {
+        8 => letter == b'T',
+        15 => letter == b'Z',
+        _ => letter.is_ascii_digit(),
+    };
+    instant.len() == 16 && instant.bytes().enumerate().all(is_right)
+}
+
 /// The folders of Windows itself, which it states.
 #[cfg(windows)]
 pub fn system_folders() -> Vec<PathBuf> {
@@ -105,4 +122,31 @@ const HIDDEN: [&str; 3] = ["/home", "/root", "/run/user"];
 /// anywhere else.
 pub fn is_hidden_from_ornis(folder: &Path) -> bool {
     HIDDEN.iter().any(|hidden| folder.starts_with(hidden))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_a_backup;
+
+    #[test]
+    fn prc_5_2_case_29d_only_the_exact_name_of_a_backup_is_one() {
+        for right in [
+            "ornis-backup-20261226T023000Z.age",
+            "ornis-archive-20261226T023000Z.age",
+        ] {
+            assert!(is_a_backup(right), "{right}");
+        }
+        for wrong in [
+            "",
+            "ornis-folder.json",
+            "ornis-backup-.age",
+            "ornis-backup-20261226T023000Z",
+            "ornis-backup-20261226T023000Z.age.txt",
+            "ornis-backup-2026122T0230000Z.age",
+            "ornis-backup-../../20261226T0.age",
+            "other-20261226T023000Z.age",
+        ] {
+            assert!(!is_a_backup(wrong), "{wrong}");
+        }
+    }
 }

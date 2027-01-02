@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { RestoreFile, RestoreFiles } from "../../generated/interface";
   import { folderName } from "../logic/backups";
-  import { fileView, latest, offered } from "../logic/restore";
+  import { copiesFolder, fileView, latest, offered } from "../logic/restore";
   import { around } from "../page/context";
   import Breakable from "./Breakable.svelte";
   import Choice from "./Choice.svelte";
@@ -62,7 +62,10 @@
         </div>
       {/each}
       {#if seen.files.length === 0}
-        <p role="status">{other === null ? $texts.say("restore.none-kept") : $texts.say("restore.none-in-folder", { folder: folderName(seen.folder, $texts) })}</p>
+        <div class="stack-8" role="status">
+          <p>{other === null ? $texts.say("restore.none-kept") : $texts.say("restore.none-in-folder", { folder: folderName(seen.folder, $texts) })}</p>
+          {#if other !== null}<p class="muted measure">{$texts.say("restore.none-in-folder-hint", { example: copiesFolder(files.path) })}</p>{/if}
+        </div>
       {/if}
     </fieldset>
     <div class="stack-8">

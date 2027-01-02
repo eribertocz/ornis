@@ -78,6 +78,10 @@ keys! {
     MAIL_ACTION = "mail.action";
     MAIL_ACTION_PERSON = "mail.action.person";
     MAIL_INVITATION_SUBJECT = "mail.invitation.subject";
+    MAIL_INVITATION = "mail.invitation";
+    MAIL_REGISTRATION_SUBJECT = "mail.registration.subject";
+    MAIL_REGISTRATION = "mail.registration";
+    MAIL_LINK_GUIDE = "mail.link.guide";
     NOTICE_MANY_ADMINISTRATORS = "notice.many-administrators";
     NOTICE_ADMINISTRATOR_ABSENT = "notice.administrator-absent";
     NOTICE_ADMINISTRATOR_WAITS = "notice.administrator-waits";
@@ -97,7 +101,11 @@ keys! {
     RECORD_PASSKEY_REVIEWED = "console.record.passkey-reviewed";
     RECORD_ADMINISTRATORS_REVIEWED = "console.record.administrators-reviewed";
     RECORD_SETTING_CHANGED = "console.record.setting-changed";
+    ITEM_BACKUP_FOLDER = "console.item.backup-folder";
+    ITEM_BACKUPS_KEPT = "console.item.backups-kept";
+    ITEM_OUTSIDE_COPY = "console.item.outside-copy";
     RECORD_ARCHIVE_REMOVED = "console.record.archive-removed";
+    RECORD_UNINSTALL_REQUESTED = "console.record.uninstall-requested";
     RECORD_UNINSTALL = "console.record.uninstall";
     RECORD_UPGRADE = "console.record.upgrade";
     RECORD_RESTORE = "console.record.restore";
@@ -161,6 +169,7 @@ keys! {
     SEALS_UNREACHABLE = "error.seals-unreachable";
     TASK_NO_ROOM = "task.no-room";
     RECOVERY_KEY_OTHER = "error.recovery-key-other";
+    RECOVERY_KEY_NOT_ALLOWED = "error.recovery-key-not-allowed";
     RECOVERY_KEY_GROUP = "error.recovery-key-group";
     STATE_UNUSABLE = "error.state.unusable";
     STATE_UNKNOWN = "error.state.unknown";
@@ -184,6 +193,7 @@ keys! {
     RESTORE_KEY = "error.restore-key";
     RESTORE_CHECK_CODE = "error.restore-check-code";
     RESTORE_DAMAGED = "error.restore-damaged";
+    RESTORE_UNREADABLE = "error.restore-unreadable";
     LAST_ADMINISTRATOR = "error.last-administrator";
     CONFIRMATION_REQUIRED = "error.confirmation-required";
     ROLE_UNKNOWN = "error.role-unknown";
@@ -213,6 +223,7 @@ keys! {
     LogKey
     STARTED = "log.started";
     STOPPED = "log.stopped";
+    WAITING = "log.waiting";
     STEP = "log.step";
     TASK_ENDED = "log.task-ended";
     OPERATION = "log.operation";

@@ -84,6 +84,10 @@ fn arc_1_3_every_call_of_ornis_is_of_the_schema_of_the_updater() {
             folder: text("/mnt"),
             usage: Usage::Seals,
         },
+        Operation::AllowFolder {
+            folder: text("/mnt"),
+            usage: Usage::ReadBackups,
+        },
         Operation::OpenForOrnis {
             services: vec![text("ceyx")],
         },

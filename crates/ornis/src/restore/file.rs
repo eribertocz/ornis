@@ -8,7 +8,10 @@ use ornis_durable::{DiskError, FileName};
 use ornis_findings::Code;
 use ornis_local_call::Pieces;
 use ornis_random::TaskIdentifier;
+use std::io::Read;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use zeroize::Zeroizing;
 
 /// The most bytes of the manifest that the helper gives.
@@ -128,6 +131,39 @@ impl From<DiskError> for NotRead {
     }
 }
 
+/// How much of a file was read, for who waits for it, and whether nobody waits any more. Its copies are the same.
+#[derive(Clone, Debug, Default)]
+pub struct HowFar(Arc<(AtomicU64, AtomicBool)>);
+
+impl HowFar {
+    /// The bytes that were read.
+    pub fn bytes(&self) -> u64 {
+        self.0.0.load(Ordering::Relaxed)
+    }
+
+    /// Nobody waits for it any more: the reading ends with an error.
+    pub fn stop(&self) {
+        self.0.1.store(true, Ordering::Relaxed);
+    }
+}
+
+/// A file whose reader is seen.
+struct Seen {
+    file: Box<dyn Read + Send>,
+    seen: HowFar,
+}
+
+impl Read for Seen {
+    fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        if self.seen.0.1.load(Ordering::Relaxed) {
+            return Err(std::io::ErrorKind::ConnectionAborted.into());
+        }
+        let read = self.file.read(bytes)?;
+        self.seen.0.0.fetch_add(read as u64, Ordering::Relaxed);
+        Ok(read)
+    }
+}
+
 /// A file that was read whole.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
@@ -145,6 +181,13 @@ pub struct Found {
     pub(super) signature: String,
     pub(super) check_code: String,
     pub(super) manifest: Vec<u8>,
+}
+
+impl Found {
+    /// Its manifest, in its exact bytes.
+    pub fn manifest(&self) -> &[u8] {
+        &self.manifest
+    }
 }
 
 /// The file goes to the helper, and its manifest comes back.
@@ -171,17 +214,34 @@ impl Pieces for Checking {
 }
 
 impl RestoreDoors {
-    /// The content of `source`, for the helper.
-    pub(super) fn read(&self, source: &Source) -> Result<Reading, DiskError> {
+    /// The content of `source`, for the helper; `seen` hears how much of it was read.
+    pub(super) fn read(&self, source: &Source, seen: Option<&HowFar>) -> Result<Reading, DiskError> {
         let disk = self.backups.volumes.folder(&source.folder)?;
-        Ok(Reading::new(disk.reader(&source.file)?.ok_or(DiskError::Missing)?))
+        let file = disk.reader(&source.file)?.ok_or(DiskError::Missing)?;
+        Ok(Reading::new(match seen {
+            Some(seen) => Box::new(Seen {
+                file,
+                seen: seen.clone(),
+            }),
+            None => file,
+        }))
     }
 
     /// Let the helper read `source` whole, for the task `task`: with what a person `typed`, or with the keys of this computer
     /// or, once the restore of that task began, with that of the file.
     pub(super) fn check(&self, task: TaskIdentifier, source: &Source, typed: Option<&Typed>) -> Result<Found, NotRead> {
+        self.check_seen(task, (source, None), typed)
+    }
+
+    /// The same, and `seen` hears how far it is.
+    pub(super) fn check_seen(
+        &self,
+        task: TaskIdentifier,
+        (source, seen): (&Source, Option<&HowFar>),
+        typed: Option<&Typed>,
+    ) -> Result<Found, NotRead> {
         let mut checking = Checking {
-            reading: self.read(source)?,
+            reading: self.read(source, seen)?,
             manifest: Vec::new(),
             is_over: false,
         };

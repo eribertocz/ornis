@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { RestoreUndo } from "../../generated/interface";
-  import { sheetProblems, undoCommand, undoView } from "../logic/restore";
+  import { sheetProblems, undoCommand, undoView, undoWithout, type TypedSheet } from "../logic/restore";
+  import type { Command } from "../logic/command";
   import type { Present } from "../logic/time";
   import { around } from "../page/context";
   import ActionButton from "./ActionButton.svelte";
@@ -12,9 +13,11 @@
   /** The way back from the last restore (BKP-5.5), which asks for the sheet only when the keys changed since. */
   interface Props {
     undo: RestoreUndo;
+    /** The part that stopped the last try, because nobody can read it (BKP-5.13). */
+    unreadable: string | null;
     present: Present;
   }
-  const { undo, present }: Props = $props();
+  const { undo, unreadable, present }: Props = $props();
   const { console } = around();
   const { texts } = console;
   let key = $state("");
@@ -23,15 +26,20 @@
   const view = $derived(undoView(undo, present, $texts));
   const problems = $derived(sheetProblems(key, code, $texts));
 
-  function go(event: SubmitEvent): void {
-    event.preventDefault();
+  /** Asks what `question` says, once the sheet is right. */
+  function go(question: (sheet: TypedSheet) => Command): void {
     tried = true;
-    if (!view.needsSheet) void console.run(undoCommand(undo, null, present, $texts));
-    else if (problems.key === "" && problems.code === "") void console.run(undoCommand(undo, { key, code }, present, $texts));
+    if (!view.needsSheet) void console.run(question(null));
+    else if (problems.key === "" && problems.code === "") void console.run(question({ key, code }));
+  }
+
+  function submit(event: SubmitEvent): void {
+    event.preventDefault();
+    go((sheet) => undoCommand(undo, sheet, present, $texts));
   }
 </script>
 
-<form novalidate class="panel stack-16" onsubmit={go}>
+<form novalidate class="panel stack-16" onsubmit={submit}>
   <h2>{$texts.say("restore.undo")}</h2>
   <p>{view.hint}</p>
   <p class="small muted"><Breakable text={view.file} /></p>
@@ -47,6 +55,7 @@
   {/if}
   <div class="buttons">
     <PlainButton label={$texts.say("restore.undo")} icon="undo-2" submits />
+    {#if unreadable !== null}<PlainButton label={$texts.say("restore.partial-go")} onpress={() => go((sheet) => undoWithout(unreadable, sheet, $texts))} />{/if}
     <ActionButton action={view.remove} />
   </div>
 </form>

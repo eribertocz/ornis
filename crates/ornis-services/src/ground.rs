@@ -14,6 +14,16 @@ pub struct Inside<'given> {
     pub may_be_chosen: &'given dyn Fn(&Path) -> bool,
 }
 
+/// The file that says which folder of backups it is (BKP-1.10).
+const WHICH: &str = "ornis-folder.json";
+
+impl Inside<'_> {
+    /// What a folder holds from its first use on. That of the seals has no file of its own, and is known by being there.
+    pub(crate) fn first_file(&self) -> Option<&'static str> {
+        (self.name == "ornis-backups").then_some(WHICH)
+    }
+}
+
 /// The folders of an installation and what is in the secret ones.
 pub trait Ground: Send + Sync {
     /// Say which folder was already there and is not of the system, is a link, or holds anything but
@@ -76,4 +86,27 @@ pub trait Ground: Send + Sync {
         inside: &Inside<'_>,
         may_lack_owners: bool,
     ) -> Result<bool, SystemError>;
+
+    /// The same for a folder that `ornis` used before, which it may have lost: one that is not there any more, or that does not hold
+    /// what `ornis` put in it at its first use, is [`SystemError::Taken`], because another disk, or none, has its place (BKP-1.10).
+    fn give_again(&self, chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+        if !self.was_used(chosen, inside)? {
+            return Err(SystemError::Taken(chosen.to_owned()));
+        }
+        // What has no owners was accepted only for the backups.
+        self.make_inside_a_disk(chosen, inside, inside.first_file().is_some())
+    }
+
+    /// Whether `ornis` used the folder `inside` of `chosen`, which is opened without following a link. It changes nothing. A ground that
+    /// does not say it gives nothing again.
+    fn was_used(&self, _chosen: &Path, _inside: &Inside<'_>) -> Result<bool, SystemError> {
+        Ok(false)
+    }
+
+    /// Let the account of `ornis` read the folder `inside` of `chosen`, and the files of it with a name of a backup, each opened without
+    /// following a link. Nothing is made, and nobody has less than before. Whether there is such a folder. What may not be chosen is
+    /// refused as in [`make_inside_a_disk`](Self::make_inside_a_disk), but any disk serves. A ground that does not do it refuses.
+    fn let_read_backups(&self, _chosen: &Path, _inside: &Inside<'_>) -> Result<bool, SystemError> {
+        Err(SystemError::from(std::io::Error::from(std::io::ErrorKind::Unsupported)))
+    }
 }

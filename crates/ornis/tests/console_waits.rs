@@ -242,3 +242,79 @@ fn adm_6_5_a_record_that_was_reviewed_loses_its_notice_also_when_the_program_was
     let bench = bench.again();
     assert_eq!(altered(&bench, &bench.enter("eva")), json!(1));
 }
+
+/// A restore that begins while an order of before is still being done.
+#[test]
+fn adm_7_1_an_order_that_goes_on_ends_before_a_restore_begins_and_no_other_one_begins() {
+    let bench = Bench::new("in-flight");
+    bench.behind.pieces.look();
+    bench.settle();
+    let eva = bench.enter("eva");
+    let copy = notice(&bench, "notice.outside-copy").expect("there");
+    let shown = &bench.behind.shown;
+    assert!(!shown.has_orders());
+    std::thread::scope(|scope| {
+        // The program does something else: the order waits for it.
+        let busy = bench.state.lock().expect("no panic");
+        let order = scope.spawn(|| bench.give(&eva, ("PUT", &copy), Some(json!({ "answer": "not_wanted" }))));
+        while !shown.has_orders() {
+            std::thread::yield_now();
+        }
+        shown.take_orders(false);
+        let refused = bench.give(&eva, ("POST", "/api/1/backups"), None);
+        assert_eq!((refused.status, &body(&refused)["code"]), (409, &json!("ORN_ADM_BUSY")));
+        assert_eq!(
+            bench.ask(&eva, "/api/1/record").status,
+            200,
+            "what changes nothing goes on"
+        );
+        assert!(shown.has_orders(), "it still goes on");
+        drop(busy);
+        assert_eq!(order.join().expect("no panic").status, 204);
+    });
+    assert!(!shown.has_orders());
+}
+
+/// What begins with one of these words goes on while orders are refused, so none of them may change anything.
+#[test]
+fn arc_3_2_no_order_of_the_document_has_the_name_of_what_only_reads() {
+    let document: Value = serde_json::from_str(include_str!("../../ornis-console/openapi.json")).expect("JSON");
+    for operations in document["paths"].as_object().expect("paths").values() {
+        let orders = operations.as_object().expect("operations").iter();
+        for (method, operation) in orders.filter(|(method, _)| *method != "get") {
+            let name = operation["operationId"].as_str().unwrap_or_default();
+            assert!(
+                !name.starts_with("get") && !name.starts_with("count"),
+                "{method} {name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn adm_7_1_of_many_orders_of_one_instant_only_one_begins() {
+    let bench = Bench::new("one-instant");
+    let eva = bench.enter("eva");
+    let together = std::sync::Barrier::new(8);
+    let answers: Vec<(u16, Value)> = std::thread::scope(|scope| {
+        let order = || {
+            together.wait();
+            let answer = bench.give(&eva, ("POST", "/api/1/backups"), None);
+            (answer.status, body(&answer)["task"].clone())
+        };
+        let orders: Vec<_> = (0..8).map(|_| scope.spawn(order)).collect();
+        orders
+            .into_iter()
+            .map(|order| order.join().expect("no panic"))
+            .collect()
+    });
+    let begun: Vec<&Value> = answers
+        .iter()
+        .filter(|(status, _)| *status == 202)
+        .map(|(_, task)| task)
+        .collect();
+    assert_eq!(begun.len(), 1, "{answers:?}");
+    assert!(answers.iter().all(|(status, _)| [202, 409].contains(status)));
+    let ended = bench.ended(&eva, begun[0].as_str().expect("a task"));
+    assert_eq!(ended["state"], "finished", "{ended}");
+}

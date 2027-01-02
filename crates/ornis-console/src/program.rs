@@ -1,6 +1,7 @@
 //! The one interface of the program behind the console (ARC-2.2): who a person is, and what each operation does.
 
 use crate::problem::Refusal;
+use crate::sessions::SessionKey;
 use ornis_access::{FreshSignIn, ProductRole};
 use ornis_catalog::Language;
 use ornis_random::TaskIdentifier;
@@ -153,6 +154,8 @@ pub struct Call {
     pub body: Option<Value>,
     /// Who asks.
     pub person: Person,
+    /// The session that asks: what is kept for one is of no other, also of the same person.
+    pub session: SessionKey,
     /// The code of the language of its session.
     pub language: String,
     /// The identifier of the request (ARC-4.1).
@@ -242,6 +245,12 @@ pub trait Program: Send + Sync + 'static {
         None
     }
 
+    /// Whether the task that nothing may follow waits for `operation`, and `session` is the one that answers it (BKP-5.6). Nobody can
+    /// be asked for the role of its person then: it is the one of its last request (ADM-1.4).
+    fn is_answer(&self, _operation: &str, _session: SessionKey) -> bool {
+        false
+    }
+
     /// End the session of the provider of `person`, who signed out. The address where its browser has to go for that, when
     /// `ornis` cannot do it alone (ADM-2.6).
     fn leave(&self, person: &Person) -> Option<String>;
@@ -258,8 +267,8 @@ pub trait Program: Send + Sync + 'static {
     /// Do `call`. One that needs a fresh sign-in comes only with it.
     fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal>;
 
-    /// The task `task` as `person` sees it (`Task` of the document); `None` when nobody knows it.
-    fn task(&self, task: &str, person: &Person) -> Option<Value>;
+    /// The task `task` as `person` sees it in its `session` (`Task` of the document); `None` when nobody knows it.
+    fn task(&self, task: &str, seen_by: (&Person, SessionKey)) -> Option<Value>;
 
     /// Write in the log how the request `identifier` of `operation` ended (ARC-4.1).
     fn log(&self, identifier: TaskIdentifier, operation: &str, outcome: &str);

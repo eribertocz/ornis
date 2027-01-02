@@ -5,7 +5,7 @@ import type { IconName } from "../../generated/icons";
 import { command, type Action } from "./command";
 import { roleName } from "./roles";
 import { shown } from "./shown";
-import { isTextKey, type Texts } from "./texts";
+import { isTextKey, type TextKey, type Texts } from "./texts";
 import { dayOf, hourOf } from "./time";
 
 /** An entry, ready to be drawn. */
@@ -57,10 +57,25 @@ function versionWords({ action, target }: RecordEntry, texts: Texts): Words {
   return ["package", texts.say(action === "upgrade" ? "console.record.upgrade" : "console.record.returned", { old, new: next })];
 }
 
+/** The words for a setting or a choice, which the record names by its identifier (ACS-3.7). */
+const ITEMS: ReadonlyMap<string, TextKey> = new Map([
+  ["backup.folder", "console.item.backup-folder"],
+  ["backup.daily_kept", "console.item.backups-kept"],
+  ["backup.weekly_kept", "console.item.backups-kept"],
+  ["seals.outside_copy", "console.item.outside-copy"],
+  ["outside-copy", "console.item.outside-copy"],
+]);
+
+/** One without words stays as it is. */
+function itemName(item: string, texts: Texts): string {
+  const words = ITEMS.get(item);
+  return words === undefined ? shown(item) : texts.say(words);
+}
+
 function notWantedWords({ target }: RecordEntry, texts: Texts): Words {
   const item = target["item"] ?? "";
   if (item === "second-passkey") return ["x", texts.say("record.action.second-passkey")];
-  return ["x", texts.say("console.record.not-wanted", { item })];
+  return ["x", texts.say("console.record.not-wanted", { item: itemName(item, texts) })];
 }
 
 /** The words of an action. One of a later version is shown by its key (ADM-6.8). */
@@ -85,6 +100,8 @@ function words(entry: RecordEntry, texts: Texts): Words {
       return ["globe", texts.say("console.record.exposure-changed")];
     case "key.rotated":
       return ["key-round", texts.say("console.record.key-rotated")];
+    case "setting.changed":
+      return ["file-text", texts.say("console.record.setting-changed", { item: itemName(entry.target["item"] ?? "", texts) })];
     case "choice.not_wanted":
       return notWantedWords(entry, texts);
     case "task.settled":

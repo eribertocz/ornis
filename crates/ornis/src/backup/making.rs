@@ -14,7 +14,7 @@ use ornis_random::TaskIdentifier;
 use ornis_record::{Action, Actor, Target};
 use ornis_task::{Assistant, Assistants, Engine, Failure, Parameters, RoomNeeded, Settled, TaskError};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 /// The identifier of the task.
@@ -24,13 +24,35 @@ const EXPECTED: Duration = Duration::from_secs(30 * 60);
 /// For how many more backups the folder has room before a notice (BKP-1.5).
 const FEW: u64 = 3;
 
+/// How many backups are kept (BKP-1.1), which a person may change while the program runs. Its copies are the same.
+#[derive(Clone, Debug)]
+pub struct Keep(Arc<Mutex<Kept>>);
+
+impl From<Kept> for Keep {
+    fn from(kept: Kept) -> Self {
+        Self(Arc::new(Mutex::new(kept)))
+    }
+}
+
+impl Keep {
+    /// The numbers of now.
+    pub fn now(&self) -> Kept {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Keep `kept` from now on: the next good backup deletes the others.
+    pub fn set(&self, kept: Kept) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = kept;
+    }
+}
+
 /// Makes the backups of this installation.
 #[derive(Clone)]
 pub struct Backups {
     /// What it takes from the computer.
     pub doors: BackupDoors,
     /// How many are kept (BKP-1.1).
-    pub keep: Kept,
+    pub keep: Keep,
 }
 
 /// Why no backup was made.
@@ -179,7 +201,7 @@ impl Backups {
 
     /// What follows the good backup `last`, and no task undoes.
     fn leave_only_the_new(&self, last: &KeptBackup) {
-        delete_old(&self.doors, last, self.keep);
+        delete_old(&self.doors, last, self.keep.now());
         self.settle_keys(last);
     }
 

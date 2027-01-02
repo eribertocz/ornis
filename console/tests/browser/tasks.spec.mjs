@@ -85,6 +85,7 @@ test("bkp_5_1 another folder of the computer of Ornis is looked at, and a file o
   await field(page, "restore.other-folder").fill("D:\\Copias");
   await button(page, "restore.look-in-folder").click();
   await expect(page.getByText(say("restore.none-in-folder", { folder: "D:\\Copias" }))).toBeVisible();
+  await expect(page.getByText(say("restore.none-in-folder-hint", { example: "C:\\ornis-copies" }))).toBeVisible();
   await expect(button(page, "app.next")).toHaveAttribute("aria-disabled", "true");
   expect(server.requests("getRestoreFiles").at(-1).query).toEqual({ folder: "D:\\Copias" });
 });
@@ -116,6 +117,31 @@ test("bkp_5_13 a part that cannot be read is never the first offer, and says wha
   await expect.poll(() => bodies(server, "startRestore")).toEqual([{ file: FILE.file, without: "accipiter" }]);
 });
 
+test("bkp_5_13 an undo that stopped goes on without that part, here or where its sheet is typed", async ({ page, open }) => {
+  const failed = { ...failedRestore(problemOf("ORN_BKP_INCOMPLETE", "error.restore-unreadable", { item: "ceyx" })), kind: "restore_undo" };
+  const server = await start(open, `/tasks/${TASK}`, (one) => {
+    one.answer("getTask", failed);
+    one.change("getRestore", (restore) => Object.assign(restore, { undo: UNDO, unreadable: "ceyx" }));
+  });
+  const dialog = page.getByRole("dialog");
+  const without = { recovery: null, check_code: null, without: "ceyx" };
+  await button(page, "restore.partial-go").click();
+  await expect(dialog).toContainText(say("restore.partial-question", { item: "Ceyx" }));
+  await dialog.getByRole("button", { name: say("restore.partial-go") }).click();
+  await expect.poll(() => bodies(server, "undoRestore")).toEqual([without]);
+  server.change("getRestore", (restore) => (restore.undo = { ...UNDO, needs_sheet: true }));
+  await page.goto(`${server.address}/tasks/${TASK}`);
+  await page.locator("section").getByRole("link", { name: say("restore.undo") }).click();
+  const panel = page.locator(".panel");
+  await panel.getByRole("button", { name: say("restore.partial-go") }).click();
+  await expect(panel.getByText(say("restore.key-wrong"))).toBeVisible();
+  await field(page, "restore.key").last().fill(SHEET.key);
+  await field(page, "restore.code").last().fill(SHEET.code);
+  await panel.getByRole("button", { name: say("restore.partial-go") }).click();
+  await dialog.getByRole("button", { name: say("restore.partial-go") }).click();
+  await expect.poll(() => bodies(server, "undoRestore").at(-1).without).toBe("ceyx");
+});
+
 test("bkp_5_6 when nobody would manage Ornis, a person is named or an administrator is created", async ({ page, open, context }) => {
   const server = await start(open, `/tasks/${TASK}`, (one) => {
     one.answer("getTask", restoreAt(5, { question: "administrator" }));
@@ -142,7 +168,7 @@ test("bkp_5_5 the undo says what is lost, asks for the sheet only when the keys 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(say("return.restore", { time: "2026-12-23 10:45 (America/La_Paz)", new: "0.3.0" }));
   await dialog.getByRole("button", { name: say("restore.undo") }).click();
-  await expect.poll(() => bodies(server, "undoRestore")).toEqual([{ recovery: null, check_code: null }]);
+  await expect.poll(() => bodies(server, "undoRestore")).toEqual([{ recovery: null, check_code: null, without: null }]);
   server.change("getRestore", (restore) => (restore.undo = { ...UNDO, needs_sheet: true }));
   await page.goto(`${server.address}/restore`);
   const panel = page.locator(".panel");

@@ -4,6 +4,7 @@ use crate::problem::Refusal;
 use crate::program::{
     Begun, Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Returned, SignedIn, Unavailable,
 };
+use crate::sessions::SessionKey;
 use ornis_access::ProductRole;
 use ornis_catalog::Language;
 use ornis_random::TaskIdentifier;
@@ -164,7 +165,7 @@ impl Program for SimulatedProgram {
         (self.answers)(call, fresh)
     }
 
-    fn task(&self, task: &str, _: &Person) -> Option<Value> {
+    fn task(&self, task: &str, _: (&Person, SessionKey)) -> Option<Value> {
         self.state().tasks.get(task).cloned()
     }
 

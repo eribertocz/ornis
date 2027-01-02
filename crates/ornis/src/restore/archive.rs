@@ -4,8 +4,10 @@ use super::doors::FAILED;
 use super::putting::Restoring;
 use crate::backup::keeping::{delete, forget_archives, keep};
 use crate::backup::steps::{Making, copy, forget_copies, pause, verify, write};
-use crate::backup::{Kind, Plan, incomplete};
+use crate::backup::{Kind, Plan};
 use ornis_backup::{AUTHORITY, PROVIDER};
+use ornis_catalog::{ErrorKey, ErrorMessage};
+use ornis_findings::Code;
 use ornis_random::TaskIdentifier;
 use ornis_task::Failure;
 use std::sync::Mutex;
@@ -74,7 +76,8 @@ impl Restoring {
             return failure;
         };
         self.known().unreadable = Some(part.to_owned());
-        incomplete(part)
+        let error = ErrorMessage::new(ErrorKey::RESTORE_UNREADABLE, Some(Code::BackupIncomplete.as_str()));
+        Failure::Error(error.with("item", part))
     }
 
     /// Nothing was restored: what was kept for it goes.

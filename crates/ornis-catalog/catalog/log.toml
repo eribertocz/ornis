@@ -2,6 +2,7 @@
 # a language: a language has a name of two letters.
 "log.started" = "ornis started"
 "log.stopped" = "ornis stopped"
+"log.waiting" = "a task of before still holds the lock; the start waits for it"
 "log.step" = "step {step} of the task: {phase}"
 "log.task-ended" = "the task ended: {outcome}"
 "log.operation" = "operation {operation}: {outcome}"

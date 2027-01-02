@@ -447,7 +447,10 @@
             "usage": {
               "enum": [
                 "backups",
-                "seals"
+                "seals",
+                "read-backups",
+                "backups-again",
+                "seals-again"
               ]
             }
           }

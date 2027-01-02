@@ -105,6 +105,44 @@ test("bkp_5_1 the camera stops when the person says so, and when the page closes
   await expect.poll(() => states(page)).toEqual(["ended", "ended"]);
 });
 
+test("bkp_5_1 a browser that never says that the picture began does not stop the reading", async ({ page, open }) => {
+  await withCamera(page, FULL);
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      play.call(this).catch(() => undefined);
+      return new Promise(() => undefined);
+    };
+  });
+  await start(open, "/restore");
+  await button(page, "restore.scan").click();
+  await expect(page.getByText(say("restore.scanned")).first()).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(0);
+});
+
+test("bkp_5_1 a camera without a picture ends by itself: the page says so, and offers to scan again and to type", async ({ page, open }) => {
+  await withCamera(page, FULL);
+  await page.addInitScript(() => {
+    const { getUserMedia } = navigator.mediaDevices;
+    let times = 0;
+    // The first camera never gives a picture.
+    navigator.mediaDevices.getUserMedia = async (asked) => {
+      times += 1;
+      if (times > 1) return getUserMedia(asked);
+      const stream = document.createElement("canvas").captureStream(0);
+      globalThis.tracks.push(...stream.getTracks());
+      return stream;
+    };
+  });
+  await start(open, "/restore");
+  await button(page, "restore.scan").click();
+  await expect(page.getByText(say("restore.camera-absent"))).toBeVisible({ timeout: 20_000 });
+  expect(await states(page)).toEqual(["ended"]);
+  await expect(page.getByLabel(say("restore.key"), { exact: true })).toBeVisible();
+  await button(page, "restore.scan").click();
+  await expect(page.getByText(say("restore.scanned")).first()).toBeVisible();
+});
+
 for (const [name, why] of [["NotAllowedError", "restore.camera-refused"], ["NotFoundError", "restore.camera-absent"]]) {
   test(`bkp_5_1 case_2b with ${name} the page says so, and typing works`, async ({ page, open }) => {
     await page.addInitScript((failure) => Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: () => Promise.reject(new DOMException("", failure)) } }), name);
@@ -174,7 +212,9 @@ const watchMotion = (page) => page.addInitScript(() => {
       known.add(animation);
       const names = animation.effect.getKeyframes().flatMap((frame) => Object.keys(frame));
       const { duration } = animation.effect.getComputedTiming();
-      globalThis.moved.push({ of: animation.effect.target?.className ?? "", names: [...new Set(names)].filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)), duration });
+      // A transition that turns back in the middle lasts less than its style says: what the style says is what counts.
+      const said = animation instanceof CSSTransition ? getComputedStyle(animation.effect.target, animation.effect.pseudoElement).transitionDuration.split(", ").map((one) => parseFloat(one) * (one.endsWith("ms") ? 1 : 1000)) : [duration];
+      globalThis.moved.push({ of: animation.effect.target?.className ?? "", names: [...new Set(names)].filter((name) => !["offset", "easing", "composite", "computedOffset"].includes(name)), duration, said });
     }
     requestAnimationFrame(look);
   };
@@ -184,11 +224,18 @@ const watchMotion = (page) => page.addInitScript(() => {
   }
 });
 
+/** The pointer passes over a button, whose color turns back in the middle of its change. */
+async function passOver(page) {
+  await button(page, "people.lost").hover();
+  await page.waitForTimeout(50);
+  await page.mouse.move(0, 0);
+}
+
 /** The presses that move each kind of thing: a page, a tab, a step, a dialog, a row that goes, a check. */
 const PRESSES = {
   "device-android": [(page) => page.locator(".option").nth(1).click()],
   people: [(page) => page.locator("a.row").nth(2).click()],
-  "change-role": [(page) => button(page, "people.lost").click(), (page) => button(page, "app.cancel").click()],
+  "change-role": [passOver, (page) => button(page, "people.lost").click(), (page) => button(page, "app.cancel").click()],
   "rotate-recovery-key": [(page) => button(page, "recovery-key.show").click(), (page) => button(page, "keys.kept").click()],
   "restore-1": [(page) => button(page, "restore.file-other").click(), (page) => page.getByLabel(say("restore.key"), { exact: true }).fill(SHEET.key)],
   "restore-3": [(page) => page.getByRole("checkbox").first().click()],
@@ -209,7 +256,10 @@ for (const [name, presses] of Object.entries(PRESSES)) {
     // A color that changes under the hand moves nothing and lays out nothing.
     const allowed = ["opacity", "transform", "translate", "backgroundColor", "borderColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"];
     expect(moved.flatMap(({ names }) => names).filter((one) => !allowed.includes(one))).toEqual([]);
-    for (const { duration, of } of moved) expect([0, 120, 200, 320, 960], `${of}`).toContain(Math.round(duration));
+    for (const { duration, said, of } of moved) {
+      for (const one of said) expect([0, 120, 200, 320, 960], `${of}`).toContain(Math.round(one));
+      expect(duration, `${of}`).toBeLessThanOrEqual(Math.max(...said) + 1);
+    }
     expect(shifted).toBeLessThanOrEqual(0.02);
   });
 

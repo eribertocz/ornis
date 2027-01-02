@@ -3,6 +3,7 @@
 
 use crate::action_text;
 use crate::disk::DiskLevel;
+use crate::item::action_on;
 use crate::person::{Addressee, Person, Role};
 use ornis_catalog::{Key, Message};
 use ornis_clock::Zone;
@@ -190,6 +191,9 @@ pub enum Cause {
         /// The text of what it did, as the record shows it.
         #[serde(with = "action_text")]
         action: Key,
+        /// Which setting or choice, by its identifier in the record and never by its value.
+        #[serde(deserialize_with = "Option::deserialize")]
+        item: Option<String>,
     },
     /// Another program answers a local call of `ornis` (ARC-1.4).
     LocalCallTaken,
@@ -282,9 +286,9 @@ impl Cause {
             | Self::AdministratorAbsent { name, .. }
             | Self::AdministratorWaits { name, .. } => message.with("name", name),
             Self::ManyAdministrators { count } => message.with("count", count.to_string()),
-            Self::SensitiveChange { name, action, .. } => {
-                message.with("actor", name).with_text("action", Message::new(*action))
-            }
+            Self::SensitiveChange { name, action, item, .. } => message
+                .with("actor", name)
+                .with_text("action", action_on(*action, item.as_deref())),
             Self::NameTaken { name, address } => {
                 let message = message.with("name", name);
                 address

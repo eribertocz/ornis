@@ -437,9 +437,11 @@ fn adm_7_1_a_start_waits_for_a_lock_without_a_journal() {
             write_state(&folders, "record.jsonl", RECORD);
             write_state(&folders, "record-head.json", HEAD);
             let program = Program::new();
+            // Once, however often it looks.
+            let waiting = "a task of before still holds the lock; the start waits for it";
             let stop = async {
                 tokio::time::sleep(Duration::from_secs(3)).await;
-                assert_eq!(program.messages(), Vec::<String>::new());
+                assert_eq!(program.messages(), [waiting]);
                 if is_given_back {
                     drop(held);
                     tokio::time::sleep(Duration::from_secs(2)).await;
@@ -448,9 +450,9 @@ fn adm_7_1_a_start_waits_for_a_lock_without_a_journal() {
             let (code, shown) = program.run(&folders, "en", stop).await;
             assert_eq!((code, shown.as_str()), (STOPPED, ""));
             let expected: &[&str] = if is_given_back {
-                &["ornis started", "ornis stopped"]
+                &[waiting, "ornis started", "ornis stopped"]
             } else {
-                &[]
+                &[waiting]
             };
             assert_eq!(program.messages(), expected);
         }

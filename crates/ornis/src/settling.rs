@@ -6,11 +6,11 @@ use crate::own_assistants::OwnAssistants;
 use crate::run::Parts;
 use crate::state::StateError;
 use crate::waiting::until;
-use ornis_catalog::{ErrorKey, ErrorMessage};
-use ornis_durable::FileName;
+use ornis_catalog::{ErrorKey, ErrorMessage, LogKey};
+use ornis_durable::{Disk, DiskError, FileName, Level};
 use ornis_findings::Code;
 use ornis_notices::Board;
-use ornis_task::{Engine, LOCK_FILE, TaskError};
+use ornis_task::{Engine, JOURNAL_FILE, LOCK_FILE, TaskError};
 use std::pin::Pin;
 use std::time::Duration;
 
@@ -18,14 +18,27 @@ use std::time::Duration;
 const AGAIN: Duration = Duration::from_millis(500);
 
 /// Wait until nobody holds the lock without a journal: the console of the run before may still start a service, and gives the lock back
-/// when that ends. Whether it is so before `stop` ends.
-pub(crate) async fn is_free(engine: &Engine, mut stop: Pin<&mut impl Future<Output = ()>>) -> bool {
-    let is_held = || {
-        let lock = FileName::new(LOCK_FILE).and_then(|file| engine.disk.lock(&file).ok());
-        // What fails, and a task with its journal, the settling tells.
-        matches!(lock, Some(None)) && !engine.has_a_task()
+/// when that ends. The log says once that it waits. Whether it is so before `stop` ends.
+pub(crate) async fn is_free(
+    disk: &dyn Disk,
+    output: &Output<'_>,
+    mut stop: Pin<&mut impl Future<Output = ()>>,
+) -> bool {
+    // What cannot be known counts as a task.
+    let has_a_task = || {
+        let journal = FileName::new(JOURNAL_FILE).ok_or(DiskError::Refused);
+        !matches!(journal.and_then(|journal| disk.reader(&journal)), Ok(None))
     };
+    let is_held = || {
+        let lock = FileName::new(LOCK_FILE).and_then(|file| disk.lock(&file).ok());
+        // What fails, and a task with its journal, the settling tells.
+        matches!(lock, Some(None)) && !has_a_task()
+    };
+    let mut is_told = false;
     while is_held() {
+        if !std::mem::replace(&mut is_told, true) {
+            output.log(Level::Info, LogKey::WAITING);
+        }
         if until(stop.as_mut(), tokio::time::sleep(AGAIN)).await.is_none() {
             return false;
         }

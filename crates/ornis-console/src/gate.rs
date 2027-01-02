@@ -64,11 +64,8 @@ impl<P: Program> Console<P> {
         }
         let found = self.sessions.find(asked.cookie(COOKIE));
         let (key, session) = found.map_err(|gone| Refusal::signed_out(gone.reason()))?;
-        if operation.is_order()
-            && !asked
-                .header("ornis-session")
-                .is_some_and(|token| session.token.is(token))
-        {
+        let has_token = |token: &str| session.token.is(token);
+        if operation.is_order() && !asked.header("ornis-session").is_some_and(has_token) {
             return Err(Refusal::of_another_origin());
         }
         // A stream is asked by the page alone, and its request cannot say it.
@@ -81,6 +78,7 @@ impl<P: Program> Console<P> {
             path,
             body: body_of(operation, asked)?,
             person: session.person.clone(),
+            session: key,
             language: self.language_of(asked)?.code().to_owned(),
             identifier,
         };
@@ -89,10 +87,11 @@ impl<P: Program> Console<P> {
         }
         let person = self.look(self.program()?.as_ref(), (key, &session), operation)?;
         let call = Call { person, ..call };
-        if operation.name == "confirm" {
-            return self.confirm(asked, key, &call);
+        match operation.name.as_str() {
+            "confirm" => self.confirm(asked, key, &call),
+            "openOwnPasskey" => self.open_passkey(asked, &call),
+            _ => self.read(operation, (key, &session), call),
         }
-        self.read(operation, (key, &session), call)
     }
 
     /// The person of a session as it is now, when it may ask for `operation` (ADM-1.1).
@@ -119,6 +118,8 @@ impl<P: Program> Console<P> {
         (key, session): (SessionKey, &Seen),
         (operation, why): (&Operation, Look),
     ) -> Result<Person, Refusal> {
+        let is_answer = program.is_answer(&operation.name, key);
+        let why = if is_answer { Look::Reading } else { why };
         // Before anybody is asked about the role: it could not be read now.
         if let Some(busy) = program.busy().filter(|_| why == Look::Changing) {
             return Err(busy);
@@ -144,12 +145,13 @@ impl<P: Program> Console<P> {
                 Ok(Answer::json(200, &self.state_of(state, call.identifier)))
             }
             ("getTask", _) => {
-                let task = self.program()?.task(call.value("task"), &call.person);
+                let task = self.program()?.task(call.value("task"), (&call.person, key));
                 Ok(Answer::json(200, &task.ok_or(Refusal::absent())?))
             }
             (_, Form::Events) => {
                 let task = call.value("task");
-                self.program()?.task(task, &call.person).ok_or(Refusal::absent())?;
+                let seen = self.program()?.task(task, (&call.person, key));
+                seen.ok_or(Refusal::absent())?;
                 let mut answer = Answer::whole(200, "text/event-stream", "");
                 answer.content = Content::Events {
                     task: task.to_owned(),

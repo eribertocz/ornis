@@ -3443,7 +3443,7 @@
     "/api/1/restore/files": {
       "get": {
         "operationId": "getRestoreFiles",
-        "summary": "The backups and the archives of a folder of the computer of Ornis that may be restored (BKP-5.1); without `folder`, that of the backups. The folder is allowed as that of the backups (PRC-5.2), and only the files of its `ornis-backups` with a name of BKP-2.1 are listed: no other name of a disk is ever in the answer. A folder that is not allowed is answered as one without files.",
+        "summary": "The backups and the archives of a folder of the computer of Ornis that may be restored (BKP-5.1); without `folder`, that of the backups. The folder is allowed only to be read (PRC-5.2), and only the files of its `ornis-backups` with a name of BKP-2.1 are listed: no other name of a disk is ever in the answer. A folder that is not allowed is answered as one without files.",
         "x-permission": {
           "roles": [
             "administrator"
@@ -3659,11 +3659,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RestoreSheet"
+                "$ref": "#/components/schemas/RestoreUndoOrder"
               },
               "example": {
                 "recovery": null,
-                "check_code": null
+                "check_code": null,
+                "without": null
               }
             }
           }
@@ -4867,6 +4868,10 @@
               "null"
             ],
             "description": "The key of the catalog without `.happened` and `.next`. A key that the browser does not know gives its general text."
+          },
+          "next": {
+            "type": "string",
+            "description": "The key of the step, when this failure has one of its own. Without it, or when the browser does not know it, the step is that of `text`."
           },
           "parameters": {
             "$ref": "#/components/schemas/Parameters"
@@ -6164,6 +6169,28 @@
               }
             ],
             "description": "What it waits for a person to say, with the services held (BKP-5.6): `getRestore` has the rest."
+          },
+          "last_step": {
+            "type": "object",
+            "description": "Only with a finished `uninstall`: what its page needs to say the step that is left on the computer of Ornis (ADM-8.1).",
+            "additionalProperties": false,
+            "required": [
+              "folder",
+              "system"
+            ],
+            "properties": {
+              "folder": {
+                "$ref": "#/components/schemas/Folder"
+              },
+              "system": {
+                "type": "string",
+                "description": "That of the installation.",
+                "enum": [
+                  "windows",
+                  "linux"
+                ]
+              }
+            }
           }
         }
       },
@@ -6762,7 +6789,7 @@
               "string",
               "null"
             ],
-            "description": "The address where it was also sent."
+            "description": "The address where it was also sent. Null says nothing of the mail: its server may take it after this answer."
           },
           "guide": {
             "oneOf": [
@@ -7542,13 +7569,14 @@
           }
         }
       },
-      "RestoreSheet": {
+      "RestoreUndoOrder": {
         "type": "object",
-        "description": "What the sheet of that time says, only when `needs_sheet`.",
+        "description": "Undoes the last restore, with what the sheet of that time says, only when `needs_sheet`.",
         "additionalProperties": false,
         "required": [
           "recovery",
-          "check_code"
+          "check_code",
+          "without"
         ],
         "properties": {
           "recovery": {
@@ -7564,6 +7592,13 @@
               "null"
             ],
             "description": "The check code."
+          },
+          "without": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The part of `unreadable` that is not kept, once a person read what that means; null otherwise."
           }
         }
       },

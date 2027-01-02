@@ -1,6 +1,7 @@
 //! The console of an invented installation for the tests with real browsers (TST-2): the real server, over TLS, with the pages of
 //! the folder that is its first argument. It says where it listens in one line of JSON, and then answers each line of its input,
-//! which is what a person does at the provider or what a test wants to know. Without arguments it starts, and ends.
+//! which is what a person does at the provider or what a test wants to know. Its second argument says which installation it is.
+//! Without arguments it starts, and ends.
 #![allow(
     clippy::expect_used,
     clippy::print_stdout,
@@ -10,16 +11,21 @@
 #[path = "support/console.rs"]
 mod support;
 
+use ornis::disks::Where;
 use ornis_access::Assignment;
 use ornis_console::{Files, Limits, serve};
+use ornis_durable::{Disk, FileName, Room, SimulatedDisk, SimulatedRoom};
+use ornis_identity::{IdentityProvider, Secret};
+use ornis_notices::Cause;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde_json::{Value, json};
 use std::io::BufRead;
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 use support::Bench;
-use support::restores::{ISSUER, World};
+use support::restores::{ISSUER, World, subject};
 
 const HOST: &str = "admin.acme.example";
 
@@ -80,6 +86,62 @@ fn put_task(bench: &Bench, step: Option<&str>) {
     bench.write("task.json", journal.to_string().as_bytes());
 }
 
+/// A folder of another disk, of the system where the test runs.
+const OTHER: &str = if cfg!(windows) { r"E:\copies" } else { "/mnt/other" };
+
+/// The world whose console is opened: `office`, that other devices open; `bare`, without a record, so that a restore asks who goes on
+/// signing in; or that of a first computer.
+fn world(kind: Option<&str>) -> World {
+    let world = World::new(&format!("browser-{}", std::process::id()));
+    world.add("lucia", Assignment::Reader);
+    match kind {
+        Some("office") => {
+            world.add("leo", Assignment::Administrator);
+            support::configured::open_to_others(&world);
+        }
+        Some("bare") => {
+            for file in ["record.jsonl", "record-head.json"] {
+                let name = FileName::new(file).expect("a name");
+                world.rotating.computer.state.remove(&name).expect("removed");
+            }
+        }
+        _ => {}
+    }
+    world
+}
+
+/// Connect the other disk, where a person may keep the backups and the seals: its folder.
+fn connect(bench: &Bench) -> Value {
+    let room = Room {
+        free: u64::MAX / 4,
+        total: u64::MAX,
+    };
+    let volumes = &bench.world.rotating.computer.volumes;
+    volumes.connect(OTHER, SimulatedDisk::new(), SimulatedRoom::new(room));
+    bench.disks.connect(OTHER, Where::Disk, u64::MAX / 4);
+    bench.folders.connect(OTHER, SimulatedDisk::new());
+    json!(OTHER)
+}
+
+/// Somebody uses the code of `page`, which the provider has, and who has no passkey yet makes its first one.
+fn register(bench: &Bench, page: &str) {
+    let provider = &bench.world.rotating.provider;
+    let accounts = provider.accounts().expect("accounts");
+    let code = page.rsplit('/').next().expect("a code");
+    assert!(provider.use_code(&Secret::new(code.to_owned())));
+    for account in accounts {
+        if provider.passkeys(&account.subject).expect("passkeys").is_empty() {
+            provider.add_passkey(&account.subject).expect("a passkey");
+        }
+    }
+}
+
+/// `person` makes another passkey at the provider.
+fn add_passkey(bench: &Bench, person: &str) {
+    let added = bench.world.rotating.provider.add_passkey(&subject(person));
+    added.expect("a passkey");
+}
+
 /// Do what `asked` says, and what it gives.
 fn answer(bench: &Bench, asked: &Value) -> Value {
     let text = |name: &str| asked[name].as_str();
@@ -94,6 +156,33 @@ fn answer(bench: &Bench, asked: &Value) -> Value {
         }
         "away" => {
             bench.provider.known().is_away = asked["is"] == true;
+            Value::Null
+        }
+        "advance" => {
+            bench
+                .clock
+                .advance(Duration::from_secs(asked["seconds"].as_u64().expect("seconds")));
+            Value::Null
+        }
+        "notice" => {
+            bench.found(Cause::BackupRoomLow);
+            Value::Null
+        }
+        "sheet" => {
+            let sheet = bench.world.sheet();
+            json!({ "recovery": *sheet.recovery, "check_code": sheet.check_code })
+        }
+        "connect" => connect(bench),
+        "arrive" => {
+            bench.arrive(text("link").expect("a link"), text("person").expect("a person"));
+            Value::Null
+        }
+        "register" => {
+            register(bench, text("page").expect("a page"));
+            Value::Null
+        }
+        "passkey" => {
+            add_passkey(bench, text("person").expect("a person"));
             Value::Null
         }
         // Only this module does not answer from now on.
@@ -116,18 +205,43 @@ fn main() {
     let files = pages.map_or_else(Files::default, |folder| {
         Files::read(Path::new(&folder)).expect("the pages of the console")
     });
-    let world = World::new(&format!("browser-{}", std::process::id()));
-    world.add("lucia", Assignment::Reader);
-    let bench = Bench::at(world, HOST, files);
+    let kind = std::env::args().nth(2);
+    let mut bench = Bench::at(world(kind.as_deref()), HOST, files.clone());
+    support::certify(&bench);
     bench.behind.pieces.look();
     let (tls, text) = certificate();
-    let port = listen(&bench, tls);
+    let port = listen(&bench, tls.clone());
     println!(
         "{}",
         json!({ "port": port, "host": HOST, "issuer": ISSUER, "tls": text })
     );
-    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-        let asked: Value = serde_json::from_str(&line).expect("JSON");
-        println!("{}", json!({ "answer": answer(&bench, &asked) }));
+    let mut lines = std::io::stdin().lock().lines().map_while(Result::ok);
+    while let Some(asked) = next(&mut lines) {
+        if asked["do"] == "start-again" {
+            // Nothing of the program before is left: who was connected to it has no answer any more.
+            bench.console.put(None);
+            bench = Bench::at(bench.leave(), HOST, files.clone());
+            bench.behind.pieces.look();
+            println!("{}", json!({ "answer": listen(&bench, tls.clone()) }));
+            continue;
+        }
+        if asked["do"] != "restore" {
+            println!("{}", json!({ "answer": answer(&bench, &asked) }));
+            continue;
+        }
+        // The program does the restore that a person ordered, and what comes until `restored` is done meanwhile.
+        bench = bench.restore_meanwhile(|bench| {
+            println!("{}", json!({ "answer": null }));
+            while let Some(asked) = next(&mut lines).filter(|asked| asked["do"] != "restored") {
+                println!("{}", json!({ "answer": answer(bench, &asked) }));
+            }
+        });
+        bench.behind.pieces.look();
+        println!("{}", json!({ "answer": null }));
     }
+}
+
+/// What the test asks next; `None` once it ended.
+fn next(lines: &mut impl Iterator<Item = String>) -> Option<Value> {
+    lines.next().map(|line| serde_json::from_str(&line).expect("JSON"))
 }

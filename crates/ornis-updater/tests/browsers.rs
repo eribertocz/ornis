@@ -113,6 +113,13 @@ fn command(program: &str, profile: &Path, address: &str) -> Command {
             "--no-first-run",
             "--no-proxy-server",
         ]);
+        // What a browser does by itself beside the page is off: this computer has no way out, and while that failed, the process
+        // of Edge for the network ended at times and the first page was lost. It rules nothing of the certificates.
+        command.args([
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-sync",
+        ]);
         command
             .arg(format!("--user-data-dir={}", profile.display()))
             .arg(address);
@@ -177,10 +184,12 @@ fn send_to(mut connection: TcpStream, address: &str) -> std::io::Result<()> {
     connection.write_all(answer.as_bytes())
 }
 
-/// Start it, without a word.
-fn open(program: &str, profile: &Path, address: &str) -> Running {
+/// Start it, with what it writes in the file `said`.
+fn open(program: &str, profile: &Path, address: &str, said: &Path) -> Running {
     let mut command = command(program, profile, address);
-    let quiet = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let output = std::fs::File::create(said).expect("a file");
+    let errors = output.try_clone().expect("a file");
+    let quiet = command.stdin(Stdio::null()).stdout(output).stderr(errors);
     Running(quiet.spawn().expect("started"))
 }
 
@@ -190,9 +199,20 @@ fn trusts(program: &str, (pages, folder): (&Pages, &Path), host: &str, number: u
     std::fs::create_dir_all(&profile).expect("a folder");
     let start = Start::towards(format!("https://{host}:{PORT}/{page}"));
     let opened = Instant::now();
-    let _browser = open(program, &profile, &start.address());
+    let said = folder.join(format!("said-{number}.txt"));
+    let _browser = open(program, &profile, &start.address(), &said);
     let started = start.wait();
-    assert!(started.is_some(), "{program} did not start in {STARTING:?}");
+    let read = || end_of(&String::from_utf8_lossy(&std::fs::read(&said).unwrap_or_default()));
+    // One that started writes in its profile, which was empty.
+    let has_written = || std::fs::read_dir(&profile).is_ok_and(|mut files| files.next().is_some());
+    let what = || {
+        if has_written() {
+            "started and never asked for the first page"
+        } else {
+            "did not start"
+        }
+    };
+    assert!(started.is_some(), "{program} {} in {STARTING:?}: {}", what(), read());
     let started = started.expect("started");
     pages.note(&format!("{program} started in {} ms", (started - opened).as_millis()));
     let longest = if number.is_multiple_of(2) { REFUSING } else { LONGEST };

@@ -7,7 +7,9 @@
 
 pub mod arguments;
 pub mod backup;
+mod between;
 pub mod console;
+pub mod disks;
 pub mod domain;
 pub mod identity;
 pub mod language;
@@ -26,6 +28,7 @@ pub mod rotation;
 pub mod run;
 pub mod seals;
 pub mod service_watch;
+pub mod settings;
 mod settling;
 pub mod state;
 pub mod stop;

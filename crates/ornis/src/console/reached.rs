@@ -2,11 +2,13 @@
 
 use super::behind::{Behind, Reached};
 use super::entering::attempt;
+use super::in_flight::is_order;
 use super::operations;
 use ornis_catalog::{Language, LogKey, log_message};
 use ornis_clock::instant;
 use ornis_console::{
-    Begun, Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Refusal, Returned, SignedIn, Unavailable,
+    Begun, Call, Facts, Fresh, Given, Look, NotSignedIn, Person, Program, Refusal, Returned, SessionKey, SignedIn,
+    Unavailable,
 };
 use ornis_durable::{Level, LogLine};
 use ornis_identity::Attempt;
@@ -79,19 +81,32 @@ impl Program for Reached {
     }
 
     fn needs_confirmation(&self, call: &Call) -> Result<bool, Refusal> {
-        self.asked().map_err(|_| Refusal::failed())?;
-        operations::needs_confirmation(call)
+        let behind = self.asked().map_err(|_| Refusal::failed())?;
+        operations::needs_confirmation(behind, call)
     }
 
     fn answer(&self, call: &Call, fresh: Option<&Fresh>) -> Result<Given, Refusal> {
-        let behind = self.asked().map_err(|_| Refusal::failed())?;
-        operations::answer(behind, call, fresh)
+        match self {
+            Self::Whole(behind) if !is_order(&call.operation) => operations::answer(behind, call, fresh),
+            Self::Whole(behind) => {
+                let _in_flight = behind.shown.begin_order().ok_or_else(|| behind.busy())?;
+                operations::answer(behind, call, fresh)
+            }
+            Self::Meanwhile(meanwhile) => meanwhile.answer(call),
+        }
     }
 
-    fn task(&self, task: &str, person: &Person) -> Option<Value> {
+    fn is_answer(&self, operation: &str, session: SessionKey) -> bool {
+        match self {
+            Self::Whole(_) => false,
+            Self::Meanwhile(meanwhile) => meanwhile.is_answer(operation, session),
+        }
+    }
+
+    fn task(&self, task: &str, (person, session): (&Person, SessionKey)) -> Option<Value> {
         match self {
             Self::Whole(behind) => behind.state_of(task, person),
-            Self::Meanwhile(meanwhile) => meanwhile.state_of(task, person),
+            Self::Meanwhile(meanwhile) => meanwhile.state_of(task, (person, session)),
         }
     }
 

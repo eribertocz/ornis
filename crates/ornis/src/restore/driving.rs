@@ -6,6 +6,7 @@ use super::doors::RestoreDoors;
 use super::restores::{NotRestored, Restores};
 use crate::arguments::Folders;
 use crate::backup::doors_of;
+use crate::console::engine_of;
 use crate::identity::{Opened, Places};
 use crate::run::Parts;
 use crate::seals::copies_of;
@@ -21,6 +22,9 @@ use std::time::{Duration, Instant};
 
 /// How often the thread looks whether a person answered.
 const LOOK: Duration = Duration::from_millis(500);
+
+/// How often it looks whether the administrator that a person created has its passkey.
+const SOON: Duration = Duration::from_secs(5);
 
 /// The task that a journal has.
 #[derive(Deserialize)]
@@ -142,23 +146,42 @@ pub async fn drive(
         return Ok(Driven::Ended);
     };
     let desk: &Desk = &parts.restores;
-    desk.put(Some(restores.clone()));
-    in_a_thread("restore", move || go_on(&restores, order), stop).await
+    let restores = desk.take_up(restores, order.as_ref());
+    in_a_thread("restore", move || restores.drive(order), stop).await
 }
 
-/// Do every step, and try again each minute what waits for a disk; the answers of a person go on with it at once.
-fn go_on(restores: &Restores, order: Option<Order>) {
-    let first = match order {
-        Some(order) => restores.restore(restores, order),
-        None => restores.settle(),
-    };
-    let mut is_unsettled = matches!(first, Err(NotRestored::Task(TaskError::Unsettled { .. })));
-    let mut tried = Instant::now();
-    while restores.goes_on() {
-        std::thread::sleep(LOOK);
-        if is_unsettled || tried.elapsed() >= ASK_AGAIN {
-            let _told = restores.go_on(restores);
-            (tried, is_unsettled) = (Instant::now(), false);
+impl Restores {
+    /// These, whose next task is the one that who ordered it already knows.
+    #[must_use]
+    pub fn for_order(&self, order: Option<&Order>) -> Self {
+        let told = order.and_then(|order| order.told.as_ref());
+        let mut own = self.clone();
+        if let Some(told) = told {
+            own.engine = engine_of(&own.engine, told.task);
+        }
+        own
+    }
+
+    /// Do every step, and try again each minute what waits for a disk; the answers of a person go on with it at once.
+    pub fn drive(&self, mut order: Option<Order>) {
+        let told = order.as_mut().and_then(|order| order.told.take());
+        let first = match order {
+            Some(order) => self.restore(self, order),
+            None => self.settle(),
+        };
+        let mut is_unsettled = matches!(first, Err(NotRestored::Task(TaskError::Unsettled { .. })));
+        let mut tried = Instant::now();
+        while self.goes_on() {
+            std::thread::sleep(LOOK);
+            // The passkey of an administrator that was just created comes without an answer of anybody.
+            let wait = if self.is_registering() { SOON } else { ASK_AGAIN };
+            if is_unsettled || self.was_answered() || tried.elapsed() >= wait {
+                let _told = self.go_on(self);
+                (tried, is_unsettled) = (Instant::now(), false);
+            }
+        }
+        if let Some(told) = told {
+            told.end(&self.last().unwrap_or(first));
         }
     }
 }

@@ -6,6 +6,8 @@
 
 #[path = "support/greeting.rs"]
 mod greeting;
+#[path = "support/restore_orders.rs"]
+mod orders;
 #[path = "support/console.rs"]
 mod support;
 
@@ -107,7 +109,12 @@ fn arc_3_3_the_console_goes_on_through_a_restore_with_what_it_remembers() {
     run(async {
         let mut bench = Bench::new("part");
         let part = Part::new(&bench);
-        bench = Bench::with(bench.leave(), (NAME, Files::default()), part.part.remembered());
+        let (tasks, shown) = part.part.remembered();
+        bench = Bench::with(
+            bench.leave(),
+            (NAME, Files::default()),
+            (tasks, shown, Default::default()),
+        );
         part.put(&mut bench);
         bench.found(Cause::RecordAltered { entry: 1 });
         let eva = bench.enter("eva");
@@ -132,7 +139,9 @@ fn arc_3_3_the_console_goes_on_through_a_restore_with_what_it_remembers() {
         let refused = bench.give(&eva, ("POST", "/api/1/backups"), None);
         assert_eq!((refused.status, &body(&refused)["code"]), (409, &json!("ORN_ADM_BUSY")));
         // The program follows the installation again.
-        let mut bench = Bench::with(bench.leave(), (NAME, Files::default()), part.part.remembered());
+        let (tasks, shown) = part.part.remembered();
+        let kept = (tasks, shown, Default::default());
+        let mut bench = Bench::with(bench.leave(), (NAME, Files::default()), kept);
         part.put(&mut bench);
         bench.found(Cause::RecordAltered { entry: 1 });
         assert_eq!(body(&bench.ask(&eva, "/api/1/session"))["name"], "eva");
@@ -142,6 +151,28 @@ fn arc_3_3_the_console_goes_on_through_a_restore_with_what_it_remembers() {
         let review = bench.give(&eva, ("POST", "/api/1/record/review"), Some(json!({ "head": head })));
         assert_eq!(review.status, 204);
     });
+}
+
+/// What was typed to read a backup leaves the memory at a look of the program, and nobody has to ask for it.
+#[test]
+fn bkp_5_1_what_was_typed_for_a_restore_leaves_the_memory_while_the_program_runs() {
+    let mut bench = Bench::new("part-forgets");
+    let part = Part::new(&bench);
+    part.put(&mut bench);
+    let (eva, other) = (bench.enter("eva"), bench.enter("eva"));
+    let file = orders::back_up(&bench, &eva);
+    for browser in [&eva, &other] {
+        assert_eq!(orders::check(&bench, browser, &file, None)["state"], "ready");
+    }
+    let shown = bench.behind.shown.clone();
+    part.put(&mut bench);
+    assert_eq!(shown.files(), 2, "both go on");
+    assert_eq!(bench.give(&other, ("DELETE", "/api/1/session"), None).status, 204);
+    part.put(&mut bench);
+    assert_eq!(shown.files(), 1);
+    bench.clock.advance(Duration::from_secs(30 * 60));
+    part.put(&mut bench);
+    assert_eq!(shown.files(), 0);
 }
 
 #[test]

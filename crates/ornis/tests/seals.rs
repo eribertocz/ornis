@@ -30,6 +30,7 @@ use ornis_random::{SystemRandomness, TaskIdentifier};
 use ornis_record::{Action, Actor, HEAD_FILE, NewEntry, Outcome, RECORD_FILE, Target, TargetMember};
 use ornis_seals::{NoAnswer, SimulatedTimeStamping};
 use serde_json::{Value, json};
+use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -557,7 +558,10 @@ fn bkp_4_2_a_folder_has_a_new_file_for_each_head_and_none_is_replaced() {
     // A file with that name and something else in it stays as it is.
     let planted = FileName::new("head-4.json").expect("a name");
     copy.write(&planted, b"planted").expect("written");
-    assert_eq!(copies.copy(), Err(NotCopied::Disk(DiskError::Refused)));
+    assert_eq!(
+        copies.copy(),
+        Err(NotCopied::Disk(DiskError::Failed(ErrorKind::AlreadyExists)))
+    );
     assert_eq!(copy.read(&planted), Ok(Some(b"planted".to_vec())));
     // The updater refuses the folder: nothing is turned on.
     let mut world = World::new();

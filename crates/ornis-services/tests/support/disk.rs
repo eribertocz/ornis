@@ -37,7 +37,7 @@ pub fn run(program: &str, arguments: &[&str]) {
 pub struct Disk {
     pub file: PathBuf,
     pub place: PathBuf,
-    /// The options with which a unit mounts it.
+    /// The options with which it is mounted.
     pub options: String,
     unit: PathBuf,
 }
@@ -77,7 +77,7 @@ impl Disk {
 
     /// Mount it as the program of a desktop does.
     pub fn mount(&self) {
-        run("mount", &["-o", "loop", self.file(), self.place()]);
+        run("mount", &["-o", &self.options, self.file(), self.place()]);
     }
 
     pub fn unmount(&self) {

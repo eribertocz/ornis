@@ -11,6 +11,9 @@ use tokio::time::Instant;
 /// How often the program looks whether something was asked.
 const LOOK: Duration = Duration::from_millis(500);
 
+/// How soon after a look at the orders that go on comes the next one.
+const SOON: Duration = Duration::from_millis(50);
+
 /// How often the console looks at its certificate, so that it comes soon after its first one.
 const CERTIFICATE: Duration = Duration::from_secs(2);
 
@@ -65,6 +68,18 @@ async fn next(parts: &Parts, stop: Pin<&mut impl Future<Output = ()>>, rest: Dur
         Some(Ok(next)) => Some(next),
         Some(Err(_)) => None,
     }
+}
+
+/// Wait until every order that the console was doing ended, and do what they ask of the notices of `state`: none of them writes beside a
+/// task that nothing may follow. Whether it is so before `stop` ends.
+pub(crate) async fn orders_end(state: &mut State, parts: &Parts, mut stop: Pin<&mut impl Future<Output = ()>>) -> bool {
+    while parts.console.has_orders() {
+        parts.console.desk.follow(state, parts.clock.now());
+        if until(stop.as_mut(), tokio::time::sleep(SOON)).await.is_none() {
+            return false;
+        }
+    }
+    true
 }
 
 /// Do what the console asks of the notices until the next look, or until the program follows the installation no more.

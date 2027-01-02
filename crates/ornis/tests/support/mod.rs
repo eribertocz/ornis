@@ -51,6 +51,8 @@ pub struct Program {
     pub backup_helper: Option<Arc<dyn ornis_local_call::Caller>>,
     pub restores: ornis::restore::Desk,
     pub openings: ornis::opening::Desk,
+    /// What its console showed and does, once it runs.
+    pub shown: std::cell::RefCell<Option<Arc<ornis::console::Shown>>>,
     /// How the console listens: not at all, unless a test says it.
     pub listen: ornis::console::Listen,
 }
@@ -66,6 +68,7 @@ impl Program {
             backup_helper: None,
             restores: ornis::restore::Desk::default(),
             openings: ornis::opening::Desk::default(),
+            shown: std::cell::RefCell::default(),
             listen: Arc::new(|_| Err(std::io::ErrorKind::Unsupported.into())),
         }
     }
@@ -105,6 +108,7 @@ impl Program {
                 Arc::new(ornis::console::SimulatedProbe::default()),
             ),
         };
+        *self.shown.borrow_mut() = Some(parts.console.remembered().1);
         let mut shown = Vec::new();
         let mut output = Output {
             catalogs: Catalogs::read().expect("the catalogs"),

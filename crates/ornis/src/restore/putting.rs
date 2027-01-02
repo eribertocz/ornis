@@ -163,7 +163,7 @@ impl Restoring {
         let doors = &self.doors;
         let operation = Ask::PutRestored { lost: self.lost()? };
         let put = || {
-            let mut reading = doors.read(&self.source)?;
+            let mut reading = doors.read(&self.source, None)?;
             Ok::<_, DiskError>(ask(doors.backups.helper.as_ref(), task, &operation, &mut reading))
         };
         let mut told = put()?;

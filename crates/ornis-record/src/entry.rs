@@ -89,7 +89,10 @@ pub enum Action {
     /// The archive of a restore was deleted (BKP-5.2).
     #[serde(rename = "archive.removed")]
     ArchiveRemoved,
-    /// Ornis was uninstalled.
+    /// Uninstalling Ornis was ordered (ADM-8.1).
+    #[serde(rename = "uninstall.requested")]
+    UninstallRequested,
+    /// Ornis was uninstalled: its last step.
     #[serde(rename = "uninstall")]
     Uninstall,
     /// Another row was installed.

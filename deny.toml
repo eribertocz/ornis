@@ -427,7 +427,7 @@ allow = [
     "wnaf",
     "x-wing",
     "x25519-dalek",
-    # qrcode (TEC-1, QR code), in `ornis-authority` only.
+    # qrcode (TEC-1, QR code), in `ornis-authority`, and in `ornis` for the codes that the console draws (ACS-6.2).
     "qrcode",
     # x509-cert (TEC-1, local authority), in `ornis-authority`, to read back a certificate (PRT-3.5).
     "x509-cert",

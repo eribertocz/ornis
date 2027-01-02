@@ -1,6 +1,6 @@
 //! What makes the backups and tests them, in a thread of its own because it takes long.
 
-use super::choosing::{Chosen, Followed};
+use super::choosing::{Chosen, Followed, WantedFolder};
 use super::kept::{Backups as Known, Ended, KeptBackup};
 use super::making::{Backups, NotMade};
 use super::running::Doing;
@@ -14,6 +14,7 @@ use ornis_random::TaskIdentifier;
 use ornis_record::Actor;
 use ornis_schedule::ASK_AGAIN;
 use ornis_task::{Engine, Failure};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, PoisonError};
@@ -25,6 +26,8 @@ const MONTH: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const WAITS: usize = 15;
 /// How long it waits for what holds the lock without a journal, each time, until the lock is free.
 const HELD: Duration = Duration::from_secs(5);
+/// How soon a wait hears that `ornis` ends.
+const HEARD: Duration = Duration::from_millis(200);
 
 /// Until when a backup that pauses may begin: never by day (PRC-4.1).
 #[derive(Clone, Copy, Debug)]
@@ -73,10 +76,15 @@ pub(super) struct Worker {
     pub is_busy: Arc<AtomicBool>,
     /// What the schedule asked for.
     pub doing: Doing,
+    /// The folder that the configuration says, and the one that it said at the last look.
+    pub wanted: WantedFolder,
+    pub seen: Option<PathBuf>,
     /// The folder of the configuration, until it is in use.
     pub chosen: Option<Chosen>,
     /// Whether `ornis` has to start again to see it.
     pub waits_for_a_start: Arc<AtomicBool>,
+    /// Whether `ornis` ends: what waits for another task is not begun any more.
+    pub is_ending: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -124,6 +132,12 @@ impl Worker {
     /// Try the folder of the configuration again, and tell while it cannot be used (BKP-1.7): the backups go on to the
     /// earlier one, if there is one.
     fn look_at_chosen(&mut self) -> Vec<Change> {
+        let wanted = self.wanted.now();
+        if wanted != self.seen {
+            // A person has just chosen another one.
+            self.chosen = wanted.clone().map(Chosen::new);
+            self.seen = wanted;
+        }
         let Some(chosen) = &mut self.chosen else {
             return Vec::new();
         };
@@ -163,10 +177,23 @@ impl Worker {
                 }
                 made => return (told_of(&self.backups, &made), made.err().map(NotMade::into_failure)),
             };
-            std::thread::sleep(pause);
+            if !self.waits(pause) {
+                return (Vec::new(), Some(busy()));
+            }
         }
         let changes = told_of(&self.backups, &Err(NotMade::Failed(busy())));
         (changes, Some(busy()))
+    }
+
+    /// Wait for `pause`. Whether `ornis` goes on.
+    fn waits(&self, pause: Duration) -> bool {
+        let mut left = pause;
+        while !left.is_zero() && !self.is_ending.load(Ordering::SeqCst) {
+            let step = left.min(HEARD);
+            std::thread::sleep(step);
+            left -= step;
+        }
+        !self.is_ending.load(Ordering::SeqCst)
     }
 
     /// Make the one that the console began. It never waits for another task: its person was told that it began.

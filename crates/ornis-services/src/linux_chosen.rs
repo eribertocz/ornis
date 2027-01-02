@@ -8,11 +8,12 @@ use crate::linux_mounts::check_disk;
 use crate::systemd::{account, group, names};
 use ornis_module::{Service, ServiceName};
 use rustix::fs::{
-    AtFlags, Dir, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat, statat, unlinkat,
+    AtFlags, Dir, FileType, Gid, Mode, OFlags, Uid, fchmod, fchown, fgetxattr, fstat, fsync, mkdirat, openat, statat,
+    unlinkat,
 };
 use std::io::Error;
 use std::os::fd::{AsRawFd, OwnedFd};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 /// The bit of a folder in which each account moves only what is its own.
 const STICKY: u32 = 0o1000;
@@ -22,13 +23,13 @@ const RIGHTS: u32 = 0o777;
 const PRIVATE: u32 = 0o700;
 
 /// The identifiers of the accounts and the groups of an installation.
-struct Accounts {
+pub(crate) struct Accounts {
     users: Vec<u32>,
     groups: Vec<u32>,
 }
 
 impl Accounts {
-    fn of(services: &[Service]) -> Result<Self, SystemError> {
+    pub fn of(services: &[Service]) -> Result<Self, SystemError> {
         let (accounts, others) = names(services);
         let (mut users, mut groups) = (Vec::new(), Vec::new());
         for name in &accounts {
@@ -58,7 +59,7 @@ impl Accounts {
 }
 
 /// Open the folder `name` of `folder`, unless it is a link.
-fn open_folder(folder: &OwnedFd, name: impl rustix::path::Arg) -> Option<OwnedFd> {
+pub(crate) fn open_folder(folder: &OwnedFd, name: impl rustix::path::Arg) -> Option<OwnedFd> {
     let flags = OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::RDONLY | OFlags::CLOEXEC;
     openat(folder, name, flags, Mode::empty()).ok()
 }
@@ -80,6 +81,19 @@ fn open_chosen(path: &Path, accounts: &Accounts) -> Option<OwnedFd> {
         }
     }
     Some(folder)
+}
+
+/// Open the folder `chosen`, when it may be chosen by the path that the system gives for it.
+pub(crate) fn open_checked(chosen: &Path, inside: &Inside<'_>, accounts: &Accounts) -> Result<OwnedFd, SystemError> {
+    let refused = || SystemError::Taken(chosen.to_owned());
+    let folder = open_chosen(chosen, accounts).ok_or_else(refused)?;
+    let opened = path_of(&folder)?;
+    (inside.may_be_chosen)(&opened).then_some(folder).ok_or_else(refused)
+}
+
+/// The path that the system gives for the open `folder`.
+fn path_of(folder: &OwnedFd) -> Result<PathBuf, Error> {
+    std::fs::read_link(format!("/proc/self/fd/{}", folder.as_raw_fd()))
 }
 
 /// The name of the file with which [`keeps_owners`] tries.
@@ -119,17 +133,26 @@ fn is_empty(folder: &OwnedFd) -> bool {
     })
 }
 
+/// Whether `ornis` used the folder `inside` of `chosen`: see [`Ground::was_used`](crate::Ground::was_used).
+pub(crate) fn was_used(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
+    let folder = open_checked(chosen, inside, &Accounts::of(inside.services)?)?;
+    let Some(found) = open_folder(&folder, inside.name) else {
+        return Ok(false);
+    };
+    let is_file = |name| {
+        let file = statat(&found, name, AtFlags::SYMLINK_NOFOLLOW);
+        file.is_ok_and(|file| FileType::from_raw_mode(file.st_mode) == FileType::RegularFile)
+    };
+    Ok(inside.first_file().is_none_or(is_file))
+}
+
 /// Make the folder `inside` in `chosen`: see [`Ground::make_inside_a_disk`](crate::Ground::make_inside_a_disk).
 pub(crate) fn make_inside(chosen: &Path, inside: &Inside<'_>) -> Result<bool, SystemError> {
     let refused = || SystemError::Taken(chosen.to_owned());
     let accounts = Accounts::of(inside.services)?;
     let (user, group) = account(ServiceName::ornis().as_str())?;
-    let folder = open_chosen(chosen, &accounts).ok_or_else(refused)?;
-    let opened = std::fs::read_link(format!("/proc/self/fd/{}", folder.as_raw_fd()))?;
-    if !(inside.may_be_chosen)(&opened) {
-        return Err(refused());
-    }
-    check_disk(&folder, &opened)?;
+    let folder = open_checked(chosen, inside, &accounts)?;
+    check_disk(&folder, &path_of(&folder)?)?;
     match mkdirat(&folder, inside.name, Mode::from_raw_mode(PRIVATE)) {
         Ok(()) | Err(rustix::io::Errno::EXIST) => {}
         Err(error) => return Err(Error::from(error).into()),

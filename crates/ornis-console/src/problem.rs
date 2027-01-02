@@ -13,12 +13,14 @@ pub struct Refusal {
     pub code: Option<&'static str>,
     /// The key of its text, without `.happened` and `.next`.
     pub text: Option<&'static str>,
+    /// The key of its step, when it has one of its own in the place of that of `text`.
+    pub next: Option<&'static str>,
     /// The words of that text. Never a secret.
     pub parameters: BTreeMap<String, String>,
     /// Why there is no session, only with the status 401.
     pub session: Option<&'static str>,
     /// The task that holds the lock (`BusyTask`), only with `ORN_ADM_BUSY`.
-    pub task: Option<Value>,
+    pub task: Option<Box<Value>>,
 }
 
 impl Refusal {
@@ -28,6 +30,7 @@ impl Refusal {
             status,
             code: None,
             text: None,
+            next: None,
             parameters: BTreeMap::new(),
             session: None,
             task: None,
@@ -45,6 +48,13 @@ impl Refusal {
     #[must_use]
     pub const fn with_text(mut self, text: &'static str) -> Self {
         self.text = Some(text);
+        self
+    }
+
+    /// The same with the step `next`, of its own.
+    #[must_use]
+    pub const fn with_step(mut self, next: &'static str) -> Self {
+        self.next = Some(next);
         self
     }
 
@@ -85,7 +95,7 @@ impl Refusal {
     /// Another task holds the lock (ADM-7.1): `task`, as `BusyTask` writes it.
     pub fn busy(task: Option<Value>) -> Self {
         let mut refusal = Self::new(409).with_code("ORN_ADM_BUSY").with_text("error.busy");
-        refusal.task = task;
+        refusal.task = task.map(Box::new);
         refusal
     }
 
@@ -124,8 +134,9 @@ impl Problem {
         problem.insert("text".into(), json!(refusal.text));
         problem.insert("parameters".into(), json!(refusal.parameters));
         problem.insert("identifier".into(), self.identifier.to_string().into());
+        problem.extend(refusal.next.map(|next| ("next".to_owned(), next.into())));
         problem.extend(refusal.session.map(|reason| ("session".to_owned(), reason.into())));
-        problem.extend(refusal.task.clone().map(|task| ("task".to_owned(), task)));
+        problem.extend(refusal.task.clone().map(|task| ("task".to_owned(), *task)));
         problem.into()
     }
 }
