@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { NamesStep } from "../logic/names";
+  import { LONGEST_LINE, shown } from "../logic/shown";
   import { around } from "../page/context";
   import Arrival from "./Arrival.svelte";
   import Breakable from "./Breakable.svelte";
@@ -20,7 +21,7 @@
       <li>
         <p class="strong">{step.title}</p>
         {#if step.line}
-          <p class="command" translate="no">{step.line}</p>
+          <p class="command" translate="no">{shown(step.line, LONGEST_LINE)}</p>
           <div class="buttons"><CopyButton label={$texts.say("names.line-copy")} done={$texts.say("address.copied")} text={step.line} weight="primary" /></div>
           <p class="small muted">{$texts.say("names.line-open")}</p>
         {/if}

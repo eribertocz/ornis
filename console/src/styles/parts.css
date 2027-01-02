@@ -369,5 +369,7 @@
   font-size: var(--font-size-table-value-font-size);
   line-height: var(--font-size-table-value-line-height);
   overflow-wrap: anywhere;
+  /* Letter by letter when it has to: a command has no last word to keep company. */
+  text-wrap: wrap;
   user-select: all;
 }

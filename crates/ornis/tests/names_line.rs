@@ -165,3 +165,11 @@ fn net_2_6_1_the_line_holds_the_address_and_the_names_and_downloads_nothing() {
         assert!(!whole.contains("http") && !whole.contains("curl") && !whole.contains("Invoke"));
     }
 }
+
+#[test]
+fn net_2_6_the_line_of_the_longest_names_is_shorter_than_what_the_console_shows() {
+    let names = ["", "-id", "-data", "-ai", "-admin"].map(|end| format!("{}{end}.local", "n".repeat(40)));
+    let own = Ipv4Addr::new(192, 168, 100, 200);
+    // `LONGEST_LINE` of `console/src/logic/shown.ts`.
+    assert!(unix(&names, own).len() < 1000 && windows(&names, own).len() < 1000);
+}
